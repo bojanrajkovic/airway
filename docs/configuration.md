@@ -10,7 +10,7 @@ In development, `pnpm dev` loads `.env.example`, then `.env` if it exists, so yo
 | `AIRWAY_PATIENT_NAME` | yes | 1 to 80 characters | Shown in the app's header and the MCP instructions |
 | `AIRWAY_PATIENT_BIRTH_DATE` | yes | `YYYY-MM-DD` | Picks the scoring rules ([Scoring](scoring.md)) |
 | `AIRWAY_ADULT_RULES_FROM_13` | no, `false` | `true` or `false` | Scores ages 13 to 17 with adult rules |
-| `AIRWAY_TIME_ZONE` | yes | a place's zone name, such as `America/Chicago`; not a fixed offset such as `-05:00` or `UTC` | The home time zone. airway uses it for night boundaries, alert times, every time the app shows, and the CPAP's clock, described below |
+| `AIRWAY_TIME_ZONE` | yes | a place's zone name, such as `America/Chicago`; not a fixed offset such as `-05:00` or `UTC` | The home time zone. airway uses it for night boundaries, the data-missing cutoff, every time the app shows, and the CPAP's clock, described below |
 | `AIRWAY_CPAP_DATA_PATH` | yes | absolute path | The folder holding a read-only copy of the CPAP's SD card |
 | `AIRWAY_DATA_MISSING_CUTOFF` | no, `15:00` | `HH:MM`, home time | The time of day after which a used night's folder that hasn't arrived counts as missing ([Trends](trends.md)) |
 | `AIRWAY_AUTH` | yes | `pomerium` or `none` | How requests are authenticated ([Auth](auth.md)). `none` is for local development and for running without a proxy |

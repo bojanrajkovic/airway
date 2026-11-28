@@ -37,7 +37,7 @@ Week and month buckets also include leak and mask-pressure percentiles that airw
 
 ## Last night
 
-`@airway/contract/api/last-night` decides whether last night's data has arrived. Ingest's data-missing metric, `summary.lastNight`, and the Last night card all call it, so all three apply the same cutoff.
+`@airway/contract/api/last-night` decides whether last night's data has arrived. `summary.lastNight` and the Last night card both call it, so both apply the same cutoff.
 
 `lastNightKey(now, zone)` is today's date in the home time zone, minus one day. `dataMissing(strDay, folderImported, now, { zone, cutoff })` takes `cutoff`, which is `AIRWAY_DATA_MISSING_CUTOFF`, a time of day in the home time zone that defaults to 15:00 ([Configuration](configuration.md)). It returns one of four statuses:
 
