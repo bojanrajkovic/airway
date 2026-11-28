@@ -417,6 +417,30 @@ flowchart TD
 
 The pass runs in an `ingest.import` span with `airway.ingest.nights_planned`, `airway.ingest.nights_unused`, `airway.ingest.nights_committed`, and `airway.ingest.nights_failed`. `importFolder` reads STR.edf in an `ingest.read_str` span. `importFolder` logs the unused nights at `debug`. [Observability](observability.md#metrics) lists the metrics that `ImportMetrics` records.
 
+## Polling
+
+`startPoller(ctx)` in `ingest/poller.ts` runs a poll immediately, then starts each later poll 5 minutes after the previous one ends, so polls never overlap. It returns an `AsyncDisposable`. Disposing it cancels the next poll and waits for the poll in flight.
+
+```mermaid
+flowchart TD
+  timer[timer fires] --> lock{try the advisory lock}
+  lock -- held elsewhere --> skipped[skipped: log at debug]
+  lock -- taken --> files[read the files rows]
+  files --> pass[importFolder into derived]
+  pass -- error --> failed[failed: log at warn]
+  pass -- STR.edf not ready --> waiting[waiting: log at debug]
+  pass -- a night failed --> failed
+  pass -- every night committed --> ok[ok: record last_success]
+  skipped & failed & waiting & ok --> next[schedule the next poll in 5 minutes]
+```
+
+- Each poll takes the lock with `withAdvisoryLock` in try mode, on a client from the write pool. When a rebuild or a notes migration holds the lock, the poll ends with the outcome `skipped`.
+- The poll reads `imported` from the `files` table on the client that holds the lock. It passes `since: () => now`, so the 2-minute readiness wait for a new file version starts at the poll that first scans it. The poller creates one `seen` map and one `ImportMetrics` when it starts, and every poll reuses them.
+- A poll succeeds when STR.edf is ready and `importFolder` returns a summary with an empty `failed` list. An idle poll, where every ready file is already imported, also succeeds. A poll that finds STR.edf not ready ends as `waiting`, because the planner defers every night until STR.edf is ready. After a successful poll, the poller records the poll's start time in the `airway.ingest.last_success` gauge. While STR.edf stays unreadable, the gauge's value falls further behind the current time.
+- The poller logs a warning when `nightsBeforeStr`, the count of nights older than STR.edf's first used day, is above 0 and differs from the last poll's count.
+- The poll runs in an `ingest.poll` span with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, or `skipped`. `importFolder` sets the night-count attributes on its `ingest.import` span, which is a child of `ingest.poll`. Only a poll that returns an error, such as a failed query, sets the span's status to error. A skipped poll's span ends with an unset status.
+- Each poll logs through a child logger with a `poll` number that counts up from 1. Skipped, waiting, and idle polls log only at `debug`.
+
 ## Rebuild
 
 `rebuild(ctx, pool, { allowDroppedNights, lockTimeout })` in `ingest/rebuild.ts` builds every derived table again from the CPAP data folder. It runs when `DERIVED_VERSION` changes, or when a crash has emptied the UNLOGGED tables. Queries keep reading `derived` while the rebuild loads `derived_next`, and the rebuild swaps the two schemas when the load finishes.
