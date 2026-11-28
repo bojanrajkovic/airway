@@ -1,9 +1,9 @@
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
-import { SpanStatusCode, trace } from "@opentelemetry/api";
+import { SpanStatusCode } from "@opentelemetry/api";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
 import { err, errAsync, ok, okAsync } from "neverthrow";
 import { beforeEach, describe, expect, it } from "vitest";
-import { inSpan, inSpanAsync, untraced } from "../src/telemetry.ts";
+import { inSpan, inSpanAsync } from "../src/telemetry.ts";
 
 const { spans } = inMemoryTelemetry();
 
@@ -115,15 +115,5 @@ describe("inSpanAsync", () => {
 
     const [parent, outer] = innerParentAndOuter();
     expect(parent).toBe(outer);
-  });
-});
-
-describe("untraced", () => {
-  it("runs the work with tracing off", () => {
-    untraced(() => {
-      trace.getTracer("test").startSpan("idle poll").end();
-    });
-
-    expect(spans.getFinishedSpans()).toEqual([]);
   });
 });

@@ -61,7 +61,7 @@ function loadNight(ctx: AppContext, night: Temporal.PlainDate): ResultAsync<Nigh
 - An `Err` sets the span's status to error and records its `kind` as `error.type`.
 - A throw sets the status to error, records the exception (its message and stack) with its class as `error.type`, and rethrows.
 
-The helpers never log; see [Errors](#errors). `untraced(fn)` turns tracing off inside `fn`, for idle polls that would otherwise send empty traces.
+The helpers never log; see [Errors](#errors).
 
 ### Worker traces
 
@@ -73,9 +73,13 @@ Each night pool worker exports its own spans. Worker threads inherit the main th
 
 ### Sampling ingest traces
 
-Ingest polls the CPAP data folder every 5 minutes, and every poll sends a trace, idle ones included. An idle poll's trace holds the scan and readiness spans. The first poll after a restart reads every header and hashes every file, so its trace has a span per file. A long history makes that thousands of spans.
+Ingest polls the CPAP data folder every 5 minutes, and every poll sends a trace, idle ones included. Each trace's root span is `ingest.poll`, with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, or `skipped`. An idle poll's trace contains the scan and readiness spans under `ingest.import`. The first poll after a restart reads every header, and the second hashes every file, so their traces have a span per file. A long history makes that thousands of spans.
 
-Sample those traces in your collector with tail sampling, which keeps or drops each trace whole. Keep every poll that planned nights or failed, and a share of idle ones.
+Sample those traces in your collector with tail sampling, which keeps or drops each trace whole. Keep these traces:
+
+- every trace whose `ingest.import` span has `airway.ingest.nights_planned` above 0
+- every trace whose `airway.ingest.poll.outcome` isn't `ok`
+- a share of the rest
 
 ## Metrics
 
@@ -109,12 +113,18 @@ If the queue wait grows during a rebuild, raise `AIRWAY_INGEST_WORKERS`.
 | `airway.ingest.write.duration` | histogram, `s` | `airway.ingest.write` (`night`, `str`), `outcome` | Time one database write took |
 | `airway.ingest.percentiles.duration` | histogram, `s` | `outcome` | Time one recompute of the period percentiles took |
 
+`startPoller` in `ingest/poller.ts` creates one more gauge. An alert can fire when the gauge's value falls too far behind the current time, or when the gauge stops reporting because the process died.
+
+| Metric | Type | Attributes | What it measures |
+|---|---|---|---|
+| `airway.ingest.last_success` | gauge, `s` | none | Unix time of the last poll that read STR.edf and imported every planned night. A skipped or waiting poll leaves it unchanged |
+
 A module creates its instruments when its service is built, not when the module loads:
 
 ```ts
 export class IngestMetrics {
   // The metrics API has no proxy, so a meter taken before the SDK starts stays a no-op.
   readonly #meter = metrics.getMeter("airway/ingest");
-  readonly #lastSuccess = this.#meter.createGauge("airway.ingest.last_success", { unit: "s" });
+  readonly #rows = this.#meter.createCounter("airway.ingest.rows", { unit: "{row}" });
 }
 ```

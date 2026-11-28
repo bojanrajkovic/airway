@@ -1,0 +1,222 @@
+import { inMemoryTelemetry } from "@airway/testing/telemetry";
+import { SpanStatusCode } from "@opentelemetry/api";
+import type { ReadableSpan } from "@opentelemetry/sdk-trace";
+import { okAsync, ResultAsync } from "neverthrow";
+import { pino } from "pino";
+import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
+import { derivedIndexes, derivedKeys, derivedTables } from "@airway/contract/derived/ddl";
+import { test, withClient } from "@airway/testing/postgres";
+import { withAdvisoryLock } from "../../src/db/lock.ts";
+import { createPools } from "../../src/db/pools.ts";
+import { POLL_INTERVAL, startPoller } from "../../src/ingest/poller.ts";
+import type { AppContext } from "../../src/runtime/context.ts";
+import { importContext, syntheticFolder } from "../support/cpap-folder.ts";
+
+const { spans, metricReader } = inMemoryTelemetry();
+
+// The tests in this file share one database, so each test drops and recreates the `derived` schema.
+const FRESH = `drop schema if exists derived cascade; ${derivedTables("derived")} ${derivedIndexes("derived")} ${derivedKeys("derived")}`;
+const START = Temporal.Instant.from("2030-03-01T12:00:00Z");
+
+beforeEach(() => {
+  spans.reset();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/**
+ * Holds a context whose clock returns what `setNow` last set. `clockReads` counts the clock's
+ * calls. A poll reads the clock before its first await, so an unchanged count shows that no poll
+ * started.
+ */
+type Polling = {
+  ctx: AppContext;
+  setNow: (instant: Temporal.Instant) => void;
+  clockReads: () => number;
+};
+
+async function polling(
+  databaseUrl: string,
+  nights: number,
+  fails: (night: Temporal.PlainDate) => boolean = () => false,
+): Promise<Polling> {
+  await withClient(databaseUrl, async (client) => {
+    await client.query(FRESH);
+  });
+
+  let now = START;
+  let reads = 0;
+  const base = await importContext(syntheticFolder(nights), fails);
+  const db = createPools({ databaseUrl }, pino({ level: "silent" }));
+  onTestFinished(async () => {
+    await db[Symbol.asyncDispose]();
+  });
+
+  return {
+    ctx: {
+      ...base,
+      db,
+      clock: () => {
+        reads += 1;
+
+        return now;
+      },
+    },
+    setNow: (instant) => {
+      now = instant;
+    },
+    clockReads: () => reads,
+  };
+}
+
+const pollSpans = (): ReadableSpan[] =>
+  spans.getFinishedSpans().filter(({ name }) => name === "ingest.poll");
+
+/** Fires the next poll's timer and waits until that poll's span has ended. */
+async function nextPoll(after: Temporal.Duration): Promise<void> {
+  const before = pollSpans().length;
+  await vi.advanceTimersByTimeAsync(after.total("milliseconds"));
+  await vi.waitFor(() => {
+    expect(pollSpans()).toHaveLength(before + 1);
+  });
+}
+
+const lastOutcome = (): unknown => pollSpans().at(-1)?.attributes["airway.ingest.poll.outcome"];
+
+/** Returns the `airway.ingest.last_success` values recorded since the last collect. */
+async function lastSuccess(): Promise<number[]> {
+  const { resourceMetrics } = await metricReader.collect();
+
+  return resourceMetrics.scopeMetrics
+    .flatMap(({ metrics }) => metrics)
+    .filter(({ descriptor }) => descriptor.name === "airway.ingest.last_success")
+    .flatMap(({ dataPoints }) => dataPoints.map(({ value }) => Number(value)));
+}
+
+async function count(databaseUrl: string, table: string): Promise<number> {
+  return await withClient(databaseUrl, async (client) => {
+    const { rows } = await client.query<{ n: number }>(
+      `select count(*)::int as n from derived.${table}`,
+    );
+
+    return rows[0]?.n ?? 0;
+  });
+}
+
+test("waits 2 minutes on new files, imports them on the next poll, and stops when disposed", async ({
+  databaseUrl,
+}) => {
+  const { ctx, setNow, clockReads } = await polling(databaseUrl, 2);
+  await lastSuccess();
+
+  const poller = startPoller(ctx);
+  await nextPoll(Temporal.Duration.from({ seconds: 0 }));
+  const waiting = pollSpans()[0];
+  const waitingImport = spans
+    .getFinishedSpans()
+    .find(
+      ({ name, parentSpanContext }) =>
+        name === "ingest.import" && parentSpanContext?.spanId === waiting?.spanContext().spanId,
+    );
+
+  expect(lastOutcome()).toBe("waiting");
+  expect(waitingImport?.attributes["airway.ingest.nights_planned"]).toBe(0);
+  expect(await count(databaseUrl, "nights")).toBe(0);
+  expect(await lastSuccess()).toEqual([]);
+
+  setNow(START.add(POLL_INTERVAL));
+  await nextPoll(POLL_INTERVAL);
+
+  expect(lastOutcome()).toBe("ok");
+  expect(await count(databaseUrl, "nights")).toBe(2);
+  expect(await lastSuccess()).toEqual([START.add(POLL_INTERVAL).epochMilliseconds / 1000]);
+
+  // Fires the third poll's timer and disposes while that poll runs.
+  await vi.advanceTimersByTimeAsync(POLL_INTERVAL.total("milliseconds"));
+  await poller[Symbol.asyncDispose]();
+
+  // The third poll finds no changes, so its outcome is `ok`.
+  expect(pollSpans()).toHaveLength(3);
+  expect(lastOutcome()).toBe("ok");
+
+  const reads = clockReads();
+  await vi.advanceTimersByTimeAsync(POLL_INTERVAL.total("milliseconds") * 2);
+
+  expect(clockReads()).toBe(reads);
+});
+
+test("nests the import's scan and readiness spans under the poll span", async ({ databaseUrl }) => {
+  const { ctx } = await polling(databaseUrl, 1);
+
+  const poller = startPoller(ctx);
+  await nextPoll(Temporal.Duration.from({ seconds: 0 }));
+  await poller[Symbol.asyncDispose]();
+
+  const finished = spans.getFinishedSpans();
+  const byId = new Map(finished.map((span) => [span.spanContext().spanId, span]));
+  const pollOf = (name: string): ReadableSpan | undefined => {
+    let span = finished.find((candidate) => candidate.name === name);
+
+    while (span !== undefined && span.name !== "ingest.poll") {
+      span = byId.get(span.parentSpanContext?.spanId ?? "");
+    }
+
+    return span;
+  };
+
+  for (const name of ["ingest.import", "ingest.scan", "ingest.readiness"]) {
+    expect(pollOf(name), name).toBe(pollSpans()[0]);
+  }
+});
+
+test("reports a failed night, leaves last_success unchanged, and imports the night on a later poll", async ({
+  databaseUrl,
+}) => {
+  let failing = true;
+  const { ctx, setNow } = await polling(databaseUrl, 2, () => failing);
+  await lastSuccess();
+
+  const poller = startPoller(ctx);
+  await nextPoll(Temporal.Duration.from({ seconds: 0 }));
+  await lastSuccess();
+  setNow(START.add(POLL_INTERVAL));
+  await nextPoll(POLL_INTERVAL);
+
+  expect(lastOutcome()).toBe("failed");
+  expect(await lastSuccess()).toEqual([]);
+
+  failing = false;
+  await nextPoll(POLL_INTERVAL);
+  await poller[Symbol.asyncDispose]();
+
+  expect(lastOutcome()).toBe("ok");
+  expect(await count(databaseUrl, "nights")).toBe(2);
+});
+
+test("skips the poll and leaves last_success unchanged while another session holds the lock", async ({
+  databaseUrl,
+}) => {
+  const { ctx } = await polling(databaseUrl, 1);
+  await lastSuccess();
+  const held = Promise.withResolvers<undefined>();
+  const released = Promise.withResolvers<undefined>();
+  const holding = withAdvisoryLock(ctx.db.write.pool, { kind: "try" }, () => {
+    held.resolve(undefined);
+
+    return ResultAsync.fromSafePromise(released.promise).andThen(() => okAsync(undefined));
+  });
+  await held.promise;
+
+  const poller = startPoller(ctx);
+  await nextPoll(Temporal.Duration.from({ seconds: 0 }));
+  released.resolve(undefined);
+  await holding;
+  await poller[Symbol.asyncDispose]();
+
+  expect(lastOutcome()).toBe("skipped");
+  expect(pollSpans()[0]?.status.code).not.toBe(SpanStatusCode.ERROR);
+  expect(await lastSuccess()).toEqual([]);
+});

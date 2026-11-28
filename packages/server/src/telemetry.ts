@@ -11,7 +11,7 @@ import {
   type Context,
   type Span,
 } from "@opentelemetry/api";
-import { suppressTracing, W3CTraceContextPropagator } from "@opentelemetry/core";
+import { W3CTraceContextPropagator } from "@opentelemetry/core";
 import { Err, ResultAsync, type Result } from "neverthrow";
 
 // The trace API returns a proxy, so a tracer created at module load works once the SDK starts.
@@ -85,11 +85,6 @@ function fail(span: Span, error: unknown): never {
   span.end();
 
   throw error;
-}
-
-/** Runs `fn` with tracing off, to keep an idle poll's I/O out of the traces. */
-export function untraced<T>(fn: () => T): T {
-  return context.with(suppressTracing(context.active()), fn);
 }
 
 // OTEL_PROPAGATORS=none makes the global propagator a no-op, so `currentTraceparent` and
