@@ -28,9 +28,9 @@ afterEach(() => {
 });
 
 /**
- * Holds a context whose clock returns what `setNow` last set. `clockReads` counts the clock's
- * calls. A poll reads the clock before its first await, so an unchanged count shows that no poll
- * started.
+ * Bundles a context whose clock returns the instant that `setNow` last set. `clockReads` returns how
+ * many times the clock was called. A poll reads the clock before its first await, so the count goes
+ * up as soon as a poll starts.
  */
 type Polling = {
   ctx: AppContext;
@@ -134,11 +134,11 @@ test("waits 2 minutes on new files, imports them on the next poll, and stops whe
   expect(await count(databaseUrl, "nights")).toBe(2);
   expect(await lastSuccess()).toEqual([START.add(POLL_INTERVAL).epochMilliseconds / 1000]);
 
-  // Fires the third poll's timer and disposes while that poll runs.
+  // Fires the third poll's timer and disposes the poller while that poll runs.
   await vi.advanceTimersByTimeAsync(POLL_INTERVAL.total("milliseconds"));
   await poller[Symbol.asyncDispose]();
 
-  // The third poll finds no changes, so its outcome is `ok`.
+  // By the third poll, every ready file is already imported, so that poll's outcome is `ok`.
   expect(pollSpans()).toHaveLength(3);
   expect(lastOutcome()).toBe("ok");
 
@@ -172,7 +172,7 @@ test("nests the import's scan and readiness spans under the poll span", async ({
   }
 });
 
-test("reports a failed night, leaves last_success unchanged, and imports the night on a later poll", async ({
+test("returns `failed` while nights fail to import, and records last_success once they import on a later poll", async ({
   databaseUrl,
 }) => {
   let failing = true;
@@ -194,9 +194,10 @@ test("reports a failed night, leaves last_success unchanged, and imports the nig
 
   expect(lastOutcome()).toBe("ok");
   expect(await count(databaseUrl, "nights")).toBe(2);
+  expect(await lastSuccess()).toHaveLength(1);
 });
 
-test("skips the poll and leaves last_success unchanged while another session holds the lock", async ({
+test("returns `skipped`, leaves the span status unset, and records no last_success while another session holds the lock", async ({
   databaseUrl,
 }) => {
   const { ctx } = await polling(databaseUrl, 1);

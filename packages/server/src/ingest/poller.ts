@@ -22,9 +22,12 @@ type StepError = Exclude<PollError, { kind: "lock_unavailable" }>;
 type StrSummary = ImportSummary & { nightsBeforeStr: number };
 
 /**
- * Says how a poll ended. `failed` means `importFolder` finished but listed at least one night in
- * `summary.failed`. `waiting` means STR.edf wasn't ready, so the pass imported nothing. `skipped`
- * means another session held the advisory lock.
+ * Says how a poll ended:
+ *
+ * - `ok`: `importFolder` committed every planned night.
+ * - `failed`: `importFolder` finished and listed at least one night in `summary.failed`.
+ * - `waiting`: STR.edf wasn't ready, so the planner deferred every night.
+ * - `skipped`: another session held the advisory lock.
  */
 export type PollOutcome =
   | { kind: "ok"; summary: StrSummary }
@@ -108,7 +111,7 @@ function report(
 
   // Warns only when the count changes, because it stays the same on every poll until STR.edf changes.
   if (nightsBeforeStr > 0 && nightsBeforeStr !== state.nightsBeforeStr) {
-    logger.warn({ nightsBeforeStr }, "nights older than STR.edf's first used day");
+    logger.warn({ nightsBeforeStr }, "found nights older than STR.edf's first used day");
   }
 
   state.nightsBeforeStr = nightsBeforeStr;
@@ -157,12 +160,12 @@ async function poll(state: PollerState): Promise<void> {
  * Polls the CPAP data folder immediately, then `POLL_INTERVAL` after each poll ends, so polls
  * never overlap. Disposing the result cancels the next poll and waits for the poll in flight.
  *
- * Each poll takes airway's advisory lock in try mode and skips when another session holds it.
+ * Each poll takes airway's advisory lock in try mode and ends as `skipped` when another session holds it.
  * Otherwise it runs `importFolder` against derived. After each `ok` poll, it records the poll's
  * start time in the `airway.ingest.last_success` gauge.
  */
 export function startPoller(ctx: AppContext): AsyncDisposable {
-  // Creates the meter here, because a meter from before the SDK starts stays a no-op.
+  // Creates the meter here, because a meter created before the SDK starts stays a no-op.
   const lastSuccess = metrics.getMeter("airway/ingest").createGauge("airway.ingest.last_success", {
     description: "Unix time of the last successful poll.",
     unit: "s",

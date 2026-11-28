@@ -434,11 +434,11 @@ flowchart TD
   skipped & failed & waiting & ok --> next[schedule the next poll in 5 minutes]
 ```
 
-- Each poll takes the lock with `withAdvisoryLock` in try mode, on a client from the write pool. When a rebuild or a notes migration holds the lock, the poll skips.
-- The poll reads `imported` from the `files` table on the client that holds the lock. It passes `since: () => now`, so the 2-minute readiness wait for a new file version starts at the poll that first sees it. The poller creates one `seen` map and one `ImportMetrics` when it starts, and every poll reuses them.
-- A poll succeeds when STR.edf is ready and `importFolder` returns a summary with an empty `failed` list. An idle poll, which finds no changes, also succeeds. A poll that finds STR.edf not ready is `waiting`, because the planner then holds back every night. After a successful poll, the poller records the poll's start time in the `airway.ingest.last_success` gauge. A waiting poll leaves the gauge unchanged, so the gauge stops advancing while STR.edf stays unreadable.
+- Each poll takes the lock with `withAdvisoryLock` in try mode, on a client from the write pool. When a rebuild or a notes migration holds the lock, the poll ends with the outcome `skipped`.
+- The poll reads `imported` from the `files` table on the client that holds the lock. It passes `since: () => now`, so the 2-minute readiness wait for a new file version starts at the poll that first scans it. The poller creates one `seen` map and one `ImportMetrics` when it starts, and every poll reuses them.
+- A poll succeeds when STR.edf is ready and `importFolder` returns a summary with an empty `failed` list. An idle poll, where every ready file is already imported, also succeeds. A poll that finds STR.edf not ready ends as `waiting`, because the planner defers every night until STR.edf is ready. After a successful poll, the poller records the poll's start time in the `airway.ingest.last_success` gauge. While STR.edf stays unreadable, the gauge's value falls further behind the current time.
 - The poller logs a warning when `nightsBeforeStr`, the count of nights older than STR.edf's first used day, is above 0 and differs from the last poll's count.
-- The poll runs in an `ingest.poll` span with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, or `skipped`. `importFolder`'s `ingest.import` span is a child of `ingest.poll` and has the night-count attributes. A skipped poll's span ends with an unset status, so skips don't count as errors.
+- The poll runs in an `ingest.poll` span with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, or `skipped`. `importFolder` sets the night-count attributes on its `ingest.import` span, which is a child of `ingest.poll`. Only a poll that returns an error, such as a failed query, sets the span's status to error. A skipped poll's span ends with an unset status.
 - Each poll logs through a child logger with a `poll` number that counts up from 1. Skipped, waiting, and idle polls log only at `debug`.
 
 ## Rebuild

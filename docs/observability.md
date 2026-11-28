@@ -78,7 +78,7 @@ Ingest polls the CPAP data folder every 5 minutes, and every poll sends a trace,
 Sample those traces in your collector with tail sampling, which keeps or drops each trace whole. Keep these traces:
 
 - every trace whose `ingest.import` span has `airway.ingest.nights_planned` above 0
-- every trace whose `airway.ingest.poll.outcome` isn't `ok`
+- every trace whose `airway.ingest.poll.outcome` is `failed`, `waiting`, or `skipped`
 - a share of the rest
 
 ## Metrics
@@ -117,7 +117,7 @@ If the queue wait grows during a rebuild, raise `AIRWAY_INGEST_WORKERS`.
 
 | Metric | Type | Attributes | What it measures |
 |---|---|---|---|
-| `airway.ingest.last_success` | gauge, `s` | none | Unix time of the last poll that read STR.edf and imported every planned night. A skipped or waiting poll leaves it unchanged |
+| `airway.ingest.last_success` | gauge, `s` | none | Unix time of the last poll that read STR.edf and imported every planned night. Only an `ok` poll updates it |
 
 A module creates its instruments when its service is built, not when the module loads:
 
