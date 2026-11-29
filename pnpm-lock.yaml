@@ -52,8 +52,8 @@ catalogs:
       specifier: 6.0.1
       version: 6.0.1
     '@trpc/server':
-      specifier: 11.31.3
-      version: 11.31.3
+      specifier: 11.31.4
+      version: 11.31.4
     '@tsconfig/node':
       specifier: npm:@tsconfig/node26@26.0.2
       version: 26.0.2
@@ -314,7 +314,7 @@ importers:
         version: 2.1.11(hono@4.13.22)
       '@hono/trpc-server':
         specifier: 'catalog:'
-        version: 0.4.2(@trpc/server@11.31.3(typescript@7.0.2))(hono@4.13.22)
+        version: 0.4.2(@trpc/server@11.31.4(typescript@7.0.2))(hono@4.13.22)
       '@opentelemetry/api':
         specifier: 'catalog:'
         version: 1.10.0
@@ -347,7 +347,7 @@ importers:
         version: 3.1.1(@opentelemetry/api@1.10.0)
       '@trpc/server':
         specifier: 'catalog:'
-        version: 11.31.3(typescript@7.0.2)
+        version: 11.31.4(typescript@7.0.2)
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
@@ -1968,8 +1968,8 @@ packages:
       oxlint:
         optional: true
 
-  '@trpc/server@11.31.3':
-    resolution: {integrity: sha512-TEfyePHC1/x1bFn47+XNUt3LCvRN+ZKuoabwQ2rG5XzLZPnYUElY4jeovaqC6UCavETu5ca1l/n9h5DKxk5xHg==}
+  '@trpc/server@11.31.4':
+    resolution: {integrity: sha512-pscEKK8IAPSy2OI6pEufXWvuPSayHBiqRsATnbER+Vup9Wq+LozbtY2PaBG3xsTiUCK5T7DKJIq3D7IY3+mUMw==}
     peerDependencies:
       '@types/aws-lambda': '*'
       '@types/express': '*'
@@ -4139,9 +4139,9 @@ snapshots:
     dependencies:
       hono: 4.13.22
 
-  '@hono/trpc-server@0.4.2(@trpc/server@11.31.3(typescript@7.0.2))(hono@4.13.22)':
+  '@hono/trpc-server@0.4.2(@trpc/server@11.31.4(typescript@7.0.2))(hono@4.13.22)':
     dependencies:
-      '@trpc/server': 11.31.3(typescript@7.0.2)
+      '@trpc/server': 11.31.4(typescript@7.0.2)
       hono: 4.13.22
 
   '@humanfs/core@0.19.2':
@@ -4755,7 +4755,7 @@ snapshots:
       eslint: 10.15.0
       oxlint: 1.95.0(oxlint-tsgolint@7.0.2008)
 
-  '@trpc/server@11.31.3(typescript@7.0.2)':
+  '@trpc/server@11.31.4(typescript@7.0.2)':
     optionalDependencies:
       typescript: 7.0.2
 
