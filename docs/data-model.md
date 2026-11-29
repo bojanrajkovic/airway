@@ -109,7 +109,7 @@ erDiagram
 | `settings_changes` | Setting that changed on a used day, compared with the previous used day | `night, setting` |
 | `daily_usage` | Day `STR.edf` covers, used or not | `day` |
 | `period_percentiles` | Week or month, and signal (leak or mask pressure): the P50 and P95 of its samples | `period, period_start, signal` |
-| `meta` | The schema: its `derived_version` and when it was built | one row |
+| `meta` | The schema: its `derived_version`, the hash of the DDL that built it (`schema_hash`), and when it was built | one row |
 
 ### Keys
 

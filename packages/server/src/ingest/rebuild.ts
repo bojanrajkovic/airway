@@ -14,12 +14,14 @@ import type { Logger } from "../logger.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { importFolder, type ImportError, type ImportSummary } from "./import.ts";
+import { DERIVED_SCHEMA_HASH } from "./meta.ts";
 import { ImportMetrics } from "./metrics.ts";
 import { scanCpapData, type Scan, type ScanError } from "./scan.ts";
 
 type NightsDropped = { kind: "nights_dropped"; count: number };
 type RefusedRebuild = NightsDropped | { kind: "str_not_ready" } | { kind: "nothing_imported" };
-type RebuildError = LockFailure | ImportError | RefusedRebuild | QueryError;
+/** Lists the ways a rebuild can fail. */
+export type RebuildError = LockFailure | ImportError | RefusedRebuild | QueryError;
 
 /**
  * Returns `nights_dropped` when a rebuild would delete `count` nights whose folders are gone,
@@ -114,8 +116,8 @@ function load(
         .andThen(() =>
           query(
             client,
-            "insert into derived_next.meta (derived_version, built_at) values ($1, $2)",
-            [DERIVED_VERSION, ctx.clock().toString()],
+            "insert into derived_next.meta (derived_version, schema_hash, built_at) values ($1, $2, $3)",
+            [DERIVED_VERSION, DERIVED_SCHEMA_HASH, ctx.clock().toString()],
           ),
         )
         .map(() => summary),

@@ -13,6 +13,7 @@ import {
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../src/db/lock.ts";
 import { createPools } from "../../src/db/pools.ts";
+import { DERIVED_SCHEMA_HASH } from "../../src/ingest/meta.ts";
 import { POLL_INTERVAL, startPoller } from "../../src/ingest/poller.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
 import { importContext, syntheticFolder } from "../support/cpap-folder.ts";
@@ -22,7 +23,7 @@ const { spans, metricReader } = inMemoryTelemetry();
 // The tests in this file share one database, so each test drops and recreates the `derived` schema and
 // inserts the meta row that a rebuild writes.
 const FRESH = `drop schema if exists derived cascade; ${derivedTables("derived")} ${derivedIndexes("derived")} ${derivedKeys("derived")}
-insert into derived.meta (derived_version, built_at) values (${String(DERIVED_VERSION)}, now());`;
+insert into derived.meta (derived_version, schema_hash, built_at) values (${String(DERIVED_VERSION)}, '${DERIVED_SCHEMA_HASH}', now());`;
 const START = Temporal.Instant.from("2030-03-01T12:00:00Z");
 
 beforeEach(() => {
@@ -119,7 +120,7 @@ test("waits 2 minutes on new files, imports them on the next poll, and stops whe
   const { ctx, setNow, clockReads } = await polling(databaseUrl, 2);
   await lastSuccess();
 
-  const poller = startPoller(ctx);
+  const poller = startPoller(ctx, { onDerivedEmpty: () => undefined });
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   const waiting = pollSpans()[0];
   const waitingImport = spans
@@ -158,7 +159,7 @@ test("waits 2 minutes on new files, imports them on the next poll, and stops whe
 test("nests the import's scan and readiness spans under the poll span", async ({ databaseUrl }) => {
   const { ctx } = await polling(databaseUrl, 1);
 
-  const poller = startPoller(ctx);
+  const poller = startPoller(ctx, { onDerivedEmpty: () => undefined });
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await poller[Symbol.asyncDispose]();
 
@@ -186,7 +187,7 @@ test("returns `failed` while nights fail to import, and records last_success onc
   const { ctx, setNow } = await polling(databaseUrl, 2, () => failing);
   await lastSuccess();
 
-  const poller = startPoller(ctx);
+  const poller = startPoller(ctx, { onDerivedEmpty: () => undefined });
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await lastSuccess();
   setNow(START.add(POLL_INTERVAL));
@@ -218,7 +219,7 @@ test("returns `skipped`, leaves the span status unset, and records no last_succe
   });
   await held.promise;
 
-  const poller = startPoller(ctx);
+  const poller = startPoller(ctx, { onDerivedEmpty: () => undefined });
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   released.resolve(undefined);
   await holding;
@@ -238,7 +239,7 @@ test("returns version_mismatch and leaves files and last_success empty when deri
   });
   await lastSuccess();
 
-  const poller = startPoller(ctx);
+  const poller = startPoller(ctx, { onDerivedEmpty: () => undefined });
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await poller[Symbol.asyncDispose]();
 
@@ -247,16 +248,24 @@ test("returns version_mismatch and leaves files and last_success empty when deri
   expect(await lastSuccess()).toEqual([]);
 });
 
-test("returns derived_empty when derived.meta has no row", async ({ databaseUrl }) => {
+test("returns derived_empty, stops polling, and calls onDerivedEmpty when derived.meta has no row", async ({
+  databaseUrl,
+}) => {
   const { ctx } = await polling(databaseUrl, 1);
   await withClient(databaseUrl, async (client) => {
     await client.query("truncate derived.meta");
   });
+  const onDerivedEmpty = vi.fn();
 
-  const poller = startPoller(ctx);
+  const poller = startPoller(ctx, { onDerivedEmpty });
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
+  await vi.waitFor(() => {
+    expect(onDerivedEmpty).toHaveBeenCalledOnce();
+  });
+  await vi.advanceTimersByTimeAsync(POLL_INTERVAL.total("milliseconds") * 2);
   await poller[Symbol.asyncDispose]();
 
   expect(lastOutcome()).toBe("derived_empty");
+  expect(pollSpans()).toHaveLength(1);
   expect(await count(databaseUrl, "files")).toBe(0);
 });

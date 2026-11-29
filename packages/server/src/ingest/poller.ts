@@ -159,8 +159,11 @@ function report(
   state.nightsBeforeStr = nightsBeforeStr;
 }
 
-/** Runs one poll: takes the lock, imports into derived, and records the outcome. */
-async function poll(state: PollerState): Promise<void> {
+/**
+ * Runs one poll: takes the lock, imports into derived, and records the outcome. Resolves to the
+ * outcome's kind, or to `failed` when a step returned an error.
+ */
+async function poll(state: PollerState): Promise<PollOutcome["kind"]> {
   const { ctx } = state;
   state.polls += 1;
   // importFolder logs through pollCtx, so its log lines include the poll number too.
@@ -169,7 +172,7 @@ async function poll(state: PollerState): Promise<void> {
   const now = ctx.clock();
   const { pool } = ctx.db.write;
 
-  await inSpanAsync("ingest.poll", (span) =>
+  return await inSpanAsync("ingest.poll", (span) =>
     pollOutcome(
       withAdvisoryLock(pool, { kind: "try" }, (client) =>
         readMeta(client)
@@ -194,9 +197,13 @@ async function poll(state: PollerState): Promise<void> {
   ).match(
     (outcome) => {
       report(state, logger, now, outcome);
+
+      return outcome.kind;
     },
     (error) => {
       logger.warn({ error }, "poll failed");
+
+      return "failed" as const;
     },
   );
 }
@@ -208,8 +215,14 @@ async function poll(state: PollerState): Promise<void> {
  * Each poll takes airway's advisory lock in try mode and ends as `skipped` when another session holds it.
  * Otherwise it runs `importFolder` against derived. After each `ok` poll, it records the poll's
  * start time in the `airway.ingest.last_success` gauge.
+ *
+ * When a poll ends as `derived_empty`, the poller stops and calls `onDerivedEmpty`, so the caller
+ * can rebuild derived.
  */
-export function startPoller(ctx: AppContext): AsyncDisposable {
+export function startPoller(
+  ctx: AppContext,
+  { onDerivedEmpty }: { onDerivedEmpty: () => void },
+): AsyncDisposable {
   // Creates the meter here, because a meter created before the SDK starts stays a no-op.
   const lastSuccess = metrics.getMeter("airway/ingest").createGauge("airway.ingest.last_success", {
     description: "Unix time of the last successful poll.",
@@ -234,9 +247,14 @@ export function startPoller(ctx: AppContext): AsyncDisposable {
       running = poll(state)
         .catch((error: unknown) => {
           logger.error({ err: error }, "poll threw");
+
+          return "failed" as const;
         })
-        .finally(() => {
-          if (!stopped) {
+        .then((kind) => {
+          if (kind === "derived_empty") {
+            stopped = true;
+            onDerivedEmpty();
+          } else if (!stopped) {
             schedule(POLL_INTERVAL.total("milliseconds"));
           }
         });

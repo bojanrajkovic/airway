@@ -18,7 +18,7 @@ import {
  * Goes up when a derived table's shape or a scoring rule changes. Tables built under another
  * version are out of date. docs/scoring.md records what each version changed.
  */
-export const DERIVED_VERSION = 1;
+export const DERIVED_VERSION = 2;
 
 /** Queries read the `derived` schema. A replacement is built in `derived_next`. */
 export type DerivedSchema = "derived" | "derived_next";
@@ -49,6 +49,9 @@ create schema ${schema};
 create unlogged table ${schema}.meta (
   singleton boolean primary key default true check (singleton),
   derived_version integer not null,
+  -- Stores the SHA-256 of the DDL that built the tables. The server compares it to decide whether
+  -- its queries can read tables that another derived_version built.
+  schema_hash text not null,
   built_at timestamptz not null
 );
 
