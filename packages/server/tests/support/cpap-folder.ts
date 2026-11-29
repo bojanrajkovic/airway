@@ -31,6 +31,7 @@ import { createLogger, type Logger } from "../../src/logger.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
 import { nightFileKind, ROOT_FILES } from "../../src/ingest/scan.ts";
 import type { FileStates, RejectedFile } from "../../src/ingest/versions.ts";
+import { withClient } from "@airway/testing/postgres";
 import { testContext } from "./context.ts";
 
 /**
@@ -287,4 +288,24 @@ export function nightTasks({ planned, files }: SynthesizedNights): NightFiles[] 
         days,
         first.zone,
       ).tasks;
+}
+
+/** Returns the DATALOG folder name for the earliest night in `derived.nights`. Throws when derived has no nights. */
+export async function firstNightFolder(databaseUrl: string): Promise<string> {
+  const rows = await withClient(
+    databaseUrl,
+    async (client) =>
+      (
+        await client.query<{ night: string }>(
+          "select to_char(night, 'YYYYMMDD') as night from derived.nights order by night limit 1",
+        )
+      ).rows,
+  );
+  const night = rows[0]?.night;
+
+  if (night === undefined) {
+    throw new Error("derived.nights is empty");
+  }
+
+  return night;
 }
