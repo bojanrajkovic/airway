@@ -201,6 +201,23 @@ export function folderContext(root: string, overrides: Partial<AppContext> = {})
 }
 
 /**
+ * Returns a night pool that computes each night in the test's thread with `ctx`, and fails every
+ * night that `fails` returns true for.
+ */
+export function inThreadNightPool(
+  ctx: AppContext,
+  fails: (night: Temporal.PlainDate) => boolean = () => false,
+): NightPool {
+  return {
+    ...ctx.nightPool,
+    run: (task) =>
+      fails(task.night)
+        ? errAsync({ kind: "worker_failed", cause: new Error("synthetic failure") })
+        : computeNight(ctx, task),
+  };
+}
+
+/**
  * Writes `files` to a new folder and returns a context for importing it. The context's clock runs
  * 3 minutes ahead, so every file has already passed the 2-minute wait. Its night pool computes
  * nights in the test's thread, and fails every night that `fails` returns true for.
@@ -212,15 +229,8 @@ export async function importContext(
   const ctx = folderContext(await writeFolder(files), {
     clock: () => Temporal.Now.instant().add({ minutes: 3 }),
   });
-  const nightPool: NightPool = {
-    ...ctx.nightPool,
-    run: (task) =>
-      fails(task.night)
-        ? errAsync({ kind: "worker_failed", cause: new Error("synthetic failure") })
-        : computeNight(ctx, task),
-  };
 
-  return { ...ctx, nightPool };
+  return { ...ctx, nightPool: inThreadNightPool(ctx, fails) };
 }
 
 /** Pairs a logger with the parsed JSON of each line it has written. */
