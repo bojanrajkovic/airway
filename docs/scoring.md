@@ -58,4 +58,3 @@ Every change to how airway derives its tables raises `derived_version`. The tabl
 | Version | What changed |
 |---|---|
 | 1 | The first tables: the machine's `STR.edf` statistics and events, sessions and segments, 2 s samples, and breaths. [Data model](data-model.md#derived-tables) lists them |
-| 2 | `meta` stores `schema_hash`, so startup can check whether queries can read the old tables during a rebuild. Scores are unchanged |

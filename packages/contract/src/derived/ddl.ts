@@ -18,7 +18,7 @@ import {
  * Goes up when a derived table's shape or a scoring rule changes. Tables built under another
  * version are out of date. docs/scoring.md records what each version changed.
  */
-export const DERIVED_VERSION = 2;
+export const DERIVED_VERSION = 1;
 
 /** Queries read the `derived` schema. A replacement is built in `derived_next`. */
 export type DerivedSchema = "derived" | "derived_next";
