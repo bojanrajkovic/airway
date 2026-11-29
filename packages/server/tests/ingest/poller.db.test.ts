@@ -4,7 +4,12 @@ import type { ReadableSpan } from "@opentelemetry/sdk-trace";
 import { okAsync, ResultAsync } from "neverthrow";
 import { pino } from "pino";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
-import { derivedIndexes, derivedKeys, derivedTables } from "@airway/contract/derived/ddl";
+import {
+  DERIVED_VERSION,
+  derivedIndexes,
+  derivedKeys,
+  derivedTables,
+} from "@airway/contract/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../src/db/lock.ts";
 import { createPools } from "../../src/db/pools.ts";
@@ -14,8 +19,10 @@ import { importContext, syntheticFolder } from "../support/cpap-folder.ts";
 
 const { spans, metricReader } = inMemoryTelemetry();
 
-// The tests in this file share one database, so each test drops and recreates the `derived` schema.
-const FRESH = `drop schema if exists derived cascade; ${derivedTables("derived")} ${derivedIndexes("derived")} ${derivedKeys("derived")}`;
+// The tests in this file share one database, so each test drops and recreates the `derived` schema and
+// inserts the meta row that a rebuild writes.
+const FRESH = `drop schema if exists derived cascade; ${derivedTables("derived")} ${derivedIndexes("derived")} ${derivedKeys("derived")}
+insert into derived.meta (derived_version, built_at) values (${String(DERIVED_VERSION)}, now());`;
 const START = Temporal.Instant.from("2030-03-01T12:00:00Z");
 
 beforeEach(() => {
@@ -220,4 +227,36 @@ test("returns `skipped`, leaves the span status unset, and records no last_succe
   expect(lastOutcome()).toBe("skipped");
   expect(pollSpans()[0]?.status.code).not.toBe(SpanStatusCode.ERROR);
   expect(await lastSuccess()).toEqual([]);
+});
+
+test("returns version_mismatch and leaves files and last_success empty when derived.meta stores another version", async ({
+  databaseUrl,
+}) => {
+  const { ctx } = await polling(databaseUrl, 1);
+  await withClient(databaseUrl, async (client) => {
+    await client.query("update derived.meta set derived_version = $1", [DERIVED_VERSION + 1]);
+  });
+  await lastSuccess();
+
+  const poller = startPoller(ctx);
+  await nextPoll(Temporal.Duration.from({ seconds: 0 }));
+  await poller[Symbol.asyncDispose]();
+
+  expect(lastOutcome()).toBe("version_mismatch");
+  expect(await count(databaseUrl, "files")).toBe(0);
+  expect(await lastSuccess()).toEqual([]);
+});
+
+test("returns derived_empty when derived.meta has no row", async ({ databaseUrl }) => {
+  const { ctx } = await polling(databaseUrl, 1);
+  await withClient(databaseUrl, async (client) => {
+    await client.query("truncate derived.meta");
+  });
+
+  const poller = startPoller(ctx);
+  await nextPoll(Temporal.Duration.from({ seconds: 0 }));
+  await poller[Symbol.asyncDispose]();
+
+  expect(lastOutcome()).toBe("derived_empty");
+  expect(await count(databaseUrl, "files")).toBe(0);
 });

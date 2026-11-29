@@ -1,5 +1,6 @@
 // Polls the CPAP data folder every 5 minutes and imports what changed into derived.
 import { metrics, type Gauge } from "@opentelemetry/api";
+import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
 import type pg from "pg";
 import { withAdvisoryLock, type LockFailure } from "../db/lock.ts";
@@ -8,6 +9,7 @@ import type { Logger } from "../logger.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { importFolder, type ImportError, type ImportSummary } from "./import.ts";
+import { readMeta, type StoredMeta } from "./meta.ts";
 import { ImportMetrics } from "./metrics.ts";
 import type { SeenFile } from "./readiness.ts";
 import type { FileVersion } from "./versions.ts";
@@ -15,8 +17,24 @@ import type { FileVersion } from "./versions.ts";
 /** Defines the wait between the end of one poll and the start of the next. */
 export const POLL_INTERVAL = Temporal.Duration.from({ minutes: 5 });
 
-type PollError = ImportError | QueryError | LockFailure;
-type StepError = Exclude<PollError, { kind: "lock_unavailable" }>;
+type UnusableDerived = { kind: "version_mismatch"; stored: number } | { kind: "derived_empty" };
+type PollError = ImportError | QueryError | LockFailure | UnusableDerived;
+type StepError = Exclude<PollError, { kind: "lock_unavailable" } | UnusableDerived>;
+
+/**
+ * Decides whether a poll can import into derived. Returns `version_mismatch` when derived.meta
+ * stores another `DERIVED_VERSION`, as it does after a newer pod's rebuild during a rolling update.
+ * Returns `derived_empty` when derived.meta is missing or has no row.
+ */
+export function checkMeta(meta: StoredMeta): Result<void, UnusableDerived> {
+  if (meta.kind !== "present") {
+    return err({ kind: "derived_empty" });
+  }
+
+  return meta.version === DERIVED_VERSION
+    ? ok(undefined)
+    : err({ kind: "version_mismatch", stored: meta.version });
+}
 
 /** Resolves to the summary of an import pass that read STR.edf. */
 type StrSummary = ImportSummary & { nightsBeforeStr: number };
@@ -28,16 +46,19 @@ type StrSummary = ImportSummary & { nightsBeforeStr: number };
  * - `failed`: `importFolder` finished and listed at least one night in `summary.failed`.
  * - `waiting`: STR.edf wasn't ready, so the planner deferred every night.
  * - `skipped`: another session held the advisory lock.
+ * - `version_mismatch`: derived.meta stored another `DERIVED_VERSION`, so the poll skipped the import.
+ * - `derived_empty`: derived.meta was missing or had no row, so the poll skipped the import.
  */
 export type PollOutcome =
   | { kind: "ok"; summary: StrSummary }
   | { kind: "failed"; summary: StrSummary }
   | { kind: "waiting" }
-  | { kind: "skipped" };
+  | { kind: "skipped" }
+  | UnusableDerived;
 
 /**
- * Turns a poll's result into its outcome. Converts `lock_unavailable` to `skipped` and passes every
- * other error through.
+ * Turns a poll's result into its outcome. Converts `lock_unavailable` to `skipped`, returns
+ * `version_mismatch` and `derived_empty` as outcomes, and passes every other error through.
  */
 export function pollOutcome(
   result: ResultAsync<ImportSummary, PollError>,
@@ -52,9 +73,15 @@ export function pollOutcome(
 
       return { kind: summary.failed.length === 0 ? "ok" : "failed", summary };
     })
-    .orElse((error): Result<PollOutcome, StepError> =>
-      error.kind === "lock_unavailable" ? ok({ kind: "skipped" }) : err(error),
-    );
+    .orElse((error): Result<PollOutcome, StepError> => {
+      if (error.kind === "lock_unavailable") {
+        return ok({ kind: "skipped" });
+      }
+
+      return error.kind === "version_mismatch" || error.kind === "derived_empty"
+        ? ok(error)
+        : err(error);
+    });
 }
 
 /** Stores the state that the poller reuses across polls. */
@@ -88,6 +115,21 @@ function report(
 
   if (outcome.kind === "waiting") {
     logger.debug("poll waiting for STR.edf");
+
+    return;
+  }
+
+  if (outcome.kind === "version_mismatch") {
+    logger.warn(
+      { stored: outcome.stored, expected: DERIVED_VERSION },
+      "derived.meta stores another derived_version; skipping the import",
+    );
+
+    return;
+  }
+
+  if (outcome.kind === "derived_empty") {
+    logger.warn("derived.meta is missing or empty; skipping the import");
 
     return;
   }
@@ -130,14 +172,17 @@ async function poll(state: PollerState): Promise<void> {
   await inSpanAsync("ingest.poll", (span) =>
     pollOutcome(
       withAdvisoryLock(pool, { kind: "try" }, (client) =>
-        importedVersions(client).andThen((imported) =>
-          importFolder(
-            pollCtx,
-            { client, pool, schema: "derived" },
-            { imported, seen: state.seen, since: () => now },
-            state.metrics,
+        readMeta(client)
+          .andThen(checkMeta)
+          .andThen(() => importedVersions(client))
+          .andThen((imported) =>
+            importFolder(
+              pollCtx,
+              { client, pool, schema: "derived" },
+              { imported, seen: state.seen, since: () => now },
+              state.metrics,
+            ),
           ),
-        ),
       ),
     )
       .andTee(({ kind }) => {

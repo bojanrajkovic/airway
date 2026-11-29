@@ -425,20 +425,24 @@ The pass runs in an `ingest.import` span with `airway.ingest.nights_planned`, `a
 flowchart TD
   timer[timer fires] --> lock{try the advisory lock}
   lock -- held elsewhere --> skipped[skipped: log at debug]
-  lock -- taken --> files[read the files rows]
+  lock -- taken --> meta{read derived.meta}
+  meta -- another version --> mismatch[version_mismatch: log at warn]
+  meta -- missing or no row --> empty[derived_empty: log at warn]
+  meta -- this version --> files[read the files rows]
   files --> pass[importFolder into derived]
   pass -- error --> failed[failed: log at warn]
   pass -- STR.edf not ready --> waiting[waiting: log at debug]
   pass -- a night failed --> failed
   pass -- every night committed --> ok[ok: record last_success]
-  skipped & failed & waiting & ok --> next[schedule the next poll in 5 minutes]
+  skipped & mismatch & empty & failed & waiting & ok --> next[schedule the next poll in 5 minutes]
 ```
 
 - Each poll takes the lock with `withAdvisoryLock` in try mode, on a client from the write pool. When a rebuild or a notes migration holds the lock, the poll ends with the outcome `skipped`.
+- With the lock held, the poll reads `derived.meta` with `readMeta` from `ingest/meta.ts`. When `derived.meta` stores a different `derived_version`, the poll ends as `version_mismatch` and skips the import. The check matters during a rolling update. The old pod keeps polling for a few seconds after the new pod swaps in its rebuild. Without the check, the old pod would write rows scored by the old code. When `meta` is missing or has no row, the poll ends as `derived_empty`. A Postgres crash or failover empties `meta`, along with every other UNLOGGED table, while airway keeps running. Both outcomes leave `last_success` unchanged.
 - The poll reads `imported` from the `files` table on the client that holds the lock. It passes `since: () => now`, so the 2-minute readiness wait for a new file version starts at the poll that first scans it. The poller creates one `seen` map and one `ImportMetrics` when it starts, and every poll reuses them.
 - A poll succeeds when STR.edf is ready and `importFolder` returns a summary with an empty `failed` list. An idle poll, where every ready file is already imported, also succeeds. A poll that finds STR.edf not ready ends as `waiting`, because the planner defers every night until STR.edf is ready. After a successful poll, the poller records the poll's start time in the `airway.ingest.last_success` gauge. While STR.edf stays unreadable, the gauge's value falls further behind the current time.
 - The poller logs a warning when `nightsBeforeStr`, the count of nights older than STR.edf's first used day, is above 0 and differs from the last poll's count.
-- The poll runs in an `ingest.poll` span with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, or `skipped`. `importFolder` sets the night-count attributes on its `ingest.import` span, which is a child of `ingest.poll`. Only a poll that returns an error, such as a failed query, sets the span's status to error. A skipped poll's span ends with an unset status.
+- The poll runs in an `ingest.poll` span with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. `importFolder` sets the night-count attributes on its `ingest.import` span, which is a child of `ingest.poll`. Only a poll that returns an error, such as a failed query, sets the span's status to error. A skipped poll's span ends with an unset status.
 - Each poll logs through a child logger with a `poll` number that counts up from 1. Skipped, waiting, and idle polls log only at `debug`.
 
 ## Rebuild

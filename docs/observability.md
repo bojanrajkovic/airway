@@ -73,12 +73,12 @@ Each night pool worker exports its own spans. Worker threads inherit the main th
 
 ### Sampling ingest traces
 
-Ingest polls the CPAP data folder every 5 minutes, and every poll sends a trace, idle ones included. Each trace's root span is `ingest.poll`, with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, or `skipped`. An idle poll's trace contains the scan and readiness spans under `ingest.import`. The first poll after a restart reads every header, and the second hashes every file, so their traces have a span per file. A long history makes that thousands of spans.
+Ingest polls the CPAP data folder every 5 minutes, and every poll sends a trace, idle ones included. Each trace's root span is `ingest.poll`, with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. An idle poll's trace contains the scan and readiness spans under `ingest.import`. The first poll after a restart reads every header, and the second hashes every file, so their traces have a span per file. A long history makes that thousands of spans.
 
 Sample those traces in your collector with tail sampling, which keeps or drops each trace whole. Keep these traces:
 
 - every trace whose `ingest.import` span has `airway.ingest.nights_planned` above 0
-- every trace whose `airway.ingest.poll.outcome` is `failed`, `waiting`, or `skipped`
+- every trace whose `airway.ingest.poll.outcome` is anything but `ok`
 - a share of the rest
 
 ## Metrics
