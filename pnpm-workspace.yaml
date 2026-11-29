@@ -42,7 +42,7 @@ catalog:
   fast-check: 4.11.0
   hono: 4.13.22
   jose: 6.2.18
-  libpg-query: 18.2.7
+  libpg-query: 18.3.0
   neverthrow: 8.2.0
   oxfmt: 0.80.0
   oxlint: 1.95.0
