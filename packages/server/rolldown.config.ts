@@ -1,5 +1,6 @@
+import { cp } from "node:fs/promises";
 import { resolve } from "node:path";
-import { defineConfig, type BuildOptions } from "rolldown";
+import { defineConfig, type BuildOptions, type Plugin } from "rolldown";
 import pkg from "./package.json" with { type: "json" };
 
 // Packages in `dependencies` stay external and load from the image's node_modules. Workspace
@@ -24,10 +25,18 @@ export const bundle = (name: string, entry: string, dir = here("dist")): BuildOp
   },
 });
 
+/** Copies the notes migrations next to main.js, where startup reads them. */
+const copyMigrations: Plugin = {
+  name: "copy-migrations",
+  async writeBundle() {
+    await cp(here("../contract/drizzle"), here("dist/migrations"), { recursive: true });
+  },
+};
+
 // The preload runs with `node --import ./dist/instrument.js dist/main.js`. The night pool's workers
 // load dist/night-worker.js and inherit the preload.
 export default defineConfig([
-  bundle("main", "src/main.ts"),
+  { ...bundle("main", "src/main.ts"), plugins: [copyMigrations] },
   bundle("instrument", "src/instrument.ts"),
   bundle("night-worker", "src/ingest/night-worker.ts"),
 ]);
