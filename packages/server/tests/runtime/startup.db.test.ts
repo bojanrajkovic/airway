@@ -62,9 +62,13 @@ test("returns 503 from /readyz until the migrations and the rebuild finish, then
   expect((await fetch("/readyz")).status).toBe(503);
 
   await vi.advanceTimersByTimeAsync(0);
-  await vi.waitFor(async () => {
-    expect(await (await fetch("/readyz")).json()).toEqual({ status: "ready" });
-  });
+  // A rebuild runs before /readyz returns 200, and CI runners are slower than vi.waitFor's default.
+  await vi.waitFor(
+    async () => {
+      expect(await (await fetch("/readyz")).json()).toEqual({ status: "ready" });
+    },
+    { timeout: 10_000 },
+  );
 
   const nights = await withClient(
     databaseUrl,
@@ -85,12 +89,15 @@ test("returns 503 with unknown_migration while /healthz returns 200", async ({ d
   const fetch = started(ctx);
 
   await vi.advanceTimersByTimeAsync(0);
-  await vi.waitFor(async () => {
-    expect(await (await fetch("/readyz")).json()).toEqual({
-      status: "not_ready",
-      reasons: [{ kind: "unknown_migration" }],
-    });
-  });
+  await vi.waitFor(
+    async () => {
+      expect(await (await fetch("/readyz")).json()).toEqual({
+        status: "not_ready",
+        reasons: [{ kind: "unknown_migration" }],
+      });
+    },
+    { timeout: 10_000 },
+  );
 
   expect((await fetch("/readyz")).status).toBe(503);
   expect((await fetch("/healthz")).status).toBe(200);
@@ -106,16 +113,17 @@ test("retries a failed migration run after the retry wait", async ({ databaseUrl
   const fetch = started(ctx, folder);
 
   await vi.advanceTimersByTimeAsync(0);
+  // Ingest's rebuild runs at the same time, so the list can also hold derived_rebuilding.
   await vi.waitFor(async () => {
-    expect(await (await fetch("/readyz")).json()).toEqual({
-      status: "not_ready",
-      reasons: [{ kind: "migration_failed" }],
-    });
+    expect(await (await fetch("/readyz")).text()).toContain('{"kind":"migration_failed"}');
   });
 
   await cp(migrationsFolder, folder, { recursive: true });
   await vi.advanceTimersByTimeAsync(RETRY.total("milliseconds"));
-  await vi.waitFor(async () => {
-    expect(await (await fetch("/readyz")).json()).toEqual({ status: "ready" });
-  });
+  await vi.waitFor(
+    async () => {
+      expect(await (await fetch("/readyz")).json()).toEqual({ status: "ready" });
+    },
+    { timeout: 10_000 },
+  );
 });
