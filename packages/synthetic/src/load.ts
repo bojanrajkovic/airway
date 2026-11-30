@@ -132,10 +132,12 @@ export async function loadDerived(
 
     await client.query(derivedIndexes(schema) + derivedKeys(schema));
     await client.query(rebuildAllPercentiles(schema));
-    await client.query(`insert into ${schema}.meta (derived_version, built_at) values ($1, $2)`, [
-      DERIVED_VERSION,
-      builtAt.toString(),
-    ]);
+    // The server reads schema_hash only when derived_version differs from its own, and these tables
+    // use the current version.
+    await client.query(
+      `insert into ${schema}.meta (derived_version, schema_hash, built_at) values ($1, 'synthetic', $2)`,
+      [DERIVED_VERSION, builtAt.toString()],
+    );
 
     await client.query("commit");
   } catch (error) {

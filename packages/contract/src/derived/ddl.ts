@@ -49,6 +49,9 @@ create schema ${schema};
 create unlogged table ${schema}.meta (
   singleton boolean primary key default true check (singleton),
   derived_version integer not null,
+  -- Stores the SHA-256 of the DDL that built the tables. The server compares it to decide whether
+  -- its queries can read tables that another derived_version built.
+  schema_hash text not null,
   built_at timestamptz not null
 );
 

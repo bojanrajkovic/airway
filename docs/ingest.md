@@ -470,8 +470,53 @@ sequenceDiagram
 2. It drops any `derived_old` or `derived_next` that a crashed rebuild left behind, and creates `derived_next` with `derivedTables` and `derivedIndexes`. The indexes exist during the load because the percentile recompute at its end uses them to scan `samples`. Without them, the recompute reads all of `samples`, which costs more than updating the indexes on every insert. The rebuild adds the foreign keys after the load, because checking every row in one pass costs less than checking each row's key as it's inserted. `writeNight`'s delete relies on these keys to cascade to `samples` and `breaths`. During a rebuild, that delete runs against empty tables, because a rebuild writes each night once.
 3. It runs `importFolder` into `derived_next` with an empty `imported` and a new `seen` map, and passes each file's ctime as `since`. A file whose ctime is more than 2 minutes old is ready at once. The rebuild leaves out a night with a newer file, and the next poll imports it.
 4. `checkImport(summary)` fails the rebuild with `str_not_ready` when STR.edf wasn't ready, and with `nothing_imported` when it planned nights but none committed. Swapping in either import would leave the tables empty. The machine rewrites STR.edf around noon, so a rebuild that starts around noon fails, and the next rebuild succeeds.
-5. It adds the foreign keys with `derivedKeys` and writes the `meta` row with `DERIVED_VERSION` and the build time.
+5. It adds the foreign keys with `derivedKeys` and writes the `meta` row with `DERIVED_VERSION`, `DERIVED_SCHEMA_HASH`, and the build time.
 6. One statement renames `derived` to `derived_old` and `derived_next` to `derived`. A query that's already running keeps its locks on the old tables and finishes there. A query that starts after the swap reads the new tables, because the API and agent pools look tables up through `search_path=derived`.
 7. It drops `derived_old`. The drop waits until every query on the old tables finishes. The API pool's statement timeout ends its queries within 10 s, and the agent pool's ends its queries within 15 s. A session without a timeout, such as psql, can delay the drop and keep the lock held longer. When the drop fails, the rebuild logs a warning and still succeeds. The next rebuild drops `derived_old`.
 
 The rebuild continues when a night fails to import. It has no `files` rows, so the next poll imports it. When any step before the swap fails, the rebuild drops `derived_next`, and `derived` keeps serving. The `ingest.rebuild` span records the outcome and the night counts.
+
+## Startup
+
+`startIngest(ctx)` in `ingest/startup.ts` decides whether `derived` needs a rebuild, rebuilds it if so, and then starts the poller. It runs in the background, so the HTTP listener accepts requests and `/healthz` responds during the rebuild.
+
+```mermaid
+stateDiagram-v2
+  [*] --> deciding
+  deciding --> polling: none
+  deciding --> rebuilding: rebuild
+  rebuilding --> polling: swapped
+  rebuilding --> blocked: failed
+  deciding --> blocked: failed to read meta
+  blocked --> deciding: after 2 minutes
+  polling --> deciding: a poll finds derived empty
+```
+
+`startIngest` runs a loop of passes. Each pass reads `derived.meta` with `readMeta` and calls `decideStartupRebuild(meta, DERIVED_SCHEMA_HASH)`:
+
+| `derived.meta` | Decision | Queries during the rebuild |
+|---|---|---|
+| the image's `derived_version` | `none` | no rebuild runs |
+| missing | `rebuild`, reason `missing` | not served |
+| no row | `rebuild`, reason `empty` | not served |
+| another version, same schema hash | `rebuild`, reason `version_differs` | served from the old tables |
+| another version, another schema hash | `rebuild`, reason `version_differs` | not served |
+
+The stored version can be newer or older than the image's, so startup also rebuilds after a rollback. `DERIVED_SCHEMA_HASH` in `ingest/meta.ts` is a SHA-256 of the SQL from `derivedTables`, `derivedIndexes`, and `derivedKeys`. Two versions with the same hash have the same tables, so the new image's queries can read the old tables while the rebuild runs. Until the swap, those queries return the numbers that the old version computed. The hashed SQL includes the check constraints, so adding an enum value changes the hash.
+
+The startup rebuild runs on the write pool with `allowDroppedNights` false, and it waits up to 5 minutes for the lock. A failed pass logs a warning, waits 2 minutes, and decides again. Startup retries every failure this way:
+
+- `str_not_ready`: a rebuild that starts within 2 minutes of new files arriving fails, and the next pass finds the files ready.
+- `lock_unavailable`: another session held the lock for 5 minutes.
+- `nights_dropped` and `nothing_imported`: a person has to fix the cause. Once `airway rebuild --allow-dropped-nights`, or any other rebuild, swaps in tables at the image's version, the next pass decides `none`.
+
+When a poll ends as `derived_empty`, the poller stops itself and calls back into the loop, which decides again and rebuilds.
+
+`startIngest` returns an `Ingest` with two methods for the readiness check:
+
+- `queryable()` returns true while the poller runs, and during a rebuild whose old tables have the image's schema.
+- `status()` returns `rebuilding`, `ready`, or `blocked` with the last error's `kind` as `reason`.
+
+When a pass throws, `status()` returns `blocked` with reason `pass_threw`, and the loop retries after the same wait. Disposing the `Ingest` stops the loop and the poller.
+
+Each pass runs in an `ingest.startup` span, which sets `airway.ingest.startup.decision` (`none` or `rebuild`) and, for a rebuild, `airway.ingest.startup.reason`. The `ingest.rebuild` span is a child of `ingest.startup`.

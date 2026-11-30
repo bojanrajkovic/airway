@@ -63,13 +63,16 @@ describe("pollOutcome", () => {
 
 describe("checkMeta", () => {
   test.each([
-    { meta: { kind: "present", version: DERIVED_VERSION }, expected: undefined },
     {
-      meta: { kind: "present", version: DERIVED_VERSION + 1 },
+      meta: { kind: "present", version: DERIVED_VERSION, schemaHash: "hash" },
+      expected: undefined,
+    },
+    {
+      meta: { kind: "present", version: DERIVED_VERSION + 1, schemaHash: "hash" },
       expected: { kind: "version_mismatch", stored: DERIVED_VERSION + 1 },
     },
     {
-      meta: { kind: "present", version: DERIVED_VERSION - 1 },
+      meta: { kind: "present", version: DERIVED_VERSION - 1, schemaHash: "hash" },
       expected: { kind: "version_mismatch", stored: DERIVED_VERSION - 1 },
     },
     { meta: { kind: "empty" }, expected: { kind: "derived_empty" } },
