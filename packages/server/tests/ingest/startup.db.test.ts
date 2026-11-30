@@ -12,7 +12,7 @@ import { POLL_INTERVAL } from "../../src/ingest/poller.ts";
 import { rebuild } from "../../src/ingest/rebuild.ts";
 import { RETRY, startIngest } from "../../src/ingest/startup.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
-import { importContext, syntheticFolder } from "../support/cpap-folder.ts";
+import { firstNightFolder, importContext, syntheticFolder } from "../support/cpap-folder.ts";
 
 const lockTimeout = Temporal.Duration.from({ seconds: 5 });
 
@@ -122,11 +122,9 @@ test("stays blocked on nights_dropped until another rebuild with allowDroppedNig
   const ctx = await startupContext(databaseUrl, 2);
   await rebuild(ctx, ctx.db.write.pool, { allowDroppedNights: false, lockTimeout });
   await sql(databaseUrl, "update derived.meta set derived_version = $1", [DERIVED_VERSION - 1]);
-  const [{ night } = { night: "" }] = await sql<{ night: string }>(
-    databaseUrl,
-    "select to_char(night, 'YYYYMMDD') as night from derived.nights order by night limit 1",
-  );
-  await rm(join(ctx.config.cpapDataPath, "DATALOG", night), { recursive: true });
+  await rm(join(ctx.config.cpapDataPath, "DATALOG", await firstNightFolder(databaseUrl)), {
+    recursive: true,
+  });
 
   const ingest = startIngest(ctx, { lockTimeout });
   onTestFinished(async () => {

@@ -13,6 +13,8 @@ const DB = ["{tests,packages/*/tests}/**/*.db.test.{ts,tsx}"];
 const BROWSER = ["{tests,packages/*/tests}/**/*.browser.test.{ts,tsx}"];
 // Image tests start the built image named by AIRWAY_IMAGE, through Docker or Podman.
 const IMAGE = ["tests/**/*.image.test.ts"];
+// Real-data tests rebuild derived from the CPAP data folder named in .env, so only `pnpm check:real` runs them.
+const REAL = ["packages/*/tests/**/*.real.test.ts"];
 
 const setColorScheme: BrowserCommand<["light" | "dark"]> = async ({ page }, scheme) => {
   await page.emulateMedia({ colorScheme: scheme });
@@ -32,7 +34,7 @@ export default defineConfig({
         test: {
           name: "unit",
           include: UNIT,
-          exclude: [...configDefaults.exclude, ...TELEMETRY, ...DB, ...BROWSER, ...IMAGE],
+          exclude: [...configDefaults.exclude, ...TELEMETRY, ...DB, ...BROWSER, ...IMAGE, ...REAL],
           isolate: false,
         },
       },
@@ -40,6 +42,7 @@ export default defineConfig({
       { extends: true, test: { name: "telemetry", include: TELEMETRY } },
       { extends: true, test: { name: "db", include: DB } },
       { extends: true, test: { name: "image", include: IMAGE } },
+      { extends: true, test: { name: "real", include: REAL } },
       {
         extends: true,
         plugins: [react()],

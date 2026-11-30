@@ -18,6 +18,7 @@
     "test:db": "vitest run --project db",
     "test:browser": "vitest run --project browser",
     "test:image": "vitest run --project image",
+    "check:real": "vitest run --project real",
     "check": "pnpm run --no-bail \"/^(typecheck|lint|format:check|test)$/\"",
     "db:up": "scripts/db.sh up",
     "db:down": "scripts/db.sh down",

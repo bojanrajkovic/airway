@@ -31,6 +31,7 @@ import { createLogger, type Logger } from "../../src/logger.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
 import { nightFileKind, ROOT_FILES } from "../../src/ingest/scan.ts";
 import type { FileStates, RejectedFile } from "../../src/ingest/versions.ts";
+import { withClient } from "@airway/testing/postgres";
 import { testContext } from "./context.ts";
 
 /**
@@ -200,6 +201,23 @@ export function folderContext(root: string, overrides: Partial<AppContext> = {})
 }
 
 /**
+ * Returns a night pool that computes each night in the test's thread with `ctx`, and fails every
+ * night that `fails` returns true for.
+ */
+export function inThreadNightPool(
+  ctx: AppContext,
+  fails: (night: Temporal.PlainDate) => boolean = () => false,
+): NightPool {
+  return {
+    ...ctx.nightPool,
+    run: (task) =>
+      fails(task.night)
+        ? errAsync({ kind: "worker_failed", cause: new Error("synthetic failure") })
+        : computeNight(ctx, task),
+  };
+}
+
+/**
  * Writes `files` to a new folder and returns a context for importing it. The context's clock runs
  * 3 minutes ahead, so every file has already passed the 2-minute wait. Its night pool computes
  * nights in the test's thread, and fails every night that `fails` returns true for.
@@ -211,15 +229,8 @@ export async function importContext(
   const ctx = folderContext(await writeFolder(files), {
     clock: () => Temporal.Now.instant().add({ minutes: 3 }),
   });
-  const nightPool: NightPool = {
-    ...ctx.nightPool,
-    run: (task) =>
-      fails(task.night)
-        ? errAsync({ kind: "worker_failed", cause: new Error("synthetic failure") })
-        : computeNight(ctx, task),
-  };
 
-  return { ...ctx, nightPool };
+  return { ...ctx, nightPool: inThreadNightPool(ctx, fails) };
 }
 
 /** Pairs a logger with the parsed JSON of each line it has written. */
@@ -287,4 +298,24 @@ export function nightTasks({ planned, files }: SynthesizedNights): NightFiles[] 
         days,
         first.zone,
       ).tasks;
+}
+
+/** Returns the DATALOG folder name for the earliest night in `derived.nights`. Throws when derived has no nights. */
+export async function firstNightFolder(databaseUrl: string): Promise<string> {
+  const rows = await withClient(
+    databaseUrl,
+    async (client) =>
+      (
+        await client.query<{ night: string }>(
+          "select to_char(night, 'YYYYMMDD') as night from derived.nights order by night limit 1",
+        )
+      ).rows,
+  );
+  const night = rows[0]?.night;
+
+  if (night === undefined) {
+    throw new Error("derived.nights is empty");
+  }
+
+  return night;
 }

@@ -4,15 +4,16 @@ Tests go where logic can be wrong: parsing, scoring, time math, the SQL path, pe
 
 ## Running tests
 
-Vitest runs four projects, all defined in `vitest.config.ts`:
+Vitest runs six projects, all defined in `vitest.config.ts`:
 
 | Project | Command | What it runs |
 |---|---|---|
-| `unit` | `pnpm test` (also part of `pnpm check`) | Every `*.test.ts` and `*.test.tsx` except telemetry, database, and browser tests |
+| `unit` | `pnpm test` (also part of `pnpm check`) | Every `*.test.ts` and `*.test.tsx` except telemetry, database, browser, image, and real-data tests |
 | `telemetry` | `pnpm test` (also part of `pnpm check`) | Every `*.telemetry.test.ts`, each file isolated |
 | `db` | `pnpm test:db` | Every `*.db.test.ts` and `*.db.test.tsx`, against a real Postgres |
 | `browser` | `pnpm test:browser` | Every `*.browser.test.ts` and `*.browser.test.tsx`, in Chromium |
 | `image` | `pnpm test:image` | Every `*.image.test.ts`, against a built image |
+| `real` | `pnpm check:real` | Every `*.real.test.ts`, against your real CPAP data folder |
 
 Vitest runs the files, and the tests inside each file, in a random order, so a test that needs another test to run first fails. A failing run prints its seed, and `pnpm test --sequence.seed=<seed>` replays that order.
 
@@ -99,6 +100,20 @@ AIRWAY_IMAGE=localhost/airway:dev pnpm test:image
 ```
 
 If you use Podman, start its socket with `systemctl --user start podman.socket`, then also set `DOCKER_HOST=unix://$XDG_RUNTIME_DIR/podman/podman.sock` and `TESTCONTAINERS_RYUK_DISABLED=true`. Ryuk, the container that testcontainers uses to clean up, needs the Docker socket mounted, which rootless Podman doesn't allow.
+
+## Real-data check
+
+`pnpm check:real` rebuilds derived from your real CPAP data folder and compares the counts with the ones saved from an earlier run. Run it before any ingest change merges, because real folders contain files and values that the synthetic folders lack. CI skips it. Its output contains only counts.
+
+It reads settings from `.env` and then `.env.example`, as `pnpm dev` does. Set `AIRWAY_CPAP_DATA_PATH`, the patient, and the time zone in `.env`. It needs Postgres running from `pnpm db:up`. It rebuilds into a throwaway database and drops that database afterward. The test computes nights in its own thread instead of the worker pool, so a large folder takes a few minutes.
+
+```sh
+pnpm db:up
+pnpm check:real      # compares with ~/.config/airway/expected-counts.json
+pnpm check:real -u   # overwrites the file with the new counts after an intended change
+```
+
+The expected file contains `failedNights` and the counts that `countDerived` returns ([Ingest](ingest.md#rebuild-command)). The first run writes it. Later runs fail on any difference and print a diff of the counts. Set `AIRWAY_EXPECTED` to store the file somewhere else. If any file in the folder changed in the last 2 minutes, the rebuild fails with `str_not_ready`. Wait 2 minutes and run it again.
 
 ## The lint fixture test
 

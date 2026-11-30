@@ -476,6 +476,28 @@ sequenceDiagram
 
 The rebuild continues when a night fails to import. It has no `files` rows, so the next poll imports it. When any step before the swap fails, the rebuild drops `derived_next`, and `derived` keeps serving. The `ingest.rebuild` span records the outcome and the night counts.
 
+### Rebuild command
+
+`runRebuildCommand(ctx, argv)` in `ingest/rebuild-command.ts` runs `rebuild` on the write pool when you start a rebuild from the command line. It accepts one flag, `--allow-dropped-nights`, which it passes to `rebuild`. It waits up to 5 minutes for the lock, which is long enough for a poll to finish. A startup rebuild can hold the lock longer. When it does, the command fails with `lock_unavailable`, and you can run it again once the startup rebuild finishes.
+
+It resolves to an exit code:
+
+| Code | Meaning | What it logs |
+|---|---|---|
+| 0 | The swap succeeded | "rebuild counts" with the new tables' counts and `failedNights`, the number of nights that failed to import. The next poll retries those nights |
+| 1 | The rebuild failed | "rebuild failed" with the error. For `nights_dropped`, the error includes how many nights the rebuild would delete |
+| 2 | `argv` contains a flag other than `--allow-dropped-nights` | "invalid arguments" with the usage line |
+
+The command logs JSON through airway's logger. Pipe the output through `pino-pretty` to read it. `countDerived(client, schema)` in `ingest/counts.ts` computes the counts in one query:
+
+- nights, segments, and sessions
+- nights whose session count equals `expected_sessions`
+- the sum of `events_outside_mask_on`
+- the number of nights for each `ahi_check` value and of files for each `checksum` value, including 0 for a value with no rows
+- files with `bad_records` above 0
+
+Each count is an integer tally, so it's safe to print from real data.
+
 ## Startup
 
 `startIngest(ctx)` in `ingest/startup.ts` decides whether `derived` needs a rebuild, rebuilds it if so, and then starts the poller. It runs in the background, so the HTTP listener accepts requests and `/healthz` responds during the rebuild.
