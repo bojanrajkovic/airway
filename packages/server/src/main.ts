@@ -2,11 +2,20 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { loadConfig } from "./config.ts";
-import { createPools } from "./db/pools.ts";
 import { createApp } from "./http/app.ts";
-import { createNightPool } from "./ingest/pool.ts";
-import { createLogger } from "./logger.ts";
-import type { AppContext } from "./runtime/context.ts";
+import { runRebuildCommand } from "./ingest/rebuild-command.ts";
+import { createLogger, type Logger } from "./logger.ts";
+import { parseCommand, USAGE } from "./runtime/command.ts";
+import { createAppContext, type OwnedContext } from "./runtime/context.ts";
+import { startServer } from "./runtime/startup.ts";
+
+// Reads the command before the config, so an unknown command exits 2 even without the pod's env.
+const command = parseCommand(process.argv.slice(2));
+
+if (command.isErr()) {
+  process.stderr.write(`airway: unknown command ${command.error.name}\n${USAGE}\n`);
+  process.exit(2);
+}
 
 const result = loadConfig();
 
@@ -19,71 +28,80 @@ if (result.isErr()) {
 
 const config = result.value;
 const logger = createLogger(config.logLevel);
-
-if (config.auth.mode === "none") {
-  logger.warn("authentication is off, so every request acts as the configured local author");
-}
-
-// Shutdown disposes these in reverse order: first the listener, then the night pool, then the
-// database pools.
-const resources = new AsyncDisposableStack();
-const ctx: AppContext = {
-  config,
-  logger,
-  clock: () => Temporal.Now.instant(),
-  db: resources.use(createPools(config, logger)),
-  nightPool: resources.use(
-    createNightPool(
-      { config, logger },
-      { filename: fileURLToPath(new URL("./night-worker.js", import.meta.url)) },
-    ),
-  ),
-};
-
-// Start the listener first, so the pod answers /healthz while later startup work runs.
-const builtWebRoot = fileURLToPath(new URL("./public/", import.meta.url));
-const webRoot = existsSync(builtWebRoot) ? builtWebRoot : undefined;
-
-if (webRoot === undefined) {
-  logger.info("no web build next to the server; serving the API only");
-}
-
-const server = serve(
-  { fetch: createApp(ctx, { webRoot }).fetch, port: config.port },
-  ({ port }) => {
-    logger.info({ port }, "listening");
-  },
-);
-// Runs once the listener is up, so the server responds to /healthz while the worker loads. warmUp
-// logs its own failure.
-void ctx.nightPool.warmUp();
-resources.defer(async () => {
-  await new Promise<void>((resolve, reject) => {
-    server.close((error) => {
-      if (error === undefined) {
-        resolve();
-      } else {
-        reject(error);
-      }
-    });
+const owned = (): OwnedContext =>
+  createAppContext(config, logger, {
+    nightWorker: fileURLToPath(new URL("./night-worker.js", import.meta.url)),
   });
-});
 
-async function shutdown(signal: NodeJS.Signals): Promise<void> {
-  logger.info({ signal }, "shutting down");
+if (command.value.kind === "rebuild") {
+  await runRebuild(owned(), command.value.args);
+} else {
+  runServer(owned(), logger);
+}
 
-  try {
-    await resources.disposeAsync();
-  } catch (error) {
-    logger.error({ err: error }, "shutdown failed");
-    process.exitCode = 1;
+async function runRebuild({ ctx, resources }: OwnedContext, args: string[]): Promise<void> {
+  process.exitCode = await runRebuildCommand(ctx, args);
+  await resources.disposeAsync();
+}
+
+function runServer({ ctx, resources }: OwnedContext, log: Logger): void {
+  if (config.auth.mode === "none") {
+    log.warn("authentication is off, so every request acts as the configured local author");
   }
-}
 
-for (const signal of ["SIGTERM", "SIGINT"] as const) {
-  process.once(signal, (received) => {
-    shutdown(received).catch(() => {
-      process.exitCode = 1;
+  const builtWebRoot = fileURLToPath(new URL("./public/", import.meta.url));
+  const webRoot = existsSync(builtWebRoot) ? builtWebRoot : undefined;
+
+  if (webRoot === undefined) {
+    log.info("no web build next to the server; serving the API only");
+  }
+
+  // startServer runs the migrations and ingest in the background, so the listener responds to /healthz
+  // while they run. The stack disposes in reverse order: the startup work, then the listener, then
+  // the context's pools.
+  const startup = startServer(ctx, {
+    migrationsFolder: fileURLToPath(new URL("./migrations/", import.meta.url)),
+  });
+  const server = serve(
+    {
+      fetch: createApp(ctx, { webRoot, readiness: startup.readiness }).fetch,
+      port: config.port,
+    },
+    ({ port }) => {
+      log.info({ port }, "listening");
+    },
+  );
+  resources.defer(async () => {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => {
+        if (error === undefined) {
+          resolve();
+        } else {
+          reject(error);
+        }
+      });
     });
   });
+  resources.use(startup);
+  // warmUp logs its own failure, and /readyz reports it.
+  void ctx.nightPool.warmUp();
+
+  async function shutdown(signal: NodeJS.Signals): Promise<void> {
+    log.info({ signal }, "shutting down");
+
+    try {
+      await resources.disposeAsync();
+    } catch (error) {
+      log.error({ err: error }, "shutdown failed");
+      process.exitCode = 1;
+    }
+  }
+
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    process.once(signal, (received) => {
+      shutdown(received).catch(() => {
+        process.exitCode = 1;
+      });
+    });
+  }
 }

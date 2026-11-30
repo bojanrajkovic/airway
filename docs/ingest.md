@@ -344,7 +344,7 @@ Structured cloning copies the blocks' typed arrays directly. `encodeNight` lists
 
 ## Night pool
 
-`createNightPool(ctx, { filename })` in `packages/server/src/ingest/pool.ts` runs `computeNight` for each night in a worker thread from piscina, a worker pool library. Because worker threads compute the nights, a long import never blocks HTTP requests. `main.ts` creates the pool as `ctx.nightPool` at startup and closes it at shutdown, after the listener stops and before the database pools close. `ctx.nightPool.run(task)` computes one night.
+`createNightPool(ctx, { filename })` in `packages/server/src/ingest/pool.ts` runs `computeNight` for each night in a worker thread from piscina, a worker pool library. Because worker threads compute the nights, a long import never blocks HTTP requests. `createAppContext` creates the pool as `ctx.nightPool` at startup, and shutdown closes it after the listener stops and before the database pools close. `ctx.nightPool.run(task)` computes one night.
 
 ```mermaid
 sequenceDiagram
@@ -358,7 +358,7 @@ sequenceDiagram
 ```
 
 - The pool starts one thread immediately and adds threads, up to `AIRWAY_INGEST_WORKERS`, when tasks are waiting. A thread beyond the first stops after it has been idle for 60 s. With piscina's default of 0, the pool would stop that thread as soon as it went idle and start another for the next task. Each new thread loads the worker bundle and the telemetry preload again. Each worker deserializes its config from `workerData` and creates its logger once.
-- After the listener starts, `main.ts` runs a warm-up task, which checks that a worker can load the bundled `dist/night-worker.js`. `ready` becomes true when a worker returns `"ready"` for the warm-up.
+- After the listener starts, `main.ts` runs a warm-up task, which checks that a worker can load the bundled `dist/night-worker.js`. `ready` becomes true when a worker returns `"ready"` for the warm-up. `/readyz` returns 503 while `ready` is false.
 - Workers wait for tasks with `Atomics.waitAsync` (`atomics: "async"`). A blocking wait would freeze an idle worker's event loop and stop its telemetry from exporting.
 - Workers run at a lower priority (`niceIncrement: 10`), so the main thread's requests run first when the CPUs are busy.
 - When a worker crashes during a task, `run` returns `worker_failed`. When a worker fails outside a task, for example because it can't load, the pool logs the failure at `error` level.
@@ -478,7 +478,7 @@ The rebuild continues when a night fails to import. It has no `files` rows, so t
 
 ### Rebuild command
 
-`runRebuildCommand(ctx, argv)` in `ingest/rebuild-command.ts` runs `rebuild` on the write pool when you start a rebuild from the command line. It accepts one flag, `--allow-dropped-nights`, which it passes to `rebuild`. It waits up to 5 minutes for the lock, which is long enough for a poll to finish. A startup rebuild can hold the lock longer. When it does, the command fails with `lock_unavailable`, and you can run it again once the startup rebuild finishes.
+`runRebuildCommand(ctx, argv)` in `ingest/rebuild-command.ts` runs `rebuild` on the write pool when you start a rebuild from the command line with `node dist/main.js rebuild` ([Operations](operations.md#rebuild-by-hand)). It accepts one flag, `--allow-dropped-nights`, which it passes to `rebuild`. It waits up to 5 minutes for the lock, which is long enough for a poll to finish. A startup rebuild can hold the lock longer. When it does, the command fails with `lock_unavailable`, and you can run it again once the startup rebuild finishes.
 
 It resolves to an exit code:
 
@@ -500,7 +500,7 @@ Each count is an integer tally, so it's safe to print from real data.
 
 ## Startup
 
-`startIngest(ctx)` in `ingest/startup.ts` decides whether `derived` needs a rebuild, rebuilds it if so, and then starts the poller. It runs in the background, so the HTTP listener accepts requests and `/healthz` responds during the rebuild.
+`startIngest(ctx)` in `ingest/startup.ts` decides whether `derived` needs a rebuild, rebuilds it if so, and then starts the poller. `startServer` calls it when it starts the notes migrations ([Server](server.md#startup-and-shutdown)). It runs in the background, so the HTTP listener accepts requests and `/healthz` responds during the rebuild. `/readyz` calls `queryable()` and `status()` on the `Ingest` that `startIngest` returns.
 
 ```mermaid
 stateDiagram-v2

@@ -80,7 +80,7 @@ If the fixture can't connect within 3 seconds, it throws an `Error` that include
 
 ### Postgres in CI
 
-The `Database tests` job runs the same image as a service container. The image is pinned by digest in two places, `scripts/db.sh` and `.github/workflows/ci.yml`, and both must name the same digest.
+CI's `Database tests` and `Image` jobs and the publish workflow run the same image as a service container. Three files pin it by digest: `scripts/db.sh`, `.github/workflows/ci.yml`, and `.github/workflows/publish.yml`. All three must name the same digest. Renovate updates them together.
 
 ## Browser tests
 
@@ -90,7 +90,19 @@ A browser test is named `*.browser.test.tsx` and renders components in a real Ch
 
 ## Image tests
 
-`tests/image.image.test.ts` starts the built image with [testcontainers](https://node.testcontainers.org) the way the pod runs it: read-only, as UID 65532, with a tmpfs `/tmp`. It checks that the server starts with only its production dependencies and serves the page, its script, and the CSP header. Everything else is tested against the source.
+`tests/image.image.test.ts` starts the built image with [testcontainers](https://node.testcontainers.org) the way the pod runs it: read-only, as UID 65532, with a tmpfs `/tmp`. Like the database tests, it needs Postgres, and it uses the same fixture to create a fresh database.
+
+Before it starts the image, the test writes a synthetic CPAP data folder, mounts it read-only, and loads the folder's nights into `derived` with `loadDerived`. `loadDerived` writes the image's version to `derived.meta`, so startup skips the rebuild. A rebuild would first wait 2 minutes for the new files to settle. The container uses host networking to reach Postgres on `127.0.0.1`. It listens on a free port that the test picks.
+
+The test waits for `/readyz` to return 200. A 200 shows that:
+
+- the image ships the migrations and the night worker
+- every production dependency resolves
+- piscina starts with a read-only root filesystem
+
+It then checks that the loaded nights are still in `derived` and that exactly one migration ran. Last, it checks that the server serves the page, its script, and the CSP header. Everything else is tested against the source.
+
+Host networking works the same under Docker and Podman on Linux. Docker Desktop on macOS runs containers in a VM, where `127.0.0.1` is the VM's own address. Run the image test on Linux.
 
 Build the image, then point `AIRWAY_IMAGE` at it:
 

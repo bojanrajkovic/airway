@@ -2,4 +2,38 @@
 
 This page covers deploying and running airway, the rebuild command, and runbooks.
 
-Nothing in this area is built yet.
+## Deploy checklist
+
+airway runs as one container from the published image. Before you deploy it, set up:
+
+- **Postgres 19**, and a `DATABASE_URL` for a user that can create schemas. airway creates the `notes`, `drizzle`, and `derived` schemas itself.
+- **An auth proxy**, such as Pomerium, that passes a signed JWT whose `aud` and `iss` are the public hostname of each route ([Auth](auth.md)). Without a proxy, set `AIRWAY_AUTH=none`, and every request acts as the local author.
+- **The CPAP data folder**, mounted read-only at the path in `AIRWAY_CPAP_DATA_PATH`.
+- **Every required environment variable** in [Configuration](configuration.md). If a setting is missing or malformed, the server logs each problem and exits before it listens.
+
+The container runs as UID 65532. It supports a read-only root filesystem if `/tmp` is writable.
+
+Point the probes at these endpoints:
+
+- **Liveness:** `GET /healthz`. It returns 200 once the listener starts.
+- **Readiness:** `GET /readyz`. It returns 503 until the notes migrations finish, the night worker loads, and queries can read `derived`. The response lists the checks that haven't passed ([Server](server.md#readiness)).
+
+On its first start against an empty database, the server rebuilds `derived` from the whole CPAP data folder, so `/readyz` can take minutes to return 200.
+
+## Rebuild by hand
+
+Run the rebuild command in the pod when `/readyz` reports `derived_blocked`, or whenever you want a fresh `derived`:
+
+```sh
+kubectl exec deploy/airway -- /nodejs/bin/node /app/dist/main.js rebuild | pino-pretty
+```
+
+The distroless image has no shell, and `node` isn't on its `PATH`, so the command names the binary by its full path.
+
+The command waits up to 5 minutes for the advisory lock, rebuilds, and exits 0 when it swaps in the new tables ([Ingest](ingest.md#rebuild-command)).
+
+When it fails with `nights_dropped`, the CPAP data folder is missing the folders of nights that `derived` holds, and a rebuild would delete them. The log line includes the count. If the folders are gone for good, run the command again with `--allow-dropped-nights`. The server's startup loop retries every 2 minutes, so `/readyz` returns 200 within 2 minutes of the swap, without a restart.
+
+## Recover from a rollback
+
+`/readyz` reports `unknown_migration` when a newer image migrated the notes and the pod now runs an older image. The older image's queries may not match the newer schema, so `/readyz` keeps returning 503. Deploy the newer image again, or restore the `notes` schema from a backup taken before the migration.

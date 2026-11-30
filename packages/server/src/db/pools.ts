@@ -62,6 +62,8 @@ export function createPools(config: Pick<Config, "databaseUrl">, logger: Logger)
       types,
       // Shows which pool a connection belongs to in pg_stat_activity.
       application_name: `airway-${name}`,
+      // Without a timeout, an attempt to an unreachable host holds a pool slot until TCP times out.
+      connectionTimeoutMillis: 5_000,
       ...settings,
     });
     // pg emits this when an idle connection drops, and crashes the process if nothing listens. The

@@ -4,6 +4,7 @@ import { errAsync } from "neverthrow";
 import { createPools } from "../../src/db/pools.ts";
 import type { NightPool } from "../../src/ingest/pool.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
+import type { Readiness } from "../../src/runtime/startup.ts";
 
 const CONFIG: Config = {
   databaseUrl: "postgres://airway:secret@db.test:5432/airway",
@@ -49,3 +50,7 @@ export function testContext(overrides: Partial<AppContext> = {}): AppContext {
     ...overrides,
   };
 }
+
+/** Resolves to `{ status: "ready" }`, for tests of routes other than /readyz. */
+export const alwaysReady = async (): Promise<Readiness> =>
+  await Promise.resolve({ status: "ready" });

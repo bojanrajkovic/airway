@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../src/http/app.ts";
-import { testContext } from "../support/context.ts";
+import { alwaysReady, testContext } from "../support/context.ts";
 import { MCP_HOST, testIssuer, UI_HOST, type MintOptions } from "../support/tokens.ts";
 
 const issuer = testIssuer();
@@ -35,7 +35,7 @@ function pomeriumApp(jwksUrl = issuer.jwksUrl()): ReturnType<typeof createApp> {
         auth: { mode: "pomerium", uiHost: UI_HOST, mcpHost: MCP_HOST, jwksUrl },
       },
     },
-    { webRoot },
+    { webRoot, readiness: alwaysReady },
   );
 }
 
@@ -130,7 +130,9 @@ describe("requireAuthor with Pomerium", () => {
 
 describe("requireAuthor with auth off", () => {
   it("lets a request with no token through", async () => {
-    const response = await createApp(testContext(), { webRoot }).request("/trpc/ping");
+    const response = await createApp(testContext(), { webRoot, readiness: alwaysReady }).request(
+      "/trpc/ping",
+    );
 
     expect(response.status).not.toBe(403);
   });

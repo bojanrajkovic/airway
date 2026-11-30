@@ -4,27 +4,67 @@ The server in `packages/server` is one Node process, a Hono app that serves the 
 
 ## Startup and shutdown
 
+`main.ts` passes the command-line arguments to `parseCommand` from `src/runtime/command.ts` before it loads the config:
+
+- With no argument, it starts the server, as below.
+- `rebuild` runs the rebuild command with the remaining arguments and exits with its code ([Ingest](ingest.md#rebuild-command)). It builds the context and skips the listener and the notes migrations.
+- With any other argument, `main.ts` writes the usage line `main.js [rebuild [--allow-dropped-nights]]` to stderr and exits with code 2.
+
 ```mermaid
 sequenceDiagram
   participant Main as main.ts
-  participant Config as config.ts
+  participant Startup as runtime/startup.ts
   participant HTTP as HTTP listener
   participant Stack as AsyncDisposableStack
-  Main->>Config: loadConfig()
-  Config-->>Main: config, or problems (exit 1)
-  Main->>Main: create the root logger and AppContext
+  Main->>Main: loadConfig(), or exit 1
+  Main->>Stack: createAppContext(): pools, night pool
+  Main->>Startup: startServer()
   Main->>HTTP: listen on PORT
   HTTP->>Stack: register close()
-  Note over Main,Stack: later startup work runs here, while /healthz already answers
+  Startup->>Stack: register dispose()
+  Main->>Main: night pool warm-up
+  Note over HTTP: /healthz returns 200, /readyz returns 503
+  par
+    Startup->>Startup: migrateNotes(), retried every 2 minutes on failure
+  and
+    Startup->>Startup: startIngest(): rebuild if needed, then poll
+  end
+  Note over HTTP: /readyz returns 200 once every check passes
   Main->>Stack: SIGTERM or SIGINT: disposeAsync()
-  Stack->>HTTP: close, in reverse order of registration
+  Stack->>Startup: stop the retries and ingest
+  Stack->>HTTP: close
+  Stack->>Stack: close the night pool, then the database pools
 ```
 
-The listener starts before anything else, so the pod answers `/healthz` while slower startup work runs. Each component that holds a resource registers its cleanup with one `AsyncDisposableStack`. On SIGTERM or SIGINT, the stack runs the cleanups in reverse order of registration.
+`createAppContext(config, logger, { nightWorker })` in `src/runtime/context.ts` builds the context and returns it with an `AsyncDisposableStack` that disposes the pools and the night pool. The server adds the listener and the startup work to the same stack, so on SIGTERM or SIGINT the stack disposes them before the pools.
+
+`startServer(ctx, { migrationsFolder })` in `src/runtime/startup.ts` runs the notes migrations from `dist/migrations/` ([Notes](notes.md#migrations)) and starts ingest ([Ingest](ingest.md#startup)) at the same time, because `derived` doesn't depend on `notes`. Both acquire airway's advisory lock, so only one of them runs its locked steps at a time. Ingest reads `derived.meta` without the lock, so it can decide that `derived` is current while a migration waits for the lock. `startServer` retries a failed migration run after 2 minutes. After `unknown_migration`, it stops retrying and logs an error, because a person has to deploy the newer image again.
+
+Disposing the startup work waits for a migration, poll, or rebuild in flight. A rebuild can outlast Kubernetes' termination grace period, and Kubernetes then ends it with SIGKILL. Killing a rebuild is safe, because the rebuild swaps in its tables only at its last step. The next pod starts the rebuild over.
+
+### Readiness
+
+`GET /readyz` returns 200 `{"status":"ready"}` once every check passes, and 503 otherwise. A 503's body lists each check that hasn't passed:
+
+```json
+{ "status": "not_ready", "reasons": [{ "kind": "notes_migrating" }, { "kind": "derived_rebuilding" }] }
+```
+
+| Reason | Meaning |
+|---|---|
+| `database_unreachable` | `select 1` on the `api` pool failed or took more than 2 seconds. |
+| `night_pool_not_ready` | The night pool's warm-up task is still running or has failed. |
+| `notes_migrating` | The notes migrations are still running. |
+| `migration_failed` | A migration run failed, and startup retries it in 2 minutes. |
+| `unknown_migration` | The database has a migration from a newer image, so this image is a rollback. |
+| `derived_rebuilding` | Ingest is deciding whether to rebuild, or a rebuild is running and queries can't read the old tables. |
+| `derived_blocked` | Ingest's startup loop is blocked. The `reason` field contains the loop's error, such as `nights_dropped`. |
+
+`readinessReasons(inputs)` computes the list. `/readyz` runs the database check on each request, so Kubernetes stops sending traffic to a pod that loses its database. Both endpoints skip authentication and tracing.
 
 ## Shared dependencies
 
-`src/runtime/context.ts` defines `AppContext`: the config, the root logger, a clock, the database pools, and the night pool ([Ingest](ingest.md#night-pool)). `main.ts` builds the context once and passes the whole context to the code that needs it. A service takes the context plus its own arguments, and logs through `ctx.logger.child({ module })`. Tests build a context with `testContext()` from `tests/support/context.ts`. That context has synthetic config, a silent logger, a fixed clock, database pools that connect only when a test queries them, and a stub night pool whose `run` returns `worker_failed` for every night.
+`src/runtime/context.ts` defines `AppContext`: the config, the root logger, a clock, the database pools, and the night pool ([Ingest](ingest.md#night-pool)). `createAppContext` builds the context once, and `main.ts` passes the whole context to the code that needs it. A service takes the context plus its own arguments, and logs through `ctx.logger.child({ module })`. Tests build a context with `testContext()` from `tests/support/context.ts`. That context has synthetic config, a silent logger, a fixed clock, database pools that connect only when a test queries them, and a stub night pool whose `run` returns `worker_failed` for every night.
 
 ## Database pools
 
@@ -38,7 +78,7 @@ The listener starts before anything else, so the pod answers `/healthz` while sl
 
 Each pool's connections appear in `pg_stat_activity` as `airway-<pool>`. The `api` and `agent` pools set `search_path`, so SQL from the explorer or an agent can name a table such as `nights` without its schema.
 
-Pools connect on their first query, so a server with no database still starts and answers `/healthz`. Shutdown closes the pools after the listener stops. When an idle connection drops, the pool logs the error and opens a replacement on the next query.
+Pools connect on their first query, so a server with no database still starts and answers `/healthz`. A connection attempt to an unreachable database host times out after 5 seconds and releases its pool slot. Shutdown closes the pools after the listener stops. When an idle connection drops, the pool logs the error and opens a replacement on the next query.
 
 Each pool parses three Postgres types into the types that airway uses:
 
@@ -50,10 +90,11 @@ Each pool sets its own parsers and leaves pg's global `types` unchanged, so othe
 
 ## Routes
 
-`createApp(ctx, { webRoot })` in `src/http/app.ts` builds the app:
+`createApp(ctx, { webRoot, readiness })` in `src/http/app.ts` builds the app:
 
 - `createApp` sets the Content-Security-Policy header from `@airway/contract/csp` on every response, including 404s and errors.
 - `GET /healthz` answers `{"status":"ok"}`.
+- `GET /readyz` returns the result of `readiness()` as JSON, with status 200 or 503 ([Readiness](#readiness)).
 - `/assets/*` serves the web build's hashed files and returns 404 for a file that's missing.
 - Any other `GET` returns `index.html`, so a deep link such as `/explore?q=…` loads the web app, which reads the URL.
 - The `onError` handler logs an unhandled error and returns a plain-text 500 response without the error's details.

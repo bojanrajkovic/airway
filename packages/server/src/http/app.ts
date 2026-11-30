@@ -5,6 +5,7 @@ import { trpcServer } from "@hono/trpc-server";
 import { Hono, type Context } from "hono";
 import { requireAuthor, type AuthorEnv } from "../auth/middleware.ts";
 import type { AppContext } from "../runtime/context.ts";
+import type { Readiness } from "../runtime/startup.ts";
 import { createContext } from "../trpc/context.ts";
 import { appRouter } from "../trpc/router.ts";
 
@@ -15,13 +16,15 @@ export type AppOptions = {
    * server serves only the API.
    */
   webRoot: string | undefined;
+  /** Computes the /readyz response. main.ts passes the `readiness` that `startServer` returns. */
+  readiness: () => Promise<Readiness>;
 };
 
 /**
  * Builds airway's HTTP app. To add a module that serves HTTP, mount its sub-app here with
  * `app.route(path, routes(ctx))`, before the deep-link fallback.
  */
-export function createApp(ctx: AppContext, { webRoot }: AppOptions): Hono {
+export function createApp(ctx: AppContext, { webRoot, readiness }: AppOptions): Hono {
   const app = new Hono();
   const log = ctx.logger.child({ module: "http" });
 
@@ -37,6 +40,11 @@ export function createApp(ctx: AppContext, { webRoot }: AppOptions): Hono {
   });
 
   app.get("/healthz", (c) => c.json({ status: "ok" }));
+  app.get("/readyz", async (c) => {
+    const answer = await readiness();
+
+    return c.json(answer, answer.status === "ready" ? 200 : 503);
+  });
 
   // requireAuthor is mounted here, rather than in each module, so it covers every route under these
   // paths.

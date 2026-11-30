@@ -21,8 +21,22 @@ jobs:
       packages: write # Pushes the image to ghcr.io.
       id-token: write # Signs the provenance with GitHub's OIDC identity.
       attestations: write # Stores the provenance with the repo's attestations.
+    # The image test runs the image against this Postgres. ci.yml's db job pins the same image.
+    services:
+      postgres:
+        image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+        env:
+          POSTGRES_PASSWORD: airway
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
     env:
       IMAGE: ghcr.io/${{ github.repository }}
+      AIRWAY_TEST_POSTGRES_URL: postgres://postgres:airway@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
