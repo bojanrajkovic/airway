@@ -19,7 +19,7 @@ catalog:
   "@opentelemetry/sdk-metrics": 3.1.1
   "@opentelemetry/sdk-node": 0.301.2
   "@opentelemetry/sdk-trace": 3.1.1
-  "@rolldown/plugin-babel": 0.3.1
+  "@rolldown/plugin-babel": 0.3.2
   "@stylistic/eslint-plugin": 6.0.1
   "@trpc/server": 11.31.7
   # Every tsconfig extends this alias, so a Node major bump changes only this line.
