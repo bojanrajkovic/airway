@@ -1,6 +1,6 @@
 import type { Config } from "../config.ts";
-import type { Pools } from "../db/pools.ts";
-import type { NightPool } from "../ingest/pool.ts";
+import { createPools, type Pools } from "../db/pools.ts";
+import { createNightPool, type NightPool } from "../ingest/pool.ts";
 import type { Logger } from "../logger.ts";
 
 /**
@@ -18,3 +18,29 @@ export type AppContext = {
   /** Computes nights in worker threads. */
   nightPool: NightPool;
 };
+
+/** Pairs a context with the stack that disposes its pools. */
+export type OwnedContext = { ctx: AppContext; resources: AsyncDisposableStack };
+
+/**
+ * Builds the `AppContext` that the server and the rebuild command share. The night pool's workers
+ * load `nightWorker`. Disposing `resources` closes the night pool and then the database pools.
+ * Register anything that uses the pools, such as the listener, on `resources` after this returns,
+ * so the stack disposes it before the pools.
+ */
+export function createAppContext(
+  config: Config,
+  logger: Logger,
+  { nightWorker }: { nightWorker: string },
+): OwnedContext {
+  const resources = new AsyncDisposableStack();
+  const ctx: AppContext = {
+    config,
+    logger,
+    clock: () => Temporal.Now.instant(),
+    db: resources.use(createPools(config, logger)),
+    nightPool: resources.use(createNightPool({ config, logger }, { filename: nightWorker })),
+  };
+
+  return { ctx, resources };
+}

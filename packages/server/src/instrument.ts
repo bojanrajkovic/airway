@@ -25,7 +25,7 @@ import { loadModule, normalizeSync } from "libpg-query";
  * The HTTP instrumentation skips requests to these health check paths, which would otherwise make
  * up most spans and request metrics.
  */
-const PROBE_PATHS = new Set(["/healthz"]);
+const PROBE_PATHS = new Set(["/healthz", "/readyz"]);
 
 /** Replaces each literal in `sql` with `$1`, `$2`, and so on. Returns "" for invalid SQL. */
 function normalized(sql: string): string {

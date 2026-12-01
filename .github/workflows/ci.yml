@@ -54,7 +54,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     # scripts/db.sh runs the same image and digest locally.
-    services:
+    services: &postgres
       postgres:
         image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
         env:
@@ -66,7 +66,7 @@ jobs:
           --health-interval 2s
           --health-timeout 5s
           --health-retries 15
-    env:
+    env: &postgres-url
       AIRWAY_TEST_POSTGRES_URL: postgres://postgres:airway@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -119,6 +119,9 @@ jobs:
     name: Image
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    # The image test runs the image against this Postgres.
+    services: *postgres
+    env: *postgres-url
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

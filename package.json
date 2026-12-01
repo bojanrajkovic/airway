@@ -26,6 +26,8 @@
     "build": "pnpm --recursive build"
   },
   "devDependencies": {
+    "@airway/synthetic": "workspace:*",
+    "@airway/testing": "workspace:*",
     "@stylistic/eslint-plugin": "catalog:",
     "@tsconfig/node": "catalog:",
     "@tsconfig/strictest": "catalog:",

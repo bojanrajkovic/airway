@@ -34,7 +34,7 @@ Every span and metric carries `service.name` `airway`, `service.version` from `A
 
 ## Traces
 
-Inbound HTTP requests get a span each, except kubelet probes (`/healthz`). Every span's `url.query` is blanked, because query strings are noisy and don't help debugging.
+The HTTP instrumentation creates a span for each inbound request, except kubelet probes (`/healthz` and `/readyz`). `/readyz` suppresses tracing around its database check, which would otherwise start a root `pg` span on every probe. Every span's `url.query` is blanked, because query strings are noisy and don't help debugging.
 
 The instrumentation records a client span for each Postgres query and for each connection taken from a pool. The query's span records the SQL text, which `libpg-query` normalizes the way `pg_stat_statements` does: every literal becomes `$1`, `$2`, and so on. You can find a slow query by its text. The values in SQL that a person types into the SQL view, or that an agent sends, are replaced before the text is recorded. SQL that doesn't parse is recorded blank. Bound values are never recorded.
 

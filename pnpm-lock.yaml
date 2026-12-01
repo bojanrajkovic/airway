@@ -187,6 +187,12 @@ importers:
 
   .:
     devDependencies:
+      '@airway/synthetic':
+        specifier: workspace:*
+        version: link:packages/synthetic
+      '@airway/testing':
+        specifier: workspace:*
+        version: link:packages/testing
       '@stylistic/eslint-plugin':
         specifier: 'catalog:'
         version: 6.0.1(eslint@10.16.0)(oxlint@1.95.0(oxlint-tsgolint@7.0.2009))

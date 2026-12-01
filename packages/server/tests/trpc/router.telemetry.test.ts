@@ -5,10 +5,10 @@ import { TRPCError } from "@trpc/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../src/http/app.ts";
 import { procedure, router } from "../../src/trpc/init.ts";
-import { testContext } from "../support/context.ts";
+import { alwaysReady, testContext } from "../support/context.ts";
 
 const { spans, metricReader } = inMemoryTelemetry();
-const app = createApp(testContext(), { webRoot: undefined });
+const app = createApp(testContext(), { webRoot: undefined, readiness: alwaysReady });
 
 beforeEach(() => {
   spans.reset();

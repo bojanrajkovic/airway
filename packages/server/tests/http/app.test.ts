@@ -4,7 +4,7 @@ import path from "node:path";
 import { CSP } from "@airway/contract/csp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../src/http/app.ts";
-import { testContext } from "../support/context.ts";
+import { alwaysReady, testContext } from "../support/context.ts";
 
 let webRoot = "";
 
@@ -27,7 +27,9 @@ describe("createApp", () => {
     ["/assets/missing.js", 404, undefined],
     ["/healthz", 200, '{"status":"ok"}'],
   ])("answers GET %s with status %i and exactly one CSP header", async (url, status, body) => {
-    const response = await createApp(testContext(), { webRoot }).request(url);
+    const response = await createApp(testContext(), { webRoot, readiness: alwaysReady }).request(
+      url,
+    );
 
     expect(response.status).toBe(status);
     expect(response.headers.get("content-security-policy")).toBe(CSP);
