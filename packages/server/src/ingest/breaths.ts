@@ -55,8 +55,8 @@ export type DetectedBreaths = {
   /** Lists each breath's peak-to-trough flow, in L/s. */
   amplitude: Float64Array;
   /**
-   * Lists each breath's inspiratory volume in litres. The volume is the integral of positive flow
-   * from the onset to the out-breath's zero crossing.
+   * Lists each breath's inspiratory volume in litres. The volume is the integral of positive raw
+   * flow from the onset to the out-breath's zero crossing.
    */
   inspiratoryVolume: Float64Array;
 };
@@ -64,13 +64,15 @@ export type DetectedBreaths = {
 type State = "none" | "in" | "out";
 
 /**
- * Finds the breaths in smoothed flow `f`. An onset is the zero crossing where flow rises from
- * below −0.01 L/s to above +0.01 L/s. Skips an onset that comes less than 1.0 s after the
- * previous accepted onset, so the earlier breath continues through it. A breath ends where the
- * next one starts. Drops the flow before the first onset, and drops the last breath because it has
- * no end.
+ * Finds the breaths in smoothed flow `f` and integrates the raw flow `raw` for each breath's
+ * volume. An onset is the zero crossing where flow rises from below −0.01 L/s to above +0.01 L/s.
+ * Skips an onset that comes less than 1.0 s after the previous accepted onset, so the earlier
+ * breath continues through it. A breath ends where the next one starts. Drops the flow before the
+ * first onset, and drops the last breath because it has no end. Smoothing stops noise from adding
+ * zero crossings. The moving average also mixes the negative flow around each crossing into the
+ * in-breath, so a volume integrated from smoothed flow comes out low.
  */
-export function detectBreaths(f: Float64Array): DetectedBreaths {
+export function detectBreaths(f: Float64Array, raw: Float64Array): DetectedBreaths {
   const onsets: number[] = [];
   const outOnsets: number[] = [];
   let state: State = "none";
@@ -148,12 +150,13 @@ export function detectBreaths(f: Float64Array): DetectedBreaths {
       min = Math.min(min, value);
     }
 
-    // Inspiratory volume is the trapezoid-rule integral of flow from the onset to the out-breath's
-    // start, with a 40 ms step between samples. Negative flow counts as zero.
+    // Inspiratory volume is the trapezoid-rule integral of raw flow from the onset to the
+    // out-breath's start, with a 40 ms step between samples. Negative flow counts as zero.
     let volume = 0;
 
     for (let i = start; i < outStart; i += 1) {
-      volume += ((Math.max(f[i] ?? 0, 0) + Math.max(f[i + 1] ?? 0, 0)) * (SAMPLE_MS / 1000)) / 2;
+      volume +=
+        ((Math.max(raw[i] ?? 0, 0) + Math.max(raw[i + 1] ?? 0, 0)) * (SAMPLE_MS / 1000)) / 2;
     }
 
     breaths.duration[k] = end - start;
@@ -193,7 +196,7 @@ export function toBreaths(
   signal: EdfSignalHeader,
   start: Temporal.Instant,
 ): Pick<BreathBlock, "ts" | "duration" | "amplitude" | "inspiratory_volume"> {
-  const detected = detectBreaths(filterFlow(flow, signal));
+  const detected = detectBreaths(filterFlow(flow, signal), flow);
   const decimals = decimalsForStep(step(signal));
   const first = start.epochMilliseconds;
   const samplesPerSecond = 1000 / SAMPLE_MS;

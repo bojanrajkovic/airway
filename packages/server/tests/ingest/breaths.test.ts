@@ -21,10 +21,13 @@ const flowOf = (seconds: number, at: (t: number) => number): Float64Array =>
 // each zero crossing between two samples, so float error can't move an onset.
 const sine = (t: number): number => 0.3 * Math.sin((2 * Math.PI * (t + 0.02)) / 3);
 
+// Returns `flow` as both the smoothed and the raw argument to `detectBreaths`.
+const twice = (flow: Float64Array): [Float64Array, Float64Array] => [flow, flow];
+
 describe("detectBreaths", () => {
   it("finds one breath per period, leaving out the first and the last", () => {
     // 20 periods: the first in-breath has no out-breath before it, and the last breath has no end.
-    const breaths = detectBreaths(flowOf(60, sine));
+    const breaths = detectBreaths(...twice(flowOf(60, sine)));
 
     expect(breaths.start).toHaveLength(18);
     expect([...breaths.duration]).toEqual(Array.from({ length: 18 }, () => 75));
@@ -32,11 +35,21 @@ describe("detectBreaths", () => {
   });
 
   it("measures a sine breath's peak to trough and its in-breath volume", () => {
-    const breaths = detectBreaths(flowOf(12, sine));
+    const breaths = detectBreaths(...twice(flowOf(12, sine)));
 
     expect(breaths.amplitude[0]).toBeCloseTo(0.6, 3);
     // The area under a half sine of height 0.3 over 1.5 s is 2 × 0.3 × 1.5 / π.
     expect(breaths.inspiratoryVolume[0]).toBeCloseTo((2 * 0.3 * 1.5) / Math.PI, 2);
+  });
+
+  it("integrates the raw flow for volume and finds onsets in the smoothed flow", () => {
+    const breaths = detectBreaths(
+      flowOf(12, sine),
+      flowOf(12, (t) => 2 * sine(t)),
+    );
+
+    expect(breaths.start[0]).toBe(75);
+    expect(breaths.inspiratoryVolume[0]).toBeCloseTo((2 * 0.6 * 1.5) / Math.PI, 2);
   });
 
   it("keeps a breath whole when flow dips below zero for less than 1.0 s", () => {
@@ -49,17 +62,17 @@ describe("detectBreaths", () => {
       return t > 3 && phase > 0.5 && phase < 0.9 ? -0.05 : sine(t);
     };
 
-    expect(detectBreaths(flowOf(60, dipped)).start).toHaveLength(18);
+    expect(detectBreaths(...twice(flowOf(60, dipped))).start).toHaveLength(18);
   });
 
   it("counts flow of exactly the threshold as a crossing", () => {
     const square = (t: number): number => (t % 3 < 1.5 ? BREATH_THRESHOLD : -BREATH_THRESHOLD);
 
-    expect(detectBreaths(flowOf(60, square)).start).toHaveLength(18);
+    expect(detectBreaths(...twice(flowOf(60, square))).start).toHaveLength(18);
   });
 
   it("finds no breaths in flow that stays inside the thresholds", () => {
-    expect(detectBreaths(flowOf(60, (t) => 0.005 * Math.sin(t))).start).toHaveLength(0);
+    expect(detectBreaths(...twice(flowOf(60, (t) => 0.005 * Math.sin(t)))).start).toHaveLength(0);
   });
 });
 
