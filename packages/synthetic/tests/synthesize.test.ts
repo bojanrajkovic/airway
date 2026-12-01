@@ -157,7 +157,7 @@ describe("synthesize", () => {
     const edited = run([first, { ...second, segments: [], eventFiles: [] }, ...rest]).rows;
 
     expect(edited.daily_usage.find((row) => row.day.equals(second.night))?.usage).toBe(
-      second.str["OnDuration"],
+      second.str["Duration"],
     );
 
     const nightRows: readonly { night: Temporal.PlainDate | null }[] = [
@@ -178,9 +178,9 @@ describe("synthesize", () => {
     const gap = run([first, third].filter((night) => night !== undefined)).rows;
 
     expect(gap.daily_usage.map((row) => row.usage)).toEqual([
-      first?.str["OnDuration"],
+      first?.str["Duration"],
       0,
-      third?.str["OnDuration"],
+      third?.str["Duration"],
     ]);
   });
 

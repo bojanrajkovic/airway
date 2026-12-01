@@ -245,7 +245,7 @@ export function syntheticNights(options: SyntheticOptions): Result<Synthetic, Ed
 
   return ok({
     nights: nights.map((night) => {
-      patientHours += night.str["OnDuration"] / 60;
+      patientHours += night.str["Duration"] / 60;
 
       return { ...night, str: { ...night.str, PatientHours: Math.floor(patientHours) } };
     }),
@@ -767,8 +767,8 @@ function strValues(
 
   const values: Omit<NightStr, "PatientHours"> = {
     MaskEvents: 2 * periods.length,
-    Duration: usage + r.int(2, 11),
-    OnDuration: usage,
+    Duration: usage,
+    OnDuration: usage + r.int(2, 11),
     Mode: 1,
     ...breathing.settings,
     "S.AS.MinPress": breathing.pressure.min,

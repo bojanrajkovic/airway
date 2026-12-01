@@ -39,7 +39,7 @@ The AHI is the number of apneas and hypopneas per hour of mask-on time. STR.edf 
 
 1. For a night with no usage, the check returns `no_usage`.
 2. airway counts hypopneas and obstructive, central, and unclassified apneas, including those outside mask-on time. It skips arousals and `other` events.
-3. airway's index in tenths is `600 × events ÷ usage`, rounded down. STR.edf stores usage (`OnDuration`) in whole minutes, so both operands are integers.
+3. airway's index in tenths is `600 × events ÷ usage`, rounded down. STR.edf's `Duration` signal stores usage (mask-on time) in whole minutes, so both operands are integers.
 4. STR.edf stores the machine's AHI in 0.1 steps, so airway rounds it to tenths to drop float noise.
 5. The check returns `match` when the two values are equal. It returns `mismatch` when they differ or when STR.edf has no machine AHI.
 
