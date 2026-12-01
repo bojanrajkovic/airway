@@ -69,8 +69,8 @@ type State = "none" | "in" | "out";
  * Skips an onset that comes less than 1.0 s after the previous accepted onset, so the earlier
  * breath continues through it. A breath ends where the next one starts. Drops the flow before the
  * first onset, and drops the last breath because it has no end. Smoothing stops noise from adding
- * zero crossings. But the moving average also mixes negative flow from around each crossing into
- * the in-breath, so integrating smoothed flow gives volumes about 2% low on real nights.
+ * zero crossings. The moving average also mixes the negative flow around each crossing into the
+ * in-breath, so a volume integrated from smoothed flow comes out low.
  */
 export function detectBreaths(f: Float64Array, raw: Float64Array): DetectedBreaths {
   const onsets: number[] = [];
