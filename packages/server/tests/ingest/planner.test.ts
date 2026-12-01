@@ -21,6 +21,7 @@ const scanned = (path: string, night: Temporal.PlainDate | null): ScannedFile =>
   night,
   size: 100,
   ctime: Temporal.Instant.from("2030-01-08T14:00:00Z"),
+  mtime: Temporal.Instant.from("2030-01-08T14:00:00Z"),
 });
 const ready = (path: string, night: Temporal.PlainDate | null, sha256 = "a"): ReadyFile => ({
   ...scanned(path, night),

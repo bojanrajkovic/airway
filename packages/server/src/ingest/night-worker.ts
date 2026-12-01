@@ -1,6 +1,7 @@
 // Computes nights for the night pool. The build bundles this file as dist/night-worker.js. Each
 // worker thread loads it once and runs one task at a time. Workers inherit the main thread's
 // `--import instrument.js`, so each one exports its own spans.
+import { threadId } from "node:worker_threads";
 import { context } from "@opentelemetry/api";
 import { move, transferableSymbol, valueSymbol, workerData } from "piscina";
 import { transformer } from "@airway/contract/transformer";
@@ -31,7 +32,7 @@ let ctx: WorkerContext | undefined = undefined;
 function workerContext(data: WorkerData): WorkerContext {
   if (ctx === undefined) {
     const config = transformer.deserialize<Config>(data.config);
-    ctx = { config, logger: createLogger(config.logLevel).child({ module: "ingest.worker" }) };
+    ctx = { config, logger: createLogger(config.logLevel).child({ thread: threadId }) };
   }
 
   return ctx;
