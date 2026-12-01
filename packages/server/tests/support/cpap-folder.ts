@@ -76,7 +76,7 @@ export function fileStates(files: readonly CpapFile[]): FileStates {
     }
 
     const night = folder === undefined ? null : Temporal.PlainDate.from(folder);
-    const scanned = { path, kind, night, size: bytes.length, ctime: CTIME };
+    const scanned = { path, kind, night, size: bytes.length, ctime: CTIME, mtime: CTIME };
     const isEdf = kind !== FileKind.Crc && kind !== FileKind.Identification;
     const edf = isEdf ? readHeader(bytes)._unsafeUnwrap() : null;
 

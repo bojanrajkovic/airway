@@ -1,4 +1,4 @@
-import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import pg from "pg";
 import { expect, onTestFinished } from "vitest";
@@ -133,6 +133,28 @@ test("fails with str_not_ready while STR.edf is in its 2-minute wait, and keeps 
   expect(result._unsafeUnwrapErr()).toEqual({ kind: "str_not_ready" });
   expect(await count(pool, "derived.nights")).toBe(2);
   expect(await schemas(pool)).toEqual(["derived"]);
+});
+
+test("rebuilds a fresh copy at once when the copy preserved the files' old mtimes", async ({
+  databaseUrl,
+}) => {
+  const pool = await cleanPool(databaseUrl);
+  const ctx = await importContext(syntheticFolder(2));
+  const root = ctx.config.cpapDataPath;
+  const dayAgo = new Date(Date.now() - 86_400_000);
+
+  // Writing the folder set every ctime to now. Set every mtime to a day ago, as a copy that
+  // preserves file times would.
+  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) {
+      await utimes(join(entry.parentPath, entry.name), dayAgo, dayAgo);
+    }
+  }
+
+  const result = await run({ ...ctx, clock: () => Temporal.Now.instant() }, pool);
+
+  expect(result.isOk()).toBe(true);
+  expect(await count(pool, "derived.nights")).toBe(2);
 });
 
 test("fails with nothing_imported when every night fails, and keeps derived", async ({

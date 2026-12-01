@@ -16,7 +16,7 @@ import { inSpanAsync } from "../telemetry.ts";
 import { importFolder, type ImportError, type ImportSummary } from "./import.ts";
 import { DERIVED_SCHEMA_HASH } from "./meta.ts";
 import { ImportMetrics } from "./metrics.ts";
-import { scanCpapData, type Scan, type ScanError } from "./scan.ts";
+import { scanCpapData, type Scan, type ScannedFile, type ScanError } from "./scan.ts";
 
 type NightsDropped = { kind: "nights_dropped"; count: number };
 type RefusedRebuild = NightsDropped | { kind: "str_not_ready" } | { kind: "nothing_imported" };
@@ -97,6 +97,18 @@ function prepare(
 }
 
 /**
+ * Returns the earlier of `file`'s mtime and ctime, which a rebuild uses as the time the file last
+ * changed. A copy sets every ctime to the time of the copy. A copy that preserves file times then
+ * sets each mtime to the original's, so an old file is ready at once. A copy from a host with a
+ * skewed clock can set an mtime in the future, and this function then returns ctime.
+ */
+export const lastChanged = ({
+  ctime,
+  mtime,
+}: Pick<ScannedFile, "ctime" | "mtime">): Temporal.Instant =>
+  Temporal.Instant.compare(mtime, ctime) < 0 ? mtime : ctime;
+
+/**
  * Imports the folder into derived_next, rejects an import that would empty the tables, and adds
  * the foreign keys and meta row.
  */
@@ -107,7 +119,7 @@ function load(
   return importFolder(
     ctx,
     { client, pool, schema: "derived_next" },
-    { imported: [], seen: new Map(), since: (file) => file.ctime },
+    { imported: [], seen: new Map(), since: lastChanged },
     new ImportMetrics(),
   )
     .andThen((summary): Result<ImportSummary, RefusedRebuild> => checkImport(summary))
@@ -160,8 +172,8 @@ function swap(client: pg.ClientBase, logger: Logger): ResultAsync<void, QueryErr
  *    unless `allowDroppedNights` is true.
  * 2. Drops any derived_old or derived_next that a crashed rebuild left behind, and creates
  *    derived_next with its indexes.
- * 3. Imports the whole folder into derived_next. A file whose ctime is more than 2 minutes old is
- *    ready at once.
+ * 3. Imports the whole folder into derived_next. A file whose `lastChanged` time is more than 2
+ *    minutes old is ready at once.
  * 4. Fails with `str_not_ready` or `nothing_imported` when the import would empty the tables.
  * 5. Adds the foreign keys and writes the meta row.
  * 6. Renames derived to derived_old and derived_next to derived in one statement, then drops

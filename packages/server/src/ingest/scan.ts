@@ -9,8 +9,8 @@ import { inSpanAsync } from "../telemetry.ts";
 import { readFailed, type ReadFailed } from "./read.ts";
 
 /**
- * Describes a file that ingest reads. `size` and `ctime` come from one stat call, and `path` is
- * relative to the CPAP data folder.
+ * Describes a file that ingest reads. `size`, `ctime`, and `mtime` come from one stat call. `path`
+ * is relative to the CPAP data folder.
  */
 export type ScannedFile = {
   path: string;
@@ -22,6 +22,11 @@ export type ScannedFile = {
   night: Temporal.PlainDate | null;
   size: number;
   ctime: Temporal.Instant;
+  /**
+   * Records when the file's data last changed. A copy that preserves file times sets it to the
+   * original's mtime, so it can be earlier than `ctime`.
+   */
+  mtime: Temporal.Instant;
 };
 
 export enum SkipReason {
@@ -98,7 +103,7 @@ function nightOf(name: string): Temporal.PlainDate | null {
  * - Identification.tgt
  * - the BRP, PLD, and EVE files in each DATALOG/YYYYMMDD folder
  *
- * The scan reads only each file's size and ctime, with one stat call per file. It treats a missing
+ * The scan reads only each file's size, ctime, and mtime, with one stat call per file. It treats a missing
  * DATALOG folder as empty. Any read error fails the scan, and the next poll tries again.
  *
  * The scan skips and counts these entries:
@@ -148,6 +153,7 @@ async function walk(root: string): Promise<Scan> {
       night,
       size: Number(stats.size),
       ctime: Temporal.Instant.fromEpochNanoseconds(stats.ctimeNs),
+      mtime: Temporal.Instant.fromEpochNanoseconds(stats.mtimeNs),
     });
   }
 
