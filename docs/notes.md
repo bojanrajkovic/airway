@@ -77,3 +77,7 @@ pnpm --filter @airway/contract migrations:generate --name <what-changed>
 CI runs the same script in the step "Check the notes migrations are up to date". If the script creates a migration in CI, a schema change was committed without its migration, and the step fails.
 
 A migration that changes stored notes is a breaking change, so mark its PR title with `!`.
+
+The server's build copies the migrations to `dist/migrations/`. At startup, `migrateNotes` in `db/migrate.ts` applies them on the write pool while it holds airway's advisory lock. Polls and rebuilds take the same lock, so they can't run during a migration. It waits up to 5 minutes for the lock. Drizzle records each applied migration's hash in `drizzle.__drizzle_migrations`.
+
+Before it applies any migration, `migrateNotes` compares the recorded hashes with the hashes of the image's migrations. If a recorded hash is missing from the image's migrations, a newer image migrated the database, and this image is a rollback. The older image's queries may not match the newer schema, so `migrateNotes` fails with `unknown_migration` before it applies any migration. To recover, deploy the newer image again or restore the `notes` schema from a backup.
