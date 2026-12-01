@@ -64,7 +64,7 @@ describe("syntheticNights", () => {
   it.each(nights.map((night) => [night.night.toString(), night] as const))(
     "%s scores AHI with the integer formula and counts two mask events per session",
     (_date, night) => {
-      const usage = night.str["OnDuration"];
+      const usage = night.str["Duration"];
       const tenths = (n: number): number => Math.floor((600 * n) / usage) / 10;
       const apneas = counts(night, "obstructive_apnea", "central_apnea", "unclassified_apnea");
 

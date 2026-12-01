@@ -27,8 +27,9 @@ export const PLD_SAMPLE_COLUMNS = [
 /** Pairs each STR signal that airway stores per night with its column in the `nights` dataset. */
 export const STR_NIGHT_COLUMNS = [
   ["MaskEvents", "mask_events"],
-  ["Duration", "machine_on"],
-  ["OnDuration", "usage"],
+  // Duration stores mask-on time, and OnDuration stores machine-on time.
+  ["Duration", "usage"],
+  ["OnDuration", "machine_on"],
   ["AmbHumidity.50", "ambient_humidity_p50"],
   ["HumTemp.50", "humidifier_temperature_p50"],
   ["HTubeTemp.50", "tube_temperature_p50"],
