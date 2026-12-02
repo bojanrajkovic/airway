@@ -16,7 +16,7 @@ RUN pnpm --filter @airway/server deploy --prod --offline /out
 # The container runs as UID 65532.
 # The image name includes the Node major version.
 # When that version changes, scripts/renovate/distroless-node.sh updates the image name.
-FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:a84242e747fbb5aaaa0180c273b6f7130ca34b3300082192ef58eea96089eb3c
+FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:077050cf9333a4f9e51239fa2d51edb4cb1d31047eb23bfc428a2b33218ddb98
 ENV NODE_ENV=production PORT=3000
 WORKDIR /app
 COPY --from=build /out/package.json ./
