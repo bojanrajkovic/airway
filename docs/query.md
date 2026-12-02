@@ -231,3 +231,36 @@ When the signal aborts, `runStatements` runs `select pg_cancel_backend($1)` on t
 ### Connections
 
 A connection goes back to its pool after a `sql_error` or a `timeout`, because both leave it usable. `runStatements` destroys the connection after an abort, because a late cancel could otherwise fail the connection's next statement. It also destroys a connection whose `rollback` or `discard all` failed. The pool opens a replacement on its next query.
+
+### Raw SQL
+
+`runSql(ctx, text, { pool, cap, signal })` in `packages/server/src/sql/sql-service.ts` runs one statement from the SQL view or an agent, and returns a `SqlResult`.
+
+`runSql` removes white space and semicolons from the end of the text, wraps it with `wrapStatement`, and runs it with `runStatements`. Only a statement that works inside `select * from (...)` runs: `SELECT`, `WITH ... SELECT`, `VALUES`, and `TABLE`. `EXPLAIN` and `SHOW` return Postgres's syntax error as a `sql_error`.
+
+The caller passes the row cap, which is 10,000 rows for the web app (`WEB_ROW_LIMIT`) and 200 for an agent (`AGENT_ROW_LIMIT`).
+
+Each result column has a name and a kind. The kind comes from the column's Postgres type, through the [type table](server.md#database-pools) that also parses the values:
+
+| Kind | Postgres types | Value |
+|---|---|---|
+| `number` | `int2`, `int4`, `int8`, `oid`, `float4`, `float8`, `numeric` | number |
+| `boolean` | `bool` | boolean |
+| `timestamp` | `timestamptz` | `Temporal.Instant` |
+| `datetime` | `timestamp` | `Temporal.PlainDateTime` |
+| `date` | `date` | `Temporal.PlainDate` |
+| `time` | `time` | `Temporal.PlainTime` |
+| `text` | every other type | the text that Postgres prints |
+
+A builder query converts its numbers to display units. `runSql` returns them in [stored units](data-model.md#units), as the tables hold them.
+
+Each call runs in a `sql.run` span with these attributes:
+
+| Attribute | Value |
+|---|---|
+| `airway.sql.pool` | `api` or `agent` |
+| `airway.sql.rows` | the number of rows returned |
+| `airway.sql.truncated` | whether the statement had more rows than the cap |
+| `error.type` | the error's kind, when the call fails |
+
+When `runStatements` sends a cancel, it adds a `query.cancel_sent` event to the span. The Postgres client span beneath it records the SQL text in [normalized](observability.md#traces) form.
