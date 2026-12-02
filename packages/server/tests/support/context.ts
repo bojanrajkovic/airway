@@ -1,7 +1,7 @@
 import { pino } from "pino";
 import { LogLevel, type Config } from "../../src/config.ts";
 import { errAsync } from "neverthrow";
-import { createPools } from "../../src/db/pools.ts";
+import { createPools, type Pools } from "../../src/db/pools.ts";
 import type { NightPool } from "../../src/ingest/pool.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
 import type { Readiness } from "../../src/runtime/startup.ts";
@@ -54,3 +54,18 @@ export function testContext(overrides: Partial<AppContext> = {}): AppContext {
 /** Resolves to `{ status: "ready" }`, for tests of routes other than /readyz. */
 export const alwaysReady = async (): Promise<Readiness> =>
   await Promise.resolve({ status: "ready" });
+
+/**
+ * Creates the server's pools for a test that fakes `setTimeout`. node-postgres times each
+ * connection attempt with `setTimeout`, so advancing the fake clock past 5 seconds would end an
+ * attempt that is still in flight. These pools wait for a connection without a timeout.
+ */
+export function poolsForFakeTimers(databaseUrl: string): Pools {
+  const pools = createPools({ databaseUrl }, pino({ level: "silent" }));
+
+  for (const pool of [pools.write.pool, pools.api, pools.agent]) {
+    pool.options.connectionTimeoutMillis = 0;
+  }
+
+  return pools;
+}
