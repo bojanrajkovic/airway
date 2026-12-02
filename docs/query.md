@@ -263,11 +263,63 @@ limit $4::int4
 
 A having can remove every group. A query with no breakdowns then returns an empty list of groups.
 
+### Series
+
+A spec with a granularity compiles to a second statement, the series. It returns one row per group and time bucket. Each row has the group's rank, the bucket's start, and each calculation. `compile` returns it beside the totals statement, with the step that `granularityOf` picked for the night range. Both statements run in one transaction, so they read the same snapshot.
+
+```sql
+with top as (
+  select *, row_number() over (order by c0 desc nulls last, b0 asc nulls last) as rank
+  from (<the grouped query>) g
+  where <the havings>
+  order by rank
+  limit $n::int4
+), buckets as (
+  select "type" as b0, date_trunc('hour', ts, $1) as bucket, count(*) as c0
+  from "events"
+  where night between $2::date and $3::date
+  group by b0, bucket
+)
+select top.rank, buckets.bucket, buckets.c0
+from buckets
+join top on buckets.b0 is not distinct from top.b0
+order by top.rank, buckets.bucket
+```
+
+- `top` is the totals query with a rank column. Its limit is the spec's `limit`, without the extra row that the totals statement fetches, so the series covers only the groups in the result.
+- `buckets` computes the buckets of every group, and the join keeps the rows of the top groups. The join uses `is not distinct from` so that a breakdown's empty values match. Postgres can't hash that comparison, so the grouping runs first and the join compares one row per group and bucket.
+- A spec with no breakdowns and no havings has one group, so its series is the `buckets` query alone with a rank of 1. With a having and no breakdowns, the join condition is `true`, so the series is empty when the group fails the having.
+
+`toSeriesRows(rows)` in `result.ts` turns the rows into the result's series rows.
+
+Each step has one bucket expression:
+
+| Step | SQL | Bucket's start |
+|---|---|---|
+| `2s`, `30s`, `1m`, `5m`, `15m` | `date_bin('<step>', ts, timestamptz '2000-01-01T00:00:00Z')` | an instant |
+| `1h` | `date_trunc('hour', ts, $zone)` | an instant |
+| `night` | `night` | a date |
+| `week` | `date_trunc('week', night::timestamp)::date` | the week's Monday |
+| `month` | `date_trunc('month', night::timestamp)::date` | the month's first day |
+
+A week or month bucket uses the night's date, so a night that starts on Sunday evening belongs to the week that ends that Sunday. The cast to a plain `timestamp` makes the result independent of the session's time zone. Without the cast, Postgres converts the date to a `timestamptz` in that zone.
+
+### Daylight saving time
+
+A bucket shorter than a night starts at an instant, and each row belongs to the bucket that holds its instant. Two rows an hour apart fall in two buckets, even when the home zone's clock showed the same time for both.
+
+- On the night the clocks go back, the home zone has 01:00 twice. The `1h` series has two buckets for it, an hour apart, and both show 01:00 in the home zone.
+- On the night the clocks go forward, the home zone's clock skips 02:00. The series goes from the 01:00 bucket to the 03:00 bucket.
+
+Only the `1h` step reads the zone. `date_trunc('hour', ts, $zone)` starts each bucket on the zone's clock. Without the zone, the hour buckets of a zone whose offset from UTC ends in 30 or 45 minutes would start at 30 or 45 minutes past the hour. The shorter steps count from a fixed UTC instant. Every zone's offset is a multiple of 15 minutes, so those buckets also start on the zone's clock.
+
 ### Units
 
 The tables hold [stored units](data-model.md#units), and a spec's numbers are in display units. `compile` converts a filter's number with `toStored` before it binds the number, so a leak filter of 24 L/min binds 0.4.
 
 `toDisplayRows(rows, columns)` in `packages/server/src/query/units.ts` converts a statement's rows to display units. A `SUM`, `AVG`, `MIN`, `MAX`, or percentile of a metric is in the metric's unit, so `toDisplayRows` converts it. A count has no unit, so `toDisplayRows` leaves it unchanged. It also leaves a `MIN` or `MAX` of an integer, time, or date column unchanged, because the result has that column's kind.
+
+`toDisplayRows` matches cells to columns by position. The cells of a totals row are in the order of `compile`'s `columns`. A series row starts with the rank and the bucket, so its columns are two entries without a unit, then the calculations' entries.
 
 ## Running SQL
 

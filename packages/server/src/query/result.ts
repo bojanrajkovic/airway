@@ -1,5 +1,5 @@
 // Turns the rows of a compiled query's statements into the parts of a QueryResult.
-import type { Cell, Group } from "@airway/contract/api/query";
+import type { Cell, Group, SeriesRow } from "@airway/contract/api/query";
 import { capRows } from "./run.ts";
 
 export type Groups = { groups: Group[]; truncated: boolean };
@@ -23,4 +23,17 @@ export function classifyGroups(
       totals: row.slice(breakdowns),
     })),
   };
+}
+
+/**
+ * Turns each row of the series statement into a series row. A row has the group's rank, the
+ * bucket's start, then one value per calculation.
+ */
+export function toSeriesRows(rows: readonly Cell[][]): SeriesRow[] {
+  return rows.flatMap(([group, bucket, ...values]) =>
+    typeof group === "number" &&
+    (bucket instanceof Temporal.Instant || bucket instanceof Temporal.PlainDate)
+      ? [{ bucket, group, values }]
+      : [],
+  );
 }

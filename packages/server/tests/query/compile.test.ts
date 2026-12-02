@@ -322,6 +322,97 @@ describe("compile", () => {
     expect(text).toContain(`\n) g\nwhere ${predicate}\norder by `);
     expect(values).toEqual([...RANGE, value, 101]);
   });
+
+  test("leaves series undefined for a spec without a granularity", () => {
+    expect(compiled({ dataset: "events" }).series).toBeUndefined();
+  });
+
+  test.for<[string, string, string]>([
+    ["samples", "2s", "date_bin('2 seconds', ts, timestamptz '2000-01-01T00:00:00Z')"],
+    ["samples", "30s", "date_bin('30 seconds', ts, timestamptz '2000-01-01T00:00:00Z')"],
+    ["samples", "1m", "date_bin('1 minute', ts, timestamptz '2000-01-01T00:00:00Z')"],
+    ["samples", "5m", "date_bin('5 minutes', ts, timestamptz '2000-01-01T00:00:00Z')"],
+    ["samples", "15m", "date_bin('15 minutes', ts, timestamptz '2000-01-01T00:00:00Z')"],
+    ["samples", "night", "night"],
+    ["nights", "week", "date_trunc('week', night::timestamp)::date"],
+    ["nights", "month", "date_trunc('month', night::timestamp)::date"],
+  ])("buckets %s by %s", ([dataset, granularity, bucket]) => {
+    const { series } = compiled({ dataset, granularity });
+
+    expect(series).toEqual({
+      granularity,
+      statement: {
+        text: [
+          "select 1 as rank, buckets.bucket, buckets.c0 from (",
+          `select ${bucket} as bucket, count(*) as c0`,
+          `from "${dataset}"`,
+          "where night between $1::date and $2::date",
+          "group by bucket",
+          ") buckets",
+          "order by buckets.bucket",
+        ].join("\n"),
+        values: RANGE,
+      },
+    });
+  });
+
+  test("buckets by the hour on the home zone's clock", () => {
+    const { series } = compiled({ dataset: "samples", granularity: "1h" });
+
+    expect(series?.statement.text).toContain("select date_trunc('hour', ts, $1) as bucket, ");
+    expect(series?.statement.values).toEqual(["America/Chicago", ...RANGE]);
+  });
+
+  test("resolves auto to a step from the number of nights that the query reads", () => {
+    // The spec's range is one night, and compile reads a range of 31 nights.
+    expect(compiled({ dataset: "samples", granularity: "auto" }).series?.granularity).toBe("night");
+  });
+
+  test("joins each bucket to its group among the top groups", () => {
+    const { series } = compiled({
+      dataset: "events",
+      breakdowns: ["type", "session"],
+      havings: [{ calculate_op: "COUNT", op: ">", value: 2 }],
+      limit: 5,
+      granularity: "night",
+    });
+
+    expect(series?.statement).toEqual({
+      text: [
+        "with top as (",
+        "select *, row_number() over (order by c0 desc nulls last, b0 asc nulls last, b1 asc nulls last) as rank from (",
+        'select "type" as b0, "session" as b1, count(*) as c0',
+        'from "events"',
+        "where night between $3::date and $4::date",
+        "group by b0, b1",
+        ") g",
+        "where c0 > $5::float8",
+        "order by rank",
+        "limit $6::int4",
+        "), buckets as (",
+        'select "type" as b0, "session" as b1, night as bucket, count(*) as c0',
+        'from "events"',
+        "where night between $1::date and $2::date",
+        "group by b0, b1, bucket",
+        ")",
+        "select top.rank, buckets.bucket, buckets.c0",
+        "from buckets",
+        "join top on buckets.b0 is not distinct from top.b0 and buckets.b1 is not distinct from top.b1",
+        "order by top.rank, buckets.bucket",
+      ].join("\n"),
+      values: [...RANGE, ...RANGE, 2, 5],
+    });
+  });
+
+  test("joins every bucket to the one group when a having has no breakdowns", () => {
+    const { series } = compiled({
+      dataset: "events",
+      havings: [{ calculate_op: "COUNT", op: ">", value: 2 }],
+      granularity: "night",
+    });
+
+    expect(series?.statement.text).toContain("\nfrom buckets\njoin top on true\n");
+  });
 });
 
 const HOSTILE = fc.constantFrom(

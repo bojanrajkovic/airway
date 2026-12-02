@@ -1,5 +1,22 @@
 import { describe, expect, test } from "vitest";
-import { classifyGroups } from "../../src/query/result.ts";
+import { classifyGroups, toSeriesRows } from "../../src/query/result.ts";
+
+describe("toSeriesRows", () => {
+  test("reads the rank, the bucket, and the values of each row", () => {
+    const hour = Temporal.Instant.from("2026-01-15T07:00:00Z");
+    const night = Temporal.PlainDate.from("2026-01-14");
+
+    expect(
+      toSeriesRows([
+        [1, hour, 12, null],
+        [2, night, 3, 9.5],
+      ]),
+    ).toEqual([
+      { group: 1, bucket: hour, values: [12, null] },
+      { group: 2, bucket: night, values: [3, 9.5] },
+    ]);
+  });
+});
 
 describe("classifyGroups", () => {
   const rows = [

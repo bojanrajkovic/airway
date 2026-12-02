@@ -1,7 +1,8 @@
-import type { Cell } from "@airway/contract/api/query";
+import type { Cell, SeriesRow } from "@airway/contract/api/query";
 import type { DerivedRows } from "@airway/contract/derived/rows";
 import { spec as anySpec } from "@airway/contract/query/arbitrary";
 import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
+import { EdgeCaseName } from "@airway/synthetic/cases";
 import { loadDerived } from "@airway/synthetic/load";
 import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
@@ -13,23 +14,29 @@ import { afterAll, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 import { compile, type Compiled } from "../../src/query/compile.ts";
 import { runStatements } from "../../src/query/run.ts";
-import { classifyGroups, type Groups } from "../../src/query/result.ts";
+import { classifyGroups, toSeriesRows, type Groups } from "../../src/query/result.ts";
 import { toDisplayRows } from "../../src/query/units.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
 import { testContext } from "../support/context.ts";
 
 const ZONE = "America/New_York";
 const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
-const { nights } = syntheticNights({ seed: 11, nights: 3, zone: ZONE })._unsafeUnwrap();
+// Five nights that start on a Thursday cross a month boundary and a Monday. The two DST nights
+// come after those five.
+const START = Temporal.PlainDate.from("2030-01-31");
+const { nights } = syntheticNights({
+  seed: 11,
+  nights: 5,
+  start: START,
+  zone: ZONE,
+  cases: [EdgeCaseName.FallBack, EdgeCaseName.SpringForward],
+})._unsafeUnwrap();
 const { rows } = synthesize(nights, ZONE, { patient: Patient.Child, arrivedAt })._unsafeUnwrap();
-const [first] = nights;
 const OPTIONS = {
   zone: ZONE,
-  nights: {
-    from: first?.night ?? Temporal.PlainDate.from("2030-01-01"),
-    to: nights.at(-1)?.night ?? Temporal.PlainDate.from("2030-01-01"),
-  },
+  nights: { from: START, to: nights.at(-1)?.night ?? START },
 };
+const [fallBack, springForward] = nights.slice(5).map(({ night }) => night);
 
 type Loaded = { ctx: AppContext; rows: DerivedRows };
 
@@ -78,6 +85,38 @@ async function groupsOf(ctx: AppContext, clauses: Clauses): Promise<Groups> {
   });
 }
 
+type GroupsAndSeries = Groups & { series: SeriesRow[] };
+
+/**
+ * Compiles a spec for `range` and runs both statements in one transaction. Returns the groups and
+ * the series rows.
+ */
+async function resultOf(
+  ctx: AppContext,
+  clauses: Clauses,
+  range = OPTIONS.nights,
+): Promise<GroupsAndSeries> {
+  const spec = parsed(clauses);
+  const { totals, series } = compile(spec, { zone: ZONE, nights: range });
+  const results = await runStatements(ctx, {
+    pool: "api",
+    statements: [totals, series?.statement ?? { text: "select 1 where false" }],
+    signal: new AbortController().signal,
+  });
+  const [groups, buckets] = results._unsafeUnwrap();
+
+  return {
+    ...classifyGroups(groups.rows, { breakdowns: spec.breakdowns.length, limit: spec.limit }),
+    series: toSeriesRows(buckets.rows),
+  };
+}
+
+/** Returns each bucket's hour on the home zone's clock, in the series' order. */
+const hoursOf = (series: readonly SeriesRow[]): number[] =>
+  series.flatMap(({ bucket }) =>
+    bucket instanceof Temporal.Instant ? [bucket.toZonedDateTimeISO(ZONE).hour] : [],
+  );
+
 /** Returns the percentile that Postgres's percentile_cont computes, which interpolates linearly. */
 function percentile(values: readonly number[], fraction: number): number {
   const sorted = values.toSorted((a, b) => a - b);
@@ -88,7 +127,7 @@ function percentile(values: readonly number[], fraction: number): number {
   return below + (above - below) * (rank - Math.floor(rank));
 }
 
-// Loading three nights can take longer than Vitest's default timeout.
+// Loading the nights can take longer than Vitest's default timeout.
 describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
   test("counts the events of the night range", async ({ databaseUrl }) => {
     const { ctx } = await loaded(databaseUrl);
@@ -286,13 +325,108 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
     const { ctx } = await loaded(databaseUrl);
 
     for (const spec of fc.sample(anySpec, { seed: 23, numRuns: 60 })) {
+      const { totals, series } = compile(spec, OPTIONS);
       const result = await runStatements(ctx, {
         pool: "api",
-        statements: [compile(spec, OPTIONS).totals],
+        statements: series === undefined ? [totals] : [totals, series.statement],
         signal: new AbortController().signal,
       });
 
       expect(result.isOk(), JSON.stringify([spec, result])).toBe(true);
     }
+  });
+});
+
+describe("compile's series, on synthetic nights", { timeout: 30_000 }, () => {
+  test("covers only the groups within the limit, and each group's buckets add up to its total", async ({
+    databaseUrl,
+  }) => {
+    const { ctx } = await loaded(databaseUrl);
+    const types = new Set(rows.events.map(({ type }) => type)).size;
+
+    const { groups, series, truncated } = await resultOf(ctx, {
+      dataset: "events",
+      breakdowns: ["type"],
+      limit: types - 1,
+      granularity: "night",
+    });
+    const sums = Map.groupBy(series, ({ group }) => group);
+
+    expect(truncated).toBe(true);
+    expect([...sums.keys()]).toEqual(groups.map(({ rank }) => rank));
+    expect(
+      groups.map(({ rank }) =>
+        (sums.get(rank) ?? []).reduce((sum, { values: [count] }) => sum + Number(count), 0),
+      ),
+    ).toEqual(groups.map(({ totals: [count] }) => count));
+  });
+
+  test("keeps the two 01:00 hours of a fall-back night as two buckets", async ({ databaseUrl }) => {
+    const { ctx } = await loaded(databaseUrl);
+    const night = fallBack ?? START;
+
+    const { series } = await resultOf(
+      ctx,
+      { dataset: "samples", granularity: "1h" },
+      { from: night, to: night },
+    );
+
+    expect(hoursOf(series).filter((hour) => hour === 1)).toEqual([1, 1]);
+    expect(new Set(series.map(({ bucket }) => bucket.toString())).size).toBe(series.length);
+  });
+
+  test("goes from the 01:00 bucket to the 03:00 bucket on a spring-forward night", async ({
+    databaseUrl,
+  }) => {
+    const { ctx } = await loaded(databaseUrl);
+    const night = springForward ?? START;
+
+    const { series } = await resultOf(
+      ctx,
+      { dataset: "samples", granularity: "1h" },
+      { from: night, to: night },
+    );
+    const hours = hoursOf(series);
+
+    expect(hours).toContain(1);
+    expect(hours).toContain(3);
+    expect(hours).not.toContain(2);
+  });
+
+  test("starts a week on Monday across a month boundary, and a month on its first day", async ({
+    databaseUrl,
+  }) => {
+    const { ctx } = await loaded(databaseUrl);
+    const range = { from: START, to: START.add({ days: 4 }) };
+    const bucketsOf = async (granularity: string): Promise<[string, unknown][]> => {
+      const { series } = await resultOf(ctx, { dataset: "nights", granularity }, range);
+
+      return series.map(({ bucket, values: [count] }) => [bucket.toString(), count]);
+    };
+
+    expect(await bucketsOf("week")).toEqual([
+      ["2030-01-28", 4],
+      ["2030-02-04", 1],
+    ]);
+    expect(await bucketsOf("month")).toEqual([
+      ["2030-01-01", 1],
+      ["2030-02-01", 4],
+    ]);
+  });
+
+  test("returns an empty series when a having removes the only group", async ({ databaseUrl }) => {
+    const { ctx } = await loaded(databaseUrl);
+    const seriesWith = async (value: number): Promise<number> => {
+      const { series } = await resultOf(ctx, {
+        dataset: "events",
+        havings: [{ calculate_op: "COUNT", op: ">", value }],
+        granularity: "night",
+      });
+
+      return series.length;
+    };
+
+    expect(await seriesWith(0)).toBeGreaterThan(0);
+    expect(await seriesWith(rows.events.length)).toBe(0);
   });
 });
