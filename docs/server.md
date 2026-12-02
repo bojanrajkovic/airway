@@ -72,7 +72,7 @@ Disposing the startup work waits for a migration, poll, or rebuild in flight. A 
 
 | Pool | Size | `statement_timeout` | `search_path` | Used for |
 |---|---|---|---|---|
-| `write` | 5 | none | Postgres's default | every write, through Drizzle (`ctx.db.write.db`) |
+| `write` | 5 | none | Postgres's default | every write, through Drizzle (`ctx.db.write.db`), and [cancelling a query](query.md#cancellation) on the other two pools |
 | `api` | 5 | 10 s | `derived` | the web API's queries |
 | `agent` | 3 | 15 s | `derived` | agents' queries over MCP |
 
@@ -80,11 +80,22 @@ Each pool's connections appear in `pg_stat_activity` as `airway-<pool>`. The `ap
 
 Pools connect on their first query, so a server with no database still starts and answers `/healthz`. A connection attempt to an unreachable database host times out after 5 seconds and releases its pool slot. Shutdown closes the pools after the listener stops. When an idle connection drops, the pool logs the error and opens a replacement on the next query.
 
-Each pool parses three Postgres types into the types that airway uses:
+`pools.ts` has one table that maps each Postgres type airway parses to its parser and its kind. Each pool parses these types, and `kindOf(oid)` returns a result column's kind:
 
-- `timestamptz` to `Temporal.Instant`
-- `date` to `Temporal.PlainDate`
-- `int8`, such as `count(*)`, to `number`. The parser throws a `RangeError` for a value past 2^53, because `number` would round the value.
+| Postgres type | Parsed to | Kind |
+|---|---|---|
+| `int2`, `int4`, `int8`, `oid`, `float4`, `float8`, `numeric` | `number` | `number` |
+| `bool` | `boolean` | `boolean` |
+| `timestamptz` | `Temporal.Instant` | `timestamp` |
+| `timestamp` | `Temporal.PlainDateTime` | `datetime` |
+| `date` | `Temporal.PlainDate` | `date` |
+| `time` | `Temporal.PlainTime` | `time` |
+
+- The `int8` parser throws a `RangeError` for a value past 2^53, such as a corrupt counter, because `number` would round the value.
+- `numeric` is what `avg()` and `sum()` of an integer column return. `number` rounds a `numeric` of more than 15 digits.
+- A Temporal parser throws a `RangeError` for a value that its type can't hold, such as `infinity`.
+
+A pool leaves every other type to pg's parser, so `jsonb` arrives as an object and an array as a JavaScript array. [`runStatements`](query.md#running-sql) parses with `cellTypes`, which uses the same table and returns a value of any other type as the text that Postgres prints. `kindOf` reports that type as `text`.
 
 Each pool sets its own parsers and leaves pg's global `types` unchanged, so other pg clients in the process, such as the test database fixture, keep pg's defaults.
 

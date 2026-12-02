@@ -5,7 +5,15 @@ import type { ColumnUnit } from "../registry/units.ts";
 export const WEB_ROW_LIMIT = 10_000;
 
 /** Resolves to the types that one value in a result can have. A missing value is null. */
-export type Cell = number | string | boolean | Temporal.Instant | Temporal.PlainDate | null;
+export type Cell =
+  | number
+  | string
+  | boolean
+  | Temporal.Instant
+  | Temporal.PlainDate
+  | Temporal.PlainDateTime
+  | Temporal.PlainTime
+  | null;
 
 /** Describes a breakdown or a calculation of the query, in the order that its values appear. */
 export type ResultColumn = {

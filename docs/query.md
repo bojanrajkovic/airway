@@ -158,6 +158,76 @@ type QueryResult = {
 - **Series.** The series has the step that the rows are bucketed by, and one row per group and time bucket. When the spec asked for `auto`, the step is the step that `auto` picked. Each row has the bucket's start, the group's rank, and one value per calculation. Rows are in group order, then time order. A bucket without any dataset rows is left out of the series. A bucket's start is an instant for steps under a night, and a date for `night` and longer steps.
 - **Truncated.** `truncated` is true when there were more groups than the query's `limit`, or more than 10,000 series rows. The result leaves out the groups that were cut.
 
-A value is a number, text, a boolean, an instant, a date, or null. Numbers are in display units.
+A value is a number, text, a boolean, an instant, a date, a local date and time, a time of day, or null. Numbers are in display units.
 
 A SQL statement's result (`@airway/contract/api/sql`) is a table: named columns, each with a kind, and at most 10,000 rows. SQL reads the tables directly, so its numbers are in stored units.
+
+## Running SQL
+
+`runStatements(ctx, { pool, statements, signal })` in `packages/server/src/query/run.ts` runs SQL for builder queries and for raw SQL. It borrows one connection from the `api` or `agent` [pool](server.md#database-pools), runs the statements in order, and returns each statement's rows.
+
+```mermaid
+sequenceDiagram
+  participant Caller
+  participant Run as runStatements
+  participant Conn as query pool connection
+  participant Write as write pool
+  Caller->>Run: statements, signal
+  Run->>Conn: begin read only
+  Run->>Conn: each statement
+  alt the signal aborts
+    Caller-->>Run: abort
+    Run->>Write: select pg_cancel_backend(pid)
+    Conn-->>Run: error 57014
+    Run->>Conn: rollback, discard all
+    Run->>Conn: destroy
+    Run-->>Caller: cancelled
+  else the statements finish
+    Conn-->>Run: rows
+    Run->>Conn: rollback, discard all
+    Run->>Conn: release to the pool
+    Run-->>Caller: rows
+  end
+```
+
+### The transaction
+
+Every call runs inside `begin read only`, so Postgres rejects any statement that writes. The transaction always ends with `rollback`, then `discard all`:
+
+- `rollback` undoes a session setting that a statement changed, such as `set_config('statement_timeout', '0', false)`. A commit would keep the setting for the connection's next caller.
+- `discard all` releases session state that a rollback leaves in place, such as a session-level advisory lock. The pools set `search_path` and `statement_timeout` when a connection starts, so both survive the reset.
+
+Each statement runs with the extended protocol, which rejects a text that contains two statements.
+
+### Rows
+
+A row is an array with one value per column, because two columns of a result may share a name. Each value is parsed by its Postgres type, as [the pools do](server.md#database-pools). A value of any other type, such as `jsonb`, an array, or an `interval`, is the text that Postgres prints.
+
+`runStatements` returns every row. A caller that needs a cap wraps its SQL with `wrapStatement(sql, cap)`, which returns `select * from (<sql>) q limit <cap + 1>`. The caller then passes the rows to `capRows(rows, cap)`, which keeps the first `cap` rows and sets `truncated` when there were more.
+
+### Errors
+
+`runStatements` returns one of four errors, and logs each one once:
+
+| Kind | When | Log level |
+|---|---|---|
+| `sql_error` | Postgres rejected or failed a statement. The error has Postgres's message. | info |
+| `timeout` | A statement ran past the pool's `statement_timeout`. | warn |
+| `cancelled` | The caller's signal aborted. | info |
+| `unavailable` | No connection could be borrowed, the connection dropped, or Postgres ended the session. | error |
+
+A value that its type can't represent, such as an `infinity` timestamp or an `int8` past 2^53, is a `sql_error` with the parser's message. Casting the column to `text` returns the value as text.
+
+### Cancellation
+
+When the signal aborts, `runStatements` runs `select pg_cancel_backend($1)` on the write pool with the connection's backend process ID. Postgres then fails the running statement.
+
+- Postgres reports a cancel and a statement timeout with the same error code, 57014. The error is `cancelled` when the signal has aborted, and `timeout` otherwise.
+- An abort always returns `cancelled`, even when the statement finished before the cancel arrived.
+- A signal that has already aborted returns `cancelled` without borrowing a connection. An abort while the call waits for a free connection also returns `cancelled`. The pool can't withdraw a connection request, so `runStatements` releases the connection when it arrives.
+- Postgres drops a cancel that arrives between statements. `runStatements` checks the signal before each statement and skips the rest once it has aborted.
+- The cancel waits for a free connection on the write pool. While a rebuild holds every write connection, the cancel is delayed, and the statement timeout still ends the statement.
+
+### Connections
+
+A connection goes back to its pool after a `sql_error` or a `timeout`, because both leave it usable. `runStatements` destroys the connection after an abort, because a late cancel could otherwise fail the connection's next statement. It also destroys a connection whose `rollback` or `discard all` failed. The pool opens a replacement on its next query.

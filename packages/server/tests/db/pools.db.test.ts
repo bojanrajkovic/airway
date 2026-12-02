@@ -48,6 +48,30 @@ describe("createPools", () => {
     expect(rows[0]?.total).toBe(3);
   });
 
+  test("parses numeric as a number, timestamp as a PlainDateTime, and time as a PlainTime", async ({
+    databaseUrl,
+  }) => {
+    const { api } = poolsFor(databaseUrl);
+
+    const { rows } = await api.query<{ mean: unknown; local: unknown; clock: unknown }>(
+      "select avg(n) as mean, timestamp '2026-01-15 02:30:00.5' as local, time '02:30:00' as clock from generate_series(1, 4) as n",
+    );
+
+    expect(rows[0]?.mean).toBe(2.5);
+    expect(rows[0]?.local).toEqual(Temporal.PlainDateTime.from("2026-01-15T02:30:00.5"));
+    expect(rows[0]?.clock).toEqual(Temporal.PlainTime.from("02:30:00"));
+  });
+
+  test("leaves json and arrays to pg's parsers", async ({ databaseUrl }) => {
+    const { api } = poolsFor(databaseUrl);
+
+    const { rows } = await api.query<{ doc: unknown; list: unknown }>(
+      `select '{"a": 1}'::jsonb as doc, array[1, 2] as list`,
+    );
+
+    expect(rows[0]).toEqual({ doc: { a: 1 }, list: [1, 2] });
+  });
+
   test("rejects an int8 above 2^53 instead of rounding it", async ({ databaseUrl }) => {
     const { write } = poolsFor(databaseUrl);
 
