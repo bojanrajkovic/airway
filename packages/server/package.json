@@ -45,6 +45,7 @@
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
     "@types/pg-copy-streams": "catalog:",
+    "fast-check": "catalog:",
     "rolldown": "catalog:",
     "vitest": "catalog:"
   }

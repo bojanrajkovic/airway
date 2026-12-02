@@ -173,7 +173,8 @@ async function transact(
 
   let healthy = true;
   try {
-    await client.query("begin read only");
+    // Repeatable read gives every statement of the call the same snapshot.
+    await client.query("begin read only isolation level repeatable read");
 
     const results: StatementResult[] = [];
     for (const { text, values = [] } of statements) {

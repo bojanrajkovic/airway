@@ -1,0 +1,273 @@
+import { spec as anySpec } from "@airway/contract/query/arbitrary";
+import { parseSpec, type Filter, type QuerySpec } from "@airway/contract/query/spec";
+import fc from "fast-check";
+import { describe, expect, test } from "vitest";
+import { compile, type Compiled } from "../../src/query/compile.ts";
+
+const OPTIONS = {
+  zone: "America/Chicago",
+  nights: {
+    from: Temporal.PlainDate.from("2026-01-01"),
+    to: Temporal.PlainDate.from("2026-01-31"),
+  },
+};
+const RANGE = ["2026-01-01", "2026-01-31"];
+
+/** Lists the spec clauses that a test sets. `parseSpec` validates them. */
+type Clauses = { dataset: string; [clause: string]: unknown };
+
+/** Compiles a spec that has only the clauses a test sets. */
+function compiled(clauses: Clauses): Compiled {
+  return compile(parseSpec({ v: 1, nights: { last: 1 }, ...clauses })._unsafeUnwrap(), OPTIONS);
+}
+
+describe("compile", () => {
+  test("counts a dataset's rows in the night range", () => {
+    expect(compiled({ dataset: "events" }).totals).toEqual({
+      text: 'select count(*) as c0\nfrom "events"\nwhere night between $1::date and $2::date',
+      values: RANGE,
+    });
+  });
+
+  test.for<[string, Clauses, string, unknown[]]>([
+    [
+      "= compares with the value",
+      { dataset: "events", filters: [{ column: "type", op: "=", value: "hypopnea" }] },
+      '"type" = $3::text',
+      ["hypopnea"],
+    ],
+    [
+      "!= also matches a row with no value",
+      { dataset: "events", filters: [{ column: "duration", op: "!=", value: 10 }] },
+      '"duration" is distinct from $3::float8',
+      [10],
+    ],
+    [
+      "> converts a display value to the stored unit",
+      { dataset: "samples", filters: [{ column: "leak", op: ">", value: 24 }] },
+      '"leak" > $3::float8',
+      [0.4],
+    ],
+    [
+      ">= converts millilitres to litres",
+      { dataset: "breaths", filters: [{ column: "inspiratory_volume", op: ">=", value: 500 }] },
+      '"inspiratory_volume" >= $3::float8',
+      [0.5],
+    ],
+    [
+      "< compares a time as text with a cast",
+      {
+        dataset: "events",
+        filters: [{ column: "ts", op: "<", value: "2026-01-02T02:00:00-06:00" }],
+      },
+      '"ts" < $3::timestamptz',
+      ["2026-01-02T02:00:00-06:00"],
+    ],
+    [
+      "<= compares a date as text with a cast",
+      { dataset: "events", filters: [{ column: "night", op: "<=", value: "2026-01-15" }] },
+      '"night" <= $3::date',
+      ["2026-01-15"],
+    ],
+    [
+      "= compares a boolean",
+      { dataset: "events", filters: [{ column: "outside_mask_on", op: "=", value: true }] },
+      '"outside_mask_on" = $3::bool',
+      [true],
+    ],
+    [
+      "in binds its list as one array, with integers as int8",
+      { dataset: "events", filters: [{ column: "session", op: "in", value: [1, 3_000_000_000] }] },
+      '"session" = any($3::int8[])',
+      [[1, 3_000_000_000]],
+    ],
+    [
+      "not-in also matches a row with no value",
+      {
+        dataset: "events",
+        filters: [{ column: "type", op: "not-in", value: ["hypopnea", "arousal"] }],
+      },
+      '("type" <> all($3::text[]) or "type" is null)',
+      [["hypopnea", "arousal"]],
+    ],
+    [
+      "exists keeps the rows with a value",
+      { dataset: "events", filters: [{ column: "duration", op: "exists" }] },
+      '"duration" is not null',
+      [],
+    ],
+    [
+      "does-not-exist keeps the rows with no value",
+      { dataset: "events", filters: [{ column: "duration", op: "does-not-exist" }] },
+      '"duration" is null',
+      [],
+    ],
+    [
+      "a computed column binds the home zone before its value",
+      { dataset: "events", filters: [{ column: "hour_of_night", op: "=", value: 2 }] },
+      "(extract(hour from ts at time zone $3)::int) = $4::int8",
+      ["America/Chicago", 2],
+    ],
+  ])("filter: %s", ([, clauses, predicate, values]) => {
+    const { totals } = compiled(clauses);
+
+    expect(totals.text).toBe(
+      `select count(*) as c0\nfrom "${clauses.dataset}"\nwhere night between $1::date and $2::date and (${predicate})`,
+    );
+    expect(totals.values).toEqual([...RANGE, ...values]);
+  });
+
+  test.for<[string, string]>([
+    ["AND", " and "],
+    ["OR", " or "],
+  ])("joins filters with %s inside the night range", ([combination, joiner]) => {
+    const { totals } = compiled({
+      dataset: "events",
+      filters: [
+        { column: "type", op: "=", value: "hypopnea" },
+        { column: "session", op: ">", value: 1 },
+      ],
+      filter_combination: combination,
+    });
+
+    expect(totals.text).toContain(
+      `where night between $1::date and $2::date and ("type" = $3::text${joiner}"session" > $4::int8)`,
+    );
+  });
+
+  test("binds the home zone once for every column that reads it", () => {
+    const { totals } = compiled({
+      dataset: "events",
+      calculations: [{ op: "COUNT_DISTINCT", column: "hour_of_night" }],
+      filters: [
+        { column: "hour_of_night", op: ">=", value: 1 },
+        { column: "hour_of_night", op: "<", value: 4 },
+      ],
+    });
+
+    expect(totals).toEqual({
+      text: [
+        "select count(distinct (extract(hour from ts at time zone $3)::int)) as c0",
+        'from "events"',
+        "where night between $1::date and $2::date and ((extract(hour from ts at time zone $3)::int) >= $4::int8 and (extract(hour from ts at time zone $3)::int) < $5::int8)",
+      ].join("\n"),
+      values: [...RANGE, "America/Chicago", 1, 4],
+    });
+  });
+
+  test.for<[Clauses, string]>([
+    [{ dataset: "samples", calculations: [{ op: "COUNT" }] }, "count(*)"],
+    [
+      { dataset: "samples", calculations: [{ op: "COUNT_DISTINCT", column: "session" }] },
+      'count(distinct "session")',
+    ],
+    [{ dataset: "samples", calculations: [{ op: "SUM", column: "leak" }] }, 'sum("leak")'],
+    [{ dataset: "samples", calculations: [{ op: "AVG", column: "leak" }] }, 'avg("leak")'],
+    [{ dataset: "samples", calculations: [{ op: "MIN", column: "ts" }] }, 'min("ts")'],
+    [{ dataset: "samples", calculations: [{ op: "MAX", column: "night" }] }, 'max("night")'],
+    [
+      { dataset: "samples", calculations: [{ op: "P95", column: "leak" }] },
+      'percentile_cont(0.95) within group (order by "leak")',
+    ],
+    [
+      { dataset: "samples", calculations: [{ op: "P001", column: "leak" }] },
+      'percentile_cont(0.001) within group (order by "leak")',
+    ],
+    [
+      { dataset: "sessions", calculations: [{ op: "AVG", column: "duration" }] },
+      "avg(((extract(epoch from ended_at - ts) / 60)::double precision))",
+    ],
+  ])("calculation: $0.calculations.0.op compiles to %s", ([clauses, aggregate]) => {
+    expect(compiled(clauses).totals.text).toBe(
+      `select ${aggregate} as c0\nfrom "${clauses.dataset}"\nwhere night between $1::date and $2::date`,
+    );
+  });
+
+  test("describes each calculation's values, with units for a metric", () => {
+    const { totals, columns } = compiled({
+      dataset: "samples",
+      calculations: [
+        { op: "P95", column: "leak" },
+        { op: "COUNT" },
+        { op: "COUNT_DISTINCT", column: "leak" },
+        { op: "MAX", column: "ts" },
+        { op: "AVG", column: "respiratory_rate" },
+      ],
+    });
+
+    expect(totals.text).toContain(" as c0, count(*) as c1, ");
+    expect(columns).toEqual([
+      {
+        key: "c0",
+        label: "P95(leak)",
+        kind: "number",
+        stored: { unit: "L/s", decimals: 2 },
+        unit: { unit: "L/min", decimals: 1 },
+      },
+      { key: "c1", label: "COUNT", kind: "integer" },
+      { key: "c2", label: "COUNT_DISTINCT(leak)", kind: "integer" },
+      { key: "c3", label: "MAX(ts)", kind: "timestamp" },
+      {
+        key: "c4",
+        label: "AVG(respiratory_rate)",
+        kind: "number",
+        stored: { unit: "bpm", decimals: 1 },
+        unit: { unit: "bpm", decimals: 1 },
+      },
+    ]);
+  });
+});
+
+const HOSTILE = fc.constantFrom(
+  "'; drop table nights; --",
+  "$1",
+  '"night"',
+  "\\",
+  "\u0000\n",
+  "💤' or 1=1",
+);
+
+/** Replaces each text value of a filter with a hostile one, and each number with another number. */
+function swapped(filter: Filter, hostile: string): Filter {
+  const swap = (value: number | string | boolean): number | string | boolean => {
+    if (typeof value === "string") {
+      return hostile;
+    }
+
+    return typeof value === "number" ? value + 1 : !value;
+  };
+
+  if (!("value" in filter)) {
+    return filter;
+  }
+
+  const value = Array.isArray(filter.value) ? filter.value.map(swap) : swap(filter.value);
+
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the swap replaces each value with one of the same shape, and the parser would reject the new values
+  return { ...filter, value } as Filter;
+}
+
+describe("compile, for any spec", () => {
+  test("writes the same SQL text for any filter values, and binds each value", () => {
+    fc.assert(
+      fc.property(anySpec, HOSTILE, (spec: QuerySpec, hostile) => {
+        // The parser rejects free text, so the test builds the hostile spec without calling the parser.
+        const changed: QuerySpec = {
+          ...spec,
+          filters: spec.filters.map((filter) => swapped(filter, hostile)),
+        };
+        const texts = spec.filters.filter(
+          (filter) => "value" in filter && [filter.value].flat().some((v) => typeof v === "string"),
+        );
+
+        const original = compile(spec, OPTIONS).totals;
+        const { text, values = [] } = compile(changed, OPTIONS).totals;
+
+        expect(text).toBe(original.text);
+        expect(values.flat().filter((value) => value === hostile).length).toBeGreaterThanOrEqual(
+          texts.length,
+        );
+      }),
+    );
+  });
+});

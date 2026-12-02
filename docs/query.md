@@ -173,7 +173,7 @@ sequenceDiagram
   participant Conn as query pool connection
   participant Write as write pool
   Caller->>Run: statements, signal
-  Run->>Conn: begin read only
+  Run->>Conn: begin read only, repeatable read
   Run->>Conn: each statement
   alt the signal aborts
     Caller-->>Run: abort
@@ -192,7 +192,7 @@ sequenceDiagram
 
 ### The transaction
 
-Every call runs inside `begin read only`, so Postgres rejects any statement that writes. The transaction always ends with `rollback`, then `discard all`:
+Every call runs inside `begin read only isolation level repeatable read`. Postgres rejects any statement that writes. Every statement of the call reads the same snapshot, so a rebuild that commits during the call can't change its results. The transaction always ends with `rollback`, then `discard all`:
 
 - `rollback` undoes a session setting that a statement changed, such as `set_config('statement_timeout', '0', false)`. A commit would keep the setting for the connection's next caller.
 - `discard all` releases session state that a rollback leaves in place, such as a session-level advisory lock. The pools set `search_path` and `statement_timeout` when a connection starts, so both survive the reset.
