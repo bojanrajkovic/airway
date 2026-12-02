@@ -162,6 +162,88 @@ A value is a number, text, a boolean, an instant, a date, a local date and time,
 
 A SQL statement's result (`@airway/contract/api/sql`) is a table: named columns, each with a kind, and at most 10,000 rows. SQL reads the tables directly, so its numbers are in stored units.
 
+## Compiling to SQL
+
+`compile(spec, { zone, nights })` in `packages/server/src/query/compile.ts` turns a parsed spec into SQL. It takes the home time zone and the night range as two dates, so its caller resolves `{"last": n}` first. `compile` is pure. It reads only the spec, its two options, and the registry.
+
+For this spec:
+
+```json
+{
+  "v": 1,
+  "dataset": "samples",
+  "nights": { "from": "2026-01-01", "to": "2026-01-31" },
+  "calculations": [{ "op": "P95", "column": "leak" }, { "op": "COUNT" }],
+  "filters": [{ "column": "leak", "op": ">", "value": 24 }]
+}
+```
+
+`compile` returns this statement, with the values `["2026-01-01", "2026-01-31", 0.4]`:
+
+```sql
+select percentile_cont(0.95) within group (order by "leak") as c0, count(*) as c1
+from "samples"
+where night between $1::date and $2::date and ("leak" > $3::float8)
+```
+
+It also returns one entry per output column. Each entry has the column's key, label, kind, stored unit, and display unit.
+
+Every value from the spec is a bound parameter. The SQL text comes only from the registry and from `compile.ts`, so two specs that differ only in their values compile to the same text.
+
+### Columns
+
+A plain column compiles to its quoted name. A computed column compiles to the SQL that the registry defines for it, in parentheses. When that SQL reads the home zone, as `hour_of_night` does, `compile` binds the zone as one parameter and every use refers to it.
+
+The table name omits the schema, because the query pools set `search_path` to `derived`.
+
+### Filters
+
+The night range always applies. The filters follow it in one pair of parentheses, joined with `and` or `or`.
+
+| Operation | SQL |
+|---|---|
+| `=` | `col = $n` |
+| `!=` | `col is distinct from $n` |
+| `<`, `<=`, `>`, `>=` | `col < $n`, and so on |
+| `in` | `col = any($n)` |
+| `not-in` | `(col <> all($n) or col is null)` |
+| `exists` | `col is not null` |
+| `does-not-exist` | `col is null` |
+
+`!=` and `not-in` also match a row whose column is empty, so each is the exact complement of `=` and `in`. For example, the machine doesn't time hypopneas, and `duration != 10` on `events` still returns them. The four ordering operations exclude a row whose column is empty.
+
+Each parameter has a cast that its column's kind decides, so Postgres reads every parameter's type from its cast. An `in` or `not-in` list binds as one array with the array form of the cast, such as `$3::int8[]`.
+
+| Kind | Cast | Value bound |
+|---|---|---|
+| number | `float8` | the value in the stored unit |
+| integer | `int8` | the value |
+| boolean | `bool` | the value |
+| enum | `text` | the value |
+| timestamp | `timestamptz` | the ISO text |
+| date | `date` | the ISO text |
+
+An integer binds as `int8` because the spec accepts whole numbers past `int4`'s range.
+
+### Calculations
+
+Each calculation compiles to one aggregate, named `c0`, `c1`, and so on in the spec's order.
+
+| Calculation | SQL |
+|---|---|
+| `COUNT` | `count(*)` |
+| `COUNT_DISTINCT` | `count(distinct col)` |
+| `SUM`, `AVG`, `MIN`, `MAX` | `sum(col)`, and so on |
+| `P001` to `P999` | `percentile_cont(0.001)` to `percentile_cont(0.999)`, each `within group (order by col)` |
+
+`percentile_cont` is exact. When the percentile falls between two values, it interpolates between them.
+
+### Units
+
+The tables hold [stored units](data-model.md#units), and a spec's numbers are in display units. `compile` converts a filter's number with `toStored` before it binds the number, so a leak filter of 24 L/min binds 0.4.
+
+`toDisplayRows(rows, columns)` in `packages/server/src/query/units.ts` converts a statement's rows to display units. A `SUM`, `AVG`, `MIN`, `MAX`, or percentile of a metric is in the metric's unit, so `toDisplayRows` converts it. A count has no unit, so `toDisplayRows` leaves it unchanged. It also leaves a `MIN` or `MAX` of an integer, time, or date column unchanged, because the result has that column's kind.
+
 ## Running SQL
 
 `runStatements(ctx, { pool, statements, signal })` in `packages/server/src/query/run.ts` runs SQL for builder queries and for raw SQL. It borrows one connection from the `api` or `agent` [pool](server.md#database-pools), runs the statements in order, and returns each statement's rows.
