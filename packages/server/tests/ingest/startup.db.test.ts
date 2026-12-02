@@ -2,12 +2,11 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { okAsync, ResultAsync } from "neverthrow";
 import type pg from "pg";
-import { pino } from "pino";
+import { poolsForFakeTimers } from "../support/context.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../src/db/lock.ts";
-import { createPools } from "../../src/db/pools.ts";
 import { POLL_INTERVAL } from "../../src/ingest/poller.ts";
 import { rebuild } from "../../src/ingest/rebuild.ts";
 import { RETRY, startIngest } from "../../src/ingest/startup.ts";
@@ -33,7 +32,7 @@ async function startupContext(databaseUrl: string, nights: number): Promise<AppC
   });
 
   const base = await importContext(syntheticFolder(nights));
-  const db = createPools({ databaseUrl }, pino({ level: "silent" }));
+  const db = poolsForFakeTimers(databaseUrl);
   onTestFinished(async () => {
     await db[Symbol.asyncDispose]();
   });

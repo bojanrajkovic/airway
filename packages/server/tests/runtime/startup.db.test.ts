@@ -2,10 +2,9 @@ import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { pino } from "pino";
+import { poolsForFakeTimers } from "../support/context.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import { test, withClient } from "@airway/testing/postgres";
-import { createPools } from "../../src/db/pools.ts";
 import { createApp } from "../../src/http/app.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
 import { RETRY } from "../../src/ingest/startup.ts";
@@ -35,7 +34,7 @@ async function freshContext(databaseUrl: string): Promise<AppContext> {
   });
 
   const base = await importContext(syntheticFolder(2));
-  const db = createPools({ databaseUrl }, pino({ level: "silent" }));
+  const db = poolsForFakeTimers(databaseUrl);
   onTestFinished(async () => {
     await db[Symbol.asyncDispose]();
   });

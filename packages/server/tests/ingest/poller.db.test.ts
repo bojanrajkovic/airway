@@ -2,7 +2,7 @@ import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { SpanStatusCode } from "@opentelemetry/api";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
 import { okAsync, ResultAsync } from "neverthrow";
-import { pino } from "pino";
+import { poolsForFakeTimers } from "../support/context.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import {
   DERIVED_VERSION,
@@ -12,7 +12,6 @@ import {
 } from "@airway/contract/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../src/db/lock.ts";
-import { createPools } from "../../src/db/pools.ts";
 import { DERIVED_SCHEMA_HASH } from "../../src/ingest/meta.ts";
 import { POLL_INTERVAL, startPoller } from "../../src/ingest/poller.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
@@ -58,7 +57,7 @@ async function polling(
   let now = START;
   let reads = 0;
   const base = await importContext(syntheticFolder(nights), fails);
-  const db = createPools({ databaseUrl }, pino({ level: "silent" }));
+  const db = poolsForFakeTimers(databaseUrl);
   onTestFinished(async () => {
     await db[Symbol.asyncDispose]();
   });
