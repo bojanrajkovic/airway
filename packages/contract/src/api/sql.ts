@@ -1,7 +1,7 @@
 import type { Cell } from "./query.ts";
 
 /** Classifies a result column's values as far as a table or a chart needs to know. */
-export type SqlKind = "number" | "boolean" | "timestamp" | "date" | "text";
+export type SqlKind = "number" | "boolean" | "timestamp" | "datetime" | "date" | "time" | "text";
 
 /**
  * Describes a SQL statement's result in the web app, with at most `WEB_ROW_LIMIT` rows in stored

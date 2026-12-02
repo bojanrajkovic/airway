@@ -2,6 +2,8 @@
 // pools and their settings.
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
+import type { Cell } from "@airway/contract/api/query";
+import type { SqlKind } from "@airway/contract/api/sql";
 import type { Config } from "../config.ts";
 import type { Logger } from "../logger.ts";
 
@@ -18,16 +20,30 @@ function parseInt8(text: string): number {
   return value;
 }
 
-/** Maps each Postgres type OID to airway's parser for text values of that type. */
-const PARSERS = new Map<number, (text: string) => unknown>([
-  [20, parseInt8], // int8
-  [1082, (text) => Temporal.PlainDate.from(text)], // date
-  [1184, (text) => Temporal.Instant.from(text)], // timestamptz
+/**
+ * Maps a Postgres type OID to the kind of its values and airway's parser for their text. A parser
+ * throws a `RangeError` for a value that its result type can't hold, such as `infinity`.
+ */
+const TYPES = new Map<number, { kind: SqlKind; parse: (text: string) => Cell }>([
+  [16, { kind: "boolean", parse: (text) => text === "t" }], // bool
+  [20, { kind: "number", parse: parseInt8 }], // int8
+  [21, { kind: "number", parse: Number }], // int2
+  [23, { kind: "number", parse: Number }], // int4
+  [26, { kind: "number", parse: Number }], // oid
+  [700, { kind: "number", parse: Number }], // float4
+  [701, { kind: "number", parse: Number }], // float8
+  // avg() and sum() of an integer column return numeric. Past 15 digits, Number rounds it.
+  [1700, { kind: "number", parse: Number }], // numeric
+  [1082, { kind: "date", parse: (text) => Temporal.PlainDate.from(text) }], // date
+  [1083, { kind: "time", parse: (text) => Temporal.PlainTime.from(text) }], // time
+  [1114, { kind: "datetime", parse: (text) => Temporal.PlainDateTime.from(text) }], // timestamp
+  [1184, { kind: "timestamp", parse: (text) => Temporal.Instant.from(text) }], // timestamptz
 ]);
 
 /**
- * Each pool gets these parsers in its own config. Other pg clients in the process, such as the
- * test database fixture, read pg's global `types` and keep pg's defaults.
+ * Each pool's own config uses these parsers, and pg's default parser for any other type. Other pg
+ * clients in the process, such as the test database fixture, read pg's global `types` and keep
+ * pg's defaults.
  */
 const types: pg.CustomTypesConfig = {
   // airway reads results as text, pg's default, so only text parsers are needed.
@@ -35,9 +51,20 @@ const types: pg.CustomTypesConfig = {
     // pg-types types this as `any`; it is pg's own parser for the OID.
     const fallback: unknown = pg.types.getTypeParser(oid);
 
-    return PARSERS.get(oid) ?? fallback;
+    return TYPES.get(oid)?.parse ?? fallback;
   },
 };
+
+/**
+ * Parses each value into a `Cell`. A value of a type outside `TYPES`, such as json or an array,
+ * stays as the text that Postgres sent. The pools' own parsers turn it into an object or an array.
+ */
+export const cellTypes: pg.CustomTypesConfig = {
+  getTypeParser: (oid: number) => TYPES.get(oid)?.parse ?? ((text: string) => text),
+};
+
+/** Returns the kind of a result column from its type OID. A type outside `TYPES` is text. */
+export const kindOf = (oid: number): SqlKind => TYPES.get(oid)?.kind ?? "text";
 
 export type Pools = AsyncDisposable & {
   /** Runs every write, through Drizzle. Its statements have no timeout. */
