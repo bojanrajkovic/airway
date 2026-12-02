@@ -154,7 +154,7 @@ type QueryResult = {
 ```
 
 - **Columns.** Each has a key (`b0`, `b1` for breakdowns, then `c0`, `c1` for calculations), a label such as `hour_of_night` or `P95(leak)`, a kind, and, for a metric, its display unit.
-- **Groups.** Each has its rank in the query's order, one value per breakdown, and one total per calculation. A total covers the whole night range. A query with no breakdowns has one group.
+- **Groups.** Each has its rank in the query's order, one value per breakdown, and one total per calculation. A total covers the whole night range. A query with no breakdowns has one group, or none when a having removes it.
 - **Series.** The series has the step that the rows are bucketed by, and one row per group and time bucket. When the spec asked for `auto`, the step is the step that `auto` picked. Each row has the bucket's start, the group's rank, and one value per calculation. Rows are in group order, then time order. A bucket without any dataset rows is left out of the series. A bucket's start is an instant for steps under a night, and a date for `night` and longer steps.
 - **Truncated.** `truncated` is true when there were more groups than the query's `limit`, or more than 10,000 series rows. The result leaves out the groups that were cut.
 
@@ -186,7 +186,7 @@ from "samples"
 where night between $1::date and $2::date and ("leak" > $3::float8)
 ```
 
-It also returns one entry per output column. Each entry has the column's key, label, kind, stored unit, and display unit.
+It also returns one entry per output column, with the breakdowns first and then the calculations. Each entry has the column's key, label, kind, stored unit, and display unit.
 
 Every value from the spec is a bound parameter. The SQL text comes only from the registry and from `compile.ts`, so two specs that differ only in their values compile to the same text.
 
@@ -237,6 +237,31 @@ Each calculation compiles to one aggregate, named `c0`, `c1`, and so on in the s
 | `P001` to `P999` | `percentile_cont(0.001)` to `percentile_cont(0.999)`, each `within group (order by col)` |
 
 `percentile_cont` is exact. When the percentile falls between two values, it interpolates between them.
+
+### Groups
+
+With breakdowns or havings, the statement groups the rows in an inner query, and an outer query keeps, ranks, and limits the groups. The outer query refers to each breakdown and calculation by its alias, so each expression is written once.
+
+```sql
+select * from (
+  select "type" as b0, count(*) as c0,
+         percentile_cont(0.95) within group (order by "duration") as c1
+  from "events"
+  where night between $1::date and $2::date
+  group by b0
+) g
+where c1 > $3::float8
+order by c0 desc nulls last, b0 asc nulls last
+limit $4::int4
+```
+
+- **Breakdowns** compile like any other column and are named `b0`, `b1`, and `b2`. The rows with no value for a breakdown form a group of their own.
+- **Havings** each compare a calculation's alias with a bound value, and `and` joins them. They use the filters' comparison operations, so `!=` also matches a group whose total is empty. A number is in the display unit and converts with `toStored`, as a filter's does. A having on a `MIN` or `MAX` of a time or date column binds ISO text.
+- **Orders** from the spec rank the groups. With no orders in the spec, the first calculation ranks them, descending. Every breakdown that the spec didn't order follows, ascending. The breakdowns decide every tie, so a query returns the same ranks each time.
+- **Empty totals** sort last in both directions. Postgres sorts them first in a descending order. A group with an empty total would then rank above every group that has a total.
+- **The limit** binds as the spec's `limit` plus one. `classifyGroups(rows, { breakdowns, limit })` in `packages/server/src/query/result.ts` splits each row into a group with its rank. When the statement returns a row past the limit, `classifyGroups` drops the row and marks the result truncated.
+
+A having can remove every group. A query with no breakdowns then returns an empty list of groups.
 
 ### Units
 

@@ -7,8 +7,10 @@ import {
   calculationLabel,
   CalculationOp,
   FilterCombination,
+  SortOrder,
   type Calculation,
   type Filter,
+  type Having,
   type QuerySpec,
 } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
@@ -32,7 +34,10 @@ export type OutputColumn = ResultColumn & {
 };
 
 export type Compiled = {
-  /** Returns one row, with each calculation computed over the whole night range. */
+  /**
+   * Returns one row per group, in rank order, with each calculation computed over the whole night
+   * range. With breakdowns or havings, it returns up to one group more than the spec's limit.
+   */
   totals: Statement;
   /** Lists the columns of a row, in order. */
   columns: OutputColumn[];
@@ -216,6 +221,116 @@ function calculationColumn(
   return stored === undefined ? column : { ...column, stored, unit: displayUnit(stored) };
 }
 
+/** Describes a breakdown's values, which have the column's kind and no unit. */
+const breakdownColumn = (dataset: Dataset, name: string, index: number): OutputColumn => ({
+  key: `b${index.toFixed(0)}`,
+  label: name,
+  kind: columnOf(dataset, name).kind,
+});
+
+type Query = { dataset: Dataset; spec: QuerySpec; nights: CompileOptions["nights"] };
+
+/**
+ * Returns the query that computes one row per combination of breakdown values. It names the
+ * breakdowns `b0`, `b1`, and the calculations `c0`, `c1`. Without breakdowns it returns one row.
+ */
+function grouped({ dataset, spec, nights }: Query, binder: Binder): string {
+  const range = `night between ${binder.bind(nights.from.toString(), "date")} and ${binder.bind(nights.to.toString(), "date")}`;
+  const joiner = spec.filter_combination === FilterCombination.And ? " and " : " or ";
+  const filters = spec.filters.map((filter) => predicate(dataset, filter, binder));
+  const where = filters.length === 0 ? range : `${range} and (${filters.join(joiner)})`;
+
+  const breakdowns = spec.breakdowns.map((_, index) => `b${index.toFixed(0)}`);
+  const selected = [
+    ...spec.breakdowns.map(
+      (name, index) =>
+        `${expression(columnOf(dataset, name), binder)} as ${breakdowns[index] ?? ""}`,
+    ),
+    ...spec.calculations.map(
+      (calculation, index) => `${aggregate(dataset, calculation, binder)} as c${index.toFixed(0)}`,
+    ),
+  ];
+
+  return [
+    `select ${selected.join(", ")}`,
+    `from ${pg.escapeIdentifier(dataset.name)}`,
+    `where ${where}`,
+    ...(breakdowns.length === 0 ? [] : [`group by ${breakdowns.join(", ")}`]),
+  ].join("\n");
+}
+
+/** Returns the alias of the spec's calculation that an order or a having names. */
+function calculationAlias(
+  spec: QuerySpec,
+  reference: Parameters<typeof calculationLabel>[0],
+): string {
+  const label = calculationLabel(reference);
+
+  return `c${spec.calculations.findIndex((one) => calculationLabel(one) === label).toFixed(0)}`;
+}
+
+/** Returns the condition that keeps the groups a having matches. */
+function havingPredicate({ dataset, spec }: Query, having: Having, binder: Binder): string {
+  const reference = { op: having.calculate_op, column: having.column };
+  const kind = calculationKind(dataset, reference);
+  const unit =
+    having.column === undefined
+      ? undefined
+      : calculationColumn(dataset, { op: having.calculate_op, column: having.column }, 0).stored;
+  // A having's number is in the display unit, as a filter's is.
+  const value =
+    typeof having.value === "number" && unit !== undefined
+      ? toStored(having.value, unit)
+      : having.value;
+  // A count compares as float8, because a having's number may have a fraction.
+  const cast = kind === "integer" ? "float8" : CASTS[kind];
+
+  return `${calculationAlias(spec, reference)} ${COMPARISONS[having.op]} ${binder.bind(value, cast)}`;
+}
+
+/**
+ * Returns the keys that rank the groups. The spec's orders come first, or the first calculation
+ * descending when the spec has none. Each breakdown that the spec didn't order follows, ascending.
+ * The breakdowns decide every tie, so each query returns the same ranks. Empty values sort last in
+ * both directions.
+ */
+function orderKeys(spec: QuerySpec): string[] {
+  const explicit = spec.orders.map(({ op, column, order }): [string, SortOrder] => [
+    op === undefined
+      ? `b${spec.breakdowns.indexOf(column ?? "").toFixed(0)}`
+      : calculationAlias(spec, { op, column }),
+    order,
+  ]);
+  const leading: [string, SortOrder][] =
+    explicit.length > 0 ? explicit : [["c0", SortOrder.Descending]];
+  const rest = spec.breakdowns
+    .map((_, index) => `b${index.toFixed(0)}`)
+    .filter((alias) => leading.every(([used]) => used !== alias))
+    .map((alias): [string, SortOrder] => [alias, SortOrder.Ascending]);
+
+  return [...leading, ...rest].map(
+    ([alias, order]) => `${alias} ${order === SortOrder.Ascending ? "asc" : "desc"} nulls last`,
+  );
+}
+
+/**
+ * Wraps the grouped query to keep the groups that pass the havings, in rank order, up to `limit`.
+ * The wrapper refers to each breakdown and calculation by its alias.
+ */
+function ranked(query: Query, binder: Binder, limit: number): string {
+  const inner = grouped(query, binder);
+  const havings = query.spec.havings.map((having) => havingPredicate(query, having, binder));
+
+  return [
+    "select * from (",
+    inner,
+    ") g",
+    ...(havings.length === 0 ? [] : [`where ${havings.join(" and ")}`]),
+    `order by ${orderKeys(query.spec).join(", ")}`,
+    `limit ${binder.bind(limit, "int4")}`,
+  ].join("\n");
+}
+
 /**
  * Compiles a parsed spec to SQL. Every value from the spec is a bound parameter, and the SQL text
  * comes only from the registry and this file.
@@ -224,24 +339,21 @@ export function compile(spec: QuerySpec, { zone, nights }: CompileOptions): Comp
   const dataset: Dataset | undefined = DATASETS.find(({ name }) => name === spec.dataset);
   assertFound(dataset, spec.dataset);
 
+  const query = { dataset, spec, nights };
   const binder = createBinder(zone);
-
-  const range = `night between ${binder.bind(nights.from.toString(), "date")} and ${binder.bind(nights.to.toString(), "date")}`;
-  const joiner = spec.filter_combination === FilterCombination.And ? " and " : " or ";
-  const filters = spec.filters.map((filter) => predicate(dataset, filter, binder));
-  const where = filters.length === 0 ? range : `${range} and (${filters.join(joiner)})`;
-
-  const selected = spec.calculations.map(
-    (calculation, index) => `${aggregate(dataset, calculation, binder)} as c${index.toFixed(0)}`,
-  );
+  // One row past the limit shows that the query had more groups.
+  const text =
+    spec.breakdowns.length === 0 && spec.havings.length === 0
+      ? grouped(query, binder)
+      : ranked(query, binder, spec.limit + 1);
 
   return {
-    totals: {
-      text: `select ${selected.join(", ")}\nfrom ${pg.escapeIdentifier(dataset.name)}\nwhere ${where}`,
-      values: binder.values,
-    },
-    columns: spec.calculations.map((calculation, index) =>
-      calculationColumn(dataset, calculation, index),
-    ),
+    totals: { text, values: binder.values },
+    columns: [
+      ...spec.breakdowns.map((name, index) => breakdownColumn(dataset, name, index)),
+      ...spec.calculations.map((calculation, index) =>
+        calculationColumn(dataset, calculation, index),
+      ),
+    ],
   };
 }
