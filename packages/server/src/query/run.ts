@@ -171,11 +171,6 @@ async function transact(
 
   signal.addEventListener("abort", sendCancel, { once: true });
 
-  // pg emits this when the connection drops, and crashes the process if nothing listens. The
-  // statement that was running fails with the same error.
-  const ignore = (): void => undefined;
-  client.on("error", ignore);
-
   let healthy = true;
   try {
     await client.query("begin read only");
@@ -215,7 +210,6 @@ async function transact(
       healthy = false;
     }
 
-    client.off("error", ignore);
     // `true` destroys the connection. After an abort, a late cancel could hit its next query.
     client.release(isAborted(signal) || !healthy);
   }

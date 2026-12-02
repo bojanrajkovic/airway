@@ -1,8 +1,7 @@
 import { test } from "@airway/testing/postgres";
-import { drizzle } from "drizzle-orm/node-postgres";
-import pg from "pg";
+import { pino } from "pino";
 import { afterEach, describe, expect } from "vitest";
-import type { Pools } from "../../src/db/pools.ts";
+import { createPools, type Pools } from "../../src/db/pools.ts";
 import { runStatements, type Statement } from "../../src/query/run.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
 import { testContext } from "../support/context.ts";
@@ -10,23 +9,11 @@ import { testContext } from "../support/context.ts";
 let pools: Pools | undefined = undefined;
 
 /**
- * Returns a context whose query pools hold one connection each, so two calls in a row use the same
- * connection unless the first call destroyed it.
+ * Returns a context with the server's own pools. A pool reuses its one idle connection, so two
+ * calls in a row use the same connection unless the first call destroyed it.
  */
-function contextFor(connectionString: string, timeoutMs = 10_000): AppContext {
-  const query = (): pg.Pool =>
-    new pg.Pool({ connectionString, max: 1, statement_timeout: timeoutMs });
-  const write = new pg.Pool({ connectionString, max: 1 });
-  const api = query();
-  const agent = query();
-  pools = {
-    write: { pool: write, db: drizzle({ client: write }) },
-    api,
-    agent,
-    async [Symbol.asyncDispose]() {
-      await Promise.all([write.end(), api.end(), agent.end()]);
-    },
-  };
+function contextFor(databaseUrl: string): AppContext {
+  pools = createPools({ databaseUrl }, pino({ level: "silent" }));
 
   return testContext({ db: pools });
 }
@@ -79,11 +66,11 @@ describe("runStatements", () => {
 
   test("rejects a write and leaves the table unchanged", async ({ databaseUrl }) => {
     const ctx = contextFor(databaseUrl);
-    await ctx.db.write.pool.query("create table if not exists scratch (n int)");
+    await ctx.db.write.pool.query("create table if not exists public.scratch (n int)");
 
     const result = await runStatements(ctx, {
       pool: "api",
-      statements: [{ text: "insert into scratch values (1) returning n" }],
+      statements: [{ text: "insert into public.scratch values (1) returning n" }],
       signal: never(),
     });
 
@@ -91,7 +78,7 @@ describe("runStatements", () => {
       kind: "sql_error",
       message: "cannot execute INSERT in a read-only transaction",
     });
-    expect(await rowsOf(ctx, { text: "select count(*) from scratch" })).toEqual([[[0]]]);
+    expect(await rowsOf(ctx, { text: "select count(*) from public.scratch" })).toEqual([[[0]]]);
   });
 
   test("rejects a text that contains two statements", async ({ databaseUrl }) => {
@@ -128,8 +115,10 @@ describe("runStatements", () => {
   test("returns timeout for a statement that runs too long, and reuses the connection", async ({
     databaseUrl,
   }) => {
-    const ctx = contextFor(databaseUrl, 100);
+    const ctx = contextFor(databaseUrl);
     const backend = await backendOf(ctx);
+    // Shortens the timeout on the pool's one connection, for this call only.
+    await ctx.db.api.query("set statement_timeout = 100");
 
     const result = await runStatements(ctx, {
       pool: "api",
@@ -181,7 +170,9 @@ describe("runStatements", () => {
     databaseUrl,
   }) => {
     const ctx = contextFor(databaseUrl);
-    const held = await ctx.db.api.connect();
+    const held = await Promise.all(
+      Array.from({ length: ctx.db.api.options.max }, async () => await ctx.db.api.connect()),
+    );
     const caller = new AbortController();
 
     const pending = runStatements(ctx, {
@@ -192,7 +183,10 @@ describe("runStatements", () => {
     caller.abort();
 
     expect((await pending)._unsafeUnwrapErr()).toEqual({ kind: "cancelled" });
-    held.release();
+    for (const client of held) {
+      client.release();
+    }
+
     expect(await rowsOf(ctx, { text: "select 1" })).toEqual([[[1]]]);
   });
 

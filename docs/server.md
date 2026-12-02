@@ -78,7 +78,7 @@ Disposing the startup work waits for a migration, poll, or rebuild in flight. A 
 
 Each pool's connections appear in `pg_stat_activity` as `airway-<pool>`. The `api` and `agent` pools set `search_path`, so SQL from the explorer or an agent can name a table such as `nights` without its schema.
 
-Pools connect on their first query, so a server with no database still starts and answers `/healthz`. A connection attempt to an unreachable database host times out after 5 seconds and releases its pool slot. Shutdown closes the pools after the listener stops. When an idle connection drops, the pool logs the error and opens a replacement on the next query.
+Pools connect on their first query, so a server with no database still starts and answers `/healthz`. A connection attempt to an unreachable database host times out after 5 seconds and releases its pool slot. Shutdown closes the pools after the listener stops. When an idle connection drops, the pool logs the error and opens a replacement on the next query. When a checked-out connection drops, the statement that was running fails, and its caller handles the error.
 
 `pools.ts` has one table that maps each Postgres type airway parses to its parser and its kind. Each pool parses these types, and `kindOf(oid)` returns a result column's kind:
 

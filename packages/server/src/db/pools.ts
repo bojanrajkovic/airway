@@ -98,6 +98,14 @@ export function createPools(config: Pick<Config, "databaseUrl">, logger: Logger)
     created.on("error", (error) => {
       log.warn({ pool: name, err: error }, "idle connection failed");
     });
+    // The pool listens for a connection's errors only while the connection is idle. pg crashes the
+    // process when a checked-out connection drops and nothing listens. The statement that was
+    // running fails with the same error, so its caller handles it.
+    created.on("connect", (client) => {
+      client.on("error", (error) => {
+        log.debug({ pool: name, err: error }, "connection failed");
+      });
+    });
 
     return created;
   }
