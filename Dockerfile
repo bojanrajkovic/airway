@@ -2,7 +2,7 @@
 FROM node:26.14.0-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS build
 # Node dropped corepack in version 25, so npm installs pnpm. Renovate keeps PNPM_VERSION in step with mise.toml.
 # renovate: datasource=npm depName=pnpm
-ARG PNPM_VERSION=12.24.0
+ARG PNPM_VERSION=12.25.1
 RUN npm install --global pnpm@${PNPM_VERSION}
 WORKDIR /app
 # pnpm fetch reads only the lockfile, so Docker reuses this layer when only the source changes.
