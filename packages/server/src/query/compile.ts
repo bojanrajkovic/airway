@@ -7,6 +7,7 @@ import {
   calculationLabel,
   CalculationOp,
   FilterCombination,
+  granularityOf,
   SortOrder,
   type Calculation,
   type Filter,
@@ -16,6 +17,7 @@ import {
 import { DATASETS } from "@airway/contract/registry/datasets";
 import {
   Comparison,
+  Granularity,
   homeZone,
   Membership,
   NullCheck,
@@ -39,7 +41,13 @@ export type Compiled = {
    * range. With breakdowns or havings, it returns up to one group more than the spec's limit.
    */
   totals: Statement;
-  /** Lists the columns of a row, in order. */
+  /**
+   * Holds the series statement and its step. Each row of the statement has a group's rank, a
+   * bucket's start, then each calculation. The rows cover the groups within the spec's limit, in
+   * rank order and then time order. Only a spec with a granularity has a series.
+   */
+  series?: { statement: Statement; granularity: Granularity };
+  /** Lists the columns of a totals row, in order. */
   columns: OutputColumn[];
 };
 
@@ -233,19 +241,22 @@ type Query = { dataset: Dataset; spec: QuerySpec; nights: CompileOptions["nights
 /**
  * Returns the query that computes one row per combination of breakdown values. It names the
  * breakdowns `b0`, `b1`, and the calculations `c0`, `c1`. Without breakdowns it returns one row.
+ * With a `bucket` expression, it returns one row per combination and time bucket.
  */
-function grouped({ dataset, spec, nights }: Query, binder: Binder): string {
+function grouped({ dataset, spec, nights }: Query, binder: Binder, bucket?: string): string {
   const range = `night between ${binder.bind(nights.from.toString(), "date")} and ${binder.bind(nights.to.toString(), "date")}`;
   const joiner = spec.filter_combination === FilterCombination.And ? " and " : " or ";
   const filters = spec.filters.map((filter) => predicate(dataset, filter, binder));
   const where = filters.length === 0 ? range : `${range} and (${filters.join(joiner)})`;
 
   const breakdowns = spec.breakdowns.map((_, index) => `b${index.toFixed(0)}`);
+  const keys = bucket === undefined ? breakdowns : [...breakdowns, "bucket"];
   const selected = [
     ...spec.breakdowns.map(
       (name, index) =>
         `${expression(columnOf(dataset, name), binder)} as ${breakdowns[index] ?? ""}`,
     ),
+    ...(bucket === undefined ? [] : [`${bucket} as bucket`]),
     ...spec.calculations.map(
       (calculation, index) => `${aggregate(dataset, calculation, binder)} as c${index.toFixed(0)}`,
     ),
@@ -255,7 +266,7 @@ function grouped({ dataset, spec, nights }: Query, binder: Binder): string {
     `select ${selected.join(", ")}`,
     `from ${pg.escapeIdentifier(dataset.name)}`,
     `where ${where}`,
-    ...(breakdowns.length === 0 ? [] : [`group by ${breakdowns.join(", ")}`]),
+    ...(keys.length === 0 ? [] : [`group by ${keys.join(", ")}`]),
   ].join("\n");
 }
 
@@ -315,19 +326,102 @@ function orderKeys(spec: QuerySpec): string[] {
 
 /**
  * Wraps the grouped query to keep the groups that pass the havings, in rank order, up to `limit`.
- * The wrapper refers to each breakdown and calculation by its alias.
+ * The wrapper refers to each breakdown and calculation by its alias. With `numbered`, each row
+ * also includes a `rank` column.
  */
-function ranked(query: Query, binder: Binder, limit: number): string {
+function ranked(query: Query, binder: Binder, limit: number, numbered = false): string {
   const inner = grouped(query, binder);
   const havings = query.spec.havings.map((having) => havingPredicate(query, having, binder));
+  const order = orderKeys(query.spec).join(", ");
 
   return [
-    "select * from (",
+    numbered ? `select *, row_number() over (order by ${order}) as rank from (` : "select * from (",
     inner,
     ") g",
     ...(havings.length === 0 ? [] : [`where ${havings.join(" and ")}`]),
-    `order by ${orderKeys(query.spec).join(", ")}`,
+    `order by ${numbered ? "rank" : order}`,
     `limit ${binder.bind(limit, "int4")}`,
+  ].join("\n");
+}
+
+// Each bucket starts a whole number of steps after a fixed UTC instant. Every zone's offset is a
+// multiple of 15 minutes, so the buckets also start on the zone's clock.
+const BINS = {
+  [Granularity.TwoSeconds]: "2 seconds",
+  [Granularity.ThirtySeconds]: "30 seconds",
+  [Granularity.OneMinute]: "1 minute",
+  [Granularity.FiveMinutes]: "5 minutes",
+  [Granularity.FifteenMinutes]: "15 minutes",
+} as const;
+
+/**
+ * Returns the SQL for the start of a row's time bucket. The start is an instant for a step shorter
+ * than a night, and a date for any other step.
+ */
+function bucketOf(step: Granularity, { zone }: Binder): string {
+  switch (step) {
+    case Granularity.TwoSeconds:
+    case Granularity.ThirtySeconds:
+    case Granularity.OneMinute:
+    case Granularity.FiveMinutes:
+    case Granularity.FifteenMinutes: {
+      return `date_bin('${BINS[step]}', ts, timestamptz '2000-01-01T00:00:00Z')`;
+    }
+
+    case Granularity.OneHour: {
+      // An hour starts on the zone's clock. The result is an instant, so a fall-back night's two
+      // 01:00 hours are two buckets.
+      return `date_trunc('hour', ts, $${zone().toFixed(0)})`;
+    }
+
+    case Granularity.Week:
+    case Granularity.Month: {
+      // Postgres would cast a date to timestamptz in the session's zone. The cast to a plain
+      // timestamp returns the same date under any session zone. A week starts on Monday.
+      return `date_trunc('${step}', night::timestamp)::date`;
+    }
+
+    case Granularity.Night: {
+      return "night";
+    }
+  }
+}
+
+/**
+ * Returns the series query. It buckets every group, then joins the groups within the limit. The
+ * join uses `is not distinct from` so that a breakdown's empty values match. Postgres can't hash
+ * that comparison, so the join compares one row per group and bucket.
+ */
+function series(query: Query, binder: Binder, step: Granularity): string {
+  const { spec } = query;
+  const buckets = grouped(query, binder, bucketOf(step, binder));
+  const values = spec.calculations.map((_, index) => `buckets.c${index.toFixed(0)}`);
+
+  // Every bucket belongs to the one group, so the query needs no ranking.
+  if (spec.breakdowns.length === 0 && spec.havings.length === 0) {
+    return [
+      `select 1 as rank, buckets.bucket, ${values.join(", ")} from (`,
+      buckets,
+      ") buckets",
+      "order by buckets.bucket",
+    ].join("\n");
+  }
+
+  const matches = spec.breakdowns.map(
+    (_, index) => `buckets.b${index.toFixed(0)} is not distinct from top.b${index.toFixed(0)}`,
+  );
+
+  return [
+    "with top as (",
+    ranked(query, binder, spec.limit, true),
+    "), buckets as (",
+    buckets,
+    ")",
+    `select top.rank, buckets.bucket, ${values.join(", ")}`,
+    "from buckets",
+    // Without breakdowns, the one group that passed the havings matches every bucket.
+    `join top on ${matches.length === 0 ? "true" : matches.join(" and ")}`,
+    "order by top.rank, buckets.bucket",
   ].join("\n");
 }
 
@@ -346,14 +440,27 @@ export function compile(spec: QuerySpec, { zone, nights }: CompileOptions): Comp
     spec.breakdowns.length === 0 && spec.havings.length === 0
       ? grouped(query, binder)
       : ranked(query, binder, spec.limit + 1);
+  const totals = { text, values: binder.values };
+  const columns = [
+    ...spec.breakdowns.map((name, index) => breakdownColumn(dataset, name, index)),
+    ...spec.calculations.map((calculation, index) =>
+      calculationColumn(dataset, calculation, index),
+    ),
+  ];
 
-  return {
-    totals: { text, values: binder.values },
-    columns: [
-      ...spec.breakdowns.map((name, index) => breakdownColumn(dataset, name, index)),
-      ...spec.calculations.map((calculation, index) =>
-        calculationColumn(dataset, calculation, index),
-      ),
-    ],
-  };
+  // `auto` picks its step from the number of nights that the query reads.
+  const granularity = granularityOf(dataset, {
+    nights: { from: nights.from.toString(), to: nights.to.toString() },
+    granularity: spec.granularity,
+  });
+
+  if (granularity === undefined) {
+    return { totals, columns };
+  }
+
+  // Each statement numbers its own parameters.
+  const seriesBinder = createBinder(zone);
+  const statement = { text: series(query, seriesBinder, granularity), values: seriesBinder.values };
+
+  return { totals, series: { statement, granularity }, columns };
 }
