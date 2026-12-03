@@ -32,7 +32,7 @@ function pomeriumApp(jwksUrl = issuer.jwksUrl()): ReturnType<typeof createApp> {
       ...base,
       config: {
         ...base.config,
-        auth: { mode: "pomerium", uiHost: UI_HOST, mcpHost: MCP_HOST, jwksUrl },
+        auth: { mode: "pomerium", mcpHost: MCP_HOST, jwksUrl },
       },
     },
     { webRoot, readiness: alwaysReady },

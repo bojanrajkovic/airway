@@ -7,6 +7,7 @@ const VALID = {
   AIRWAY_PATIENT_BIRTH_DATE: "2012-06-15",
   AIRWAY_TIME_ZONE: "America/Chicago",
   AIRWAY_CPAP_DATA_PATH: "/cpap-data",
+  AIRWAY_PUBLIC_URL: "https://airway.example.test",
   AIRWAY_AUTH: "none",
   AIRWAY_LOCAL_AUTHOR_NAME: "Sam Rivera",
   AIRWAY_LOCAL_AUTHOR_EMAIL: "sam@example.test",
@@ -16,7 +17,6 @@ const { AIRWAY_LOCAL_AUTHOR_NAME, AIRWAY_LOCAL_AUTHOR_EMAIL, ...SHARED } = VALID
 const POMERIUM = {
   ...SHARED,
   AIRWAY_AUTH: "pomerium",
-  AIRWAY_UI_HOST: "airway.example.test",
   AIRWAY_MCP_HOST: "airway-mcp.example.test",
   AIRWAY_JWKS_URL: "http://pomerium.example.test/.well-known/pomerium/jwks.json",
 };
@@ -40,6 +40,7 @@ describe("parseConfig", () => {
       expect(result.value.patient.birthDate.equals("2012-06-15")).toBe(true);
       expect(result.value.dataMissingCutoff.toString()).toBe("15:00:00");
       expect(result.value.ingestWorkers).toBe(2);
+      expect(result.value.publicUrl.href).toBe("https://airway.example.test/");
       expect(result.value.auth).toEqual({
         mode: "none",
         author: { name: AIRWAY_LOCAL_AUTHOR_NAME, email: AIRWAY_LOCAL_AUTHOR_EMAIL },
@@ -56,13 +57,12 @@ describe("parseConfig", () => {
   it("parses pomerium mode without the local author's settings", () => {
     expect(parseConfig(POMERIUM)._unsafeUnwrap().auth).toEqual({
       mode: "pomerium",
-      uiHost: "airway.example.test",
       mcpHost: "airway-mcp.example.test",
       jwksUrl: "http://pomerium.example.test/.well-known/pomerium/jwks.json",
     });
   });
 
-  it.each(["AIRWAY_UI_HOST", "AIRWAY_MCP_HOST", "AIRWAY_JWKS_URL"])(
+  it.each(["AIRWAY_MCP_HOST", "AIRWAY_JWKS_URL"])(
     "names %s when it's missing in pomerium mode",
     (key) => {
       expect(problems({ ...POMERIUM, [key]: undefined })).toEqual([`${key}: is required`]);
@@ -71,7 +71,6 @@ describe("parseConfig", () => {
 
   it.each([
     ["AIRWAY_AUTH", "off"],
-    ["AIRWAY_UI_HOST", "https://airway.example.test"],
     ["AIRWAY_MCP_HOST", "airway-mcp.example.test:443"],
     ["AIRWAY_JWKS_URL", "file:///jwks.json"],
   ])("names %s when it's malformed in pomerium mode", (key, value) => {
@@ -95,6 +94,8 @@ describe("parseConfig", () => {
     ["AIRWAY_TIME_ZONE", "-06:00"],
     ["AIRWAY_TIME_ZONE", "Etc/UTC"],
     ["AIRWAY_CPAP_DATA_PATH", "relative/cpap-data"],
+    ["AIRWAY_PUBLIC_URL", "airway.example.test"],
+    ["AIRWAY_PUBLIC_URL", "https://airway.example.test/app"],
     ["AIRWAY_DATA_MISSING_CUTOFF", "3pm"],
     ["AIRWAY_DATA_MISSING_CUTOFF", "25:00"],
     ["AIRWAY_INGEST_WORKERS", "0"],

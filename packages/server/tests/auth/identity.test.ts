@@ -56,7 +56,7 @@ describe("identifier with Pomerium", () => {
       ...base,
       config: {
         ...base.config,
-        auth: { mode: "pomerium", uiHost: UI_HOST, mcpHost: MCP_HOST, jwksUrl: issuer.jwksUrl() },
+        auth: { mode: "pomerium", mcpHost: MCP_HOST, jwksUrl: issuer.jwksUrl() },
       },
     });
     const token = await issuer.mint(now, {

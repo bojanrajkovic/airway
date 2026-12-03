@@ -34,7 +34,7 @@ flowchart TD
 With `pomerium`, a token must:
 
 - be signed with ES256 by a key in the JWKS at `AIRWAY_JWKS_URL`. jose fetches the JWKS on first use, caches it, and refetches when a token names a key it hasn't seen.
-- name the channel's host as both `aud` and `iss`: `AIRWAY_UI_HOST` on `/trpc`, and `AIRWAY_MCP_HOST` on `/mcp`. Pomerium sets both to the route's bare hostname.
+- name the channel's host as both `aud` and `iss`: the hostname of `AIRWAY_PUBLIC_URL` on `/trpc`, and `AIRWAY_MCP_HOST` on `/mcp`. Pomerium sets both to the route's bare hostname.
 - not have expired.
 - carry an `email`.
 

@@ -31,7 +31,8 @@ describe("classify", () => {
 describe("pomeriumVerifier", () => {
   const verifier = (): ReturnType<typeof pomeriumVerifier> =>
     pomeriumVerifier(
-      { mode: "pomerium", uiHost: UI_HOST, mcpHost: MCP_HOST, jwksUrl: issuer.jwksUrl() },
+      { mode: "pomerium", mcpHost: MCP_HOST, jwksUrl: issuer.jwksUrl() },
+      new URL(`https://${UI_HOST}`),
       () => NOW,
     );
   const withToken = (token: string): Headers => new Headers({ "X-Pomerium-Jwt-Assertion": token });

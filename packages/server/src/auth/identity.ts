@@ -52,7 +52,7 @@ function verifierFor(ctx: AppContext): Verifier {
     }
 
     case "pomerium": {
-      return pomeriumVerifier(auth, ctx.clock);
+      return pomeriumVerifier(auth, ctx.config.publicUrl, ctx.clock);
     }
   }
 }

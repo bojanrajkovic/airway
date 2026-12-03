@@ -15,6 +15,7 @@ const CONFIG: Config = {
   },
   timeZone: "America/Chicago",
   cpapDataPath: "/cpap-data",
+  publicUrl: new URL("https://airway.example.test"),
   dataMissingCutoff: Temporal.PlainTime.from("15:00"),
   ingestWorkers: 1,
   port: 3000,

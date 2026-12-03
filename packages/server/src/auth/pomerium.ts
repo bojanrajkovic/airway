@@ -45,16 +45,18 @@ const Claims = z.object({ email: z.email(), name: z.string().optional() });
 /**
  * Verifies the token in `X-Pomerium-Jwt-Assertion` against the JWKS at `jwksUrl`. The jose library
  * fetches the JWKS on first use and caches it. The token must be signed with ES256, be unexpired at
- * `clock()`, contain an email, and name the channel's host as both `aud` and `iss`. The verifier
- * takes each channel's host from config and ignores the Host and X-Forwarded-Host headers.
+ * `clock()`, contain an email, and name the channel's host as both `aud` and `iss`. The web
+ * channel's host is `publicUrl`'s hostname, and the MCP channel's host is `auth.mcpHost`. The
+ * verifier ignores the Host and X-Forwarded-Host headers.
  */
 export function pomeriumVerifier(
   auth: Extract<AuthConfig, { mode: "pomerium" }>,
+  publicUrl: URL,
   clock: () => Temporal.Instant,
 ): Verifier {
   const jwks = createRemoteJWKSet(new URL(auth.jwksUrl));
   const hosts: Record<Channel, string> = {
-    [Channel.Web]: auth.uiHost,
+    [Channel.Web]: publicUrl.hostname,
     [Channel.Mcp]: auth.mcpHost,
   };
 
