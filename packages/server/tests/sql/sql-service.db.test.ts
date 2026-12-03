@@ -5,7 +5,8 @@ import { pino } from "pino";
 import { afterEach, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
-import { runSql, type RunSql } from "../../src/sql/sql-service.ts";
+import { QueryRunner } from "../../src/query/run.ts";
+import { SqlService, type RunSql } from "../../src/sql/sql-service.ts";
 import { testContext } from "../support/context.ts";
 
 const { spans } = inMemoryTelemetry();
@@ -24,9 +25,12 @@ afterEach(async () => {
   spans.reset();
 });
 
-const options = (cap = 100): RunSql => ({ pool: "api", cap, signal: new AbortController().signal });
+const options = (cap = 100): RunSql => ({ cap, signal: new AbortController().signal });
 
-describe("runSql", () => {
+const runSql = (ctx: AppContext, text: string, run: RunSql): ReturnType<SqlService["run"]> =>
+  new SqlService(new QueryRunner(ctx, "api")).run(text, run);
+
+describe("SqlService.run", () => {
   test("runs a statement that ends in semicolons and white space", async ({ databaseUrl }) => {
     const ctx = contextFor(databaseUrl);
 

@@ -5,6 +5,7 @@ import { trpcServer } from "@hono/trpc-server";
 import { Hono, type Context } from "hono";
 import { requireAuthor, type AuthorEnv } from "../auth/middleware.ts";
 import type { AppContext } from "../runtime/context.ts";
+import { createServices } from "../runtime/services.ts";
 import type { Readiness } from "../runtime/startup.ts";
 import { createContext } from "../trpc/context.ts";
 import { appRouter } from "../trpc/router.ts";
@@ -27,6 +28,7 @@ export type AppOptions = {
 export function createApp(ctx: AppContext, { webRoot, readiness }: AppOptions): Hono {
   const app = new Hono();
   const log = ctx.logger.child({ module: "http" });
+  const services = createServices(ctx);
 
   // Sets the header after the handler runs, so 404 and error responses include the policy too.
   app.use(async (c, next) => {
@@ -58,7 +60,7 @@ export function createApp(ctx: AppContext, { webRoot, readiness }: AppOptions): 
       endpoint: "/trpc",
       // Explorer queries can be long, so the client may send them as POST.
       allowMethodOverride: true,
-      createContext: (_options, c: Context<AuthorEnv>) => createContext(ctx, c),
+      createContext: (_options, c: Context<AuthorEnv>) => createContext(ctx, services, c),
     }),
   );
 

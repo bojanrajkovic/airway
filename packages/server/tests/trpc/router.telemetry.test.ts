@@ -4,6 +4,7 @@ import { SpanStatusCode } from "@opentelemetry/api";
 import { TRPCError } from "@trpc/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../src/http/app.ts";
+import { createServices } from "../../src/runtime/services.ts";
 import { procedure, router } from "../../src/trpc/init.ts";
 import { alwaysReady, testContext } from "../support/context.ts";
 
@@ -55,6 +56,7 @@ describe("procedure telemetry", () => {
       const base = testContext();
       const caller = failing.createCaller({
         app: base,
+        services: createServices(base),
         author: { email: "sam@example.test", name: "Sam", channel: Channel.Web },
         signal: new AbortController().signal,
         log: base.logger,
