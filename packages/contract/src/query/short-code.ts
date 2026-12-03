@@ -21,6 +21,13 @@ const LENGTH = 10;
 const BITS = 5n * BigInt(LENGTH);
 const BYTES = 7;
 
+/** Returns the text that `shortCode` hashes. Two targets are the same link when their texts match. */
+export function hashedText(target: ShortLinkTarget): string {
+  const text = target.kind === ShortLinkKind.Spec ? canonicalJson(target.spec) : target.text.trim();
+
+  return `${target.kind}\n${text}`;
+}
+
 /**
  * Makes the ten-character code in `/s/<code>` from the SHA-256 hash of the target. The same
  * target always gets the same code. The hash includes the kind, so a spec and a SQL statement
@@ -28,11 +35,7 @@ const BYTES = 7;
  * its ends.
  */
 export async function shortCode(target: ShortLinkTarget): Promise<string> {
-  const text = target.kind === ShortLinkKind.Spec ? canonicalJson(target.spec) : target.text.trim();
-  const hash = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(`${target.kind}\n${text}`),
-  );
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(hashedText(target)));
   // Read the first 7 bytes as one number, keep its top 50 bits, and write them 5 bits at a time.
   const leading = new Uint8Array(hash)
     .slice(0, BYTES)
