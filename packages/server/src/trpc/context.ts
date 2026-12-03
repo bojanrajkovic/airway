@@ -3,12 +3,27 @@ import type { Context } from "hono";
 import type { AuthorEnv } from "../auth/middleware.ts";
 import type { Logger } from "../logger.ts";
 import type { AppContext } from "../runtime/context.ts";
-import type { Services } from "../runtime/services.ts";
+import type { Channel } from "@airway/contract/author";
+import type { Runs } from "../history/runs.ts";
+import type { HistoryStore } from "../history/store.ts";
+import type { ShortLinks } from "../links/short-links.ts";
+import type { QueryService } from "../query/query-service.ts";
+
+/**
+ * Lists the service methods that the procedures call. `createServices` returns objects with
+ * these methods, and a router test passes fakes.
+ */
+export type ApiServices = {
+  query: Record<Channel, Pick<QueryService, "run" | "rows">>;
+  runs: Pick<Runs, "runSpec" | "runSql">;
+  links: Pick<ShortLinks, "resolve">;
+  history: Pick<HistoryStore, "list">;
+};
 
 /** tRPC passes this to every procedure as `ctx`. */
 export type TrpcContext = {
   app: AppContext;
-  services: Services;
+  services: ApiServices;
   /** requireAuthor sets this to the caller before tRPC runs. */
   author: Author;
   /** Aborts when the client goes away, so long queries can stop. */
@@ -20,7 +35,7 @@ export type TrpcContext = {
 /** Builds the tRPC context for a Hono request that requireAuthor has authenticated. */
 export function createContext(
   app: AppContext,
-  services: Services,
+  services: ApiServices,
   c: Context<AuthorEnv>,
 ): TrpcContext {
   return {
