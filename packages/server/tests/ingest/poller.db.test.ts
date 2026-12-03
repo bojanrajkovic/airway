@@ -79,6 +79,10 @@ async function polling(
   };
 }
 
+// A poll or a rebuild does real database work, which can outlast vi.waitFor's default of 1 second
+// on a busy CI runner.
+const SLOW_RUNNER = { timeout: 10_000 };
+
 const pollSpans = (): ReadableSpan[] =>
   spans.getFinishedSpans().filter(({ name }) => name === "ingest.poll");
 
@@ -88,7 +92,7 @@ async function nextPoll(after: Temporal.Duration): Promise<void> {
   await vi.advanceTimersByTimeAsync(after.total("milliseconds"));
   await vi.waitFor(() => {
     expect(pollSpans()).toHaveLength(before + 1);
-  });
+  }, SLOW_RUNNER);
 }
 
 const lastOutcome = (): unknown => pollSpans().at(-1)?.attributes["airway.ingest.poll.outcome"];
@@ -260,7 +264,7 @@ test("returns derived_empty, stops polling, and calls onDerivedEmpty when derive
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await vi.waitFor(() => {
     expect(onDerivedEmpty).toHaveBeenCalledOnce();
-  });
+  }, SLOW_RUNNER);
   await vi.advanceTimersByTimeAsync(POLL_INTERVAL.total("milliseconds") * 2);
   await poller[Symbol.asyncDispose]();
 

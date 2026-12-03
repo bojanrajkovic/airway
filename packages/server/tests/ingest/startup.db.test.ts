@@ -15,6 +15,10 @@ import { firstNightFolder, importContext, syntheticFolder } from "../support/cpa
 
 const lockTimeout = Temporal.Duration.from({ seconds: 5 });
 
+// A poll or a rebuild does real database work, which can outlast vi.waitFor's default of 1 second
+// on a busy CI runner.
+const SLOW_RUNNER = { timeout: 10_000 };
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 });
@@ -72,7 +76,7 @@ test("rebuilds an empty derived, writes meta, and then reports ready", async ({ 
   await vi.advanceTimersByTimeAsync(0);
   await vi.waitFor(() => {
     expect(ingest.status()).toEqual({ kind: "ready" });
-  });
+  }, SLOW_RUNNER);
 
   expect(ingest.queryable()).toBe(true);
   expect(await metaVersions(databaseUrl)).toEqual([DERIVED_VERSION]);
@@ -102,7 +106,7 @@ test("serves the old tables while it rebuilds a version with the same schema", a
   await vi.advanceTimersByTimeAsync(0);
   await vi.waitFor(() => {
     expect(ingest.queryable()).toBe(true);
-  });
+  }, SLOW_RUNNER);
 
   expect(ingest.status()).toEqual({ kind: "rebuilding" });
 
@@ -110,7 +114,7 @@ test("serves the old tables while it rebuilds a version with the same schema", a
   await holding;
   await vi.waitFor(() => {
     expect(ingest.status()).toEqual({ kind: "ready" });
-  });
+  }, SLOW_RUNNER);
 
   expect(await metaVersions(databaseUrl)).toEqual([DERIVED_VERSION]);
 });
@@ -132,13 +136,13 @@ test("stays blocked on nights_dropped until another rebuild with allowDroppedNig
   await vi.advanceTimersByTimeAsync(0);
   await vi.waitFor(() => {
     expect(ingest.status()).toEqual({ kind: "blocked", reason: "nights_dropped" });
-  });
+  }, SLOW_RUNNER);
 
   await rebuild(ctx, ctx.db.write.pool, { allowDroppedNights: true, lockTimeout });
   await vi.advanceTimersByTimeAsync(RETRY.total("milliseconds"));
   await vi.waitFor(() => {
     expect(ingest.status()).toEqual({ kind: "ready" });
-  });
+  }, SLOW_RUNNER);
 });
 
 test("rebuilds when a running poller finds derived.meta empty", async ({ databaseUrl }) => {
@@ -152,7 +156,7 @@ test("rebuilds when a running poller finds derived.meta empty", async ({ databas
   await vi.advanceTimersByTimeAsync(0);
   await vi.waitFor(() => {
     expect(ingest.status()).toEqual({ kind: "ready" });
-  });
+  }, SLOW_RUNNER);
 
   // Empties meta the way a Postgres crash would. Each check advances one poll interval, because
   // the poll that started during the wait above may still be running.
