@@ -4,22 +4,62 @@ import { Instant, PlainDate } from "../dates.ts";
 import { ShortCode } from "../notes/api.ts";
 import type { notes, SnapshotResult } from "../notes/schema.ts";
 import type { ShortLinkTarget } from "../query/short-code.ts";
-import { querySpec } from "../query/spec.ts";
+import { granularityOf, querySpec } from "../query/spec.ts";
+import { DATASETS } from "../registry/datasets.ts";
+import { Granularity } from "../registry/define.ts";
 import type { Cell, ResultColumn } from "./query.ts";
 
 const cell = z.union([z.number(), z.string(), z.boolean(), Instant, PlainDate, z.null()]);
 
-/** `query.rows` takes the bucket and the group that a user clicked in a query's chart. */
-export const BucketSelection = z.strictObject({
-  spec: querySpec,
-  /** `bucket` matches the `bucket` value of the series row that the user clicked. */
-  bucket: z.union([Instant, PlainDate]),
-  /**
-   * `breakdowns` contains the group's value for each breakdown, in the order that the query lists
-   * its breakdowns.
-   */
-  breakdowns: z.array(cell),
-});
+// A bucket of these steps starts at a date. A bucket of any shorter step starts at an instant.
+const DATE_STEPS: readonly Granularity[] = [Granularity.Night, Granularity.Week, Granularity.Month];
+
+/** Returns whether `bucket` has the type that the spec's series uses for a bucket's start. */
+function bucketFits({
+  spec,
+  bucket,
+}: {
+  spec: z.output<typeof querySpec>;
+  bucket?: unknown;
+}): boolean {
+  if (bucket === undefined) {
+    return true;
+  }
+
+  const dataset = DATASETS.find(({ name }) => name === spec.dataset);
+  const step = dataset === undefined ? undefined : granularityOf(dataset, spec);
+
+  return step !== undefined && bucket instanceof Temporal.PlainDate === DATE_STEPS.includes(step);
+}
+
+/**
+ * `query.rows` takes the group that a user clicked in a query's results table, or the group and
+ * the bucket that they clicked in its chart.
+ */
+export const BucketSelection = z
+  .strictObject({
+    spec: querySpec,
+    /**
+     * `bucket` matches the `bucket` value of the series row that the user clicked. It's an instant
+     * for a step shorter than a night, and a date for any other step. Without a bucket, the rows
+     * come from the group's whole night range.
+     */
+    bucket: z.union([Instant, PlainDate]).optional(),
+    /**
+     * `breakdowns` contains the group's value for each breakdown, in the order that the query
+     * lists its breakdowns.
+     */
+    breakdowns: z.array(cell),
+  })
+  .refine(({ spec, breakdowns }) => breakdowns.length === spec.breakdowns.length, {
+    path: ["breakdowns"],
+    error: "expected one value for each of the query's breakdowns",
+  })
+  .refine(bucketFits, {
+    path: ["bucket"],
+    error:
+      "expected an instant for a step shorter than a night, a date for night, week, or month, and no bucket for a query with no granularity",
+  });
 export type BucketSelection = z.infer<typeof BucketSelection>;
 
 /** `sql.run` takes one read-only SQL statement. */
@@ -34,11 +74,15 @@ export const LinkCode = z.strictObject({ code: ShortCode });
  */
 export type RunLinks = { link: string | null; shortLink: string };
 
-/** `query.rows` returns up to 100 of a bucket's rows, oldest first and in display units. */
+/** `query.rows` returns up to 100 of a group's rows, oldest first and in display units. */
 export type BucketRows = {
+  /** Lists the dataset's columns, in the order of each row's `values`. */
   columns: ResultColumn[];
-  /** The web app opens the waveform viewer at a clicked row's `ts` and `night`. */
-  rows: { ts: Temporal.Instant; night: Temporal.PlainDate; values: Cell[] }[];
+  /**
+   * The web app opens the waveform viewer at a clicked row's `night` and `ts`. A row of the
+   * `nights` dataset covers a whole night, so its `ts` is null.
+   */
+  rows: { ts: Temporal.Instant | null; night: Temporal.PlainDate; values: Cell[] }[];
   truncated: boolean;
 };
 

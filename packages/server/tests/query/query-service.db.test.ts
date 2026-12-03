@@ -174,3 +174,76 @@ describe("QueryService.run", { timeout: 30_000 }, () => {
     expect(lines.join("")).not.toMatch(/987/v);
   });
 });
+
+describe("QueryService.rows", { timeout: 30_000 }, () => {
+  test("lists the first 01:00 hour of a fall-back night without the second 01:00's rows", async ({
+    databaseUrl,
+  }) => {
+    const queries = await service(databaseUrl);
+    const spec = parsed({
+      dataset: "samples",
+      nights: { from: fallBack.toString(), to: fallBack.toString() },
+      breakdowns: ["hour_of_night"],
+      granularity: "1h",
+    });
+    const result = (await queries.run(spec, never()))._unsafeUnwrap();
+    const one = result.groups.find(({ breakdowns: [hour] }) => hour === 1);
+    const [first, second] = (result.series?.rows ?? [])
+      .filter(({ group }) => group === one?.rank)
+      .flatMap(({ bucket }) => (bucket instanceof Temporal.Instant ? [bucket] : []));
+
+    const { rows, truncated } = (
+      await queries.rows({ spec, bucket: first, breakdowns: [1] }, never())
+    )._unsafeUnwrap();
+
+    expect(first?.until(second ?? first).total("hours")).toBe(1);
+    expect(truncated).toBe(true);
+    expect(rows).toHaveLength(100);
+    expect(
+      rows.every(
+        ({ ts }) =>
+          ts !== null &&
+          Temporal.Instant.compare(ts, first ?? ts) >= 0 &&
+          Temporal.Instant.compare(ts, second ?? ts) < 0,
+      ),
+    ).toBe(true);
+    expect(rows.every(({ night }) => night.equals(fallBack))).toBe(true);
+  });
+
+  test("lists a group's rows from the whole night range when the selection has no bucket", async ({
+    databaseUrl,
+  }) => {
+    const queries = await service(databaseUrl);
+    const spec = parsed({ dataset: "events", breakdowns: ["type"] });
+    const [type] = (await queries.run(spec, never()))._unsafeUnwrap().groups[0]?.breakdowns ?? [];
+    const expected = rows.events.filter(
+      (event) => event.type === type && Temporal.PlainDate.compare(event.night, LAST) <= 0,
+    );
+
+    const listed = (
+      await queries.rows({ spec, breakdowns: [typeof type === "string" ? type : null] }, never())
+    )._unsafeUnwrap();
+    const typeAt = listed.columns.findIndex(({ key }) => key === "type");
+
+    expect(listed.rows).toHaveLength(Math.min(expected.length, 100));
+    expect(listed.truncated).toBe(expected.length > 100);
+    expect(listed.rows.every(({ values }) => values[typeAt] === type)).toBe(true);
+    expect(listed.rows.map(({ ts }) => ts?.epochMilliseconds)).toEqual(
+      listed.rows.map(({ ts }) => ts?.epochMilliseconds).toSorted((a, b) => (a ?? 0) - (b ?? 0)),
+    );
+  });
+
+  test("returns a null instant for each row of the nights dataset", async ({ databaseUrl }) => {
+    const queries = await service(databaseUrl);
+
+    const listed = (
+      await queries.rows({ spec: parsed({ dataset: "nights" }), breakdowns: [] }, never())
+    )._unsafeUnwrap();
+
+    expect(listed.rows.map(({ night, ts }) => [night.toString(), ts])).toEqual([
+      ["2030-01-31", null],
+      ["2030-02-01", null],
+      ["2030-02-02", null],
+    ]);
+  });
+});

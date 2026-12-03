@@ -341,6 +341,31 @@ flowchart TD
 
 The `query.run` span records the pool, the dataset, the number of nights, the number of filters, breakdowns, calculations, havings, and orders, the granularity, the number of groups and series rows, and `truncated`. It never records a filter's or a having's value.
 
+### Bucket rows
+
+`QueryService.rows(selection, signal)` lists the dataset rows behind one group of a query. The web app calls it when a user clicks a row of the results table or a bucket of the chart. A selection (`BucketSelection` in `@airway/contract/api/procedures`) has the spec, the group's value for each breakdown, and optionally a bucket's start. The web app replaces a `{"last": n}` range in the spec with the `nights` dates from the query's result, so the rows come from the nights that the query read. A selection with a bucket needs a spec that has a granularity. The bucket is an instant for a step shorter than a night, and a date for any other step.
+
+`compileRows` in `packages/server/src/query/compile-rows.ts` builds the statement. For a count of events by type and session, bucketed by hour, it compiles to:
+
+```sql
+select "night", "ts", "session", (extract(hour from ts at time zone $1)::int), "type", "source", "outside_mask_on", "duration"
+from "events"
+where night between $2::date and $3::date
+  and date_trunc('hour', ts, $1) = $4::timestamptz
+  and "type" is not distinct from $5::text
+  and "session" is not distinct from $6::int8
+order by ts
+limit $7::int4
+```
+
+- **Columns.** The statement selects every registry column of the dataset, in registry order.
+- **Filters.** The rows pass the spec's filters and are in its night range, as in the totals statement.
+- **Group.** Each breakdown's expression is compared with the group's value using `is not distinct from`, so a group with an empty value matches the rows with no value.
+- **Bucket.** With a bucket, the statement compares the series' [bucket expression](#series) with the bucket's start. The two 01:00 hours of a fall-back night start at different instants, so each lists only its own rows. `compileRows` also narrows the night range to the nights that can hold the bucket: the night of the bucket's date and the one before for an instant, and the bucket's own nights for a date. Without a bucket, the rows come from the whole night range.
+- **Order and limit.** Rows are ordered by `ts`, or by `night` for the `nights` dataset. The statement returns up to 101 rows. `rows` keeps 100 and marks the result truncated when there was one more.
+
+`rows` returns a `BucketRows`. Each row has its values in display units, its `night`, and its `ts`. A row of the `nights` dataset covers a whole night, so its `ts` is null. The `query.rows` span records the pool, the dataset, the number of filters and breakdowns, whether the selection had a bucket, the number of rows, and `truncated`.
+
 ## Running SQL
 
 `runStatements(ctx, { pool, statements, signal })` in `packages/server/src/query/run.ts` runs SQL for builder queries and for raw SQL. It borrows one connection from the `api` or `agent` [pool](server.md#database-pools), runs the statements in order, and returns each statement's rows.
