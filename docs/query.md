@@ -321,6 +321,26 @@ The tables hold [stored units](data-model.md#units), and a spec's numbers are in
 
 `toDisplayRows` matches cells to columns by position. The cells of a totals row are in the order of `compile`'s `columns`. A series row starts with the rank and the bucket, so its columns are two entries without a unit, then the calculations' entries.
 
+## Running a query
+
+`QueryService.run(spec, signal)` in `packages/server/src/query/query-service.ts` runs a parsed spec and returns a `QueryResult`. `createServices` builds one `QueryService` on the `api` pool for the web app and one on the `agent` pool for agents.
+
+```mermaid
+flowchart TD
+  S[parsed spec] --> N["resolveNights: the first and last night"]
+  N --> C["compile: totals and series statements"]
+  C --> R["runStatements: both statements, one snapshot"]
+  R --> U["toDisplayRows: display units"]
+  U --> Q["classifyGroups and toSeriesRows: QueryResult"]
+```
+
+- **Nights.** `resolveNights(range, now, zone)` in `packages/server/src/query/nights.ts` turns the spec's range into two dates. `{"last": n}` ends at last night, which is yesterday's date in the home zone, and starts n − 1 nights earlier. A range with two dates is used as written.
+- **Statements.** `run` passes both statements to [`runStatements`](#running-sql) in one call, so they read the same snapshot. A spec with no granularity has no series statement.
+- **Series cap.** `run` adds a limit of 10,001 rows (`WEB_ROW_LIMIT` + 1) to the series statement. When the statement returns the extra row, `run` drops it and marks the result truncated. The rows are in rank order, so the dropped rows are buckets of the lowest-ranked groups.
+- **Units.** `run` converts the totals and the series values to display units.
+
+The `query.run` span records the pool, the dataset, the number of nights, the number of filters, breakdowns, calculations, havings, and orders, the granularity, the number of groups and series rows, and `truncated`. It never records a filter's or a having's value.
+
 ## Running SQL
 
 `runStatements(ctx, { pool, statements, signal })` in `packages/server/src/query/run.ts` runs SQL for builder queries and for raw SQL. It borrows one connection from the `api` or `agent` [pool](server.md#database-pools), runs the statements in order, and returns each statement's rows.
