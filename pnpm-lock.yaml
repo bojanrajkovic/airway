@@ -406,6 +406,9 @@ importers:
       '@types/pg-copy-streams':
         specifier: 'catalog:'
         version: 1.2.5
+      fast-check:
+        specifier: 'catalog:'
+        version: 4.11.0
       rolldown:
         specifier: 'catalog:'
         version: 1.3.4

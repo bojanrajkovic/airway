@@ -64,6 +64,16 @@ describe("runStatements", () => {
     expect(rows).toEqual([[['{"a": 1}', "{1,2}", "01:30:00"]]]);
   });
 
+  test("runs every statement of a call in one repeatable-read snapshot", async ({
+    databaseUrl,
+  }) => {
+    const ctx = contextFor(databaseUrl);
+
+    const rows = await rowsOf(ctx, { text: "show transaction_isolation" });
+
+    expect(rows).toEqual([[["repeatable read"]]]);
+  });
+
   test("rejects a write and leaves the table unchanged", async ({ databaseUrl }) => {
     const ctx = contextFor(databaseUrl);
     await ctx.db.write.pool.query("create table if not exists public.scratch (n int)");
