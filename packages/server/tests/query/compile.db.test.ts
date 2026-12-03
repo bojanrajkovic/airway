@@ -1,7 +1,7 @@
 import type { Cell } from "@airway/contract/api/query";
 import type { DerivedRows } from "@airway/contract/derived/rows";
 import { spec as anySpec } from "@airway/contract/query/arbitrary";
-import { parseSpec } from "@airway/contract/query/spec";
+import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
 import { loadDerived } from "@airway/synthetic/load";
 import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
@@ -13,6 +13,7 @@ import { afterAll, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 import { compile, type Compiled } from "../../src/query/compile.ts";
 import { runStatements } from "../../src/query/run.ts";
+import { classifyGroups, type Groups } from "../../src/query/result.ts";
 import { toDisplayRows } from "../../src/query/units.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
 import { testContext } from "../support/context.ts";
@@ -61,8 +62,21 @@ async function totalsOf(ctx: AppContext, { totals, columns }: Compiled): Promise
   return toDisplayRows(results._unsafeUnwrap()[0].rows, columns);
 }
 
-const compiled = (clauses: { dataset: string; [clause: string]: unknown }): Compiled =>
-  compile(parseSpec({ v: 1, nights: { last: 1 }, ...clauses })._unsafeUnwrap(), OPTIONS);
+type Clauses = { dataset: string; [clause: string]: unknown };
+
+const parsed = (clauses: Clauses): QuerySpec =>
+  parseSpec({ v: 1, nights: { last: 1 }, ...clauses })._unsafeUnwrap();
+const compiled = (clauses: Clauses): Compiled => compile(parsed(clauses), OPTIONS);
+
+/** Runs a spec's totals statement and returns its groups in display units. */
+async function groupsOf(ctx: AppContext, clauses: Clauses): Promise<Groups> {
+  const spec = parsed(clauses);
+
+  return classifyGroups(await totalsOf(ctx, compile(spec, OPTIONS)), {
+    breakdowns: spec.breakdowns.length,
+    limit: spec.limit,
+  });
+}
 
 /** Returns the percentile that Postgres's percentile_cont computes, which interpolates linearly. */
 function percentile(values: readonly number[], fraction: number): number {
@@ -148,6 +162,124 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
         compiled({ dataset: "events", filters: [{ column: "hour_of_night", op: "=", value: 2 }] }),
       ),
     ).toEqual([[atTwo]]);
+  });
+
+  test("ranks event types by count and marks the result truncated past the limit", async ({
+    databaseUrl,
+  }) => {
+    const { ctx } = await loaded(databaseUrl);
+    const counts = Map.groupBy(rows.events, ({ type }) => type);
+    const ranked = [...counts]
+      .map(([type, events]): [string, number] => [type, events.length])
+      .toSorted(([a, x], [b, y]) => (x === y ? a.localeCompare(b) : y - x));
+    const limit = ranked.length - 1;
+
+    const { groups, truncated } = await groupsOf(ctx, {
+      dataset: "events",
+      breakdowns: ["type"],
+      limit,
+    });
+
+    expect(limit).toBeGreaterThan(0);
+    expect(truncated).toBe(true);
+    expect(groups).toEqual(
+      ranked
+        .slice(0, limit)
+        .map(([type, count], index) => ({ rank: index + 1, breakdowns: [type], totals: [count] })),
+    );
+  });
+
+  test("keeps the sessions whose 95th percentile of leak passes a having in L/min", async ({
+    databaseUrl,
+  }) => {
+    const { ctx } = await loaded(databaseUrl);
+    const bySession = Map.groupBy(
+      rows.samples,
+      ({ night, session }) => `${night.toString()} ${session.toFixed(0)}`,
+    );
+    const p95s = [...bySession.values()].map(
+      (samples) =>
+        percentile(
+          samples.flatMap(({ signals }) =>
+            typeof signals["leak"] === "number" ? [signals["leak"]] : [],
+          ),
+          0.95,
+        ) * 60,
+    );
+    // The threshold is between two sessions' values, so rounding can't change which sessions pass.
+    const distinct = [...new Set(p95s.map((value) => Math.round(value * 1e6) / 1e6))].toSorted(
+      (a, b) => a - b,
+    );
+    const threshold = ((distinct[0] ?? 0) + (distinct[1] ?? 0)) / 2;
+
+    const { groups } = await groupsOf(ctx, {
+      dataset: "samples",
+      calculations: [{ op: "P95", column: "leak" }],
+      breakdowns: ["night", "session"],
+      havings: [{ calculate_op: "P95", column: "leak", op: ">", value: threshold }],
+      limit: 1000,
+    });
+
+    expect(distinct.length).toBeGreaterThan(1);
+    expect(groups.length).toBe(p95s.filter((value) => value > threshold).length);
+    expect(groups.every(({ totals: [p95] }) => typeof p95 === "number" && p95 > threshold)).toBe(
+      true,
+    );
+  });
+
+  test("ranks a group with an empty total last", async ({ databaseUrl }) => {
+    const { ctx } = await loaded(databaseUrl);
+    const untimed = new Set(
+      rows.events.filter(({ duration }) => duration === null).map(({ type }) => type),
+    );
+
+    const { groups } = await groupsOf(ctx, {
+      dataset: "events",
+      calculations: [{ op: "P95", column: "duration" }],
+      breakdowns: ["type"],
+    });
+    const empty = groups.map(({ totals: [p95] }) => p95 === null);
+
+    expect(untimed.size).toBeGreaterThan(0);
+    expect(empty.filter(Boolean).length).toBe(untimed.size);
+    expect(empty.indexOf(true)).toBe(groups.length - untimed.size);
+  });
+
+  test("returns an empty list of groups when a having removes the only group", async ({
+    databaseUrl,
+  }) => {
+    const { ctx } = await loaded(databaseUrl);
+
+    const { groups } = await groupsOf(ctx, {
+      dataset: "events",
+      havings: [{ calculate_op: "COUNT", op: "<", value: 0 }],
+    });
+
+    expect(groups).toEqual([]);
+  });
+
+  test("puts the events with no session in their own group", async ({ databaseUrl }) => {
+    const { ctx } = await loaded(databaseUrl);
+    const night = OPTIONS.nights.from.toString();
+    const lone = ["2030-06-01T12:00:00Z", "hypopnea", "resmed", false];
+
+    // Every synthetic event has a session, so this test adds one event that has none.
+    await ctx.db.write.pool.query(
+      "insert into derived.events (night, ts, type, source, outside_mask_on) values ($1, $2, $3, $4, $5)",
+      [night, ...lone],
+    );
+
+    try {
+      const { groups } = await groupsOf(ctx, {
+        dataset: "events",
+        breakdowns: ["session"],
+        orders: [{ column: "session", order: "ascending" }],
+      });
+
+      expect(groups.at(-1)).toMatchObject({ breakdowns: [null], totals: [1] });
+    } finally {
+      await ctx.db.write.pool.query("delete from derived.events where session is null");
+    }
   });
 
   test("runs generated specs of every dataset without a SQL error", async ({ databaseUrl }) => {

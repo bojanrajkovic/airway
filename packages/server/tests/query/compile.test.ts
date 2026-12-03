@@ -216,6 +216,112 @@ describe("compile", () => {
       },
     ]);
   });
+
+  test("groups by breakdowns, keeps the groups that pass the havings, and ranks them", () => {
+    const { totals, columns } = compiled({
+      dataset: "events",
+      calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
+      breakdowns: ["type", "hour_of_night"],
+      havings: [{ calculate_op: "P95", column: "duration", op: ">", value: 10 }],
+      limit: 5,
+    });
+
+    expect(totals).toEqual({
+      text: [
+        "select * from (",
+        'select "type" as b0, (extract(hour from ts at time zone $3)::int) as b1, count(*) as c0, percentile_cont(0.95) within group (order by "duration") as c1',
+        'from "events"',
+        "where night between $1::date and $2::date",
+        "group by b0, b1",
+        ") g",
+        "where c1 > $4::float8",
+        "order by c0 desc nulls last, b0 asc nulls last, b1 asc nulls last",
+        "limit $5::int4",
+      ].join("\n"),
+      values: [...RANGE, "America/Chicago", 10, 6],
+    });
+    expect(columns.map(({ key, label, kind }) => [key, label, kind])).toEqual([
+      ["b0", "type", "enum"],
+      ["b1", "hour_of_night", "integer"],
+      ["c0", "COUNT", "integer"],
+      ["c1", "P95(duration)", "number"],
+    ]);
+  });
+
+  test.for<[string, Clauses, string]>([
+    [
+      "the first calculation descending, then each breakdown",
+      { dataset: "events", breakdowns: ["type", "session", "source"] },
+      "c0 desc nulls last, b0 asc nulls last, b1 asc nulls last, b2 asc nulls last",
+    ],
+    [
+      "an order on a calculation, then each breakdown",
+      {
+        dataset: "events",
+        calculations: [{ op: "COUNT" }, { op: "MAX", column: "duration" }],
+        breakdowns: ["type"],
+        orders: [{ op: "MAX", column: "duration", order: "ascending" }],
+      },
+      "c1 asc nulls last, b0 asc nulls last",
+    ],
+    [
+      "an order on a breakdown, then the breakdowns it leaves out",
+      {
+        dataset: "events",
+        breakdowns: ["type", "session"],
+        orders: [{ column: "session" }, { op: "COUNT" }],
+      },
+      "b1 desc nulls last, c0 desc nulls last, b0 asc nulls last",
+    ],
+  ])("orders groups by %s", ([, clauses, keys]) => {
+    const { text } = compiled(clauses).totals;
+
+    expect(text).toContain(`\norder by ${keys}\nlimit `);
+  });
+
+  test.for<[string, Clauses, string, unknown]>([
+    [
+      "a metric's total with a number in the stored unit",
+      {
+        dataset: "samples",
+        calculations: [{ op: "P95", column: "leak" }],
+        havings: [{ calculate_op: "P95", column: "leak", op: ">=", value: 24 }],
+      },
+      "c0 >= $3::float8",
+      0.4,
+    ],
+    [
+      "a count with a number",
+      { dataset: "samples", havings: [{ calculate_op: "COUNT", op: "!=", value: 2.5 }] },
+      "c0 is distinct from $3::float8",
+      2.5,
+    ],
+    [
+      "the latest time with a time",
+      {
+        dataset: "samples",
+        calculations: [{ op: "MAX", column: "ts" }],
+        havings: [{ calculate_op: "MAX", column: "ts", op: "<", value: "2026-01-02T00:00:00Z" }],
+      },
+      "c0 < $3::timestamptz",
+      "2026-01-02T00:00:00Z",
+    ],
+    [
+      "the earliest night with a date",
+      {
+        dataset: "samples",
+        calculations: [{ op: "COUNT" }, { op: "MIN", column: "night" }],
+        havings: [{ calculate_op: "MIN", column: "night", op: "=", value: "2026-01-02" }],
+      },
+      "c1 = $3::date",
+      "2026-01-02",
+    ],
+  ])("a having compares %s", ([, clauses, predicate, value]) => {
+    const { text, values } = compiled(clauses).totals;
+
+    expect(text).toContain(`\n) g\nwhere ${predicate}\norder by `);
+    expect(values).toEqual([...RANGE, value, 101]);
+  });
 });
 
 const HOSTILE = fc.constantFrom(
@@ -248,17 +354,25 @@ function swapped(filter: Filter, hostile: string): Filter {
 }
 
 describe("compile, for any spec", () => {
-  test("writes the same SQL text for any filter values, and binds each value", () => {
+  test("writes the same SQL text for any filter and having values, and binds each value", () => {
     fc.assert(
       fc.property(anySpec, HOSTILE, (spec: QuerySpec, hostile) => {
         // The parser rejects free text, so the test builds the hostile spec without calling the parser.
         const changed: QuerySpec = {
           ...spec,
           filters: spec.filters.map((filter) => swapped(filter, hostile)),
+          havings: spec.havings.map((having) => ({
+            ...having,
+            value: typeof having.value === "string" ? hostile : having.value + 1,
+          })),
         };
-        const texts = spec.filters.filter(
-          (filter) => "value" in filter && [filter.value].flat().some((v) => typeof v === "string"),
-        );
+        const texts = [
+          ...spec.filters.filter(
+            (filter) =>
+              "value" in filter && [filter.value].flat().some((v) => typeof v === "string"),
+          ),
+          ...spec.havings.filter(({ value }) => typeof value === "string"),
+        ];
 
         const original = compile(spec, OPTIONS).totals;
         const { text, values = [] } = compile(changed, OPTIONS).totals;
