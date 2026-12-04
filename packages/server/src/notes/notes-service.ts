@@ -1,11 +1,12 @@
-// Adds, reads, and lists notes. docs/notes.md (Service) describes the rules.
+// Adds, reads, lists, edits, deletes, and restores notes. docs/notes.md (Service) describes the
+// rules.
 import type { Note } from "@airway/contract/api/procedures";
 import type { Author } from "@airway/contract/author";
 import { toInstant } from "@airway/contract/clock";
-import type { AddNote, ListNotes } from "@airway/contract/notes/api";
+import type { AddNote, ListNotes, UpdateNote } from "@airway/contract/notes/api";
 import { notes } from "@airway/contract/notes/schema";
-import { DatePrecision } from "@airway/contract/notes/values";
-import { and, desc, eq, isNull, lte, sql } from "drizzle-orm";
+import { DatePrecision, NoteCategory } from "@airway/contract/notes/values";
+import { and, desc, eq, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
@@ -13,31 +14,39 @@ import { DatabaseError } from "pg";
 import type { Logger } from "../logger.ts";
 import { inSpanAsync } from "../telemetry.ts";
 
-/** Holds the dates and times of a note that `validateNote` checks. */
-export type NoteTimes = Pick<
+/** Holds the fields of a note that `validateNote` checks. */
+export type CheckedNote = Pick<
   Note,
-  "firstNight" | "lastNight" | "datePrecision" | "startsAt" | "endsAt"
+  "firstNight" | "lastNight" | "datePrecision" | "startsAt" | "endsAt" | "category"
 >;
 
 export type NoteValidity =
   | { kind: "ok" }
-  | { kind: "invalid"; reason: "time_range_outside_nights" };
+  | { kind: "invalid"; reason: "time_range_outside_nights" | "finding_category" };
 
 const noon = (night: Temporal.PlainDate, zone: string): Temporal.Instant =>
   toInstant(night.toPlainDateTime("12:00"), zone);
 
 /**
- * Checks that a note's time range falls inside its nights. A night runs from noon to noon on the
- * CPAP's clock, which keeps `zone`'s winter offset all year. The range can start at noon on the
- * first night and end at noon on the day after the last night.
+ * Checks a note before it's written. For an edit, `stored` is the note as it was.
+ *
+ * - A finding note must stay in the `finding` category, because its row in `findings` refers to it.
+ * - A time range must fall inside the note's nights. A night runs from noon to noon on the CPAP's
+ *   clock, which keeps `zone`'s winter offset all year. The range can start at noon on the
+ *   first night and end at noon on the day after the last night.
  *
  * Only a note dated to the day can have a time range. A table constraint refuses a time
  * range on a note with any other precision, so this check skips the range for those notes.
  */
 export function validateNote(
-  { firstNight, lastNight, datePrecision, startsAt, endsAt }: NoteTimes,
+  { firstNight, lastNight, datePrecision, startsAt, endsAt, category }: CheckedNote,
   zone: string,
+  stored?: Pick<Note, "category">,
 ): NoteValidity {
+  if (stored?.category === NoteCategory.Finding && category !== NoteCategory.Finding) {
+    return { kind: "invalid", reason: "finding_category" };
+  }
+
   if (datePrecision !== DatePrecision.Day || startsAt === null || endsAt === null) {
     return { kind: "ok" };
   }
@@ -59,6 +68,7 @@ const MESSAGES = {
   notes_time_range:
     "A time range needs a start and a later end, and only a note dated to the day can have one.",
   time_range_outside_nights: "The time range must fall inside the note's nights.",
+  finding_category: "A finding note must stay in the finding category.",
 };
 
 const CHECK_VIOLATION = "23514";
@@ -144,8 +154,8 @@ export class NotesService {
     return ok(note);
   };
 
-  #validate(note: NoteTimes): Result<void, NoteError> {
-    const validity = validateNote(note, this.#zone);
+  #validate(note: CheckedNote, stored?: Pick<Note, "category">): Result<void, NoteError> {
+    const validity = validateNote(note, this.#zone, stored);
     if (validity.kind === "ok") {
       return ok();
     }
@@ -163,15 +173,16 @@ export class NotesService {
         "airway.channel": author.channel,
       });
 
-      const times = {
+      const note = {
         firstNight: input.firstNight,
         lastNight: input.lastNight ?? null,
         datePrecision: input.datePrecision ?? DatePrecision.Day,
         startsAt: input.startsAt ?? null,
         endsAt: input.endsAt ?? null,
+        category: input.category,
       };
 
-      return this.#validate(times)
+      return this.#validate(note)
         .asyncAndThen(() =>
           this.#attempt(
             this.#db
@@ -237,4 +248,86 @@ export class NotesService {
       }),
     );
   }
+
+  /**
+   * Changes the fields that `patch` names and records `author` as the editor. It checks the note
+   * as it will be after the change. It returns `not_found` for a deleted note until the note is
+   * restored.
+   */
+  update({ id, ...patch }: UpdateNote, author: Author): ResultAsync<Note, NoteError> {
+    return inSpanAsync("notes.update", (span) => {
+      span.setAttribute("airway.note.id", id);
+
+      // The row lock makes a second edit of the same note wait, so each edit checks the fields that
+      // the edit before it saved.
+      const edit = this.#db.transaction(async (tx) => {
+        const rows = await tx
+          .select()
+          .from(notes)
+          .where(and(eq(notes.id, id), isNull(notes.deletedAt)))
+          .for("update");
+
+        return await this.#first(rows)
+          .andThen((stored) => this.#validate(merge(stored, patch), stored))
+          .asyncAndThen(() =>
+            ResultAsync.fromSafePromise(
+              tx
+                .update(notes)
+                .set({
+                  ...patch,
+                  updatedAt: sql`now()`,
+                  updatedByEmail: author.email,
+                  updatedByName: author.name,
+                })
+                .where(eq(notes.id, id))
+                .returning(),
+            ),
+          )
+          .andThen(this.#first);
+      });
+
+      return this.#attempt(edit)
+        .andThen((edited) => edited)
+        .map((note) => {
+          span.setAttribute("airway.note.category", note.category);
+
+          return note;
+        });
+    });
+  }
+
+  /** Marks the note deleted and returns it. A second call leaves `deleted_at` at the first time. */
+  remove(id: number): ResultAsync<Note, NoteError> {
+    return this.#setDeleted("notes.remove", id, sql`coalesce(${notes.deletedAt}, now())`);
+  }
+
+  /** Sets `deleted_at` to null and returns the note. It returns a live note unchanged. */
+  restore(id: number): ResultAsync<Note, NoteError> {
+    return this.#setDeleted("notes.restore", id, null);
+  }
+
+  #setDeleted(span: string, id: number, deletedAt: SQL | null): ResultAsync<Note, NoteError> {
+    return inSpanAsync(span, (active) => {
+      active.setAttribute("airway.note.id", id);
+
+      return this.#attempt(
+        this.#db.update(notes).set({ deletedAt }).where(eq(notes.id, id)).returning(),
+      ).andThen(this.#first);
+    });
+  }
+}
+
+/**
+ * Returns the checked fields of `stored` after `patch`. A field that `patch` omits comes from
+ * `stored`.
+ */
+function merge(stored: Note, patch: Omit<UpdateNote, "id">): CheckedNote {
+  return {
+    firstNight: patch.firstNight ?? stored.firstNight,
+    lastNight: patch.lastNight === undefined ? stored.lastNight : patch.lastNight,
+    datePrecision: patch.datePrecision ?? stored.datePrecision,
+    startsAt: patch.startsAt === undefined ? stored.startsAt : patch.startsAt,
+    endsAt: patch.endsAt === undefined ? stored.endsAt : patch.endsAt,
+    category: patch.category ?? stored.category,
+  };
 }

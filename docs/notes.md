@@ -75,18 +75,37 @@ A finding re-runs its query after a scoring change, so the query has to give its
 | `add(input, author)` | Checks the note, stores it with the author, and returns it |
 | `get(id)` | Returns the note, or `not_found` |
 | `list({ from, to, category })` | Returns the notes whose nights overlap the range, ordered by first night, newest first |
+| `update(patch, author)` | Changes the fields that the patch names, records the author as the editor, and returns the note |
+| `remove(id)` | Sets `deleted_at` and returns the note |
+| `restore(id)` | Clears `deleted_at` and returns the note |
 
 `list` leaves out deleted notes. A note dated to the month or the year covers that whole period, so a note for March 2030 is in the list for 10 to 20 March 2030.
 
+### Editing and deleting
+
+`update` reads the note with a row lock, applies the patch to it, and checks the result. The lock makes a second edit of the same note wait for the first.
+
+```mermaid
+flowchart TD
+  read[Read the note with a row lock] --> found{Found, and not deleted?}
+  found -->|no| missing[not_found]
+  found -->|yes| check[Apply the patch and run validateNote]
+  check -->|fails| invalid[invalid, with a reason]
+  check -->|passes| write[Write the fields, updated_at, and the editor]
+```
+
+A deleted note can't be edited until it's restored. `get` still returns it, with `deletedAt` set, so the web app can offer to undo a delete. A second `remove` leaves `deleted_at` at the first deletion time. `restore` on a note that isn't deleted returns it unchanged.
+
 ### Checks
 
-`validateNote` checks that a note's time range falls inside its nights. A night runs from noon to noon on the CPAP's clock, which stays on winter time all year ([Configuration](configuration.md#the-cpaps-clock)). The range can start at noon on the first night and end at noon on the day after the last night.
+`validateNote` checks a note before `add` or `update` writes it. A finding note must stay in the `finding` category, because its row in `findings` refers to it. The note's time range must fall inside its nights. A night runs from noon to noon on the CPAP's clock, which stays on winter time all year ([Configuration](configuration.md#the-cpaps-clock)). The range can start at noon on the first night and end at noon on the day after the last night.
 
 Three CHECK constraints on `notes.notes` check the dates. When an input fails `validateNote` or breaks one of those constraints, the service returns `invalid` with a reason and a message for the person:
 
 | Reason | Message |
 |---|---|
 | `time_range_outside_nights` | The time range must fall inside the note's nights. |
+| `finding_category` | A finding note must stay in the finding category. |
 | `notes_dates_match_precision` | A note dated to the month starts on the 1st, and a note dated to the year starts on 1 January. |
 | `notes_last_night_order` | The last night must be on or after the first night. |
 | `notes_time_range` | A time range needs a start and a later end, and only a note dated to the day can have one. |
@@ -95,7 +114,7 @@ Any other failed statement returns `unavailable`.
 
 ### Logs and spans
 
-Each method runs in a span named after it, such as `notes.add`. Each span sets the note's ID as an attribute. `notes.add` also sets the category, and `notes.list` sets the number of notes.
+Each method runs in a span named after it, such as `notes.add`. Each span sets the note's ID as an attribute. `notes.add` and `notes.update` also set the category, and `notes.list` sets the number of notes.
 
 Spans and logs leave out the note's body, which can hold medical details. When a statement fails, the service logs only the Postgres error's name, code, constraint, and message, because Drizzle's error message and Postgres's `detail` field both include the row's values.
 
