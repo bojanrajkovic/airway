@@ -41,7 +41,7 @@ catalog:
   drizzle-zod: 0.8.3
   fast-check: 4.11.0
   hono: 4.13.23
-  jose: 6.2.18
+  jose: 6.2.19
   libpg-query: 18.3.0
   neverthrow: 8.2.0
   oxfmt: 0.80.0
