@@ -14,14 +14,18 @@ import { RouteError } from "./layout/RouteError.tsx";
 import { RouteNotFound } from "./layout/RouteNotFound.tsx";
 
 /** Resolves to the values that every route can read with `useRouteContext`. */
-export type RouterContext = { status: Pick<AppStatus, "displayName" | "deviceModel"> };
+export type RouterContext = { status: Pick<AppStatus, "displayName" | "deviceModel" | "timeZone"> };
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: function Root() {
     const { status } = useRouteContext({ from: "__root__" });
 
     return (
-      <AppShell deviceModel={status.deviceModel} displayName={status.displayName}>
+      <AppShell
+        deviceModel={status.deviceModel}
+        displayName={status.displayName}
+        timeZone={status.timeZone}
+      >
         <Outlet />
       </AppShell>
     );

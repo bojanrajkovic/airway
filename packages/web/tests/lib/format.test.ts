@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import { formatDuration, formatInstant, formatMeasure, nightLabel } from "../../src/lib/format.ts";
+
+const at = (iso: string): Temporal.Instant => Temporal.Instant.from(iso);
+
+/** Formats an instant every 15 minutes from `from` until `to`. */
+function everyQuarterHour(from: string, to: string, zone: string): string[] {
+  const times: string[] = [];
+
+  for (let instant = at(from); Temporal.Instant.compare(instant, at(to)) < 0;) {
+    times.push(formatInstant(instant, zone));
+    instant = instant.add({ minutes: 15 });
+  }
+
+  return times;
+}
+
+describe.each([
+  {
+    zone: "America/New_York",
+    fallBack: { first: "2026-11-01T05:30Z", second: "2026-11-01T06:30Z" },
+    repeated: ["01:30 EDT", "01:30 EST"],
+    springForward: { from: "2026-03-08T05:00Z", to: "2026-03-08T09:00Z" },
+    skippedHour: "02:",
+    gapEdges: ["01:45 EST", "03:00 EDT"],
+  },
+  {
+    zone: "Europe/London",
+    fallBack: { first: "2026-10-25T00:30Z", second: "2026-10-25T01:30Z" },
+    repeated: ["01:30 BST", "01:30 GMT"],
+    springForward: { from: "2026-03-29T00:00Z", to: "2026-03-29T03:00Z" },
+    skippedHour: "01:",
+    gapEdges: ["00:45 GMT", "02:00 BST"],
+  },
+])(
+  "formatInstant in $zone",
+  ({ zone, fallBack, repeated, springForward, skippedHour, gapEdges }) => {
+    it("formats the fall-back night's two 01:30s with different abbreviations", () => {
+      expect([
+        formatInstant(at(fallBack.first), zone),
+        formatInstant(at(fallBack.second), zone),
+      ]).toEqual(repeated);
+    });
+
+    it("skips the missing hour on the spring-forward night", () => {
+      const times = everyQuarterHour(springForward.from, springForward.to, zone);
+
+      expect(times.filter((time) => time.startsWith(skippedHour))).toEqual([]);
+      // The last time before the gap and the first time after it are 15 minutes apart, so they're
+      // adjacent in the list.
+      expect(times.join(", ")).toContain(gapEdges.join(", "));
+    });
+
+    it("writes midnight as 00:00", () => {
+      const midnight = Temporal.PlainDate.from("2026-01-15").toZonedDateTime(zone).toInstant();
+
+      expect(formatInstant(midnight, zone)).toMatch(/^00:00 /v);
+    });
+  },
+);
+
+describe("nightLabel", () => {
+  it.each([
+    ["2026-11-24", "Tue Nov 24 → Wed Nov 25"],
+    ["2026-11-30", "Mon Nov 30 → Tue Dec 1"],
+    ["2026-12-31", "Thu Dec 31 → Fri Jan 1"],
+    ["2028-02-28", "Mon Feb 28 → Tue Feb 29"],
+  ])("labels the night of %s as %s", (night, label) => {
+    expect(nightLabel(Temporal.PlainDate.from(night))).toBe(label);
+  });
+});
+
+describe("formatDuration", () => {
+  it.each([
+    [0, "0h 00m"],
+    [7 * 3600 + 42 * 60, "7h 42m"],
+    [7 * 3600 + 41 * 60 + 30, "7h 42m"],
+    [59 * 60 + 29, "0h 59m"],
+    [59 * 60 + 30, "1h 00m"],
+    [26 * 3600 + 5 * 60, "26h 05m"],
+  ])("formats %d seconds as %s", (seconds, text) => {
+    expect(formatDuration(seconds)).toBe(text);
+  });
+});
+
+describe("formatMeasure", () => {
+  it("rounds to the unit's decimals and adds the unit", () => {
+    expect(formatMeasure(4.16, { unit: "min", decimals: 1 })).toBe("4.2 min");
+  });
+
+  it("pads to the unit's decimals", () => {
+    expect(formatMeasure(12, { unit: "L/min", decimals: 2 })).toBe("12.00 L/min");
+  });
+
+  it("omits the decimal point when the unit has 0 decimals", () => {
+    expect(formatMeasure(3.4, { unit: "events", decimals: 0 })).toBe("3 events");
+  });
+
+  it("groups thousands", () => {
+    expect(formatMeasure(1234.5, { unit: "mL", decimals: 1 })).toBe("1,234.5 mL");
+  });
+
+  it("writes null as an en dash", () => {
+    expect(formatMeasure(null, { unit: "min", decimals: 1 })).toBe("–");
+  });
+});

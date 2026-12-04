@@ -1,0 +1,74 @@
+import type { ColumnUnit } from "@airway/contract/registry/units";
+
+const LOCALE = "en-US";
+const MINUTES_PER_HOUR = 60;
+const SECONDS_PER_MINUTE = 60;
+
+/** Returns the abbreviation that `locale` uses for `zone` at `instant`, such as `EST`. */
+function zoneName(instant: Temporal.Instant, zone: string, locale: string): string {
+  return (
+    new Intl.DateTimeFormat(locale, { timeZone: zone, timeZoneName: "short" })
+      .formatToParts(instant.epochMilliseconds)
+      .find((part) => part.type === "timeZoneName")?.value ?? zone
+  );
+}
+
+/**
+ * Returns the wall time of `instant` in `zone`, on a 24-hour clock, with the zone's abbreviation,
+ * such as `07:42 EST`. On a fall-back night, it formats the repeated 01:30 as
+ * `01:30 EDT` and then `01:30 EST`. A zone with no abbreviation shows its offset, such as
+ * `GMT+9`.
+ */
+export function formatInstant(instant: Temporal.Instant, zone: string): string {
+  const time = new Intl.DateTimeFormat(LOCALE, {
+    timeZone: zone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(instant.epochMilliseconds);
+  const usName = zoneName(instant, zone, LOCALE);
+  // US English has abbreviations only for American zones and writes other zones as an offset,
+  // such as GMT+1. British English also has abbreviations for European zones, such as BST and CET.
+  const name =
+    usName.startsWith("GMT+") || usName.startsWith("GMT-")
+      ? zoneName(instant, zone, "en-GB")
+      : usName;
+
+  return `${time} ${name}`;
+}
+
+/**
+ * Returns a label with both dates of the night that starts on `night`, such as
+ * `Tue Nov 24 → Wed Nov 25`.
+ */
+export function nightLabel(night: Temporal.PlainDate): string {
+  const day = (date: Temporal.PlainDate): string =>
+    `${date.toLocaleString(LOCALE, { weekday: "short" })} ${date.toLocaleString(LOCALE, { month: "short", day: "numeric" })}`;
+
+  return `${day(night)} → ${day(night.add({ days: 1 }))}`;
+}
+
+/** Returns `seconds` as hours and minutes, rounded to the nearest minute, such as `7h 42m`. */
+export function formatDuration(seconds: number): string {
+  const minutes = Math.round(seconds / SECONDS_PER_MINUTE);
+  const hours = Math.floor(minutes / MINUTES_PER_HOUR);
+
+  return `${String(hours)}h ${String(minutes % MINUTES_PER_HOUR).padStart(2, "0")}m`;
+}
+
+/**
+ * Returns `value` rounded to the unit's decimals, followed by the unit, such as `4.2 min`. Returns an
+ * en dash for a null value.
+ */
+export function formatMeasure(value: number | null, unit: ColumnUnit): string {
+  if (value === null) {
+    return "–";
+  }
+
+  const number = new Intl.NumberFormat(LOCALE, {
+    minimumFractionDigits: unit.decimals,
+    maximumFractionDigits: unit.decimals,
+  }).format(value);
+
+  return `${number} ${unit.unit}`;
+}
