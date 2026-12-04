@@ -1,4 +1,5 @@
 import { SummaryStep, type SummaryBucket } from "@airway/contract/api/summary";
+import type { SettingsChangeRow } from "@airway/contract/derived/rows";
 import { loadDerived } from "@airway/synthetic/load";
 import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
@@ -28,23 +29,41 @@ const { rows } = synthesize(nights, ZONE, {
 })._unsafeUnwrap();
 // STR.edf records use for this day. Its detail files were never imported.
 const USED_ONLY = date("2030-01-16");
-const loaded = { ...rows, daily_usage: [...rows.daily_usage, { day: USED_ONLY, usage: 300 }] };
+const change = (night: string, setting: string): SettingsChangeRow => ({
+  night: date(night),
+  setting,
+  old_value: 4,
+  new_value: 5,
+});
+const loaded = {
+  ...rows,
+  daily_usage: [...rows.daily_usage, { day: USED_ONLY, usage: 300 }],
+  settings_changes: [
+    change("2030-01-08", "min_pressure"),
+    change("2030-01-10", "min_pressure"),
+    change("2030-01-10", "epr_level"),
+    change("2030-01-12", "ramp_time"),
+  ],
+};
 
 const logger = pino({ level: "silent" });
 let pools: Pools | undefined = undefined;
 let loading: Promise<void> | undefined = undefined;
 
-async function service(databaseUrl: string): Promise<SummaryService> {
+const HOME = { zone: ZONE, cutoff: Temporal.PlainTime.from("15:00") };
+
+async function service(databaseUrl: string, now = "2030-01-16T12:00:00Z"): Promise<SummaryService> {
   loading ??= withClient(databaseUrl, async (client) => {
     await loadDerived(client, loaded, { builtAt: Temporal.Instant.from("2030-03-01T12:00:00Z") });
   });
   await loading;
   pools ??= createPools({ databaseUrl }, logger);
 
-  return new SummaryService(
-    new QueryRunner({ db: pools, logger }, "api"),
-    new URL("https://airway.example.test"),
-  );
+  return new SummaryService(new QueryRunner({ db: pools, logger }, "api"), {
+    publicUrl: new URL("https://airway.example.test"),
+    clock: () => Temporal.Instant.from(now),
+    home: HOME,
+  });
 }
 
 afterAll(async () => {
@@ -143,5 +162,50 @@ describe("SummaryService.range", { timeout: 30_000 }, () => {
     );
     expect(result._unsafeUnwrap().buckets).toHaveLength(9);
     expect(result._unsafeUnwrap().buckets[0]?.samplePercentiles).toBeNull();
+  });
+});
+
+describe("SummaryService.lastNight", { timeout: 30_000 }, () => {
+  test("returns the night's values in display units once its files are imported", async ({
+    databaseUrl,
+  }) => {
+    // At noon on the 16th in New York, last night is the 15th.
+    const summary = await service(databaseUrl, "2030-01-16T17:00:00Z");
+    const row = rows.nights.find(({ night }) => night.equals(LAST));
+
+    const result = (await summary.lastNight(new AbortController().signal))._unsafeUnwrap();
+
+    expect(result).toMatchObject({ night: LAST, status: "arrived", arrivedAt: row?.arrived_at });
+    expect(result.status === "arrived" ? result.values["leak_p95"] : null).toBeCloseTo(
+      (row?.signals["leak_p95"] ?? Number.NaN) * 60,
+    );
+  });
+
+  test("returns a missing status for a used night with no files after the cutoff", async ({
+    databaseUrl,
+  }) => {
+    const summary = await service(databaseUrl, "2030-01-17T21:00:00Z");
+
+    const result = (await summary.lastNight(new AbortController().signal))._unsafeUnwrap();
+
+    expect(result).toEqual({ night: USED_ONLY, status: "missing" });
+  });
+});
+
+describe("SummaryService.settingsChanges", { timeout: 30_000 }, () => {
+  test("lists the changes inside the range by night and then by setting", async ({
+    databaseUrl,
+  }) => {
+    const summary = await service(databaseUrl);
+
+    const changes = await summary.settingsChanges(
+      { from: date("2030-01-09"), to: date("2030-01-12") },
+      new AbortController().signal,
+    );
+
+    expect(
+      changes._unsafeUnwrap().map(({ night, setting }) => `${night.toString()} ${setting}`),
+    ).toEqual(["2030-01-10 epr_level", "2030-01-10 min_pressure", "2030-01-12 ramp_time"]);
+    expect(changes._unsafeUnwrap()[0]).toMatchObject({ oldValue: 4, newValue: 5 });
   });
 });

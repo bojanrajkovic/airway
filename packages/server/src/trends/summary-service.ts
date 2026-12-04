@@ -1,9 +1,13 @@
 // Reads the figures for the trends page and the `summarize_nights` tool. docs/trends.md describes them.
+import { dataMissing, lastNightKey, type DataMissingHome } from "@airway/contract/api/last-night";
 import {
   SummaryStep,
   trendsLink,
+  type LastNightSummary,
   type MetricValues,
+  type NightRange,
   type RangeSummary,
+  type SettingChange,
   type SamplePercentiles,
   type SummaryBucket,
   type SummaryRange,
@@ -48,6 +52,19 @@ cross join lateral (
   group by signal
 ) as percentiles`;
 
+const LAST_NIGHT = `
+select arrived_at, ${NIGHTS_METRICS.map(({ name }) => name).join(", ")}
+from derived.nights
+where night = $1::date`;
+
+const LAST_NIGHT_USAGE = `select usage from derived.daily_usage where day = $1::date`;
+
+const SETTINGS_CHANGES = `
+select night, setting, old_value, new_value
+from derived.settings_changes
+where night between $1::date and $2::date
+order by night, setting`;
+
 /** Holds one night's metrics in stored units. */
 export type NightValues = { night: Temporal.PlainDate; values: MetricValues };
 
@@ -71,15 +88,17 @@ export type SummaryRows = {
 
 const number = (cell: Cell | undefined): number | null => (typeof cell === "number" ? cell : null);
 
+// Maps the cells after a statement's leading columns, in order, to the metrics of the `nights` table.
+const metricValues = (cells: readonly Cell[]): MetricValues =>
+  Object.fromEntries(NIGHTS_METRICS.map(({ name }, index) => [name, number(cells[index])]));
+
 const toNightValues = (rows: readonly Cell[][]): NightValues[] =>
   rows.flatMap(([night, ...cells]) =>
     night instanceof Temporal.PlainDate
       ? [
           {
             night,
-            values: Object.fromEntries(
-              NIGHTS_METRICS.map(({ name }, index) => [name, number(cells[index])]),
-            ),
+            values: metricValues(cells),
           },
         ]
       : [],
@@ -163,13 +182,116 @@ export function toBuckets(
   });
 }
 
+/** Holds last night's `nights` row, with its metrics in stored units. */
+export type ArrivedNight = { arrivedAt: Temporal.Instant; values: MetricValues };
+
+/** Holds the rows that `toLastNight` reads. A missing row is undefined. */
+export type LastNightRows = {
+  night: Temporal.PlainDate;
+  arrived: ArrivedNight | undefined;
+  strDay: { usage: number } | undefined;
+};
+
+/**
+ * Builds last night's summary. `arrived` is the night's `nights` row, which exists once the
+ * night's DATALOG folder is imported. When `arrived` is undefined, `dataMissing` decides the status from `strDay`,
+ * the night's `daily_usage` row.
+ */
+export function toLastNight(
+  { night, arrived, strDay }: LastNightRows,
+  now: Temporal.Instant,
+  home: DataMissingHome,
+): LastNightSummary {
+  return arrived === undefined
+    ? { night, status: dataMissing(strDay, false, now, home) }
+    : {
+        night,
+        status: "arrived",
+        arrivedAt: arrived.arrivedAt,
+        values: toDisplayValues(arrived.values),
+      };
+}
+
+/** Holds what a `SummaryService` reads besides the database. */
+export type SummaryOptions = {
+  /** Links to the trends page start with `publicUrl`. */
+  publicUrl: URL;
+  clock: () => Temporal.Instant;
+  home: DataMissingHome;
+};
+
 export class SummaryService {
   readonly #runner: QueryRunner;
   readonly #publicUrl: URL;
+  readonly #clock: () => Temporal.Instant;
+  readonly #home: DataMissingHome;
 
-  constructor(runner: QueryRunner, publicUrl: URL) {
+  constructor(runner: QueryRunner, { publicUrl, clock, home }: SummaryOptions) {
     this.#runner = runner;
     this.#publicUrl = publicUrl;
+    this.#clock = clock;
+    this.#home = home;
+  }
+
+  /** Returns last night's status, and the night's values once its data has arrived. */
+  lastNight(signal: AbortSignal): ResultAsync<LastNightSummary, RunError> {
+    return inSpanAsync("summary.lastNight", (span) => {
+      const now = this.#clock();
+      const night = lastNightKey(now, this.#home.zone);
+      const values = [night.toString()];
+
+      return this.#runner
+        .run(
+          [
+            { text: LAST_NIGHT, values },
+            { text: LAST_NIGHT_USAGE, values },
+          ],
+          signal,
+        )
+        .map(([nights, usage]) => {
+          const [arrivedAt, ...cells] = nights.rows[0] ?? [];
+          const used = number(usage.rows[0]?.[0]);
+
+          const summary = toLastNight(
+            {
+              night,
+              arrived:
+                arrivedAt instanceof Temporal.Instant
+                  ? { arrivedAt, values: metricValues(cells) }
+                  : undefined,
+              strDay: used === null ? undefined : { usage: used },
+            },
+            now,
+            this.#home,
+          );
+
+          span.setAttribute("airway.summary.status", summary.status);
+
+          return summary;
+        });
+    });
+  }
+
+  /** Lists the machine settings that changed on the nights of the range, in the device's units. */
+  settingsChanges(
+    { from, to }: NightRange,
+    signal: AbortSignal,
+  ): ResultAsync<SettingChange[], RunError> {
+    return inSpanAsync("summary.settingsChanges", (span) =>
+      this.#runner
+        .run([{ text: SETTINGS_CHANGES, values: [from.toString(), to.toString()] }], signal)
+        .map(([{ rows }]) => {
+          const changes = rows.flatMap(([night, setting, oldValue, newValue]): SettingChange[] =>
+            night instanceof Temporal.PlainDate && typeof setting === "string"
+              ? [{ night, setting, oldValue: number(oldValue), newValue: number(newValue) }]
+              : [],
+          );
+
+          span.setAttribute("airway.summary.changes", changes.length);
+
+          return changes;
+        }),
+    );
   }
 
   /**

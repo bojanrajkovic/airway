@@ -2,7 +2,7 @@
 
 This page covers airway's trends page and the summary procedures that supply its figures.
 
-The page isn't built yet. The server implements `summary.range`. `summary.lastNight` and `summary.settingsChanges` exist only in the contract.
+The trends page isn't built yet. The summary procedures return the data it will draw.
 
 ## How nights combine
 
@@ -51,7 +51,7 @@ Bucket values and sample percentiles are in display units, such as L/min for lea
 
 ## The summary service
 
-`SummaryService` in `packages/server/src/trends/summary-service.ts` implements `summary.range`. `createServices` builds two: one on the `api` pool for the web app and one on the `agent` pool for agents.
+`SummaryService` in `packages/server/src/trends/summary-service.ts` implements the three procedures. `createServices` builds two: one on the `api` pool for the web app and one on the `agent` pool for agents.
 
 ```mermaid
 flowchart TD
@@ -70,7 +70,9 @@ flowchart TD
 
 The four statements run in one transaction, so they read the same snapshot. A bucket's counts and values come from the same data even if an import finishes during the call. At most two buckets are cut, the first and the last.
 
-The `summary.range` span records the pool, the step, the night count, the bucket count, and how many buckets it computed percentiles for.
+The `summary.range` span records the pool, the step, the night count, the bucket count, and how many buckets it computed percentiles for. The `summary.lastNight` span records the status, and the `summary.settingsChanges` span records the number of changes.
+
+`summary.settingsChanges` returns the rows of `settings_changes` for the nights in the range, ordered by night and then by setting. [Ingest](ingest.md) writes these rows from STR.edf.
 
 ## Last night
 
@@ -87,5 +89,7 @@ flowchart TD
   C -->|yes| pending
   C -->|no| missing
 ```
+
+`summary.lastNight` reads last night's `nights` row and `daily_usage` row. The night's DATALOG folder counts as imported when the `nights` row exists. For an `arrived` night, the result includes the row's `arrived_at` and the row's metrics in display units.
 
 A night with no STR.edf record counts as used. STR.edf arrives with the night's files. When the files haven't arrived, STR.edf has no record for last night either, so the night's status is `pending` before the cutoff and `missing` after it. Set the cutoff after the time a normal night's files arrive.

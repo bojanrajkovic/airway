@@ -54,6 +54,12 @@ function harness(fail?: RunsError): Harness {
   };
   const summary: ApiServices["summary"][Channel] = {
     range: (range) => answer("summary.range", { ...range, buckets: [], link: "" }),
+    lastNight: () =>
+      answer("summary.lastNight", {
+        night: Temporal.PlainDate.from("2030-01-01"),
+        status: "pending" as const,
+      }),
+    settingsChanges: () => answer("summary.settingsChanges", []),
   };
   const services: ApiServices = {
     summary: { [Channel.Web]: summary, [Channel.Mcp]: summary },
