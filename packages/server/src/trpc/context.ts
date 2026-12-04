@@ -4,6 +4,7 @@ import type { AuthorEnv } from "../auth/middleware.ts";
 import type { Logger } from "../logger.ts";
 import type { AppContext } from "../runtime/context.ts";
 import type { Channel } from "@airway/contract/author";
+import type { FindingsService } from "../findings/findings-service.ts";
 import type { Runs } from "../history/runs.ts";
 import type { HistoryStore } from "../history/store.ts";
 import type { ShortLinks } from "../links/short-links.ts";
@@ -21,6 +22,7 @@ export type ApiServices = {
   links: Pick<ShortLinks, "resolve">;
   history: Pick<HistoryStore, "list">;
   notes: Pick<NotesService, "list" | "get" | "add" | "update" | "remove" | "restore">;
+  findings: Pick<FindingsService, "get" | "runNow">;
   summary: Record<Channel, Pick<SummaryService, "range" | "lastNight" | "settingsChanges">>;
 };
 

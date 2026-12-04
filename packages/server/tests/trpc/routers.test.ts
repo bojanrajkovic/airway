@@ -1,4 +1,4 @@
-import type { BucketRows, Note } from "@airway/contract/api/procedures";
+import type { BucketRows, Note, Snapshot } from "@airway/contract/api/procedures";
 import type { QueryResult } from "@airway/contract/api/query";
 import type { SqlResult } from "@airway/contract/api/sql";
 import { Channel } from "@airway/contract/author";
@@ -6,6 +6,7 @@ import { DatePrecision, NoteCategory, ShortLinkKind } from "@airway/contract/not
 import { TRPCError } from "@trpc/server";
 import { errAsync, okAsync, type ResultAsync } from "neverthrow";
 import { describe, expect, it } from "vitest";
+import type { FindingError } from "../../src/findings/findings-service.ts";
 import type { RunsError } from "../../src/history/runs.ts";
 import type { NoteError } from "../../src/notes/notes-service.ts";
 import type { ApiServices } from "../../src/trpc/context.ts";
@@ -51,10 +52,17 @@ const NOTE: Note = {
   deletedAt: null,
 };
 
+const SNAPSHOT: Snapshot = {
+  derivedVersion: 1,
+  ranAt: Temporal.Instant.from("2030-02-01T14:00:00Z"),
+  result: { columns: ["COUNT"], rows: [[12]], truncated: false },
+};
+const FINDING = { note: NOTE, shortCode: "0123456789", snapshots: [SNAPSHOT] };
+
 type Harness = { caller: ReturnType<typeof appRouter.createCaller>; calls: string[] };
 
 /** Calls the router with services that record each call. When `fail` is set, every service returns `fail` as its error. */
-function harness(fail?: RunsError | NoteError): Harness {
+function harness(fail?: RunsError | NoteError | FindingError): Harness {
   const calls: string[] = [];
   const answer = <T>(name: string, value: T): ResultAsync<T, never> => {
     calls.push(name);
@@ -101,6 +109,10 @@ function harness(fail?: RunsError | NoteError): Harness {
       update: (_patch, author) => answer(`notes.update by ${author.name}`, NOTE),
       remove: () => answer("notes.remove", NOTE),
       restore: () => answer("notes.restore", NOTE),
+    },
+    findings: {
+      get: () => answer("findings.get", FINDING),
+      runNow: (_id, channel) => answer(`findings.runNow on ${channel}`, SNAPSHOT),
     },
   };
   const app = testContext();
@@ -264,5 +276,27 @@ describe("the notes router", () => {
 
     expect(await failure(caller.notes.add(input))).toEqual({ code, message });
     expect((await failure(caller.notes.update({ id: 7, body: "Edited." }))).code).toBe(code);
+  });
+});
+
+describe("the findings router", () => {
+  it("calls the findings service and runs the query on the caller's channel", async () => {
+    const { caller, calls } = harness();
+
+    expect(await caller.findings.get({ id: 7 })).toEqual(FINDING);
+    expect(await caller.findings.runNow({ id: 7 })).toEqual(SNAPSHOT);
+    expect(calls).toEqual(["findings.get", "findings.runNow on web"]);
+  });
+
+  it.each<[FindingError, string]>([
+    [{ kind: "invalid", message: "A finding needs a builder query." }, "BAD_REQUEST"],
+    [{ kind: "not_found" }, "NOT_FOUND"],
+    [{ kind: "timeout" }, "TIMEOUT"],
+    [{ kind: "sql_error", message: "column gone" }, "INTERNAL_SERVER_ERROR"],
+  ])("maps %j to %s", async (error, code) => {
+    const { caller } = harness(error);
+
+    expect((await failure(caller.findings.get({ id: 7 }))).code).toBe(code);
+    expect((await failure(caller.findings.runNow({ id: 7 }))).code).toBe(code);
   });
 });
