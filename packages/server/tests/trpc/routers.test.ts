@@ -1,12 +1,13 @@
-import type { BucketRows } from "@airway/contract/api/procedures";
+import type { BucketRows, Note } from "@airway/contract/api/procedures";
 import type { QueryResult } from "@airway/contract/api/query";
 import type { SqlResult } from "@airway/contract/api/sql";
 import { Channel } from "@airway/contract/author";
-import { ShortLinkKind } from "@airway/contract/notes/values";
+import { DatePrecision, NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import { TRPCError } from "@trpc/server";
 import { errAsync, okAsync, type ResultAsync } from "neverthrow";
 import { describe, expect, it } from "vitest";
 import type { RunsError } from "../../src/history/runs.ts";
+import type { NoteError } from "../../src/notes/notes-service.ts";
 import type { ApiServices } from "../../src/trpc/context.ts";
 import { appRouter } from "../../src/trpc/router.ts";
 import { testContext } from "../support/context.ts";
@@ -31,11 +32,29 @@ const LINKS = {
   link: "https://airway.example.test/explore?q=x",
   shortLink: "https://airway.example.test/s/0123456789",
 };
+const NOTE: Note = {
+  id: 7,
+  firstNight: Temporal.PlainDate.from("2030-01-25"),
+  lastNight: null,
+  datePrecision: DatePrecision.Day,
+  startsAt: null,
+  endsAt: null,
+  category: NoteCategory.Equipment,
+  body: "Switched to the nasal mask.",
+  authorEmail: "sam@example.test",
+  authorName: "Sam",
+  authorChannel: Channel.Web,
+  createdAt: Temporal.Instant.from("2030-01-26T14:00:00Z"),
+  updatedAt: null,
+  updatedByEmail: null,
+  updatedByName: null,
+  deletedAt: null,
+};
 
 type Harness = { caller: ReturnType<typeof appRouter.createCaller>; calls: string[] };
 
 /** Calls the router with services that record each call. When `fail` is set, every service returns `fail` as its error. */
-function harness(fail?: RunsError): Harness {
+function harness(fail?: RunsError | NoteError): Harness {
   const calls: string[] = [];
   const answer = <T>(name: string, value: T): ResultAsync<T, never> => {
     calls.push(name);
@@ -75,6 +94,14 @@ function harness(fail?: RunsError): Harness {
           : errAsync({ kind: "not_found" as const }),
     },
     history: { list: () => answer("history.list", { entries: [], before: null }) },
+    notes: {
+      list: () => answer("notes.list", [NOTE]),
+      get: () => answer("notes.get", NOTE),
+      add: (_input, author) => answer(`notes.add by ${author.name}`, NOTE),
+      update: (_patch, author) => answer(`notes.update by ${author.name}`, NOTE),
+      remove: () => answer("notes.remove", NOTE),
+      restore: () => answer("notes.restore", NOTE),
+    },
   };
   const app = testContext();
   const caller = appRouter.createCaller({
@@ -188,4 +215,54 @@ describe("the query, sql, links, and history routers", () => {
       );
     },
   );
+});
+
+describe("the notes router", () => {
+  const input = {
+    firstNight: NOTE.firstNight,
+    category: NoteCategory.Equipment as const,
+    body: NOTE.body,
+  };
+
+  it("calls the notes service and passes the caller to add and update", async () => {
+    const { caller, calls } = harness();
+
+    expect(await caller.notes.list({})).toEqual([NOTE]);
+    expect(await caller.notes.get({ id: 7 })).toEqual(NOTE);
+    expect(await caller.notes.add(input)).toEqual(NOTE);
+    expect(await caller.notes.update({ id: 7, body: "Edited." })).toEqual(NOTE);
+    expect(await caller.notes.delete({ id: 7 })).toEqual(NOTE);
+    expect(await caller.notes.restore({ id: 7 })).toEqual(NOTE);
+    expect(calls).toEqual([
+      "notes.list",
+      "notes.get",
+      "notes.add by Sam",
+      "notes.update by Sam",
+      "notes.remove",
+      "notes.restore",
+    ]);
+  });
+
+  it.each<[NoteError, string, string]>([
+    [
+      {
+        kind: "invalid",
+        reason: "notes_last_night_order",
+        message: "The last night must be on or after the first night.",
+      },
+      "BAD_REQUEST",
+      "The last night must be on or after the first night.",
+    ],
+    [{ kind: "not_found" }, "NOT_FOUND", "NOT_FOUND"],
+    [
+      { kind: "unavailable", cause: new Error("down") },
+      "SERVICE_UNAVAILABLE",
+      "SERVICE_UNAVAILABLE",
+    ],
+  ])("maps %j to %s with the message %j", async (error, code, message) => {
+    const { caller } = harness(error);
+
+    expect(await failure(caller.notes.add(input))).toEqual({ code, message });
+    expect((await failure(caller.notes.update({ id: 7, body: "Edited." }))).code).toBe(code);
+  });
 });

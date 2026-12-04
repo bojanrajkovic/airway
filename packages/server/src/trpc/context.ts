@@ -7,6 +7,7 @@ import type { Channel } from "@airway/contract/author";
 import type { Runs } from "../history/runs.ts";
 import type { HistoryStore } from "../history/store.ts";
 import type { ShortLinks } from "../links/short-links.ts";
+import type { NotesService } from "../notes/notes-service.ts";
 import type { QueryService } from "../query/query-service.ts";
 import type { SummaryService } from "../trends/summary-service.ts";
 
@@ -19,6 +20,7 @@ export type ApiServices = {
   runs: Pick<Runs, "runSpec" | "runSql">;
   links: Pick<ShortLinks, "resolve">;
   history: Pick<HistoryStore, "list">;
+  notes: Pick<NotesService, "list" | "get" | "add" | "update" | "remove" | "restore">;
   summary: Record<Channel, Pick<SummaryService, "range" | "lastNight" | "settingsChanges">>;
 };
 

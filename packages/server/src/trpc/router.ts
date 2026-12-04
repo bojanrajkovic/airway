@@ -2,6 +2,7 @@ import { authorLabel } from "@airway/contract/author";
 import { procedure, router } from "./init.ts";
 import { historyRouter } from "./routers/history.ts";
 import { linksRouter } from "./routers/links.ts";
+import { notesRouter } from "./routers/notes.ts";
 import { queryRouter } from "./routers/query.ts";
 import { sqlRouter } from "./routers/sql.ts";
 import { summaryRouter } from "./routers/summary.ts";
@@ -13,6 +14,7 @@ export const appRouter = router({
   sql: sqlRouter,
   links: linksRouter,
   history: historyRouter,
+  notes: notesRouter,
   summary: summaryRouter,
 });
 
