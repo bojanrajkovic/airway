@@ -13,6 +13,8 @@
     "@internationalized/date": "catalog:",
     "@tanstack/react-router": "catalog:",
     "clsx": "catalog:",
+    "echarts": "catalog:",
+    "echarts-for-react": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "react-aria-components": "catalog:",

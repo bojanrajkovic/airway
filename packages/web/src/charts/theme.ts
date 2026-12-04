@@ -1,0 +1,117 @@
+import { useSyncExternalStore } from "react";
+
+const SERIES_COUNT = 10;
+const HEATMAP_STEPS = 5;
+// The mockups draw grid lines with 1 px dashes and 3 px gaps.
+const DOTTED = [1, 3];
+
+/** Resolves to an event type that has its own color token. */
+export type EventColor = "obstructive" | "central" | "hypopnea" | "unclassified";
+/** Resolves to the name of a heatmap ramp in tokens.css. */
+export type HeatmapRamp = "all" | EventColor;
+
+/**
+ * Resolves to the chart colors and sizes from tokens.css. `echarts` is the theme that `Chart`
+ * passes to ECharts. `events` and `heatmap` are the colors that a chart sets on its own series and
+ * visual map. Each heatmap ramp lists the colors for 0, 1, 2, 3, and 4 or more events per hour.
+ */
+export type ChartTheme = {
+  echarts: Record<string, unknown>;
+  events: Record<EventColor, string>;
+  heatmap: Record<HeatmapRamp, string[]>;
+};
+
+/**
+ * Reads each chart token from the page's computed style and builds a `ChartTheme` from the values.
+ */
+function readTheme(): ChartTheme {
+  const style = getComputedStyle(document.documentElement);
+  const token = (name: string): string => style.getPropertyValue(`--${name}`).trim();
+  const pixels = (name: string): number => Number.parseFloat(token(name));
+
+  const text = token("color-text");
+  const muted = token("color-text-muted");
+  const page = token("color-page");
+  const fontFamily = token("font-sans");
+  const fontSize = pixels("font-size-axis");
+  const ramp = (name: HeatmapRamp): string[] =>
+    Array.from({ length: HEATMAP_STEPS }, (_, step) => token(`heatmap-${name}-${String(step)}`));
+  const heatmap: Record<HeatmapRamp, string[]> = {
+    all: ramp("all"),
+    obstructive: ramp("obstructive"),
+    central: ramp("central"),
+    hypopnea: ramp("hypopnea"),
+    unclassified: ramp("unclassified"),
+  };
+  const axis = {
+    axisLine: { show: false },
+    axisTick: { show: false },
+    axisLabel: { color: muted, fontSize, fontFamily },
+    splitLine: { lineStyle: { color: token("color-grid"), width: 1, type: DOTTED } },
+  };
+
+  return {
+    echarts: {
+      color: Array.from({ length: SERIES_COUNT }, (_, index) =>
+        token(`color-series-${String(index + 1)}`),
+      ),
+      backgroundColor: "transparent",
+      animation: false,
+      textStyle: { color: text, fontFamily, fontSize },
+      grid: { left: 0, right: 0, top: 8, bottom: 0 },
+      line: { lineStyle: { width: pixels("chart-line-width") }, showSymbol: false },
+      categoryAxis: axis,
+      valueAxis: axis,
+      timeAxis: axis,
+      visualMap: { inRange: { color: heatmap.all } },
+      tooltip: {
+        backgroundColor: page,
+        borderColor: text,
+        borderWidth: pixels("rule-width"),
+        textStyle: { color: text, fontFamily },
+        axisPointer: { lineStyle: { color: muted, width: 1 } },
+      },
+    },
+    events: {
+      obstructive: token("color-event-obstructive"),
+      central: token("color-event-central"),
+      hypopnea: token("color-event-hypopnea"),
+      unclassified: token("color-event-unclassified"),
+    },
+    heatmap,
+  };
+}
+
+const DARK = "(prefers-color-scheme: dark)";
+// Holds the theme for the scheme it was read in. A scheme change while no chart is mounted leaves
+// it stale, so `snapshot` compares the scheme before using it.
+let cached: { dark: boolean; theme: ChartTheme } | null = null;
+
+/** Returns the theme for the current color scheme, and reads the tokens when the scheme changed. */
+function snapshot(): ChartTheme {
+  const { matches } = matchMedia(DARK);
+
+  if (cached?.dark !== matches) {
+    cached = { dark: matches, theme: readTheme() };
+  }
+
+  return cached.theme;
+}
+
+function subscribe(onChange: () => void): () => void {
+  const query = matchMedia(DARK);
+
+  query.addEventListener("change", onChange);
+
+  return () => {
+    query.removeEventListener("change", onChange);
+  };
+}
+
+/**
+ * Returns the chart theme for the current color scheme and re-renders the caller when the scheme
+ * changes.
+ */
+export function useChartTheme(): ChartTheme {
+  return useSyncExternalStore(subscribe, snapshot);
+}
