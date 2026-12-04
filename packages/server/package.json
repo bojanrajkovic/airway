@@ -15,6 +15,7 @@
     "@airway/edf": "workspace:*",
     "@hono/node-server": "catalog:",
     "@hono/trpc-server": "catalog:",
+    "@modelcontextprotocol/server": "catalog:",
     "@opentelemetry/api": "catalog:",
     "@opentelemetry/core": "catalog:",
     "@opentelemetry/instrumentation-http": "catalog:",
@@ -40,6 +41,7 @@
   "devDependencies": {
     "@airway/synthetic": "workspace:*",
     "@airway/testing": "workspace:*",
+    "@modelcontextprotocol/client": "catalog:",
     "@tsconfig/node": "catalog:",
     "@tsconfig/strictest": "catalog:",
     "@types/node": "catalog:",

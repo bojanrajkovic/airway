@@ -18,8 +18,8 @@ const table = {
    * 40% shorter than repeating the names in every row.
    */
   rows: z.array(z.array(cell)),
-  /** Opens this query in the explorer. */
-  link: z.string(),
+  /** Opens this query in the explorer. Only a builder query's result has one. */
+  link: z.string().optional(),
   short_link: z.string(),
 };
 

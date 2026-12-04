@@ -110,7 +110,7 @@ Each pool sets its own parsers and leaves pg's global `types` unchanged, so othe
 - Any other `GET` returns `index.html`, so a deep link such as `/explore?q=…` loads the web app, which reads the URL.
 - The `onError` handler logs an unhandled error and returns a plain-text 500 response without the error's details.
 
-Each module that serves HTTP exports `routes(ctx): Hono` from its own folder, such as `src/mcp/routes.ts`. `createApp` mounts each module's routes with `app.route(path, routes(ctx))` before it adds the deep-link fallback. A module's middleware stays inside its own sub-app. The one exception is `requireAuthor`. `createApp` itself mounts `requireAuthor` on `/trpc/*` and `/mcp`, so every route under those paths runs it ([Auth](auth.md)).
+Each module that serves HTTP exports `routes(ctx): Hono` from its own folder. `createApp` mounts each module's routes with `app.route(path, routes(ctx))` before it adds the deep-link fallback. MCP's `routes(ctx, services)` in `src/mcp/routes.ts` also takes the services, and `createApp` mounts it at `/mcp` ([MCP](mcp.md)). A module's middleware stays inside its own sub-app. The one exception is `requireAuthor`. `createApp` itself mounts `requireAuthor` on `/trpc/*` and `/mcp`, so every route under those paths runs it ([Auth](auth.md)).
 
 ## tRPC
 
