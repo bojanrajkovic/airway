@@ -29,7 +29,7 @@ The server offers tools only.
 A client reads the server's instructions when it connects. `buildInstructions` in `src/mcp/instructions.ts` writes them for each request:
 
 - The first line gives the patient's name, their age in whole years, the rule set that `ruleSetFor` picks for today, and the device model. The birth date stays in the config. Before the first import, the line says that the device model isn't known yet.
-- Four fixed rules follow. They tell the agent to call `describe_datasets` first, to lead with the machine's numbers and label its own as estimates, which units each tool uses, and to hand back the result's link.
+- Four fixed rules follow. They tell the agent to call `describe_datasets` first, to lead with the machine's numbers and label its own as estimates, to use display units with `run_query` and stored units with `run_sql`, and to give the person the result's link.
 
 The instructions stay under 1,500 characters, because every connected agent holds them in its context.
 
@@ -44,6 +44,7 @@ A tool is a controller, like a tRPC procedure: it calls the same services ([Serv
 
 | Kind | Meaning |
 |---|---|
+| `invalid_input` | The arguments broke a rule that the tool checks itself. `run_query` returns one line per problem, with the field's path and what's allowed there. |
 | `query_error` | The statement failed, timed out, or was cancelled. For a failed statement, the message comes from Postgres. |
 | `internal_error` | airway failed. The message tells the agent to try again later, and the log records the cause. |
 
@@ -54,6 +55,7 @@ Every tool is marked read-only and idempotent.
 | Tool | Input | What it does |
 |---|---|---|
 | `describe_datasets` | none | Returns every dataset and column in the registry, with the nights that have data and `derived_version` |
+| `run_query` | a builder query: `dataset`, `nights`, and optionally `calculations`, `filters`, `breakdowns`, `orders`, `havings`, `limit`, and `granularity` | Runs the query on the `agent` pool, records it in the history, and returns a table in display units with both links ([Running a query](query.md#running-a-query)) |
 | `run_sql` | `sql`: one SELECT statement, up to 20,000 characters | Runs the statement read-only on the `agent` pool, records it in the history, and returns the rows in stored units ([Raw SQL](query.md#raw-sql)) |
 
 ### describe_datasets
@@ -66,8 +68,32 @@ An agent calls `describe_datasets` before it queries. The result is JSON text bu
 
 - A metric has a `stored_unit`, which `run_sql` reads, and a `display_unit`, which the app shows. They differ for flow (L/s and L/min) and volume (L and mL).
 - An enum column lists its `values`.
-- `filter_operations` lists the filter operations once for each kind of column, which keeps the result under the 25,000-character cap.
+- `filter_operations` lists the filter operations once for each kind of column, so the result stays under the 25,000-character cap.
 - `nights` and `derived_version` come from `ImportedData` in `src/query/imported.ts`, which reads them in one statement on the `agent` pool. Both are null before the first import.
+
+### run_query
+
+`run_query` takes the fields of a query spec ([The query spec](query.md#the-query-spec)) without `v`. Its published input schema writes every column name as a plain string and is about 3,000 characters long. The full schema, `querySpec`, repeats each dataset's columns in every field and is about 20 times longer. Every connected agent would hold it in its context. `describe_datasets` gives the agent the names instead.
+
+The handler checks the arguments with `parseSpec`. A wrong name returns `invalid_input` with the field's path and the dataset's valid names, so the agent can correct the call:
+
+```
+breakdowns[0]: Invalid option: expected one of "night"|"ts"|"session"|"hour_of_night"|"type"|"source"|"outside_mask_on"
+```
+
+The handler then calls `Runs.runSpec` with the agent's author, the same call that tRPC's `query.run` makes. `toTable` in `src/query/agent-table.ts` flattens the result into one table:
+
+- A query without a granularity returns one row per group, with the breakdowns and then the totals.
+- A query with a granularity returns one row per group and time bucket, with the bucket's start, the group's breakdowns, and the bucket's values. The rows are ordered by group rank and then by time.
+- A metric's column name ends with its display unit, such as `P95(leak) (L/min)`.
+
+A builder query takes filter values and returns results in display units, because its link opens the same query in the explorer, where a person reads display units. `run_sql` reads the tables directly, so its values are in stored units.
+
+The tool's description gives three worked examples, and a test parses each one with `parseSpec`:
+
+```json
+{"dataset":"events","nights":{"last":30},"breakdowns":["type"]}
+```
 
 ## Query results
 

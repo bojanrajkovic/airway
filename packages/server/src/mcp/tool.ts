@@ -11,10 +11,14 @@ import type { ImportedData } from "../query/imported.ts";
 import { inSpanAsync } from "../telemetry.ts";
 
 /**
- * Tells the agent why a call failed. `query_error` means the statement failed, timed out, or was
+ * Tells the agent why a call failed. `invalid_input` means the arguments broke a rule that the
+ * tool checks itself. `query_error` means the statement failed, timed out, or was
  * cancelled, and the agent can correct it and send it again. `internal_error` means airway failed.
  */
-export type ToolError = { kind: "query_error" | "internal_error"; message: string };
+export type ToolError = {
+  kind: "invalid_input" | "query_error" | "internal_error";
+  message: string;
+};
 
 /** Returned when a call fails on airway's side. The log has the cause. */
 export const INTERNAL_ERROR: ToolError = {
@@ -24,7 +28,7 @@ export const INTERNAL_ERROR: ToolError = {
 
 /** Holds the services that tools call. */
 export type ToolServices = {
-  runs: Pick<Runs, "runSql">;
+  runs: Pick<Runs, "runSql" | "runSpec">;
   imported: Pick<ImportedData, "read">;
 };
 

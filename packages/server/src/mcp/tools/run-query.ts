@@ -1,0 +1,110 @@
+import { valuesOf } from "@airway/contract/enum";
+import {
+  CalculationOp,
+  FilterCombination,
+  parseSpec,
+  SortOrder,
+} from "@airway/contract/query/spec";
+import { DATASETS } from "@airway/contract/registry/datasets";
+import { Comparison, Granularity, Membership, NullCheck } from "@airway/contract/registry/define";
+import { z } from "zod";
+import { toTable } from "../../query/agent-table.ts";
+import { toolResult } from "../result.ts";
+import { defineTool, type ToolError } from "../tool.ts";
+import { toToolError } from "./run-sql.ts";
+
+const column = z.string().describe("A column name from describe_datasets.");
+const calculationOp = z.enum(CalculationOp);
+
+/**
+ * Describes a builder query to an agent with column names as plain strings. The full schema,
+ * `querySpec`, lists every dataset's columns in every field and is about 20 times longer. The
+ * handler checks the arguments with `parseSpec`, and `describe_datasets` lists the names.
+ */
+const input = z.strictObject({
+  dataset: z.enum(DATASETS.map(({ name }) => name)),
+  nights: z
+    .union([
+      z.strictObject({ last: z.int().min(1) }),
+      z.strictObject({ from: z.iso.date(), to: z.iso.date() }),
+    ])
+    .describe('The most recent n nights, or the nights from one date to another: {"last": 30}.'),
+  calculations: z
+    .array(z.strictObject({ op: calculationOp, column: column.optional() }))
+    .optional()
+    .describe("Defaults to COUNT, which takes no column."),
+  filters: z
+    .array(
+      z.strictObject({
+        column,
+        op: z.enum([...valuesOf(Comparison), ...valuesOf(Membership), ...valuesOf(NullCheck)]),
+        value: z
+          .union([z.number(), z.string(), z.boolean(), z.array(z.union([z.number(), z.string()]))])
+          .optional()
+          .describe("In display units. Use a list for in and not-in, and leave it out for exists."),
+      }),
+    )
+    .optional(),
+  filter_combination: z.enum(FilterCombination).optional(),
+  breakdowns: z.array(column).optional().describe("Groups the rows by these columns."),
+  orders: z
+    .array(
+      z.strictObject({
+        op: calculationOp.optional(),
+        column: column.optional(),
+        order: z.enum(SortOrder).optional(),
+      }),
+    )
+    .optional()
+    .describe("Each names a calculation of this query by op and column, or a breakdown by column."),
+  havings: z
+    .array(
+      z.strictObject({
+        calculate_op: calculationOp,
+        column: column.optional(),
+        op: z.enum(Comparison),
+        value: z.union([z.number(), z.string()]),
+      }),
+    )
+    .optional()
+    .describe("Keeps the groups whose calculation passes the comparison."),
+  limit: z.int().min(1).optional().describe("The most groups to return. Defaults to 100."),
+  granularity: z
+    .enum([...valuesOf(Granularity), "auto"])
+    .optional()
+    .describe("The time step of each bucket. Leave it out for totals only."),
+});
+
+const DESCRIPTION = `Runs a builder query over one dataset and returns a table. Call describe_datasets first for the column names.
+
+The query filters the rows of the chosen nights, groups them by the breakdowns, and runs each calculation in every group. Without a granularity, the result has one row per group. With a granularity, it has one row per group and time bucket, and "auto" picks a step that produces at most 300 buckets. SUM, AVG, and the percentiles (P50, P95, and so on) take a metric column.
+
+Filter values and results are in display units, such as L/min for flow. A result has at most 200 rows. Give the person \`short_link\` with your answer; it opens the query in airway.
+
+Examples:
+- Events of each type in the last 30 nights: {"dataset":"events","nights":{"last":30},"breakdowns":["type"]}
+- Median and 95th percentile leak per night for a month: {"dataset":"nights","nights":{"from":"2030-01-01","to":"2030-01-31"},"calculations":[{"op":"AVG","column":"leak_p50"},{"op":"AVG","column":"leak_p95"}],"granularity":"night"}
+- Long events by hour of the night: {"dataset":"events","nights":{"last":90},"filters":[{"column":"duration","op":">","value":20}],"breakdowns":["hour_of_night"],"orders":[{"column":"hour_of_night","order":"ascending"}]}`;
+
+export const runQuery = defineTool(
+  { name: "run_query", title: "Run a query", description: DESCRIPTION, input },
+  (args, { services, author, signal }) =>
+    parseSpec({ v: 1, ...args })
+      .mapErr((issues): ToolError => ({
+        kind: "invalid_input",
+        message: issues.map(({ path, message }) => `${path}: ${message}`).join("\n"),
+      }))
+      .asyncAndThen((spec) =>
+        services.runs
+          .runSpec(spec, author, signal)
+          .map(({ truncated, link, shortLink, ...result }) =>
+            toolResult({
+              ...toTable({ ...result, truncated }),
+              truncated,
+              ...(link === null ? {} : { link }),
+              shortLink,
+            }),
+          )
+          .mapErr(toToolError),
+      ),
+);

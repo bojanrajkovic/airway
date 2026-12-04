@@ -4,7 +4,8 @@ import type { RunsError } from "../../history/runs.ts";
 import { toolResult } from "../result.ts";
 import { defineTool, INTERNAL_ERROR, type ToolError } from "../tool.ts";
 
-function toToolError(error: RunsError): ToolError {
+/** Returns the error that tells an agent why a query or a statement didn't run. */
+export function toToolError(error: RunsError): ToolError {
   switch (error.kind) {
     case "sql_error":
       return { kind: "query_error", message: error.message };

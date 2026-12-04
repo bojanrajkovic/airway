@@ -10,14 +10,14 @@ export type InstructionsInput = {
 const RULES = [
   "Call describe_datasets before you query. It lists every dataset and column with its units, and the nights that have data.",
   "Lead with the numbers the machine recorded. When you compute a number yourself, say that it's an estimate.",
-  "run_sql reads stored units. describe_datasets lists each column's stored unit and the display unit that the app shows.",
+  "run_query takes and returns display units, and run_sql reads stored units. describe_datasets lists both units for each column.",
   "Every query result has a link that opens the query in airway. Give the person that link with your answer.",
 ];
 
 /**
- * Writes the instructions that an agent reads when it connects: who the data is about, how the
- * nights are scored, the device, and how to use the tools. They give the patient's age in whole
- * years and leave the birth date out.
+ * Returns the instructions that an agent reads when it connects. They name the patient, say how
+ * nights are scored, name the device, and explain the tools. They state the patient's age in whole
+ * years and omit the birth date.
  */
 export function buildInstructions({ profile, deviceModel, today }: InstructionsInput): string {
   const { years } = profile.birthDate.until(today, { largestUnit: "years" });
