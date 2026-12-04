@@ -66,6 +66,39 @@ Nights and times arrive as `Temporal` values, because tRPC's transformer rebuild
 
 A finding re-runs its query after a scoring change, so the query has to give its nights as dates. `findingNights(spec)` returns the spec's first and last night, and the finding's note shows them. For a relative range like `{last: 14}`, it fails with `relative_nights`. MCP's `save_finding` converts such a range to dates before it saves.
 
+## Service
+
+`NotesService` in `packages/server/src/notes/notes-service.ts` reads and writes notes with Drizzle on the write pool. The web app's procedures and MCP's note tools both call it.
+
+| Method | What it does |
+|---|---|
+| `add(input, author)` | Checks the note, stores it with the author, and returns it |
+| `get(id)` | Returns the note, or `not_found` |
+| `list({ from, to, category })` | Returns the notes whose nights overlap the range, ordered by first night, newest first |
+
+`list` leaves out deleted notes. A note dated to the month or the year covers that whole period, so a note for March 2030 is in the list for 10 to 20 March 2030.
+
+### Checks
+
+`validateNote` checks that a note's time range falls inside its nights. A night runs from noon to noon on the CPAP's clock, which stays on winter time all year ([Configuration](configuration.md#the-cpaps-clock)). The range can start at noon on the first night and end at noon on the day after the last night.
+
+Three CHECK constraints on `notes.notes` check the dates. When an input fails `validateNote` or breaks one of those constraints, the service returns `invalid` with a reason and a message for the person:
+
+| Reason | Message |
+|---|---|
+| `time_range_outside_nights` | The time range must fall inside the note's nights. |
+| `notes_dates_match_precision` | A note dated to the month starts on the 1st, and a note dated to the year starts on 1 January. |
+| `notes_last_night_order` | The last night must be on or after the first night. |
+| `notes_time_range` | A time range needs a start and a later end, and only a note dated to the day can have one. |
+
+Any other failed statement returns `unavailable`.
+
+### Logs and spans
+
+Each method runs in a span named after it, such as `notes.add`. Each span sets the note's ID as an attribute. `notes.add` also sets the category, and `notes.list` sets the number of notes.
+
+Spans and logs leave out the note's body, which can hold medical details. When a statement fails, the service logs only the Postgres error's name, code, constraint, and message, because Drizzle's error message and Postgres's `detail` field both include the row's values.
+
 ## Migrations
 
 `drizzle-kit generate` writes the SQL migrations from the schema into `packages/contract/drizzle/`. After changing `notes/schema.ts`, run it and commit the new migration with the change:

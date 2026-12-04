@@ -1,0 +1,240 @@
+// Adds, reads, and lists notes. docs/notes.md (Service) describes the rules.
+import type { Note } from "@airway/contract/api/procedures";
+import type { Author } from "@airway/contract/author";
+import { toInstant } from "@airway/contract/clock";
+import type { AddNote, ListNotes } from "@airway/contract/notes/api";
+import { notes } from "@airway/contract/notes/schema";
+import { DatePrecision } from "@airway/contract/notes/values";
+import { and, desc, eq, isNull, lte, sql } from "drizzle-orm";
+import { DrizzleQueryError } from "drizzle-orm/errors";
+import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import { err, ok, ResultAsync, type Result } from "neverthrow";
+import { DatabaseError } from "pg";
+import type { Logger } from "../logger.ts";
+import { inSpanAsync } from "../telemetry.ts";
+
+/** Holds the dates and times of a note that `validateNote` checks. */
+export type NoteTimes = Pick<
+  Note,
+  "firstNight" | "lastNight" | "datePrecision" | "startsAt" | "endsAt"
+>;
+
+export type NoteValidity =
+  | { kind: "ok" }
+  | { kind: "invalid"; reason: "time_range_outside_nights" };
+
+const noon = (night: Temporal.PlainDate, zone: string): Temporal.Instant =>
+  toInstant(night.toPlainDateTime("12:00"), zone);
+
+/**
+ * Checks that a note's time range falls inside its nights. A night runs from noon to noon on the
+ * CPAP's clock, which keeps `zone`'s winter offset all year. The range can start at noon on the
+ * first night and end at noon on the day after the last night.
+ *
+ * Only a note dated to the day can have a time range. A table constraint refuses a time
+ * range on a note with any other precision, so this check skips the range for those notes.
+ */
+export function validateNote(
+  { firstNight, lastNight, datePrecision, startsAt, endsAt }: NoteTimes,
+  zone: string,
+): NoteValidity {
+  if (datePrecision !== DatePrecision.Day || startsAt === null || endsAt === null) {
+    return { kind: "ok" };
+  }
+
+  const opens = noon(firstNight, zone);
+  const closes = noon((lastNight ?? firstNight).add({ days: 1 }), zone);
+  const inside =
+    Temporal.Instant.compare(startsAt, opens) >= 0 && Temporal.Instant.compare(endsAt, closes) <= 0;
+
+  return inside ? { kind: "ok" } : { kind: "invalid", reason: "time_range_outside_nights" };
+}
+
+// Maps each rule that a person's input can break to the message that the service returns for it.
+// The first three are CHECK constraints on `notes.notes`.
+const MESSAGES = {
+  notes_dates_match_precision:
+    "A note dated to the month starts on the 1st, and a note dated to the year starts on 1 January.",
+  notes_last_night_order: "The last night must be on or after the first night.",
+  notes_time_range:
+    "A time range needs a start and a later end, and only a note dated to the day can have one.",
+  time_range_outside_nights: "The time range must fall inside the note's nights.",
+};
+
+const CHECK_VIOLATION = "23514";
+const isReason = (name: string | undefined): name is keyof typeof MESSAGES =>
+  name !== undefined && name in MESSAGES;
+
+/**
+ * `invalid` means the input broke a rule, and `message` states which one. `not_found`
+ * means no note has the ID. `unavailable` means the database couldn't be reached or the statement
+ * failed.
+ */
+export type NoteError =
+  | { kind: "invalid"; reason: keyof typeof MESSAGES; message: string }
+  | { kind: "not_found" }
+  | { kind: "unavailable"; cause: unknown };
+
+const invalid = (reason: keyof typeof MESSAGES): NoteError => ({
+  kind: "invalid",
+  reason,
+  message: MESSAGES[reason],
+});
+
+// Extends a note's last night to the last day of its month or year, so a note for March overlaps
+// every night in March.
+const periodEnd = sql`(date_trunc(${notes.datePrecision}, coalesce(${notes.lastNight}, ${notes.firstNight})::timestamp)
+  + ('1 ' || ${notes.datePrecision})::interval)::date - 1`;
+
+export type NotesOptions = { logger: Logger; timeZone: string };
+
+export class NotesService {
+  readonly #db: NodePgDatabase;
+  readonly #log: Logger;
+  readonly #zone: string;
+
+  constructor(db: NodePgDatabase, { logger, timeZone }: NotesOptions) {
+    this.#db = db;
+    this.#log = logger.child({ module: "notes" });
+    this.#zone = timeZone;
+  }
+
+  /**
+   * Runs a statement. It maps a broken CHECK constraint that has an entry in `MESSAGES` to
+   * `invalid`, and any other failure to `unavailable`.
+   */
+  #attempt<T>(work: Promise<T>): ResultAsync<T, NoteError> {
+    return ResultAsync.fromPromise(work, (error): NoteError => {
+      // Drizzle's message and Postgres's `detail` both include the row's values, so the log omits them.
+      const cause = error instanceof DrizzleQueryError ? error.cause : error;
+      const failure =
+        cause instanceof DatabaseError
+          ? {
+              name: cause.name,
+              code: cause.code,
+              constraint: cause.constraint,
+              message: cause.message,
+            }
+          : { name: cause instanceof Error ? cause.name : typeof cause };
+
+      if (
+        cause instanceof DatabaseError &&
+        cause.code === CHECK_VIOLATION &&
+        isReason(cause.constraint)
+      ) {
+        this.#log.info({ reason: cause.constraint }, "note refused");
+
+        return invalid(cause.constraint);
+      }
+
+      this.#log.error({ failure }, "notes statement failed");
+
+      return { kind: "unavailable", cause };
+    });
+  }
+
+  /** Returns the first row, or `not_found` when the statement returned no rows. */
+  readonly #first = ([note]: Note[]): Result<Note, NoteError> => {
+    if (note === undefined) {
+      this.#log.info("note not found");
+
+      return err({ kind: "not_found" });
+    }
+
+    return ok(note);
+  };
+
+  #validate(note: NoteTimes): Result<void, NoteError> {
+    const validity = validateNote(note, this.#zone);
+    if (validity.kind === "ok") {
+      return ok();
+    }
+
+    this.#log.info({ reason: validity.reason }, "note refused");
+
+    return err(invalid(validity.reason));
+  }
+
+  /** Writes a note with `author` as its author. Postgres sets the ID and the creation time. */
+  add(input: AddNote, author: Author): ResultAsync<Note, NoteError> {
+    return inSpanAsync("notes.add", (span) => {
+      span.setAttributes({
+        "airway.note.category": input.category,
+        "airway.channel": author.channel,
+      });
+
+      const times = {
+        firstNight: input.firstNight,
+        lastNight: input.lastNight ?? null,
+        datePrecision: input.datePrecision ?? DatePrecision.Day,
+        startsAt: input.startsAt ?? null,
+        endsAt: input.endsAt ?? null,
+      };
+
+      return this.#validate(times)
+        .asyncAndThen(() =>
+          this.#attempt(
+            this.#db
+              .insert(notes)
+              .values({
+                ...input,
+                authorEmail: author.email,
+                authorName: author.name,
+                authorChannel: author.channel,
+              })
+              .returning(),
+          ),
+        )
+        .andThen(this.#first)
+        .map((note) => {
+          span.setAttribute("airway.note.id", note.id);
+
+          return note;
+        });
+    });
+  }
+
+  /** Returns the note with this ID. A deleted note has `deletedAt` set. */
+  get(id: number): ResultAsync<Note, NoteError> {
+    return inSpanAsync("notes.get", (span) => {
+      span.setAttribute("airway.note.id", id);
+
+      return this.#attempt(
+        this.#db
+          .select()
+          .from(notes)
+          .where(eq(notes.id, id))
+          .then((rows) => rows),
+      ).andThen(this.#first);
+    });
+  }
+
+  /**
+   * Returns the notes whose nights overlap `from` through `to`, ordered by first night, newest
+   * first. It leaves out deleted notes. A note dated to a month or year overlaps every night in
+   * that period.
+   */
+  list({ from, to, category }: ListNotes): ResultAsync<Note[], NoteError> {
+    return inSpanAsync("notes.list", (span) =>
+      this.#attempt(
+        this.#db
+          .select()
+          .from(notes)
+          .where(
+            and(
+              isNull(notes.deletedAt),
+              category === undefined ? undefined : eq(notes.category, category),
+              from === undefined ? undefined : sql`${periodEnd} >= ${from.toString()}::date`,
+              to === undefined ? undefined : lte(notes.firstNight, to),
+            ),
+          )
+          .orderBy(desc(notes.firstNight), desc(notes.id))
+          .then((rows) => rows),
+      ).map((found) => {
+        span.setAttribute("airway.notes.count", found.length);
+
+        return found;
+      }),
+    );
+  }
+}

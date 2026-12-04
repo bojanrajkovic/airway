@@ -2,6 +2,7 @@ import { Channel } from "@airway/contract/author";
 import { Runs } from "../history/runs.ts";
 import { HistoryStore } from "../history/store.ts";
 import { ShortLinks } from "../links/short-links.ts";
+import { NotesService } from "../notes/notes-service.ts";
 import { ImportedData } from "../query/imported.ts";
 import { QueryService } from "../query/query-service.ts";
 import { QueryRunner } from "../query/run.ts";
@@ -19,6 +20,7 @@ export type Services = {
   summary: Record<Channel, SummaryService>;
   links: ShortLinks;
   history: HistoryStore;
+  notes: NotesService;
   /** Reads the device, the night range, and the version for agents. */
   imported: ImportedData;
   /** Runs a query and records it in the history. */
@@ -56,6 +58,10 @@ export function createServices(ctx: AppContext): Services {
     summary: { [Channel.Web]: summary(Channel.Web), [Channel.Mcp]: summary(Channel.Mcp) },
     links,
     history,
+    notes: new NotesService(ctx.db.write.db, {
+      logger: ctx.logger,
+      timeZone: ctx.config.timeZone,
+    }),
     imported: new ImportedData(runners[Channel.Mcp]),
     runs: new Runs({ ...queries, links, history }),
   };
