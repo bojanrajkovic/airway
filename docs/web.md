@@ -29,7 +29,7 @@ The root route renders `AppShell`, and each page renders inside it. `/` redirect
 
 The explorer's three routes (`/explore`, `/explore/sql`, and `/s/$code`) load their components from `src/routes/explore.lazy.tsx` with `.lazy()`. The build puts that module in its own chunk, so the other pages don't download the query builder.
 
-The router's context has a `status` object with two fields from `AppStatus`: `displayName` and `deviceModel`. `AppStatus` is the type that `app.status` returns in the contract. `AppShell` shows both in the header. Before the first import, `deviceModel` is null and the header shows only the display name. `App.tsx` passes an empty `displayName` and a null `deviceModel` until the root route loads both from `app.status`.
+The router's context has a `status` object with three fields from `AppStatus`: `displayName`, `deviceModel`, and `timeZone`. `AppStatus` is the type that `app.status` returns in the contract. `AppShell` shows the first two in the header and provides `timeZone` to the page. Before the first import, `deviceModel` is null and the header shows only the display name. `App.tsx` passes an empty `displayName`, a null `deviceModel`, and a `timeZone` of `UTC` until the root route loads all three from `app.status`.
 
 ## Layout
 
@@ -70,6 +70,23 @@ The panel text comes from one object with an entry for each kind, so TypeScript 
 The router renders `RouteError` (`src/layout/RouteError.tsx`) when a route throws, and `RouteNotFound` when no route matches. `RouteError` passes the thrown value to `toPageError`, which returns `no-access` for an object whose `status` is the number 403 and `failure` for anything else. Retry calls `router.invalidate()`, which loads the route's data again and clears the error. `toPageError` reads the HTTP status from an error's `status` property. The API client (#54) must set that property on the errors it throws, or `toPageError` must also read the client's own error type.
 
 Each panel renders below the header, so the header still marks the current page's link.
+
+## Times and units
+
+The server reads the home time zone from `AIRWAY_TIME_ZONE` and returns it as `timeZone` in `app.status`. The web app shows every time in that zone, whatever the device's zone is. `AppShell` wraps the page in `HomeZoneProvider` from `src/lib/homeZone.tsx`, and every component gets the zone from `useHomeZone()`. The functions in `src/lib/format.ts` take the zone as a parameter.
+
+`src/lib/format.ts` turns values into text in US English, with a 24-hour clock:
+
+| Function | Returns | Example |
+|---|---|---|
+| `formatInstant(instant, zone)` | The wall time in `zone` and the zone's abbreviation | `07:42 EST` |
+| `nightLabel(night)` | Both dates of the night that starts on `night`, a `Temporal.PlainDate` | `Tue Nov 24 → Wed Nov 25` |
+| `formatDuration(seconds)` | Hours and minutes, rounded to the nearest minute | `7h 42m` |
+| `formatMeasure(value, unit)` | The value rounded to the unit's decimals, then the unit, or an en dash (`–`) for null | `4.2 min` |
+
+`formatInstant` uses `Intl.DateTimeFormat` with the zone, so a fall-back night shows its repeated hour twice with different abbreviations: `01:30 EDT`, then `01:30 EST`. A spring-forward night skips the missing hour. US English has abbreviations only for American zones, so `formatInstant` uses the British English abbreviation for other zones, such as `BST` or `CET`. A zone with neither shows its offset, such as `GMT+9`.
+
+`formatMeasure` takes a `ColumnUnit` from the contract's registry. Each `ResultColumn` in a query result stores its `ColumnUnit` in `unit`, and the column's values are already in that unit.
 
 ## Home screen
 

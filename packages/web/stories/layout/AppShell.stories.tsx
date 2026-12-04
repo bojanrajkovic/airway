@@ -10,6 +10,7 @@ const meta = {
   args: {
     displayName: "Robin",
     deviceModel: "AirSense 10",
+    timeZone: "America/New_York",
     children: <h1>Trends</h1>,
   },
 } satisfies Meta<typeof AppShell>;

@@ -14,9 +14,10 @@ import "../src/styles/base.css";
 
 async function renderAt(
   path: string,
-  status: Pick<AppStatus, "displayName" | "deviceModel"> = {
+  status: Pick<AppStatus, "displayName" | "deviceModel" | "timeZone"> = {
     displayName: "Robin",
     deviceModel: "AirSense 10",
+    timeZone: "America/New_York",
   },
 ): ReturnType<typeof render> {
   const router = createAppRouter({
@@ -75,7 +76,11 @@ it("loads /explore and marks Explore as the current page", async () => {
 });
 
 it("shows only the display name when the device model is null", async () => {
-  const screen = await renderAt("/trends", { displayName: "Robin", deviceModel: null });
+  const screen = await renderAt("/trends", {
+    displayName: "Robin",
+    deviceModel: null,
+    timeZone: "America/New_York",
+  });
 
   await expect.element(screen.getByText("Robin", { exact: true })).toBeVisible();
 });
