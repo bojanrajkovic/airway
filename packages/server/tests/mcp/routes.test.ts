@@ -13,7 +13,7 @@ describe("/mcp", () => {
 
     const runSql = tools.find((tool) => tool.name === "run_sql");
 
-    expect(tools.map((tool) => tool.name)).toEqual(["describe_datasets", "run_sql"]);
+    expect(tools.map((tool) => tool.name)).toEqual(["describe_datasets", "run_query", "run_sql"]);
     expect(tools.map((tool) => tool.annotations)).toEqual(
       tools.map(() => ({ readOnlyHint: true, idempotentHint: true, openWorldHint: false })),
     );
