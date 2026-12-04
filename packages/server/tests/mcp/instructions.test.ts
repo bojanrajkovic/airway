@@ -24,7 +24,7 @@ describe("buildInstructions", () => {
   ])("names the rule set for %s", (_who, patient, rules) => {
     const text = buildInstructions({ profile: patient, deviceModel: null, today });
 
-    expect(text).toContain(`with the ${rules} rules`);
+    expect(text).toContain(`Today the rule set is ${rules}.`);
   });
 
   it("says the device isn't known before the first import", () => {

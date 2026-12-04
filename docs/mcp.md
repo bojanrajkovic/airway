@@ -28,10 +28,10 @@ The server offers tools only.
 
 A client reads the server's instructions when it connects. `buildInstructions` in `src/mcp/instructions.ts` writes them for each request:
 
-- The first line gives the patient's name, their age in whole years, the rule set that `ruleSetFor` picks for today, and the device model. The birth date stays in the config. Before the first import, the line says that the device model isn't known yet.
+- The first paragraph gives the patient's name, their age in whole years, and the device model. It says that the machine flags every event and scores the AHI, and that `nights.rule_set` stores the AASM rule set for the patient's age on each night. It also names the rule set that `ruleSetFor` returns for today. airway stores the rule set so that the agent can pick the right thresholds. The birth date stays in the config. Before the first import, the paragraph says that the device model isn't known yet.
 - Five fixed rules follow. They tell the agent to:
   - call `describe_datasets` first
-  - lead with the machine's numbers and label its own as estimates
+  - lead with the numbers that the tools return, and label any number it calculates itself as an estimate
   - use display units with `run_query` and stored units with `run_sql`
   - use `summarize_nights` for a change over weeks or months
   - give the person the result's `short_link` or `link`
@@ -118,7 +118,7 @@ flowchart TD
   E --> F[toSummaryTable, toolResult]
 ```
 
-`metrics` accepts any metric column of `nights` and four sample percentiles: `leak_samples_p50`, `leak_samples_p95`, `mask_pressure_samples_p50`, and `mask_pressure_samples_p95`. The input schema lists every valid name, so the SDK rejects an unknown metric and its error message lists the valid names. Without `metrics`, the tool returns `usage`, `ahi`, `oai`, `cai`, `hi`, `leak_p95`, and `mask_pressure_p95`.
+`metrics` accepts any metric column of `nights` and four sample percentiles: `leak_samples_p50`, `leak_samples_p95`, `mask_pressure_samples_p50`, and `mask_pressure_samples_p95`. The input schema lists every valid name, so the SDK rejects an unknown metric and its error message lists the valid names. Without `metrics`, the tool returns `usage`, `ahi`, `oai`, `cai`, `uai`, `hi`, `leak_p95`, and `mask_pressure_p95`. `oai`, `cai`, `uai`, and `hi` add up to `ahi`, within the rounding of each night's values.
 
 A sample percentile covers every 2 s sample of a week or month, so a call that asks for a sample percentile with step `night` returns `invalid_input`. The message lists the machine's nightly percentiles, which answer the same question for one night.
 
