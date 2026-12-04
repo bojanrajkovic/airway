@@ -99,14 +99,14 @@ A deleted note can't be edited until it's restored. `get` still returns it, with
 
 ### Checks
 
-`validateNote` checks a note before `add` or `update` writes it. A finding note must stay in the `finding` category, because its row in `findings` refers to it. The note's time range must fall inside its nights. A night runs from noon to noon on the CPAP's clock, which stays on winter time all year ([Configuration](configuration.md#the-cpaps-clock)). The range can start at noon on the first night and end at noon on the day after the last night.
+`validateNote` checks a note before `add` or `update` writes it. A finding note is read-only except for its body, because its nights and category come from its finding. A note's time range must fall inside its nights. A night runs from noon to noon on the CPAP's clock, which stays on winter time all year ([Configuration](configuration.md#the-cpaps-clock)). The range can start at noon on the first night and end at noon on the day after the last night.
 
 Three CHECK constraints on `notes.notes` check the dates. When an input fails `validateNote` or breaks one of those constraints, the service returns `invalid` with a reason and a message for the person:
 
 | Reason | Message |
 |---|---|
 | `time_range_outside_nights` | The time range must fall inside the note's nights. |
-| `finding_category` | A finding note must stay in the finding category. |
+| `finding_read_only` | A finding note is read-only except for its body. |
 | `notes_dates_match_precision` | A note dated to the month starts on the 1st, and a note dated to the year starts on 1 January. |
 | `notes_last_night_order` | The last night must be on or after the first night. |
 | `notes_time_range` | A time range needs a start and a later end, and only a note dated to the day can have one. |

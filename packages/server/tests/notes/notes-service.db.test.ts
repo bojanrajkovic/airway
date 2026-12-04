@@ -237,9 +237,7 @@ describe("NotesService.update", () => {
     expect(error).toMatchObject({ kind: "invalid", reason: "notes_last_night_order" });
   });
 
-  test("refuses a category change on a finding note and accepts a new body", async ({
-    databaseUrl,
-  }) => {
+  test("keeps a finding note read-only except for its body", async ({ databaseUrl }) => {
     const { notes, db } = await harness(databaseUrl);
     const [finding] = await db
       .insert(notesTable)
@@ -258,9 +256,13 @@ describe("NotesService.update", () => {
     const error = (
       await notes.update({ id, category: NoteCategory.Other }, SAM)
     )._unsafeUnwrapErr();
+    const redated = (
+      await notes.update({ id, lastNight: night("2030-03-15") }, SAM)
+    )._unsafeUnwrapErr();
     const edited = (await notes.update({ id, body: "Leak rose." }, SAM))._unsafeUnwrap();
 
-    expect(error).toMatchObject({ kind: "invalid", reason: "finding_category" });
+    expect(error).toMatchObject({ kind: "invalid", reason: "finding_read_only" });
+    expect(redated).toMatchObject({ kind: "invalid", reason: "finding_read_only" });
     expect(edited).toMatchObject({ category: NoteCategory.Finding, body: "Leak rose." });
   });
 

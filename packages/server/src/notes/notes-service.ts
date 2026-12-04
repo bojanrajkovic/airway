@@ -22,7 +22,16 @@ export type CheckedNote = Pick<
 
 export type NoteValidity =
   | { kind: "ok" }
-  | { kind: "invalid"; reason: "time_range_outside_nights" | "finding_category" };
+  | { kind: "invalid"; reason: "time_range_outside_nights" | "finding_read_only" };
+
+const CHECKED_FIELDS = [
+  "firstNight",
+  "lastNight",
+  "datePrecision",
+  "startsAt",
+  "endsAt",
+  "category",
+] as const;
 
 const noon = (night: Temporal.PlainDate, zone: string): Temporal.Instant =>
   toInstant(night.toPlainDateTime("12:00"), zone);
@@ -30,7 +39,8 @@ const noon = (night: Temporal.PlainDate, zone: string): Temporal.Instant =>
 /**
  * Checks a note before it's written. For an edit, `stored` is the note as it was.
  *
- * - A finding note must stay in the `finding` category, because its row in `findings` refers to it.
+ * - A finding note is read-only except for its body. Its nights and category come from its
+ *   finding.
  * - A time range must fall inside the note's nights. A night runs from noon to noon on the CPAP's
  *   clock, which keeps `zone`'s winter offset all year. The range can start at noon on the
  *   first night and end at noon on the day after the last night.
@@ -41,10 +51,15 @@ const noon = (night: Temporal.PlainDate, zone: string): Temporal.Instant =>
 export function validateNote(
   { firstNight, lastNight, datePrecision, startsAt, endsAt, category }: CheckedNote,
   zone: string,
-  stored?: Pick<Note, "category">,
+  stored?: CheckedNote,
 ): NoteValidity {
-  if (stored?.category === NoteCategory.Finding && category !== NoteCategory.Finding) {
-    return { kind: "invalid", reason: "finding_category" };
+  const note = { firstNight, lastNight, datePrecision, startsAt, endsAt, category };
+  if (
+    stored?.category === NoteCategory.Finding &&
+    // Temporal values compare by their text.
+    CHECKED_FIELDS.some((field) => String(note[field]) !== String(stored[field]))
+  ) {
+    return { kind: "invalid", reason: "finding_read_only" };
   }
 
   if (datePrecision !== DatePrecision.Day || startsAt === null || endsAt === null) {
@@ -68,7 +83,7 @@ const MESSAGES = {
   notes_time_range:
     "A time range needs a start and a later end, and only a note dated to the day can have one.",
   time_range_outside_nights: "The time range must fall inside the note's nights.",
-  finding_category: "A finding note must stay in the finding category.",
+  finding_read_only: "A finding note is read-only except for its body.",
 };
 
 const CHECK_VIOLATION = "23514";
@@ -161,7 +176,7 @@ export class NotesService {
     return ok(note);
   };
 
-  #validate(note: CheckedNote, stored?: Pick<Note, "category">): Result<void, NoteError> {
+  #validate(note: CheckedNote, stored?: CheckedNote): Result<void, NoteError> {
     const validity = validateNote(note, this.#zone, stored);
     if (validity.kind === "ok") {
       return ok();
