@@ -5,9 +5,12 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "typecheck": "tsc --project . && tsc --project tests"
+    "css-types": "tcm --allowArbitraryExtensions --pattern 'src/**/*.module.css' .",
+    "typecheck": "tcm --allowArbitraryExtensions --listDifferent --pattern 'src/**/*.module.css' . && tsc --project . && tsc --project tests"
   },
   "dependencies": {
+    "@airway/contract": "workspace:*",
+    "@tanstack/react-router": "catalog:",
     "clsx": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
@@ -29,6 +32,7 @@
     "playwright": "catalog:",
     "postcss": "catalog:",
     "rolldown": "catalog:",
+    "typed-css-modules": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",
     "vitest-browser-react": "catalog:"

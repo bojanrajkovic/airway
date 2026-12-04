@@ -8,6 +8,47 @@
 
 The page follows the device's light or dark setting, because `index.html` and `src/styles/base.css` both declare `color-scheme: light dark`. The app imports `base.css`, which imports `tokens.css` and sets the page color, text color, font, and focus ring.
 
+## Routes
+
+`src/router.tsx` defines the routes in code with [TanStack Router](https://tanstack.com/router). `createAppRouter` builds the router, and `src/App.tsx` renders it with the browser's history. Tests pass `createAppRouter` a memory history that starts at the test's path.
+
+```mermaid
+flowchart LR
+  root["root: AppShell"] --> index["/ (redirects to /trends)"]
+  root --> trends["/trends"]
+  root --> explore["/explore (lazy)"]
+  root --> sql["/explore/sql (lazy)"]
+  root --> share["/s/$code (lazy)"]
+  root --> waveform["/waveform"]
+  root --> notes["/notes"]
+  root --> newNote["/notes/new"]
+  root --> note["/notes/$id"]
+```
+
+The root route renders `AppShell`, and each page renders inside it. `/` redirects to `/trends`, the home page. Every route except `/` renders only an `<h1>` with the page title.
+
+The explorer's three routes (`/explore`, `/explore/sql`, and `/s/$code`) load their components from `src/routes/explore.lazy.tsx` with `.lazy()`. The build puts that module in its own chunk, so the other pages don't download the query builder.
+
+The router's context has a `status` object with two fields from `AppStatus`: `displayName` and `deviceModel`. `AppStatus` is the type that `app.status` returns in the contract. `AppShell` shows both in the header. Before the first import, `deviceModel` is null and the header shows only the display name. `App.tsx` passes an empty `displayName` and a null `deviceModel` until the root route loads both from `app.status`.
+
+## Layout
+
+`src/layout/AppShell.tsx` renders the page header and a `<main id="content">` that contains the page. The header is one row at every width: the app name, then the display name and device model, then links to Trends, Explore, and Notes. The link to the current page has `aria-current="page"` and is bold and underlined. A link counts as current on its own path and every path under it, so Notes is current on `/notes/new`.
+
+Each link is `--control-height` tall: 44 px on a touch screen and 32 px with a mouse. The first Tab on a page shows a "Skip to content" link, which moves focus to `<main>`.
+
+Every page has three layouts:
+
+| Width | Devices | Page gutter |
+|---|---|---|
+| Below 640 px | Phones | 16 px |
+| 640 to 1023 px | Tablets in portrait | 24 px |
+| 1024 px and up | Laptops, and tablets in landscape | 28 px |
+
+Media queries can't read custom properties, so every stylesheet uses literal breakpoints: `@media (width >= 640px)` and `@media (width >= 1024px)`. `AppShell.module.css` stores the gutter in `--gutter`, so any rule inside the shell can read it.
+
+A page title is an `<h1>`, and `base.css` sets its size to `--font-size-title`.
+
 ## Design tokens
 
 `src/styles/tokens.css` defines every color, font size, spacing step, radius, and duration that the app uses, as CSS custom properties on `:root`. Every other stylesheet reads them with `var()`. Dark values override the light ones under `@media (prefers-color-scheme: dark)`.
@@ -54,6 +95,8 @@ Every color is a token, so the contrast test replaces contrast checks on rendere
 ## Components
 
 Our own components live in `src/ui/`, each as `Name.tsx` with a CSS Module, `Name.module.css`, beside it. Components copied from the React Aria registry live in `src/ui/aria/` and keep their plain CSS files.
+
+Vite compiles each CSS Module and gives its class names unique suffixes. TypeScript reads a module's class names from `Name.module.d.css.ts`, which [typed-css-modules](https://github.com/Quramy/typed-css-modules) writes. After you add, rename, or remove a class, run `pnpm --filter @airway/web css-types` and commit the changed file. `pnpm typecheck` fails when a committed file doesn't match its CSS Module.
 
 ### React Aria registry components
 

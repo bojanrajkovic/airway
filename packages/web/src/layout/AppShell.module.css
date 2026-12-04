@@ -1,0 +1,115 @@
+/* Media queries can't read custom properties, so the 640 px and 1024 px breakpoints are literals. */
+.shell {
+  --gutter: var(--space-16);
+
+  position: relative;
+  padding: 0 var(--gutter) var(--space-24);
+}
+
+@media (width >= 640px) {
+  .shell {
+    --gutter: var(--space-24);
+  }
+}
+
+@media (width >= 1024px) {
+  .shell {
+    --gutter: var(--space-28);
+  }
+}
+
+.skipLink {
+  position: absolute;
+  top: var(--space-6);
+  left: var(--gutter);
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0 calc(var(--space-4) + var(--space-6));
+  border: var(--rule-width) solid var(--color-rule);
+  border-radius: var(--radius);
+  background: var(--color-page);
+  font-weight: 700;
+
+  &:not(:focus) {
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/*
+ * The negative right margin equals the links' padding, so the last link's text lines up with the
+ * gutter.
+ */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  margin-right: calc(-1 * var(--space-8));
+  border-bottom: var(--rule-width) solid var(--color-rule);
+}
+
+.identity {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.appName {
+  font-size: var(--font-size-app-name);
+  font-weight: 700;
+}
+
+.device {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav {
+  display: flex;
+  flex-shrink: 0;
+}
+
+/* --control-height makes each link 44 px tall on a touch screen and 32 px with a mouse. */
+.navLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0 var(--space-8);
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-body);
+  text-decoration: none;
+  outline: none;
+
+  &[data-hovered] {
+    color: var(--color-text);
+  }
+
+  &[aria-current="page"] {
+    color: var(--color-text);
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: var(--underline-width);
+    text-underline-offset: var(--space-4);
+  }
+
+  &[data-focus-visible] {
+    outline: var(--focus-ring-width) solid var(--color-focus-ring);
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+}
+
+/* The skip link focuses <main> only to move the reading position, so <main> hides the focus ring. */
+.main:focus {
+  outline: none;
+}

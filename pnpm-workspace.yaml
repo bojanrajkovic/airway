@@ -23,6 +23,7 @@ catalog:
   "@opentelemetry/sdk-trace": 3.1.1
   "@rolldown/plugin-babel": 0.3.2
   "@stylistic/eslint-plugin": 6.0.1
+  "@tanstack/react-router": 1.170.46
   "@trpc/server": 11.35.2
   # Every tsconfig extends this alias, so a Node major bump changes only this line.
   "@tsconfig/node": npm:@tsconfig/node26@26.0.2
@@ -69,6 +70,7 @@ catalog:
   superjson: 2.2.7
   temporal-polyfill: 1.0.9
   testcontainers: 12.2.2
+  typed-css-modules: 0.9.1
   typescript: 7.0.2
   vite: 8.4.0
   vitest: 5.1.2
