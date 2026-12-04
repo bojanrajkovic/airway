@@ -34,7 +34,7 @@ export type ToolServices = {
   runs: Pick<Runs, "runSql" | "runSpec">;
   imported: Pick<ImportedData, "read">;
   summary: Record<Channel, Pick<SummaryService, "range">>;
-  notes: Pick<NotesService, "list">;
+  notes: Pick<NotesService, "list" | "add" | "link">;
 };
 
 /** Holds the services, author, and logger that `register` binds to a tool for one request. */

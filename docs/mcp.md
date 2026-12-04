@@ -55,7 +55,7 @@ A tool is a controller, like a tRPC procedure: it calls the same services ([Serv
 | `query_error` | The statement failed, timed out, or was cancelled. For a failed statement, the message comes from Postgres. |
 | `internal_error` | airway failed. The message tells the agent to try again later, and the log records the cause. |
 
-`access` is `read` or `write`, and `defineTool` turns it into the hints that `tools/list` returns. A `read` tool is marked read-only and idempotent. A `write` tool sets `readOnlyHint`, `idempotentHint`, and `destructiveHint` to false, because it adds a record on every call and never removes one. All five tools are `read` tools.
+`access` is `read` or `write`, and `defineTool` turns it into the hints that `tools/list` returns. A `read` tool is marked read-only and idempotent. A `write` tool sets `readOnlyHint`, `idempotentHint`, and `destructiveHint` to false, because it adds a record on every call and never removes one. `add_note` is the only `write` tool.
 
 `defineTool` wraps each call. The call runs in a span named `tools/call <name>` and records its duration on the `mcp.server.operation.duration` histogram, both with `mcp.method.name` and `gen_ai.tool.name`. A failed call sets `error.type` to its kind. The wrapper logs one line per call with the tool, the outcome, and the duration. A handler that throws is a bug, so the wrapper logs the exception and returns `internal_error`. The span, the histogram, and the log omit arguments and results, because those contain queries and data.
 
@@ -66,6 +66,7 @@ A tool is a controller, like a tRPC procedure: it calls the same services ([Serv
 | `run_sql` | `sql`: one SELECT statement, up to 20,000 characters | Runs the statement read-only on the `agent` pool, records it in the history, and returns the rows in stored units ([Raw SQL](query.md#raw-sql)) |
 | `summarize_nights` | `from`, `to`, `step`, and optionally `metrics` | Returns one row per night, week, or month with the figures of the trends page, in display units, and a link to that page ([Trends](trends.md)) |
 | `list_notes` | optionally `from`, `to`, and `category` | Returns the notes whose nights overlap the range, newest first ([Notes](notes.md#service)) |
+| `add_note` | `first_night`, `category`, `body`, and optionally `last_night`, `date_precision`, `starts_at`, and `ends_at` | Stores a note whose author is the person the agent acts for, and returns the note's ID and a link ([Notes](notes.md#service)) |
 
 ### describe_datasets
 
@@ -144,6 +145,18 @@ A result has at most 200 rows and keeps the earliest buckets, so the description
 | `body_length` | The body's full length in characters |
 
 The cut keeps one long note from filling the result. A body can have 32,000 characters and a result has at most 25,000 ([Caps](#caps)), so without the cut, one long note at the top of the list would leave the agent with an empty result. With the cut, a full result holds about 10 notes of plain text. Emoji and escaped characters such as newlines take more of the 25,000 characters, so notes full of them fit fewer to a result.
+
+### add_note
+
+`add_note` calls `NotesService.add`, the same call that tRPC's `notes.add` makes. The description tells the agent to call it only when the person asks to record something.
+
+The input uses snake_case names, ISO dates, and times with a UTC offset. `category` and `body` reuse the fields of `AddNote`, so the SDK refuses the `finding` category, an empty body, and a body over 32,000 characters before the handler runs. The service checks the rest ([Checks](notes.md#checks)). When the service refuses a note, the tool returns `invalid_input` with the service's message.
+
+The description explains that nights follow the CPAP's clock, which stays on winter time all year, because a time range must fall inside the note's nights.
+
+The note's author is the verified person on the `mcp` channel. airway labels the note "Agent for" plus the person's first name. An agent can't edit or delete a note. The person edits or deletes it in the web app.
+
+The tool returns `{"id": 12, "link": "https://airway.example.test/notes/12"}`. `NotesService.link` builds the link from `AIRWAY_PUBLIC_URL`.
 
 ## Query results
 

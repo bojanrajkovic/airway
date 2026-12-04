@@ -61,6 +61,7 @@ export function createServices(ctx: AppContext): Services {
     notes: new NotesService(ctx.db.write.db, {
       logger: ctx.logger,
       timeZone: ctx.config.timeZone,
+      publicUrl: ctx.config.publicUrl,
     }),
     imported: new ImportedData(runners[Channel.Mcp]),
     runs: new Runs({ ...queries, links, history }),

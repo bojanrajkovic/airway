@@ -78,6 +78,7 @@ A finding re-runs its query after a scoring change, so the query has to give its
 | `update(patch, author)` | Changes the fields that the patch names, records the author as the editor, and returns the note |
 | `remove(id)` | Sets `deleted_at` and returns the note |
 | `restore(id)` | Clears `deleted_at` and returns the note |
+| `link(id)` | Returns the URL that opens the note in the web app, `/notes/<id>` on the public URL |
 
 `list` leaves out deleted notes. A note dated to the month or the year covers that whole period, so a note for March 2030 is in the list for 10 to 20 March 2030.
 
