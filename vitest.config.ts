@@ -46,6 +46,7 @@ export default defineConfig({
       {
         extends: true,
         plugins: [react()],
+        resolve: { tsconfigPaths: true },
         test: {
           name: "browser",
           include: BROWSER,

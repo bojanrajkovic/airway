@@ -1,0 +1,163 @@
+@layer utilities {
+  /*
+   * A button-like element, which can be selected. It has a 1 px border in the rule color and a
+   * page-color background. The primary variant has a text-color background and page-color
+   * text. A toggle button has a transparent border, and its text is bold with a 2 px underline
+   * when the button is selected.
+   */
+  .button-base {
+    --button-color: var(--tint);
+    --button-background: var(--color-page);
+    --button-text: var(--color-text);
+    --button-border: var(--color-rule);
+    --button-border-size: var(--rule-width);
+    --button-gradient-size: 0px;
+
+    background: var(--button-background);
+    color: var(--button-text);
+    box-shadow: inset 0 0 0 var(--button-border-size) var(--button-border);
+    outline: none;
+    transition-property: background, color;
+    transition-duration: var(--duration);
+    forced-color-adjust: none;
+    -webkit-tap-highlight-color: transparent;
+
+    &:where([data-hovered], [data-pressed]) {
+      --button-background: var(--color-row-selected);
+    }
+
+    &:where([data-focus-visible]) {
+      outline: var(--focus-ring-width) solid var(--focus-ring-color);
+      outline-offset: var(--focus-ring-width);
+    }
+
+    /* Toggle buttons and the Select trigger also default to primary, but they aren't actions. */
+    &:where([data-variant='primary']:not(.react-aria-ToggleButton, .react-aria-Select .react-aria-Button)) {
+      --button-background: var(--button-color);
+      --button-text: var(--color-page);
+      --button-border: var(--button-color);
+      font-weight: bold;
+    }
+
+    &:where([data-variant='quiet'], .react-aria-ToggleButton) {
+      --button-border: transparent;
+
+      &:where([data-hovered], [data-pressed]) {
+        --button-background: var(--color-row-selected);
+      }
+    }
+
+    &:where([data-selected]) {
+      --button-background: var(--color-page);
+      --button-text: var(--color-text);
+      --button-border: transparent;
+      font-weight: bold;
+      text-decoration: underline;
+      text-decoration-thickness: var(--underline-width);
+      text-underline-offset: var(--space-4);
+    }
+
+    &:where([data-disabled]) {
+      --button-background: var(--color-page);
+      --button-text: var(--text-color-disabled);
+      --button-border: var(--border-color-disabled);
+    }
+
+    @media (forced-colors: active) {
+      --button-background: ButtonFace;
+      --button-text: ButtonText;
+      --button-border: ButtonBorder;
+
+      &:where([data-variant='quiet']) {
+        --button-border: transparent;
+        &:where([data-hovered], [data-pressed]) {
+          --button-border: ButtonBorder;
+        }
+      }
+
+      &:where([data-selected]) {
+        --button-background: Highlight;
+        --button-text: HighlightText;
+        --button-border: Highlight;
+      }
+
+      &:where([data-disabled]) {
+        --button-background: ButtonFace;
+        --button-text: GrayText;
+        --button-border: GrayText;
+
+        &:where([data-variant='quiet']) {
+          --button-border: transparent;
+        }
+      }
+    }
+  }
+
+  /* A small indicator, such as a checkbox or radio. When the indicator is selected, its
+     background is the text color. */
+  .indicator {
+    --indicator-color: var(--color-text);
+    --indicator-background: var(--color-page);
+    --indicator-border: var(--color-rule);
+    --indicator-drop-shadow: 0 0;
+
+    background: var(--indicator-background);
+    box-shadow: inset 0 0 0 var(--rule-width) var(--indicator-border);
+
+    @media (forced-colors: active) {
+      --indicator-background: ButtonFace;
+      --indicator-border: ButtonBorder;
+    }
+
+    [data-selected] > &,
+    [data-indeterminate] > & {
+      --indicator-background: var(--indicator-color);
+      --indicator-border: var(--indicator-color);
+      --checkmark-color: var(--color-page);
+
+      @media (forced-colors: active) {
+        --indicator-background: Highlight;
+        --checkmark-color: HighlightText;
+      }
+    }
+
+    &[data-invalid],
+    [data-invalid] > & {
+      --indicator-border: var(--invalid-color);
+    }
+
+    &[data-focus-visible],
+    [data-focus-visible] > & {
+      outline: var(--focus-ring-width) solid var(--focus-ring-color);
+      outline-offset: var(--focus-ring-width);
+    }
+
+    &[data-disabled],
+    [data-disabled] > & {
+      --indicator-border: var(--border-color-disabled);
+    }
+  }
+
+  /* A form field or track. It has a 1 px border in the rule color and a page-color background. */
+  .inset {
+    --inset-background: var(--field-background);
+    --inset-border: var(--border-color);
+    --inset-border-size: var(--rule-width);
+
+    background: var(--inset-background);
+    box-shadow: inset 0 0 0 var(--inset-border-size) var(--inset-border);
+    forced-color-adjust: none;
+
+    @media (forced-colors: active) {
+      --inset-border: ButtonBorder;
+    }
+
+    &:where([data-invalid]) {
+      --inset-border: var(--invalid-color);
+    }
+
+    &:where([data-disabled]) {
+      --inset-border: var(--border-color-disabled);
+    }
+  }
+}

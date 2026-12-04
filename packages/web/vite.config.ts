@@ -98,6 +98,8 @@ function serverPlugin(): Plugin {
 export default defineConfig({
   // The React Compiler memoizes components and hooks at build time.
   plugins: [react(), babel({ presets: [reactCompilerPreset()] }), serverPlugin()],
+  // Resolves the `@/` imports in components copied from the React Aria registry.
+  resolve: { tsconfigPaths: true },
   // main.ts serves the web build from this folder, next to the server's bundle.
   build: { outDir: "../server/dist/public", emptyOutDir: true },
   server: {
