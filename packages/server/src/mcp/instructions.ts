@@ -12,6 +12,7 @@ const RULES = [
   "Lead with the numbers that the tools return, and label any number you calculate yourself as an estimate.",
   "run_query takes and returns display units, and run_sql reads stored units. describe_datasets lists both units for each column.",
   "Use summarize_nights for how a number changed over weeks or months. It weights each night's AHI by its hours of use; AVG in run_query weights every night equally.",
+  "Call list_notes before you explain a change in the numbers. Notes record procedures, illnesses, medications, and equipment changes.",
   "Every query and summary result has a `short_link`, a `link`, or both, and each opens the result in airway. Include one of them in your answer.",
 ];
 

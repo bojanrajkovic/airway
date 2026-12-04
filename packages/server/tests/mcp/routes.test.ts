@@ -18,6 +18,7 @@ describe("/mcp", () => {
       "run_query",
       "run_sql",
       "summarize_nights",
+      "list_notes",
     ]);
     expect(tools.map((tool) => tool.annotations)).toEqual(
       tools.map(() => ({ readOnlyHint: true, idempotentHint: true, openWorldHint: false })),
