@@ -19,7 +19,15 @@ Weighting an index by usage gives the week's total events over its total hours. 
 
 A week's median leak P95 answers "how high did leak get on a typical night?" The P95 of every sample in the week is a separate figure. airway computes it only for leak and mask pressure, as the last paragraph of this section describes.
 
-A week or month combines only its used nights, which are the nights with STR.edf usage above zero. Each bucket reports how many of its nights fall in the range and how many were used, so a reader can spot a half-empty week. Every metric in a bucket with no used nights is null.
+A week or month combines only the nights that have a row in the `nights` table. A night gets that row once its detail files are imported. Each bucket reports three counts, so a reader can spot a half-empty week:
+
+| Count | Number of the bucket's nights that |
+|---|---|
+| `nights` | fall in the range |
+| `usedNights` | have STR.edf usage above zero |
+| `summarizedNights` | have a row in the `nights` table, and so contribute to the bucket's values |
+
+STR.edf records usage for nights whose detail files were never imported, so `usedNights` can be higher than `summarizedNights`. Every metric in a bucket with no summarized nights is null.
 
 Week and month buckets also include leak and mask-pressure percentiles that airway recomputes from the 2 s samples. The trends page draws them as a dashed line beside the machine's percentiles. Ingest stores these, so a summary only reads them.
 
@@ -29,11 +37,15 @@ Week and month buckets also include leak and mask-pressure percentiles that airw
 
 | Procedure | Takes | Returns |
 |---|---|---|
-| `summary.range` | `SummaryRange`: `{from, to, step}` | `RangeSummary`: a bucket for every step in the range, including empty buckets, and a link to the trends page |
+| `summary.range` | `SummaryRange`: `{from, to, step}`, at most 3,660 nights | `RangeSummary`: a bucket for every step in the range, including empty buckets, and a link to the trends page |
 | `summary.lastNight` | nothing | `LastNightSummary`: last night's status, plus the night's numbers and arrival time once the night's data has arrived |
 | `summary.settingsChanges` | `NightRange`: `{from, to}` | each `SettingChange` in the range, in the device's units |
 
 `step` is `night`, `week` (ISO weeks starting Monday), or `month`. The trends page's toggle, its URLs, and `summarize_nights` all use these values; the toggle labels `night` as "Day".
+
+`trendsLink(range)` returns the trends page's path for a range and step, for example `/trends/week/2030-01-01/2030-01-31`.
+
+Bucket values and sample percentiles are in display units, such as L/min for leak.
 
 ## Last night
 
