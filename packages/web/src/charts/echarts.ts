@@ -8,6 +8,7 @@ import {
   GridComponent,
   MarkAreaComponent,
   MarkLineComponent,
+  MarkPointComponent,
   TooltipComponent,
   VisualMapComponent,
 } from "echarts/components";
@@ -17,6 +18,7 @@ import type {
   GridComponentOption,
   MarkAreaComponentOption,
   MarkLineComponentOption,
+  MarkPointComponentOption,
   TooltipComponentOption,
   VisualMapComponentOption,
 } from "echarts/components";
@@ -33,6 +35,7 @@ echarts.use([
   VisualMapComponent,
   TooltipComponent,
   MarkLineComponent,
+  MarkPointComponent,
   MarkAreaComponent,
   BrushComponent,
   CanvasRenderer,
@@ -58,6 +61,7 @@ export type ChartOption = echarts.ComposeOption<
   | VisualMapComponentOption
   | TooltipComponentOption
   | MarkLineComponentOption
+  | MarkPointComponentOption
   | MarkAreaComponentOption
   | BrushComponentOption
 >;

@@ -6,7 +6,7 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import pretty from "pino-pretty";
 import { watch } from "rolldown";
 import { defineConfig, type Plugin, type PluginOption } from "vite";
-import { CSP_NONCE } from "../contract/src/csp.ts";
+import { CSP_NONCE, pageCsp } from "../contract/src/csp.ts";
 import serverBundles from "../server/rolldown.config.ts";
 
 // The server listens on 3000 in dev; serverPlugin starts it.
@@ -117,4 +117,8 @@ export default defineConfig({
   server: {
     proxy: { "/healthz": SERVER, "/trpc": SERVER, "/mcp": SERVER },
   },
+  // `vite preview` serves the build with the page's policy, so the browser blocks what production
+  // blocks. The built page's `nonce` attributes contain the placeholder, and the policy uses the
+  // placeholder as its nonce.
+  preview: { headers: { "Content-Security-Policy": pageCsp(CSP_NONCE) } },
 });

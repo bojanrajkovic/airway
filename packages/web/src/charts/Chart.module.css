@@ -23,3 +23,11 @@
 .label {
   color: var(--color-text-muted);
 }
+
+.marker {
+  width: 0.75em;
+  height: 0.75em;
+  margin-right: var(--space-4);
+  color: var(--color-marker-glyph);
+  fill: currentcolor;
+}

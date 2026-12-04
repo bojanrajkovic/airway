@@ -32,7 +32,7 @@ ECharts draws on a `<canvas>`, and screen readers can't read the text on a canva
 `src/charts/echarts.ts` is the only file that imports ECharts. It registers the parts of ECharts that airway uses:
 
 - the line and heatmap charts
-- the grid, data zoom, visual map, tooltip, mark line, mark area, and brush components
+- the grid, data zoom, visual map, tooltip, mark line, mark point, mark area, and brush components
 - the canvas renderer
 
 The build leaves the rest of ECharts out. `echarts.ts` exports the ECharts core as `echarts`, along with the `ChartOption` and `ChartSeries` types, which accept only the registered parts.
@@ -51,6 +51,7 @@ Oxlint's `no-restricted-imports` rule reports an import of `echarts` or `echarts
 | Grid lines, dotted | `--color-grid` |
 | Line width | `--chart-line-width` |
 | Visual map | The `--heatmap-all-*` ramp |
+| Marker lines and shapes | `--color-marker-line`, `--color-marker-glyph` |
 | Tooltip | `--color-page` background, a `--rule-width` border in `--color-text`, `--radius` corners, and padding of `--space-6` vertically and `--space-8` horizontally |
 
 `useChartTheme()` returns that theme, the four event colors (`--color-event-*`), and the five heatmap ramps (`--heatmap-*`). A chart that colors a series or a heatmap by event type reads those colors from `useChartTheme()`. The theme turns off animation.
@@ -64,7 +65,7 @@ Oxlint's `no-restricted-imports` rule reports an import of `echarts` or `echarts
 | Kind | Fields | Labels | Tooltip title |
 |---|---|---|---|
 | `instant` | `from` and `to`, each a `Temporal.Instant` | `formatTime`, such as `01:00`. With a clock change in the range, `formatInstant`, such as `01:00 EST` | Same as the labels |
-| `night` | `step` (a `SummaryStep`) and `buckets` (the first night of each bucket) | `shortNightLabel`, such as `Nov 24` | `nightLabel` for a night. For a week or a month, the first and last nights, such as `Nov 23 – Nov 29` |
+| `night` | `step` (a `SummaryStep`), `buckets` (the first night of each bucket), and optional `markers` ([Markers](#markers)) | `shortNightLabel`, such as `Nov 24` | `nightLabel` for a night. For a week or a month, the first and last nights, such as `Nov 23 – Nov 29` |
 | `hour` | `hours`, each an hour of the night, such as 21 or 3 | `21:00` | `21:00` |
 
 The data of a line on an `instant` axis is a list of `[epochMilliseconds, value]` pairs. A `night` or `hour` axis is a category axis, so a line on it has one value per category.
@@ -82,3 +83,35 @@ A chart whose series are all lines shows an axis tooltip. The tooltip shows the 
 ECharts sets the tooltip's HTML with `innerHTML`, so a series name such as `<img src=x onerror=alert(1)>` would add an element to the page. `tooltip.ts` escapes every string with `echarts.format.encodeHTML` before it interpolates the string. `encodeHTML` replaces `<`, `>`, `&`, and quotes with HTML entities, so a series name such as `<img src=x>` shows as text.
 
 The page's Content-Security-Policy sets `style-src 'self'`, which blocks `style="…"` attributes in HTML strings. So the tooltip's markup uses classes from `Chart.module.css`. ECharts styles the tooltip's box through the DOM's `style` property, which the policy allows.
+
+## Markers
+
+A `night` axis can mark settings changes and notes. Each `Marker` in `src/charts/markers.ts` has a `kind`, a `night`, and a `label`:
+
+```tsx
+x={{
+  kind: "night",
+  step: SummaryStep.Week,
+  buckets: weeks,
+  markers: [{ kind: "settings", night: Temporal.PlainDate.from("2026-11-12"), label: "EPR 3 → 2" }],
+}}
+```
+
+`bucketStart(night, step)` returns the first night of the `step` bucket that contains `night`. A night step returns `night`, a week step returns the Monday of its ISO week, and a month step returns the 1st of its month. `Chart` draws a dotted vertical line on each bucket that contains a marker, with a shape above the line: a diamond for a settings change and an up-pointing triangle for a note. When a bucket has both kinds of marker, `Chart` draws the two shapes side by side. When a chart has markers, `Chart` sets the grid's `top` to 20 px so the shapes fit above the plot. A `grid` in `option` replaces the 20 px top.
+
+`MARKER_PATHS` in `markers.ts` maps each kind of marker to the SVG path data of its shape, drawn in a 10 by 10 box. The canvas draws each shape as an 8 px ECharts `path://` symbol in a mark point. The tooltip draws the same path in an inline `<svg>`, which `Chart.module.css` sizes and colors. The shapes are SVG paths because text glyphs such as `◆` and `▲` come from different fallback fonts and render at different sizes.
+
+The axis tooltip lists each marker in the hovered bucket after the series values, with the marker's night, shape, and label. `encodeHTML` escapes marker labels and series names. ECharts doesn't show a marker line's own tooltip when the chart uses an axis tooltip, so `Chart` makes the lines and shapes `silent` and lists the markers in the axis tooltip.
+
+## Checking the CSP
+
+Vite's dev server omits the Content-Security-Policy header, so a chart that breaks the policy still works under `pnpm dev`. `vite preview` serves the build with `pageCsp(CSP_NONCE)`, the policy that the server sends with the page. The policy's nonce is the `CSP_NONCE` placeholder, which is also the value of every `nonce` attribute in the build.
+
+Before it loads the app, `src/main.ts` imports `src/zod.ts`, which sets zod's `jitless` option. Without that option, zod calls `Function` to check for eval support, and the policy reports a `script-src` violation.
+
+To check a chart against the policy:
+
+1. Build the web app.
+2. Run `vite preview` in `packages/web`.
+3. Open the chart's tooltip.
+4. Look for CSP violations in the browser console.
