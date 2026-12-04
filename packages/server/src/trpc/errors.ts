@@ -5,8 +5,8 @@ import type { Tagged } from "../telemetry.ts";
 /**
  * Returns the `Ok` value of a service's result, or throws a `TRPCError` with the code that
  * `codeFor` picks for the `Err`. Each service has one `codeFor` covering its whole error union, so
- * a new case fails to compile until it's mapped. The `TRPCError` includes only the code, because
- * the service already logged the details and the client doesn't need them.
+ * a new case fails to compile until it's mapped. When the error has a `message`, `toTRPC` copies it
+ * into the `TRPCError`, and tRPC sends it to the client.
  */
 export async function toTRPC<T, E extends Tagged>(
   result: Result<T, E> | ResultAsync<T, E>,
@@ -14,7 +14,12 @@ export async function toTRPC<T, E extends Tagged>(
 ): Promise<T> {
   const settled = await result;
   if (settled.isErr()) {
-    throw new TRPCError({ code: codeFor(settled.error) });
+    const { error } = settled;
+    const code = codeFor(error);
+
+    throw "message" in error && typeof error.message === "string"
+      ? new TRPCError({ code, message: error.message })
+      : new TRPCError({ code });
   }
 
   return settled.value;

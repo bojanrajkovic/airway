@@ -121,6 +121,7 @@ tRPC serializes values with `transformer` from `@airway/contract/transformer`, w
 Every procedure builds on `procedure` from `src/trpc/init.ts`. Its `ctx` has:
 
 - `app`: the `AppContext`
+- `services`: the query, run, link, and history services that `createServices` in `src/runtime/services.ts` builds once
 - `author`: the caller, which `requireAuthor` identifies
 - `signal`: a signal that aborts when the client disconnects
 - `log`: a child logger bound to `module: "trpc"` and the procedure's path
@@ -128,27 +129,45 @@ Every procedure builds on `procedure` from `src/trpc/init.ts`. Its `ctx` has:
 A procedure is a controller: it parses input, calls a service, and maps the result. A service returns a `Result` with its own error union and never imports tRPC. `toTRPC(result, codeFor)` in `src/trpc/errors.ts` returns the `Ok` value, or throws a `TRPCError` with the code that `codeFor` returns for the error. Each service has one `codeFor` that covers its whole union, so the build fails on a new error case until `codeFor` maps that case:
 
 ```ts
-const nightsCode = (error: NightsError): TRPC_ERROR_CODE_KEY => {
+const code = (error: ResolveError): TRPC_ERROR_CODE_KEY => {
   switch (error.kind) {
     case "not_found":
       return "NOT_FOUND";
+    case "unavailable":
+      return "SERVICE_UNAVAILABLE";
+    case "code_collision":
+      return "INTERNAL_SERVER_ERROR";
   }
 };
 
-export const nightsRouter = router({
-  get: procedure
-    .input(NightInput)
-    .query(({ ctx, input }) => toTRPC(getNight(ctx.app, input.night), nightsCode)),
+export const linksRouter = router({
+  resolve: procedure
+    .input(LinkCode)
+    .query(({ ctx, input }) => toTRPC(ctx.services.links.resolve(input.code), code)),
 });
 ```
 
-The `TRPCError` contains only the code. The service has already logged the failure ([Observability](observability.md#errors)), so the details stay on the server.
+If the service's error has a `message`, `toTRPC` copies it into the `TRPCError`, and tRPC sends it to the client. For a SQL error, the message is the one that Postgres returned. For an error that has no `message`, the client receives only the code. The service has already logged the failure ([Observability](observability.md#errors)).
+
+The query, SQL, link, and history procedures map their services' errors to these codes:
+
+| Error | Code |
+|---|---|
+| `sql_error` from `sql.run`, whose SQL the caller wrote | `BAD_REQUEST` |
+| `sql_error` from a builder query, whose SQL the server compiled | `INTERNAL_SERVER_ERROR` |
+| `timeout` | `TIMEOUT` |
+| `cancelled` | `CLIENT_CLOSED_REQUEST` |
+| `unavailable` | `SERVICE_UNAVAILABLE` |
+| `code_collision` | `INTERNAL_SERVER_ERROR` |
+| an unknown short code | `NOT_FOUND` |
+
+If a spec fails `querySpec`, the procedure responds with `BAD_REQUEST` before it calls a service. The message includes the field's name and, for an unknown column, the dataset's columns.
 
 Each call runs in a span named `trpc.<path>` and records its duration on the `rpc.server.call.duration` histogram. The server sets `rpc.method` to the procedure's path on both the span and the histogram point. When a call fails, the span records the tRPC code as `error.type`. Only a code that maps to a 5xx marks the span as an error. The server keeps procedure inputs out of the span and the histogram.
 
 ### Procedures
 
-The contract defines the inputs and return types of the procedures in this table. The router serves only `ping`. The input schemas and return types are in these `@airway/contract` modules:
+The contract defines the inputs and return types of the procedures in this table. The router serves `ping` and the query, SQL, link, and history procedures. The input schemas and return types are in these `@airway/contract` modules:
 
 - Queries: `api/procedures` and `query/spec`
 - Notes: `notes/api`
