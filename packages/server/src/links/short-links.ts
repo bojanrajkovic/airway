@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
 import type { Logger } from "../logger.ts";
+import { inSpanAsync } from "../telemetry.ts";
 
 export type LinkError =
   /** Another query or statement already has this code. */
@@ -60,32 +61,38 @@ export class ShortLinks {
    * holds a different target, and leaves the stored row unchanged.
    */
   shorten(target: ShortLinkTarget): ResultAsync<string, LinkError> {
-    return this.#attempt(shortCode(target)).andThen((code) => {
-      const content =
-        target.kind === ShortLinkKind.Spec
-          ? { spec: canonicalize(target.spec) }
-          : { sql: target.text.trim() };
+    return inSpanAsync("links.shorten", (span) => {
+      span.setAttribute("airway.link.kind", target.kind);
 
-      return this.#attempt(
-        this.#db
-          .insert(shortLinks)
-          .values({ code, kind: target.kind, ...content })
-          .onConflictDoNothing()
-          .then(
-            async () => await this.#db.select().from(shortLinks).where(eq(shortLinks.code, code)),
-          ),
-      ).andThen(([row]): Result<string, LinkError> => {
-        const stored = row === undefined ? undefined : targetOf(row);
+      return this.#attempt(shortCode(target)).andThen((code) => {
+        span.setAttribute("airway.link.code", code);
 
-        if (stored !== undefined && hashedText(stored) === hashedText(target)) {
-          return ok(code);
-        }
+        const content =
+          target.kind === ShortLinkKind.Spec
+            ? { spec: canonicalize(target.spec) }
+            : { sql: target.text.trim() };
 
-        this.#log.error({ code }, "short code already holds a different target");
+        return this.#attempt(
+          this.#db
+            .insert(shortLinks)
+            .values({ code, kind: target.kind, ...content })
+            .onConflictDoNothing()
+            .then(
+              async () => await this.#db.select().from(shortLinks).where(eq(shortLinks.code, code)),
+            ),
+        ).andThen(([row]): Result<string, LinkError> => {
+          const stored = row === undefined ? undefined : targetOf(row);
 
-        return err({
-          kind: "code_collision",
-          message: `short code ${code} already holds a different query`,
+          if (stored !== undefined && hashedText(stored) === hashedText(target)) {
+            return ok(code);
+          }
+
+          this.#log.error({ code }, "short code already holds a different target");
+
+          return err({
+            kind: "code_collision",
+            message: `short code ${code} already holds a different query`,
+          });
         });
       });
     });
@@ -93,12 +100,21 @@ export class ShortLinks {
 
   /** Returns the target stored under `code`. A stored spec goes back through `parseSpec`. */
   resolve(code: string): ResultAsync<ShortLinkTarget, ResolveError> {
-    return this.#attempt(
-      this.#db.select().from(shortLinks).where(eq(shortLinks.code, code)),
-    ).andThen(([row]): Result<ShortLinkTarget, ResolveError> => {
-      const target = row === undefined ? undefined : targetOf(row);
+    return inSpanAsync("links.resolve", (span) => {
+      span.setAttribute("airway.link.code", code);
 
-      return target === undefined ? err({ kind: "not_found" }) : ok(target);
+      return this.#attempt(
+        this.#db.select().from(shortLinks).where(eq(shortLinks.code, code)),
+      ).andThen(([row]): Result<ShortLinkTarget, ResolveError> => {
+        const target = row === undefined ? undefined : targetOf(row);
+        if (target === undefined) {
+          return err({ kind: "not_found" });
+        }
+
+        span.setAttribute("airway.link.kind", target.kind);
+
+        return ok(target);
+      });
     });
   }
 
