@@ -56,6 +56,12 @@ export type SeriesRow = {
 export type QueryResult = {
   columns: ResultColumn[];
   /**
+   * `nights` holds the first and last night that the query read. To list a group's rows, the web
+   * app sends the spec to `query.rows` with these two dates as its range, because `{"last": n}`
+   * covers different nights after midnight.
+   */
+  nights: { from: Temporal.PlainDate; to: Temporal.PlainDate };
+  /**
    * The groups are ranked in the query's order. A query with no breakdowns has exactly one
    * group.
    */
