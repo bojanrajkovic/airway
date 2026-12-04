@@ -4,6 +4,7 @@ import { historyRouter } from "./routers/history.ts";
 import { linksRouter } from "./routers/links.ts";
 import { queryRouter } from "./routers/query.ts";
 import { sqlRouter } from "./routers/sql.ts";
+import { summaryRouter } from "./routers/summary.ts";
 
 export const appRouter = router({
   /** Answers with the caller's label, so a client can check the API and auth end to end. */
@@ -12,6 +13,7 @@ export const appRouter = router({
   sql: sqlRouter,
   links: linksRouter,
   history: historyRouter,
+  summary: summaryRouter,
 });
 
 /**

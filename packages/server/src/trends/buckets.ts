@@ -11,7 +11,8 @@ export type NightBucket = {
   whole: boolean;
 };
 
-function startOf(night: Temporal.PlainDate, step: SummaryStep): Temporal.PlainDate {
+/** Returns the first night of the week or month that contains `night`, or `night` itself for the night step. */
+export function startOf(night: Temporal.PlainDate, step: SummaryStep): Temporal.PlainDate {
   switch (step) {
     case SummaryStep.Night: {
       return night;

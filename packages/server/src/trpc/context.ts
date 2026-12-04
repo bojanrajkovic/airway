@@ -8,6 +8,7 @@ import type { Runs } from "../history/runs.ts";
 import type { HistoryStore } from "../history/store.ts";
 import type { ShortLinks } from "../links/short-links.ts";
 import type { QueryService } from "../query/query-service.ts";
+import type { SummaryService } from "../trends/summary-service.ts";
 
 /**
  * Lists the service methods that the procedures call. `createServices` returns objects with
@@ -18,6 +19,7 @@ export type ApiServices = {
   runs: Pick<Runs, "runSpec" | "runSql">;
   links: Pick<ShortLinks, "resolve">;
   history: Pick<HistoryStore, "list">;
+  summary: Record<Channel, Pick<SummaryService, "range">>;
 };
 
 /** tRPC passes this to every procedure as `ctx`. */

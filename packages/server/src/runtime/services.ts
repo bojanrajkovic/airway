@@ -6,6 +6,7 @@ import { ImportedData } from "../query/imported.ts";
 import { QueryService } from "../query/query-service.ts";
 import { QueryRunner } from "../query/run.ts";
 import { SqlService } from "../sql/sql-service.ts";
+import { SummaryService } from "../trends/summary-service.ts";
 import type { AppContext } from "./context.ts";
 
 /**
@@ -15,6 +16,7 @@ import type { AppContext } from "./context.ts";
 export type Services = {
   query: Record<Channel, QueryService>;
   sql: Record<Channel, SqlService>;
+  summary: Record<Channel, SummaryService>;
   links: ShortLinks;
   history: HistoryStore;
   /** Reads the device, the night range, and the version for agents. */
@@ -32,6 +34,9 @@ export function createServices(ctx: AppContext): Services {
   const query = (channel: Channel): QueryService =>
     new QueryService(runners[channel], ctx.clock, ctx.config.timeZone);
 
+  const summary = (channel: Channel): SummaryService =>
+    new SummaryService(runners[channel], ctx.config.publicUrl);
+
   const queries = {
     query: { [Channel.Web]: query(Channel.Web), [Channel.Mcp]: query(Channel.Mcp) },
     sql: {
@@ -44,6 +49,7 @@ export function createServices(ctx: AppContext): Services {
 
   return {
     ...queries,
+    summary: { [Channel.Web]: summary(Channel.Web), [Channel.Mcp]: summary(Channel.Mcp) },
     links,
     history,
     imported: new ImportedData(runners[Channel.Mcp]),

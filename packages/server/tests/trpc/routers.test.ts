@@ -52,7 +52,11 @@ function harness(fail?: RunsError): Harness {
     run: () => answer("query.run", RESULT),
     rows: () => answer("query.rows", ROWS),
   };
+  const summary: ApiServices["summary"][Channel] = {
+    range: (range) => answer("summary.range", { ...range, buckets: [], link: "" }),
+  };
   const services: ApiServices = {
+    summary: { [Channel.Web]: summary, [Channel.Mcp]: summary },
     query: { [Channel.Web]: query, [Channel.Mcp]: query },
     runs: {
       runSpec: () => answer("runs.runSpec", { ...RESULT, ...LINKS }),
