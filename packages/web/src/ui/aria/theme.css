@@ -10,6 +10,7 @@
   --tint-200: var(--color-row-selected);
   --tint-300: var(--color-row-selected);
   --tint-500: var(--color-rule);
+  --tint-700: var(--color-rule);
   --tint-1200: var(--color-text);
   --tint-1400: var(--color-text);
   --gray-50: var(--color-page);
