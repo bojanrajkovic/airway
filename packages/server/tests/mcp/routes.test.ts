@@ -6,7 +6,7 @@ import { call, connect } from "../support/mcp.ts";
 const app = createApp(testContext(), { webRoot: undefined, readiness: alwaysReady });
 
 describe("/mcp", () => {
-  it("lists the tools as read-only, and run_sql takes one `sql` string", async () => {
+  it("lists the tools, marks add_note as the only one that writes, and gives run_sql one `sql` string", async () => {
     const client = await connect(async (request) => await app.request(request));
 
     const { tools } = await client.listTools();
@@ -19,9 +19,19 @@ describe("/mcp", () => {
       "run_sql",
       "summarize_nights",
       "list_notes",
+      "add_note",
     ]);
     expect(tools.map((tool) => tool.annotations)).toEqual(
-      tools.map(() => ({ readOnlyHint: true, idempotentHint: true, openWorldHint: false })),
+      tools.map(({ name }) =>
+        name === "add_note"
+          ? {
+              readOnlyHint: false,
+              destructiveHint: false,
+              idempotentHint: false,
+              openWorldHint: false,
+            }
+          : { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+      ),
     );
     expect(runSql?.inputSchema).toMatchObject({
       required: ["sql"],

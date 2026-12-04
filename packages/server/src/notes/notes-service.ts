@@ -96,17 +96,24 @@ const invalid = (reason: keyof typeof MESSAGES): NoteError => ({
 const periodEnd = sql`(date_trunc(${notes.datePrecision}, coalesce(${notes.lastNight}, ${notes.firstNight})::timestamp)
   + ('1 ' || ${notes.datePrecision})::interval)::date - 1`;
 
-export type NotesOptions = { logger: Logger; timeZone: string };
+export type NotesOptions = { logger: Logger; timeZone: string; publicUrl: URL };
 
 export class NotesService {
   readonly #db: NodePgDatabase;
   readonly #log: Logger;
   readonly #zone: string;
+  readonly #publicUrl: URL;
 
-  constructor(db: NodePgDatabase, { logger, timeZone }: NotesOptions) {
+  constructor(db: NodePgDatabase, { logger, timeZone, publicUrl }: NotesOptions) {
     this.#db = db;
     this.#log = logger.child({ module: "notes" });
     this.#zone = timeZone;
+    this.#publicUrl = publicUrl;
+  }
+
+  /** Returns the URL that opens the note in the web app. */
+  link(id: number): string {
+    return new URL(`/notes/${String(id)}`, this.#publicUrl).href;
   }
 
   /**

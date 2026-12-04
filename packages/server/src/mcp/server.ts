@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import pkg from "../../package.json" with { type: "json" };
 import type { Tool, ToolDeps } from "./tool.ts";
+import { addNote } from "./tools/add-note.ts";
 import { describeDatasetsTool } from "./tools/describe-datasets.ts";
 import { listNotes } from "./tools/list-notes.ts";
 import { runQuery } from "./tools/run-query.ts";
@@ -8,7 +9,14 @@ import { runSql } from "./tools/run-sql.ts";
 import { summarizeNights } from "./tools/summarize-nights.ts";
 
 /** Lists every tool the server offers. */
-export const TOOLS: Tool[] = [describeDatasetsTool, runQuery, runSql, summarizeNights, listNotes];
+export const TOOLS: Tool[] = [
+  describeDatasetsTool,
+  runQuery,
+  runSql,
+  summarizeNights,
+  listNotes,
+  addNote,
+];
 
 /**
  * Builds the MCP server for one request, with every tool bound to the request's author. A client

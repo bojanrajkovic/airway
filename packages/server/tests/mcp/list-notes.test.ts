@@ -33,11 +33,11 @@ const NOTE: Note = {
   deletedAt: null,
 };
 
-async function clientWith(notes: ToolServices["notes"]): Promise<Client> {
+async function clientWith(notes: Pick<ToolServices["notes"], "list">): Promise<Client> {
   const handler = createMcpHandler(() =>
     buildServer(
       {
-        services: { ...FAILING_SERVICES, notes },
+        services: { ...FAILING_SERVICES, notes: { ...FAILING_SERVICES.notes, ...notes } },
         author: AGENT,
         logger: pino({ level: "silent" }),
       },

@@ -14,7 +14,11 @@ export const FAILING_SERVICES: ToolServices = {
     web: { range: () => errAsync({ kind: "cancelled" }) },
     mcp: { range: () => errAsync({ kind: "cancelled" }) },
   },
-  notes: { list: () => errAsync({ kind: "unavailable", cause: null }) },
+  notes: {
+    list: () => errAsync({ kind: "unavailable", cause: null }),
+    add: () => errAsync({ kind: "unavailable", cause: null }),
+    link: () => "",
+  },
 };
 
 /** Connects an MCP client that sends each of its HTTP requests to `serve`. */

@@ -37,7 +37,14 @@ async function harness(
 ): Promise<Harness> {
   const { db } = (await notesPools(databaseUrl)).write;
 
-  return { notes: new NotesService(db, { logger, timeZone: "America/New_York" }), db };
+  return {
+    notes: new NotesService(db, {
+      logger,
+      timeZone: "America/New_York",
+      publicUrl: new URL("https://airway.example.test"),
+    }),
+    db,
+  };
 }
 
 describe("NotesService.add", () => {
