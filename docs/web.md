@@ -71,6 +71,20 @@ The router renders `RouteError` (`src/layout/RouteError.tsx`) when a route throw
 
 Each panel renders below the header, so the header still marks the current page's link.
 
+## Home screen
+
+`public/manifest.webmanifest` lets a phone add airway to its home screen. Vite copies the files in `public/` to the root of the build, and the server serves them from there. The installed app opens `/trends` in its own window. The manifest sets `background_color` and `theme_color` to the light page color.
+
+| File | Used by |
+|---|---|
+| `icon.svg` | The browser tab, and the manifest for any size |
+| `icon-192.png`, `icon-512.png` | The manifest. `icon-512.png` is also the maskable icon |
+| `apple-touch-icon.png` (180 px) | iOS, which reads the `apple-touch-icon` link instead of the manifest |
+
+The icon is a placeholder: a bold lowercase "a" in the text color on the page color. A maskable icon fills its whole square, and the home screen crops it to a shape such as a circle. Every mask shape leaves a centered circle 80% as wide as the icon visible, and the "a" fits inside that circle. So one 512 px file is both the plain and the maskable icon. The PNGs are renders of `icon.svg`. After you change the SVG, render each PNG again at its size and commit it.
+
+`index.html` links the manifest, `icon.svg`, and `apple-touch-icon.png`. It sets `theme-color` once for each color scheme, so the browser's toolbar uses the page color. The installed app loads every page from the server, so it needs a network connection.
+
 ## Design tokens
 
 `src/styles/tokens.css` defines every color, font size, spacing step, radius, and duration that the app uses, as CSS custom properties on `:root`. Every other stylesheet reads them with `var()`. Dark values override the light ones under `@media (prefers-color-scheme: dark)`.

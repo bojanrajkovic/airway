@@ -25,6 +25,9 @@ export type AppOptions = {
   readiness: () => Promise<Readiness>;
 };
 
+// Matches a root-level path that ends in .png, .svg, or .webmanifest, such as /icon-192.png.
+const PUBLIC_FILE = "/:file{[\\w-]+\\.(?:png|svg|webmanifest)}";
+
 /**
  * Builds airway's HTTP app. To add a module that serves HTTP, mount its sub-app here with
  * `app.route(path, routes(ctx))`, before the deep-link fallback.
@@ -80,6 +83,10 @@ export function createApp(ctx: AppContext, { webRoot, readiness }: AppOptions): 
     // web app's page.
     app.use("/assets/*", serveStatic({ root: webRoot }));
     app.get("/assets/*", async (c) => await c.notFound());
+    // Vite copies public/ to the build root without hashing the names, so the manifest and icons are
+    // outside /assets.
+    app.use(PUBLIC_FILE, serveStatic({ root: webRoot }));
+    app.get(PUBLIC_FILE, async (c) => await c.notFound());
     // Any other GET is a client-side route and returns index.html. no-cache makes the browser
     // revalidate index.html, because a stale copy links to assets that a new build removed.
     app.get("*", async (c) => {

@@ -16,6 +16,7 @@ beforeAll(async () => {
     `<!doctype html><meta property="csp-nonce" nonce="${CSP_NONCE}"><title>airway</title>`,
   );
   await writeFile(path.join(webRoot, "assets", "app-abc123.js"), "export {};");
+  await writeFile(path.join(webRoot, "manifest.webmanifest"), '{"name":"airway"}');
 });
 
 afterAll(async () => {
@@ -43,6 +44,8 @@ describe("createApp", () => {
   it.each([
     ["/assets/app-abc123.js", 200, "export {};"],
     ["/assets/missing.js", 404, undefined],
+    ["/manifest.webmanifest", 200, '{"name":"airway"}'],
+    ["/missing.png", 404, undefined],
     ["/healthz", 200, '{"status":"ok"}'],
   ])("answers GET %s with status %i and exactly one CSP header", async (url, status, body) => {
     const response = await get(url);
