@@ -35,6 +35,13 @@ export type OutputColumn = ResultColumn & {
   stored?: ColumnUnit;
 };
 
+/** Adds the stored and display units to `described` when `column` is a metric that has a unit. */
+export function withUnits(dataset: Dataset, column: Column, described: ResultColumn): OutputColumn {
+  const stored = storedUnit(dataset.name, column);
+
+  return stored === undefined ? described : { ...described, stored, unit: displayUnit(stored) };
+}
+
 export type Compiled = {
   /**
    * Returns one row per group, in rank order, with each calculation computed over the whole night
@@ -59,7 +66,7 @@ export type CompileOptions = {
 };
 
 /** Collects a statement's values and returns the placeholder for each one. */
-type Binder = {
+export type Binder = {
   values: unknown[];
   /** Adds `value` and returns its placeholder with a cast, such as `$3::float8`. */
   bind: (value: unknown, cast: string) => string;
@@ -67,7 +74,7 @@ type Binder = {
   zone: () => number;
 };
 
-function createBinder(zone: string): Binder {
+export function createBinder(zone: string): Binder {
   const values: unknown[] = [];
   let zoneNumber = 0;
 
@@ -89,7 +96,7 @@ function assertFound<Value>(value: Value | undefined, name: string): asserts val
   }
 }
 
-function columnOf(dataset: Dataset, name: string): Column {
+export function columnOf(dataset: Dataset, name: string): Column {
   const column = dataset.columns.find((one) => one.name === name);
   assertFound(column, `${dataset.name}.${name}`);
 
@@ -97,7 +104,7 @@ function columnOf(dataset: Dataset, name: string): Column {
 }
 
 /** Returns the SQL that reads `column` from a row of its table. */
-function expression(column: Column, { zone }: Binder): string {
+export function expression(column: Column, { zone }: Binder): string {
   if (column.sql === undefined) {
     return pg.escapeIdentifier(column.name);
   }
@@ -109,7 +116,7 @@ function expression(column: Column, { zone }: Binder): string {
 }
 
 // An integer binds as int8, because the spec accepts whole numbers past int4's range.
-const CASTS: Record<Column["kind"], string> = {
+export const CASTS: Record<Column["kind"], string> = {
   number: "float8",
   integer: "int8",
   boolean: "bool",
@@ -224,9 +231,7 @@ function calculationColumn(
     return column;
   }
 
-  const stored = storedUnit(dataset.name, columnOf(dataset, calculation.column));
-
-  return stored === undefined ? column : { ...column, stored, unit: displayUnit(stored) };
+  return withUnits(dataset, columnOf(dataset, calculation.column), column);
 }
 
 /** Describes a breakdown's values, which have the column's kind and no unit. */
@@ -238,16 +243,31 @@ const breakdownColumn = (dataset: Dataset, name: string, index: number): OutputC
 
 type Query = { dataset: Dataset; spec: QuerySpec; nights: CompileOptions["nights"] };
 
+/** Returns the registry's dataset for a parsed spec. */
+export function datasetOf(spec: QuerySpec): Dataset {
+  const dataset: Dataset | undefined = DATASETS.find(({ name }) => name === spec.dataset);
+  assertFound(dataset, spec.dataset);
+
+  return dataset;
+}
+
+/** Returns the condition that keeps the rows in the night range that pass the spec's filters. */
+export function rowCondition({ dataset, spec, nights }: Query, binder: Binder): string {
+  const range = `night between ${binder.bind(nights.from.toString(), "date")} and ${binder.bind(nights.to.toString(), "date")}`;
+  const joiner = spec.filter_combination === FilterCombination.And ? " and " : " or ";
+  const filters = spec.filters.map((filter) => predicate(dataset, filter, binder));
+
+  return filters.length === 0 ? range : `${range} and (${filters.join(joiner)})`;
+}
+
 /**
  * Returns the query that computes one row per combination of breakdown values. It names the
  * breakdowns `b0`, `b1`, and the calculations `c0`, `c1`. Without breakdowns it returns one row.
  * With a `bucket` expression, it returns one row per combination and time bucket.
  */
-function grouped({ dataset, spec, nights }: Query, binder: Binder, bucket?: string): string {
-  const range = `night between ${binder.bind(nights.from.toString(), "date")} and ${binder.bind(nights.to.toString(), "date")}`;
-  const joiner = spec.filter_combination === FilterCombination.And ? " and " : " or ";
-  const filters = spec.filters.map((filter) => predicate(dataset, filter, binder));
-  const where = filters.length === 0 ? range : `${range} and (${filters.join(joiner)})`;
+function grouped(query: Query, binder: Binder, bucket?: string): string {
+  const { dataset, spec } = query;
+  const where = rowCondition(query, binder);
 
   const breakdowns = spec.breakdowns.map((_, index) => `b${index.toFixed(0)}`);
   const keys = bucket === undefined ? breakdowns : [...breakdowns, "bucket"];
@@ -358,7 +378,7 @@ const BINS = {
  * Returns the SQL for the start of a row's time bucket. The start is an instant for a step shorter
  * than a night, and a date for any other step.
  */
-function bucketOf(step: Granularity, { zone }: Binder): string {
+export function bucketOf(step: Granularity, { zone }: Binder): string {
   switch (step) {
     case Granularity.TwoSeconds:
     case Granularity.ThirtySeconds:
@@ -430,9 +450,7 @@ function series(query: Query, binder: Binder, step: Granularity): string {
  * comes only from the registry and this file.
  */
 export function compile(spec: QuerySpec, { zone, nights }: CompileOptions): Compiled {
-  const dataset: Dataset | undefined = DATASETS.find(({ name }) => name === spec.dataset);
-  assertFound(dataset, spec.dataset);
-
+  const dataset = datasetOf(spec);
   const query = { dataset, spec, nights };
   const binder = createBinder(zone);
   // One row past the limit shows that the query had more groups.

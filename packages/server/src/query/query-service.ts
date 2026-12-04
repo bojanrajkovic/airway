@@ -1,9 +1,11 @@
 // Runs builder queries. docs/query.md (Running a query) describes the steps and the result.
+import type { BucketRows, BucketSelection } from "@airway/contract/api/procedures";
 import { WEB_ROW_LIMIT, type QueryResult } from "@airway/contract/api/query";
 import { nightCount, type QuerySpec } from "@airway/contract/query/spec";
 import type { ResultAsync } from "neverthrow";
 import { inSpanAsync } from "../telemetry.ts";
-import { compile } from "./compile.ts";
+import { compile, type OutputColumn } from "./compile.ts";
+import { compileRows, ROW_LIMIT } from "./compile-rows.ts";
 import { resolveNights } from "./nights.ts";
 import { classifyGroups, toSeriesRows } from "./result.ts";
 import { capRows, type QueryRunner, type RunError, type Statement } from "./run.ts";
@@ -11,6 +13,12 @@ import { toDisplayRows } from "./units.ts";
 
 // A query without a series runs this statement in the series statement's place. Its result is empty.
 const NO_SERIES: Statement = { text: "select 1 where false" };
+
+// The values are in display units, so the stored unit stays on the server.
+const described = (columns: readonly OutputColumn[]): QueryResult["columns"] =>
+  columns.map(({ key, label, kind, unit }) =>
+    unit === undefined ? { key, label, kind } : { key, label, kind, unit },
+  );
 
 export class QueryService {
   readonly #runner: QueryRunner;
@@ -70,10 +78,7 @@ export class QueryService {
         });
 
         return {
-          // The stored unit stays on the server, because the values are now in display units.
-          columns: columns.map(({ key, label, kind, unit }) =>
-            unit === undefined ? { key, label, kind } : { key, label, kind, unit },
-          ),
+          columns: described(columns),
           groups: groups.groups,
           ...(series === undefined
             ? {}
@@ -84,6 +89,52 @@ export class QueryService {
                 },
               }),
           nights,
+          truncated,
+        };
+      });
+    });
+  }
+
+  /**
+   * Lists up to `ROW_LIMIT` rows of the group that `selection` names, oldest first and in display
+   * units. With a bucket, the rows are in that time bucket of the query's series.
+   */
+  rows(selection: BucketSelection, signal: AbortSignal): ResultAsync<BucketRows, RunError> {
+    return inSpanAsync("query.rows", (span) => {
+      const { spec } = selection;
+      const nights = resolveNights(spec.nights, this.#clock(), this.#zone);
+      const { statement, columns } = compileRows(selection, { zone: this.#zone, nights });
+
+      span.setAttributes({
+        "airway.query.pool": this.#runner.pool,
+        "airway.query.dataset": spec.dataset,
+        "airway.query.filters": spec.filters.length,
+        "airway.query.breakdowns": spec.breakdowns.length,
+        "airway.query.in_bucket": selection.bucket !== undefined,
+      });
+
+      return this.#runner.run([statement], signal).map(([result]) => {
+        const { rows, truncated } = capRows(result.rows, ROW_LIMIT);
+
+        span.setAttributes({
+          "airway.query.rows": rows.length,
+          "airway.query.truncated": truncated,
+        });
+
+        // Every dataset has a `night` column. The `nights` dataset has no `ts` column.
+        const nightAt = columns.findIndex(({ key }) => key === "night");
+        const instantAt = columns.findIndex(({ key }) => key === "ts");
+
+        return {
+          columns: described(columns),
+          rows: toDisplayRows(rows, columns).flatMap((values) => {
+            const night = values[nightAt];
+            const ts = values[instantAt];
+
+            return night instanceof Temporal.PlainDate
+              ? [{ night, ts: ts instanceof Temporal.Instant ? ts : null, values }]
+              : [];
+          }),
           truncated,
         };
       });
