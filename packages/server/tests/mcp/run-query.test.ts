@@ -10,7 +10,7 @@ import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { buildServer } from "../../src/mcp/server.ts";
 import { runQuery } from "../../src/mcp/tools/run-query.ts";
-import { call, connect } from "../support/mcp.ts";
+import { call, connect, FAILING_SERVICES } from "../support/mcp.ts";
 
 const AGENT: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Mcp };
 const RESULT: QueryResult & RunLinks = {
@@ -39,6 +39,7 @@ async function clientWith(ran: Ran[]): Promise<Client> {
     buildServer(
       {
         services: {
+          ...FAILING_SERVICES,
           runs: {
             runSql: () => errAsync({ kind: "cancelled" }),
             runSpec: (spec, author) => {
@@ -47,7 +48,6 @@ async function clientWith(ran: Ran[]): Promise<Client> {
               return okAsync(RESULT);
             },
           },
-          imported: { read: () => errAsync({ kind: "cancelled" }) },
         },
         author: AGENT,
         logger: pino({ level: "silent" }),

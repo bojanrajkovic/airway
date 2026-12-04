@@ -1,6 +1,6 @@
 // Defines an MCP tool and wraps each call in a span, a duration metric, and a log line.
 // docs/mcp.md (Tools) describes a tool call.
-import type { Author } from "@airway/contract/author";
+import type { Author, Channel } from "@airway/contract/author";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { metrics, type Histogram } from "@opentelemetry/api";
 import { ResultAsync } from "neverthrow";
@@ -9,14 +9,16 @@ import type { Runs } from "../history/runs.ts";
 import type { Logger } from "../logger.ts";
 import type { ImportedData } from "../query/imported.ts";
 import { inSpanAsync } from "../telemetry.ts";
+import type { SummaryService } from "../trends/summary-service.ts";
 
 /**
  * Tells the agent why a call failed. `invalid_input` means the arguments broke a rule that the
- * tool checks itself. `query_error` means the statement failed, timed out, or was
- * cancelled, and the agent can correct it and send it again. `internal_error` means airway failed.
+ * tool checks itself. `not_found` means airway has no data for the range or item in the call. `query_error`
+ * means the statement failed, timed out, or was cancelled, and the agent can correct it and send
+ * it again. `internal_error` means airway failed.
  */
 export type ToolError = {
-  kind: "invalid_input" | "query_error" | "internal_error";
+  kind: "invalid_input" | "not_found" | "query_error" | "internal_error";
   message: string;
 };
 
@@ -30,6 +32,7 @@ export const INTERNAL_ERROR: ToolError = {
 export type ToolServices = {
   runs: Pick<Runs, "runSql" | "runSpec">;
   imported: Pick<ImportedData, "read">;
+  summary: Record<Channel, Pick<SummaryService, "range">>;
 };
 
 /** Holds the services, author, and logger that `register` binds to a tool for one request. */
@@ -41,6 +44,11 @@ export type ToolSpec<Input extends z.ZodObject> = {
   title: string;
   description: string;
   input: Input;
+  /**
+   * `access` is `read` for a tool that only reads and `write` for a tool that also writes.
+   * `tools/list` returns it as hints.
+   */
+  access: "read" | "write";
 };
 
 /** Holds the context a handler receives for one call. `signal` aborts when the client cancels the call. */
@@ -52,8 +60,17 @@ export type Tool = {
   register: (server: McpServer, deps: ToolDeps) => void;
 };
 
-// Every tool only reads, and the same call returns the same data until the next import.
-const READ_ONLY = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
+// A read returns the same data until the next import. A write adds a record on every call and
+// never removes one. Every tool works on airway's own data, so `openWorldHint` is false.
+const HINTS = {
+  read: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+  write: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
+};
 
 const METHOD = "tools/call";
 
@@ -95,7 +112,7 @@ export function defineTool<Input extends z.ZodObject>(
           title: spec.title,
           description: spec.description,
           inputSchema,
-          annotations: READ_ONLY,
+          annotations: HINTS[spec.access],
         },
         async (args, { mcpReq }) => {
           const started = performance.now();

@@ -7,15 +7,16 @@ import {
 } from "@airway/contract/api/agent";
 import type { Cell } from "@airway/contract/api/query";
 
-/** Describes the rows of a query result before `toolResult` cuts them to fit. */
+/** Describes the rows of a tool's table before `toolResult` cuts them to fit. */
 export type ToolTable = {
   columns: string[];
   rows: Cell[][];
   /** `truncated` is true when the service already dropped rows. */
   truncated: boolean;
-  /** `link` opens a builder query in the explorer. Only a builder query's result has one. */
+  /** `link` opens a builder query in the explorer, or a summary on the trends page. */
   link?: string;
-  shortLink: string;
+  /** `shortLink` opens a recorded query. */
+  shortLink?: string;
 };
 
 // Dates and times become ISO 8601 strings, which is how Temporal prints them.
@@ -23,12 +24,15 @@ const toJson = (cell: Cell): AgentCell =>
   typeof cell === "object" && cell !== null ? cell.toString() : cell;
 
 /**
- * Returns a query tool's result as compact JSON text, at most `AGENT_CHARACTER_LIMIT` characters
+ * Returns a tool's table as compact JSON text, at most `AGENT_CHARACTER_LIMIT` characters
  * long. It keeps the leading rows that fit. When it drops rows, or the service already did, the
  * result has `truncated: true` and the hint.
  */
 export function toolResult({ columns, rows, truncated, link, shortLink }: ToolTable): string {
-  const links = { ...(link === undefined ? {} : { link }), short_link: shortLink };
+  const links = {
+    ...(link === undefined ? {} : { link }),
+    ...(shortLink === undefined ? {} : { short_link: shortLink }),
+  };
   // Measures the rest with the hint, its longest form, so the rows can use what remains.
   const rest: AgentResult = { columns, rows: [], ...links, truncated: true, hint: AGENT_HINT };
   const capped = capForAgent(

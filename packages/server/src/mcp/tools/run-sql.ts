@@ -33,6 +33,7 @@ export const runSql = defineTool(
       `A result has at most ${String(AGENT_ROW_LIMIT)} rows. When \`truncated\` is true, aggregate or filter to get the rest.`,
       "`short_link` opens the statement in airway. Give it to the person with your answer.",
     ].join(" "),
+    access: "read",
     input: z.strictObject({
       sql: z.string().trim().min(1).max(20_000).describe("One SELECT statement."),
     }),

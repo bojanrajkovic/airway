@@ -17,7 +17,7 @@ import { P50_P95, SIGNAL_VALUES } from "@airway/contract/derived/percentiles";
 import { PercentileSignal } from "@airway/contract/derived/values";
 import { isOneOf, valuesOf } from "@airway/contract/enum";
 import { samples } from "@airway/contract/registry/samples";
-import { toDisplay } from "@airway/contract/registry/units";
+import { toDisplay, type ColumnUnit } from "@airway/contract/registry/units";
 import type { ResultAsync } from "neverthrow";
 import type { QueryRunner, RunError } from "../query/run.ts";
 import { storedUnit } from "../query/units.ts";
@@ -113,11 +113,21 @@ const toPercentileRows = (rows: readonly Cell[][]): PercentileRow[] =>
       : [],
   );
 
-const display = (value: number | null, dataset: string, name: string): number | null => {
+/** Returns the unit that a nights metric or a samples column is stored in. */
+export function storedUnitOf(dataset: "nights" | "samples", name: string): ColumnUnit | undefined {
   const column = (dataset === "nights" ? NIGHTS_METRICS : samples.columns).find(
     (candidate) => candidate.name === name,
   );
-  const stored = column === undefined ? undefined : storedUnit(dataset, column);
+
+  return column === undefined ? undefined : storedUnit(dataset, column);
+}
+
+const display = (
+  value: number | null,
+  dataset: "nights" | "samples",
+  name: string,
+): number | null => {
+  const stored = storedUnitOf(dataset, name);
 
   return value === null || stored === undefined ? value : toDisplay(value, stored);
 };

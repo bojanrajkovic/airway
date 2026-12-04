@@ -87,7 +87,7 @@ Examples:
 - Long events by hour of the night: {"dataset":"events","nights":{"last":90},"filters":[{"column":"duration","op":">","value":20}],"breakdowns":["hour_of_night"],"orders":[{"column":"hour_of_night","order":"ascending"}]}`;
 
 export const runQuery = defineTool(
-  { name: "run_query", title: "Run a query", description: DESCRIPTION, input },
+  { name: "run_query", title: "Run a query", description: DESCRIPTION, input, access: "read" },
   (args, { services, author, signal }) =>
     parseSpec({ v: 1, ...args })
       .mapErr((issues): ToolError => ({
