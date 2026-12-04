@@ -468,3 +468,33 @@ Each call runs in a `sql.run` span with these attributes:
 | `error.type` | the error's kind, when the call fails |
 
 When `runStatements` sends a cancel, it adds a `query.cancel_sent` event to the span. The Postgres client span beneath it records the SQL text in [normalized](observability.md#traces) form.
+
+## Short links
+
+Every builder query and SQL statement that someone runs gets a short link, `/s/<code>`. `ShortLinks` in `packages/server/src/links/short-links.ts` stores and resolves them in the `notes.short_links` table.
+
+- **Codes.** `shortCode(target)` in `@airway/contract/query/short-code` makes the ten-character code from a SHA-256 hash of the target: a spec's [canonical JSON](#canonical-form), or a statement's text without the white space at its ends. The same target always gets the same code.
+- **`shorten(target)`** inserts the row with `on conflict do nothing`, reads the row back, and returns the code. Concurrent calls with the same target leave one row. If the stored row holds a different target, `shorten` returns `code_collision` and leaves the row unchanged. Two targets share a code with a chance of about 1 in 2^50.
+- **`resolve(code)`** returns the stored spec or statement. A stored spec goes back through `parseSpec`. An unknown code returns `not_found`, and so does a spec that no longer parses, for example after the registry drops a column.
+- **`forSpec(spec, code)`** returns a builder run's two links as absolute URLs under [`AIRWAY_PUBLIC_URL`](configuration.md). `link` opens the explorer with the spec in the URL, and is null when that URL would be longer than `LINK_LIMIT`. `shortLink` is the `/s/` link. A statement has no explorer link, so **`forSql(code)`** returns only its `shortLink`.
+
+## History
+
+Each run that a person or an agent starts adds one row to `notes.query_history`: the short code, the author and channel, the time, the row count, and whether the result was truncated.
+
+`Runs` in `packages/server/src/history/runs.ts` runs a query and records it:
+
+```mermaid
+flowchart TD
+  A["runSpec or runSql"] --> L["ShortLinks.shorten: the code"]
+  L --> R["QueryService.run or SqlService.run, on the author's channel"]
+  R -->|ok| H["HistoryStore.record: one row"]
+  H --> O["the result and its links"]
+  R -->|error or cancelled| E["the error, and no history row"]
+```
+
+- **Channel.** A web run uses the `api` pool and keeps up to 10,000 SQL rows. An agent's run uses the `agent` pool and keeps up to 200 (`SQL_ROW_LIMITS`).
+- **Row count.** A builder run records its number of groups plus its number of series rows. A SQL run records its number of rows.
+- **Failed runs.** The short link is stored before the query runs, so a run that fails or is cancelled leaves only its link row. The next run of the same target reuses the link row.
+
+`HistoryStore.list({ before, limit })` in `packages/server/src/history/store.ts` returns a page of runs, newest first, each with the spec or statement that it ran. `before` on the page is the id to pass for the next page, and is null on the last page. A run whose stored spec no longer parses is left out of the page.

@@ -1,4 +1,7 @@
 import { Channel } from "@airway/contract/author";
+import { Runs } from "../history/runs.ts";
+import { HistoryStore } from "../history/store.ts";
+import { ShortLinks } from "../links/short-links.ts";
 import { QueryService } from "../query/query-service.ts";
 import { QueryRunner } from "../query/run.ts";
 import { SqlService } from "../sql/sql-service.ts";
@@ -11,6 +14,10 @@ import type { AppContext } from "./context.ts";
 export type Services = {
   query: Record<Channel, QueryService>;
   sql: Record<Channel, SqlService>;
+  links: ShortLinks;
+  history: HistoryStore;
+  /** Runs a query and records it in the history. */
+  runs: Runs;
 };
 
 /** Builds every service once from the context's pools, logger, clock, and config. */
@@ -22,11 +29,15 @@ export function createServices(ctx: AppContext): Services {
   const query = (channel: Channel): QueryService =>
     new QueryService(runners[channel], ctx.clock, ctx.config.timeZone);
 
-  return {
+  const queries = {
     query: { [Channel.Web]: query(Channel.Web), [Channel.Mcp]: query(Channel.Mcp) },
     sql: {
       [Channel.Web]: new SqlService(runners[Channel.Web]),
       [Channel.Mcp]: new SqlService(runners[Channel.Mcp]),
     },
   };
+  const links = new ShortLinks(ctx.db.write.db, ctx.config.publicUrl, ctx.logger);
+  const history = new HistoryStore(ctx.db.write.db, ctx.logger);
+
+  return { ...queries, links, history, runs: new Runs({ ...queries, links, history }) };
 }
