@@ -107,6 +107,7 @@ Each pool sets its own parsers and leaves pg's global `types` unchanged, so othe
 - `GET /healthz` answers `{"status":"ok"}`.
 - `GET /readyz` returns the result of `readiness()` as JSON, with status 200 or 503 ([Readiness](#readiness)).
 - `/assets/*` serves the web build's hashed files and returns 404 for a file that's missing.
+- `GET` for a root-level `.png`, `.svg`, or `.webmanifest` file, such as `/icon-192.png`, serves the file from the web app's `public/` folder and returns 404 for a file that's missing ([Home screen](web.md#home-screen)).
 - Any other `GET` returns `index.html` with a fresh nonce in place of the placeholder. A deep link such as `/explore?q=…` loads the web app, which reads the URL.
 - The `onError` handler logs an unhandled error and returns a plain-text 500 response without the error's details.
 
