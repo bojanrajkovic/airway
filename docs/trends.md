@@ -2,7 +2,7 @@
 
 This page covers airway's trends page and the summary procedures that supply its figures.
 
-The page and the summary service aren't built yet. The contract already defines how nights combine and what the summary procedures return.
+The page isn't built yet. The server implements `summary.range`. `summary.lastNight` and `summary.settingsChanges` exist only in the contract.
 
 ## How nights combine
 
@@ -31,7 +31,7 @@ A week or month combines only the nights that have a row in the `nights` table. 
 
 STR.edf records usage for nights whose detail files were never imported, so `usedNights` can be higher than `summarizedNights`. Every metric in a bucket with no summarized nights is null.
 
-Week and month buckets also include leak and mask-pressure percentiles that airway recomputes from the 2 s samples. The trends page draws them as a dashed line beside the machine's percentiles. Ingest stores these, so a summary only reads them.
+Week and month buckets also include leak and mask-pressure percentiles that airway recomputes from the 2 s samples. The trends page draws them as a dashed line beside the machine's percentiles. Ingest stores them for every whole week and month. When the range starts or ends partway through a week or month, the summary computes that bucket's percentiles from the samples of its nights in the range, so the dashed line covers the same nights as the bucket's other figures.
 
 ## Summary procedures
 
@@ -48,6 +48,29 @@ Week and month buckets also include leak and mask-pressure percentiles that airw
 `trendsLink(range)` returns the trends page's path for a range and step, for example `/trends/week/2030-01-01/2030-01-31`.
 
 Bucket values and sample percentiles are in display units, such as L/min for leak.
+
+## The summary service
+
+`SummaryService` in `packages/server/src/trends/summary-service.ts` implements `summary.range`. `createServices` builds two: one on the `api` pool for the web app and one on the `agent` pool for agents.
+
+```mermaid
+flowchart TD
+  A[groupNights makes a bucket per step] --> B[one read-only transaction]
+  B --> C[nights rows in the range]
+  B --> D[daily_usage days with usage above zero]
+  B --> E[period_percentiles rows for the step]
+  B --> F[percentiles computed for each cut bucket]
+  C --> G[combine, then display units]
+  D --> H[usedNights]
+  E --> I[samplePercentiles of a whole bucket]
+  F --> J[samplePercentiles of a cut bucket]
+```
+
+`groupNights` in `trends/buckets.ts` returns a bucket for every night, week, or month that overlaps the range, and marks a bucket as cut when the range leaves out some of its nights. `combine` in `trends/combine.ts` reduces a bucket's `nights` rows to one value per metric. `toBuckets` joins the rows to the buckets and converts every value to display units.
+
+The four statements run in one transaction, so they read the same snapshot. A bucket's counts and values come from the same data even if an import finishes during the call. At most two buckets are cut, the first and the last.
+
+The `summary.range` span records the pool, the step, the night count, the bucket count, and how many buckets it computed percentiles for.
 
 ## Last night
 

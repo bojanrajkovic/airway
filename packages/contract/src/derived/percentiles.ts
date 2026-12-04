@@ -2,10 +2,12 @@ import { valuesOf } from "../enum.ts";
 import type { DerivedSchema } from "./ddl.ts";
 import { PercentileSignal, Period } from "./values.ts";
 
-const SIGNALS = valuesOf(PercentileSignal)
+/** Pairs each percentile signal's name with its `samples` column, as the rows of a SQL `values` list. */
+export const SIGNAL_VALUES = valuesOf(PercentileSignal)
   .map((signal) => `('${signal}', ${signal})`)
   .join(", ");
-const PERCENTILES = `percentile_cont(0.5) within group (order by value),
+/** Selects the P50 and P95 of `value`. */
+export const P50_P95 = `percentile_cont(0.5) within group (order by value),
   percentile_cont(0.95) within group (order by value)`;
 
 /**
@@ -22,10 +24,10 @@ export function rebuildAllPercentiles(schema: DerivedSchema): string {
   return `
 delete from ${schema}.period_percentiles;
 insert into ${schema}.period_percentiles (period, period_start, signal, p50, p95)
-select period, period_start, signal, ${PERCENTILES}
+select period, period_start, signal, ${P50_P95}
 from ${schema}.samples
 cross join lateral (values ${periods}) as periods (period, period_start)
-cross join lateral (values ${SIGNALS}) as signals (signal, value)
+cross join lateral (values ${SIGNAL_VALUES}) as signals (signal, value)
 where value is not null
 group by period, period_start, signal;
 `;
@@ -57,12 +59,12 @@ delete from ${schema}.period_percentiles
 where (period, period_start) in (select period, period_start from touched);
 ${touched}
 insert into ${schema}.period_percentiles (period, period_start, signal, p50, p95)
-select touched.period, touched.period_start, signal, ${PERCENTILES}
+select touched.period, touched.period_start, signal, ${P50_P95}
 from touched
 join ${schema}.samples
   on samples.night >= touched.period_start
   and samples.night < touched.period_start + ('1 ' || touched.period)::interval
-cross join lateral (values ${SIGNALS}) as signals (signal, value)
+cross join lateral (values ${SIGNAL_VALUES}) as signals (signal, value)
 where value is not null
 group by touched.period, touched.period_start, signal;
 `;
