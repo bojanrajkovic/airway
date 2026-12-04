@@ -121,7 +121,7 @@ tRPC serializes values with `transformer` from `@airway/contract/transformer`, w
 Every procedure builds on `procedure` from `src/trpc/init.ts`. Its `ctx` has:
 
 - `app`: the `AppContext`
-- `services`: the query, run, summary, link, history, and imported-data services that `createServices` in `src/runtime/services.ts` builds once
+- `services`: the query, run, summary, link, history, notes, and imported-data services that `createServices` in `src/runtime/services.ts` builds once
 - `author`: the caller, which `requireAuthor` identifies
 - `signal`: a signal that aborts when the client disconnects
 - `log`: a child logger bound to `module: "trpc"` and the procedure's path
@@ -161,6 +161,14 @@ The query, SQL, link, and history procedures map their services' errors to these
 | `code_collision` | `INTERNAL_SERVER_ERROR` |
 | an unknown short code | `NOT_FOUND` |
 
+The notes procedures map the notes service's errors ([Notes](notes.md#checks)):
+
+| Error | Code |
+|---|---|
+| `invalid`, with the service's message | `BAD_REQUEST` |
+| `not_found` | `NOT_FOUND` |
+| `unavailable` | `SERVICE_UNAVAILABLE` |
+
 If a spec fails `querySpec`, the procedure responds with `BAD_REQUEST` before it calls a service. The message includes the field's name and, for an unknown column, the dataset's columns.
 
 Each call runs in a span named `trpc.<path>` and records its duration on the `rpc.server.call.duration` histogram. The server sets `rpc.method` to the procedure's path on both the span and the histogram point. When a call fails, the span records the tRPC code as `error.type`. Only a code that maps to a 5xx marks the span as an error. The server keeps procedure inputs out of the span and the histogram.
@@ -189,7 +197,7 @@ A zod schema validates each procedure's input. The server sends each output with
 | `notes.get` | query | `NoteId` | `Note` |
 | `notes.add` | mutation | `AddNote` | `Note` |
 | `notes.update` | mutation | `UpdateNote` | `Note` |
-| `notes.delete` | mutation | `NoteId` | nothing |
+| `notes.delete` | mutation | `NoteId` | `Note` |
 | `notes.restore` | mutation | `NoteId` | `Note` |
 | `findings.get` | query | `NoteId` | `Finding` |
 | `findings.runNow` | mutation | `NoteId` | `Snapshot` |
