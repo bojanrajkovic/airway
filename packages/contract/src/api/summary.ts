@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { PlainDate } from "../dates.ts";
-import type { PercentileSignal } from "../derived/values.ts";
+import { PercentileSignal } from "../derived/values.ts";
+import { valuesOf } from "../enum.ts";
+import { LIMITS } from "../query/spec.ts";
 import type { LastNightStatus } from "./last-night.ts";
 
 /**
@@ -25,23 +27,50 @@ const IN_ORDER = { error: "`from` must be on or before `to`" };
 export const NightRange = z.strictObject(range).refine(inOrder, IN_ORDER);
 export type NightRange = z.infer<typeof NightRange>;
 
-/** Validates the input of `summary.range` and `summarize_nights`. */
+/**
+ * Validates the input of `summary.range` and `summarize_nights`. A range can cover at most
+ * `LIMITS.nights` nights, the limit that queries use.
+ */
 export const SummaryRange = z
   .strictObject({ ...range, step: z.enum(SummaryStep) })
-  .refine(inOrder, IN_ORDER);
+  .refine(inOrder, IN_ORDER)
+  .refine(({ from, to }) => from.until(to).days < LIMITS.nights, {
+    path: ["to"],
+    error: `a summary covers at most ${LIMITS.nights.toFixed(0)} nights`,
+  });
 export type SummaryRange = z.infer<typeof SummaryRange>;
+
+/**
+ * Builds the trends page's path for a range and step, for example
+ * `/trends/week/2030-01-01/2030-01-31`.
+ */
+export function trendsLink({ from, to, step }: SummaryRange): string {
+  return `/trends/${step}/${from.toString()}/${to.toString()}`;
+}
 
 /** Maps each `nights` metric's column name to the metric's value. */
 export type MetricValues = Record<string, number | null>;
 
 /**
- * Maps each percentile signal to its P50 and P95 over a week or month, recomputed from the
+ * Maps each percentile signal to its P50 and P95 over a bucket's nights, recomputed from the
  * signal's 2 s samples.
  */
 export type SamplePercentiles = Record<
   PercentileSignal,
   { p50: number | null; p95: number | null }
 >;
+
+/**
+ * Lists each sample percentile metric. An entry's `name`, such as `leak_samples_p95`, is the
+ * metric name that `summarize_nights` uses. `samplePercentiles[signal][percentile]` holds its value.
+ */
+export const SAMPLE_METRICS = valuesOf(PercentileSignal).flatMap((signal) =>
+  (["p50", "p95"] as const).map((percentile) => ({
+    name: `${signal}_samples_${percentile}`,
+    signal,
+    percentile,
+  })),
+);
 
 /** Describes one step of a summary, which covers a night, a week, or a month. */
 export type SummaryBucket = {
@@ -50,17 +79,21 @@ export type SummaryBucket = {
    * 1st.
    */
   start: Temporal.PlainDate;
-  /** `nights` counts the bucket's nights that fall in the range. */
+  /** `nights` counts the bucket's nights in the range. */
   nights: number;
-  /**
-   * `usedNights` counts the nights in the range that have any use recorded in STR.edf. Summaries
-   * combine only these nights.
-   */
+  /** `usedNights` counts the nights in the range that have any use recorded in STR.edf. */
   usedNights: number;
+  /**
+   * `summarizedNights` counts the nights in the range whose detail files were imported. The
+   * metrics in `values` come from these nights. A night with STR.edf use and no imported files
+   * adds to `usedNights` and leaves `summarizedNights` unchanged.
+   */
+  summarizedNights: number;
+  /** `values` are in display units. */
   values: MetricValues;
   /**
-   * `samplePercentiles` is null on a `night` bucket, whose `values` contain the machine's
-   * percentiles.
+   * `samplePercentiles` has the P50 and P95 of the samples from the bucket's summarized nights, in
+   * display units. It's null on a `night` bucket, whose `values` contain the machine's percentiles.
    */
   samplePercentiles: SamplePercentiles | null;
 };
@@ -68,7 +101,7 @@ export type SummaryBucket = {
 /** `summary.range` returns a bucket for every step in the range, including the empty buckets. */
 export type RangeSummary = SummaryRange & {
   buckets: SummaryBucket[];
-  /** Opens the trends page for the same range and step. The link is absolute. */
+  /** Opens the trends page for the same range and step. The link is the `trendsLink` path made absolute. */
   link: string;
 };
 
