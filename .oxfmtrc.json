@@ -8,6 +8,7 @@
     "dist/",
     "docs/",
     "*.md",
-    "packages/web/src/ui/aria/"
+    "packages/web/src/ui/aria/",
+    "*.module.d.css.ts"
   ]
 }

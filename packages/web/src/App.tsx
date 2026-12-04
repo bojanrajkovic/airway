@@ -1,11 +1,12 @@
+import { RouterProvider } from "@tanstack/react-router";
+import { createAppRouter } from "./router.tsx";
 import "./styles/base.css";
 
-/** Renders the app shell, which is the web app's root component. */
+// shortcut: the header shows an empty display name and leaves out the device model, load both
+// from app.status in the root route (#54).
+const router = createAppRouter({ context: { status: { displayName: "", deviceModel: null } } });
+
+/** Renders the page for the browser's URL. */
 export function App(): React.JSX.Element {
-  return (
-    <main>
-      <h1>airway</h1>
-      <p>Trends, the explorer, and notes will appear here.</p>
-    </main>
-  );
+  return <RouterProvider router={router} />;
 }

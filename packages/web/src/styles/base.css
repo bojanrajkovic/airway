@@ -14,6 +14,11 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+h1 {
+  margin: var(--space-12) 0 var(--space-8);
+  font-size: var(--font-size-title);
+}
+
 code,
 pre {
   font-family: var(--font-mono);
