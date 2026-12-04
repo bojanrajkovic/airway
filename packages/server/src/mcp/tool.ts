@@ -7,6 +7,7 @@ import { ResultAsync } from "neverthrow";
 import type { z } from "zod";
 import type { Runs } from "../history/runs.ts";
 import type { Logger } from "../logger.ts";
+import type { NotesService } from "../notes/notes-service.ts";
 import type { ImportedData } from "../query/imported.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import type { SummaryService } from "../trends/summary-service.ts";
@@ -33,6 +34,7 @@ export type ToolServices = {
   runs: Pick<Runs, "runSql" | "runSpec">;
   imported: Pick<ImportedData, "read">;
   summary: Record<Channel, Pick<SummaryService, "range">>;
+  notes: Pick<NotesService, "list">;
 };
 
 /** Holds the services, author, and logger that `register` binds to a tool for one request. */

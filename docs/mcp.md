@@ -29,11 +29,12 @@ The server offers tools only.
 A client reads the server's instructions when it connects. `buildInstructions` in `src/mcp/instructions.ts` writes them for each request:
 
 - The first paragraph gives the patient's name, their age in whole years, and the device model. It says that the machine flags every event and scores the AHI, and that `nights.rule_set` stores the AASM rule set for the patient's age on each night. It also names the rule set that `ruleSetFor` returns for today. airway stores the rule set so that the agent can pick the right thresholds. The birth date stays in the config. Before the first import, the paragraph says that the device model isn't known yet.
-- Five fixed rules follow. They tell the agent to:
+- Six fixed rules follow. They tell the agent to:
   - call `describe_datasets` first
   - lead with the numbers that the tools return, and label any number it calculates itself as an estimate
   - use display units with `run_query` and stored units with `run_sql`
   - use `summarize_nights` for a change over weeks or months
+  - call `list_notes` before it explains a change in the numbers
   - give the person the result's `short_link` or `link`
 
 The instructions stay under 1,500 characters, because every connected agent holds them in its context.
@@ -54,7 +55,7 @@ A tool is a controller, like a tRPC procedure: it calls the same services ([Serv
 | `query_error` | The statement failed, timed out, or was cancelled. For a failed statement, the message comes from Postgres. |
 | `internal_error` | airway failed. The message tells the agent to try again later, and the log records the cause. |
 
-`access` is `read` or `write`, and `defineTool` turns it into the hints that `tools/list` returns. A `read` tool is marked read-only and idempotent. A `write` tool sets `readOnlyHint`, `idempotentHint`, and `destructiveHint` to false, because it adds a record on every call and never removes one. All four tools are `read` tools.
+`access` is `read` or `write`, and `defineTool` turns it into the hints that `tools/list` returns. A `read` tool is marked read-only and idempotent. A `write` tool sets `readOnlyHint`, `idempotentHint`, and `destructiveHint` to false, because it adds a record on every call and never removes one. All five tools are `read` tools.
 
 `defineTool` wraps each call. The call runs in a span named `tools/call <name>` and records its duration on the `mcp.server.operation.duration` histogram, both with `mcp.method.name` and `gen_ai.tool.name`. A failed call sets `error.type` to its kind. The wrapper logs one line per call with the tool, the outcome, and the duration. A handler that throws is a bug, so the wrapper logs the exception and returns `internal_error`. The span, the histogram, and the log omit arguments and results, because those contain queries and data.
 
@@ -64,6 +65,7 @@ A tool is a controller, like a tRPC procedure: it calls the same services ([Serv
 | `run_query` | a builder query: `dataset`, `nights`, and optionally `calculations`, `filters`, `breakdowns`, `orders`, `havings`, `limit`, and `granularity` | Runs the query on the `agent` pool, records it in the history, and returns a table in display units with both links ([Running a query](query.md#running-a-query)) |
 | `run_sql` | `sql`: one SELECT statement, up to 20,000 characters | Runs the statement read-only on the `agent` pool, records it in the history, and returns the rows in stored units ([Raw SQL](query.md#raw-sql)) |
 | `summarize_nights` | `from`, `to`, `step`, and optionally `metrics` | Returns one row per night, week, or month with the figures of the trends page, in display units, and a link to that page ([Trends](trends.md)) |
+| `list_notes` | optionally `from`, `to`, and `category` | Returns the notes whose nights overlap the range, newest first ([Notes](notes.md#service)) |
 
 ### describe_datasets
 
@@ -127,6 +129,21 @@ A range that only partly overlaps the imported nights is summarized, and its buc
 `toSummaryTable` in `src/trends/summary-table.ts` flattens the buckets into one table. Each row has the bucket's `start`, then `nights`, `used_nights`, and `summarized_nights` ([How nights combine](trends.md#how-nights-combine)), then the metrics. A metric's column name ends with its display unit, such as `leak_p95 (L/min)`. The result's `link` opens the same range and step on the trends page.
 
 A result has at most 200 rows and keeps the earliest buckets, so the description tells the agent to use `week` for a range over 200 nights and `month` for one over 1,400.
+
+### list_notes
+
+`list_notes` calls `NotesService.list`, the same call that tRPC's `notes.list` makes ([Notes](notes.md#service)). The instructions tell the agent to call it before it explains a change in the numbers, because a note often records the cause, such as a new mask or an illness.
+
+`toNotesTable` in the tool's file turns the notes into one table, ordered by first night with the newest first:
+
+| Column | Value |
+|---|---|
+| `id`, `first_night`, `last_night`, `date_precision`, `starts_at`, `ends_at`, `category` | The note's fields as stored |
+| `author` | The author's label from `authorLabel`. A person's note shows their first name, and an agent's note shows "Agent for" and the first name of the person the agent worked for. |
+| `body` | The Markdown text. A body over 2,000 characters is cut there and ends with an ellipsis. |
+| `body_length` | The body's full length in characters |
+
+The cut keeps one long note from filling the result. A body can have 32,000 characters and a result has at most 25,000 ([Caps](#caps)), so without the cut, one long note at the top of the list would leave the agent with an empty result. With the cut, a full result holds about 10 notes of plain text. Emoji and escaped characters such as newlines take more of the 25,000 characters, so notes full of them fit fewer to a result.
 
 ## Query results
 
