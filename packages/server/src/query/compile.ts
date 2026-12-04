@@ -188,8 +188,17 @@ const FUNCTIONS: Partial<Record<CalculationOp, string>> = {
   [CalculationOp.Max]: "max",
 };
 
-/** Returns the aggregate that computes a calculation over a group of rows. */
-function aggregate(dataset: Dataset, calculation: Calculation, binder: Binder): string {
+/**
+ * Returns the aggregate that computes a calculation over a group of rows. `calculations` is the
+ * query's whole list. When it has several percentiles of one column, they share one
+ * `percentile_cont(array[...])`, because Postgres sorts the column once per distinct aggregate.
+ */
+function aggregate(
+  dataset: Dataset,
+  calculation: Calculation,
+  calculations: readonly Calculation[],
+  binder: Binder,
+): string {
   if (calculation.op === CalculationOp.Count) {
     return "count(*)";
   }
@@ -203,7 +212,19 @@ function aggregate(dataset: Dataset, calculation: Calculation, binder: Binder): 
   const fraction = FRACTIONS[calculation.op];
 
   if (fraction !== undefined) {
-    return `percentile_cont(${fraction}) within group (order by ${sql})`;
+    const fractions = [
+      ...new Set(
+        calculations.flatMap((other) =>
+          "column" in other && other.column === calculation.column
+            ? (FRACTIONS[other.op] ?? [])
+            : [],
+        ),
+      ),
+    ];
+
+    return fractions.length === 1
+      ? `percentile_cont(${fraction}) within group (order by ${sql})`
+      : `(percentile_cont(array[${fractions.join(", ")}]) within group (order by ${sql}))[${(fractions.indexOf(fraction) + 1).toFixed(0)}]`;
   }
 
   const name = FUNCTIONS[calculation.op];
@@ -278,7 +299,8 @@ function grouped(query: Query, binder: Binder, bucket?: string): string {
     ),
     ...(bucket === undefined ? [] : [`${bucket} as bucket`]),
     ...spec.calculations.map(
-      (calculation, index) => `${aggregate(dataset, calculation, binder)} as c${index.toFixed(0)}`,
+      (calculation, index) =>
+        `${aggregate(dataset, calculation, spec.calculations, binder)} as c${index.toFixed(0)}`,
     ),
   ];
 
