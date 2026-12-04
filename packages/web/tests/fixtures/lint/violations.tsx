@@ -33,3 +33,6 @@ export function Clock(): React.JSX.Element {
 export function Picture(): React.JSX.Element {
   return <img src="/picture.png" />;
 }
+
+// no-restricted-imports: imports all of ECharts outside src/charts/echarts.ts
+import "echarts";

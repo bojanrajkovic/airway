@@ -31,6 +31,7 @@ const restrictedSyntax = (file?: string): RestrictedSyntax => [
   })),
 ];
 const BRAND_OWNERS = [...new Set(BRANDS.map(({ owner }) => owner))];
+const ECHARTS_MESSAGE = "Import ECharts from src/charts/echarts.ts.";
 
 export default defineConfig({
   extends: [presets],
@@ -106,8 +107,26 @@ export default defineConfig({
     {
       files: ["packages/web/**/*.{ts,tsx}"],
       plugins: ["react", "jsx-a11y"],
-      rules: WEB_RULES,
+      rules: {
+        ...WEB_RULES,
+        // The root `echarts` and `echarts-for-react` entries load all of ECharts. Charts import
+        // ECharts from src/charts/echarts.ts, which registers only the parts airway uses.
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              { name: "echarts", message: ECHARTS_MESSAGE },
+              {
+                name: "echarts-for-react",
+                message: "Import echarts-for-react/lib/core, which takes ECharts as a prop.",
+              },
+            ],
+            patterns: [{ group: ["echarts/*"], message: ECHARTS_MESSAGE }],
+          },
+        ],
+      },
     },
+    { files: ["packages/web/src/charts/echarts.ts"], rules: { "no-restricted-imports": "off" } },
     // Lets each owner file cast to its own brands.
     ...BRAND_OWNERS.map((file) => ({
       files: [file],

@@ -34,6 +34,7 @@ it("reports each violation in the lint fixtures", () => {
     "eslint(curly)": 1,
     "eslint(init-declarations)": 1,
     "eslint(max-params)": 1,
+    "eslint(no-restricted-imports)": 1,
     "eslint(no-unused-vars)": 3,
     "eslint(prefer-const)": 1,
     "eslint(prefer-destructuring)": 1,
