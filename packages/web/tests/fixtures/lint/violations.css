@@ -1,0 +1,36 @@
+/* Each declaration sets one literal that stylelint reports outside tokens.css. */
+.violations {
+  color: #111111;
+  background: #ffffff;
+  border-color: rgb(0 0 0);
+  outline: 2px solid red;
+  font-size: 13px;
+  margin: 4px;
+  padding-inline: 8px;
+  gap: 6px;
+  border-radius: 3px;
+  transition: color 150ms;
+  --local-color: #1d5fa8;
+}
+
+/* These values are allowed. */
+.allowed {
+  color: var(--color-text);
+  background: transparent;
+  border-color: currentColor;
+  margin: 0;
+  padding: inherit;
+  gap: calc(var(--space-4) * 2);
+  transition:
+    opacity var(--duration),
+    transform var(--duration) ease-out;
+  --local-color: var(--color-focus-ring);
+  --local-offset: 8px;
+}
+
+@media (forced-colors: active) {
+  .allowed {
+    background: Highlight;
+    color: HighlightText;
+  }
+}
