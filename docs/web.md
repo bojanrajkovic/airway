@@ -86,5 +86,27 @@ The build runs the React Compiler through Babel. The compiler adds `useMemo` and
 
 ## Content-Security-Policy
 
-The server sends one policy, which comes from `@airway/contract/csp`. The policy lets the page load resources only from airway itself, and it blocks inline scripts, inline styles, plugins, and framing. Vite's dev server leaves the policy header out, because hot reload needs inline scripts.
+The server's policy comes from `@airway/contract/csp`. The policy lets the page load resources only from airway itself, and it blocks inline scripts, inline styles, plugins, and framing. Vite's dev server leaves the policy header out, because hot reload needs inline scripts.
+
+React Aria adds two `<style>` elements at runtime. `usePress` adds a `touch-action` rule for pressable elements, and `usePreventScroll` adds an `overscroll-behavior` rule while a modal is open on iOS. The policy allows them through a nonce. A nonce is a random value that the policy lists in `style-src`. The browser applies a `<style>` element only when the element's `nonce` attribute matches that value. React Aria reads the `nonce` for both elements from the `<meta property="csp-nonce">` tag.
+
+At build time, Vite's `html.cspNonce` option adds the meta tag to `index.html` and sets the placeholder `CSP_NONCE` as the `nonce` attribute of the meta tag and of every script and stylesheet tag. Each time the server sends `index.html`, it:
+
+1. generates a fresh nonce;
+2. replaces the placeholder with the nonce;
+3. sets the response's policy to `pageCsp(nonce)`, which adds the nonce to `style-src`.
+
+The server sends every other response with `CSP`, whose `style-src` allows only `'self'`.
+
+In dev, the placeholder stays in the page. The browser still applies every style, because the dev server leaves out the policy header.
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant S as Server
+  B->>S: GET /explore
+  S->>S: nonce = 16 random bytes, base64
+  S-->>B: index.html with nonce in the meta tag<br/>CSP style-src 'self' 'nonce-…'
+  B->>B: React Aria adds <style nonce="…">, and the browser applies it
+```
 

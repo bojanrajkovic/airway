@@ -1,5 +1,8 @@
 import { Channel } from "@airway/contract/author";
-import { CSP } from "@airway/contract/csp";
+import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { CSP, CSP_NONCE, pageCsp } from "@airway/contract/csp";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { trpcServer } from "@hono/trpc-server";
 import { Hono, type Context } from "hono";
@@ -31,10 +34,15 @@ export function createApp(ctx: AppContext, { webRoot, readiness }: AppOptions): 
   const log = ctx.logger.child({ module: "http" });
   const services = createServices(ctx);
 
-  // Sets the header after the handler runs, so 404 and error responses include the policy too.
+  // Sets the header after the handler runs, so 404 and error responses include the policy too. The
+  // page handler sets its own policy with a nonce, so this middleware leaves an existing header in
+  // place.
   app.use(async (c, next) => {
     await next();
-    c.header("Content-Security-Policy", CSP);
+
+    if (!c.res.headers.has("Content-Security-Policy")) {
+      c.header("Content-Security-Policy", CSP);
+    }
   });
   app.onError((error, c) => {
     log.error({ err: error, method: c.req.method }, "request failed");
@@ -74,11 +82,15 @@ export function createApp(ctx: AppContext, { webRoot, readiness }: AppOptions): 
     app.get("/assets/*", async (c) => await c.notFound());
     // Any other GET is a client-side route and returns index.html. no-cache makes the browser
     // revalidate index.html, because a stale copy links to assets that a new build removed.
-    app.get("*", async (c, next) => {
-      await next();
+    app.get("*", async (c) => {
+      const html = await readFile(path.join(webRoot, "index.html"), "utf8");
+      const nonce = randomBytes(16).toString("base64");
+
       c.header("Cache-Control", "no-cache");
+      c.header("Content-Security-Policy", pageCsp(nonce));
+
+      return c.html(html.replaceAll(CSP_NONCE, nonce));
     });
-    app.get("*", serveStatic({ root: webRoot, path: "index.html" }));
   }
 
   return app;
