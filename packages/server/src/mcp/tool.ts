@@ -7,6 +7,7 @@ import { ResultAsync } from "neverthrow";
 import type { z } from "zod";
 import type { Runs } from "../history/runs.ts";
 import type { Logger } from "../logger.ts";
+import type { ImportedData } from "../query/imported.ts";
 import { inSpanAsync } from "../telemetry.ts";
 
 /**
@@ -22,7 +23,10 @@ export const INTERNAL_ERROR: ToolError = {
 };
 
 /** Holds the services that tools call. */
-export type ToolServices = { runs: Pick<Runs, "runSql"> };
+export type ToolServices = {
+  runs: Pick<Runs, "runSql">;
+  imported: Pick<ImportedData, "read">;
+};
 
 /** Holds the services, author, and logger that `register` binds to a tool for one request. */
 export type ToolDeps = { services: ToolServices; author: Author; logger: Logger };

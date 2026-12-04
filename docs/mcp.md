@@ -24,6 +24,15 @@ sequenceDiagram
 
 The server offers tools only.
 
+## Instructions
+
+A client reads the server's instructions when it connects. `buildInstructions` in `src/mcp/instructions.ts` writes them for each request:
+
+- The first line gives the patient's name, their age in whole years, the rule set that `ruleSetFor` picks for today, and the device model. The birth date stays in the config. Before the first import, the line says that the device model isn't known yet.
+- Four fixed rules follow. They tell the agent to call `describe_datasets` first, to lead with the machine's numbers and label its own as estimates, which units each tool uses, and to hand back the result's link.
+
+The instructions stay under 1,500 characters, because every connected agent holds them in its context.
+
 ## Tools
 
 `buildServer` in `src/mcp/server.ts` registers every tool in `TOOLS`. Each tool lives in its own file under `src/mcp/tools/` and is built with `defineTool(spec, handler)` from `src/mcp/tool.ts`:
@@ -44,7 +53,21 @@ Every tool is marked read-only and idempotent.
 
 | Tool | Input | What it does |
 |---|---|---|
+| `describe_datasets` | none | Returns every dataset and column in the registry, with the nights that have data and `derived_version` |
 | `run_sql` | `sql`: one SELECT statement, up to 20,000 characters | Runs the statement read-only on the `agent` pool, records it in the history, and returns the rows in stored units ([Raw SQL](query.md#raw-sql)) |
+
+### describe_datasets
+
+An agent calls `describe_datasets` before it queries. The result is JSON text built from the registry ([Data model](data-model.md)):
+
+```json
+{"derived_version":1,"nights":{"from":"2030-01-01","to":"2030-01-31"},"filter_operations":{"number":["=","!=",">"]},"datasets":[{"name":"events","description":"…","grain":"2s","columns":[{"name":"duration","kind":"number","role":"metric","stored_unit":"s","display_unit":"s","description":"…"}]}]}
+```
+
+- A metric has a `stored_unit`, which `run_sql` reads, and a `display_unit`, which the app shows. They differ for flow (L/s and L/min) and volume (L and mL).
+- An enum column lists its `values`.
+- `filter_operations` lists the filter operations once for each kind of column, which keeps the result under the 25,000-character cap.
+- `nights` and `derived_version` come from `ImportedData` in `src/query/imported.ts`, which reads them in one statement on the `agent` pool. Both are null before the first import.
 
 ## Query results
 
