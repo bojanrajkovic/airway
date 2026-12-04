@@ -24,7 +24,7 @@ The page follows the device's light or dark setting, because `index.html` and `s
 | Heatmap | `--heatmap-all-0` to `-4`, and the same for `obstructive`, `central`, `hypopnea`, `unclassified` | Heatmap cells for 0, 1, 2, 3, and 4 or more events per hour |
 | Type | `--font-sans`, `--font-mono`, `--font-size-axis` (10 px), `-caption` (11), `-label` (12, chips and table headers), `-body` (13), `-app-name` (15), `-title` (20), `-headline` (34) | The system font stack, and `ui-monospace` for SQL and raw specs |
 | Spacing | `--space-2`, `-4`, `-6`, `-8`, `-12`, `-16`, `-24`, `-28` | Margins, padding, and gaps, in pixels |
-| Shape | `--radius` (3 px), `--rule-width` (1 px), `--underline-width` (2 px), `--chart-line-width` (1.4 px), `--control-height` | `--radius`: corners. `--rule-width`: rules and borders. `--underline-width`: the selected toggle's underline. `--chart-line-width`: chart lines. `--control-height`: buttons and inputs |
+| Shape | `--radius` (3 px), `--radius-round`, `--rule-width` (1 px), `--underline-width` (2 px), `--chart-line-width` (1.4 px), `--control-height` | `--radius`: corners. `--radius-round`: round controls such as radio buttons. `--rule-width`: rules and borders. `--underline-width`: the selected toggle's underline. `--chart-line-width`: chart lines. `--control-height`: buttons and inputs |
 | Motion | `--duration` | Transitions |
 
 Fonts come from the device, because the CSP blocks fonts from other hosts. `--control-height` is 32 px, and 44 px when `@media (pointer: coarse)` matches, so controls are easier to tap on a touch screen. `--duration` is `0s` under `@media (prefers-reduced-motion: reduce)`.
@@ -50,6 +50,31 @@ The contrast test, `tests/styles/tokens.test.ts`, reads `tokens.css` and checks 
 - Each series color meets 3:1 on the page color.
 
 Every color is a token, so the contrast test replaces contrast checks on rendered pages. When you add a color token for text, an icon, a border, or a focus ring, add it to the contrast test. The contrast test skips `--color-grid` and `--color-marker-line`, which are faint on purpose: grid lines give a chart its structure, and each marker line ends at a marker glyph, which the contrast test checks. It also skips the heatmap ramps, whose lowest steps are close to the page color on purpose.
+
+## Components
+
+Our own components live in `src/ui/`, each as `Name.tsx` with a CSS Module, `Name.module.css`, beside it. Components copied from the React Aria registry live in `src/ui/aria/` and keep their plain CSS files.
+
+### React Aria registry components
+
+[React Aria](https://react-aria.adobe.com) publishes its components as a [shadcn](https://ui.shadcn.com/docs/cli) registry. The shadcn CLI copies a component's code and CSS into the repo, along with the components that it uses, and installs the component's dependencies. `components.json` sets the registry's URL and configures the CLI to write every copied file to `src/ui/aria/`. The copied files import each other as `@/ui/aria/<Name>`, which `tsconfig.json`, Vite, and the browser tests resolve to `src/ui/aria/<Name>`.
+
+The copied CSS reads the registry's theme variables, such as `--text-color` and `--spacing-3`. `src/ui/aria/theme.css` sets each theme variable to a token, and `src/ui/aria/utilities.css` styles the shared button, indicator, and field classes with tokens.
+
+Oxlint and Oxfmt skip `src/ui/aria/`, so the copied code stays in the registry's formatting, and a diff against a newer copy shows no formatting changes. TypeScript and stylelint still check it.
+
+The registry names its plain-CSS components `css-<name>`, such as `css-button`, `css-togglebuttongroup`, and `css-gridlist`. To add a component, run this in `packages/web`, with a shadcn version at least a day old. Leave off `--overwrite`, and answer no if the CLI asks to overwrite `theme.css` or `utilities.css`, because the registry's versions would replace the ones that use our tokens.
+
+```sh
+pnpm dlx shadcn@4.24.0 add @react-aria/css-<name>
+```
+
+Then:
+
+1. Run `git diff` on the new files. The shadcn CLI drops repeated words from string attributes, so `viewBox="0 0 12 12"` comes out as `viewBox="0 12"`. Restore those strings from the registry's JSON at `https://react-aria.adobe.com/registry/css-<name>.json`.
+2. Run `pnpm typecheck`. Our tsconfig turns on `exactOptionalPropertyTypes`, so the typecheck fails on `prop={value}` when `value` can be `undefined`. Pass the prop as `{...(value === undefined ? {} : {prop: value})}`.
+3. Run `pnpm lint`. For each literal that stylelint reports, substitute a token: a color token for a color, `var(--space-*)` for spacing, `var(--duration)` for a transition, `var(--radius)` for a corner, and `calc(-1 * var(--rule-width))` for a 1 px overlap. When the component reads a registry variable that `theme.css` doesn't set yet, set the variable to a token in `theme.css`.
+4. If you added a color token for the component, add it to the contrast test.
 
 ## The React Compiler
 

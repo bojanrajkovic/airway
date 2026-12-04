@@ -37,7 +37,9 @@ export default defineConfig({
   // Type-aware rules run on tsgolint, which reads each file's tsconfig.json with TypeScript 7.
   // Oxlint reports unused disable comments only when this option is on.
   options: { typeAware: true, reportUnusedDisableDirectives: "error" },
-  ignorePatterns: ["dist/", "node_modules/"],
+  // Copied React Aria components stay in the registry's formatting, so a diff against a newer copy
+  // shows no formatting changes.
+  ignorePatterns: ["dist/", "node_modules/", "packages/web/src/ui/aria/"],
   // These plugins run the original ESLint rules that Oxlint doesn't implement natively.
   jsPlugins: ["@stylistic/eslint-plugin", { name: "eslint-js", specifier: "oxlint-plugin-eslint" }],
   rules: {

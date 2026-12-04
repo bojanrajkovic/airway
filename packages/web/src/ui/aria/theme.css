@@ -1,0 +1,102 @@
+/*
+ * The registry components read these variables. Each variable is set to a token from
+ * src/styles/tokens.css, which also defines the dark values.
+ */
+
+/* Colors */
+:root {
+  --tint: var(--color-text);
+  --gray: var(--color-text);
+  --tint-200: var(--color-row-selected);
+  --tint-300: var(--color-row-selected);
+  --tint-500: var(--color-rule);
+  --tint-1200: var(--color-text);
+  --tint-1400: var(--color-text);
+  --gray-50: var(--color-page);
+  --gray-100: var(--color-page);
+  --gray-200: var(--color-row-selected);
+  --gray-300: var(--color-row-selected);
+  --gray-400: var(--color-rule-dotted);
+  --gray-500: var(--color-rule-dotted);
+  --gray-1600: var(--color-text);
+
+  --background-color: var(--color-page);
+  --focus-ring-color: var(--color-focus-ring);
+  --text-color: var(--color-text);
+  --text-color-hover: var(--color-text);
+  --text-color-disabled: var(--color-text-muted);
+  --text-color-placeholder: var(--color-text-muted);
+  --link-color: var(--color-text);
+  --link-color-secondary: var(--color-text);
+  --link-color-pressed: var(--color-text);
+  --border-color: var(--color-rule);
+  --border-color-hover: var(--color-rule);
+  --border-color-disabled: var(--color-rule-dotted);
+  --field-text-color: var(--color-text);
+  --field-background: var(--color-page);
+  --button-background: var(--color-page);
+  --button-background-pressed: var(--color-row-selected);
+  --highlight-background: var(--color-row-selected);
+  --highlight-background-pressed: var(--color-row-selected);
+  --highlight-background-invalid: var(--color-text-destructive);
+  --highlight-foreground: var(--color-text);
+  --highlight-hover: var(--color-row-selected);
+  --highlight-pressed: var(--color-row-selected);
+  --highlight-overlay: var(--color-row-selected);
+  --invalid-color: var(--color-text-destructive);
+  --overlay-background: var(--color-page);
+  --overlay-border: var(--color-rule);
+  --popover-shadow: none;
+}
+
+/* Windows high contrast mode overrides */
+@media (forced-colors: active) {
+  :root {
+    --background-color: Canvas;
+    --focus-ring-color: Highlight;
+    --text-color: ButtonText;
+    --text-color-hover: ButtonText;
+    --text-color-disabled: GrayText;
+    --text-color-placeholder: ButtonText;
+    --link-color: LinkText;
+    --link-color-secondary: LinkText;
+    --link-color-pressed: LinkText;
+    --border-color: ButtonBorder;
+    --border-color-hover: ButtonBorder;
+    --border-color-pressed: ButtonBorder;
+    --border-color-disabled: GrayText;
+    --field-background: Field;
+    --field-text-color: FieldText;
+    --overlay-background: Canvas;
+    --overlay-border: ButtonBorder;
+    --button-background: ButtonFace;
+    --button-background-pressed: ButtonFace;
+    --highlight-background: Highlight;
+    --highlight-background-pressed: Highlight;
+    --highlight-background-invalid: LinkText;
+    --highlight-foreground: HighlightText;
+    --invalid-color: LinkText;
+  }
+}
+
+/* Typography and spacing. The components read --radius directly from tokens.css. */
+:root {
+  --font-size: var(--font-size-body);
+  --font-size-sm: var(--font-size-caption);
+  --font-size-lg: var(--font-size-app-name);
+  --radius-sm: var(--radius);
+  --radius-lg: var(--radius);
+  --radius-xl: var(--radius);
+  --spacing: var(--space-4);
+  --spacing-1: var(--spacing);
+  --spacing-2: calc(2 * var(--spacing));
+  --spacing-3: calc(3 * var(--spacing));
+  --spacing-4: calc(4 * var(--spacing));
+  --spacing-5: calc(5 * var(--spacing));
+  --spacing-6: calc(6 * var(--spacing));
+  --spacing-7: calc(7 * var(--spacing));
+  /* The components size buttons, fields, and list rows with --spacing-8. */
+  --spacing-8: var(--control-height);
+  --spacing-9: calc(9 * var(--spacing));
+  --spacing-10: calc(10 * var(--spacing));
+}
