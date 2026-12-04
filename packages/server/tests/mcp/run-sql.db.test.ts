@@ -39,7 +39,7 @@ test("run_sql returns the rows with a short link and records the run as an agent
   expect(result.link).toBeUndefined();
   expect(history.rows).toEqual([
     {
-      short_code: result.short_link.slice(-10),
+      short_code: result.short_link?.slice(-10),
       author_channel: "mcp",
       row_count: 200,
       truncated: true,

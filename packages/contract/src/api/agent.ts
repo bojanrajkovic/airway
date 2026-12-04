@@ -18,9 +18,10 @@ const table = {
    * 40% shorter than repeating the names in every row.
    */
   rows: z.array(z.array(cell)),
-  /** Opens this query in the explorer. Only a builder query's result has one. */
+  /** Opens the query in the explorer, or the summary on the trends page. */
   link: z.string().optional(),
-  short_link: z.string(),
+  /** Opens a recorded query. Only the result of a recorded query includes it. */
+  short_link: z.string().optional(),
 };
 
 /**

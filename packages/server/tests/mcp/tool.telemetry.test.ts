@@ -7,18 +7,11 @@ import { errAsync, okAsync } from "neverthrow";
 import { pino } from "pino";
 import { beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defineTool, INTERNAL_ERROR, type Tool, type ToolServices } from "../../src/mcp/tool.ts";
-import { call, connect, type Called } from "../support/mcp.ts";
+import { defineTool, INTERNAL_ERROR, type Tool } from "../../src/mcp/tool.ts";
+import { call, connect, FAILING_SERVICES as services, type Called } from "../support/mcp.ts";
 
 const { spans, metricReader } = inMemoryTelemetry();
 const AGENT: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Mcp };
-const services: ToolServices = {
-  runs: {
-    runSql: () => errAsync({ kind: "cancelled" }),
-    runSpec: () => errAsync({ kind: "cancelled" }),
-  },
-  imported: { read: () => errAsync({ kind: "cancelled" }) },
-};
 const input = z.strictObject({ text: z.string() });
 
 beforeEach(() => {
@@ -56,7 +49,13 @@ async function callOnce(tool: Tool): Promise<Observed> {
   return { result, span };
 }
 
-const spec = { name: "echo", title: "Echo", description: "Returns its text.", input };
+const spec = {
+  name: "echo",
+  title: "Echo",
+  description: "Returns its text.",
+  input,
+  access: "read" as const,
+};
 const NAMED = { "mcp.method.name": "tools/call", "gen_ai.tool.name": "echo" };
 
 describe("defineTool", () => {
@@ -91,5 +90,25 @@ describe("defineTool", () => {
     expect(span?.attributes["error.type"]).toBe("TypeError");
     expect(span?.events.map((event) => event.name)).toEqual(["exception"]);
     expect(await durations()).toEqual([{ ...NAMED, "error.type": "internal_error" }]);
+  });
+
+  it("sets `readOnlyHint` and `destructiveHint` to false for a write tool", async () => {
+    const tool = defineTool({ ...spec, access: "write" }, () => okAsync(""));
+    const handler = createMcpHandler(() => {
+      const server = new McpServer({ name: "test", version: "0" });
+      tool.register(server, { services, author: AGENT, logger: pino({ level: "silent" }) });
+
+      return server;
+    });
+    const client = await connect(handler.fetch);
+
+    const { tools } = await client.listTools();
+
+    expect(tools[0]?.annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    });
   });
 });

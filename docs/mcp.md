@@ -29,7 +29,12 @@ The server offers tools only.
 A client reads the server's instructions when it connects. `buildInstructions` in `src/mcp/instructions.ts` writes them for each request:
 
 - The first line gives the patient's name, their age in whole years, the rule set that `ruleSetFor` picks for today, and the device model. The birth date stays in the config. Before the first import, the line says that the device model isn't known yet.
-- Four fixed rules follow. They tell the agent to call `describe_datasets` first, to lead with the machine's numbers and label its own as estimates, to use display units with `run_query` and stored units with `run_sql`, and to give the person the result's link.
+- Five fixed rules follow. They tell the agent to:
+  - call `describe_datasets` first
+  - lead with the machine's numbers and label its own as estimates
+  - use display units with `run_query` and stored units with `run_sql`
+  - use `summarize_nights` for a change over weeks or months
+  - give the person the result's link
 
 The instructions stay under 1,500 characters, because every connected agent holds them in its context.
 
@@ -37,7 +42,7 @@ The instructions stay under 1,500 characters, because every connected agent hold
 
 `buildServer` in `src/mcp/server.ts` registers every tool in `TOOLS`. Each tool lives in its own file under `src/mcp/tools/` and is built with `defineTool(spec, handler)` from `src/mcp/tool.ts`:
 
-- `spec` supplies the fields that `tools/list` returns: the name, title, description, and a strict zod object for the input. The SDK checks a call's arguments against the input and rejects a call that doesn't match, before the handler runs.
+- `spec` supplies the fields that `tools/list` returns: the name, title, description, a strict zod object for the input, and `access`. The SDK checks a call's arguments against the input and rejects a call that doesn't match, before the handler runs.
 - `handler(args, { services, author, signal })` calls a service and returns a `ResultAsync` with the text for the agent, or a `ToolError`. `signal` aborts when the client cancels the call.
 
 A tool is a controller, like a tRPC procedure: it calls the same services ([Server](server.md#trpc)) and maps the result. A `ToolError` has a `kind` and a `message`. The server returns the message as the call's result with `isError` set, so the agent can correct the call and try again.
@@ -45,10 +50,11 @@ A tool is a controller, like a tRPC procedure: it calls the same services ([Serv
 | Kind | Meaning |
 |---|---|
 | `invalid_input` | The arguments broke a rule that the tool checks itself. `run_query` returns one line per problem, with the field's path and what's allowed there. |
+| `not_found` | airway has no data for the range or item in the call. `summarize_nights` returns it for a range with no imported night, and the message includes the first and last imported night. |
 | `query_error` | The statement failed, timed out, or was cancelled. For a failed statement, the message comes from Postgres. |
 | `internal_error` | airway failed. The message tells the agent to try again later, and the log records the cause. |
 
-Every tool is marked read-only and idempotent.
+`access` is `read` or `write`, and `defineTool` turns it into the hints that `tools/list` returns. A `read` tool is marked read-only and idempotent. A `write` tool sets `readOnlyHint`, `idempotentHint`, and `destructiveHint` to false, because it adds a record on every call and never removes one. All four tools are `read` tools.
 
 `defineTool` wraps each call. The call runs in a span named `tools/call <name>` and records its duration on the `mcp.server.operation.duration` histogram, both with `mcp.method.name` and `gen_ai.tool.name`. A failed call sets `error.type` to its kind. The wrapper logs one line per call with the tool, the outcome, and the duration. A handler that throws is a bug, so the wrapper logs the exception and returns `internal_error`. The span, the histogram, and the log omit arguments and results, because those contain queries and data.
 
@@ -57,6 +63,7 @@ Every tool is marked read-only and idempotent.
 | `describe_datasets` | none | Returns every dataset and column in the registry, with the nights that have data and `derived_version` |
 | `run_query` | a builder query: `dataset`, `nights`, and optionally `calculations`, `filters`, `breakdowns`, `orders`, `havings`, `limit`, and `granularity` | Runs the query on the `agent` pool, records it in the history, and returns a table in display units with both links ([Running a query](query.md#running-a-query)) |
 | `run_sql` | `sql`: one SELECT statement, up to 20,000 characters | Runs the statement read-only on the `agent` pool, records it in the history, and returns the rows in stored units ([Raw SQL](query.md#raw-sql)) |
+| `summarize_nights` | `from`, `to`, `step`, and optionally `metrics` | Returns one row per night, week, or month with the figures of the trends page, in display units, and a link to that page ([Trends](trends.md)) |
 
 ### describe_datasets
 
@@ -95,6 +102,32 @@ The tool's description gives three worked examples, and a test parses each one w
 {"dataset":"events","nights":{"last":30},"breakdowns":["type"]}
 ```
 
+### summarize_nights
+
+`summarize_nights` calls `SummaryService.range`, the same call that tRPC's `summary.range` makes ([The summary service](trends.md#the-summary-service)). It exists because `run_query` can't combine nights the way the trends page does: `AVG` of `ahi` counts a two-hour night the same as a nine-hour one.
+
+```mermaid
+flowchart TD
+  A[from, to, step, metrics] --> B{Range in order, at most 3,660 nights?}
+  B -->|no| I[invalid_input]
+  B -->|yes| C{Sample percentile with step night?}
+  C -->|yes| I
+  C -->|no| D{Any night between the first and last imported night?}
+  D -->|no| N[not_found]
+  D -->|yes| E[SummaryService.range]
+  E --> F[toSummaryTable, toolResult]
+```
+
+`metrics` accepts any metric column of `nights` and four sample percentiles: `leak_samples_p50`, `leak_samples_p95`, `mask_pressure_samples_p50`, and `mask_pressure_samples_p95`. The input schema lists every valid name, so the SDK rejects an unknown metric and its error message lists the valid names. Without `metrics`, the tool returns `usage`, `ahi`, `oai`, `cai`, `hi`, `leak_p95`, and `mask_pressure_p95`.
+
+A sample percentile covers every 2 s sample of a week or month, so a call that asks for a sample percentile with step `night` returns `invalid_input`. The message lists the machine's nightly percentiles, which answer the same question for one night.
+
+A range that only partly overlaps the imported nights is summarized, and its buckets outside the imported nights have null values. Before the first import, the tool returns `not_found`.
+
+`toSummaryTable` in `src/trends/summary-table.ts` flattens the buckets into one table. Each row has the bucket's `start`, then `nights`, `used_nights`, and `summarized_nights` ([How nights combine](trends.md#how-nights-combine)), then the metrics. A metric's column name ends with its display unit, such as `leak_p95 (L/min)`. The result's `link` opens the same range and step on the trends page.
+
+A result has at most 200 rows and keeps the earliest buckets, so the description tells the agent to use `week` for a range over 200 nights and `month` for one over 1,400.
+
 ## Query results
 
 A query tool returns one block of compact JSON text, defined by `agentResult` in `@airway/contract/api/agent`. `toolResult` in `src/mcp/result.ts` builds it, and writes each date or time as an ISO 8601 string:
@@ -105,7 +138,7 @@ A query tool returns one block of compact JSON text, defined by `agentResult` in
 
 Each row is an array instead of an object. The column names appear once, so the result has about 40% fewer characters.
 
-`link` is the explorer link that opens the same query, and `short_link` is its `/s/<code>` form ([Links](explorer.md#links)). A SQL statement has only a `short_link`.
+`link` is the explorer link that opens the same query, and `short_link` is its `/s/<code>` form ([Links](explorer.md#links)). A SQL statement has only a `short_link`. A summary has only a `link`, which opens the trends page, because a summary isn't recorded in the history.
 
 ## Caps
 

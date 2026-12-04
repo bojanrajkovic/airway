@@ -11,6 +11,7 @@ const RULES = [
   "Call describe_datasets before you query. It lists every dataset and column with its units, and the nights that have data.",
   "Lead with the numbers the machine recorded. When you compute a number yourself, say that it's an estimate.",
   "run_query takes and returns display units, and run_sql reads stored units. describe_datasets lists both units for each column.",
+  "Use summarize_nights for how a number changed over weeks or months. It weights each night's AHI by its hours of use; AVG in run_query weights every night equally.",
   "Every query result has a link that opens the query in airway. Give the person that link with your answer.",
 ];
 

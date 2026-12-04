@@ -53,6 +53,7 @@ export const describeDatasetsTool = defineTool(
       "`nights` is the first and last night that has data, and is null before the first import.",
       "Each dataset is a table of the same name in the `derived` schema.",
     ].join(" "),
+    access: "read",
     input: z.strictObject({}),
   },
   (_args, { services, signal }) =>

@@ -4,9 +4,10 @@ import type { Tool, ToolDeps } from "./tool.ts";
 import { describeDatasetsTool } from "./tools/describe-datasets.ts";
 import { runQuery } from "./tools/run-query.ts";
 import { runSql } from "./tools/run-sql.ts";
+import { summarizeNights } from "./tools/summarize-nights.ts";
 
 /** Lists every tool the server offers. */
-export const TOOLS: Tool[] = [describeDatasetsTool, runQuery, runSql];
+export const TOOLS: Tool[] = [describeDatasetsTool, runQuery, runSql, summarizeNights];
 
 /**
  * Builds the MCP server for one request, with every tool bound to the request's author. A client

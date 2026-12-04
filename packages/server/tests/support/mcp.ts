@@ -1,5 +1,20 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { errAsync } from "neverthrow";
 import { onTestFinished } from "vitest";
+import type { ToolServices } from "../../src/mcp/tool.ts";
+
+/** Holds services whose every call fails. A test replaces the services that its tool uses. */
+export const FAILING_SERVICES: ToolServices = {
+  runs: {
+    runSql: () => errAsync({ kind: "cancelled" }),
+    runSpec: () => errAsync({ kind: "cancelled" }),
+  },
+  imported: { read: () => errAsync({ kind: "cancelled" }) },
+  summary: {
+    web: { range: () => errAsync({ kind: "cancelled" }) },
+    mcp: { range: () => errAsync({ kind: "cancelled" }) },
+  },
+};
 
 /** Connects an MCP client that sends each of its HTTP requests to `serve`. */
 export async function connect(
