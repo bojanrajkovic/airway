@@ -34,7 +34,7 @@ A client reads the server's instructions when it connects. `buildInstructions` i
   - lead with the machine's numbers and label its own as estimates
   - use display units with `run_query` and stored units with `run_sql`
   - use `summarize_nights` for a change over weeks or months
-  - give the person the result's link
+  - give the person the result's `short_link` or `link`
 
 The instructions stay under 1,500 characters, because every connected agent holds them in its context.
 

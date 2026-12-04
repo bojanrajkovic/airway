@@ -12,7 +12,7 @@ const RULES = [
   "Lead with the numbers the machine recorded. When you compute a number yourself, say that it's an estimate.",
   "run_query takes and returns display units, and run_sql reads stored units. describe_datasets lists both units for each column.",
   "Use summarize_nights for how a number changed over weeks or months. It weights each night's AHI by its hours of use; AVG in run_query weights every night equally.",
-  "Every query result has a link that opens the query in airway. Give the person that link with your answer.",
+  "Every result has `short_link`, `link`, or both, and each opens the result in airway. Give the person one with your answer.",
 ];
 
 /**

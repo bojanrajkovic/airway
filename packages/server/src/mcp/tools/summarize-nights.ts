@@ -24,13 +24,13 @@ const input = z.strictObject({
     .describe(`Defaults to ${DEFAULT_METRICS.join(", ")}.`),
 });
 
-const DESCRIPTION = `Summarizes a range of nights as one row per night, week, or month, the way airway's trends page does. Use it for how a number changed over time.
+const DESCRIPTION = `Summarizes a range of nights as one row per night, week, or month, the way airway's trends page does. Use it for how a number changed over time. Every figure comes from the machine's own nightly numbers, so report it as recorded.
 
-A week or month combines its nights: a per-hour index such as ahi is averaged with each night weighted by its hours of use, a percentile such as leak_p95 is the median of the nightly values, a maximum is the highest night, and a duration or count is the mean per night. Weeks start on Monday.
+A week or month combines its nights: a per-hour index such as ahi is averaged with each night weighted by its hours of use, a percentile such as leak_p95 is the median of the nightly values, a maximum is the highest night, and a duration or count is the mean over the summarized nights, which excludes unused nights. Weeks start on Monday.
 
-Each row has three counts. \`nights\` is how many of the row's nights are in the range, \`used_nights\` is how many of those nights the machine was used, and \`summarized_nights\` is how many have detailed data and so contribute to the values. A value is null when no night in the row has a value for that metric.
+\`start\` is the first night of the row's week or month, which is before \`from\` when the range begins partway through. Each row has three counts. \`nights\` is how many of the row's nights are in the range, \`used_nights\` is how many of those nights the machine was used, and \`summarized_nights\` is how many have detailed data and so contribute to the values. A value is null when no night in the row has a value for that metric.
 
-${SAMPLE_NAMES.join(", ")} are percentiles of every 2-second sample in the week or month, and need step week or month. Values are in display units. A range covers at most ${String(LIMITS.nights)} nights. A result has at most ${String(AGENT_ROW_LIMIT)} rows and drops the latest ones past that, so use week for a range over ${String(AGENT_ROW_LIMIT)} nights and month for one over ${String(AGENT_ROW_LIMIT * 7)}. Give the person \`link\` with your answer; it opens the same range in airway.
+${SAMPLE_NAMES.join(", ")} are percentiles of every 2-second sample in the week or month, and need step week or month. Lead with leak_p95, the typical night, and use a sample percentile when the question is about the whole week or month. Values are in display units. A range covers at most ${String(LIMITS.nights)} nights. A result has at most ${String(AGENT_ROW_LIMIT)} rows and drops the latest ones past that, so use week for a range over ${String(AGENT_ROW_LIMIT)} nights and month for one over ${String(AGENT_ROW_LIMIT * 7)}. Give the person \`link\` with your answer; it opens the same range in airway.
 
 Example for the weeks of January: {"from":"2030-01-01","to":"2030-01-31","step":"week"}`;
 
