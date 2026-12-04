@@ -9,15 +9,16 @@ export type InstructionsInput = {
 
 const RULES = [
   "Call describe_datasets before you query. It lists every dataset and column with its units, and the nights that have data.",
-  "Lead with the numbers the machine recorded. When you compute a number yourself, say that it's an estimate.",
+  "Lead with the numbers that the tools return, and label any number you calculate yourself as an estimate.",
   "run_query takes and returns display units, and run_sql reads stored units. describe_datasets lists both units for each column.",
   "Use summarize_nights for how a number changed over weeks or months. It weights each night's AHI by its hours of use; AVG in run_query weights every night equally.",
-  "Every result has `short_link`, `link`, or both, and each opens the result in airway. Give the person one with your answer.",
+  "Every query and summary result has a `short_link`, a `link`, or both, and each opens the result in airway. Include one of them in your answer.",
 ];
 
 /**
- * Returns the instructions that an agent reads when it connects. They name the patient, say how
- * nights are scored, name the device, and explain the tools. They state the patient's age in whole
+ * Returns the instructions that an agent reads when it connects. They name the patient and the
+ * device, say that the machine scores the nights, name the rule set that applies at the patient's
+ * age, and explain the tools. They state the patient's age in whole
  * years and omit the birth date.
  */
 export function buildInstructions({ profile, deviceModel, today }: InstructionsInput): string {
@@ -28,7 +29,7 @@ export function buildInstructions({ profile, deviceModel, today }: InstructionsI
       : `The device is a ${deviceModel}.`;
 
   return [
-    `airway holds ${profile.name}'s CPAP data. ${profile.name} is ${String(years)} years old, and airway scores new nights with the ${ruleSetFor(today, profile)} rules. ${device}`,
+    `airway holds ${profile.name}'s CPAP data. ${profile.name} is ${String(years)} years old. ${device} The machine flags every event and scores the AHI. airway records the AASM rule set for ${profile.name}'s age on each night in nights.rule_set. Today the rule set is ${ruleSetFor(today, profile)}. Use it to pick thresholds when you judge a night's numbers.`,
     ...RULES.map((rule) => `- ${rule}`),
   ].join("\n");
 }

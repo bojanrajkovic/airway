@@ -50,6 +50,7 @@ export const describeDatasetsTool = defineTool(
       "Each column has a kind, a role, its stored and display units, its allowed values, and a description.",
       "A column with the role `dimension` or `time` can group rows, and a `metric` can be calculated.",
       "`filter_operations` lists the filter operations for each kind of column.",
+      "`grain` is the smallest `granularity` that run_query accepts for the dataset.",
       "`nights` is the first and last night that has data, and is null before the first import.",
       "Each dataset is a table of the same name in the `derived` schema.",
     ].join(" "),

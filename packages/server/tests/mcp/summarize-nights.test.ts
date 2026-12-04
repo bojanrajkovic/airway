@@ -93,11 +93,12 @@ describe("summarize_nights", () => {
         "ahi",
         "oai",
         "cai",
+        "uai",
         "hi",
         "leak_p95 (L/min)",
         "mask_pressure_p95 (cmH2O)",
       ],
-      rows: [["2030-01-07", 7, 4, 4, 420, 1.4, 0.5, 0.2, 0.7, 12, 9]],
+      rows: [["2030-01-07", 7, 4, 4, 420, 1.4, 0.5, 0.2, null, 0.7, 12, 9]],
       link: LINK,
       truncated: false,
     });
