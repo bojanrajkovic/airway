@@ -45,8 +45,8 @@ catalog:
   libpg-query: 18.3.0
   neverthrow: 8.2.0
   oxfmt: 0.80.0
-  oxlint: 1.95.0
-  oxlint-plugin-eslint: 1.95.0
+  oxlint: 1.96.0
+  oxlint-plugin-eslint: 1.96.0
   oxlint-tsgolint: 7.0.2009
   pg: 8.23.1
   pg-copy-streams: 7.0.0
