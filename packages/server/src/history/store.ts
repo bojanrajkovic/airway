@@ -8,6 +8,7 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { ResultAsync } from "neverthrow";
 import { targetOf } from "../links/short-links.ts";
 import type { Logger } from "../logger.ts";
+import { inSpanAsync } from "../telemetry.ts";
 
 /** The database couldn't be reached, or the statement failed. */
 export type StoreError = { kind: "unavailable"; cause: unknown };
@@ -31,17 +32,26 @@ export class HistoryStore {
 
   /** Writes one run. Postgres sets the run's time. */
   record(entry: HistoryEntry, author: Author): ResultAsync<void, StoreError> {
-    return this.#attempt(
-      this.#db
-        .insert(queryHistory)
-        .values({
-          ...entry,
-          authorEmail: author.email,
-          authorName: author.name,
-          authorChannel: author.channel,
-        })
-        .then(() => undefined),
-    );
+    return inSpanAsync("history.record", (span) => {
+      span.setAttributes({
+        "airway.link.code": entry.shortCode,
+        "airway.channel": author.channel,
+        "airway.history.rows": entry.rowCount,
+        "airway.history.truncated": entry.truncated,
+      });
+
+      return this.#attempt(
+        this.#db
+          .insert(queryHistory)
+          .values({
+            ...entry,
+            authorEmail: author.email,
+            authorName: author.name,
+            authorChannel: author.channel,
+          })
+          .then(() => undefined),
+      );
+    });
   }
 
   /**
@@ -59,36 +69,40 @@ export class HistoryStore {
       // One row past the limit shows that older runs remain.
       .limit(limit + 1);
 
-    return this.#attempt(rows.then((found) => found)).map((found) => {
-      const page = found.slice(0, limit);
-      const entries = page.flatMap(
-        ({ query_history: run, short_links: link }): HistoryEntryView[] => {
-          const target = targetOf(link);
+    return inSpanAsync("history.list", (span) =>
+      this.#attempt(rows.then((found) => found)).map((found) => {
+        const page = found.slice(0, limit);
+        const entries = page.flatMap(
+          ({ query_history: run, short_links: link }): HistoryEntryView[] => {
+            const target = targetOf(link);
 
-          return target === undefined
-            ? []
-            : [
-                {
-                  id: run.id,
-                  shortCode: run.shortCode,
-                  target,
-                  author: {
-                    email: run.authorEmail,
-                    name: run.authorName,
-                    channel: run.authorChannel,
+            return target === undefined
+              ? []
+              : [
+                  {
+                    id: run.id,
+                    shortCode: run.shortCode,
+                    target,
+                    author: {
+                      email: run.authorEmail,
+                      name: run.authorName,
+                      channel: run.authorChannel,
+                    },
+                    ranAt: run.ranAt,
+                    rowCount: run.rowCount,
+                    truncated: run.truncated,
                   },
-                  ranAt: run.ranAt,
-                  rowCount: run.rowCount,
-                  truncated: run.truncated,
-                },
-              ];
-        },
-      );
+                ];
+          },
+        );
 
-      return {
-        entries,
-        before: found.length > limit ? (page.at(-1)?.query_history.id ?? null) : null,
-      };
-    });
+        span.setAttribute("airway.history.entries", entries.length);
+
+        return {
+          entries,
+          before: found.length > limit ? (page.at(-1)?.query_history.id ?? null) : null,
+        };
+      }),
+    );
   }
 }

@@ -498,3 +498,14 @@ flowchart TD
 - **Failed runs.** The short link is stored before the query runs, so a run that fails or is cancelled leaves only its link row. The next run of the same target reuses the link row.
 
 `HistoryStore.list({ before, limit })` in `packages/server/src/history/store.ts` returns a page of runs, newest first, each with the spec or statement that it ran. `before` on the page is the id to pass for the next page, and is null on the last page. A run whose stored spec no longer parses is left out of the page.
+
+The short-link and history methods each run in a span:
+
+| Span | Attributes |
+|---|---|
+| `links.shorten` | `airway.link.kind` (`spec` or `sql`) and `airway.link.code` |
+| `links.resolve` | `airway.link.code`, and `airway.link.kind` when the code has a link |
+| `history.record` | `airway.link.code`, `airway.channel`, `airway.history.rows`, and `airway.history.truncated` |
+| `history.list` | `airway.history.entries`, the number of runs on the page |
+
+A span that fails has the error's kind as `error.type`, such as `code_collision`, `not_found`, or `unavailable`.
