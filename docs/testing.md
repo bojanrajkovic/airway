@@ -129,4 +129,4 @@ The expected file contains `failedNights` and the counts that `countDerived` ret
 
 ## The lint fixture test
 
-`tests/lint.test.ts` checks that the rules that its fixtures break still report. `tests/fixtures/lint/violations.ts` breaks the TypeScript rules, and `packages/web/tests/fixtures/lint/violations.tsx` breaks the React rules that Oxlint turns off by default. [Development](development.md#lint-and-format) explains why the test exists.
+`tests/lint.test.ts` checks that the rules that its fixtures break still report. `tests/fixtures/lint/violations.ts` breaks the TypeScript rules, and `packages/web/tests/fixtures/lint/violations.tsx` breaks the React rules that Oxlint turns off by default. `packages/web/tests/fixtures/lint/violations.css` sets one literal per property that stylelint covers, and the test also lints `tokens.css` to check that its literals pass. [Development](development.md#lint-and-format) explains why the test exists.

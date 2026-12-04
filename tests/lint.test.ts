@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import stylelint from "stylelint";
 import { expect, it } from "vitest";
 import { z } from "zod";
 
@@ -59,4 +60,28 @@ it("reports each violation in the lint fixtures", () => {
     "typescript(strict-boolean-expressions)": 3,
     "typescript(switch-exhaustiveness-check)": 1,
   });
+});
+
+// Stylelint reports a literal color, size, or duration outside tokens.css. The fixture sets one
+// literal for each property that stylelint checks, and tokens.css, which contains only literals,
+// passes.
+it("reports each literal in the CSS lint fixture", async () => {
+  const { results } = await stylelint.lint({
+    files: [
+      "packages/web/tests/fixtures/lint/violations.css",
+      "packages/web/src/styles/tokens.css",
+    ],
+  });
+
+  const reported = results.flatMap(({ source, warnings }) =>
+    warnings.map(({ line, rule }) => `${path.basename(source ?? "")}:${String(line)} ${rule}`),
+  );
+  expect(new Set(reported)).toEqual(
+    new Set([
+      ...[3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(
+        (line) => `violations.css:${String(line)} scale-unlimited/declaration-strict-value`,
+      ),
+      "violations.css:13 declaration-property-value-disallowed-list",
+    ]),
+  );
 });

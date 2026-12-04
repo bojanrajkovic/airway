@@ -1,0 +1,160 @@
+/*
+ * Design tokens. Every other stylesheet reads these variables, and stylelint rejects literal
+ * colors, sizes, and durations anywhere else. The contrast test reads the colors in this file.
+ */
+:root {
+  --color-page: #ffffff;
+  --color-text: #111111;
+  --color-text-muted: #5f5f5f;
+  --color-text-destructive: #a3200d;
+  --color-rule: #111111;
+  --color-rule-dotted: #808080;
+  --color-grid: #d4d4d4;
+  --color-row-selected: #f2f2f2;
+  --color-focus-ring: #1d5fa8;
+  --color-marker-line: #9e9e9e;
+  --color-marker-glyph: #5f5f5f;
+  --color-scrim: rgb(17 17 17 / 0.35);
+
+  --color-event-obstructive: #c7350e;
+  --color-event-central: #1d5fa8;
+  --color-event-hypopnea: #8a6d00;
+  --color-event-unclassified: #5f5f5f;
+
+  --color-series-1: #111111;
+  --color-series-2: #1d5fa8;
+  --color-series-3: #c7350e;
+  --color-series-4: #8a6d00;
+  --color-series-5: #2e7d4f;
+  --color-series-6: #7a3e9d;
+  --color-series-7: #0e7c86;
+  --color-series-8: #b0457a;
+  --color-series-9: #5f5f5f;
+  --color-series-10: #a0522d;
+
+  --heatmap-all-0: #f2eaf6;
+  --heatmap-all-1: #d7bee4;
+  --heatmap-all-2: #ae82c6;
+  --heatmap-all-3: #7a3e9d;
+  --heatmap-all-4: #45205c;
+  --heatmap-obstructive-0: #fbede7;
+  --heatmap-obstructive-1: #f4c3b2;
+  --heatmap-obstructive-2: #e88a6b;
+  --heatmap-obstructive-3: #c7350e;
+  --heatmap-obstructive-4: #7a1f06;
+  --heatmap-central-0: #e9f0f8;
+  --heatmap-central-1: #bbd2eb;
+  --heatmap-central-2: #7ba6d6;
+  --heatmap-central-3: #1d5fa8;
+  --heatmap-central-4: #0e3564;
+  --heatmap-hypopnea-0: #f7f1dc;
+  --heatmap-hypopnea-1: #e6d592;
+  --heatmap-hypopnea-2: #c4a63a;
+  --heatmap-hypopnea-3: #8a6d00;
+  --heatmap-hypopnea-4: #4f3e00;
+  --heatmap-unclassified-0: #f2f2f2;
+  --heatmap-unclassified-1: #d4d4d4;
+  --heatmap-unclassified-2: #9e9e9e;
+  --heatmap-unclassified-3: #5e5e5e;
+  --heatmap-unclassified-4: #111111;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-size-axis: 10px;
+  --font-size-caption: 11px;
+  --font-size-label: 12px;
+  --font-size-body: 13px;
+  --font-size-app-name: 15px;
+  --font-size-title: 20px;
+  --font-size-headline: 34px;
+
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-28: 28px;
+
+  --radius: 3px;
+  --rule-width: 1px;
+  --underline-width: 2px;
+  --focus-ring-width: 2px;
+  --chart-line-width: 1.4px;
+  --control-height: 32px;
+
+  --duration: 150ms;
+}
+
+/* Taller controls are easier to tap on a touch screen. */
+@media (pointer: coarse) {
+  :root {
+    --control-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration: 0s;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-page: #0b0b0c;
+    --color-text: #f2f2f2;
+    --color-text-muted: #a3a3a3;
+    --color-text-destructive: #ff8a70;
+    --color-rule: #f2f2f2;
+    --color-rule-dotted: #757575;
+    --color-grid: #3a3a3a;
+    --color-row-selected: #1a1a1a;
+    --color-focus-ring: #7db3f5;
+    --color-marker-line: #6a6a6a;
+    --color-marker-glyph: #a3a3a3;
+    --color-scrim: rgb(0 0 0 / 0.6);
+
+    --color-event-obstructive: #ff7a52;
+    --color-event-central: #7db3f5;
+    --color-event-hypopnea: #e3c24d;
+    --color-event-unclassified: #a3a3a3;
+
+    --color-series-1: #f2f2f2;
+    --color-series-2: #7db3f5;
+    --color-series-3: #ff7a52;
+    --color-series-4: #e3c24d;
+    --color-series-5: #6fcf97;
+    --color-series-6: #c39be8;
+    --color-series-7: #5fd0da;
+    --color-series-8: #f08fc0;
+    --color-series-9: #a3a3a3;
+    --color-series-10: #d9a074;
+
+    --heatmap-all-0: #1c1522;
+    --heatmap-all-1: #3b2a4d;
+    --heatmap-all-2: #6b4a8c;
+    --heatmap-all-3: #a27bcb;
+    --heatmap-all-4: #d9bdf2;
+    --heatmap-obstructive-0: #241410;
+    --heatmap-obstructive-1: #5a2414;
+    --heatmap-obstructive-2: #9c3f22;
+    --heatmap-obstructive-3: #e0623a;
+    --heatmap-obstructive-4: #ffb199;
+    --heatmap-central-0: #121b26;
+    --heatmap-central-1: #1d3a5c;
+    --heatmap-central-2: #2f629c;
+    --heatmap-central-3: #5e9be0;
+    --heatmap-central-4: #b5d5fa;
+    --heatmap-hypopnea-0: #1f1b0c;
+    --heatmap-hypopnea-1: #4a3e12;
+    --heatmap-hypopnea-2: #80691a;
+    --heatmap-hypopnea-3: #bfa030;
+    --heatmap-hypopnea-4: #f0dc8a;
+    --heatmap-unclassified-0: #1a1a1a;
+    --heatmap-unclassified-1: #3a3a3a;
+    --heatmap-unclassified-2: #6a6a6a;
+    --heatmap-unclassified-3: #a8a8a8;
+    --heatmap-unclassified-4: #f2f2f2;
+  }
+}

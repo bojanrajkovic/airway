@@ -12,7 +12,7 @@ You need [mise](https://mise.jdx.dev) and a container runtime, [Podman](https://
 | `pnpm build` | Runs each package's `build`, which builds the web app into the server's `dist/public/` and bundles the server |
 | `pnpm check` | Runs `typecheck`, `lint`, `format:check`, and `test`, reporting every failure instead of stopping at the first |
 | `pnpm typecheck` | Runs `tsc` on the root project, then each package's own `typecheck` script |
-| `pnpm lint` | Oxlint, with type-aware rules |
+| `pnpm lint` | Runs Oxlint with type-aware rules, then stylelint on the web app's CSS ([Web](web.md#design-tokens)) |
 | `pnpm format` / `format:check` | `format` rewrites files with Oxfmt, and `format:check` only reports the files it would change |
 | `pnpm test` | The unit tests |
 | `pnpm test:db` | The database tests; start Postgres first |

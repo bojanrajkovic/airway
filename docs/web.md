@@ -6,7 +6,50 @@
 
 `src/main.ts` loads `temporal-polyfill` only in browsers without a native `Temporal`, then imports `src/start.tsx`, which renders the app. The polyfill loads before the app, so a module that uses `Temporal` at import time works in every browser.
 
-The page follows the device's light or dark setting, because `index.html` and `src/styles/base.css` both declare `color-scheme: light dark`. The app imports `base.css`.
+The page follows the device's light or dark setting, because `index.html` and `src/styles/base.css` both declare `color-scheme: light dark`. The app imports `base.css`, which imports `tokens.css` and sets the page color, text color, font, and focus ring.
+
+## Design tokens
+
+`src/styles/tokens.css` defines every color, font size, spacing step, radius, and duration that the app uses, as CSS custom properties on `:root`. Every other stylesheet reads them with `var()`. Dark values override the light ones under `@media (prefers-color-scheme: dark)`.
+
+| Group | Tokens | Used for |
+|---|---|---|
+| Surfaces | `--color-page`, `--color-row-selected`, `--color-scrim` | `--color-page`: the page and every overlay. `--color-row-selected`: a hovered or selected row. `--color-scrim`: the dimmed layer behind a dialog or sheet |
+| Text | `--color-text`, `--color-text-muted`, `--color-text-destructive` | `--color-text`: body text and links. `--color-text-muted`: labels and captions. `--color-text-destructive`: destructive actions |
+| Rules | `--color-rule`, `--color-rule-dotted`, `--color-grid` | `--color-rule`: the solid rule between sections and under headers. `--color-rule-dotted`: the dotted rule between rows. `--color-grid`: chart grid lines |
+| Focus | `--color-focus-ring`, `--focus-ring-width` | The color and width of the `:focus-visible` outline |
+| Events | `--color-event-obstructive`, `-central`, `-hypopnea`, `-unclassified` | The four event types, wherever they appear |
+| Markers | `--color-marker-line`, `--color-marker-glyph` | `--color-marker-line`: the dotted line that marks an event on a chart. `--color-marker-glyph`: the glyph at the top of that line |
+| Series | `--color-series-1` to `-10` | Explorer series, in order. The second series is drawn with a dashed line |
+| Heatmap | `--heatmap-all-0` to `-4`, and the same for `obstructive`, `central`, `hypopnea`, `unclassified` | Heatmap cells for 0, 1, 2, 3, and 4 or more events per hour |
+| Type | `--font-sans`, `--font-mono`, `--font-size-axis` (10 px), `-caption` (11), `-label` (12, chips and table headers), `-body` (13), `-app-name` (15), `-title` (20), `-headline` (34) | The system font stack, and `ui-monospace` for SQL and raw specs |
+| Spacing | `--space-2`, `-4`, `-6`, `-8`, `-12`, `-16`, `-24`, `-28` | Margins, padding, and gaps, in pixels |
+| Shape | `--radius` (3 px), `--rule-width` (1 px), `--underline-width` (2 px), `--chart-line-width` (1.4 px), `--control-height` | `--radius`: corners. `--rule-width`: rules and borders. `--underline-width`: the selected toggle's underline. `--chart-line-width`: chart lines. `--control-height`: buttons and inputs |
+| Motion | `--duration` | Transitions |
+
+Fonts come from the device, because the CSP blocks fonts from other hosts. `--control-height` is 32 px, and 44 px when `@media (pointer: coarse)` matches, so controls are easier to tap on a touch screen. `--duration` is `0s` under `@media (prefers-reduced-motion: reduce)`.
+
+Sections use the page background, without cards, shadows, or fills behind them. A solid rule separates sections and a dotted rule separates rows. Color appears only on the event types, the heatmap, the second series, the focus ring, and destructive actions.
+
+### Literal values
+
+`pnpm lint` runs stylelint over `packages/*/src/**/*.css`, CSS Modules included, with the rules in `stylelint.config.js`. Outside `tokens.css`, these properties must use `var()`: colors (any property ending in `color`, plus `background`), `font-size`, `margin`, `padding`, `gap`, `border-radius`, `transition`, and `transition-duration`. Stylelint also checks the longhand values inside a shorthand, so it reports `border: 1px solid #111` and `font: 12px system-ui`. The only literals allowed are `0`, `inherit`, `currentColor`, `transparent`, and `none`. A size can use `calc()` over tokens, such as `calc(var(--space-4) * 2)`. A color value can't use a function such as `rgb()` or `color-mix()`, because the function would produce a color that the contrast test doesn't check.
+
+Stylelint allows two other kinds of value. A `transition` can include property names and easing keywords, as in `transition: opacity var(--duration) ease-out`. A color property can use a system color such as `Highlight` or `ButtonText`, which the device supplies in forced-colors mode. Use system colors only inside `@media (forced-colors: active)`.
+
+Outside `tokens.css`, a custom property can't be set to a literal color either, so stylelint reports `--button-color: #1d5fa8` and accepts `--button-color: var(--color-text)`.
+
+To add a value, add a token to `tokens.css`, with a dark value if it's a color, and read it with `var()`.
+
+### Contrast check
+
+The contrast test, `tests/styles/tokens.test.ts`, reads `tokens.css` and checks each pair of colors that the page uses against WCAG AA, in the light and dark schemes:
+
+- Each text token meets 4.5:1 on the page color and on the selected-row color.
+- The rules, the focus ring, the marker glyph, and the four event colors meet 3:1 on the page color and on the selected-row color.
+- Each series color meets 3:1 on the page color.
+
+Every color is a token, so the contrast test replaces contrast checks on rendered pages. When you add a color token for text, an icon, a border, or a focus ring, add it to the contrast test. The contrast test skips `--color-grid` and `--color-marker-line`, which are faint on purpose: grid lines give a chart its structure, and each marker line ends at a marker glyph, which the contrast test checks. It also skips the heatmap ramps, whose lowest steps are close to the page color on purpose.
 
 ## The React Compiler
 
@@ -20,4 +63,3 @@ The build runs the React Compiler through Babel. The compiler adds `useMemo` and
 
 The server sends one policy, which comes from `@airway/contract/csp`. The policy lets the page load resources only from airway itself, and it blocks inline scripts, inline styles, plugins, and framing. Vite's dev server leaves the policy header out, because hot reload needs inline scripts.
 
-Design tokens, components, routes, and time display aren't built yet.
