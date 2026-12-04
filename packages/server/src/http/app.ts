@@ -4,6 +4,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { trpcServer } from "@hono/trpc-server";
 import { Hono, type Context } from "hono";
 import { requireAuthor, type AuthorEnv } from "../auth/middleware.ts";
+import { routes as mcpRoutes } from "../mcp/routes.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { createServices } from "../runtime/services.ts";
 import type { Readiness } from "../runtime/startup.ts";
@@ -63,6 +64,8 @@ export function createApp(ctx: AppContext, { webRoot, readiness }: AppOptions): 
       createContext: (_options, c: Context<AuthorEnv>) => createContext(ctx, services, c),
     }),
   );
+
+  app.route("/mcp", mcpRoutes(ctx, services));
 
   if (webRoot !== undefined) {
     // Built assets have hashed names, so a request for a missing asset returns 404 instead of the
