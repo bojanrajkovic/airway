@@ -6,10 +6,12 @@ import {
   Outlet,
   redirect,
   type Router,
-  useRouteContext,
   type RouterHistory,
+  useRouteContext,
 } from "@tanstack/react-router";
 import { AppShell } from "./layout/AppShell.tsx";
+import { RouteError } from "./layout/RouteError.tsx";
+import { RouteNotFound } from "./layout/RouteNotFound.tsx";
 
 /** Resolves to the values that every route can read with `useRouteContext`. */
 export type RouterContext = { status: Pick<AppStatus, "displayName" | "deviceModel"> };
@@ -102,7 +104,13 @@ export type AppRouter = Router<typeof routeTree>;
 
 /** Creates a router with airway's route tree and the given context and history. */
 export function createAppRouter({ context, history }: AppRouterOptions): AppRouter {
-  return createRouter({ routeTree, context, ...(history === undefined ? {} : { history }) });
+  return createRouter({
+    routeTree,
+    context,
+    ...(history === undefined ? {} : { history }),
+    defaultErrorComponent: RouteError,
+    defaultNotFoundComponent: RouteNotFound,
+  });
 }
 
 declare module "@tanstack/react-router" {
