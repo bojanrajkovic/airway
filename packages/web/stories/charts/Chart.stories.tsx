@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor } from "storybook/test";
 import { Chart } from "../../src/charts/Chart.tsx";
 import { echarts } from "../../src/charts/echarts.ts";
+import type { Marker } from "../../src/charts/markers.ts";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 
 // Fourteen synthetic nights. `wave` returns a sine wave of values across them, so each line curves.
@@ -28,6 +29,19 @@ const pressure = ({ from, to }: typeof FALL_BACK): number[][] =>
     from.add({ minutes: index * 5 }).epochMilliseconds,
     Math.round((10 + Math.sin(index / 6)) * 10) / 10,
   ]);
+// A settings change and two notes. Two of them fall in the same week, and all three in the same
+// month.
+const MARKERS: Marker[] = [
+  { kind: "settings", night: Temporal.PlainDate.from("2026-11-12"), label: "EPR 3 → 2" },
+  { kind: "note", night: Temporal.PlainDate.from("2026-11-14"), label: "Sam fitted a new cushion" },
+  { kind: "note", night: Temporal.PlainDate.from("2026-11-19"), label: "Robin had a cold" },
+];
+const WEEKS = Array.from({ length: 13 }, (_, index) =>
+  Temporal.PlainDate.from("2026-09-07").add({ weeks: index }),
+);
+const MONTHS = Array.from({ length: 6 }, (_, index) =>
+  Temporal.PlainDate.from("2026-06-01").add({ months: index }),
+);
 
 const meta = {
   component: Chart,
@@ -132,28 +146,73 @@ export const OrdinaryNight: Story = {
   },
 };
 
-export const Tooltip: Story = {
-  ...TwoSeries,
-  play: async ({ canvas }) => {
+/** Returns a play function that opens the tooltip on the `dataIndex` point of the first series. */
+const openTooltip =
+  (dataIndex: number, text: string): NonNullable<Story["play"]> =>
+  async ({ canvas }) => {
     const chart = canvas.getByRole("img");
     const showTip = (): void => {
-      echarts.getInstanceByDom(chart)?.dispatchAction({
-        type: "showTip",
-        seriesIndex: 0,
-        dataIndex: 4,
-      });
+      echarts
+        .getInstanceByDom(chart)
+        ?.dispatchAction({ type: "showTip", seriesIndex: 0, dataIndex });
     };
 
     // ECharts builds the chart after the first render, so the story dispatches `showTip` until the
     // tooltip appears.
     await waitFor(async () => {
       showTip();
-      await expect(chart).toHaveTextContent("Leak, recomputed");
+      await expect(chart).toHaveTextContent(text);
     });
     // When the color scheme changes, `Chart` redraws and ECharts closes the tooltip, so the story
     // reopens it for each screenshot. The story uses `setTimeout` to wait for the redraw.
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
       setTimeout(showTip);
     });
+  };
+
+export const Tooltip: Story = { ...TwoSeries, play: openTooltip(4, "Leak, recomputed") };
+
+export const MarkersByNight: Story = {
+  args: {
+    "aria-label":
+      "AHI per night, Nov 10 to Nov 23. A diamond marks a settings change on Nov 12, and triangles mark notes on Nov 14 and Nov 19. Synthetic data.",
+    x: { kind: "night", step: SummaryStep.Night, buckets: NIGHTS, markers: MARKERS },
   },
+};
+
+export const MarkersByWeek: Story = {
+  args: {
+    "aria-label":
+      "AHI per week, Sep 7 to Dec 6. A diamond and a triangle mark the week of Nov 9, and a triangle marks the week of Nov 16. Synthetic data.",
+    x: { kind: "night", step: SummaryStep.Week, buckets: WEEKS, markers: MARKERS },
+    series: [
+      {
+        type: "line",
+        name: "AHI",
+        unit: { unit: "/h", decimals: 1 },
+        data: WEEKS.map((_, index) => Math.round((2.4 + Math.sin(index / 2)) * 10) / 10),
+      },
+    ],
+  },
+};
+
+export const MarkersByMonth: Story = {
+  args: {
+    "aria-label":
+      "AHI per month, June to November. A diamond and a triangle mark November. Synthetic data.",
+    x: { kind: "night", step: SummaryStep.Month, buckets: MONTHS, markers: MARKERS },
+    series: [
+      {
+        type: "line",
+        name: "AHI",
+        unit: { unit: "/h", decimals: 1 },
+        data: [3.1, 2.8, 2.6, 2.9, 2.2, 1.9],
+      },
+    ],
+  },
+};
+
+export const MarkerTooltip: Story = {
+  ...MarkersByWeek,
+  play: openTooltip(9, "Sam fitted a new cushion"),
 };

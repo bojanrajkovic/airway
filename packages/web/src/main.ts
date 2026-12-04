@@ -4,6 +4,8 @@ if (!("Temporal" in globalThis)) {
   await import("temporal-polyfill/global");
 }
 
+// Turns off zod's eval check before the app's modules build their contract schemas.
+await import("./zod.ts");
 const { start } = await import("./start.tsx");
 const root = document.getElementById("root");
 

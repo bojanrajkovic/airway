@@ -225,7 +225,7 @@ At build time, Vite's `html.cspNonce` option adds the meta tag to `index.html` a
 
 The server sends every other response with `CSP`, whose `style-src` allows only `'self'`.
 
-In dev, the placeholder stays in the page. The browser still applies every style, because the dev server leaves out the policy header.
+In dev, the placeholder stays in the page. The browser still applies every style, because the dev server leaves out the policy header. `vite preview` sends `pageCsp(CSP_NONCE)` with every response, so the build runs under the page's policy with the placeholder as its nonce.
 
 ```mermaid
 sequenceDiagram

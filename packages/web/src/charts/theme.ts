@@ -14,11 +14,13 @@ export type HeatmapRamp = "all" | EventColor;
  * Resolves to the chart colors and sizes from tokens.css. `echarts` is the theme that `Chart`
  * passes to ECharts. `events` and `heatmap` are the colors that a chart sets on its own series and
  * visual map. Each heatmap ramp lists the colors for 0, 1, 2, 3, and 4 or more events per hour.
+ * `marker` contains the colors of a marker's line and shape.
  */
 export type ChartTheme = {
   echarts: Record<string, unknown>;
   events: Record<EventColor, string>;
   heatmap: Record<HeatmapRamp, string[]>;
+  marker: { line: string; glyph: string };
 };
 
 /**
@@ -83,6 +85,7 @@ function readTheme(): ChartTheme {
       unclassified: token("color-event-unclassified"),
     },
     heatmap,
+    marker: { line: token("color-marker-line"), glyph: token("color-marker-glyph") },
   };
 }
 

@@ -609,6 +609,9 @@ importers:
       temporal-polyfill:
         specifier: 'catalog:'
         version: 1.0.9
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       '@babel/core':
         specifier: 'catalog:'

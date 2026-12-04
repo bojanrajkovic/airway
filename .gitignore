@@ -7,3 +7,6 @@ dist/
 __screenshots__/
 .env
 *.tsbuildinfo
+
+# Vitest browser mode writes test attachments here.
+.vitest/

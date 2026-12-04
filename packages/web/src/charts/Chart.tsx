@@ -4,13 +4,67 @@ import { useEffect, useRef } from "react";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { axisOption, type TimeAxis } from "./axes.ts";
 import { echarts, type ChartOption, type ChartSeries, type EChartsType } from "./echarts.ts";
-import { useChartTheme } from "./theme.ts";
+import { MARKER_PATHS, markerBuckets, type Marker, type MarkerBucket } from "./markers.ts";
+import { useChartTheme, type ChartTheme } from "./theme.ts";
 import { axisTooltip } from "./tooltip.ts";
 
 // The mockups draw the second series with 4 px dashes and 3 px gaps.
 const DASHED = [4, 3];
 // Six labels such as `01:00 EST` fit across a phone.
 const MAX_TICKS = 6;
+// A 20 px top margin fits a marker's shape above its line. `MARKER_Y` centers the shape 10 px from
+// the top.
+const MARKER_GRID = { top: 20 };
+const MARKER_Y = 10;
+const MARKER_SIZE = 8;
+// When a bucket has two shapes, `markPoint` moves each one 5 px to either side of the line.
+const MARKER_OFFSET = 5;
+const MARKER_KINDS: Marker["kind"][] = ["settings", "note"];
+
+/**
+ * Returns the `markLine` option that draws a dotted vertical line on each bucket in `buckets`. The
+ * lines are `silent` because the axis tooltip lists the markers.
+ */
+function markLine(
+  buckets: MarkerBucket[],
+  theme: ChartTheme,
+): NonNullable<ChartSeries["markLine"]> {
+  return {
+    silent: true,
+    symbol: "none",
+    label: { show: false },
+    lineStyle: { color: theme.marker.line, type: "dotted", width: 1 },
+    data: buckets.map(({ bucket }) => ({ xAxis: bucket.toString() })),
+  };
+}
+
+/**
+ * Returns the `markPoint` option that draws one shape from `MARKER_PATHS` for each kind of marker
+ * in each bucket, above the bucket's line.
+ */
+function markPoint(
+  buckets: MarkerBucket[],
+  theme: ChartTheme,
+): NonNullable<ChartSeries["markPoint"]> {
+  return {
+    silent: true,
+    symbolSize: MARKER_SIZE,
+    label: { show: false },
+    itemStyle: { color: theme.marker.glyph },
+    data: buckets.flatMap(({ bucket, markers }) => {
+      const kinds = MARKER_KINDS.filter((kind) => markers.some((marker) => marker.kind === kind));
+
+      // `y` is in pixels from the chart's top and overrides the y of `coord`.
+      return kinds.map((kind, index) => ({
+        name: kind,
+        coord: [bucket.toString(), 0],
+        y: MARKER_Y,
+        symbol: `path://${MARKER_PATHS[kind]}`,
+        symbolOffset: [kinds.length === 1 ? 0 : (index * 2 - 1) * MARKER_OFFSET, 0],
+      }));
+    }),
+  };
+}
 
 /** Resolves to a series with the name and unit that the tooltip shows. */
 export type Series = ChartSeries & { name: string; unit: ColumnUnit };
@@ -45,7 +99,9 @@ export function Chart({ height, x, series, option, ...aria }: ChartProps): React
     chart.current?.setTheme(theme.echarts);
   }, [theme]);
 
+  const markers = x.kind === "night" ? markerBuckets(x.markers ?? [], x.step, x.buckets) : [];
   const chartOption: ChartOption = {
+    ...(markers.length > 0 && { grid: MARKER_GRID }),
     ...option,
     xAxis: axisOption(x, zone, MAX_TICKS),
     // The axis tooltip shows one y value per series. A heatmap cell has a count for an x and y
@@ -56,14 +112,23 @@ export function Chart({ height, x, series, option, ...aria }: ChartProps): React
       formatter: axisTooltip(
         x,
         series.map(({ unit }) => unit),
+        markers,
         zone,
       ),
     },
-    series: series.map((item, index) =>
-      item.type === "line" && index === 1
+    series: series.map((item, index) => {
+      if (index === 0 && markers.length > 0) {
+        return {
+          ...item,
+          markLine: markLine(markers, theme),
+          markPoint: markPoint(markers, theme),
+        };
+      }
+
+      return item.type === "line" && index === 1
         ? { ...item, lineStyle: { type: DASHED, ...item.lineStyle } }
-        : item,
-    ),
+        : item;
+    }),
   };
 
   return (

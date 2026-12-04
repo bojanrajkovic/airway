@@ -1,5 +1,6 @@
 import { SummaryStep } from "@airway/contract/api/summary";
 import { formatInstant, formatTime, nightLabel, shortNightLabel } from "../lib/format.ts";
+import type { Marker } from "./markers.ts";
 
 const MINUTES_PER_HOUR = 60;
 const MINUTES_PER_DAY = 1440;
@@ -10,11 +11,13 @@ const DISAMBIGUATIONS = ["earlier", "later"] as const;
 /**
  * Resolves to a chart's time axis. An `instant` axis runs from `from` to `to`. A `night` axis has
  * one category for each bucket of the summary step, and `buckets` lists each bucket's first night
- * in order. An `hour` axis has one category for each hour of the night, such as 21 or 3, in order.
+ * in order. `markers` lists the settings changes and notes that `Chart` marks, each on the bucket
+ * that contains its night.
+ * An `hour` axis has one category for each hour of the night, such as 21 or 3, in order.
  */
 export type TimeAxis =
   | { kind: "instant"; from: Temporal.Instant; to: Temporal.Instant }
-  | { kind: "night"; step: SummaryStep; buckets: Temporal.PlainDate[] }
+  | { kind: "night"; step: SummaryStep; buckets: Temporal.PlainDate[]; markers?: Marker[] }
   | { kind: "hour"; hours: number[] };
 
 /**
