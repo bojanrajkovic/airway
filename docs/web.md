@@ -155,6 +155,18 @@ Then:
 3. Run `pnpm lint`. For each literal that stylelint reports, substitute a token: a color token for a color, `var(--space-*)` for spacing, `var(--duration)` for a transition, `var(--radius)` for a corner, and `calc(-1 * var(--rule-width))` for a 1 px overlap. When the component reads a registry variable that `theme.css` doesn't set yet, set the variable to a token in `theme.css`.
 4. If you added a color token for the component, add it to the contrast test.
 
+## Component gallery
+
+The gallery is a [Storybook](https://storybook.js.org) of every component and page state, built from the stories in `packages/web/stories/`. Run `pnpm storybook` and open http://localhost:6006. The gallery follows the device's light or dark setting.
+
+A story file renders one component in its main states, one story per state. Story files mirror `src/`: the stories for `src/ui/aria/Button.tsx` go in `stories/ui/aria/Button.stories.tsx`. When you add a component or a page state, add a story for it. Each overlay, such as Select or Dialog, has a story that renders it open. The story either sets a prop such as `defaultOpen` or opens the overlay in its `play` function. The story for a component that renders router links, such as `AppShell`, uses the `withRouter` decorator from `stories/support/router.tsx`.
+
+Storybook loads `vite.config.ts`, so stories build like the app, with the React Compiler, the `@/` alias, and CSS Modules. `.storybook/main.ts` drops the plugin that starts the server. `.storybook/preview.tsx` imports `base.css` and adds the page gutter around each story. Docgen, which reads prop types for the Controls panel, is off because it needs the TypeScript 6 API. The Controls panel lists only the props that a story sets.
+
+`pnpm test:browser` runs each story as a test in Chromium, through Storybook's Vitest addon. A story fails when it throws, when its `play` function fails, or when [axe](https://github.com/dequelabs/axe-core) finds an accessibility violation. After each story, `takeScreenshots` saves screenshots of it to `tests/__screenshots__/` at desktop and phone widths, in light and dark. Each file is named `<story id>-<viewport>-<scheme>.png`, such as `ui-aria-button--primary-phone-dark.png`. CI uploads that folder, so a PR's screenshots come from its stories. Browser tests that check behavior stay in `tests/`.
+
+Only `pnpm storybook` and `pnpm test:browser` build the gallery, so the web build and the image leave it out.
+
 ## The React Compiler
 
 The build runs the React Compiler through Babel. The compiler adds `useMemo` and `useCallback` where they help, so we don't write them by hand. Code has to follow the [Rules of React](https://react.dev/reference/rules), and lint reports code that breaks them.

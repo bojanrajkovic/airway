@@ -11,7 +11,6 @@ import { render } from "vitest-browser-react";
 import { RouteError } from "../src/layout/RouteError.tsx";
 import { createAppRouter } from "../src/router.tsx";
 import "../src/styles/base.css";
-import { takeScreenshots } from "./support/screenshots.ts";
 
 async function renderAt(
   path: string,
@@ -58,7 +57,6 @@ it("renders the shell on /trends with Trends as the current page", async () => {
   await expect
     .element(screen.getByRole("link", { name: "Explore" }))
     .not.toHaveAttribute("aria-current");
-  await takeScreenshots("shell");
 });
 
 it("redirects / to /trends", async () => {

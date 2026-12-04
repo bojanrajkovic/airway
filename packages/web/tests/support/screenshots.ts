@@ -1,4 +1,8 @@
-import { commands, page } from "vitest/browser";
+import { commands, page, server } from "vitest/browser";
+
+// The absolute path of tests/__screenshots__/, so tests and stories in any folder save to the
+// folder that CI uploads. Vite serves this module at its path relative to the project root.
+const FOLDER = `${server.config.root}${new URL("../__screenshots__", import.meta.url).pathname}`;
 
 const VIEWPORTS = [
   { label: "desktop", width: 1280, height: 800 },
@@ -20,8 +24,8 @@ declare module "vitest/browser" {
 }
 
 /**
- * Saves `name`-<viewport>-<scheme>.png for desktop and phone, in light and dark, next to the test
- * under __screenshots__/. CI uploads the files as the PR's screenshots, for people to look at.
+ * Saves `name`-<viewport>-<scheme>.png for desktop and phone, in light and dark, to
+ * packages/web/tests/__screenshots__/. CI uploads the files as the PR's screenshots.
  */
 export async function takeScreenshots(name: string): Promise<void> {
   for (const { label, width, height } of VIEWPORTS) {
@@ -29,7 +33,7 @@ export async function takeScreenshots(name: string): Promise<void> {
 
     for (const scheme of SCHEMES) {
       await commands.setColorScheme(scheme);
-      await page.screenshot({ path: `__screenshots__/${name}-${label}-${scheme}.png` });
+      await page.screenshot({ path: `${FOLDER}/${name}-${label}-${scheme}.png` });
     }
   }
 }

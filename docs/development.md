@@ -9,6 +9,7 @@ You need [mise](https://mise.jdx.dev) and a container runtime, [Podman](https://
 | Script | What it does |
 |---|---|
 | `pnpm dev` | Vite's dev server for the web app. A Vite plugin builds the server with its rolldown config, runs the bundle with settings from `.env.example` and your `.env` ([Configuration](configuration.md)), and restarts it after each rebuild. A failed build leaves the last good server running |
+| `pnpm storybook` | Opens the component gallery at http://localhost:6006 ([Web](web.md#component-gallery)) |
 | `pnpm build` | Runs each package's `build`, which builds the web app into the server's `dist/public/` and bundles the server |
 | `pnpm check` | Runs `typecheck`, `lint`, `format:check`, and `test`, reporting every failure instead of stopping at the first |
 | `pnpm typecheck` | Runs `tsc` on the root project, then each package's own `typecheck` script |
@@ -16,7 +17,7 @@ You need [mise](https://mise.jdx.dev) and a container runtime, [Podman](https://
 | `pnpm format` / `format:check` | `format` rewrites files with Oxfmt, and `format:check` only reports the files it would change |
 | `pnpm test` | The unit tests |
 | `pnpm test:db` | The database tests; start Postgres first |
-| `pnpm test:browser` | The browser tests, in Chromium ([Testing](testing.md#browser-tests)) |
+| `pnpm test:browser` | The browser tests and the gallery's stories, in Chromium ([Testing](testing.md#browser-tests)) |
 | `pnpm test:image` | The image tests, against the image in `AIRWAY_IMAGE` ([Testing](testing.md#image-tests)) |
 | `pnpm check:real` | Rebuilds derived from your real CPAP data folder in a throwaway database and compares the counts with saved ones ([Testing](testing.md#real-data-check)); run it before merging an ingest change |
 | `pnpm db:up` / `db:down` | Start or stop Postgres in Podman or Docker |

@@ -6,7 +6,7 @@
   "scripts": {
     "build": "vite build",
     "css-types": "tcm --allowArbitraryExtensions --pattern 'src/**/*.module.css' .",
-    "typecheck": "tcm --allowArbitraryExtensions --listDifferent --pattern 'src/**/*.module.css' . && tsc --project . && tsc --project tests"
+    "typecheck": "tcm --allowArbitraryExtensions --listDifferent --pattern 'src/**/*.module.css' . && tsc --project . && tsc --project tests && tsc --project stories"
   },
   "dependencies": {
     "@airway/contract": "workspace:*",
@@ -21,6 +21,9 @@
   "devDependencies": {
     "@babel/core": "catalog:",
     "@rolldown/plugin-babel": "catalog:",
+    "@storybook/addon-a11y": "catalog:",
+    "@storybook/addon-vitest": "catalog:",
+    "@storybook/react-vite": "catalog:",
     "@tsconfig/strictest": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
@@ -32,6 +35,7 @@
     "playwright": "catalog:",
     "postcss": "catalog:",
     "rolldown": "catalog:",
+    "storybook": "catalog:",
     "typed-css-modules": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",
