@@ -172,6 +172,23 @@ Then:
 3. Run `pnpm lint`. For each literal that stylelint reports, substitute a token: a color token for a color, `var(--space-*)` for spacing, `var(--duration)` for a transition, `var(--radius)` for a corner, and `calc(-1 * var(--rule-width))` for a 1 px overlap. When the component reads a registry variable that `theme.css` doesn't set yet, set the variable to a token in `theme.css`.
 4. If you added a color token for the component, add it to the contrast test.
 
+### Date and time components
+
+`src/ui/aria/` has six registry components for entering dates and times: `DateField`, `TimeField`, `DatePicker`, `DateRangePicker`, `Calendar`, and `RangeCalendar`. They take and return [`@internationalized/date`](https://react-aria.adobe.com/internationalized/date/) values, but the rest of the app uses Temporal. `src/lib/dates.ts` converts between the two types:
+
+| From | To | Function |
+|---|---|---|
+| `Temporal.PlainDate` | `CalendarDate` | `toCalendarDate` |
+| `CalendarDate` | `Temporal.PlainDate` | `fromCalendarDate` |
+| `Temporal.PlainTime` | `Time` | `toTime` |
+| `Time` | `Temporal.PlainTime` | `fromTime` |
+
+For example, a page with a date picker for a night passes `toCalendarDate(night)` as the picker's `value` and calls `fromCalendarDate(value)` in `onChange`. `fromCalendarDate` converts a date in another calendar, such as the Japanese calendar, to the same day in the ISO calendar. `Time` has millisecond precision, so `toTime` drops a `PlainTime`'s microseconds and nanoseconds.
+
+The fields format dates for the browser's locale, so in US English they show `11/24/2026`. Pass `hourCycle={24}` to a `TimeField` to show the 24-hour clock that the rest of the app uses.
+
+Two changes to the copied date components fix errors that the axe accessibility checker reports. `DatePicker` and `DateRangePicker` wrap the calendar in a `Dialog` so that the popover has an accessible name. Each calendar's `<header>` has `role="presentation"`, because a `<header>` inside the calendar would otherwise be a second banner landmark.
+
 ## Component gallery
 
 The gallery is a [Storybook](https://storybook.js.org) of every component and page state, built from the stories in `packages/web/stories/`. Run `pnpm storybook` and open http://localhost:6006. The gallery follows the device's light or dark setting.

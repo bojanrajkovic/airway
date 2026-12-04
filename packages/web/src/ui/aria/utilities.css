@@ -61,6 +61,10 @@
       --button-background: var(--color-page);
       --button-text: var(--text-color-disabled);
       --button-border: var(--border-color-disabled);
+
+      &:where([data-variant='quiet']) {
+        --button-border: transparent;
+      }
     }
 
     @media (forced-colors: active) {

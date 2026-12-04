@@ -80,6 +80,7 @@ catalog:
   "@storybook/react-vite": 11.0.2
   storybook: 11.0.2
   "@storybook/addon-vitest": 11.0.2
+  "@internationalized/date": 3.12.4
 
 # Setting this turns on strict mode, in which pnpm fails the install on a version younger than a
 # day instead of silently skipping that version. Most malicious releases are caught and pulled within that day.
