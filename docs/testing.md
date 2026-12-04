@@ -87,9 +87,11 @@ CI's `Database tests` and `Image` jobs and the publish workflow run the same ima
 
 A browser test is named `*.browser.test.tsx` and renders components in a real Chromium, through Vitest's browser mode and Playwright. Before the first run, install Chromium with `pnpm exec playwright install chromium`; CI runs in Playwright's image, which includes Chromium.
 
+Chromium runs in the `Asia/Tokyo` time zone for both browser tests and stories. Tests set home zones other than Tokyo, so a test fails when code formats a time in the device's zone instead of the home zone.
+
 `pnpm test:browser` also runs each story in the [component gallery](web.md#component-gallery) as a test. [Web](web.md#component-gallery) lists what fails a story.
 
-`takeScreenshots(name)` in `packages/web/tests/support/` saves desktop and phone shots in light and dark to `tests/__screenshots__/`. git ignores them; CI uploads them as the `screenshots` artifact for PR comments. Nothing compares them.
+`takeScreenshots(name)` in `packages/web/tests/support/` saves desktop and phone shots in light and dark to `tests/__screenshots__/`. After it resizes the page, it waits 100 ms, because a chart redraws at its new width 60 ms after its container resizes. git ignores the screenshots; CI uploads them as the `screenshots` artifact for PR comments. Nothing compares them.
 
 ## Image tests
 

@@ -13,6 +13,16 @@ function zoneName(instant: Temporal.Instant, zone: string, locale: string): stri
   );
 }
 
+/** Returns the wall time of `instant` in `zone` on a 24-hour clock, such as `07:42`. */
+export function formatTime(instant: Temporal.Instant, zone: string): string {
+  return new Intl.DateTimeFormat(LOCALE, {
+    timeZone: zone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(instant.epochMilliseconds);
+}
+
 /**
  * Returns the wall time of `instant` in `zone`, on a 24-hour clock, with the zone's abbreviation,
  * such as `07:42 EST`. On a fall-back night, it formats the repeated 01:30 as
@@ -20,12 +30,6 @@ function zoneName(instant: Temporal.Instant, zone: string, locale: string): stri
  * `GMT+9`.
  */
 export function formatInstant(instant: Temporal.Instant, zone: string): string {
-  const time = new Intl.DateTimeFormat(LOCALE, {
-    timeZone: zone,
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(instant.epochMilliseconds);
   const usName = zoneName(instant, zone, LOCALE);
   // US English has abbreviations only for American zones and writes other zones as an offset,
   // such as GMT+1. British English also has abbreviations for European zones, such as BST and CET.
@@ -34,7 +38,7 @@ export function formatInstant(instant: Temporal.Instant, zone: string): string {
       ? zoneName(instant, zone, "en-GB")
       : usName;
 
-  return `${time} ${name}`;
+  return `${formatTime(instant, zone)} ${name}`;
 }
 
 /**
@@ -46,6 +50,14 @@ export function nightLabel(night: Temporal.PlainDate): string {
     `${date.toLocaleString(LOCALE, { weekday: "short" })} ${date.toLocaleString(LOCALE, { month: "short", day: "numeric" })}`;
 
   return `${day(night)} → ${day(night.add({ days: 1 }))}`;
+}
+
+/**
+ * Returns the short label of the night that starts on `night`, such as `Nov 24`. Chart axes use
+ * it because the two dates that `nightLabel` returns are too wide for an axis label.
+ */
+export function shortNightLabel(night: Temporal.PlainDate): string {
+  return night.toLocaleString(LOCALE, { month: "short", day: "numeric" });
 }
 
 /** Returns `seconds` as hours and minutes, rounded to the nearest minute, such as `7h 42m`. */

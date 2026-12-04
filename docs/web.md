@@ -79,8 +79,10 @@ The server reads the home time zone from `AIRWAY_TIME_ZONE` and returns it as `t
 
 | Function | Returns | Example |
 |---|---|---|
+| `formatTime(instant, zone)` | The wall time in `zone` | `07:42` |
 | `formatInstant(instant, zone)` | The wall time in `zone` and the zone's abbreviation | `07:42 EST` |
 | `nightLabel(night)` | Both dates of the night that starts on `night`, a `Temporal.PlainDate` | `Tue Nov 24 → Wed Nov 25` |
+| `shortNightLabel(night)` | The first date of the night, for chart axes | `Nov 24` |
 | `formatDuration(seconds)` | Hours and minutes, rounded to the nearest minute | `7h 42m` |
 | `formatMeasure(value, unit)` | The value rounded to the unit's decimals, then the unit, or an en dash (`–`) for null | `4.2 min` |
 

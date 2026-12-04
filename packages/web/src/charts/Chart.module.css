@@ -1,0 +1,25 @@
+.tooltip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: calc(var(--space-28) * 5);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.title {
+  padding-bottom: var(--space-2);
+  border-bottom: var(--rule-width) dotted var(--color-rule-dotted);
+  font-size: var(--font-size-label);
+  font-weight: 700;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.label {
+  color: var(--color-text-muted);
+}
