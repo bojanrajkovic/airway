@@ -49,6 +49,28 @@ Media queries can't read custom properties, so every stylesheet uses literal bre
 
 A page title is an `<h1>`, and `base.css` sets its size to `--font-size-title`.
 
+## Page states
+
+Three components in `src/ui/` render in place of a page's content while it loads, when it's empty, or when it fails:
+
+- `Pending` renders a busy region with `aria-busy="true"`. It waits half a second before it shows "Loading…", so a load that finishes sooner never shows the text. The region is `aria-live`, so screen readers announce the text when it appears.
+- `EmptyState` renders a heading, such as "No nights yet", and a short explanation in an empty section.
+- `ErrorPanel` renders a page error in place of the page. Its title is the page's `<h1>`.
+
+`src/ui/pageError.tsx` defines `PageError`, a union with one member for each kind of error:
+
+| Kind | Shown when | The panel shows |
+|---|---|---|
+| `no-access` | The server responds with 403 for the account | "No access", and how to get access |
+| `not-found` | No route matches the path | "Page not found", the path, and a link to Trends |
+| `failure` | Anything else | "Couldn't load this page", the error's raw text in a `<pre>` block, and a Retry button |
+
+The panel text comes from one object with an entry for each kind, so TypeScript rejects a new kind until it has an entry. The raw text of a failure is the error's `Name: message`, followed by one `cause:` line for each error in its `cause` chain. React escapes the text, so HTML tags in an error message appear as written.
+
+The router renders `RouteError` (`src/layout/RouteError.tsx`) when a route throws, and `RouteNotFound` when no route matches. `RouteError` passes the thrown value to `toPageError`, which returns `no-access` for an object whose `status` is the number 403 and `failure` for anything else. Retry calls `router.invalidate()`, which loads the route's data again and clears the error. `toPageError` reads the HTTP status from an error's `status` property. The API client (#54) must set that property on the errors it throws, or `toPageError` must also read the client's own error type.
+
+Each panel renders below the header, so the header still marks the current page's link.
+
 ## Design tokens
 
 `src/styles/tokens.css` defines every color, font size, spacing step, radius, and duration that the app uses, as CSS custom properties on `:root`. Every other stylesheet reads them with `var()`. Dark values override the light ones under `@media (prefers-color-scheme: dark)`.
