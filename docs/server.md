@@ -103,11 +103,11 @@ Each pool sets its own parsers and leaves pg's global `types` unchanged, so othe
 
 `createApp(ctx, { webRoot, readiness })` in `src/http/app.ts` builds the app:
 
-- `createApp` sets the Content-Security-Policy header from `@airway/contract/csp` on every response, including 404s and errors.
+- `createApp` sets the Content-Security-Policy header from `@airway/contract/csp` on every response that doesn't already have one, including 404s and errors. The handler that serves `index.html` sets its own policy with a fresh style nonce ([Content-Security-Policy](web.md#content-security-policy)).
 - `GET /healthz` answers `{"status":"ok"}`.
 - `GET /readyz` returns the result of `readiness()` as JSON, with status 200 or 503 ([Readiness](#readiness)).
 - `/assets/*` serves the web build's hashed files and returns 404 for a file that's missing.
-- Any other `GET` returns `index.html`, so a deep link such as `/explore?q=…` loads the web app, which reads the URL.
+- Any other `GET` returns `index.html` with a fresh nonce in place of the placeholder. A deep link such as `/explore?q=…` loads the web app, which reads the URL.
 - The `onError` handler logs an unhandled error and returns a plain-text 500 response without the error's details.
 
 Each module that serves HTTP exports `routes(ctx): Hono` from its own folder. `createApp` mounts each module's routes with `app.route(path, routes(ctx))` before it adds the deep-link fallback. MCP's `routes(ctx, services)` in `src/mcp/routes.ts` also takes the services, and `createApp` mounts it at `/mcp` ([MCP](mcp.md)). A module's middleware stays inside its own sub-app. The one exception is `requireAuthor`. `createApp` itself mounts `requireAuthor` on `/trpc/*` and `/mcp`, so every route under those paths runs it ([Auth](auth.md)).
