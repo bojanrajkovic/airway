@@ -19,6 +19,9 @@ declare module "pg" {
 
 export type Statement = { text: string; values?: unknown[] };
 
+/** `runStatements` logs through `logger` and sends a cancel through the write pool in `db`. */
+export type RunContext = Pick<AppContext, "db" | "logger">;
+
 /** Names a pool that runs queries. Each has its own statement timeout. */
 export type QueryPool = "api" | "agent";
 
@@ -146,7 +149,7 @@ async function borrow(
  * Cancels the running statement when `signal` aborts.
  */
 async function transact(
-  ctx: AppContext,
+  ctx: RunContext,
   log: Logger,
   client: pg.PoolClient,
   { statements, signal }: Pick<Run, "statements" | "signal">,
@@ -233,7 +236,7 @@ type Results<S extends readonly Statement[]> = { [K in keyof S]: StatementResult
  * row. To cap them, see `wrapStatement` and `capRows`.
  */
 export function runStatements<const S extends readonly Statement[]>(
-  ctx: AppContext,
+  ctx: RunContext,
   { pool, statements, signal }: Run<S>,
 ): ResultAsync<Results<S>, RunError> {
   const log = ctx.logger.child({ module: "query", pool });
@@ -247,4 +250,23 @@ export function runStatements<const S extends readonly Statement[]>(
         logError(log, error);
       })
   );
+}
+
+/** Runs statements on one pool. A service takes a `QueryRunner` instead of the pools. */
+export class QueryRunner {
+  readonly pool: QueryPool;
+  readonly #ctx: RunContext;
+
+  constructor(ctx: RunContext, pool: QueryPool) {
+    this.#ctx = ctx;
+    this.pool = pool;
+  }
+
+  /** Runs `statements` as `runStatements` does, on this runner's pool. */
+  run<const S extends readonly Statement[]>(
+    statements: S,
+    signal: AbortSignal,
+  ): ResultAsync<Results<S>, RunError> {
+    return runStatements(this.#ctx, { pool: this.pool, statements, signal });
+  }
 }

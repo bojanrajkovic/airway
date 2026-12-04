@@ -393,9 +393,9 @@ A connection goes back to its pool after a `sql_error` or a `timeout`, because b
 
 ### Raw SQL
 
-`runSql(ctx, text, { pool, cap, signal })` in `packages/server/src/sql/sql-service.ts` runs one statement from the SQL view or an agent, and returns a `SqlResult`.
+`SqlService.run(text, { cap, signal })` in `packages/server/src/sql/sql-service.ts` runs one statement from the SQL view or an agent, and returns a `SqlResult`. `createServices` in `packages/server/src/runtime/services.ts` builds one `SqlService` on the `api` pool for the web app and one on the `agent` pool for agents.
 
-`runSql` removes white space and semicolons from the end of the text, wraps it with `wrapStatement`, and runs it with `runStatements`. Only a statement that works inside `select * from (...)` runs: `SELECT`, `WITH ... SELECT`, `VALUES`, and `TABLE`. `EXPLAIN` and `SHOW` return Postgres's syntax error as a `sql_error`.
+`run` removes white space and semicolons from the end of the text, wraps it with `wrapStatement`, and runs it with `runStatements`. Only a statement that works inside `select * from (...)` runs: `SELECT`, `WITH ... SELECT`, `VALUES`, and `TABLE`. `EXPLAIN` and `SHOW` return Postgres's syntax error as a `sql_error`.
 
 The caller passes the row cap, which is 10,000 rows for the web app (`WEB_ROW_LIMIT`) and 200 for an agent (`AGENT_ROW_LIMIT`).
 
@@ -411,7 +411,7 @@ Each result column has a name and a kind. The kind comes from the column's Postg
 | `time` | `time` | `Temporal.PlainTime` |
 | `text` | every other type | the text that Postgres prints |
 
-A builder query converts its numbers to display units. `runSql` returns them in [stored units](data-model.md#units), as the tables hold them.
+A builder query converts its numbers to display units. `SqlService.run` returns them in [stored units](data-model.md#units), as the tables hold them.
 
 Each call runs in a `sql.run` span with these attributes:
 

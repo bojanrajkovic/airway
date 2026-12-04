@@ -3,53 +3,48 @@
 import type { ResultAsync } from "neverthrow";
 import type { SqlResult } from "@airway/contract/api/sql";
 import { kindOf } from "../db/pools.ts";
-import {
-  capRows,
-  runStatements,
-  wrapStatement,
-  type QueryPool,
-  type RunError,
-} from "../query/run.ts";
-import type { AppContext } from "../runtime/context.ts";
+import { capRows, wrapStatement, type QueryRunner, type RunError } from "../query/run.ts";
 import { inSpanAsync } from "../telemetry.ts";
 
 export type RunSql = {
-  pool: QueryPool;
   /** Limits the result to this many rows. */
   cap: number;
   signal: AbortSignal;
 };
 
-/**
- * Runs `text` read-only and returns at most `cap` rows, in stored units. Only a statement that
- * works inside `select * from (...)` runs, so EXPLAIN and SHOW return Postgres's syntax error.
- */
-export function runSql(
-  ctx: AppContext,
-  text: string,
-  { pool, cap, signal }: RunSql,
-): ResultAsync<SqlResult, RunError> {
-  return inSpanAsync("sql.run", (span) => {
-    span.setAttribute("airway.sql.pool", pool);
+export class SqlService {
+  readonly #runner: QueryRunner;
 
-    // A trailing semicolon would end the subquery that wrapStatement puts the text in.
-    const sql = text.replace(/[\s;]+$/v, "");
+  constructor(runner: QueryRunner) {
+    this.#runner = runner;
+  }
 
-    return runStatements(ctx, {
-      pool,
-      statements: [{ text: wrapStatement(sql, cap) }],
-      signal,
-    }).map(([result]) => {
-      const { rows, truncated } = capRows(result.rows, cap);
+  /**
+   * Runs `text` read-only and returns at most `cap` rows, in stored units. Only a statement that
+   * works inside `select * from (...)` runs, so EXPLAIN and SHOW return Postgres's syntax error.
+   */
+  run(text: string, { cap, signal }: RunSql): ResultAsync<SqlResult, RunError> {
+    return inSpanAsync("sql.run", (span) => {
+      span.setAttribute("airway.sql.pool", this.#runner.pool);
 
-      span.setAttribute("airway.sql.rows", rows.length);
-      span.setAttribute("airway.sql.truncated", truncated);
+      // A trailing semicolon would end the subquery that wrapStatement puts the text in.
+      const sql = text.replace(/[\s;]+$/v, "");
 
-      return {
-        columns: result.fields.map(({ name, dataTypeID }) => ({ name, kind: kindOf(dataTypeID) })),
-        rows,
-        truncated,
-      };
+      return this.#runner.run([{ text: wrapStatement(sql, cap) }], signal).map(([result]) => {
+        const { rows, truncated } = capRows(result.rows, cap);
+
+        span.setAttribute("airway.sql.rows", rows.length);
+        span.setAttribute("airway.sql.truncated", truncated);
+
+        return {
+          columns: result.fields.map(({ name, dataTypeID }) => ({
+            name,
+            kind: kindOf(dataTypeID),
+          })),
+          rows,
+          truncated,
+        };
+      });
     });
-  });
+  }
 }
