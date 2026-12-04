@@ -236,7 +236,7 @@ Each calculation compiles to one aggregate, named `c0`, `c1`, and so on in the s
 | `SUM`, `AVG`, `MIN`, `MAX` | `sum(col)`, and so on |
 | `P001` to `P999` | `percentile_cont(0.001)` to `percentile_cont(0.999)`, each `within group (order by col)` |
 
-`percentile_cont` is exact. When the percentile falls between two values, it interpolates between them.
+`percentile_cont` is exact. When the percentile falls between two values, it interpolates between them. When a query has several percentiles of one column, they compile to one `percentile_cont(array[0.5, 0.95])` and each calculation reads its element, such as `(...)[2]`. Postgres then sorts the column once for all of them.
 
 ### Groups
 

@@ -183,6 +183,21 @@ describe("compile", () => {
     );
   });
 
+  test("computes several percentiles of one column with one array aggregate", () => {
+    const { totals } = compiled({
+      dataset: "samples",
+      calculations: [
+        { op: "P95", column: "leak" },
+        { op: "P50", column: "pressure" },
+        { op: "P50", column: "leak" },
+      ],
+    });
+
+    expect(totals.text.split("\n")[0]).toBe(
+      'select (percentile_cont(array[0.95, 0.5]) within group (order by "leak"))[1] as c0, percentile_cont(0.5) within group (order by "pressure") as c1, (percentile_cont(array[0.95, 0.5]) within group (order by "leak"))[2] as c2',
+    );
+  });
+
   test("describes each calculation's values, with units for a metric", () => {
     const { totals, columns } = compiled({
       dataset: "samples",

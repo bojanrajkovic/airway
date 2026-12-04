@@ -150,6 +150,29 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
     expect(p95).toBeCloseTo(percentile(leaks, 0.95) * 60, 6);
   });
 
+  test("returns each of two percentiles of leak when they share one aggregate", async ({
+    databaseUrl,
+  }) => {
+    const { ctx } = await loaded(databaseUrl);
+    const leaks = rows.samples.flatMap(({ signals }) =>
+      typeof signals["leak"] === "number" ? [signals["leak"]] : [],
+    );
+
+    const [[p95, p50] = []] = await totalsOf(
+      ctx,
+      compiled({
+        dataset: "samples",
+        calculations: [
+          { op: "P95", column: "leak" },
+          { op: "P50", column: "leak" },
+        ],
+      }),
+    );
+
+    expect(p95).toBeCloseTo(percentile(leaks, 0.95) * 60, 6);
+    expect(p50).toBeCloseTo(percentile(leaks, 0.5) * 60, 6);
+  });
+
   test("filters leak by a value in L/min", async ({ databaseUrl }) => {
     const { ctx } = await loaded(databaseUrl);
     const above = rows.samples.filter(
