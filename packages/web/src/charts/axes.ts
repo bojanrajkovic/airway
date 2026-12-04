@@ -1,0 +1,214 @@
+import { SummaryStep } from "@airway/contract/api/summary";
+import { formatInstant, formatTime, nightLabel, shortNightLabel } from "../lib/format.ts";
+
+const MINUTES_PER_HOUR = 60;
+const MINUTES_PER_DAY = 1440;
+// Each step divides an hour or a day evenly, so its ticks fall on round wall-clock times.
+const TICK_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, MINUTES_PER_DAY];
+const DISAMBIGUATIONS = ["earlier", "later"] as const;
+
+/**
+ * Resolves to a chart's time axis. An `instant` axis runs from `from` to `to`. A `night` axis has
+ * one category for each bucket of the summary step, and `buckets` lists each bucket's first night
+ * in order. An `hour` axis has one category for each hour of the night, such as 21 or 3, in order.
+ */
+export type TimeAxis =
+  | { kind: "instant"; from: Temporal.Instant; to: Temporal.Instant }
+  | { kind: "night"; step: SummaryStep; buckets: Temporal.PlainDate[] }
+  | { kind: "hour"; hours: number[] };
+
+/**
+ * Returns the instants from `from` to `to` whose wall time in `zone` is a multiple of `step`
+ * minutes.
+ */
+function ticksEvery(
+  from: Temporal.Instant,
+  to: Temporal.Instant,
+  zone: string,
+  step: number,
+): Temporal.Instant[] {
+  const ticks: Temporal.Instant[] = [];
+  const lastDay = to.toZonedDateTimeISO(zone).toPlainDate();
+
+  for (
+    let day = from.toZonedDateTimeISO(zone).toPlainDate();
+    Temporal.PlainDate.compare(day, lastDay) <= 0;
+    day = day.add({ days: 1 })
+  ) {
+    for (let minute = 0; minute < MINUTES_PER_DAY; minute += step) {
+      const wall = day.toPlainDateTime({
+        hour: Math.floor(minute / MINUTES_PER_HOUR),
+        minute: minute % MINUTES_PER_HOUR,
+      });
+
+      // A wall time that repeats when clocks fall back maps to two instants. A wall time that
+      // clocks skip maps to a different wall time, so the `equals` check drops it.
+      for (const disambiguation of DISAMBIGUATIONS) {
+        const zoned = wall.toZonedDateTime(zone, { disambiguation });
+        const instant = zoned.toInstant();
+        const inRange =
+          Temporal.Instant.compare(instant, from) >= 0 &&
+          Temporal.Instant.compare(instant, to) <= 0;
+        const repeat = ticks.at(-1)?.equals(instant) === true;
+
+        if (inRange && !repeat && zoned.toPlainDateTime().equals(wall)) {
+          ticks.push(instant);
+        }
+      }
+    }
+  }
+
+  return ticks;
+}
+
+/**
+ * Returns up to `maxTicks` instants from `from` to `to` that fall on round wall-clock times in
+ * `zone`: whole minutes, whole hours, or midnight. It picks the smallest step that produces at
+ * most `maxTicks` ticks. On the fall-back night, with an hourly step, it places a tick at each of
+ * the two 01:00s.
+ */
+export function instantTicks(
+  from: Temporal.Instant,
+  to: Temporal.Instant,
+  zone: string,
+  maxTicks: number,
+): Temporal.Instant[] {
+  const minutes = from.until(to).total("minutes");
+
+  for (const step of TICK_STEPS) {
+    if (minutes / step <= maxTicks) {
+      const ticks = ticksEvery(from, to, zone, step);
+
+      if (ticks.length <= maxTicks) {
+        return ticks;
+      }
+    }
+  }
+
+  return ticksEvery(from, to, zone, MINUTES_PER_DAY);
+}
+
+/**
+ * Returns whether clocks in `zone` change between `from` and `to`, as on a fall-back night.
+ */
+export function hasClockChange(
+  from: Temporal.Instant,
+  to: Temporal.Instant,
+  zone: string,
+): boolean {
+  const next = from.toZonedDateTimeISO(zone).getTimeZoneTransition("next");
+
+  return next !== null && Temporal.Instant.compare(next.toInstant(), to) <= 0;
+}
+
+/**
+ * Returns the label for the instant at `epochMilliseconds` on an instant axis: the time alone, such
+ * as `03:00`, or the time and the zone's abbreviation, such as `01:00 EST`, when clocks change
+ * within the axis's range.
+ */
+function instantLabel(
+  axis: { from: Temporal.Instant; to: Temporal.Instant },
+  epochMilliseconds: number,
+  zone: string,
+): string {
+  const instant = Temporal.Instant.fromEpochMilliseconds(epochMilliseconds);
+
+  return hasClockChange(axis.from, axis.to, zone)
+    ? formatInstant(instant, zone)
+    : formatTime(instant, zone);
+}
+
+/** Returns an hour of the night, such as 3, as `03:00`. */
+const hourLabel = (hour: number): string => `${String(hour).padStart(2, "0")}:00`;
+
+/** Returns the last night of the bucket that starts on `start`. */
+function lastNight(start: Temporal.PlainDate, step: SummaryStep): Temporal.PlainDate {
+  switch (step) {
+    case SummaryStep.Night:
+      return start;
+    case SummaryStep.Week:
+      return start.add({ days: 6 });
+    case SummaryStep.Month:
+      return start.with({ day: start.daysInMonth });
+  }
+}
+
+/**
+ * Returns the ECharts option for `axis`. The option labels an instant with its time in `zone`, such
+ * as `03:00`, and adds the zone's abbreviation when clocks change within the range. It labels a
+ * night with `shortNightLabel`, such as `Nov 24`, and an hour as `03:00`.
+ */
+export function axisOption(axis: TimeAxis, zone: string, maxTicks: number): TimeAxisOption {
+  switch (axis.kind) {
+    case "instant":
+      return {
+        type: "time",
+        min: axis.from.epochMilliseconds,
+        max: axis.to.epochMilliseconds,
+        axisLabel: {
+          customValues: instantTicks(axis.from, axis.to, zone, maxTicks).map(
+            (tick) => tick.epochMilliseconds,
+          ),
+          formatter: (value: number) => instantLabel(axis, value, zone),
+          hideOverlap: true,
+        },
+      };
+    case "night":
+      return {
+        type: "category",
+        data: axis.buckets.map((night) => night.toString()),
+        axisLabel: {
+          formatter: (value: string) => shortNightLabel(Temporal.PlainDate.from(value)),
+          hideOverlap: true,
+        },
+      };
+    case "hour":
+      return {
+        type: "category",
+        data: axis.hours.map(String),
+        axisLabel: { formatter: (value: string) => hourLabel(Number(value)), hideOverlap: true },
+      };
+  }
+}
+
+/**
+ * Resolves to the x-axis option that `axisOption` returns. An instant axis is an ECharts time axis
+ * with a label at each tick that `instantTicks` returns. A night or hour axis is a category axis.
+ */
+export type TimeAxisOption =
+  | {
+      type: "time";
+      min: number;
+      max: number;
+      axisLabel: {
+        customValues: number[];
+        formatter: (value: number) => string;
+        hideOverlap: boolean;
+      };
+    }
+  | {
+      type: "category";
+      data: string[];
+      axisLabel: { formatter: (value: string) => string; hideOverlap: boolean };
+    };
+
+/**
+ * Returns the tooltip's title for the point at `value` on `axis`: the time in `zone` as the axis
+ * labels it, the night's two dates, the first and last nights of a week or month, or the hour.
+ */
+export function axisTitle(axis: TimeAxis, value: string | number, zone: string): string {
+  switch (axis.kind) {
+    case "instant":
+      return instantLabel(axis, Number(value), zone);
+    case "night": {
+      const start = Temporal.PlainDate.from(String(value));
+
+      return axis.step === SummaryStep.Night
+        ? nightLabel(start)
+        : `${shortNightLabel(start)} – ${shortNightLabel(lastNight(start, axis.step))}`;
+    }
+
+    case "hour":
+      return hourLabel(Number(value));
+  }
+}

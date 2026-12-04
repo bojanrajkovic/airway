@@ -25,11 +25,13 @@ const setColorScheme: BrowserCommand<["light" | "dark"]> = async ({ page }, sche
 };
 
 // Browser tests and stories render in the same headless Chromium. Vitest mutates the browser config
-// that it receives, so `browser()` returns a new object for each project.
+// that it receives, so `browser()` returns a new object for each project. The browser runs in
+// Asia/Tokyo, and tests set other home zones, so a test fails if code formats a time in the
+// browser's zone.
 const browser = (): BrowserConfigOptions => ({
   enabled: true,
   headless: true,
-  provider: playwright(),
+  provider: playwright({ contextOptions: { timezoneId: "Asia/Tokyo" } }),
   instances: [{ browser: "chromium" }],
   commands: { setColorScheme },
 });

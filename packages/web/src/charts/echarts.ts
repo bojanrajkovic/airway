@@ -22,6 +22,8 @@ import type {
 } from "echarts/components";
 import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
+// Only the `echarts` root entry exports the type of a tooltip formatter's parameter.
+import type { TooltipComponentFormatterCallbackParams } from "echarts";
 
 echarts.use([
   LineChart,
@@ -37,6 +39,13 @@ echarts.use([
 ]);
 
 export { echarts };
+export type { EChartsType } from "echarts/core";
+
+/**
+ * Resolves to what ECharts passes a tooltip formatter: one point, or an array with a point for each
+ * series.
+ */
+export type TooltipParams = TooltipComponentFormatterCallbackParams;
 
 /** Resolves to a series that `Chart` can draw. */
 export type ChartSeries = LineSeriesOption | HeatmapSeriesOption;

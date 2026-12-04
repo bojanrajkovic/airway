@@ -8,8 +8,9 @@ Every chart in the web app uses the `Chart` component in `packages/web/src/chart
 <Chart
   aria-label="AHI per night, Nov 10 to Nov 23, between 1.2 and 3.6."
   height={160}
-  option={{ xAxis: { type: "category", data: nights }, yAxis: { type: "value" } }}
-  series={[{ type: "line", name: "AHI", data: ahi }]}
+  x={{ kind: "night", step: SummaryStep.Night, buckets: nights }}
+  series={[{ type: "line", name: "AHI", unit: { unit: "/h", decimals: 1 }, data: ahi }]}
+  option={{ yAxis: { type: "value" } }}
 />
 ```
 
@@ -20,8 +21,9 @@ Every chart in the web app uses the `Chart` component in `packages/web/src/chart
 | `aria-label` | A sentence that describes what the chart shows. Required |
 | `aria-describedby` | The ID of an element, such as the results table, that shows the chart's data as text |
 | `height` | The chart's height in pixels. The chart fills its container's width and redraws when the container resizes |
-| `series` | The line and heatmap series |
-| `option` | Every other ECharts option, such as the axes and the visual map |
+| `x` | The time axis, described in [Time axes](#time-axes) |
+| `series` | The line and heatmap series. Each series has a `name` and a `unit` of type `ColumnUnit`, and the tooltip shows both |
+| `option` | Every other ECharts option, such as the y axis and the visual map |
 
 ECharts draws on a `<canvas>`, and screen readers can't read the text on a canvas. So `Chart` sets `role="img"` on its container and requires `aria-label`. When the second series is a line, `Chart` draws it dashed, so readers can tell the two series apart without color.
 
@@ -49,8 +51,34 @@ Oxlint's `no-restricted-imports` rule reports an import of `echarts` or `echarts
 | Grid lines, dotted | `--color-grid` |
 | Line width | `--chart-line-width` |
 | Visual map | The `--heatmap-all-*` ramp |
-| Tooltip | `--color-page` background, and a `--rule-width` border in `--color-text` |
+| Tooltip | `--color-page` background, a `--rule-width` border in `--color-text`, `--radius` corners, and padding of `--space-6` vertically and `--space-8` horizontally |
 
-`useChartTheme()` returns that theme, the four event colors (`--color-event-*`), and the five heatmap ramps (`--heatmap-*`). A chart that colors a series or a heatmap by event type reads those colors from `useChartTheme()`.
+`useChartTheme()` returns that theme, the four event colors (`--color-event-*`), and the five heatmap ramps (`--heatmap-*`). A chart that colors a series or a heatmap by event type reads those colors from `useChartTheme()`. The theme turns off animation.
 
-`useChartTheme()` reads the tokens again when the device switches between light and dark mode, and each `Chart` redraws with the new values. The theme turns off animation.
+`useChartTheme()` reads the tokens again when the device switches between light and dark mode. Each `Chart` passes the new theme to ECharts' `setTheme`, which redraws the chart before the next paint and closes an open tooltip.
+
+## Time axes
+
+`Chart` shows every time in the home time zone, which it reads with `useHomeZone()`. The `x` prop is a `TimeAxis` from `src/charts/axes.ts`, with one of three kinds:
+
+| Kind | Fields | Labels | Tooltip title |
+|---|---|---|---|
+| `instant` | `from` and `to`, each a `Temporal.Instant` | `formatTime`, such as `01:00`. With a clock change in the range, `formatInstant`, such as `01:00 EST` | Same as the labels |
+| `night` | `step` (a `SummaryStep`) and `buckets` (the first night of each bucket) | `shortNightLabel`, such as `Nov 24` | `nightLabel` for a night. For a week or a month, the first and last nights, such as `Nov 23 – Nov 29` |
+| `hour` | `hours`, each an hour of the night, such as 21 or 3 | `21:00` | `21:00` |
+
+The data of a line on an `instant` axis is a list of `[epochMilliseconds, value]` pairs. A `night` or `hour` axis is a category axis, so a line on it has one value per category.
+
+ECharts places time-axis ticks on round times in the device's zone or in UTC, so `Chart` computes its own ticks. `instantTicks(from, to, zone, maxTicks)` returns the instants whose wall time in `zone` is a multiple of a step. The steps are 1, 2, 5, 10, 15, and 30 minutes; 1, 2, 3, 6, and 12 hours; and one day. `instantTicks` picks the smallest step that produces at most six ticks. `Chart` labels each tick.
+
+When clocks fall back, `instantTicks` places a tick at both instants of the repeated wall time, so the axis shows `01:00 EDT`, then `01:00 EST`. When clocks spring forward, it skips the missing hour.
+
+An instant axis labels its ticks and its tooltip title with the plain time, such as `23:00`. When `hasClockChange(from, to, zone)` finds a clock change in the axis's range, every label and the title also show the zone's abbreviation, so readers can tell the two `01:00`s apart.
+
+## Tooltip
+
+A chart whose series are all lines shows an axis tooltip. The tooltip shows the hovered time as its title, then each series' name and value. `formatMeasure` rounds the value to its unit's decimals and adds the unit, such as `3.0 /h`. `src/charts/tooltip.ts` builds the tooltip's HTML.
+
+ECharts sets the tooltip's HTML with `innerHTML`, so a series name such as `<img src=x onerror=alert(1)>` would add an element to the page. `tooltip.ts` escapes every string with `echarts.format.encodeHTML` before it interpolates the string. `encodeHTML` replaces `<`, `>`, `&`, and quotes with HTML entities, so a series name such as `<img src=x>` shows as text.
+
+The page's Content-Security-Policy sets `style-src 'self'`, which blocks `style="…"` attributes in HTML strings. So the tooltip's markup uses classes from `Chart.module.css`. ECharts styles the tooltip's box through the DOM's `style` property, which the policy allows.

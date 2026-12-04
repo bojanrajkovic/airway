@@ -9,6 +9,7 @@ const VIEWPORTS = [
   { label: "phone", width: 390, height: 844 },
 ] as const;
 const SCHEMES = ["light", "dark"] as const;
+const CHART_RESIZE_MS = 100;
 
 export type ColorScheme = (typeof SCHEMES)[number];
 
@@ -30,6 +31,9 @@ declare module "vitest/browser" {
 export async function takeScreenshots(name: string): Promise<void> {
   for (const { label, width, height } of VIEWPORTS) {
     await page.viewport(width, height);
+    // A chart redraws at its new width 60 ms after its container resizes, because echarts-for-react
+    // waits for resizing to stop.
+    await new Promise((resolve) => setTimeout(resolve, CHART_RESIZE_MS));
 
     for (const scheme of SCHEMES) {
       await commands.setColorScheme(scheme);
