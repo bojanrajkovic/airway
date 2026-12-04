@@ -1,7 +1,9 @@
 import react from "@vitejs/plugin-react";
+import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
 import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
-import type { BrowserCommand } from "vitest/node";
+import type { BrowserCommand, BrowserConfigOptions } from "vitest/node";
+import { reactPlugins } from "./packages/web/vite.config.ts";
 
 const UNIT = ["tests/**/*.test.ts", "packages/*/tests/**/*.test.{ts,tsx}"];
 // Telemetry tests start an OpenTelemetry SDK, which registers process-wide providers.
@@ -16,9 +18,21 @@ const IMAGE = ["tests/**/*.image.test.ts"];
 // Real-data tests rebuild derived from the CPAP data folder named in .env, so only `pnpm check:real` runs them.
 const REAL = ["packages/*/tests/**/*.real.test.ts"];
 
+// tokens.css sets --duration to 0s under reduced motion, so each screenshot shows colors after
+// their transitions end.
 const setColorScheme: BrowserCommand<["light" | "dark"]> = async ({ page }, scheme) => {
-  await page.emulateMedia({ colorScheme: scheme });
+  await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
 };
+
+// Browser tests and stories render in the same headless Chromium. Vitest mutates the browser config
+// that it receives, so `browser()` returns a new object for each project.
+const browser = (): BrowserConfigOptions => ({
+  enabled: true,
+  headless: true,
+  provider: playwright(),
+  instances: [{ browser: "chromium" }],
+  commands: { setColorScheme },
+});
 
 export default defineConfig({
   test: {
@@ -47,16 +61,24 @@ export default defineConfig({
         extends: true,
         plugins: [react()],
         resolve: { tsconfigPaths: true },
+        test: { name: "browser", include: BROWSER, browser: browser() },
+      },
+      // Renders each story in packages/web/stories/ as a test and saves its screenshots.
+      {
+        extends: true,
+        plugins: [...reactPlugins(), storybookTest({ configDir: "packages/web/.storybook" })],
+        resolve: { tsconfigPaths: true },
+        // Vite scans these files for dependencies before the first story runs. If Vite found a new
+        // dependency mid-run, it would reload the page and fail the running stories.
+        optimizeDeps: { entries: ["stories/**/*.stories.tsx", ".storybook/preview.tsx"] },
         test: {
-          name: "browser",
-          include: BROWSER,
-          browser: {
-            enabled: true,
-            headless: true,
-            provider: playwright(),
-            instances: [{ browser: "chromium" }],
-            commands: { setColorScheme },
-          },
+          name: "storybook",
+          // takeScreenshots writes files, and the Storybook plugin turns off file writes unless the
+          // config allows them. Allowing them is safe because the Vitest server listens only on
+          // localhost.
+          api: { allowWrite: true },
+          browser: browser(),
+          setupFiles: ["stories/support/screenshots.setup.ts"],
         },
       },
     ],

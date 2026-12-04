@@ -12,6 +12,7 @@ Vitest runs six projects, all defined in `vitest.config.ts`:
 | `telemetry` | `pnpm test` (also part of `pnpm check`) | Every `*.telemetry.test.ts`, each file isolated |
 | `db` | `pnpm test:db` | Every `*.db.test.ts` and `*.db.test.tsx`, against a real Postgres |
 | `browser` | `pnpm test:browser` | Every `*.browser.test.ts` and `*.browser.test.tsx`, in Chromium |
+| `storybook` | `pnpm test:browser` | Every story in `packages/web/stories/`, in Chromium |
 | `image` | `pnpm test:image` | Every `*.image.test.ts`, against a built image |
 | `real` | `pnpm check:real` | Every `*.real.test.ts`, against your real CPAP data folder |
 
@@ -85,6 +86,8 @@ CI's `Database tests` and `Image` jobs and the publish workflow run the same ima
 ## Browser tests
 
 A browser test is named `*.browser.test.tsx` and renders components in a real Chromium, through Vitest's browser mode and Playwright. Before the first run, install Chromium with `pnpm exec playwright install chromium`; CI runs in Playwright's image, which includes Chromium.
+
+`pnpm test:browser` also runs each story in the [component gallery](web.md#component-gallery) as a test. [Web](web.md#component-gallery) lists what fails a story.
 
 `takeScreenshots(name)` in `packages/web/tests/support/` saves desktop and phone shots in light and dark to `tests/__screenshots__/`. git ignores them; CI uploads them as the `screenshots` artifact for PR comments. Nothing compares them.
 

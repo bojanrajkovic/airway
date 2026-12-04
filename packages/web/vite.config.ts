@@ -5,7 +5,7 @@ import babel from "@rolldown/plugin-babel";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import pretty from "pino-pretty";
 import { watch } from "rolldown";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin, type PluginOption } from "vite";
 import { CSP_NONCE } from "../contract/src/csp.ts";
 import serverBundles from "../server/rolldown.config.ts";
 
@@ -96,9 +96,17 @@ function serverPlugin(): Plugin {
   };
 }
 
+/**
+ * Returns the React plugins that the app and the story tests share. The React Compiler memoizes
+ * components and hooks at build time.
+ */
+export const reactPlugins = (): PluginOption[] => [
+  react(),
+  babel({ presets: [reactCompilerPreset()] }),
+];
+
 export default defineConfig({
-  // The React Compiler memoizes components and hooks at build time.
-  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), serverPlugin()],
+  plugins: [...reactPlugins(), serverPlugin()],
   // Resolves the `@/` imports in components copied from the React Aria registry.
   resolve: { tsconfigPaths: true },
   // Adds the csp-nonce meta tag that React Aria reads, and writes the CSP_NONCE placeholder into
