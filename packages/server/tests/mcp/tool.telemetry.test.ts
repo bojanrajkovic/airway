@@ -14,6 +14,7 @@ const { spans, metricReader } = inMemoryTelemetry();
 const AGENT: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Mcp };
 const services: ToolServices = {
   runs: { runSql: () => errAsync({ kind: "cancelled" }) },
+  imported: { read: () => errAsync({ kind: "cancelled" }) },
 };
 const input = z.strictObject({ text: z.string() });
 

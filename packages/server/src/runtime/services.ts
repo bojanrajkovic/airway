@@ -2,6 +2,7 @@ import { Channel } from "@airway/contract/author";
 import { Runs } from "../history/runs.ts";
 import { HistoryStore } from "../history/store.ts";
 import { ShortLinks } from "../links/short-links.ts";
+import { ImportedData } from "../query/imported.ts";
 import { QueryService } from "../query/query-service.ts";
 import { QueryRunner } from "../query/run.ts";
 import { SqlService } from "../sql/sql-service.ts";
@@ -16,6 +17,8 @@ export type Services = {
   sql: Record<Channel, SqlService>;
   links: ShortLinks;
   history: HistoryStore;
+  /** Reads the device, the night range, and the version for agents. */
+  imported: ImportedData;
   /** Runs a query and records it in the history. */
   runs: Runs;
 };
@@ -39,5 +42,11 @@ export function createServices(ctx: AppContext): Services {
   const links = new ShortLinks(ctx.db.write.db, ctx.config.publicUrl, ctx.logger);
   const history = new HistoryStore(ctx.db.write.db, ctx.logger);
 
-  return { ...queries, links, history, runs: new Runs({ ...queries, links, history }) };
+  return {
+    ...queries,
+    links,
+    history,
+    imported: new ImportedData(runners[Channel.Mcp]),
+    runs: new Runs({ ...queries, links, history }),
+  };
 }

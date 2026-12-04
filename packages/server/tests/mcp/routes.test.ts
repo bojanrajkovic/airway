@@ -6,18 +6,18 @@ import { call, connect } from "../support/mcp.ts";
 const app = createApp(testContext(), { webRoot: undefined, readiness: alwaysReady });
 
 describe("/mcp", () => {
-  it("lists run_sql as a read-only tool that takes one `sql` string", async () => {
+  it("lists the tools as read-only, and run_sql takes one `sql` string", async () => {
     const client = await connect(async (request) => await app.request(request));
 
     const { tools } = await client.listTools();
 
-    expect(tools.map((tool) => tool.name)).toEqual(["run_sql"]);
-    expect(tools[0]?.annotations).toEqual({
-      readOnlyHint: true,
-      idempotentHint: true,
-      openWorldHint: false,
-    });
-    expect(tools[0]?.inputSchema).toMatchObject({
+    const runSql = tools.find((tool) => tool.name === "run_sql");
+
+    expect(tools.map((tool) => tool.name)).toEqual(["describe_datasets", "run_sql"]);
+    expect(tools.map((tool) => tool.annotations)).toEqual(
+      tools.map(() => ({ readOnlyHint: true, idempotentHint: true, openWorldHint: false })),
+    );
+    expect(runSql?.inputSchema).toMatchObject({
       required: ["sql"],
       additionalProperties: false,
     });
