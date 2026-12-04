@@ -15,12 +15,13 @@ export const queryRouter = router({
         await toTRPC(ctx.services.runs.runSpec(input, ctx.author, ctx.signal), code),
     ),
   /** Runs a builder query for a trends tile. Only `run` records history and returns links. */
-  tile: procedure
-    .input(querySpec)
-    .query(
-      async ({ ctx, input }) =>
-        await toTRPC(ctx.services.query[ctx.author.channel].run(input, ctx.signal), code),
-    ),
+  tile: procedure.input(querySpec).query(
+    async ({ ctx, input }) =>
+      await toTRPC(
+        ctx.services.query[ctx.author.channel].run(input, ctx.signal).map(({ result }) => result),
+        code,
+      ),
+  ),
   /** Lists the rows behind a group or a bucket of a builder query. Only `run` records history. */
   rows: procedure
     .input(BucketSelection)

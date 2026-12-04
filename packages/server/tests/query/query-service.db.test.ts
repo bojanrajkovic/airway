@@ -1,5 +1,6 @@
 // This file can start an OpenTelemetry SDK because the db project isolates each test file.
 import { Writable } from "node:stream";
+import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
 import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import { loadDerived } from "@airway/synthetic/load";
@@ -81,7 +82,7 @@ describe("QueryService.run", { timeout: 30_000 }, () => {
         Temporal.PlainDate.compare(night, LAST) <= 0,
     );
 
-    const result = (
+    const { result } = (
       await queries.run(parsed({ dataset: "events", breakdowns: ["hour_of_night"] }), never())
     )._unsafeUnwrap();
 
@@ -96,6 +97,16 @@ describe("QueryService.run", { timeout: 30_000 }, () => {
     expect(result.series).toBeUndefined();
     expect(result.nights.from.until(result.nights.to).days).toBe(2);
     expect(result.truncated).toBe(false);
+  });
+
+  test("returns the derived_version that the import wrote", async ({ databaseUrl }) => {
+    const queries = await service(databaseUrl);
+
+    const { derivedVersion } = (
+      await queries.run(parsed({ dataset: "nights" }), never())
+    )._unsafeUnwrap();
+
+    expect(derivedVersion).toBe(DERIVED_VERSION);
   });
 
   test("returns a series whose buckets add up to each group's total, in display units", async ({
@@ -113,7 +124,7 @@ describe("QueryService.run", { timeout: 30_000 }, () => {
         }),
         never(),
       )
-    )._unsafeUnwrap();
+    )._unsafeUnwrap().result;
 
     // One night has one bucket, so the bucket's values equal the totals.
     expect(columns[1]?.unit?.unit).toBe("L/min");
@@ -131,7 +142,7 @@ describe("QueryService.run", { timeout: 30_000 }, () => {
         parsed({ dataset: "events", breakdowns: ["hour_of_night"], limit: 1 }),
         never(),
       )
-    )._unsafeUnwrap();
+    )._unsafeUnwrap().result;
 
     expect(groups).toHaveLength(1);
     expect(truncated).toBe(true);
@@ -167,6 +178,7 @@ describe("QueryService.run", { timeout: 30_000 }, () => {
       "airway.query.groups": 1,
       "airway.query.series_rows": 0,
       "airway.query.truncated": false,
+      "airway.derived_version": DERIVED_VERSION,
     });
     expect(
       JSON.stringify(spans.getFinishedSpans().map(({ attributes }) => attributes)),
@@ -186,7 +198,7 @@ describe("QueryService.rows", { timeout: 30_000 }, () => {
       breakdowns: ["hour_of_night"],
       granularity: "1h",
     });
-    const result = (await queries.run(spec, never()))._unsafeUnwrap();
+    const { result } = (await queries.run(spec, never()))._unsafeUnwrap();
     const one = result.groups.find(({ breakdowns: [hour] }) => hour === 1);
     const [first, second] = (result.series?.rows ?? [])
       .filter(({ group }) => group === one?.rank)
@@ -215,7 +227,8 @@ describe("QueryService.rows", { timeout: 30_000 }, () => {
   }) => {
     const queries = await service(databaseUrl);
     const spec = parsed({ dataset: "events", breakdowns: ["type"] });
-    const [type] = (await queries.run(spec, never()))._unsafeUnwrap().groups[0]?.breakdowns ?? [];
+    const [type] =
+      (await queries.run(spec, never()))._unsafeUnwrap().result.groups[0]?.breakdowns ?? [];
     const expected = rows.events.filter(
       (event) => event.type === type && Temporal.PlainDate.compare(event.night, LAST) <= 0,
     );

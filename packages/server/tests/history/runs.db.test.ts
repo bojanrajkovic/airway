@@ -53,7 +53,10 @@ async function runsOn(databaseUrl: string, fail: Fakes = {}): Promise<Harness> {
   const history = new HistoryStore(pools.write.db, logger);
   const caps: number[] = [];
   const query: RunsServices["query"][Channel] = {
-    run: () => (fail.query === undefined ? okAsync(RESULT) : errAsync(fail.query)),
+    run: () =>
+      fail.query === undefined
+        ? okAsync({ result: RESULT, derivedVersion: 1 })
+        : errAsync(fail.query),
   };
   const sql: RunsServices["sql"][Channel] = {
     run: (_text, { cap }) => {
