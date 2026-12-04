@@ -11,13 +11,15 @@ Each point on the trends page covers a night, a week, or a month, and `summarize
 | Columns | `combine` | A week's value |
 |---|---|---|
 | Per-hour indexes: `ahi`, `hi`, `ai`, `oai`, `cai`, `uai`, `rin` | `rate` | The nightly values averaged with each night weighted by its usage hours |
-| The machine's percentiles, such as `leak_p95` | `median` | The median of the nightly values, which is the value on a typical night |
+| The machine's percentiles, such as `leak_p95` | `median` | The median of the nightly values, which is the value on a typical night. With an even number of nights, it's the mean of the two middle values |
 | The machine's maxima, such as `leak_max` | `max` | The highest nightly value |
 | Durations and counts, such as `usage` and `obstructive_apneas` | `mean` | The mean per used night, on the same scale as one night |
 
 Weighting an index by usage gives the week's total events over its total hours. A plain average would count a two-hour night the same as a nine-hour one. The weighting uses the machine's own nightly scores, so a week with one used night shows exactly that night's index.
 
 A week's median leak P95 answers "how high did leak get on a typical night?" The P95 of every sample in the week is a separate figure. airway computes it only for leak and mask pressure, as the last paragraph of this section describes.
+
+A column's figure leaves out nights with no value for that column.
 
 A week or month combines only the nights that have a row in the `nights` table. A night gets that row once its detail files are imported. Each bucket reports three counts, so a reader can spot a half-empty week:
 
