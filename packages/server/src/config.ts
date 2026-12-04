@@ -21,8 +21,6 @@ export enum LogLevel {
 export type AuthConfig =
   | {
       mode: "pomerium";
-      /** The `aud` and `iss` claims of tokens on /trpc must equal the UI's public hostname. */
-      uiHost: string;
       /**
        * The `aud` and `iss` claims of tokens on /mcp must equal the MCP route's public hostname.
        */
@@ -37,6 +35,11 @@ export type Config = {
   /** `timeZone` is the home IANA time zone. docs/configuration.md describes its uses. */
   timeZone: string;
   cpapDataPath: string;
+  /**
+   * `publicUrl` is the web app's public URL. Links to the app start with it, and the `aud` and
+   * `iss` claims of tokens on /trpc must equal its hostname.
+   */
+  publicUrl: URL;
   /** After this home time of day, a used night whose folder is absent counts as missing. */
   dataMissingCutoff: Temporal.PlainTime;
   /** Limits how many worker threads compute nights at once. */
@@ -72,6 +75,13 @@ const Env = z.object({
   AIRWAY_ADULT_RULES_FROM_13: z.enum(["true", "false"]).default("false"),
   AIRWAY_TIME_ZONE: z.string().refine(isTimeZone, "must be an IANA time zone"),
   AIRWAY_CPAP_DATA_PATH: z.string().startsWith("/", "must be an absolute path"),
+  AIRWAY_PUBLIC_URL: z
+    .url({ protocol: /^https?$/v, error: "must be an http(s):// URL" })
+    .transform((url) => new URL(url))
+    // Links are built from the origin, so a path here would be dropped from every link.
+    .refine(({ pathname, search, hash }) => pathname === "/" && search === "" && hash === "", {
+      error: "must have no path, query, or fragment",
+    }),
   AIRWAY_DATA_MISSING_CUTOFF: z.iso
     .time({ precision: -1, error: "must be a time like 15:00" })
     .default("15:00")
@@ -88,7 +98,6 @@ const Auth = z.discriminatedUnion(
   [
     z.object({
       AIRWAY_AUTH: z.literal("pomerium"),
-      AIRWAY_UI_HOST: z.hostname("must be a bare hostname"),
       AIRWAY_MCP_HOST: z.hostname("must be a bare hostname"),
       AIRWAY_JWKS_URL: z.url({ protocol: /^https?$/v, error: "must be an http(s):// URL" }),
     }),
@@ -126,6 +135,7 @@ export function parseConfig(env: Record<string, string | undefined>): Result<Con
     },
     timeZone: data.AIRWAY_TIME_ZONE,
     cpapDataPath: data.AIRWAY_CPAP_DATA_PATH,
+    publicUrl: data.AIRWAY_PUBLIC_URL,
     dataMissingCutoff: data.AIRWAY_DATA_MISSING_CUTOFF,
     ingestWorkers: data.AIRWAY_INGEST_WORKERS,
     port: data.PORT,
@@ -134,7 +144,6 @@ export function parseConfig(env: Record<string, string | undefined>): Result<Con
       data.AIRWAY_AUTH === "pomerium"
         ? {
             mode: "pomerium",
-            uiHost: data.AIRWAY_UI_HOST,
             mcpHost: data.AIRWAY_MCP_HOST,
             jwksUrl: data.AIRWAY_JWKS_URL,
           }

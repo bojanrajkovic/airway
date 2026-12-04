@@ -103,6 +103,7 @@ async function start(databaseUrl: string): Promise<Started> {
       AIRWAY_PATIENT_BIRTH_DATE: "2015-03-14",
       AIRWAY_TIME_ZONE: "America/Chicago",
       AIRWAY_CPAP_DATA_PATH: "/cpap-data",
+      AIRWAY_PUBLIC_URL: `http://127.0.0.1:${String(port)}`,
       AIRWAY_AUTH: "none",
       AIRWAY_LOCAL_AUTHOR_NAME: "Sample Person",
       AIRWAY_LOCAL_AUTHOR_EMAIL: "sample@example.test",
