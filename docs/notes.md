@@ -64,7 +64,7 @@ A body needs some text other than spaces and is at most 32,000 characters. The s
 
 Nights and times arrive as `Temporal` values, because tRPC's transformer rebuilds them on the server. The database checks a note's dates against its precision and against each other, so the input schemas skip those checks.
 
-A finding re-runs its query after a scoring change, so the query has to give its nights as dates. `findingNights(spec)` returns the spec's first and last night, and the finding's note shows them. For a relative range like `{last: 14}`, it fails with `relative_nights`. MCP's `save_finding` converts such a range to dates before it saves.
+A finding re-runs its query after a scoring change, so the query has to give its nights as dates. `findingNights(spec)` returns the spec's first and last night, and the finding's note shows them. For a relative range like `{last: 14}`, it fails with `relative_nights`. Saving a finding replaces such a range with dates ([Findings](#findings)).
 
 ## Service
 
@@ -118,6 +118,44 @@ Any other failed statement returns `unavailable`.
 Each method runs in a span named after it, such as `notes.add`. Each span sets the note's ID as an attribute. `notes.add` and `notes.update` also set the category, and `notes.list` sets the number of notes.
 
 Spans and logs leave out the note's body, which can hold medical details. When a statement fails, the service logs only the Postgres error's name, code, constraint, and message, because Drizzle's error message and Postgres's `detail` field both include the row's values.
+
+## Findings
+
+`FindingsService` in `packages/server/src/findings/findings-service.ts` saves a builder query as a finding, reads a finding, and runs its query again.
+
+| Method | What it does |
+|---|---|
+| `save({ shortCode, body }, author, signal)` | Runs the query and stores a finding note, its finding, and its first snapshot |
+| `get(id)` | Returns the note, the short code, and the snapshots, newest `derived_version` first |
+| `runNow(id, channel, signal)` | Runs the finding's query and returns the result as a snapshot |
+
+### Saving
+
+```mermaid
+flowchart TD
+  code[Short code] --> resolve{links.resolve}
+  resolve -->|no such code| missing[not_found]
+  resolve -->|SQL statement| invalid[invalid]
+  resolve -->|builder query| run[Run the query on the author's pool]
+  run --> pin["Replace the range with the nights that the run read, and shorten that query"]
+  pin --> write[One transaction: the note, the finding, the snapshot]
+```
+
+- **Builder queries only.** airway runs a finding's query again after a scoring change, so the query needs fixed nights. airway can't read the nights of a SQL statement, so `save` refuses a SQL short code and tells the caller to rebuild the query with `run_query`.
+- **Fixed nights.** A `{last: n}` range covers different nights each day. `save` replaces it with the first and last night that the run read, and stores the finding under that query's short code. The note gets the same two dates. A one-night query stores `last_night` as null.
+- **Version.** The run returns the `derived_version` of the tables that it read ([Query](query.md#running-a-query)), and the snapshot stores it.
+- **Rows.** `toSnapshotResult` flattens the result with `toTable` and cuts the rows with `cutRows`, the function that cuts a tool's result, so a snapshot has at most 200 rows and 25,000 characters. A cut snapshot has `truncated: true`.
+- **One transaction.** The note, the finding, and the snapshot are written together on the write pool. A SQL code, an unknown code, or a failed run saves nothing.
+
+`writeSnapshot(db, noteId, snapshot)` inserts one snapshot row. `save` calls it inside its transaction.
+
+### Reading and running again
+
+`get` returns `not_found` for a note in another category. It still returns a deleted finding, with `deletedAt` set on its note.
+
+`runNow` runs the finding's query on the caller's pool and returns a snapshot with the current `derived_version` and time. It doesn't save the result, so a finding keeps the rows that its text describes.
+
+Each method runs in a span named after it, such as `findings.save`, and sets the note's ID as an attribute. `save` and `runNow` also set the row count, `truncated`, and `derived_version`.
 
 ## Migrations
 

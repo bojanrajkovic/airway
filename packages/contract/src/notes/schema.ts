@@ -155,8 +155,8 @@ export const findings = notesSchema.table(
 export type SnapshotResult = Pick<AgentResult, "columns" | "rows" | "truncated">;
 
 /**
- * Each row stores a finding's result under one `derived_version`. "Run now" replaces the row for
- * the current version and leaves the rows for older versions, so the results can be compared.
+ * Each row stores a finding's result under one `derived_version`. A finding keeps one row
+ * per version, so the results of two versions can be compared.
  */
 export const findingSnapshots = notesSchema.table(
   "finding_snapshots",

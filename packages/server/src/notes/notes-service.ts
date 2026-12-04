@@ -111,6 +111,27 @@ const invalid = (reason: keyof typeof MESSAGES): NoteError => ({
 const periodEnd = sql`(date_trunc(${notes.datePrecision}, coalesce(${notes.lastNight}, ${notes.firstNight})::timestamp)
   + ('1 ' || ${notes.datePrecision})::interval)::date - 1`;
 
+export type StatementFailure = { cause: unknown; failure: object };
+
+/**
+ * Returns a failed statement's cause and the fields of it that are safe to log. Drizzle's message
+ * and Postgres's `detail` both include the row's values, so the log omits them.
+ */
+export function describeFailure(error: unknown): StatementFailure {
+  const cause = error instanceof DrizzleQueryError ? error.cause : error;
+  const failure =
+    cause instanceof DatabaseError
+      ? {
+          name: cause.name,
+          code: cause.code,
+          constraint: cause.constraint,
+          message: cause.message,
+        }
+      : { name: cause instanceof Error ? cause.name : typeof cause };
+
+  return { cause, failure };
+}
+
 export type NotesOptions = { logger: Logger; timeZone: string; publicUrl: URL };
 
 export class NotesService {
@@ -137,17 +158,7 @@ export class NotesService {
    */
   #attempt<T>(work: Promise<T>): ResultAsync<T, NoteError> {
     return ResultAsync.fromPromise(work, (error): NoteError => {
-      // Drizzle's message and Postgres's `detail` both include the row's values, so the log omits them.
-      const cause = error instanceof DrizzleQueryError ? error.cause : error;
-      const failure =
-        cause instanceof DatabaseError
-          ? {
-              name: cause.name,
-              code: cause.code,
-              constraint: cause.constraint,
-              message: cause.message,
-            }
-          : { name: cause instanceof Error ? cause.name : typeof cause };
+      const { cause, failure } = describeFailure(error);
 
       if (
         cause instanceof DatabaseError &&

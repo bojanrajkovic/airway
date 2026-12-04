@@ -2,7 +2,7 @@ import type { QueryResult } from "@airway/contract/api/query";
 import { Granularity } from "@airway/contract/registry/define";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { toTable } from "../../src/query/agent-table.ts";
+import { cutRows, toTable } from "../../src/query/agent-table.ts";
 
 const nights = {
   from: Temporal.PlainDate.from("2030-01-30"),
@@ -95,5 +95,30 @@ describe("toTable", () => {
         },
       ),
     );
+  });
+});
+
+describe("cutRows", () => {
+  const rows = [
+    [nights.from, 1],
+    [Temporal.Instant.from("2030-01-31T05:00:00Z"), 2],
+    [null, 3],
+  ];
+
+  it("prints dates and instants as ISO text and keeps every row that fits", () => {
+    expect(cutRows(rows, 1000)).toEqual({
+      rows: [
+        ["2030-01-30", 1],
+        ["2030-01-31T05:00:00Z", 2],
+        [null, 3],
+      ],
+      truncated: false,
+    });
+  });
+
+  it("drops the rows past the budget and marks the result truncated", () => {
+    // The first row is 16 characters, and the second needs a comma and 26 more.
+    expect(cutRows(rows, 42)).toEqual({ rows: [["2030-01-30", 1]], truncated: true });
+    expect(cutRows(rows, 43).rows).toHaveLength(2);
   });
 });

@@ -122,7 +122,7 @@ tRPC serializes values with `transformer` from `@airway/contract/transformer`, w
 Every procedure builds on `procedure` from `src/trpc/init.ts`. Its `ctx` has:
 
 - `app`: the `AppContext`
-- `services`: the query, run, summary, link, history, notes, and imported-data services that `createServices` in `src/runtime/services.ts` builds once
+- `services`: the query, run, summary, link, history, notes, findings, and imported-data services that `createServices` in `src/runtime/services.ts` builds once
 - `author`: the caller, which `requireAuthor` identifies
 - `signal`: a signal that aborts when the client disconnects
 - `log`: a child logger bound to `module: "trpc"` and the procedure's path
