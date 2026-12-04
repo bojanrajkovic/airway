@@ -33,6 +33,18 @@ export function lastNightKey(now: Temporal.Instant, zone: string): Temporal.Plai
  */
 export function dataMissing(
   strDay: Pick<DailyUsageRow, "usage"> | undefined,
+  folderImported: false,
+  now: Temporal.Instant,
+  home: DataMissingHome,
+): Exclude<LastNightStatus, "arrived">;
+export function dataMissing(
+  strDay: Pick<DailyUsageRow, "usage"> | undefined,
+  folderImported: boolean,
+  now: Temporal.Instant,
+  home: DataMissingHome,
+): LastNightStatus;
+export function dataMissing(
+  strDay: Pick<DailyUsageRow, "usage"> | undefined,
   folderImported: boolean,
   now: Temporal.Instant,
   { zone, cutoff }: DataMissingHome,

@@ -2,7 +2,7 @@ import { SummaryStep } from "@airway/contract/api/summary";
 import { PercentileSignal } from "@airway/contract/derived/values";
 import { expect, test } from "vitest";
 import { groupNights } from "../../src/trends/buckets.ts";
-import { toBuckets } from "../../src/trends/summary-service.ts";
+import { toBuckets, toLastNight } from "../../src/trends/summary-service.ts";
 
 const date = (text: string): Temporal.PlainDate => Temporal.PlainDate.from(text);
 const NONE = { nights: [], usedDays: [], stored: [], cut: [] };
@@ -33,4 +33,28 @@ test("a cut bucket ignores the stored percentiles of its whole week", () => {
 
   // 0.25 L/s is 15 L/min.
   expect(week?.samplePercentiles?.leak.p95).toBe(15);
+});
+
+const NIGHT = date("2030-01-15");
+const HOME = { zone: "America/New_York", cutoff: Temporal.PlainTime.from("15:00") };
+const at = (time: string): Temporal.Instant => Temporal.Instant.from(`2030-01-16T${time}-05:00`);
+
+test("an imported night is arrived, with its arrival time and display-unit values", () => {
+  const arrived = { arrivedAt: at("07:30"), values: { ahi: 1.5, leak_p95: 0.25 } };
+
+  expect(toLastNight({ night: NIGHT, arrived, strDay: undefined }, at("16:00"), HOME)).toEqual({
+    night: NIGHT,
+    status: "arrived",
+    arrivedAt: arrived.arrivedAt,
+    values: { ahi: 1.5, leak_p95: 15 },
+  });
+});
+
+test("a night without a nights row derives its status from STR.edf and the cutoff", () => {
+  const status = (strDay: { usage: number } | undefined, time: string): string =>
+    toLastNight({ night: NIGHT, arrived: undefined, strDay }, at(time), HOME).status;
+
+  expect(status({ usage: 0 }, "16:00")).toBe("unused");
+  expect(status(undefined, "14:59")).toBe("pending");
+  expect(status({ usage: 300 }, "15:00")).toBe("missing");
 });

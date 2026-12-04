@@ -35,7 +35,11 @@ export function createServices(ctx: AppContext): Services {
     new QueryService(runners[channel], ctx.clock, ctx.config.timeZone);
 
   const summary = (channel: Channel): SummaryService =>
-    new SummaryService(runners[channel], ctx.config.publicUrl);
+    new SummaryService(runners[channel], {
+      publicUrl: ctx.config.publicUrl,
+      clock: ctx.clock,
+      home: { zone: ctx.config.timeZone, cutoff: ctx.config.dataMissingCutoff },
+    });
 
   const queries = {
     query: { [Channel.Web]: query(Channel.Web), [Channel.Mcp]: query(Channel.Mcp) },

@@ -19,7 +19,7 @@ export type ApiServices = {
   runs: Pick<Runs, "runSpec" | "runSql">;
   links: Pick<ShortLinks, "resolve">;
   history: Pick<HistoryStore, "list">;
-  summary: Record<Channel, Pick<SummaryService, "range">>;
+  summary: Record<Channel, Pick<SummaryService, "range" | "lastNight" | "settingsChanges">>;
 };
 
 /** tRPC passes this to every procedure as `ctx`. */
