@@ -1,0 +1,24 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-12);
+  width: 100%;
+  overflow-x: auto;
+}
+
+.numeric {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.numericHead {
+  display: block;
+  text-align: end;
+}
+
+.content {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}

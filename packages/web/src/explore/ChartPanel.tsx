@@ -15,10 +15,16 @@ const DOT_SIZE = 5;
 const NO_UNIT = { unit: "", decimals: 0 };
 
 /**
- * Resolves to the pivoted result, the spec that produced it, and the result's breakdown columns,
- * which `groupLabel` uses to label each group.
+ * Resolves to the pivoted result, the spec that produced it, the result's breakdown columns, and the
+ * ID of the table that describes the charts. `groupLabel` uses the breakdown columns to label each
+ * group.
  */
-export type ChartPanelProps = { chart: ResultChart; spec: QuerySpec; breakdowns: ResultColumn[] };
+export type ChartPanelProps = {
+  chart: ResultChart;
+  spec: QuerySpec;
+  breakdowns: ResultColumn[];
+  describedBy: string;
+};
 
 /**
  * Returns the muted text after a chart's heading. For a count, the text says what it counts per
@@ -42,7 +48,12 @@ function headingDetail(column: ResultColumn, spec: QuerySpec, chart: ResultChart
  * its event type's color; any other breakdown uses the series colors by rank. Every line is solid,
  * and a point with no value on either side renders as a dot.
  */
-export function ChartPanel({ chart, spec, breakdowns }: ChartPanelProps): React.JSX.Element {
+export function ChartPanel({
+  chart,
+  spec,
+  breakdowns,
+  describedBy,
+}: ChartPanelProps): React.JSX.Element {
   const zone = useHomeZone();
   const theme = useChartTheme();
   const groups = chart.groups.slice(0, chart.charted);
@@ -102,6 +113,7 @@ export function ChartPanel({ chart, spec, breakdowns }: ChartPanelProps): React.
               {column.label} <span className={styles.detail}>{detail}</span>
             </h3>
             <Chart
+              aria-describedby={describedBy}
               aria-label={`${column.label} ${detail}, one line for each of ${String(lines.length)} groups: ${series.map(({ name }) => name).join(", ")}.`}
               height={CHART_HEIGHT}
               option={{ yAxis: { type: "value", splitNumber: 2 } }}

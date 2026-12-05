@@ -1,7 +1,14 @@
-import type { Cell, Group, ResultColumn } from "@airway/contract/api/query";
+import {
+  WEB_ROW_LIMIT,
+  type Cell,
+  type Group,
+  type QueryResult,
+  type ResultColumn,
+} from "@airway/contract/api/query";
+import { CalculationOp, type QuerySpec } from "@airway/contract/query/spec";
 import { EventType } from "@airway/contract/derived/values";
 import { Granularity } from "@airway/contract/registry/define";
-import { formatCell } from "../lib/format.ts";
+import { formatCell, formatNumber, shortNightLabel } from "../lib/format.ts";
 
 /** Maps each event type to the name that the explorer shows for it. */
 export const EVENT_TYPE_LABELS: Record<EventType, string> = {
@@ -72,4 +79,52 @@ export function groupLabel(group: Group, breakdowns: ResultColumn[], zone: strin
   return breakdowns
     .map((column, index) => breakdownLabel(group.breakdowns[index] ?? null, column, zone))
     .join(" · ");
+}
+
+/**
+ * Returns a result's columns as the explorer shows them. A mean of whole numbers, such as AVG of an
+ * event count, gets one decimal, so 2.6 doesn't show as 3.
+ */
+export function shownColumns(columns: ResultColumn[], spec: QuerySpec): ResultColumn[] {
+  return columns.map((column) => {
+    const op = column.key.startsWith("c")
+      ? spec.calculations[Number(column.key.slice(1))]?.op
+      : undefined;
+
+    return op === CalculationOp.Avg && column.unit?.decimals === 0
+      ? { ...column, unit: { ...column.unit, decimals: 1 } }
+      : column;
+  });
+}
+
+/**
+ * Returns the nights that a result read and how many there are, such as
+ * `Sep 4 – Dec 2, 2026 · 90 nights`. A range across two years shows both years, and a range of one
+ * night shows one date.
+ */
+export function nightsLabel({ from, to }: QueryResult["nights"]): string {
+  const count = from.until(to).days + 1;
+  const nights = `${String(count)} ${count === 1 ? "night" : "nights"}`;
+  const end = `${shortNightLabel(to)}, ${String(to.year)}`;
+
+  if (count === 1) {
+    return `${end} · ${nights}`;
+  }
+
+  const start =
+    from.year === to.year
+      ? shortNightLabel(from)
+      : `${shortNightLabel(from)}, ${String(from.year)}`;
+
+  return `${start} – ${end} · ${nights}`;
+}
+
+/**
+ * Returns the message that explains why the server truncated a result. When the result has as many
+ * groups as the spec's limit, the server cut groups. Otherwise it cut the series at 10,000 rows.
+ */
+export function truncatedMessage(result: QueryResult, spec: QuerySpec): string {
+  return result.groups.length >= spec.limit
+    ? `More than ${String(spec.limit)} groups matched, and the rest are left out of the table and charts. Narrow the filters, or group by fewer or coarser columns.`
+    : `The series had more than ${formatNumber(WEB_ROW_LIMIT, 0)} rows, so the charts leave out the lowest-ranked groups' points. Narrow the nights, or pick a longer step.`;
 }

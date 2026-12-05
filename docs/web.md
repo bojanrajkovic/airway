@@ -231,6 +231,8 @@ For example, a page with a date picker for a night passes `toCalendarDate(night)
 
 The fields format dates for the browser's locale, so in US English they show `11/24/2026`. Pass `hourCycle={24}` to a `TimeField` to show the 24-hour clock that the rest of the app uses.
 
+`Table` draws rules like the app's sections, in place of the registry's border and zebra stripes. A solid rule runs under the header, a dotted rule between rows, and a solid rule above a footer row. Column headers are muted label text.
+
 `Tab` marks the current tab with bold, underlined text, like the current link in the header, in place of the registry's sliding selection indicator.
 
 Two changes to the copied date components fix errors that the axe accessibility checker reports. `DatePicker` and `DateRangePicker` wrap the calendar in a `Dialog` so that the popover has an accessible name. Each calendar's `<header>` has `role="presentation"`, because a `<header>` inside the calendar would otherwise be a second banner landmark.
