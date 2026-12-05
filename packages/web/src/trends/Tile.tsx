@@ -21,6 +21,8 @@ export type LegendKey = { label: string; dashed: boolean };
  * - `description` summarizes the chart for screen readers.
  * - `x` is the chart's axis.
  * - `series` lists the chart's lines.
+ * - When `fitAxis` is true, the y axis covers only the chart's values. When it's false, the axis
+ *   starts at 0.
  */
 export type TileProps = {
   title: string;
@@ -32,6 +34,7 @@ export type TileProps = {
   legend: LegendKey[];
   x: TimeAxis;
   series: Series[];
+  fitAxis: boolean;
 };
 
 /**
@@ -50,6 +53,7 @@ export function Tile({
   legend,
   x,
   series,
+  fitAxis,
 }: TileProps): React.JSX.Element {
   return (
     <a className={styles.tile} href={href}>
@@ -70,7 +74,7 @@ export function Tile({
           <Chart
             aria-label={description}
             height={CHART_HEIGHT}
-            option={{ yAxis: { type: "value", splitNumber: 2 } }}
+            option={{ yAxis: { type: "value", splitNumber: 2, scale: fitAxis } }}
             series={series}
             x={x}
           />

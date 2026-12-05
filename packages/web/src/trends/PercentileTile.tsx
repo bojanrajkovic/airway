@@ -1,0 +1,94 @@
+import type { RangeSummary } from "@airway/contract/api/summary";
+import type { PercentileSignal } from "@airway/contract/derived/values";
+import type { NightsMetric } from "@airway/contract/registry/define";
+import type { Series } from "../charts/Chart.tsx";
+import type { Marker } from "../charts/markers.ts";
+import {
+  combineLabel,
+  measure,
+  measureParts,
+  nightAxis,
+  nightsUnit,
+  percentileLines,
+  tileDescription,
+} from "./series.ts";
+import { Tile } from "./Tile.tsx";
+
+const MACHINE = "machine";
+const SAMPLES = "recomputed from 2 s samples";
+
+/**
+ * Resolves to a percentile tile's inputs.
+ *
+ * - `title` is the tile's title.
+ * - `metric` is the machine's P95 from the `nights` registry, such as `leak_p95`.
+ * - `signal` is the sample signal that airway recomputes the dashed line's P95 from, such as `leak`.
+ * - `summary` is the range summary to draw.
+ * - `href` is the link that the tile opens.
+ * - `markers` are the settings changes and notes to draw on the night axis.
+ * - Set `fitAxis` for a metric that changes by a small fraction of its value, such as pressure.
+ *   The y axis then covers only the chart's values. Without `fitAxis`, the axis starts at 0.
+ */
+export type PercentileTileProps = {
+  title: string;
+  metric: NightsMetric;
+  signal: PercentileSignal;
+  summary: RangeSummary;
+  href: string;
+  markers: Marker[];
+  fitAxis: boolean;
+};
+
+/**
+ * Renders a tile for a machine percentile, such as leak P95. At the night step it draws the
+ * machine's nightly value. At the week and month steps it draws the median of the nightly values,
+ * and a dashed line for the P95 that airway recomputes from the bucket's 2 s samples. The legend
+ * labels each line.
+ */
+export function PercentileTile({
+  title,
+  metric,
+  signal,
+  summary,
+  href,
+  markers,
+  fitAxis,
+}: PercentileTileProps): React.JSX.Element {
+  const unit = nightsUnit(metric, summary.step);
+  const { machine, samples } = percentileLines(summary, metric, signal);
+  const description = tileDescription(title, summary, machine, (value) => measure(value, unit));
+  const line = (name: string, data: (number | null)[]): Series => ({
+    type: "line",
+    name,
+    unit,
+    connectNulls: false,
+    data,
+  });
+
+  return (
+    <Tile
+      fitAxis={fitAxis}
+      href={href}
+      latest={measureParts(machine.at(-1) ?? null, unit)}
+      rule={combineLabel(metric, summary.step)}
+      {...(samples === null
+        ? {
+            description,
+            legend: [{ label: MACHINE, dashed: false }],
+            sample: null,
+            series: [line(MACHINE, machine)],
+          }
+        : {
+            description: `${description} A dashed line shows the P95 recomputed from 2 s samples.`,
+            legend: [
+              { label: MACHINE, dashed: false },
+              { label: SAMPLES, dashed: true },
+            ],
+            sample: measureParts(samples.at(-1) ?? null, unit).value,
+            series: [line(MACHINE, machine), line(SAMPLES, samples)],
+          })}
+      title={title}
+      x={nightAxis(summary, markers)}
+    />
+  );
+}
