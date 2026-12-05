@@ -92,12 +92,20 @@ export function Chart({ height, x, series, option, ...aria }: ChartProps): React
   const theme = useChartTheme();
   const zone = useHomeZone();
   const chart = useRef<EChartsType | null>(null);
+  const resizes = useRef<ResizeObserver | null>(null);
 
   // setTheme redraws the chart before the next paint. A theme prop would make echarts-for-react
   // dispose the chart and build a new one a few frames later.
   useEffect(() => {
     chart.current?.setTheme(theme.echarts);
   }, [theme]);
+
+  useEffect(
+    () => () => {
+      resizes.current?.disconnect();
+    },
+    [],
+  );
 
   const markers = x.kind === "night" ? markerBuckets(x.markers ?? [], x.step, x.buckets) : [];
   const units = series.map(({ unit }) => unit);
@@ -127,13 +135,29 @@ export function Chart({ height, x, series, option, ...aria }: ChartProps): React
 
   return (
     <ReactEChartsCore
+      // echarts-for-react's resizing ignores the first resize it sees, so a chart keeps its old
+      // width when its container resizes right after it mounts. The observer below resizes the
+      // chart instead.
+      autoResize={false}
       echarts={echarts}
       onChartReady={(instance) => {
         chart.current = instance;
         instance.setTheme(theme.echarts);
+
+        resizes.current?.disconnect();
+        resizes.current = new ResizeObserver(() => {
+          // echarts-for-react creates the chart with a fixed size, and `auto` replaces that size
+          // with the container's size.
+          instance.resize({ width: "auto", height: "auto" });
+        });
+        resizes.current.observe(instance.getDom());
       }}
       option={chartOption}
       notMerge
+      // echarts-for-react measures the container with a temporary chart before it creates the real
+      // one. An option set on the temporary chart would draw without the theme, so updates wait
+      // until the real chart is ready. The real chart starts with the latest option.
+      shouldSetOption={() => chart.current !== null}
       style={{ height }}
       // An <img> can't contain a canvas, so the container sets role="img" and screen readers
       // announce its aria-label.

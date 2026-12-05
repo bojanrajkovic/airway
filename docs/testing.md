@@ -91,7 +91,7 @@ Chromium runs in the `Asia/Tokyo` time zone for both browser tests and stories. 
 
 `pnpm test:browser` also runs each story in the [component gallery](web.md#component-gallery) as a test. [Web](web.md#component-gallery) lists what fails a story.
 
-`takeScreenshots(name)` in `packages/web/tests/support/` saves desktop and phone shots in light and dark to `tests/__screenshots__/`. After it resizes the page, it waits 100 ms, because a chart redraws at its new width 60 ms after its container resizes. git ignores the screenshots; CI uploads them as the `screenshots` artifact for PR comments. Nothing compares them.
+`takeScreenshots(name)` in `packages/web/tests/support/` saves desktop and phone shots in light and dark to `tests/__screenshots__/`. After it resizes the page, it waits 100 ms for a chart that has just come into view to start. Then it waits until every chart is as wide as its container. git ignores the screenshots; CI uploads them as the `screenshots` artifact for PR comments. Nothing compares them.
 
 ## Image tests
 
