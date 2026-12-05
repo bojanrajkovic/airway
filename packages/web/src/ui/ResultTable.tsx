@@ -1,0 +1,98 @@
+import type { Cell as Value, ResultColumn } from "@airway/contract/api/query";
+import clsx from "clsx";
+import { useState } from "react";
+import { formatCell } from "../lib/format.ts";
+import { useHomeZone } from "../lib/homeZone.tsx";
+import { Button } from "./aria/Button.tsx";
+import { Cell, Column, Row, Table, TableBody, TableFooter, TableHeader } from "./aria/Table.tsx";
+import styles from "./ResultTable.module.css";
+
+/** The table shows this many rows at first, and each "Show more" press adds this many. */
+const PAGE_ROWS = 200;
+
+/**
+ * Resolves to one table row: its key, one value per column, and `lead`. `lead` is null or an
+ * element, such as a color swatch, that the first cell shows before its text.
+ */
+export type ResultRow = { id: string; cells: Value[]; lead: React.ReactNode };
+
+/**
+ * Resolves to the table's inputs. `columns` lists each column's label, kind, and unit. `footer` is
+ * a row of totals under the body, or null for a table without one.
+ */
+export type ResultTableProps = {
+  "aria-label": string;
+  id: string;
+  columns: ResultColumn[];
+  rows: ResultRow[];
+  footer: Value[] | null;
+};
+
+// The first column names each row, so it stays aligned left even when it holds numbers.
+const alignsRight = ({ kind }: ResultColumn, index: number): boolean =>
+  index > 0 && (kind === "number" || kind === "integer");
+
+/** Returns a column's header text, such as `P95(duration) · s`. */
+const heading = ({ label, unit }: ResultColumn): string =>
+  unit === undefined || unit.unit === "" ? label : `${label} · ${unit.unit}`;
+
+/**
+ * Renders a query result as a table. Each cell shows its value in the column's unit, with times in
+ * the home zone. Numbers align right, except in the first column. The table shows the first 200
+ * rows, and a button under it shows 200 more.
+ */
+export function ResultTable({
+  columns,
+  rows,
+  footer,
+  ...aria
+}: ResultTableProps): React.JSX.Element {
+  const zone = useHomeZone();
+  const [shown, setShown] = useState(PAGE_ROWS);
+  const more = Math.min(PAGE_ROWS, rows.length - shown);
+  const cellClass = (column: ResultColumn, index: number): string =>
+    clsx("react-aria-Cell", alignsRight(column, index) && styles.numeric);
+  const cells = (values: Value[], lead: React.ReactNode): React.JSX.Element[] =>
+    columns.map((column, index) => (
+      <Cell className={cellClass(column, index)} key={column.key}>
+        <span className={styles.content}>
+          {index === 0 ? lead : null}
+          {formatCell(values[index] ?? null, column.unit, zone)}
+        </span>
+      </Cell>
+    ));
+
+  return (
+    <div className={styles.wrapper}>
+      <Table {...aria}>
+        <TableHeader>
+          {columns.map((column, index) => (
+            <Column isRowHeader={index === 0} key={column.key}>
+              <span className={alignsRight(column, index) ? styles.numericHead : undefined}>
+                {heading(column)}
+              </span>
+            </Column>
+          ))}
+        </TableHeader>
+        <TableBody items={rows.slice(0, shown)}>
+          {({ id, cells: values, lead }) => <Row id={id}>{cells(values, lead)}</Row>}
+        </TableBody>
+        {footer === null ? null : (
+          <TableFooter>
+            <Row>{cells(footer, null)}</Row>
+          </TableFooter>
+        )}
+      </Table>
+      {more > 0 ? (
+        <Button
+          onPress={() => {
+            setShown(shown + PAGE_ROWS);
+          }}
+          variant="secondary"
+        >
+          Show {more} more
+        </Button>
+      ) : null}
+    </div>
+  );
+}
