@@ -2,7 +2,7 @@
 // rules.
 import type { Note } from "@airway/contract/api/procedures";
 import type { Author } from "@airway/contract/author";
-import { toInstant } from "@airway/contract/clock";
+import { nightOpens } from "@airway/contract/clock";
 import type { AddNote, ListNotes, UpdateNote } from "@airway/contract/notes/api";
 import { notes } from "@airway/contract/notes/schema";
 import { DatePrecision, NoteCategory } from "@airway/contract/notes/values";
@@ -32,9 +32,6 @@ const CHECKED_FIELDS = [
   "endsAt",
   "category",
 ] as const;
-
-const noon = (night: Temporal.PlainDate, zone: string): Temporal.Instant =>
-  toInstant(night.toPlainDateTime("12:00"), zone);
 
 /**
  * Checks a note before it's written. For an edit, `stored` is the note as it was.
@@ -66,8 +63,8 @@ export function validateNote(
     return { kind: "ok" };
   }
 
-  const opens = noon(firstNight, zone);
-  const closes = noon((lastNight ?? firstNight).add({ days: 1 }), zone);
+  const opens = nightOpens(firstNight, zone);
+  const closes = nightOpens((lastNight ?? firstNight).add({ days: 1 }), zone);
   const inside =
     Temporal.Instant.compare(startsAt, opens) >= 0 && Temporal.Instant.compare(endsAt, closes) <= 0;
 

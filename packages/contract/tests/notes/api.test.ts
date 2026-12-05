@@ -1,5 +1,6 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, expectTypeOf, test } from "vitest";
 import { AddNote, findingNights, UpdateNote } from "../../src/notes/api.ts";
+import type { notes } from "../../src/notes/schema.ts";
 import { NoteCategory } from "../../src/notes/values.ts";
 import { parseSpec, type QuerySpec } from "../../src/query/spec.ts";
 
@@ -10,6 +11,10 @@ const note = {
 };
 
 describe("AddNote", () => {
+  test("is assignable to the notes table's insert type for the columns it defines", () => {
+    expectTypeOf<AddNote>().toExtend<Pick<typeof notes.$inferInsert, keyof AddNote>>();
+  });
+
   test("accepts a note without an author", () => {
     expect(AddNote.safeParse(note).success).toBe(true);
   });
