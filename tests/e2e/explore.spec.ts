@@ -19,3 +19,18 @@ test("a link to COUNT of events by type shows a chart and the results table", as
   await expect(page.getByRole("rowheader", { name: "All groups" })).toBeVisible();
   await expect(page.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
 });
+
+test("a click on a chart bucket lists its rows in the side panel", async ({ page }) => {
+  // The query counts events per night over the base nights, so the bucket under the pointer has
+  // events.
+  const nightly = { v: 1, dataset: "events", nights: NIGHTS, granularity: "night" };
+  await page.goto(`/explore?q=${encodeURIComponent(JSON.stringify(nightly))}`);
+  const chart = page.getByRole("img", { name: /^COUNT events per night/v });
+  await expect(chart).toBeVisible();
+
+  await chart.click();
+
+  const rows = page.getByRole("grid", { name: "Rows" });
+  await expect(rows.getByRole("row").nth(1)).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Rows" })).toHaveAttribute("aria-selected", "true");
+});

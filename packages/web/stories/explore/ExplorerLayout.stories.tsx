@@ -37,7 +37,7 @@ const meta = {
         <ExplorerLayout
           {...args}
           onPanelOpenChange={setOpen}
-          panel={<SidePanel onTabChange={setTab} tab={tab} />}
+          panel={<SidePanel onTabChange={setTab} rows={null} tab={tab} />}
           panelOpen={open}
         />
       </AppShell>

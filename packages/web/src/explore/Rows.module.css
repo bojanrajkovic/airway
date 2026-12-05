@@ -1,0 +1,28 @@
+.rows {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.rows > * {
+  max-width: 100%;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-body);
+}
+
+.summary {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+/* Each value stays on one line, so the table scrolls sideways in a narrow panel. */
+.rows :global(.react-aria-Cell),
+.rows :global(.react-aria-Column) {
+  white-space: nowrap;
+}

@@ -3,6 +3,7 @@ import type { RunLinks } from "@airway/contract/api/procedures";
 import { canonicalJson } from "@airway/contract/query/canonical";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { queryOptions, type UseQueryOptions } from "@tanstack/react-query";
+import { httpStatus } from "../api/errors.ts";
 import type { Api } from "../api/trpc.ts";
 
 /** Resolves to what `query.run` returns: the result and its links. */
@@ -62,4 +63,16 @@ export function allGroupsOptions(
     enabled: spec.breakdowns.length > 0,
     ...ONCE,
   });
+}
+
+/**
+ * Returns "Your account can’t run queries." for a 403, and the error's message for any other
+ * failed request.
+ */
+export function errorText(error: unknown): string {
+  if (httpStatus(error) === 403) {
+    return "Your account can’t run queries.";
+  }
+
+  return error instanceof Error ? error.message : String(error);
 }

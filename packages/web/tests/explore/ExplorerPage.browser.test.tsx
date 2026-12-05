@@ -10,7 +10,7 @@ import { render } from "vitest-browser-react";
 import { createApi } from "../../src/api/trpc.ts";
 import { allGroupsSpec } from "../../src/explore/queries.ts";
 import { createAppRouter } from "../../src/router.tsx";
-import { eventsByType, queryResult, STORY_NIGHTS } from "../support/results.ts";
+import { eventRows, eventsByType, queryResult, STORY_NIGHTS } from "../support/results.ts";
 import "../../src/styles/base.css";
 
 const STATUS: AppStatus = {
@@ -49,6 +49,7 @@ const BATCHED: Record<string, unknown> = {
   "query.tile": ALL_GROUPS,
   "summary.settingsChanges": [],
   "notes.list": [],
+  "query.rows": eventRows(Temporal.PlainDate.from("2026-11-23"), 3),
 };
 
 const urlOf = (input: RequestInfo | URL): string =>
@@ -167,7 +168,8 @@ it("draws the charts without markers when the notes fail to load", async () => {
 
 it("opens the Rows tab in the side panel when a table row is selected below 1024 px", async () => {
   await page.viewport(800, 800);
-  const screen = await open(server(ok(RUN)));
+  const fetch = server(ok(RUN));
+  const screen = await open(fetch);
   const row = screen.getByRole("row", { name: "Central apnea" });
 
   await row.click();
@@ -177,4 +179,19 @@ it("opens the Rows tab in the side panel when a table row is selected below 1024
     .element(dialog.getByRole("tab", { name: "Rows" }))
     .toHaveAttribute("aria-selected", "true");
   await expect.element(row).toHaveAttribute("aria-selected", "true");
+  await expect
+    .element(dialog.getByRole("heading", { name: "Sep 4 – Dec 2, 2026 · 90 nights" }))
+    .toBeVisible();
+  await expect.element(dialog.getByText("Central apnea · 3 rows")).toBeVisible();
+
+  // The query.rows request sends the group's type and the result's nights, and leaves out the bucket.
+  const inputs = fetch.mock.calls.flatMap(([input]) => {
+    const url = new URL(urlOf(input), location.href);
+
+    return url.pathname.includes("query.rows") ? [url.searchParams.get("input") ?? ""] : [];
+  });
+  expect(inputs).toHaveLength(1);
+  expect(inputs[0]).toContain('"breakdowns":["central_apnea"]');
+  expect(inputs[0]).toContain('"nights":{"from":"2026-09-04","to":"2026-12-02"}');
+  expect(inputs[0]).not.toContain('"bucket"');
 });

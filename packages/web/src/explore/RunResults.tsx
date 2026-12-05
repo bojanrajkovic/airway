@@ -1,10 +1,9 @@
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
-import { httpStatus } from "../api/errors.ts";
 import { trendMarkers } from "../trends/markers.ts";
 import { Button } from "../ui/aria/Button.tsx";
-import { allGroupsOptions, runOptions } from "./queries.ts";
+import { allGroupsOptions, errorText, runOptions } from "./queries.ts";
 import { Results } from "./Results.tsx";
 import styles from "./RunResults.module.css";
 import type { Selection } from "./selection.ts";
@@ -18,18 +17,6 @@ export type RunResultsProps = {
   selection: Selection | null;
   onSelect: (selection: Selection) => void;
 };
-
-/**
- * Returns "Your account can’t run queries." for a 403, and the error's message for any other
- * failed request.
- */
-function errorText(error: unknown): string {
-  if (httpStatus(error) === 403) {
-    return "Your account can’t run queries.";
-  }
-
-  return error instanceof Error ? error.message : String(error);
-}
 
 /**
  * Runs `spec` and renders the results area. While the query runs, the area shows "Running the
