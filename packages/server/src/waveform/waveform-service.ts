@@ -1,15 +1,17 @@
 // Reads what the waveform viewer shows. docs/waveforms.md describes it.
 import type { Cell } from "@airway/contract/api/query";
-import type {
-  WaveformData,
-  WaveformEvent,
-  WaveformNight,
-  WaveformOverview,
-  WaveformWindow,
+import {
+  waveformLink,
+  type WaveformData,
+  type WaveformEvent,
+  type WaveformNight,
+  type WaveformOverview,
+  type WaveformRange,
+  type WaveformWindow,
 } from "@airway/contract/api/waveform";
 import { EventType, FileKind } from "@airway/contract/derived/values";
 import { isOneOf, valuesOf } from "@airway/contract/enum";
-import { err, ok, ResultAsync } from "neverthrow";
+import { err, ok, ResultAsync, type Result } from "neverthrow";
 import { readEdfRecords, type EdfFileError, type FileChanged } from "../ingest/edf.ts";
 import type { Logger } from "../logger.ts";
 import type { QueryRunner, RunError } from "../query/run.ts";
@@ -55,15 +57,48 @@ order by ts`;
 
 const EVENT_TYPES = valuesOf(EventType);
 
+/** Reports why a night's overview couldn't be read. `not_found` means airway has no data for the night. */
+export type NightError = RunError | { kind: "not_found" };
+
 /**
- * Reports why a waveform read failed. `not_found` means airway has no data for the night.
- * `unreadable` means airway can't read or parse a recording file that ingest imported.
+ * Reports why a waveform read failed. `unreadable` means airway can't read or parse a recording
+ * file that ingest imported.
  */
-export type WaveformError =
-  | RunError
-  | { kind: "not_found" }
-  | FileChanged
-  | { kind: "unreadable"; cause: EdfFileError };
+export type WaveformError = NightError | FileChanged | { kind: "unreadable"; cause: EdfFileError };
+
+/** Marks a stretch of time between two instants. */
+export type TimeRange = { from: Temporal.Instant; to: Temporal.Instant };
+
+/**
+ * Reports that no recording overlaps a stretch of a night. `recorded` runs from the start of the
+ * night's first recording to the end of its last, and it's null for a night without recordings.
+ */
+export type Unrecorded = { kind: "unrecorded"; recorded: TimeRange | null };
+
+/**
+ * Checks that at least one of a night's recorded `segments` overlaps the stretch from `from` to
+ * `to`. A stretch inside a gap between two segments counts as unrecorded.
+ */
+export function checkRecorded(
+  { from, to }: TimeRange,
+  segments: readonly TimeRange[],
+): Result<null, Unrecorded> {
+  const overlaps = segments.some(
+    (segment) =>
+      Temporal.Instant.compare(segment.from, to) < 0 &&
+      Temporal.Instant.compare(segment.to, from) > 0,
+  );
+  const [first] = segments.toSorted((a, b) => Temporal.Instant.compare(a.from, b.from));
+  const last = segments.toSorted((a, b) => Temporal.Instant.compare(a.to, b.to)).at(-1);
+
+  return overlaps
+    ? ok(null)
+    : err({
+        kind: "unrecorded",
+        recorded:
+          first === undefined || last === undefined ? null : { from: first.from, to: last.to },
+      });
+}
 
 type WindowFile = { path: string; kind: FileKind.Brp | FileKind.Pld; size: number };
 
@@ -75,8 +110,6 @@ const toFiles = (rows: readonly Cell[][]): WindowFile[] =>
       ? [{ path, kind, size }]
       : [],
   );
-
-type TimeRange = { from: Temporal.Instant; to: Temporal.Instant };
 
 const toRanges = (rows: readonly Cell[][]): TimeRange[] =>
   rows.flatMap(([from, to]) =>
@@ -96,6 +129,9 @@ const toEvents = (rows: readonly Cell[][]): WaveformEvent[] =>
         ]
       : [],
   );
+
+/** Holds the URL that opens the waveform viewer at a stretch of one night. */
+export type WaveformLink = { link: string };
 
 type FileRead = { bytesRead: number; pieces: SignalPiece[] };
 
@@ -190,14 +226,26 @@ export class WaveformService {
   }
 
   /**
+   * Returns a link that opens the waveform viewer at a stretch of one night. Returns `unrecorded`
+   * when none of the night's recordings overlaps the stretch, because the viewer would draw an empty plot.
+   */
+  open(
+    range: WaveformRange,
+    signal: AbortSignal,
+  ): ResultAsync<WaveformLink, NightError | Unrecorded> {
+    return this.night(range, signal).andThen(({ segments }) =>
+      checkRecorded(range, segments).map(() => ({
+        link: new URL(waveformLink(range), this.#ctx.config.publicUrl).href,
+      })),
+    );
+  }
+
+  /**
    * Returns a night's sessions, the time ranges that its BRP files cover, and its events, each in
    * time order. The statements run in one transaction, so they all read the same snapshot even if
    * an import finishes during the call.
    */
-  night(
-    { night }: WaveformNight,
-    signal: AbortSignal,
-  ): ResultAsync<WaveformOverview, WaveformError> {
+  night({ night }: WaveformNight, signal: AbortSignal): ResultAsync<WaveformOverview, NightError> {
     return inSpanAsync("waveform.night", (span) => {
       const values = [night.toString()];
 

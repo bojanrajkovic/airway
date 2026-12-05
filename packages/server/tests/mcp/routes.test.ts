@@ -18,6 +18,7 @@ describe("/mcp", () => {
       "run_query",
       "run_sql",
       "summarize_nights",
+      "open_waveform",
       "list_notes",
       "add_note",
       "save_finding",

@@ -13,6 +13,12 @@ The viewer isn't built yet. `@airway/contract/api/waveform` defines what the two
 
 The viewer sets `buckets` to the plot's width in pixels, up to 4,000. It calls `waveform.window` again on each zoom or pan.
 
+## Links
+
+`waveformLink({night, from, to})` in `@airway/contract/api/waveform` returns the viewer's path for a stretch of one night: `/waveform/<night>/<from>/<to>`, with the night as a date and the two instants in UTC. The server and the web app both build their links with it.
+
+`WaveformService.open` returns that path on the app's public URL for the `open_waveform` tool ([MCP](mcp.md#open_waveform)). It returns `unrecorded` when none of the night's segments overlaps the stretch. A stretch inside a gap between two segments counts as unrecorded.
+
 ## Night overview
 
 `waveform.night` returns what the strip above the plots shows for one night, read by `WaveformService.night` in `packages/server/src/waveform/waveform-service.ts`:
