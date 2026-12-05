@@ -1,4 +1,5 @@
 import { SummaryStep } from "@airway/contract/api/summary";
+import { PercentileSignal } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
 import { Combine } from "@airway/contract/registry/define";
 import { describe, expect, it } from "vitest";
@@ -9,9 +10,10 @@ import {
   measure,
   nightAxis,
   nightsUnit,
+  percentileLines,
   tileDescription,
 } from "../../src/trends/series.ts";
-import { nightsMetric, rangeSummary } from "../support/summaries.ts";
+import { nightsMetric, rangeSummary, therapyFill } from "../support/summaries.ts";
 
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 const metric = nightsMetric;
@@ -132,5 +134,38 @@ describe("tileDescription", () => {
     expect(tileDescription("AHI", summary, [null, null], String)).toBe(
       "AHI by night, Sep 2 to Sep 3. No data.",
     );
+  });
+});
+
+describe("percentileLines", () => {
+  it.each([
+    { step: SummaryStep.Night, from: "2030-09-02", to: "2030-09-29", count: 1 },
+    { step: SummaryStep.Week, from: "2030-09-02", to: "2030-09-29", count: 2 },
+    { step: SummaryStep.Month, from: "2030-06-01", to: "2030-09-30", count: 2 },
+  ])("returns $count line(s) at the $step step", ({ step, from, to, count }) => {
+    const summary = rangeSummary({ step, from: date(from), to: date(to) }, therapyFill(step));
+    const { machine, samples } = percentileLines(
+      summary,
+      metric("leak_p95"),
+      PercentileSignal.Leak,
+    );
+
+    expect([machine, samples].filter((line) => line !== null)).toHaveLength(count);
+    expect(machine).toEqual(summary.buckets.map(({ values }) => values["leak_p95"]));
+  });
+
+  it("reads each bucket's sample P95 into the dashed line", () => {
+    const range = { step: SummaryStep.Week, from: date("2030-09-02"), to: date("2030-09-15") };
+    const summary = rangeSummary(range, () => ({
+      values: { mask_pressure_p95: 10.2 },
+      samplePercentiles: {
+        leak: { p50: 8, p95: 15 },
+        mask_pressure: { p50: 9.1, p95: 10.9 },
+      },
+    }));
+
+    expect(
+      percentileLines(summary, metric("mask_pressure_p95"), PercentileSignal.MaskPressure),
+    ).toEqual({ machine: [10.2, 10.2], samples: [10.9, 10.9] });
   });
 });

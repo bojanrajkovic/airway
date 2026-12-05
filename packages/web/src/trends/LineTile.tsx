@@ -50,6 +50,7 @@ export function LineTile({
   return (
     <Tile
       description={description}
+      fitAxis={false}
       href={href}
       latest={measureParts(values.at(-1) ?? null, unit)}
       legend={[]}

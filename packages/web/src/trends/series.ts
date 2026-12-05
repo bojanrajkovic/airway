@@ -1,4 +1,5 @@
 import { SummaryStep, type RangeSummary, type SummaryBucket } from "@airway/contract/api/summary";
+import type { PercentileSignal } from "@airway/contract/derived/values";
 import { Combine, type NightsMetric } from "@airway/contract/registry/define";
 import { displayUnit, type ColumnUnit } from "@airway/contract/registry/units";
 import { COLUMN_UNITS } from "@airway/edf/columns";
@@ -148,4 +149,29 @@ export function tileDescription(
     latest === null ? `The latest ${summary.step} has no data.` : `Latest ${format(latest)}.`;
 
   return `${range} ${latestText} Low ${format(Math.min(...present))}, high ${format(Math.max(...present))}.`;
+}
+
+/**
+ * Resolves to a percentile tile's lines. `machine` is the machine's value per bucket. `samples` is
+ * the P95 of each bucket's 2 s samples, or null at the night step.
+ */
+export type PercentileLines = { machine: (number | null)[]; samples: (number | null)[] | null };
+
+/**
+ * Returns the lines of a percentile tile, such as leak P95. At the night step, the machine's line
+ * is the nightly value. At the week and month steps, it's the median of the nightly values, and
+ * the function also returns a line for the P95 of each bucket's 2 s `signal` samples.
+ */
+export function percentileLines(
+  summary: RangeSummary,
+  metric: NightsMetric,
+  signal: PercentileSignal,
+): PercentileLines {
+  return {
+    machine: bucketValues(summary, (bucket) => bucket.values[metric.name] ?? null),
+    samples:
+      summary.step === SummaryStep.Night
+        ? null
+        : bucketValues(summary, (bucket) => bucket.samplePercentiles?.[signal].p95 ?? null),
+  };
 }
