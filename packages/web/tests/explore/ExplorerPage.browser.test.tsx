@@ -264,6 +264,7 @@ it("keeps a dataset switch in the draft until Run and lists the clauses that the
   const { screen, router } = await openWithRouter(fetch);
   const allGroups = screen.getByRole("rowheader", { name: "All groups" });
   await expect.element(allGroups).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Link" })).toBeEnabled();
   const before = router.state.location.href;
 
   await screen.getByRole("button", { name: "events Dataset" }).click();
@@ -273,6 +274,7 @@ it("keeps a dataset switch in the draft until Run and lists the clauses that the
     .element(screen.getByText("Removed unsupported clauses: P95(duration), breakdown by type."))
     .toBeVisible();
   await expect.element(screen.getByText("Edited, not run yet")).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Link" })).toBeDisabled();
   expect(opacityOf(allGroups.element())).toBe(0.5);
   expect(router.state.location.href).toBe(before);
   expect(runs(fetch)).toBe(1);

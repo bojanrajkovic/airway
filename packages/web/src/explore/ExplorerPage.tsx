@@ -1,7 +1,7 @@
 import { canonicalJson } from "@airway/contract/query/canonical";
 import { toExploreUrl } from "@airway/contract/query/link";
 import type { QuerySpec } from "@airway/contract/query/spec";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useState } from "react";
 import { EmptyState } from "../ui/EmptyState.tsx";
@@ -10,6 +10,7 @@ import { newQuery } from "./draft.ts";
 import styles from "./ExplorerPage.module.css";
 import { ExplorerLayout } from "./ExplorerLayout.tsx";
 import { HistoryPanel } from "./HistoryPanel.tsx";
+import { LinkMenu } from "./LinkMenu.tsx";
 import { allGroupsOptions, errorText, runOptions } from "./queries.ts";
 import { RowsPanel } from "./RowsPanel.tsx";
 import { RunActions } from "./RunActions.tsx";
@@ -46,6 +47,15 @@ export function ExplorerPage(props: ExplorerPageProps): React.JSX.Element {
   const [tab, setTab] = useState<PanelTab>("rows");
   const [panelOpen, setPanelOpen] = useState(false);
   const edited = spec !== null && canonicalJson(draft) !== canonicalJson(spec);
+  // Reads the cached run that the results area shows. The query is disabled on a page without a
+  // query.
+  const applied = useQuery(
+    { ...runOptions(api, spec ?? draft), enabled: spec !== null },
+    api.queryClient,
+  );
+  // The Link menu copies the links of the query that ran, once that run has finished.
+  const links =
+    spec !== null && !edited && applied.isSuccess && !applied.isFetching ? applied.data : null;
   // For a draft over the link limit, Run calls `query.run` first and then opens the short link from
   // the result.
   const longRun = useMutation(
@@ -100,17 +110,20 @@ export function ExplorerPage(props: ExplorerPageProps): React.JSX.Element {
     <ExplorerLayout
       actions={
         props.view === "builder" ? (
-          <RunActions
-            edited={edited}
-            onRun={run}
-            status={
-              longRun.isPending
-                ? { kind: "running" }
-                : longRun.isError
-                  ? { kind: "failed", message: errorText(longRun.error) }
-                  : { kind: "idle" }
-            }
-          />
+          <>
+            <RunActions
+              edited={edited}
+              onRun={run}
+              status={
+                longRun.isPending
+                  ? { kind: "running" }
+                  : longRun.isError
+                    ? { kind: "failed", message: errorText(longRun.error) }
+                    : { kind: "idle" }
+              }
+            />
+            <LinkMenu links={links} />
+          </>
         ) : null
       }
       editor={

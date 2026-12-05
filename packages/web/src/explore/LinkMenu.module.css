@@ -1,0 +1,22 @@
+.menu {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.message {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+/* Below 640 px, the message is on its own line under the action row's buttons. */
+@media (width < 640px) {
+  .menu {
+    display: contents;
+  }
+
+  .message {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
