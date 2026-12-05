@@ -2,6 +2,7 @@ import type { QuerySpec } from "@airway/contract/query/spec";
 import { useState } from "react";
 import { EmptyState } from "../ui/EmptyState.tsx";
 import { ExplorerLayout } from "./ExplorerLayout.tsx";
+import { RowsPanel } from "./RowsPanel.tsx";
 import { RunResults } from "./RunResults.tsx";
 import type { Selection } from "./selection.ts";
 import { SidePanel, type PanelTab } from "./SidePanel.tsx";
@@ -25,7 +26,22 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
       actions={null}
       editor={null}
       onPanelOpenChange={setPanelOpen}
-      panel={<SidePanel onTabChange={setTab} tab={tab} />}
+      panel={
+        <SidePanel
+          onTabChange={setTab}
+          rows={
+            spec === null || selection === null ? null : (
+              // A new selection remounts the panel, which lists its first rows again.
+              <RowsPanel
+                key={`${String(selection.group.rank)} ${selection.bucket?.toString() ?? ""}`}
+                selection={selection}
+                spec={spec}
+              />
+            )
+          }
+          tab={tab}
+        />
+      }
       panelOpen={panelOpen}
       results={
         spec === null ? (

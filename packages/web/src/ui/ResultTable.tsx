@@ -12,9 +12,10 @@ const PAGE_ROWS = 200;
 
 /**
  * Resolves to one table row: its key, one value per column, and `lead`. `lead` is null or an
- * element, such as a color swatch, that the first cell shows before its text.
+ * element, such as a color swatch, that the first cell shows before its text. A row with `href`
+ * opens that path on a click, or on Enter.
  */
-export type ResultRow = { id: string; cells: Value[]; lead: React.ReactNode };
+export type ResultRow = { id: string; cells: Value[]; lead: React.ReactNode; href?: string };
 
 /**
  * Resolves to the table's inputs. `columns` lists each column's label, kind, and unit. `footer` is
@@ -100,7 +101,7 @@ export function ResultTable({
           ))}
         </TableHeader>
         <TableBody items={rows.slice(0, shown)}>
-          {({ id, cells: values, lead }) => {
+          {({ id, cells: values, lead, href }) => {
             const onChange = (isActive: boolean): void => {
               onRowActiveChange?.(id, isActive);
             };
@@ -109,6 +110,7 @@ export function ResultTable({
             // pointer events itself.
             return (
               <Row
+                {...(href === undefined ? {} : { href })}
                 id={id}
                 onFocusChange={onChange}
                 onPointerEnter={() => {

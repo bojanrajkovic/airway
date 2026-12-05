@@ -15,7 +15,8 @@ const ZERO_WHEN_EMPTY = new Set<CalculationOp>([
   CalculationOp.Sum,
 ]);
 
-const SUMMARY_STEPS: Partial<Record<Granularity, SummaryStep>> = {
+/** Maps each date step to the summary step that a night axis uses. */
+export const SUMMARY_STEPS: Partial<Record<Granularity, SummaryStep>> = {
   [Granularity.Night]: SummaryStep.Night,
   [Granularity.Week]: SummaryStep.Week,
   [Granularity.Month]: SummaryStep.Month,
