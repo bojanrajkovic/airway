@@ -1,6 +1,11 @@
 import type { Preview } from "@storybook/react-vite";
 import "../src/styles/base.css";
 
+// Some browsers don't ship Temporal yet, and story modules use it at the top level.
+if (!("Temporal" in globalThis)) {
+  await import("temporal-polyfill/global");
+}
+
 const preview: Preview = {
   parameters: {
     // `fullscreen` turns off Storybook's padding, because the decorator below adds the page gutter.
