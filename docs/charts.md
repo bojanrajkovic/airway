@@ -80,6 +80,18 @@ An instant axis labels its ticks and its tooltip title with the plain time, such
 
 A chart whose series are all lines shows an axis tooltip. The tooltip shows the hovered time as its title, then each series' name and value. `formatMeasure` rounds the value to its unit's decimals and adds the unit, such as `3.0 /h`. `src/charts/tooltip.ts` builds the tooltip's HTML.
 
+A chart with a heatmap shows the tooltip of the hovered cell instead. Each cell's value is `[x, night, count]`. `x` is the x category, such as `"3"` on an `hour` axis, and `night` is the night as an ISO date. ECharts matches `x` and `night` to the axes' categories by value, so the y axis's `data` must list the nights as ISO dates. The tooltip's title is the night, such as `Tue Nov 24 → Wed Nov 25`. Below the title, one row shows the hour and the count with its unit, such as `03:00` and `2 events`.
+
+```tsx
+<Chart
+  aria-label="Events per hour of night, one row per night, Nov 10 to Nov 23."
+  height={240}
+  x={{ kind: "hour", hours: [21, 22, 23, 0, 1, 2, 3] }}
+  series={[{ type: "heatmap", name: "Events", unit: { unit: "events", decimals: 0 }, data: [["3", "2026-11-24", 2]] }]}
+  option={{ yAxis: { type: "category", data: nights.map(String) } }}
+/>
+```
+
 ECharts sets the tooltip's HTML with `innerHTML`, so a series name such as `<img src=x onerror=alert(1)>` would add an element to the page. `tooltip.ts` escapes every string with `echarts.format.encodeHTML` before it interpolates the string. `encodeHTML` replaces `<`, `>`, `&`, and quotes with HTML entities, so a series name such as `<img src=x>` shows as text.
 
 The page's Content-Security-Policy sets `style-src 'self'`, which blocks `style="…"` attributes in HTML strings. So the tooltip's markup uses classes from `Chart.module.css`. ECharts styles the tooltip's box through the DOM's `style` property, which the policy allows.
