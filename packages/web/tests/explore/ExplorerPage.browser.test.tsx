@@ -1,7 +1,7 @@
 import type { AppStatus } from "@airway/contract/api/status";
 import { RuleSet } from "@airway/contract/profile";
 import { canonicalJson } from "@airway/contract/query/canonical";
-import { CalculationOp } from "@airway/contract/query/spec";
+import { CalculationOp, type QuerySpec } from "@airway/contract/query/spec";
 import { transformer } from "@airway/contract/transformer";
 import { focusManager } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
@@ -9,9 +9,16 @@ import { expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createApi } from "../../src/api/trpc.ts";
+import { switchDataset } from "../../src/explore/draft.ts";
 import { allGroupsSpec } from "../../src/explore/queries.ts";
 import { createAppRouter, type AppRouter } from "../../src/router.tsx";
-import { eventRows, eventsByType, queryResult, STORY_NIGHTS } from "../support/results.ts";
+import {
+  eventRows,
+  eventsByType,
+  queryResult,
+  querySpec,
+  STORY_NIGHTS,
+} from "../support/results.ts";
 import "../../src/styles/base.css";
 
 const STATUS: AppStatus = {
@@ -85,14 +92,17 @@ const runs = (fetch: ReturnType<typeof server>): number =>
 
 type Rendered = { screen: Awaited<ReturnType<typeof render>>; router: AppRouter };
 
-/** Renders the explorer for `spec`, with `app.status` already in the cache. */
-async function openWithRouter(fetch: typeof globalThis.fetch): Promise<Rendered> {
+/** Renders the explorer for `at` (default `spec`) with `app.status` already in the cache. */
+async function openWithRouter(
+  fetch: typeof globalThis.fetch,
+  at: QuerySpec = spec,
+): Promise<Rendered> {
   const api = createApi(fetch);
   api.queryClient.setQueryData(api.trpc.app.status.queryKey(), STATUS);
   // Turns off retries so a failed request shows its error at once.
   api.queryClient.setDefaultOptions({ queries: { retry: false } });
   const history = createMemoryHistory({
-    initialEntries: [`/explore?q=${encodeURIComponent(canonicalJson(spec))}`],
+    initialEntries: [`/explore?q=${encodeURIComponent(canonicalJson(at))}`],
   });
 
   const router = createAppRouter({ context: { api }, history });
@@ -288,4 +298,45 @@ it("runs the draft on Shift+Enter in the builder", async () => {
 
   await expect.element(screen.getByText("Edited, not run yet")).not.toBeInTheDocument();
   expect(router.state.location.search.q).toContain('"dataset":"sessions"');
+});
+
+it("runs an unchanged draft again on Run, and skips a run when the window regains focus", async () => {
+  await page.viewport(1280, 800);
+  const fetch = server(ok(RUN));
+  const screen = await open(fetch);
+  await expect.element(screen.getByRole("rowheader", { name: "All groups" })).toBeVisible();
+
+  await screen.getByRole("button", { name: "Run" }).click();
+
+  await expect.poll(() => runs(fetch)).toBe(2);
+  await expect.element(screen.getByRole("rowheader", { name: "All groups" })).toBeVisible();
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
+  await new Promise((resolve) => {
+    setTimeout(resolve, 100);
+  });
+  expect(runs(fetch)).toBe(2);
+  focusManager.setFocused(undefined);
+});
+
+it("runs an edited draft again when its result is already cached, and reuses it on Back", async () => {
+  await page.viewport(1280, 800);
+  const weekly = querySpec({ v: 1, dataset: "events", nights: { last: 30 }, granularity: "week" });
+  const nightly = switchDataset(weekly, "nights").spec;
+  const fetch = server(ok(RUN));
+  const { screen, router } = await openWithRouter(fetch, nightly);
+  await expect.element(screen.getByRole("button", { name: "Run" })).toBeVisible();
+  await expect.poll(() => runs(fetch)).toBe(1);
+  await router.navigate({ to: "/explore", search: { q: canonicalJson(weekly) } });
+  await expect.poll(() => runs(fetch)).toBe(2);
+
+  // Switching back to nights makes the draft the first query, whose result is cached.
+  await screen.getByRole("button", { name: "events Dataset" }).click();
+  await screen.getByRole("option", { name: "nights" }).click();
+  await screen.getByRole("button", { name: "Run" }).click();
+
+  await expect.poll(() => runs(fetch)).toBe(3);
+  router.history.back();
+  await expect.element(screen.getByRole("button", { name: "events Dataset" })).toBeVisible();
+  expect(runs(fetch)).toBe(3);
 });
