@@ -132,3 +132,83 @@ export function weeks(from: Temporal.PlainDate, to: Temporal.PlainDate): Tempora
 
   return starts;
 }
+
+/** The synthetic range that the explorer's stories show: 90 nights that end on Dec 2, 2026. */
+export const STORY_NIGHTS = {
+  from: Temporal.PlainDate.from("2026-09-04"),
+  to: Temporal.PlainDate.from("2026-12-02"),
+};
+
+/** Resolves to a synthetic query result and its spec. */
+export type SpecResult = { spec: QuerySpec; result: QueryResult };
+
+/** Returns a synthetic value that rises and falls around `base` across the buckets. */
+const wave = (base: number, index: number, phase: number): number =>
+  Math.max(0, Math.round(base * (1 + 0.4 * Math.sin(index / 2 + phase)) * 10) / 10);
+
+/**
+ * Returns a synthetic weekly query and its result, which count events by type and take the P95 of
+ * their duration over `STORY_NIGHTS`. Unclassified apneas skip every other week, so their P95
+ * line has gaps.
+ */
+export function eventsByType(): SpecResult {
+  const spec = querySpec({
+    v: 1,
+    dataset: "events",
+    nights: { from: "2026-09-04", to: "2026-12-02" },
+    calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
+    breakdowns: ["type"],
+    granularity: "week",
+  });
+  const types = [
+    { type: "obstructive_apnea", count: 318, p95: 21.4 },
+    { type: "central_apnea", count: 97, p95: 16.2 },
+    { type: "unclassified_apnea", count: 12, p95: 13 },
+  ];
+  const weekCount = weeks(STORY_NIGHTS.from, STORY_NIGHTS.to).length;
+
+  return {
+    spec,
+    result: queryResult(spec, {
+      nights: STORY_NIGHTS,
+      buckets: weeks(STORY_NIGHTS.from, STORY_NIGHTS.to),
+      groups: types.map(({ type, count, p95 }, rank) => ({
+        breakdowns: [type],
+        totals: [count, p95],
+        values: (_, index) =>
+          rank === 2 && index % 2 === 1
+            ? null
+            : [Math.round(wave(count / weekCount, index, rank)), wave(p95, index, rank + 1)],
+      })),
+    }),
+  };
+}
+
+/**
+ * Returns a synthetic weekly query and its result, which count events by hour of night over
+ * `STORY_NIGHTS`. The result has twelve groups, from 23:00 with the most events to 20:00 with the
+ * fewest.
+ */
+export function eventsByHour(): SpecResult {
+  const spec = querySpec({
+    v: 1,
+    dataset: "events",
+    nights: { from: "2026-09-04", to: "2026-12-02" },
+    breakdowns: ["hour_of_night"],
+    granularity: "week",
+  });
+  const hours = [23, 0, 1, 22, 2, 3, 4, 5, 21, 6, 7, 20];
+
+  return {
+    spec,
+    result: queryResult(spec, {
+      nights: STORY_NIGHTS,
+      buckets: weeks(STORY_NIGHTS.from, STORY_NIGHTS.to),
+      groups: hours.map((hour, rank) => ({
+        breakdowns: [hour],
+        totals: [120 - rank * 9],
+        values: (_, index) => [Math.round(wave(9 - rank * 0.7, index, rank))],
+      })),
+    }),
+  };
+}

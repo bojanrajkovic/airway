@@ -41,7 +41,11 @@ export type CalculationLines<Point> =
   | { kind: "time"; column: ResultColumn };
 
 type Pivot<Axis, Point> = {
+  /** `granularity` is the query's step, which sets the width of each bucket. */
+  granularity: Granularity;
   x: Axis;
+  /** `groups` lists the result's groups in rank order. */
+  groups: Group[];
   calculations: CalculationLines<Point>[];
   /** Each chart draws the first `charted` lines. `total` is the number of groups. */
   charted: number;
@@ -135,6 +139,8 @@ export function chartSeries(
       night.toZonedDateTime({ timeZone: zone, plainTime: NOON }).toInstant();
 
     return {
+      granularity: result.series.granularity,
+      groups,
       x: {
         kind: "instant",
         from: noon(result.nights.from),
@@ -159,6 +165,8 @@ export function chartSeries(
   const buckets = nightBuckets(result.nights, step);
 
   return {
+    granularity: result.series.granularity,
+    groups,
     x: { kind: "night", step, buckets },
     calculations: columns.map((column, calculation) => {
       if (isTime(column)) {
@@ -189,4 +197,17 @@ export function chartSeries(
     }),
     ...counts,
   };
+}
+
+/**
+ * Returns, for each value, whether it's present and both of its neighbors are null or missing. A
+ * line needs two points, so `ChartPanel` draws each of these values as a dot.
+ */
+export function lonePoints(values: (number | null)[]): boolean[] {
+  return values.map(
+    (value, index) =>
+      value !== null &&
+      (values[index - 1] ?? null) === null &&
+      (values[index + 1] ?? null) === null,
+  );
 }

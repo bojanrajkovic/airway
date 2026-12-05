@@ -1,0 +1,108 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { ChartPanel, type ChartPanelProps } from "../../src/explore/ChartPanel.tsx";
+import { chartSeries } from "../../src/explore/chartSeries.ts";
+import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
+import {
+  eventsByHour,
+  eventsByType,
+  queryResult,
+  querySpec,
+  STORY_NIGHTS,
+  weeks,
+  type SpecResult,
+} from "../../tests/support/results.ts";
+
+const ZONE = "America/New_York";
+
+/** Returns the panel's props for a synthetic result. */
+function props({ spec, result }: SpecResult): ChartPanelProps {
+  const chart = chartSeries(result, spec, ZONE);
+
+  if (chart === null) {
+    throw new Error("the story's result has no series");
+  }
+
+  return { chart, spec, breakdowns: result.columns.filter(({ key }) => key.startsWith("b")) };
+}
+
+const meta = {
+  component: ChartPanel,
+  decorators: [
+    (Story) => (
+      <HomeZoneProvider value={ZONE}>
+        <Story />
+      </HomeZoneProvider>
+    ),
+  ],
+  args: props(eventsByType()),
+} satisfies Meta<typeof ChartPanel>;
+
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+/** COUNT and P95(duration) of events by type, by week. Each type has its event color. */
+export const ByType: Story = {};
+
+/**
+ * COUNT of events by hour of night. ChartPanel draws lines for the top ten of twelve groups, in the
+ * series colors.
+ */
+export const MoreThanTenGroups: Story = { args: props(eventsByHour()) };
+
+const countAndLast = querySpec({
+  v: 1,
+  dataset: "events",
+  nights: { from: "2026-09-04", to: "2026-12-02" },
+  calculations: [{ op: "COUNT" }, { op: "MAX", column: "ts" }],
+  granularity: "week",
+});
+
+/**
+ * COUNT and MAX(ts) without breakdowns. MAX(ts) returns a time, so ChartPanel shows a line of text
+ * in place of its chart.
+ */
+export const CalculationThatGivesATime: Story = {
+  args: props({
+    spec: countAndLast,
+    result: queryResult(countAndLast, {
+      nights: STORY_NIGHTS,
+      buckets: weeks(STORY_NIGHTS.from, STORY_NIGHTS.to),
+      groups: [
+        {
+          breakdowns: [],
+          totals: [427, Temporal.Instant.from("2026-12-02T10:14Z")],
+          values: (_, index) => [30 + (index % 4) * 3, null],
+        },
+      ],
+    }),
+  }),
+};
+
+const oneNight = querySpec({
+  v: 1,
+  dataset: "events",
+  nights: { from: "2026-11-30", to: "2026-11-30" },
+  calculations: [{ op: "COUNT" }],
+  granularity: "15m",
+});
+// Events in six quarter hours of one night. Both neighbors of the 02:30 quarter hour are empty, so
+// ChartPanel draws it as a dot.
+const QUARTERS = ["04:00", "04:15", "04:30", "07:30", "09:00", "09:15"].map((time) =>
+  Temporal.Instant.from(`2026-12-01T${time}Z`),
+);
+
+/** COUNT of events in 15-minute buckets on one night, on a time axis from noon to noon. */
+export const ByQuarterHour: Story = {
+  args: props({
+    spec: oneNight,
+    result: queryResult(oneNight, {
+      nights: {
+        from: Temporal.PlainDate.from("2026-11-30"),
+        to: Temporal.PlainDate.from("2026-11-30"),
+      },
+      buckets: QUARTERS,
+      groups: [{ breakdowns: [], totals: [14], values: (_, index) => [index + 1] }],
+    }),
+  }),
+};
