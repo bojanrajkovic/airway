@@ -56,7 +56,7 @@ Oxlint's `no-restricted-imports` rule reports an import of `echarts` or `echarts
 | Marker lines and shapes | `--color-marker-line`, `--color-marker-glyph` |
 | Tooltip | `--color-page` background, a `--rule-width` border in `--color-text`, `--radius` corners, and padding of `--space-6` vertically and `--space-8` horizontally |
 
-`useChartTheme()` returns that theme, the four event colors (`--color-event-*`), and the five heatmap ramps (`--heatmap-*`). A chart that colors a series or a heatmap by event type reads those colors from `useChartTheme()`. The theme turns off animation.
+`useChartTheme()` returns that theme, the ten series colors, the four event colors (`--color-event-*`), and the five heatmap ramps (`--heatmap-*`). A chart that sets a series' color itself, for example to color each line by event type, reads the color from `useChartTheme()`. The theme turns off animation.
 
 `useChartTheme()` reads the tokens again when the device switches between light and dark mode. Each `Chart` passes the new theme to ECharts' `setTheme`, which redraws the chart before the next paint and closes an open tooltip.
 

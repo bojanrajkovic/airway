@@ -46,6 +46,19 @@ A [query result](query.md#results) has one series row for each group and bucket.
 
 `groupLabel` in `src/explore/labels.ts` builds a group's label by joining its breakdown values with ` · `. It writes a value from the events dataset's `type` column as the event type's name, such as "Obstructive apnea", and an empty value as "(empty)". A query without breakdowns has one group, labeled "All rows". `formatCell` in `src/lib/format.ts` writes every other value: a number rounded to its unit's decimals, a date such as "Dec 1", and an instant in the home zone, such as "Dec 2, 05:14 EST".
 
+### Charts
+
+`ChartPanel` (`src/explore/ChartPanel.tsx`) draws the pivoted result:
+
+1. A legend lists each charted group next to a swatch in the color of the group's line.
+2. `ChartPanel` draws a heading and a [`Chart`](charts.md) for each calculation. The heading shows the calculation, such as `COUNT`, followed by muted text. For a count, the muted text says what it counts per bucket, such as "events per week". For any other calculation, it shows the unit.
+3. For a calculation that returns a time or a date, `ChartPanel` shows a line of text in place of the chart: "MAX(ts) gives a time, so it has no chart. Its values are in the table."
+4. For a query with breakdowns, a caption says how many groups are charted, such as "10 of 12 groups charted".
+
+`lineColor` in `src/explore/colors.ts` picks each group's color. When the only breakdown is `type`, each line uses its event type's color (`--color-event-*`), so an event type has the same color here as everywhere else in the app. Arousals and other event types without an `--color-event-*` token use a series color by rank, like every other group. The group ranked first uses `--color-series-1`, the second uses `--color-series-2`, and so on. `Swatch` (`src/explore/Swatch.tsx`) draws the legend's line in the same color through a CSS class, because the page's Content-Security-Policy blocks inline styles.
+
+`Chart` dashes the second line series. `ChartPanel` passes a solid `lineStyle` to every line, so the lines differ only in color. A line needs two points, so ECharts draws nothing for a point whose neighbors both have no value. `lonePoints` in `chartSeries.ts` finds those points, and `ChartPanel` draws each one as a dot.
+
 ## URL state
 
 `/explore` reads its query from the `q` search param. `q` is the query's [canonical JSON](query.md#canonical-form), percent-encoded, as `toExploreUrl` writes it.
