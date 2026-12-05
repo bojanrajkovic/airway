@@ -33,6 +33,19 @@ The side panel has three placements:
 
 `ExplorerLayout` reads the width with `useMediaQuery("(width >= 1024px)")` from `src/lib/useMediaQuery.ts`. At 1024 px and wider it renders the panel in an `<aside>`. Below that it renders the button, which opens the same `SidePanel` in the `Modal` and `Dialog` from `src/ui/aria/`. A modal traps focus and dims the page behind a scrim, and the docked column must leave focus and the page alone. CSS can't turn focus trapping on or off, so `ExplorerLayout` chooses between the two in React. CSS places the modal as the drawer or the sheet. The dialog closes with its × button, with Escape, or with a tap outside it, and focus returns to the "Rows and history" button.
 
+## Results
+
+### Chart lines
+
+A [query result](query.md#results) has one series row for each group and bucket. `chartSeries(result, spec, zone)` in `src/explore/chartSeries.ts` pivots the rows into one line per group, in rank order, for each calculation. A result without a series has no chart, so `chartSeries` returns null for it.
+
+- **Groups.** The server ranks the groups by the query's order. If the query doesn't set an order, the server ranks them by its first calculation. `chartSeries` returns a line for every group, and each chart draws the first ten. It also returns the number of charted groups and the total number of groups, so the page can show a caption such as "10 of 12 groups charted".
+- **Night, week, and month steps.** The x axis is a category axis with one value per bucket, from the bucket that holds the result's first night through the bucket that holds its last night. The result leaves out a bucket without rows, and `chartSeries` adds it back. A count or sum over zero rows is 0, so COUNT, COUNT_DISTINCT, and SUM lines show 0 in an added bucket. Every other calculation's value is null there, so its line breaks.
+- **Shorter steps.** The x axis is a time axis from noon on the first night to noon after the last night, in the home zone. Each point is a bucket's start time and the calculation's value in that bucket. When the next bucket is missing, `chartSeries` adds a null point one step later, so the line breaks across the empty buckets.
+- **Times.** `chartSeries` returns `{ kind: "time" }` for a calculation that returns a time or a date, such as `MAX(ts)`. Only the table shows its values.
+
+`groupLabel` in `src/explore/labels.ts` builds a group's label by joining its breakdown values with ` · `. It writes a value from the events dataset's `type` column as the event type's name, such as "Obstructive apnea", and an empty value as "(empty)". A query without breakdowns has one group, labeled "All rows". `formatCell` in `src/lib/format.ts` writes every other value: a number rounded to its unit's decimals, a date such as "Dec 1", and an instant in the home zone, such as "Dec 2, 05:14 EST".
+
 ## URL state
 
 `/explore` reads its query from the `q` search param. `q` is the query's [canonical JSON](query.md#canonical-form), percent-encoded, as `toExploreUrl` writes it.

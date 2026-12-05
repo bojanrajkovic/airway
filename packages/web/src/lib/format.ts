@@ -1,4 +1,5 @@
 import { SummaryStep, type SummaryRange } from "@airway/contract/api/summary";
+import type { Cell } from "@airway/contract/api/query";
 import type { ColumnUnit } from "@airway/contract/registry/units";
 
 const LOCALE = "en-US";
@@ -112,4 +113,31 @@ export function rangeLabel({ step, from, to }: SummaryRange, buckets: number): s
       : `${shortNightLabel(from)}, ${String(from.year)}`;
 
   return `${start} – ${end} · ${count}`;
+}
+
+/**
+ * Returns one value of a query result as text. A number rounds to its unit's decimals. A number
+ * without a unit, such as a count, rounds to a whole number. An instant shows its date and time in `zone`,
+ * such as `Dec 2, 05:14 EST`, and a date shows as `Dec 2`. A null value is an en dash.
+ */
+export function formatCell(cell: Cell, unit: ColumnUnit | undefined, zone: string): string {
+  if (cell === null) {
+    return "–";
+  }
+
+  if (typeof cell === "number") {
+    return formatNumber(cell, unit?.decimals ?? 0);
+  }
+
+  if (cell instanceof Temporal.Instant) {
+    const date = cell.toZonedDateTimeISO(zone).toPlainDate();
+
+    return `${shortNightLabel(date)}, ${formatInstant(cell, zone)}`;
+  }
+
+  if (cell instanceof Temporal.PlainDate) {
+    return shortNightLabel(cell);
+  }
+
+  return String(cell);
 }
