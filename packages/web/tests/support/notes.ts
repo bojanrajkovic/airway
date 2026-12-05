@@ -17,7 +17,9 @@ function syntheticNote({ author, agent, ...fields }: NoteFields): Note {
     authorEmail: `${author.toLowerCase()}@example.com`,
     authorName: author,
     authorChannel: agent === true ? Channel.Mcp : Channel.Web,
-    createdAt: fields.firstNight.toZonedDateTime("UTC").toInstant(),
+    createdAt: fields.firstNight
+      .toZonedDateTime({ timeZone: "UTC", plainTime: "15:00" })
+      .toInstant(),
     updatedAt: null,
     updatedByEmail: null,
     updatedByName: null,
@@ -27,6 +29,15 @@ function syntheticNote({ author, agent, ...fields }: NoteFields): Note {
 }
 
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
+
+/** Holds a synthetic illness note from Nov 12, 2026, by Alex, with two paragraphs. */
+export const ILLNESS_NOTE = syntheticNote({
+  id: 6,
+  firstNight: date("2026-11-12"),
+  category: NoteCategory.Illness,
+  body: "Congested, humidifier up a step.\n\nRobin had a cold for about four nights.",
+  author: "Alex",
+});
 
 /** Lists seven synthetic notes, one in each category, newest first, as `notes.list` returns them. */
 export const NOTES: Note[] = [
@@ -38,13 +49,7 @@ export const NOTES: Note[] = [
     author: "Sam",
     agent: true,
   }),
-  syntheticNote({
-    id: 6,
-    firstNight: date("2026-11-12"),
-    category: NoteCategory.Illness,
-    body: "Congested, humidifier up a step.\n\nRobin had a cold for about four nights.",
-    author: "Alex",
-  }),
+  ILLNESS_NOTE,
   syntheticNote({
     id: 5,
     firstNight: date("2026-10-01"),

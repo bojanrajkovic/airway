@@ -181,6 +181,21 @@ Before anyone adds a note, the list shows "No notes yet" in place of the filter 
 
 The filter above the rows has All and the seven categories. Picking a category sets `?category=` on the current page, so an open note stays open. The route's loader then fetches `notes.list` for that category, and the server filters the list. Child pages keep the param, so the filter stays set while a note is open. If `category` is unknown, the list shows every note. If no notes match the category, the list shows "No <category> notes." under the filter.
 
+### Note page
+
+`/notes/$id` shows one note. The route reads the ID from the path. It shows the not-found panel when the ID isn't a positive integer or when `notes.get` returns `NOT_FOUND`. `NoteView` shows:
+
+- the note's dates from `formatNoteDate`, with its category beside them
+- the time range in home time, such as "03:13:30 – 03:14:10 EST", when the note has one
+- the author and the day the note was added, such as "Alex · added Nov 12, 2026"
+- after an edit, the editor and the day of the edit, such as "edited by Sam Nov 13, 2026"
+- for a deleted note, "This note was deleted on Nov 20, 2026."
+- the note's text, through `NoteBody`
+
+All days are in the home time zone.
+
+Below 1024 px, a "← Notes" link above the dates returns to the list with the same filter.
+
 ### Markdown
 
 `NoteBody` renders a note's text as Markdown with [react-markdown](https://github.com/remarkjs/react-markdown). It drops raw HTML, and react-markdown's default `urlTransform` removes unsafe link targets, such as `javascript:` URLs. `NoteBody` adds `rel="noreferrer"` to links. The Content-Security-Policy allows images only from airway itself, so a remote image would render as a broken icon. `NoteBody` renders every image as its alt text instead. In a list row, `NoteBody` renders only the text, with the Markdown formatting removed, and CSS cuts it off after two lines. In a list row, `NoteBody` parses only the first 300 characters of the text, which is enough to fill two lines.

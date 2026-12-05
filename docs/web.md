@@ -23,12 +23,12 @@ flowchart LR
   root --> waveform["/waveform"]
   root --> notes["/notes (lazy)"]
   notes --> newNote["/notes/new"]
-  notes --> note["/notes/$id"]
+  notes --> note["/notes/$id (lazy)"]
 ```
 
-The root route renders `AppShell`, and each page renders inside it. `/` redirects to `/trends`, the home page. `/trends` redirects to the default range on `/trends/$step/$from/$to`, as [Trends](trends.md#the-trends-route) describes. The range route fetches the trends page's data before it renders the page ([Loading](trends.md#loading)). `/notes` fetches the list of notes and renders it beside its child page, `/notes/new` or `/notes/$id` ([Notes](notes.md#web-pages)). Every other route renders only an `<h1>` with the page title.
+The root route renders `AppShell`, and each page renders inside it. `/` redirects to `/trends`, the home page. `/trends` redirects to the default range on `/trends/$step/$from/$to`, as [Trends](trends.md#the-trends-route) describes. The range route fetches the trends page's data before it renders the page ([Loading](trends.md#loading)). `/notes` fetches the list of notes and renders it beside its child page, `/notes/new` or `/notes/$id` ([Notes](notes.md#web-pages)). `/notes/$id` fetches one note. Every other route renders only an `<h1>` with the page title.
 
-The explorer's three routes (`/explore`, `/explore/sql`, and `/s/$code`) load their components from `src/routes/explore.lazy.tsx` with `.lazy()`. The build puts that module in its own chunk, so the other pages don't download the query builder. `/notes` loads its component from `src/routes/notes.lazy.tsx` the same way, so the other pages don't download the Markdown renderer.
+The explorer's three routes (`/explore`, `/explore/sql`, and `/s/$code`) load their components from `src/routes/explore.lazy.tsx` with `.lazy()`. The build puts that module in its own chunk, so the other pages don't download the query builder. `/notes` and `/notes/$id` load their components from `src/routes/notes.lazy.tsx` the same way, so the other pages don't download the Markdown renderer.
 
 ### Loading app.status
 
@@ -116,6 +116,7 @@ The server reads the home time zone from `AIRWAY_TIME_ZONE` and returns it as `t
 |---|---|---|
 | `formatTime(instant, zone)` | The wall time in `zone` | `07:42` |
 | `formatInstant(instant, zone)` | The wall time in `zone` and the zone's abbreviation | `07:42 EST` |
+| `formatTimeRange(start, end, zone)` | Both wall times in `zone`, with seconds, and the zone's abbreviation | `03:13:30 – 03:14:10 EST` |
 | `nightLabel(night)` | Both dates of the night that starts on `night`, a `Temporal.PlainDate` | `Tue Nov 24 → Wed Nov 25` |
 | `shortNightLabel(night)` | The first date of the night, for chart axes | `Nov 24` |
 | `formatDuration(seconds)` | Hours and minutes, rounded to the nearest minute | `7h 42m` |

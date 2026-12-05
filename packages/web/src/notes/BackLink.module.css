@@ -1,0 +1,14 @@
+/* --control-height makes the link 44 px tall on a touch screen and 32 px with a mouse. */
+.back {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  min-height: var(--control-height);
+}
+
+/* Media queries can't read custom properties, so the 1024 px breakpoint is a literal. */
+@media (width >= 1024px) {
+  .back {
+    display: none;
+  }
+}
