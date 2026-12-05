@@ -21,7 +21,7 @@ flowchart LR
 - The results area shows the [results](#results) of the link's query. A page without a query shows the "No results yet" empty state.
 - The side panel (`src/explore/SidePanel.tsx`) has the Rows and History tabs. The Rows tab lists the [selected rows](#rows-panel), and the History tab lists the [query history](#history-panel).
 
-The `/explore` and `/explore/sql` routes both render `ExplorerPage` (`src/explore/ExplorerPage.tsx`), which passes each area its content. `/explore` passes the spec from `q`, or null when the link has no `q`. `/explore/sql` always passes null. When `/explore` can't read `q`, the route renders the `<h1>` and the [unreadable-link panel](#url-state) in place of the layout.
+The `/explore`, `/explore/sql`, and `/s/$code` routes render `ExplorerPage` (`src/explore/ExplorerPage.tsx`), which passes each area its content. `/explore` passes the spec from `q`, or null when the link has no `q`. `/explore/sql` always passes null. `/s/$code` passes the spec that its [short link](#opening-a-short-link) stores, and renders a stored SQL statement without `ExplorerPage`. When `/explore` can't read `q`, the route renders the `<h1>` and the [unreadable-link panel](#url-state) in place of the layout.
 
 The side panel has three placements:
 
@@ -115,7 +115,7 @@ flowchart LR
 - A chart click selects the bucket under the pointer and the group of the line nearest to it (see [Charts](charts.md)). Each chart marks the bucket with a vertical line and a larger point on the group's line.
 - A row click selects the group across every bucket in the result's nights. The table marks the selected group's row.
 - Selecting switches the side panel to the Rows tab and, below 1024 px, opens the drawer or the sheet.
-- A new query clears the selection, because the `/explore` route renders `ExplorerPage` with the spec's canonical JSON as its React key.
+- A new query clears the selection, because the `/explore` and `/s/$code` routes render `ExplorerPage` with the spec's canonical JSON as its React key.
 
 `Selection` in `src/explore/selection.ts` holds the group and the bucket. The bucket is a date for a night, week, or month step, and an instant for a shorter step.
 
@@ -207,6 +207,22 @@ A query has two links, both made from its [canonical form](query.md#canonical-fo
 The full link contains the whole query. A person or an agent can read and edit it. The page parses the query from the link without a database lookup. A full link is capped at 4,000 characters of path and query. Node rejects a request whose headers, request line included, exceed 16 KB in total. The 4,000-character cap reserves the rest of that 16 KB for cookies and the identity proxy's headers. When a spec's link would be longer than the cap, `toExploreUrl` returns `too_long`, and the short link is the link to share.
 
 `parseExploreQuery(q)` reads a link's decoded `q`. When the text isn't JSON or isn't a valid spec, the error includes the raw text and the issues, so the page can show the text of the bad link.
+
+### Opening a short link
+
+The `/s/$code` route's loader calls `links.resolve` with the code, and `SharedQueryPage` (`src/explore/SharedQueryPage.tsx`) renders what the code stores:
+
+```mermaid
+flowchart TD
+  url["/s/code"] --> resolve["links.resolve(code)"]
+  resolve -->|builder query| page["ExplorerPage runs the query, and the URL stays /s/code"]
+  resolve -->|SQL statement| sql["the statement as read-only text"]
+  resolve -->|"400 or 404"| missing["the not-found page"]
+```
+
+- For a builder query, the explorer page opens with the stored spec and runs it through `query.run`, as it does for a full link. The run adds one row to the history.
+- For a SQL statement, `SqlStatement` (`src/explore/SqlStatement.tsx`) shows the statement as read-only text under the page's `<h1>`, because the explorer can't run SQL yet.
+- The server returns 400 for a code that isn't a valid short code and 404 for a code that it doesn't store. For either status, the loader throws `notFound()`, and the router shows its not-found page.
 
 ## Short codes
 
