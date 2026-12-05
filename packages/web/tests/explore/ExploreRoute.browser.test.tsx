@@ -30,9 +30,9 @@ type Rendered = {
 
 /** Renders the app with `paths` as its history, at the last path. */
 async function renderAt(...paths: string[]): Promise<Rendered> {
-  const api = createApi(() => {
-    throw new Error("The test preloads app.status, so the API shouldn't receive a request.");
-  });
+  // The test preloads app.status. A page with a query runs that query, and the fake `fetch` never
+  // resolves, so the run stays pending.
+  const api = createApi(async () => await new Promise<Response>(() => undefined));
   api.queryClient.setQueryData(api.trpc.app.status.queryKey(), STATUS);
   const history = createMemoryHistory({ initialEntries: paths, initialIndex: paths.length - 1 });
   const router = createAppRouter({ context: { api }, history });

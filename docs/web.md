@@ -52,9 +52,15 @@ The root route sets `pendingMs` and `pendingMinMs` to 0. The router's defaults w
 
 ## API client
 
-`src/api/trpc.ts` creates the client for the server's tRPC API. `createApi(fetch)` returns `queryClient`, a TanStack Query `QueryClient`, and `trpc`, which has an entry for each of the server's procedures. `trpc.app.status.queryOptions()` returns the options for `useQuery` or `queryClient.query`. The procedures' input and output types come from `AppRouter`. The web app imports it from `@airway/server/trpc` as a type only, so the server's code stays out of the web build.
+`src/api/trpc.ts` creates the client for the server's tRPC API. `createApi(fetch)` returns an object with three fields:
 
-The client sends each request to `/trpc` and batches the calls that start together into one request. It encodes values with the contract's superjson transformer, so a `Temporal.PlainDate` from the server arrives as a `Temporal.PlainDate`.
+- `queryClient`, a TanStack Query `QueryClient`.
+- `trpc`, which has an entry for each of the server's procedures. `trpc.app.status.queryOptions()` returns the options for `useQuery` or `queryClient.query`.
+- `client`, the plain tRPC client, which calls a procedure and returns a promise. The explorer uses it to run the `query.run` mutation through `useQuery` (see [Explorer](explorer.md#running-the-query)).
+
+The procedures' input and output types come from `AppRouter`. The web app imports it from `@airway/server/trpc` as a type only, so the server's code stays out of the web build.
+
+The client sends each request to `/trpc` and batches the calls that start together into one request. A `splitLink` sends `query.run` in a request of its own, so a slow query doesn't delay the other calls. The client encodes values with the contract's superjson transformer, so a `Temporal.PlainDate` from the server arrives as a `Temporal.PlainDate`.
 
 The client sends `Accept: application/json` with every request. An identity-aware proxy such as Pomerium responds to a request that accepts HTML with a redirect to its sign-in page, and `fetch` can't use that redirect. With this header, the proxy responds with 401 once the sign-in session has ended.
 

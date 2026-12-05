@@ -18,10 +18,10 @@ flowchart LR
 - The title row has the `<h1>` and two links. Builder goes to `/explore`, and SQL goes to `/explore/sql`. The link to the current view has `aria-current="page"`. Builder and SQL are links instead of tabs because each view has its own URL.
 - The editor area holds the query editor. Both routes leave it empty until the builder and the SQL editor exist.
 - The action row is under the editor area.
-- The results area shows the "No results yet" empty state until the explorer loads results.
+- The results area shows the [results](#results) of the link's query. A page without a query shows the "No results yet" empty state.
 - The side panel (`src/explore/SidePanel.tsx`) has the Rows and History tabs. Each tab shows one placeholder sentence.
 
-The `/explore` and `/explore/sql` routes both render `ExplorerPage` (`src/explore/ExplorerPage.tsx`), which passes each area its content. When `/explore` can't read `q`, the route renders the `<h1>` and the [unreadable-link panel](#url-state) in place of the layout.
+The `/explore` and `/explore/sql` routes both render `ExplorerPage` (`src/explore/ExplorerPage.tsx`), which passes each area its content. `/explore` passes the spec from `q`, or null when the link has no `q`. `/explore/sql` always passes null. When `/explore` can't read `q`, the route renders the `<h1>` and the [unreadable-link panel](#url-state) in place of the layout.
 
 The side panel has three placements:
 
@@ -34,6 +34,28 @@ The side panel has three placements:
 `ExplorerLayout` reads the width with `useMediaQuery("(width >= 1024px)")` from `src/lib/useMediaQuery.ts`. At 1024 px and wider it renders the panel in an `<aside>`. Below that it renders the button, which opens the same `SidePanel` in the `Modal` and `Dialog` from `src/ui/aria/`. A modal traps focus and dims the page behind a scrim, and the docked column must leave focus and the page alone. CSS can't turn focus trapping on or off, so `ExplorerLayout` chooses between the two in React. CSS places the modal as the drawer or the sheet. The dialog closes with its × button, with Escape, or with a tap outside it, and focus returns to the "Rows and history" button.
 
 ## Results
+
+### Running the query
+
+When the page has a spec, it runs the spec through `query.run`. `runOptions(api, spec)` in `src/explore/queries.ts` returns the `useQuery` options for the run:
+
+- The cache key is the spec's [canonical JSON](query.md#canonical-form), so two links to the same query share one result.
+- `query.run` is a mutation that records a history row on each call, so the page runs each query once. The options set `staleTime` to `Infinity` and turn off `retry`, `refetchOnWindowFocus`, and `refetchOnReconnect`.
+- `runOptions` passes the query's `AbortSignal` to `client.query.run.mutate`, so leaving the page while the query runs aborts the request.
+
+While the query runs, the results area shows "Running the query…". When the run fails, it shows the server's error and a "Try again" button, which runs the query again. When the run succeeds, it renders `Results` (see [Results area](#results-area)) and passes the time the run finished as the "Ran" time.
+
+For a query with breakdowns, the page loads the "All groups" row with a second query. `allGroupsSpec(spec)` returns the spec without its breakdowns, havings, orders, and step. The page runs that spec through `query.tile`, which doesn't add a history row. The page fills the row with the totals of the result's one group. When that query fails, the page still shows the group rows and adds a line under the table with the error. A query without breakdowns already has one group, so the page skips the second query and leaves out the row.
+
+```mermaid
+sequenceDiagram
+  participant Page as ExplorerPage
+  participant Server
+  Page->>Server: query.run(spec)
+  Page->>Server: query.tile(allGroupsSpec(spec)), when the spec has breakdowns
+  Server-->>Page: groups and series
+  Server-->>Page: one group with the totals across all groups
+```
 
 ### Chart lines
 
