@@ -107,8 +107,13 @@ export const Heatmap: Story = {
         type: "heatmap",
         name: "Events",
         unit: { unit: "events", decimals: 0 },
-        data: NIGHTS.flatMap((_, night) =>
-          HOURS.map((_, hour) => [hour, night, Math.max(0, 4 - Math.abs(hour - 6) - (night % 3))]),
+        // Each cell's value contains its hour and night as strings, because the tooltip shows them.
+        data: NIGHTS.flatMap((night, row) =>
+          HOURS.map((hour, column) => [
+            String(hour),
+            night.toString(),
+            Math.max(0, 4 - Math.abs(column - 6) - (row % 3)),
+          ]),
         ),
       },
     ],
@@ -171,6 +176,8 @@ const openTooltip =
   };
 
 export const Tooltip: Story = { ...TwoSeries, play: openTooltip(4, "Leak, recomputed") };
+
+export const HeatmapTooltip: Story = { ...Heatmap, play: openTooltip(16, "Wed Nov 11") };
 
 export const MarkersByNight: Story = {
   args: {
