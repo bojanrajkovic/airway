@@ -5,7 +5,7 @@ import { transformer } from "@airway/contract/transformer";
 import { focusManager } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { expect, it, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createApi } from "../../src/api/trpc.ts";
 import { allGroupsSpec } from "../../src/explore/queries.ts";
@@ -190,4 +190,27 @@ it("opens the Rows tab in the side panel when a table row is selected below 1024
   expect(inputs[0]).toContain('"breakdowns":["central_apnea"]');
   expect(inputs[0]).toContain('"nights":{"from":"2026-09-04","to":"2026-12-02"}');
   expect(inputs[0]).not.toContain('"bucket"');
+});
+
+it("moves the selection with the arrow keys and lists the selected bucket's rows on Enter", async () => {
+  await page.viewport(1280, 800);
+  const fetch = server(ok(RUN));
+  const screen = await open(fetch);
+  const chart = screen.getByRole("application", { name: "COUNT events per week", exact: false });
+  const rowRequests = (): number =>
+    fetch.mock.calls.filter(([input]) => urlOf(input).includes("query.rows")).length;
+
+  await expect.element(chart).toBeVisible();
+  chart.element().focus();
+  await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowDown}");
+
+  await expect.element(screen.getByText("Selected: Sep 7 – Sep 13 · Central apnea")).toBeVisible();
+  expect(rowRequests()).toBe(0);
+
+  await userEvent.keyboard("{Enter}");
+
+  await expect
+    .element(screen.getByRole("heading", { name: "Sep 7 – Sep 13", exact: true }))
+    .toBeVisible();
+  expect(rowRequests()).toBe(1);
 });

@@ -1,10 +1,13 @@
 import type { ResultColumn } from "@airway/contract/api/query";
 import { CalculationOp, type QuerySpec } from "@airway/contract/query/spec";
 import clsx from "clsx";
+import { useState } from "react";
+import { axisTitle } from "../charts/axes.ts";
 import { Chart, type Series } from "../charts/Chart.tsx";
 import { MARKER_PATHS, type Marker } from "../charts/markers.ts";
 import { useChartTheme } from "../charts/theme.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
+import { axisBuckets, chartKey } from "./chartKeys.ts";
 import { lonePoints, type ResultChart } from "./chartSeries.ts";
 import styles from "./ChartPanel.module.css";
 import { colorValue, lineColor } from "./colors.ts";
@@ -63,7 +66,8 @@ function headingDetail(column: ResultColumn, spec: QuerySpec, chart: ResultChart
  * `markers`, and the legend ends with a key for the settings change and note shapes. Each chart
  * emphasizes the active group's line. When the active group isn't one of the charted groups, each
  * chart adds the group's line as a dashed line. Each chart marks the selected bucket on the
- * selected group's line.
+ * selected group's line. On a chart with focus, the arrow keys move a pending selection, and Enter
+ * passes it to `onSelect`.
  */
 export function ChartPanel({
   chart,
@@ -80,6 +84,7 @@ export function ChartPanel({
   const groups = chart.groups.slice(0, chart.charted);
   const marked = markers.length > 0;
   const activeGroup = chart.groups.find(({ rank }) => rank === active);
+  const [cursor, setCursor] = useState<{ chart: string; selection: Selection } | null>(null);
 
   return (
     <div className={styles.panel}>
@@ -145,21 +150,48 @@ export function ChartPanel({
           };
         });
         const charted = series.slice(0, chart.charted).map(({ name }) => name);
-        const selectedIndex = lines.findIndex(({ group }) => group.rank === selection?.group.rank);
-        const bucket = selectedIndex === -1 ? null : (selection?.bucket ?? null);
+        // The arrow keys move a pending selection that only this chart draws. Enter passes it to
+        // onSelect.
+        const moved = cursor?.chart === column.key ? cursor.selection : null;
+        const shown = moved ?? selection;
+        const selectedIndex = lines.findIndex(({ group }) => group.rank === shown?.group.rank);
+        const bucket = selectedIndex === -1 ? null : (shown?.bucket ?? null);
 
         return (
           <section className={styles.chart} key={column.key}>
-            <h3 className={styles.heading}>
-              {column.label} <span className={styles.detail}>{detail}</span>
-            </h3>
+            <div className={styles.headingRow}>
+              <h3 className={styles.heading}>
+                {column.label} <span className={styles.detail}>{detail}</span>
+              </h3>
+              <p aria-live="polite" className={styles.status}>
+                {moved?.bucket === null || moved?.bucket === undefined
+                  ? null
+                  : `Selected: ${axisTitle(chart.x, bucketX(moved.bucket), zone)} · ${groupLabel(moved.group, breakdowns, zone)}`}
+              </p>
+            </div>
             <Chart
               aria-describedby={describedBy}
-              aria-label={`${column.label} ${detail}, one line for each of ${String(charted.length)} groups: ${charted.join(", ")}.`}
+              aria-label={`${column.label} ${detail}, one line for each of ${String(charted.length)} groups: ${charted.join(", ")}. The arrow keys move the selection, and Enter lists its rows.`}
               height={CHART_HEIGHT}
               {...(activeGroup === undefined
                 ? {}
                 : { highlight: groupLabel(activeGroup, breakdowns, zone) })}
+              onBlur={() => {
+                setCursor(null);
+              }}
+              onKeyDown={(event) => {
+                const buckets = axisBuckets(chart.x, calculation.lines.slice(0, chart.charted));
+                const action = chartKey(event.key, shown, groups, buckets);
+
+                if (action.kind !== "ignore") {
+                  event.preventDefault();
+                  setCursor({ chart: column.key, selection: action.selection });
+                }
+
+                if (action.kind === "select") {
+                  onSelect(action.selection);
+                }
+              }}
               onSelect={({ x, seriesIndex }) => {
                 const line = lines[seriesIndex];
 
