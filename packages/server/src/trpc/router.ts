@@ -1,5 +1,6 @@
 import { authorLabel } from "@airway/contract/author";
 import { procedure, router } from "./init.ts";
+import { statusRouter } from "./routers/app.ts";
 import { findingsRouter } from "./routers/findings.ts";
 import { historyRouter } from "./routers/history.ts";
 import { linksRouter } from "./routers/links.ts";
@@ -18,6 +19,7 @@ export const appRouter = router({
   notes: notesRouter,
   findings: findingsRouter,
   summary: summaryRouter,
+  app: statusRouter,
 });
 
 /**

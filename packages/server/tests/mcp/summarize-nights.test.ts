@@ -60,7 +60,10 @@ async function clientWith(ranges: SummaryRange[], imported = IMPORTED): Promise<
       {
         services: {
           ...FAILING_SERVICES,
-          imported: { read: () => okAsync(imported) },
+          imported: {
+            web: { read: () => okAsync(imported) },
+            mcp: { read: () => okAsync(imported) },
+          },
           summary: { [Channel.Web]: summary, [Channel.Mcp]: summary },
         },
         author: AGENT,

@@ -11,7 +11,7 @@ export type Imported = {
   derivedVersion: number | null;
 };
 
-const NOTHING: Imported = { deviceModel: null, nights: null, derivedVersion: null };
+export const NOTHING_IMPORTED: Imported = { deviceModel: null, nights: null, derivedVersion: null };
 
 const STATEMENT = `
 select
@@ -48,7 +48,9 @@ export class ImportedData {
           };
         })
         // Before the first rebuild, the derived tables don't exist and the statement fails.
-        .orElse((error) => (error.kind === "sql_error" ? okAsync(NOTHING) : errAsync(error))),
+        .orElse((error) =>
+          error.kind === "sql_error" ? okAsync(NOTHING_IMPORTED) : errAsync(error),
+        ),
     );
   }
 }

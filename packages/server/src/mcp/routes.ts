@@ -2,6 +2,8 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 import type { AuthorEnv } from "../auth/middleware.ts";
 import type { AppContext } from "../runtime/context.ts";
+import { NOTHING_IMPORTED } from "../query/imported.ts";
+import { toAppStatus } from "../status.ts";
 import { buildInstructions } from "./instructions.ts";
 import { buildServer } from "./server.ts";
 import type { ToolServices } from "./tool.ts";
@@ -17,21 +19,16 @@ export function routes(ctx: AppContext, services: ToolServices): Hono<AuthorEnv>
 
   app.all("/", async (c) => {
     const { signal } = c.req.raw;
-    const today = ctx.clock().toZonedDateTimeISO(ctx.config.timeZone).toPlainDate();
     const handler = createMcpHandler(
       async () => {
         // A failed read is already logged, and the instructions then leave the device out.
-        const deviceModel = await services.imported.read(signal).match(
-          (imported) => imported.deviceModel,
-          () => null,
-        );
-        const instructions = buildInstructions({
-          profile: ctx.config.patient,
-          deviceModel,
-          today,
-        });
+        const { author } = c.var;
+        const imported = await services.imported[author.channel]
+          .read(signal)
+          .unwrapOr(NOTHING_IMPORTED);
+        const instructions = buildInstructions(toAppStatus(ctx, imported));
 
-        return buildServer({ services, author: c.var.author, logger: ctx.logger }, instructions);
+        return buildServer({ services, author, logger: ctx.logger }, instructions);
       },
       {
         onerror: (error) => {

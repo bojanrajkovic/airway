@@ -26,9 +26,9 @@ The server offers tools only.
 
 ## Instructions
 
-A client reads the server's instructions when it connects. `buildInstructions` in `src/mcp/instructions.ts` writes them for each request:
+A client reads the server's instructions when it connects. `buildInstructions` in `src/mcp/instructions.ts` writes them for each request from the values that `toAppStatus` returns ([Server](server.md#appstatus)):
 
-- The first paragraph gives the patient's name, their age in whole years, and the device model. It says that the machine flags every event and scores the AHI, and that `nights.rule_set` stores the AASM rule set for the patient's age on each night. It also names the rule set that `ruleSetFor` returns for today. airway stores the rule set so that the agent can pick the right thresholds. The birth date stays in the config. Before the first import, the paragraph says that the device model isn't known yet.
+- The first paragraph gives the patient's name, their age in whole years, and the device model. It says that the machine flags every event and scores the AHI, and that `nights.rule_set` stores the AASM rule set for the patient's age on each night. It also names the rule set that applies today. airway stores the rule set so that the agent can pick the right thresholds. The birth date stays in the config. Before the first import, or when airway can't read the imported data, the paragraph says that the device model isn't known yet.
 - Six fixed rules follow. They tell the agent to:
   - call `describe_datasets` first
   - lead with the numbers that the tools return, and label any number it calculates itself as an estimate

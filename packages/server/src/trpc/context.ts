@@ -9,6 +9,7 @@ import type { Runs } from "../history/runs.ts";
 import type { HistoryStore } from "../history/store.ts";
 import type { ShortLinks } from "../links/short-links.ts";
 import type { NotesService } from "../notes/notes-service.ts";
+import type { ImportedData } from "../query/imported.ts";
 import type { QueryService } from "../query/query-service.ts";
 import type { SummaryService } from "../trends/summary-service.ts";
 
@@ -23,6 +24,7 @@ export type ApiServices = {
   history: Pick<HistoryStore, "list">;
   notes: Pick<NotesService, "list" | "get" | "add" | "update" | "remove" | "restore">;
   findings: Pick<FindingsService, "get" | "runNow">;
+  imported: Record<Channel, Pick<ImportedData, "read">>;
   summary: Record<Channel, Pick<SummaryService, "range" | "lastNight" | "settingsChanges">>;
 };
 
