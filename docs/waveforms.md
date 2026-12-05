@@ -2,7 +2,7 @@
 
 The waveform viewer and how it reads windows of signal data.
 
-The viewer and `waveform.window` aren't built yet. `@airway/contract/api/waveform` defines what the two waveform procedures take and return.
+The viewer isn't built yet. `@airway/contract/api/waveform` defines what the two waveform procedures take and return.
 
 ## Procedures
 
@@ -27,7 +27,35 @@ A night with no row in `derived.nights` returns `NOT_FOUND`. A night that has a 
 
 ## Signals
 
-The viewer plots the four signals in `WaveformData.signals`. Flow and pressure come from BRP files, sampled at 25 Hz. Leak and flow limitation come from PLD files, sampled every 2 s. The server returns each signal in its stored unit, split into one piece per recording file. A gap between files separates two pieces, so the plotted line breaks at the gap.
+The viewer plots the four signals in `WaveformData.signals`. Flow and pressure come from BRP files, sampled at 25 Hz. Leak and flow limitation come from PLD files, sampled every 2 s. The server returns each signal in its display unit, so leak and flow are in L/min, and `unit` names that unit. The server splits each signal into one piece per recording file. A gap between files separates two pieces, so the plotted line breaks at the gap.
+
+## Reading a window
+
+`WaveformService.window` reads a window in three steps.
+
+```mermaid
+flowchart TD
+  q["One transaction: the night's row,<br>the files of the segments that overlap the window,<br>and the events that overlap it"]
+  q -->|no nights row| nf[not_found]
+  q --> f["Per file: compare the size with the size at import"]
+  f -->|differs, or the file is gone| fc[file_changed]
+  f --> r["Read the header and the records that cover the window"]
+  r --> d["Downsample each signal and convert it to its display unit"]
+```
+
+1. One transaction reads the night's row, the BRP and PLD files of the segments that overlap the window (`derived.files` joined to `derived.segments`), and the events that overlap the window. A PLD recording that the machine split into two files gives two pieces.
+2. `readEdfRecords` reads each file ([Ingest](ingest.md#scanning)). It reads the header and then only the records that cover the window, so a 1-minute window reads about 6 KB of a BRP file. The window first widens to whole buckets, because a bucket can cross a record.
+3. `downsample` turns each signal's samples into a piece, and the service converts the piece to the display unit. A file's start time comes from its header, on the device's clock.
+
+A window that overlaps no segment returns the four signals with empty lists of pieces. An event overlaps the window when it starts before the window ends and ends at or after the window's start.
+
+| Error | tRPC code | Meaning |
+|---|---|---|
+| `not_found` | `NOT_FOUND` | The night is missing from `derived.nights` |
+| `file_changed` | `PRECONDITION_FAILED` | A file is gone, or its size differs from its size at import. The server skips the file, and the next import reads it again. |
+| `unreadable` | `INTERNAL_SERVER_ERROR` | The server can't read or parse a file's header or records. The service logs the cause. |
+
+The `waveform.window` span records the night, the pool, the bucket count, the number of files read, and the bytes read.
 
 ## Downsampling
 

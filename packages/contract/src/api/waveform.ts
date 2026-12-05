@@ -47,7 +47,10 @@ export type WaveformPiece = { start: Temporal.Instant; step: number } & (
   | { kind: "samples"; values: number[] }
 );
 
-/** Describes one signal's values in its stored unit, with one piece per recording file. */
+/**
+ * Describes one signal's values in its display unit, with one piece per recording file. `unit`
+ * names the display unit.
+ */
 export type WaveformSeries = { unit: string; pieces: WaveformPiece[] };
 
 /**
