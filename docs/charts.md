@@ -66,7 +66,7 @@ Oxlint's `no-restricted-imports` rule reports an import of `echarts` or `echarts
 
 | Kind | Fields | Labels | Tooltip title |
 |---|---|---|---|
-| `instant` | `from` and `to`, each a `Temporal.Instant` | `formatTime`, such as `01:00`. With a clock change in the range, `formatInstant`, such as `01:00 EST` | Same as the labels |
+| `instant` | `from` and `to`, each a `Temporal.Instant`, and optional `markers` ([Markers](#markers)) | `formatTime`, such as `01:00`. With a clock change in the range, `formatInstant`, such as `01:00 EST` | Same as the labels |
 | `night` | `step` (a `SummaryStep`), `buckets` (the first night of each bucket), and optional `markers` ([Markers](#markers)) | `shortNightLabel`, such as `Nov 24` | `nightLabel` for a night. For a week or a month, the first and last nights, such as `Nov 23 – Nov 29` |
 | `hour` | `hours`, each an hour of the night, such as 21 or 3 | `21:00` | `21:00` |
 
@@ -100,7 +100,7 @@ The page's Content-Security-Policy sets `style-src 'self'`, which blocks `style=
 
 ## Markers
 
-A `night` axis can mark settings changes and notes. Each `Marker` in `src/charts/markers.ts` has a `kind`, a `night`, and a `label`:
+A `night` or `instant` axis can mark settings changes and notes. Each `Marker` in `src/charts/markers.ts` has a `kind`, a `night`, and a `label`:
 
 ```tsx
 x={{
@@ -111,7 +111,19 @@ x={{
 }}
 ```
 
-`bucketStart(night, step)` returns the first night of the `step` bucket that contains `night`. A night step returns `night`, a week step returns the Monday of its ISO week, and a month step returns the 1st of its month. `Chart` draws a dotted vertical line on each bucket that contains a marker, with a shape above the line: a diamond for a settings change and an up-pointing triangle for a note. When a bucket has both kinds of marker, `Chart` draws the two shapes side by side. When a chart has markers, `Chart` sets the grid's `top` to 20 px so the shapes fit above the plot. A `grid` in `option` replaces the 20 px top.
+On a `night` axis, each marker goes on the bucket that contains its night. `bucketStart(night, step)` returns the first night of the `step` bucket that contains `night`. A night step returns `night`, a week step returns the Monday of its ISO week, and a month step returns the 1st of its month.
+
+On an `instant` axis, `instantMarkers(markers, times, zone)` puts each marker on the first bucket in its night that has data. A night runs from noon to noon in the home zone, so the night of a clock change is 23 or 25 hours long. `times` are the x values of the series' points that have a value. `instantMarkers` leaves out a marker whose night has no data.
+
+```mermaid
+flowchart LR
+  marker["Marker on night N"] --> range["noon on N to noon on N + 1, in the home zone"]
+  range --> first{"first point with a value in the range?"}
+  first -->|yes| draw["line and shape at that point's time"]
+  first -->|no| skip["left out"]
+```
+
+`Chart` draws a dotted vertical line on each bucket that contains a marker, with a shape above the line: a diamond for a settings change and an up-pointing triangle for a note. When a bucket has both kinds of marker, `Chart` draws the two shapes side by side. When a chart has markers, `Chart` sets the grid's `top` to 20 px so the shapes fit above the plot. A `grid` in `option` replaces the 20 px top.
 
 `MARKER_PATHS` in `markers.ts` maps each kind of marker to the SVG path data of its shape, drawn in a 10 by 10 box. The canvas draws each shape as an 8 px ECharts `path://` symbol in a mark point. The tooltip draws the same path in an inline `<svg>`, which `Chart.module.css` sizes and colors. The shapes are SVG paths because text glyphs such as `◆` and `▲` come from different fallback fonts and render at different sizes.
 

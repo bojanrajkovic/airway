@@ -16,8 +16,13 @@ export const MARKER_PATHS: Record<Marker["kind"], string> = {
   note: "M5 0L10 10L0 10Z",
 };
 
-/** Resolves to the markers whose nights fall in the bucket that starts on `bucket`. */
-export type MarkerBucket = { bucket: Temporal.PlainDate; markers: Marker[] };
+/**
+ * Resolves to the markers that a chart draws at `x`. On a night axis, `x` is the bucket's first night
+ * as an ISO date. On an instant axis, it's a bucket's start in epoch milliseconds.
+ */
+export type MarkerBucket = { x: string | number; markers: Marker[] };
+
+const NOON = Temporal.PlainTime.from("12:00");
 
 /**
  * Returns the first night of the `step` bucket that contains `night`. A night step returns `night`,
@@ -48,6 +53,31 @@ export function markerBuckets(
   return buckets.flatMap((bucket) => {
     const inBucket = sorted.filter(({ night }) => bucketStart(night, step).equals(bucket));
 
-    return inBucket.length === 0 ? [] : [{ bucket, markers: inBucket }];
+    return inBucket.length === 0 ? [] : [{ x: bucket.toString(), markers: inBucket }];
   });
+}
+
+/**
+ * Groups `markers` by the time on an instant axis where `Chart` draws them. Each marker goes on
+ * the earliest of `times` in its night, which runs from noon to noon in `zone`. `times` lists the
+ * start of each bucket that has data, in epoch milliseconds. It leaves out a marker whose night has
+ * no data. It returns the groups in time order.
+ */
+export function instantMarkers(markers: Marker[], times: number[], zone: string): MarkerBucket[] {
+  const sorted = times.toSorted((a, b) => a - b);
+  const noon = (night: Temporal.PlainDate): number =>
+    night.toZonedDateTime({ timeZone: zone, plainTime: NOON }).epochMilliseconds;
+  const placed = Map.groupBy(
+    markers.flatMap((marker) => {
+      const [from, to] = [noon(marker.night), noon(marker.night.add({ days: 1 }))];
+      const x = sorted.find((time) => time >= from && time < to);
+
+      return x === undefined ? [] : [{ x, marker }];
+    }),
+    ({ x }) => x,
+  );
+
+  return [...placed.entries()]
+    .toSorted(([a], [b]) => a - b)
+    .map(([x, group]) => ({ x, markers: group.map(({ marker }) => marker) }));
 }

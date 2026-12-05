@@ -67,6 +67,60 @@ it("shows a marker's label as text in the tooltip", async () => {
   expect(container.querySelector("svg path")?.getAttribute("d")).toBe(MARKER_PATHS.note);
 });
 
+it("on an instant axis, lists a marker in the tooltip of the first bucket in its night", async () => {
+  // Three 15-minute buckets in the synthetic night of Nov 24, which runs from 12:00 on Nov 24 to
+  // 12:00 on Nov 25 EST.
+  const times = ["2026-11-25T04:00Z", "2026-11-25T04:15Z", "2026-11-25T04:30Z"].map(
+    (time) => Temporal.Instant.from(time).epochMilliseconds,
+  );
+  const screen = await render(
+    <HomeZoneProvider value="America/New_York">
+      <Chart
+        aria-label="Events per 15 minutes on one synthetic night"
+        height={120}
+        x={{
+          kind: "instant",
+          from: Temporal.Instant.from("2026-11-24T17:00Z"),
+          to: Temporal.Instant.from("2026-11-25T17:00Z"),
+          markers: [
+            {
+              kind: "note",
+              night: Temporal.PlainDate.from("2026-11-24"),
+              label: "Robin had a cold",
+            },
+          ],
+        }}
+        series={[
+          {
+            type: "line",
+            name: "Events",
+            unit: { unit: "events", decimals: 0 },
+            data: times.map((time, index) => [time, index + 1]),
+          },
+        ]}
+        option={{ yAxis: { type: "value" } }}
+      />
+    </HomeZoneProvider>,
+  );
+  const container = screen.getByRole("img").element();
+
+  if (!(container instanceof HTMLElement)) {
+    throw new TypeError("expected the chart's container to be an HTML element");
+  }
+
+  await expect.poll(() => echarts.getInstanceByDom(container)?.getOption()).toBeDefined();
+  const show = (dataIndex: number): void => {
+    echarts
+      .getInstanceByDom(container)
+      ?.dispatchAction({ type: "showTip", seriesIndex: 0, dataIndex });
+  };
+
+  show(0);
+  await expect.poll(() => container.textContent).toContain("Robin had a cold");
+  show(1);
+  await expect.poll(() => container.textContent).not.toContain("Robin had a cold");
+});
+
 it("redraws at the new width when its container resizes right after it mounts", async () => {
   const screen = await render(
     <HomeZoneProvider value="America/New_York">
