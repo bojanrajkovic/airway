@@ -1,6 +1,7 @@
 import { SummaryStep } from "@airway/contract/api/summary";
+import { EventType } from "@airway/contract/derived/values";
 import { describe, expect, it } from "vitest";
-import { defaultRange, parseTrendsParams } from "../../src/trends/params.ts";
+import { defaultRange, parseTrendsParams, TrendsSearch } from "../../src/trends/params.ts";
 
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 
@@ -54,5 +55,19 @@ describe("defaultRange", () => {
       to: date("2030-03-01"),
     });
     expect(range.from.until(range.to).days + 1).toBe(90);
+  });
+});
+
+describe("TrendsSearch", () => {
+  it("reads the event type from `events`", () => {
+    expect(TrendsSearch.parse({ events: "hypopnea" })).toEqual({ events: EventType.Hypopnea });
+  });
+
+  it.each([
+    { case: "no events", search: {} },
+    { case: "an unknown event type", search: { events: "sneeze" } },
+    { case: "an event type that doesn't count toward the AHI", search: { events: "arousal" } },
+  ])("reads $case as all AHI events", ({ search }) => {
+    expect(TrendsSearch.parse(search)).toEqual({ events: "all" });
   });
 });

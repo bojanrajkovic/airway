@@ -1,0 +1,42 @@
+/* Puts the picker's label beside its button, as the mockups do. */
+.picker {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.picker :global(.react-aria-Label) {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+}
+
+/* Sizes the button to the picked type's label. */
+.picker :global(.react-aria-Button) {
+  width: auto;
+}
+
+.link {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.ramp {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.swatches {
+  width: calc(var(--space-16) * 5);
+  height: var(--space-8);
+}
+
+/* Draws the legend's dotted box for a night with no data, which the chart leaves blank. */
+.empty {
+  width: var(--space-16);
+  height: var(--space-8);
+  border: var(--rule-width) dotted var(--color-rule-dotted);
+}
