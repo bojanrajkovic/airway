@@ -6,7 +6,7 @@ packages:
 # by hand.
 catalogMode: strict
 catalog:
-  "@babel/core": 8.1.4
+  "@babel/core": 8.1.5
   "@hono/node-server": 2.1.11
   "@hono/trpc-server": 0.4.2
   "@modelcontextprotocol/client": 2.4.0
