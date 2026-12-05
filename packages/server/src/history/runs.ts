@@ -48,7 +48,7 @@ export class Runs {
     const { query, links, history } = this.#services;
 
     return links.shorten({ kind: ShortLinkKind.Spec, spec }).andThen((shortCode) =>
-      query[author.channel].run(spec, signal).andThen((result) =>
+      query[author.channel].run(spec, signal).andThen(({ result }) =>
         history
           .record(
             {

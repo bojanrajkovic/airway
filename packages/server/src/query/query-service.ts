@@ -2,7 +2,7 @@
 import type { BucketRows, BucketSelection } from "@airway/contract/api/procedures";
 import { WEB_ROW_LIMIT, type QueryResult } from "@airway/contract/api/query";
 import { nightCount, type QuerySpec } from "@airway/contract/query/spec";
-import type { ResultAsync } from "neverthrow";
+import { err, ok, type Result, type ResultAsync } from "neverthrow";
 import { inSpanAsync } from "../telemetry.ts";
 import { compile, type OutputColumn } from "./compile.ts";
 import { compileRows, ROW_LIMIT } from "./compile-rows.ts";
@@ -10,6 +10,13 @@ import { resolveNights } from "./nights.ts";
 import { classifyGroups, toSeriesRows } from "./result.ts";
 import { capRows, type QueryRunner, type RunError, type Statement } from "./run.ts";
 import { toDisplayRows } from "./units.ts";
+
+const VERSION: Statement = { text: "select derived_version from derived.meta" };
+
+/** Holds a builder result with the `derived_version` of the tables that it was read from. */
+export type VersionedResult = { result: QueryResult; derivedVersion: number };
+
+type Versioned = Result<VersionedResult, RunError>;
 
 // A query without a series runs this statement in the series statement's place. Its result is empty.
 const NO_SERIES: Statement = { text: "select 1 where false" };
@@ -32,11 +39,11 @@ export class QueryService {
   }
 
   /**
-   * Runs a parsed spec and returns its groups and its series, in display units. Both statements
-   * read one snapshot, so each series row's group is in `groups`. The series has at most
-   * `WEB_ROW_LIMIT` rows.
+   * Runs a parsed spec and returns its groups and its series, in display units, with the
+   * `derived_version` of the tables. The statements read one snapshot, so each series row's group
+   * is in `groups`. The series has at most `WEB_ROW_LIMIT` rows.
    */
-  run(spec: QuerySpec, signal: AbortSignal): ResultAsync<QueryResult, RunError> {
+  run(spec: QuerySpec, signal: AbortSignal): ResultAsync<VersionedResult, RunError> {
     return inSpanAsync("query.run", (span) => {
       const nights = resolveNights(spec.nights, this.#clock(), this.#zone);
       const { totals, series, columns } = compile(spec, { zone: this.#zone, nights });
@@ -61,7 +68,16 @@ export class QueryService {
         "airway.query.granularity": series?.granularity ?? "none",
       });
 
-      return this.#runner.run([totals, capped], signal).map(([totalRows, seriesRows]) => {
+      const statements = [totals, capped, VERSION] as const;
+
+      return this.#runner.run(statements, signal).andThen((results): Versioned => {
+        const [totalRows, seriesRows, versions] = results;
+        const derivedVersion = versions.rows[0]?.[0];
+        // Every rebuild writes this row.
+        if (typeof derivedVersion !== "number") {
+          return err({ kind: "sql_error", message: "derived.meta is empty" });
+        }
+
         const groups = classifyGroups(toDisplayRows(totalRows.rows, columns), {
           breakdowns: spec.breakdowns.length,
           limit: spec.limit,
@@ -75,9 +91,10 @@ export class QueryService {
           "airway.query.groups": groups.groups.length,
           "airway.query.series_rows": buckets.rows.length,
           "airway.query.truncated": truncated,
+          "airway.derived_version": derivedVersion,
         });
 
-        return {
+        const result: QueryResult = {
           columns: described(columns),
           groups: groups.groups,
           ...(series === undefined
@@ -91,6 +108,8 @@ export class QueryService {
           nights,
           truncated,
         };
+
+        return ok({ result, derivedVersion });
       });
     });
   }

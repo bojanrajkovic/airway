@@ -68,7 +68,7 @@ function harness(fail?: RunsError | NoteError): Harness {
   };
 
   const query: ApiServices["query"][Channel] = {
-    run: () => answer("query.run", RESULT),
+    run: () => answer("query.run", { result: RESULT, derivedVersion: 1 }),
     rows: () => answer("query.rows", ROWS),
   };
   const summary: ApiServices["summary"][Channel] = {
