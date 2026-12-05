@@ -1,3 +1,4 @@
+import { expect } from "vitest";
 import { commands, page, server } from "vitest/browser";
 
 // The absolute path of tests/__screenshots__/, so tests and stories in any folder save to the
@@ -9,7 +10,7 @@ const VIEWPORTS = [
   { label: "phone", width: 390, height: 844 },
 ] as const;
 const SCHEMES = ["light", "dark"] as const;
-const CHART_RESIZE_MS = 100;
+const CHART_START_MS = 100;
 
 export type ColorScheme = (typeof SCHEMES)[number];
 
@@ -24,6 +25,13 @@ declare module "vitest/browser" {
   }
 }
 
+// ECharts puts each canvas in a wrapper inside the chart's container, and sizes both to the
+// container's width when it redraws.
+const chartsFillContainers = (): boolean =>
+  [...document.querySelectorAll("canvas")].every(
+    (canvas) => canvas.clientWidth === canvas.parentElement?.parentElement?.clientWidth,
+  );
+
 /**
  * Saves `name`-<viewport>-<scheme>.png for desktop and phone, in light and dark, to
  * packages/web/tests/__screenshots__/. CI uploads the files as the PR's screenshots.
@@ -31,9 +39,10 @@ declare module "vitest/browser" {
 export async function takeScreenshots(name: string): Promise<void> {
   for (const { label, width, height } of VIEWPORTS) {
     await page.viewport(width, height);
-    // A chart redraws at its new width 60 ms after its container resizes, because echarts-for-react
-    // waits for resizing to stop.
-    await new Promise((resolve) => setTimeout(resolve, CHART_RESIZE_MS));
+    // Waits for a chart that has just come into view to start. Once it has started, a chart
+    // redraws at the new width one frame after its container resizes.
+    await new Promise((resolve) => setTimeout(resolve, CHART_START_MS));
+    await expect.poll(chartsFillContainers).toBe(true);
 
     for (const scheme of SCHEMES) {
       await commands.setColorScheme(scheme);

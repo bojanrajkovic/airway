@@ -66,3 +66,61 @@ it("shows a marker's label as text in the tooltip", async () => {
   expect(container.querySelector("img")).toBeNull();
   expect(container.querySelector("svg path")?.getAttribute("d")).toBe(MARKER_PATHS.note);
 });
+
+it("redraws at the new width when its container resizes right after it mounts", async () => {
+  const screen = await render(
+    <HomeZoneProvider value="America/New_York">
+      <Chart
+        aria-label="AHI on three synthetic nights"
+        height={120}
+        x={{ kind: "night", step: SummaryStep.Night, buckets: NIGHTS }}
+        series={[{ type: "line", name: "AHI", unit: { unit: "/h", decimals: 1 }, data: [2, 3, 1] }]}
+        option={{ yAxis: { type: "value" } }}
+      />
+    </HomeZoneProvider>,
+  );
+  const container = screen.getByRole("img").element();
+  const parent = container.parentElement;
+
+  if (!(container instanceof HTMLElement) || parent === null) {
+    throw new TypeError("expected the chart's container to be an HTML element with a parent");
+  }
+
+  // Resizes within a frame of the chart's first draw.
+  while (echarts.getInstanceByDom(container)?.getOption() === undefined) {
+    await new Promise(requestAnimationFrame);
+  }
+
+  parent.style.width = "300px";
+
+  await expect.poll(() => container.querySelector("canvas")?.clientWidth).toBe(300);
+});
+
+it("draws with the theme's settings when the chart re-renders while it starts", async () => {
+  const chart = (name: string): React.JSX.Element => (
+    <HomeZoneProvider value="America/New_York">
+      <Chart
+        aria-label="AHI on three synthetic nights"
+        height={120}
+        x={{ kind: "night", step: SummaryStep.Night, buckets: NIGHTS }}
+        series={[{ type: "line", name, unit: { unit: "/h", decimals: 1 }, data: [2, 3, 1] }]}
+        option={{ yAxis: { type: "value" } }}
+      />
+    </HomeZoneProvider>
+  );
+  const screen = await render(chart("AHI"));
+  const container = screen.getByRole("img").element();
+
+  if (!(container instanceof HTMLElement)) {
+    throw new TypeError("expected the chart's container to be an HTML element");
+  }
+
+  await screen.rerender(chart("Machine AHI"));
+
+  while (echarts.getInstanceByDom(container)?.getOption() === undefined) {
+    await new Promise(requestAnimationFrame);
+  }
+
+  // The theme turns animation off. A chart that drew before it got the theme would animate.
+  expect(echarts.getInstanceByDom(container)?.getOption()).toMatchObject({ animation: false });
+});
