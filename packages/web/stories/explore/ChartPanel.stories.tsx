@@ -28,6 +28,7 @@ function props({ spec, result }: SpecResult): ChartPanelProps {
     breakdowns: result.columns.filter(({ key }) => key.startsWith("b")),
     describedBy: "results-table",
     markers: [],
+    active: null,
   };
 }
 
@@ -55,6 +56,12 @@ export const ByType: Story = {};
  * series colors.
  */
 export const MoreThanTenGroups: Story = { args: props(eventsByHour()) };
+
+/**
+ * The same groups while the twelfth group, 20:00, is active. Each chart adds the 20:00 line as a
+ * dashed line and fades the other lines.
+ */
+export const UnchartedGroupActive: Story = { args: { ...props(eventsByHour()), active: 12 } };
 
 const countAndLast = querySpec({
   v: 1,

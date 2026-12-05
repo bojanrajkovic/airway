@@ -22,8 +22,9 @@ const MARKER_KEYS: { kind: Marker["kind"]; label: string }[] = [
 
 /**
  * Resolves to the pivoted result, the spec that produced it, the result's breakdown columns, the
- * ID of the table that describes the charts, and the settings changes and notes to mark.
- * `groupLabel` uses the breakdown columns to label each group.
+ * ID of the table that describes the charts, the settings changes and notes to mark, and the rank
+ * of the active group. A group is active while the pointer is over its table row or the row has
+ * focus. `groupLabel` uses the breakdown columns to label each group.
  */
 export type ChartPanelProps = {
   chart: ResultChart;
@@ -31,6 +32,7 @@ export type ChartPanelProps = {
   breakdowns: ResultColumn[];
   describedBy: string;
   markers: Marker[];
+  active: number | null;
 };
 
 /**
@@ -52,9 +54,11 @@ function headingDetail(column: ResultColumn, spec: QuerySpec, chart: ResultChart
  * Renders the legend of the charted groups, then one chart per calculation with a line per group,
  * then a caption with the number of groups charted. For a calculation that returns a time or a
  * date, it renders a line of text in place of the chart. With a `type` breakdown, each line uses
- * its event type's color; any other breakdown uses the series colors by rank. Every line is solid,
- * and a point with no value on either side renders as a dot. Each chart draws `markers`, and the
- * legend ends with a key for the settings change and note shapes.
+ * its event type's color; any other breakdown uses the series colors by rank. Each charted group's
+ * line is solid, and a point with no value on either side renders as a dot. Each chart draws
+ * `markers`, and the legend ends with a key for the settings change and note shapes. Each chart
+ * emphasizes the active group's line. When the active group isn't one of the charted groups, each
+ * chart adds the group's line as a dashed line.
  */
 export function ChartPanel({
   chart,
@@ -62,11 +66,13 @@ export function ChartPanel({
   breakdowns,
   describedBy,
   markers,
+  active,
 }: ChartPanelProps): React.JSX.Element {
   const zone = useHomeZone();
   const theme = useChartTheme();
   const groups = chart.groups.slice(0, chart.charted);
   const marked = markers.length > 0;
+  const activeGroup = chart.groups.find(({ rank }) => rank === active);
 
   return (
     <div className={styles.panel}>
@@ -103,8 +109,10 @@ export function ChartPanel({
         }
 
         const detail = headingDetail(column, spec, chart);
-        const lines = calculation.lines.slice(0, chart.charted);
-        const series = lines.map(({ group, data }): Series => {
+        const lines = calculation.lines.filter(
+          ({ group }, index) => index < chart.charted || group.rank === active,
+        );
+        const series = lines.map(({ group, data }, index): Series => {
           const color = colorValue(lineColor(group, breakdowns), theme);
           const lone = lonePoints(data.map((point) => (Array.isArray(point) ? point[1] : point)));
 
@@ -123,9 +131,13 @@ export function ChartPanel({
             symbolSize: (_value: unknown, { dataIndex }: { dataIndex: number }) =>
               lone[dataIndex] === true ? DOT_SIZE : 0,
             itemStyle: { color },
-            lineStyle: { type: "solid", color },
+            // A dashed line is the active group's when it isn't one of the charted groups.
+            lineStyle: { type: index < chart.charted ? "solid" : "dashed", color },
+            // Fades the other lines while `Chart` highlights the active group's line.
+            emphasis: { focus: "series", scale: false },
           };
         });
+        const charted = series.slice(0, chart.charted).map(({ name }) => name);
 
         return (
           <section className={styles.chart} key={column.key}>
@@ -134,8 +146,11 @@ export function ChartPanel({
             </h3>
             <Chart
               aria-describedby={describedBy}
-              aria-label={`${column.label} ${detail}, one line for each of ${String(lines.length)} groups: ${series.map(({ name }) => name).join(", ")}.`}
+              aria-label={`${column.label} ${detail}, one line for each of ${String(charted.length)} groups: ${charted.join(", ")}.`}
               height={CHART_HEIGHT}
+              {...(activeGroup === undefined
+                ? {}
+                : { highlight: groupLabel(activeGroup, breakdowns, zone) })}
               option={{ yAxis: { type: "value", splitNumber: 2 } }}
               series={series}
               x={{ ...chart.x, markers }}
