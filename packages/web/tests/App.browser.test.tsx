@@ -17,11 +17,12 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { type Api, createApi } from "../src/api/trpc.ts";
 import { RouteError } from "../src/layout/RouteError.tsx";
+import { notesQueries } from "../src/notes/queries.ts";
 import { createAppRouter, type AppRouter } from "../src/router.tsx";
 import "../src/styles/base.css";
 import { responseError } from "./support/errors.ts";
 import { heatmapResult } from "./support/heatmap.ts";
-import { preloadNotes } from "./support/notes.ts";
+import { ILLNESS_NOTE, NOTES, preloadNotes } from "./support/notes.ts";
 import { preloadTrends } from "./support/trends.ts";
 
 const STATUS: AppStatus = {
@@ -317,4 +318,138 @@ it("shows the not-found panel when notes.get returns NOT_FOUND", async () => {
     expect.stringContaining("/trpc/notes.get?"),
     expect.anything(),
   );
+});
+
+it("deletes a note, then Undo restores it and opens it again", async () => {
+  const deleted = { ...ILLNESS_NOTE, deletedAt: Temporal.Instant.from("2026-11-20T15:00:00Z") };
+  const results: Record<string, unknown> = {
+    "notes.delete": deleted,
+    "notes.restore": ILLNESS_NOTE,
+    "notes.list": NOTES,
+    "notes.get": ILLNESS_NOTE,
+  };
+  // Responds to each call in a batch, such as /trpc/notes.delete?batch=1, with the result for that
+  // procedure from `results`. After a `notes.delete` call, the `notes.list` result leaves out the
+  // deleted note.
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+    const url = new URL(input instanceof Request ? input.url : input, "http://localhost");
+    const names = url.pathname.replace("/trpc/", "").split(",");
+    if (names.includes("notes.delete")) {
+      results["notes.list"] = NOTES.filter((note) => note.id !== ILLNESS_NOTE.id);
+    }
+
+    return await Promise.resolve(
+      Response.json(
+        names.map((name) => ({ result: { data: transformer.serialize(results[name]) } })),
+      ),
+    );
+  });
+  const api = createApi(fetch);
+  api.queryClient.setQueryData(api.trpc.app.status.queryKey(), STATUS);
+  preloadNotes(api);
+  api.queryClient.setQueryData(notesQueries(api.trpc).note(ILLNESS_NOTE.id).queryKey, ILLNESS_NOTE);
+  const { screen, router } = await renderAt("/notes/6", api);
+
+  await screen.getByRole("button", { name: "Delete" }).click();
+  await screen.getByRole("button", { name: "Delete note" }).click();
+  await expect.element(screen.getByText("Note deleted")).toBeVisible();
+  expect(router.state.location.pathname).toBe("/notes");
+  await expect
+    .element(screen.getByRole("link", { name: "Congested, humidifier up a step.", exact: false }))
+    .not.toBeInTheDocument();
+
+  await screen.getByRole("button", { name: "Undo" }).click();
+
+  await expect.poll(() => router.state.location.pathname).toBe("/notes/6");
+  expect(fetch).toHaveBeenCalledWith(expect.stringContaining("notes.restore"), expect.anything());
+});
+
+it("shows the not-found panel for a deleted note's edit page", async () => {
+  const api = apiWith(STATUS);
+  preloadNotes(api);
+  api.queryClient.setQueryData(notesQueries(api.trpc).note(ILLNESS_NOTE.id).queryKey, {
+    ...ILLNESS_NOTE,
+    deletedAt: Temporal.Instant.from("2026-11-20T15:00:00Z"),
+  });
+  const { screen } = await renderAt("/notes/6/edit", api);
+
+  await expect
+    .element(screen.getByRole("heading", { level: 1, name: "Page not found" }))
+    .toBeVisible();
+});
+
+/**
+ * Returns a fetch mock that responds to each procedure in a tRPC batch with `results[procedure]`,
+ * or with `error` when the procedure matches `error.procedure`.
+ */
+function batchFetch(
+  results: Record<string, unknown>,
+  error?: { procedure: string; code: string; httpStatus: number },
+): ReturnType<typeof vi.fn<typeof globalThis.fetch>> {
+  return vi.fn<typeof globalThis.fetch>(async (input) => {
+    const url = new URL(input instanceof Request ? input.url : input, "http://localhost");
+    const names = url.pathname.replace("/trpc/", "").split(",");
+
+    return await Promise.resolve(
+      Response.json(
+        names.map((name) =>
+          name === error?.procedure
+            ? {
+                error: transformer.serialize({
+                  message: "No such note",
+                  code: -32_004,
+                  data: { code: error.code, httpStatus: error.httpStatus },
+                }),
+              }
+            : { result: { data: transformer.serialize(results[name]) } },
+        ),
+        error === undefined ? {} : { status: error.httpStatus },
+      ),
+    );
+  });
+}
+
+async function renderEdit(fetch: typeof globalThis.fetch): Promise<Rendered> {
+  const api = createApi(fetch);
+  api.queryClient.setQueryData(api.trpc.app.status.queryKey(), STATUS);
+  preloadNotes(api);
+  api.queryClient.setQueryData(notesQueries(api.trpc).note(ILLNESS_NOTE.id).queryKey, ILLNESS_NOTE);
+
+  return await renderAt("/notes/6/edit", api);
+}
+
+it("sends only the id and the category when the category is the only change", async () => {
+  const fetch = batchFetch({
+    "notes.update": { ...ILLNESS_NOTE, category: NoteCategory.Equipment },
+    "notes.list": NOTES,
+  });
+  const { screen, router } = await renderEdit(fetch);
+
+  await screen.getByRole("button", { name: "Category", exact: false }).click();
+  await screen.getByRole("option", { name: "equipment" }).click();
+  await screen.getByRole("button", { name: "Save note" }).click();
+
+  await expect.poll(() => router.state.location.pathname).toBe("/notes/6");
+  const [, init] =
+    fetch.mock.calls.find(
+      ([input]) => typeof input === "string" && input.includes("notes.update"),
+    ) ?? [];
+  const body = typeof init?.body === "string" ? init.body : "";
+  const payload: unknown = JSON.parse(body);
+  // superjson writes plain values under `json`, and the batch numbers each call.
+  expect(payload).toEqual({ "0": { json: { id: 6, category: NoteCategory.Equipment } } });
+});
+
+it("links to the note when the server rejects a save with NOT_FOUND", async () => {
+  const { screen } = await renderEdit(
+    batchFetch({}, { procedure: "notes.update", code: "NOT_FOUND", httpStatus: 404 }),
+  );
+
+  await screen.getByRole("textbox", { name: "Body" }).fill("Edited.");
+  await screen.getByRole("button", { name: "Save note" }).click();
+
+  await expect.element(screen.getByText("This note was deleted.", { exact: false })).toBeVisible();
+  await expect
+    .element(screen.getByRole("link", { name: "Restore it" }))
+    .toHaveAttribute("href", "/notes/6");
 });

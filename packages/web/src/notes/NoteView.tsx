@@ -1,14 +1,30 @@
 import type { Note } from "@airway/contract/api/procedures";
 import { authorLabel, Channel } from "@airway/contract/author";
+import { Link } from "@tanstack/react-router";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { formatTimeRange } from "../lib/format.ts";
+import { Button } from "../ui/aria/Button.tsx";
+import { Dialog, DialogTrigger, Heading } from "../ui/aria/Dialog.tsx";
+import { Modal } from "../ui/aria/Modal.tsx";
 import { BackLink } from "./BackLink.tsx";
 import { formatNoteDate } from "./formatNoteDate.ts";
 import { NoteBody } from "./NoteBody.tsx";
 import styles from "./NoteView.module.css";
 
-/** Resolves to the note that the page shows, as `notes.get` returns it. */
-export type NoteViewProps = { note: Note };
+/**
+ * Resolves to the note that the page shows, as `notes.get` returns it, the callbacks for the
+ * page's buttons, and whether a delete or restore is running.
+ *
+ * - `onDelete` runs when the person confirms the delete.
+ * - `onRestore` runs when the person presses Restore on a deleted note.
+ * - `busy` is true while a delete or restore runs. While it's true, the buttons ignore presses.
+ */
+export type NoteViewProps = {
+  note: Note;
+  onDelete: () => void;
+  onRestore: () => void;
+  busy: boolean;
+};
 
 /** Returns the date of `instant` in `zone`, such as `Nov 12, 2026`. */
 const dayIn = (instant: Temporal.Instant, zone: string): string =>
@@ -19,9 +35,11 @@ const dayIn = (instant: Temporal.Instant, zone: string): string =>
 
 /**
  * Renders one note: the dates and category, the time range in home time, who added and edited the
- * note, and the Markdown text. For a deleted note, it also shows the day the note was deleted.
+ * note, and the Markdown text. A note has an Edit link and a Delete button. Delete opens a dialog
+ * that asks before it deletes the note. A deleted note shows the day it was deleted and a Restore
+ * button.
  */
-export function NoteView({ note }: NoteViewProps): React.JSX.Element {
+export function NoteView({ note, onDelete, onRestore, busy }: NoteViewProps): React.JSX.Element {
   const zone = useHomeZone();
   const author = authorLabel({
     email: note.authorEmail,
@@ -54,6 +72,55 @@ export function NoteView({ note }: NoteViewProps): React.JSX.Element {
       )}
       <div className={styles.body}>
         <NoteBody body={note.body} />
+      </div>
+      <div className={styles.actions}>
+        {note.deletedAt === null ? (
+          <>
+            <Link
+              className={`button-base ${styles.edit}`}
+              data-variant="secondary"
+              to="/notes/$id/edit"
+              params={{ id: String(note.id) }}
+              search
+            >
+              Edit
+            </Link>
+            <DialogTrigger>
+              <Button variant="secondary" isPending={busy}>
+                Delete
+              </Button>
+              <Modal isDismissable>
+                <Dialog>
+                  {({ close }) => (
+                    <>
+                      <Heading slot="title">Delete this note?</Heading>
+                      <p>
+                        The note from {formatNoteDate(note)} disappears from airway and from agents.
+                      </p>
+                      <div className={styles.dialogButtons}>
+                        <Button variant="secondary" onPress={close}>
+                          Cancel
+                        </Button>
+                        <Button
+                          onPress={() => {
+                            close();
+                            onDelete();
+                          }}
+                        >
+                          Delete note
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                </Dialog>
+              </Modal>
+            </DialogTrigger>
+          </>
+        ) : (
+          <Button variant="secondary" isPending={busy} onPress={onRestore}>
+            Restore
+          </Button>
+        )}
       </div>
     </article>
   );

@@ -1,18 +1,20 @@
+import type { Note } from "@airway/contract/api/procedures";
 import { AddNote } from "@airway/contract/notes/inputs";
-import { DatePrecision } from "@airway/contract/notes/values";
+import { DatePrecision, type NoteCategory } from "@airway/contract/notes/values";
 import { err, ok, type Result } from "neverthrow";
+import type { z } from "zod";
 import { dayLabel, formatTime } from "../lib/format.ts";
-import { placeTime, type RangeError, toInstantRange } from "./toInstantRange.ts";
+import { type InstantRange, placeTime, type RangeError, toInstantRange } from "./toInstantRange.ts";
 
-/** Resolves to a category that a person can pick for a note. */
-export type WritableCategory = AddNote["category"];
-
-/** Resolves to the values in the note form. A field that the person hasn't filled in is null. */
+/**
+ * Resolves to the values in the note form. A field that the person hasn't filled in is null. For a
+ * finding note, `category` is `finding`, which the person can't pick in the form.
+ */
 export type NoteFormValues = {
   firstNight: Temporal.PlainDate | null;
   lastNight: Temporal.PlainDate | null;
   datePrecision: DatePrecision;
-  category: WritableCategory | null;
+  category: NoteCategory | null;
   from: Temporal.PlainTime | null;
   to: Temporal.PlainTime | null;
   body: string;
@@ -57,12 +59,18 @@ export type PlacedTimes = { from: Temporal.Instant | null; to: Temporal.Instant 
 
 /**
  * Returns the instants that the form's From and To resolve to, for the line under each field. A
- * field without a time, or with a time that the clock change skips, resolves to null.
+ * field without a time, or with a time that the clock change skips, resolves to null. When `kept`
+ * isn't null, the function returns its instants unchanged.
  */
 export function placedTimes(
   { firstNight, lastNight, from, to }: NoteFormValues,
   zone: string,
+  kept: InstantRange | null,
 ): PlacedTimes {
+  if (kept !== null) {
+    return { from: kept.startsAt, to: kept.endsAt };
+  }
+
   if (firstNight === null) {
     return { from: null, to: null };
   }
@@ -122,6 +130,59 @@ function placeRange(
   });
 }
 
+const BodyOnly = AddNote.pick({ body: true });
+
+/** Returns the message for an issue with the body. */
+const bodyMessage = (issue: z.core.$ZodIssue): string =>
+  // The body's length check is a refinement; every other issue means the body is empty.
+  issue.code === "custom" ? `The body ${issue.message}.` : MESSAGES.emptyBody;
+
+/** Returns the form's values for an edit of `note`, with its time range as clock times in `zone`. */
+export function toFormValues(note: Note, zone: string): NoteFormValues {
+  const clockTime = (instant: Temporal.Instant | null): Temporal.PlainTime | null =>
+    instant === null ? null : instant.toZonedDateTimeISO(zone).toPlainTime();
+
+  return {
+    firstNight: note.firstNight,
+    lastNight: note.lastNight,
+    datePrecision: note.datePrecision,
+    category: note.category,
+    from: clockTime(note.startsAt),
+    to: clockTime(note.endsAt),
+    body: note.body,
+  };
+}
+
+const same = <T extends { equals: (other: T) => boolean }>(a: T | null, b: T | null): boolean =>
+  a === null || b === null ? a === b : a.equals(b);
+
+/**
+ * Returns true when `values` has the same nights, date precision, From, and To as `initial`. An
+ * edit keeps the stored time range while these fields are unchanged, because an agent can store a
+ * range that From and To can't reproduce, such as a range that starts after the first night.
+ */
+export function sameTiming(values: NoteFormValues, initial: NoteFormValues): boolean {
+  return (
+    same(values.firstNight, initial.firstNight) &&
+    same(values.lastNight, initial.lastNight) &&
+    values.datePrecision === initial.datePrecision &&
+    same(values.from, initial.from) &&
+    same(values.to, initial.to)
+  );
+}
+
+/**
+ * Validates only the body, for a finding note's edit. Returns the body, or the body field's error
+ * message.
+ */
+export function toBodyInput(body: string): Result<Pick<AddNote, "body">, FieldErrors> {
+  const parsed = BodyOnly.safeParse({ body });
+
+  return parsed.success
+    ? ok(parsed.data)
+    : err({ body: parsed.error.issues.map(bodyMessage)[0] ?? MESSAGES.emptyBody });
+}
+
 type TimeRange = { startsAt: Temporal.Instant | null; endsAt: Temporal.Instant | null };
 
 /**
@@ -132,13 +193,21 @@ type TimeRange = { startsAt: Temporal.Instant | null; endsAt: Temporal.Instant |
  * - From and To are both set or both empty.
  * - To is after From and no later than the end of the last night.
  *
- * For a note dated to the month or year, it ignores From and To.
+ * For a note dated to the month or year, it ignores From and To. When `kept` isn't null, the
+ * function uses it in place of the range from From and To, and skips the From and To checks.
  */
-export function toNoteInput(values: NoteFormValues, zone: string): Result<AddNote, FieldErrors> {
+export function toNoteInput(
+  values: NoteFormValues,
+  zone: string,
+  kept: InstantRange | null,
+): Result<AddNote, FieldErrors> {
   const { datePrecision, from, to } = values;
   const firstNight = values.firstNight === null ? null : truncate(values.firstNight, datePrecision);
   const lastNight = values.lastNight === null ? null : truncate(values.lastNight, datePrecision);
-  const placed = placeRange({ firstNight, lastNight, datePrecision, from, to }, zone);
+  const placed =
+    kept === null
+      ? placeRange({ firstNight, lastNight, datePrecision, from, to }, zone)
+      : ok<TimeRange, FieldErrors>(kept);
   const range = placed.unwrapOr<TimeRange>({ startsAt: null, endsAt: null });
   const errors: FieldErrors = placed.match(
     () => ({}),
@@ -170,10 +239,32 @@ export function toNoteInput(values: NoteFormValues, zone: string): Result<AddNot
     } else if (field === "category") {
       errors.category ??= MESSAGES.category;
     } else if (field === "body") {
-      // The body's length check is a refinement; every other issue means the body is empty.
-      errors.body ??= issue.code === "custom" ? `The body ${issue.message}.` : MESSAGES.emptyBody;
+      errors.body ??= bodyMessage(issue);
     }
   }
 
   return parsed.success && Object.keys(errors).length === 0 ? ok(parsed.data) : err(errors);
+}
+
+// JSON.stringify writes Temporal values as ISO strings, so equal values produce equal text.
+const differs = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.stringify(b);
+
+/**
+ * Returns the fields of `input` whose values differ from `note`, for a `notes.update` patch. A
+ * field that `input` leaves out is left out of the result.
+ */
+export function changedFields(note: Note, input: Partial<AddNote>): Partial<AddNote> {
+  const { firstNight, lastNight, datePrecision, startsAt, endsAt, category, body } = input;
+
+  return {
+    ...(firstNight !== undefined && differs(firstNight, note.firstNight) ? { firstNight } : {}),
+    ...(lastNight !== undefined && differs(lastNight, note.lastNight) ? { lastNight } : {}),
+    ...(datePrecision !== undefined && differs(datePrecision, note.datePrecision)
+      ? { datePrecision }
+      : {}),
+    ...(startsAt !== undefined && differs(startsAt, note.startsAt) ? { startsAt } : {}),
+    ...(endsAt !== undefined && differs(endsAt, note.endsAt) ? { endsAt } : {}),
+    ...(category !== undefined && differs(category, note.category) ? { category } : {}),
+    ...(body !== undefined && differs(body, note.body) ? { body } : {}),
+  };
 }

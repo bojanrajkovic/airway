@@ -4,14 +4,14 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import { NoteView } from "../../src/notes/NoteView.tsx";
 import "../../src/styles/base.css";
 import { ILLNESS_NOTE } from "../support/notes.ts";
 
-it("shows the day a deleted note was deleted and renders no buttons", async () => {
+it("shows a deleted note's deletion day and a Restore button in place of Edit and Delete", async () => {
   const note = {
     ...ILLNESS_NOTE,
     // 02:00 on Nov 20 in UTC is still Nov 19 in New York.
@@ -21,7 +21,7 @@ it("shows the day a deleted note was deleted and renders no buttons", async () =
     routeTree: createRootRoute({
       component: () => (
         <HomeZoneProvider value="America/New_York">
-          <NoteView note={note} />
+          <NoteView note={note} busy={false} onDelete={vi.fn()} onRestore={vi.fn()} />
         </HomeZoneProvider>
       ),
     }),
@@ -30,5 +30,7 @@ it("shows the day a deleted note was deleted and renders no buttons", async () =
   const screen = await render(<RouterProvider router={router} />);
 
   await expect.element(screen.getByText("This note was deleted on Nov 19, 2026.")).toBeVisible();
-  expect(screen.container.querySelector("button")).toBeNull();
+  await expect.element(screen.getByRole("button", { name: "Restore" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Delete" }).query()).toBeNull();
+  expect(screen.getByRole("link", { name: "Edit" }).query()).toBeNull();
 });

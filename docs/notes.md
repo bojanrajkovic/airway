@@ -196,6 +196,8 @@ All days are in the home time zone.
 
 Below 1024 px, a "← Notes" link above the dates returns to the list with the same filter.
 
+A note has an Edit link and a Delete button. Delete opens a dialog that asks "Delete this note?" and says "The note from Nov 12, 2026 disappears from airway and from agents." The dialog's Delete note button calls `notes.delete`, opens the list, and shows the toast "Note deleted" with an Undo button. The toast closes after 8 seconds or when the person closes it. Undo calls `notes.restore` and opens the note again. A deleted note has a Restore button in place of Edit and Delete. Restore also calls `notes.restore`. When a delete or restore fails, an error toast shows the server's message.
+
 ### Add form
 
 `/notes/new` renders `NewNotePage`, which wraps `NoteForm`. The form has these fields:
@@ -234,6 +236,14 @@ When To and From resolve to the same instant, `toInstantRange` returns `to_befor
 When From or To has a time, the line under the field shows the day and time it resolves to, such as "Mon Sep 14, 22:00:00 EDT".
 
 For a time in the repeated hour of the autumn clock change, `toInstantRange` uses the first occurrence. The zone abbreviation on the line under the field, such as EDT, tells the two occurrences apart. A time in the skipped hour of the spring change doesn't exist, so the form rejects it and shows a message such as "02:30 doesn't exist on Sun Mar 8. The clocks go from 02:00 to 03:00." `toInstantRange` reads both clock times in the message from the time zone's transition.
+
+### Edit form
+
+`/notes/$id/edit` shows the same form as `/notes/new`, filled in from the note, with its time range as home-zone clock times. Save calls `notes.update` with the note's ID and only the fields that differ from the loaded note, because `UpdateNote` is a partial patch. When no field differs, Save returns to the note without a call. For a deleted note, `/notes/$id/edit` shows the not-found panel. If the note is deleted after the form opens, the server rejects the save with `NOT_FOUND`. The form then shows "This note was deleted. Restore it to edit it." and links to the note page, which has the Restore button.
+
+Until the person edits the nights, date precision, From, or To, the form shows the note's stored time range, and Save leaves the range out of the patch. Rebuilding the range from From and To would overwrite a range that an agent stored, such as one that starts after the first night.
+
+A finding note's nights and category come from its finding. The edit form disables every field but Body, shows a hint that says why, and sends only the body.
 
 ### Markdown
 

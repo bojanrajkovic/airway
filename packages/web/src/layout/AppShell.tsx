@@ -2,6 +2,7 @@ import type { AppStatus } from "@airway/contract/api/status";
 import { createLink } from "@tanstack/react-router";
 import { HomeZoneProvider } from "../lib/homeZone.tsx";
 import { Link } from "../ui/aria/Link.tsx";
+import { AppToastRegion } from "../ui/aria/Toast.tsx";
 import styles from "./AppShell.module.css";
 
 const NavLink = createLink(Link);
@@ -22,7 +23,8 @@ export type AppShellProps = {
  * header shows the app name and the links. The link to the current page has
  * `aria-current="page"`. A skip link appears when it has keyboard focus and moves focus to
  * `<main>`. `AppShell` wraps the page in `HomeZoneProvider`, so the page can read the home time
- * zone with `useHomeZone`. The zone is null when `status` is null.
+ * zone with `useHomeZone`. The zone is null when `status` is null. `AppShell` renders the toast
+ * region after `<main>`, so every page can show a toast.
  */
 export function AppShell({ status, children }: AppShellProps): React.JSX.Element {
   return (
@@ -57,6 +59,7 @@ export function AppShell({ status, children }: AppShellProps): React.JSX.Element
       <main className={styles.main} id="content" tabIndex={-1}>
         <HomeZoneProvider value={status?.timeZone ?? null}>{children}</HomeZoneProvider>
       </main>
+      <AppToastRegion />
     </div>
   );
 }

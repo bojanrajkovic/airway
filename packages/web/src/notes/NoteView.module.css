@@ -43,3 +43,26 @@
   padding-top: var(--space-8);
   border-top: var(--rule-width) dotted var(--color-rule-dotted);
 }
+
+.actions {
+  display: flex;
+  gap: var(--space-8);
+  padding-top: var(--space-12);
+  border-top: var(--rule-width) solid var(--color-rule);
+}
+
+/* The Edit link looks like the buttons beside it. */
+.edit {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0 var(--space-12);
+  border-radius: var(--radius);
+  text-decoration: none;
+}
+
+.dialogButtons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}
