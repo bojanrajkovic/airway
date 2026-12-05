@@ -25,10 +25,14 @@ Every chart in the web app uses the `Chart` component in `packages/web/src/chart
 | `series` | The line and heatmap series. Each series has a `name` and a `unit` of type `ColumnUnit`, and the tooltip shows both |
 | `option` | Every other ECharts option, such as the y axis and the visual map |
 | `highlight` | The name of a series to emphasize. Optional |
+| `onSelect` | Receives the bucket and series of a click in the plot. Optional |
+| `selected` | A bucket and series to mark as selected. Optional |
 
 ECharts draws on a `<canvas>`, and screen readers can't read the text on a canvas. So `Chart` sets `role="img"` on its container and requires `aria-label`. When the second series is a line, `Chart` draws it dashed, so readers can tell the two series apart without color.
 
 `Chart` emphasizes the series named in `highlight` with ECharts' `highlight` action. A new option clears the emphasis, so `Chart` dispatches the action again after each render.
+
+A click in the plot calls `onSelect` with a `ChartPick`: the x value of a bucket and the index of a series. `Chart` converts the click's pixel to axis units, and `pickPoint` in `src/charts/pick.ts` picks the point. `pickPoint` takes the bucket nearest the pointer that has a value in some line series, then the series whose value in that bucket is nearest the pointer. On a night axis, the x value is the bucket's first night as an ISO date. On an instant axis, it's the bucket's start in epoch milliseconds. `Chart` draws the `selected` pick with a solid vertical line on its bucket and a 9 px point on its series.
 
 `Chart` watches its container with a `ResizeObserver` and resizes the chart to the container's size. It turns off echarts-for-react's own resizing, which ignores the first resize after a chart mounts. echarts-for-react measures the container with a temporary chart before it creates the real one, so `Chart` holds option updates until the real chart exists. The real chart starts with the latest option and the theme.
 
@@ -59,7 +63,7 @@ Oxlint's `no-restricted-imports` rule reports an import of `echarts` or `echarts
 | Marker lines and shapes | `--color-marker-line`, `--color-marker-glyph` |
 | Tooltip | `--color-page` background, a `--rule-width` border in `--color-text`, `--radius` corners, and padding of `--space-6` vertically and `--space-8` horizontally |
 
-`useChartTheme()` returns that theme, the ten series colors, the four event colors (`--color-event-*`), and the five heatmap ramps (`--heatmap-*`). A chart that sets a series' color itself, for example to color each line by event type, reads the color from `useChartTheme()`. The theme turns off animation.
+`useChartTheme()` returns that theme, the text color, the ten series colors, the four event colors (`--color-event-*`), and the five heatmap ramps (`--heatmap-*`). A chart that sets a series' color itself, for example to color each line by event type, reads the color from `useChartTheme()`. The theme turns off animation.
 
 `useChartTheme()` reads the tokens again when the device switches between light and dark mode. Each `Chart` passes the new theme to ECharts' `setTheme`, which redraws the chart before the next paint and closes an open tooltip.
 

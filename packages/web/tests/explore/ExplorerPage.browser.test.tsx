@@ -5,6 +5,7 @@ import { transformer } from "@airway/contract/transformer";
 import { focusManager } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createApi } from "../../src/api/trpc.ts";
 import { allGroupsSpec } from "../../src/explore/queries.ts";
@@ -162,4 +163,18 @@ it("draws the charts without markers when the notes fail to load", async () => {
   await expect
     .element(screen.getByRole("heading", { name: "COUNT events per week" }))
     .toBeVisible();
+});
+
+it("opens the Rows tab in the side panel when a table row is selected below 1024 px", async () => {
+  await page.viewport(800, 800);
+  const screen = await open(server(ok(RUN)));
+  const row = screen.getByRole("row", { name: "Central apnea" });
+
+  await row.click();
+
+  const dialog = screen.getByRole("dialog", { name: "Rows and history" });
+  await expect
+    .element(dialog.getByRole("tab", { name: "Rows" }))
+    .toHaveAttribute("aria-selected", "true");
+  await expect.element(row).toHaveAttribute("aria-selected", "true");
 });

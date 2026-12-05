@@ -20,7 +20,9 @@ export type ResultRow = { id: string; cells: Value[]; lead: React.ReactNode };
  * Resolves to the table's inputs. `columns` lists each column's label, kind, and unit. `footer` is
  * a row of totals under the body, or null for a table without one. `ResultTable` calls
  * `onRowActiveChange` with a body row's ID and `true` when the pointer enters the row or the row
- * gains focus, and with `false` when the pointer leaves or the row loses focus.
+ * gains focus, and with `false` when the pointer leaves or the row loses focus. With `selection`,
+ * a click on a body row, or Enter or Space on it, selects the row and passes its ID to
+ * `selection.onSelect`. The row whose ID is `selection.selectedId` shows as selected.
  */
 export type ResultTableProps = {
   "aria-label": string;
@@ -29,6 +31,7 @@ export type ResultTableProps = {
   rows: ResultRow[];
   footer: Value[] | null;
   onRowActiveChange?: (id: string, isActive: boolean) => void;
+  selection?: { selectedId: string | null; onSelect: (id: string) => void };
 };
 
 // The first column names each row, so it stays aligned left even when it holds numbers.
@@ -49,6 +52,7 @@ export function ResultTable({
   rows,
   footer,
   onRowActiveChange,
+  selection,
   ...aria
 }: ResultTableProps): React.JSX.Element {
   const zone = useHomeZone();
@@ -68,7 +72,24 @@ export function ResultTable({
 
   return (
     <div className={styles.wrapper}>
-      <Table {...aria}>
+      <Table
+        {...aria}
+        {...(selection === undefined
+          ? {}
+          : {
+              selectionMode: "single",
+              // Replaces the selection on a click, without a checkbox column.
+              selectionBehavior: "replace",
+              selectedKeys: selection.selectedId === null ? [] : [selection.selectedId],
+              onSelectionChange: (keys) => {
+                const [id] = keys === "all" ? [] : [...keys];
+
+                if (id !== undefined) {
+                  selection.onSelect(String(id));
+                }
+              },
+            })}
+      >
         <TableHeader>
           {columns.map((column, index) => (
             <Column isRowHeader={index === 0} key={column.key}>
