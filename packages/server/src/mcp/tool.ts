@@ -12,6 +12,7 @@ import type { NotesService } from "../notes/notes-service.ts";
 import type { ImportedData } from "../query/imported.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import type { SummaryService } from "../trends/summary-service.ts";
+import type { WaveformService } from "../waveform/waveform-service.ts";
 
 /**
  * Tells the agent why a call failed. `invalid_input` means the arguments broke a rule that the
@@ -35,6 +36,7 @@ export type ToolServices = {
   runs: Pick<Runs, "runSql" | "runSpec">;
   imported: Record<Channel, Pick<ImportedData, "read">>;
   summary: Record<Channel, Pick<SummaryService, "range">>;
+  waveform: Record<Channel, Pick<WaveformService, "open">>;
   notes: Pick<NotesService, "list" | "add" | "link">;
   findings: Pick<FindingsService, "save">;
 };

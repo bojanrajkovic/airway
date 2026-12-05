@@ -29,11 +29,12 @@ The server offers tools only.
 A client reads the server's instructions when it connects. `buildInstructions` in `src/mcp/instructions.ts` writes them for each request from the values that `toAppStatus` returns ([Server](server.md#appstatus)):
 
 - The first paragraph gives the patient's name, their age in whole years, and the device model. It says that the machine flags every event and scores the AHI, and that `nights.rule_set` stores the AASM rule set for the patient's age on each night. It also names the rule set that applies today. airway stores the rule set so that the agent can pick the right thresholds. The birth date stays in the config. Before the first import, or when airway can't read the imported data, the paragraph says that the device model isn't known yet.
-- Six fixed rules follow. They tell the agent to:
+- Seven fixed rules follow. They tell the agent to:
   - call `describe_datasets` first
   - lead with the numbers that the tools return, and label any number it calculates itself as an estimate
   - use display units with `run_query` and stored units with `run_sql`
   - use `summarize_nights` for a change over weeks or months
+  - use `open_waveform` to link the person to the recorded breathing around an event
   - call `list_notes` before it explains a change in the numbers
   - give the person the result's `short_link` or `link`
 
@@ -65,6 +66,7 @@ A tool is a controller, like a tRPC procedure: it calls the same services ([Serv
 | `run_query` | a builder query: `dataset`, `nights`, and optionally `calculations`, `filters`, `breakdowns`, `orders`, `havings`, `limit`, and `granularity` | Runs the query on the `agent` pool, records it in the history, and returns a table in display units with both links ([Running a query](query.md#running-a-query)) |
 | `run_sql` | `sql`: one SELECT statement, up to 20,000 characters | Runs the statement read-only on the `agent` pool, records it in the history, and returns the rows in stored units ([Raw SQL](query.md#raw-sql)) |
 | `summarize_nights` | `from`, `to`, `step`, and optionally `metrics` | Returns one row per night, week, or month with the figures of the trends page, in display units, and a link to that page ([Trends](trends.md)) |
+| `open_waveform` | `night`, `from`, and `to` | Returns a link that opens the waveform viewer at a stretch of one night ([Waveforms](waveforms.md#links)) |
 | `list_notes` | optionally `from`, `to`, and `category` | Returns the notes whose nights overlap the range, newest first ([Notes](notes.md#service)) |
 | `add_note` | `first_night`, `category`, `body`, and optionally `last_night`, `date_precision`, `starts_at`, and `ends_at` | Stores a note whose author is the person the agent acts for, and returns the note's ID and a link ([Notes](notes.md#service)) |
 | `save_finding` | `short_link` and `body` | Saves a builder query as a finding note with a snapshot of its rows, and returns the finding's ID, a link, its nights, and the row count ([Notes](notes.md#findings)) |
@@ -131,6 +133,18 @@ A range that only partly overlaps the imported nights is summarized, and its buc
 `toSummaryTable` in `src/trends/summary-table.ts` flattens the buckets into one table. Each row has the bucket's `start`, then `nights`, `used_nights`, and `summarized_nights` ([How nights combine](trends.md#how-nights-combine)), then the metrics. A metric's column name ends with its display unit, such as `leak_p95 (L/min)`. The result's `link` opens the same range and step on the trends page.
 
 A result has at most 200 rows and keeps the earliest buckets, so the description tells the agent to use `week` for a range over 200 nights and `month` for one over 1,400.
+
+### open_waveform
+
+`open_waveform` calls `WaveformService.open` and returns `{link}`. It reads the night's recorded time ranges on the `agent` pool and returns only the link. An agent that wants the numbers queries the `events`, `breaths`, or `samples` dataset.
+
+`from` and `to` are ISO instants with an offset, so the agent can pass the timestamps of a query's rows. The tool checks the stretch before it returns a link, because the viewer would draw an empty plot for a stretch without recordings:
+
+| Case | Error |
+|---|---|
+| `from` isn't before `to` | `invalid_input` |
+| The night has no row in `derived.nights`, or has no recordings | `not_found` |
+| No recording overlaps the stretch | `invalid_input`, with the times from the start of the night's first recording to the end of its last |
 
 ### list_notes
 

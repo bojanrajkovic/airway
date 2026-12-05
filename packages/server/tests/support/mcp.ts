@@ -17,6 +17,10 @@ export const FAILING_SERVICES: ToolServices = {
     web: { range: () => errAsync({ kind: "cancelled" }) },
     mcp: { range: () => errAsync({ kind: "cancelled" }) },
   },
+  waveform: {
+    web: { open: () => errAsync({ kind: "cancelled" }) },
+    mcp: { open: () => errAsync({ kind: "cancelled" }) },
+  },
   notes: {
     list: () => errAsync({ kind: "unavailable", cause: null }),
     add: () => errAsync({ kind: "unavailable", cause: null }),

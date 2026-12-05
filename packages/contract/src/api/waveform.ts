@@ -24,6 +24,17 @@ export const WaveformWindow = z
   });
 export type WaveformWindow = z.infer<typeof WaveformWindow>;
 
+/** Names a stretch of one night for the waveform viewer to show. */
+export type WaveformRange = Omit<WaveformWindow, "buckets">;
+
+/**
+ * Returns the path of the waveform viewer at a stretch of one night. The server and the web app
+ * both build their links with it.
+ */
+export function waveformLink({ night, from, to }: WaveformRange): string {
+  return `/waveform/${night.toString()}/${from.toString()}/${to.toString()}`;
+}
+
 /** `waveform.night` takes the night to show. */
 export const WaveformNight = z.strictObject({ night: PlainDate });
 export type WaveformNight = z.infer<typeof WaveformNight>;
