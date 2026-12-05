@@ -2,7 +2,7 @@
 
 This page covers airway's trends page and the summary procedures that supply its figures.
 
-The trends route shows only the page title. `TrendsView`, the page that the route will render, takes its data as props. The line tiles take the `RangeSummary` that `summary.range` returns, and the event heatmap takes the result of a builder query.
+The trends route loads the page's data and renders `TrendsView`, which takes that data as props. The line tiles take the `RangeSummary` that `summary.range` returns, and the event heatmap takes the result of a builder query.
 
 ## The trends route
 
@@ -24,7 +24,7 @@ The trends page's path is `/trends/$step/$from/$to`, the path that the contract'
 3. A grid of six therapy tiles: Usage, AHI, Leak P95, Pressure P95, Sessions per night, and Longest unbroken stretch. The grid has 1 column on a phone, 2 from 640 px, and 3 from 1024 px. `THERAPY_TILES` in `src/trends/tiles.ts` lists the tiles in this order.
 4. The event heatmap, across the page's full width.
 
-The caller loads the data and passes it to `TrendsView` as props:
+`TrendsView` takes its data as props:
 
 - the `LastNightSummary` from `summary.lastNight`
 - the `RangeSummary` for the range
@@ -32,6 +32,27 @@ The caller loads the data and passes it to `TrendsView` as props:
 - the heatmap's query result
 - the imported nights
 - the event type picked in the heatmap, and a callback that runs when the user picks another
+
+### Loading
+
+`trendsQueries(trpc, range, events)` in `src/trends/queries.ts` returns the options of the six queries that supply those props:
+
+| Query | Procedure | Input |
+| --- | --- | --- |
+| `lastNight` | `summary.lastNight` | nothing |
+| `summary` | `summary.range` | the page's range and step |
+| `nights` | `summary.range` | the heatmap's nights at the `night` step |
+| `settingsChanges` | `summary.settingsChanges` | the page's range |
+| `notes` | `notes.list` | the page's range |
+| `heatmap` | `query.tile` | `heatmapSpec(events, heatmapRange(range))` |
+
+The imported nights are the buckets of `nights` that have a summarized night. On a `night`-step page of 365 nights or fewer, `nights` and `summary` share one cache entry, so the page makes one call for both.
+
+The route's loader starts the six queries together, and the API client sends them in one request ([Web](web.md#api-client)). The page appears when all six have returned. If one fails, the route shows the error panel.
+
+`TrendsPage` in `src/trends/TrendsPage.tsx` reads the same six queries from the cache and renders `TrendsView`. Each result is fresh for one minute. When the window regains focus, the page fetches the results that are over a minute old. If such a fetch fails, the page keeps the data it has.
+
+Picking another event type sets the `?events=` param. The loader then fetches the heatmap for that type. It fetches the other five results only if they are over a minute old.
 
 ### Step toggle
 
