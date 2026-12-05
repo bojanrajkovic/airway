@@ -56,9 +56,10 @@ flowchart TD
 - While the draft's canonical JSON differs from the applied query's, the page shows "Edited, not run yet" beside Run and draws the results at half opacity. The charts and the table stay clickable. On a page without a query, the results area shows the empty state, and the draft never counts as edited.
 - Below 640 px, the action row hides the "or Shift+Enter" text. The "Edited, not run yet" text and a failed run's error are each on their own line under the row's buttons.
 
-`Builder` (`src/explore/Builder.tsx`) renders the builder's rows. Each row has a label column and a content column, with a dotted rule between rows. Below 640 px, the label is above the content. The builder has one row:
+`Builder` (`src/explore/Builder.tsx`) renders the builder's rows. Each row has a label column and a content column, with a dotted rule between rows. Below 640 px, the label is above the content. The builder has two rows:
 
 - **Dataset.** A select with the five datasets: nights, sessions, events, samples, and breaths. `switchDataset(spec, dataset)` in `draft.ts` moves the draft to the new dataset. It validates each calculation, filter, breakdown, order, and having against the new dataset with `parseSpec`, which reads the contract's registry. It removes the clauses that fail, and the orders and havings that name a removed calculation. When it removes every calculation, it adds a COUNT. A step that the new dataset doesn't allow becomes `auto`. A line under the row lists what the switch removed or reset, such as "Removed unsupported clauses: P95(duration), filter on duration.", or "Step changed to Auto because nights doesn’t have a 15m step." The line stays until the next edit.
+- **Step.** A select with Auto, None (totals only), and each step that `granularitiesFor(dataset, nights)` returns for the draft's dataset and nights, such as Night, Week, and Month for `nights`. Auto sets the granularity to `auto`. None removes the granularity, so the query returns totals only. Choosing an option calls `setStep` in `draft.ts`, which returns the edited draft. While Auto is chosen, a hint beside the select shows the step that `granularityOf` picks and the number of nights in the range, such as "Auto picks Night for 30 nights".
 
 ## Results
 
