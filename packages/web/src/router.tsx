@@ -1,8 +1,8 @@
-import type { AppStatus } from "@airway/contract/api/status";
 import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  type ErrorComponentProps,
   notFound,
   Outlet,
   redirect,
@@ -10,27 +10,57 @@ import {
   type RouterHistory,
   useRouteContext,
 } from "@tanstack/react-router";
+import type { Api } from "./api/trpc.ts";
 import { AppShell } from "./layout/AppShell.tsx";
 import { RouteError } from "./layout/RouteError.tsx";
 import { RouteNotFound } from "./layout/RouteNotFound.tsx";
 import { defaultRange, parseTrendsParams, TrendsSearch } from "./trends/params.ts";
 import { EmptyState } from "./ui/EmptyState.tsx";
+import { Pending } from "./ui/Pending.tsx";
 
-/** Resolves to the values that every route can read with `useRouteContext`. */
-export type RouterContext = {
-  status: Pick<AppStatus, "displayName" | "deviceModel" | "timeZone" | "nights">;
-};
+// A navigation fetches app.status again once the cached copy is a minute old.
+const STATUS_STALE_MS = 60_000;
+
+/** Resolves to the API client that every route can read with `useRouteContext`. */
+export type RouterContext = { api: Api };
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({
+  // Every route reads `status` from its context. Child routes run after this resolves. When a
+  // later navigation can't refresh the status, the route keeps the copy it has.
+  beforeLoad: async ({ context: { api } }) => {
+    const options = api.trpc.app.status.queryOptions();
+    const cached = api.queryClient.getQueryData(options.queryKey);
+
+    if (cached === undefined) {
+      return { status: await api.queryClient.query(options) };
+    }
+
+    return {
+      status: await api.queryClient
+        .query({ ...options, staleTime: STATUS_STALE_MS, retry: false })
+        .catch(() => cached),
+    };
+  },
+  // The router's defaults show the pending component after 1 s, then keep it for at least 0.5 s.
+  // The first load would stay blank for that second. `Pending` waits 0.5 s before it renders its
+  // text, so a fast load shows the header and then the page.
+  pendingMs: 0,
+  pendingMinMs: 0,
+  pendingComponent: () => (
+    <AppShell status={null}>
+      <Pending />
+    </AppShell>
+  ),
+  errorComponent: (props: ErrorComponentProps) => (
+    <AppShell status={null}>
+      <RouteError {...props} />
+    </AppShell>
+  ),
   component: function Root() {
     const { status } = useRouteContext({ from: "__root__" });
 
     return (
-      <AppShell
-        deviceModel={status.deviceModel}
-        displayName={status.displayName}
-        timeZone={status.timeZone}
-      >
+      <AppShell status={status}>
         <Outlet />
       </AppShell>
     );

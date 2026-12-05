@@ -1,3 +1,6 @@
+import type { AppStatus } from "@airway/contract/api/status";
+import { RuleSet } from "@airway/contract/profile";
+import { transformer } from "@airway/contract/transformer";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -5,28 +8,45 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
+import { type Api, createApi } from "../src/api/trpc.ts";
 import { RouteError } from "../src/layout/RouteError.tsx";
-import { createAppRouter, type AppRouter, type RouterContext } from "../src/router.tsx";
+import { createAppRouter, type AppRouter } from "../src/router.tsx";
 import "../src/styles/base.css";
 import { responseError } from "./support/errors.ts";
 
-const STATUS: RouterContext["status"] = {
+const STATUS: AppStatus = {
   displayName: "Robin",
+  age: { years: 9, months: 2 },
+  ruleSet: RuleSet.Pediatric,
   deviceModel: "AirSense 10",
   timeZone: "America/New_York",
   nights: {
     first: Temporal.PlainDate.from("2030-01-05"),
     last: Temporal.PlainDate.from("2030-03-01"),
   },
+  derivedVersion: 1,
 };
+
+/**
+ * Returns an API client whose query cache already contains `status`, so the root route sends no
+ * request.
+ */
+function apiWith(status: AppStatus): Api {
+  const api = createApi(() => {
+    throw new Error("The test preloads app.status, so it expected no request.");
+  });
+  api.queryClient.setQueryData(api.trpc.app.status.queryKey(), status);
+
+  return api;
+}
 
 type Rendered = { screen: Awaited<ReturnType<typeof render>>; router: AppRouter };
 
-async function renderAt(path: string, status: RouterContext["status"] = STATUS): Promise<Rendered> {
+async function renderAt(path: string, api: Api = apiWith(STATUS)): Promise<Rendered> {
   const router = createAppRouter({
-    context: { status },
+    context: { api },
     history: createMemoryHistory({ initialEntries: [path] }),
   });
 
@@ -73,7 +93,7 @@ it("redirects / to a weekly range over the 90 nights that end on the last import
 });
 
 it('shows "No nights yet" on /trends before the first import', async () => {
-  const { screen } = await renderAt("/trends", { ...STATUS, nights: null });
+  const { screen } = await renderAt("/trends", apiWith({ ...STATUS, nights: null }));
 
   await expect.element(screen.getByRole("heading", { name: "No nights yet" })).toBeVisible();
   await expect
@@ -103,9 +123,63 @@ it("loads /explore and marks Explore as the current page", async () => {
 });
 
 it("shows only the display name when the device model is null", async () => {
-  const { screen } = await renderAt("/explore", { ...STATUS, deviceModel: null });
+  const { screen } = await renderAt("/explore", apiWith({ ...STATUS, deviceModel: null }));
 
   await expect.element(screen.getByText("Robin", { exact: true })).toBeVisible();
+});
+
+it("shows the display name and device model that app.status returns", async () => {
+  const api = createApi(
+    async () =>
+      await Promise.resolve(Response.json([{ result: { data: transformer.serialize(STATUS) } }])),
+  );
+  const { screen } = await renderAt("/explore", api);
+
+  await expect.element(screen.getByText("Robin · AirSense 10")).toBeVisible();
+});
+
+it("shows the header and the loading panel while app.status loads", async () => {
+  const api = createApi(async () => await new Promise<Response>(() => undefined));
+  const { screen } = await renderAt("/explore", api);
+
+  await expect.element(screen.getByRole("link", { name: "Explore" })).toBeVisible();
+  await expect.element(screen.getByText("Loading…")).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "Explore" })).not.toBeInTheDocument();
+});
+
+it("shows the header and the no-access panel when app.status returns 403", async () => {
+  const api = createApi(
+    async () => await Promise.resolve(Response.json({ error: "not_allowed" }, { status: 403 })),
+  );
+  const { screen } = await renderAt("/explore", api);
+
+  await expect.element(screen.getByRole("heading", { level: 1, name: "No access" })).toBeVisible();
+  await expect.element(screen.getByRole("link", { name: "Trends" })).toBeVisible();
+});
+
+it("loads the page after Retry when the first app.status request fails", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    // A 4xx other than 403 shows the failure panel at once, with no retries first.
+    .mockResolvedValueOnce(Response.json({ error: "bad_request" }, { status: 400 }))
+    .mockResolvedValueOnce(Response.json([{ result: { data: transformer.serialize(STATUS) } }]));
+  const { screen } = await renderAt("/explore", createApi(fetch));
+
+  await screen.getByRole("button", { name: "Retry" }).click();
+
+  await expect.element(screen.getByRole("heading", { level: 1, name: "Explore" })).toBeVisible();
+  await expect.element(screen.getByText("Robin · AirSense 10")).toBeVisible();
+});
+
+it("keeps the status it has when a later navigation can't refresh it", async () => {
+  const api = createApi(async () => await Promise.reject(new TypeError("Failed to fetch")));
+  api.queryClient.setQueryData(api.trpc.app.status.queryKey(), STATUS, {
+    updatedAt: Date.now() - 120_000,
+  });
+  const { screen } = await renderAt("/explore", api);
+
+  await expect.element(screen.getByRole("heading", { level: 1, name: "Explore" })).toBeVisible();
+  await expect.element(screen.getByText("Robin · AirSense 10")).toBeVisible();
 });
 
 it("shows the no-access panel for an API error with status 403", async () => {
