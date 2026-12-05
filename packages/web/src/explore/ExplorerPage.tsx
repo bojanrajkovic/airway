@@ -2,6 +2,7 @@ import type { QuerySpec } from "@airway/contract/query/spec";
 import { useState } from "react";
 import { EmptyState } from "../ui/EmptyState.tsx";
 import { ExplorerLayout } from "./ExplorerLayout.tsx";
+import { HistoryPanel } from "./HistoryPanel.tsx";
 import { RowsPanel } from "./RowsPanel.tsx";
 import { RunResults } from "./RunResults.tsx";
 import type { Selection } from "./selection.ts";
@@ -14,7 +15,8 @@ export type ExplorerPageProps = { spec: QuerySpec | null };
  * Renders the explorer's layout with an empty editor area. The results area runs `spec` and shows
  * its results, or shows the "No results yet" empty state when `spec` is null. A click on a chart
  * point or a table row selects a group and shows the Rows tab. Below 1024 px, the selection also
- * opens the side panel.
+ * opens the side panel. The History tab lists the queries that people and agents ran, newest
+ * first.
  */
 export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -28,6 +30,7 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
       onPanelOpenChange={setPanelOpen}
       panel={
         <SidePanel
+          history={<HistoryPanel />}
           onTabChange={setTab}
           rows={
             spec === null || selection === null ? null : (

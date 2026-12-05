@@ -4,6 +4,7 @@ import {
   groupLabel,
   nightsLabel,
   shownColumns,
+  summarizeSpec,
   truncatedMessage,
 } from "../../src/explore/labels.ts";
 import { eventsByHour, querySpec } from "../support/results.ts";
@@ -83,5 +84,43 @@ describe("shownColumns", () => {
       0,
       2,
     ]);
+  });
+});
+
+describe("summarizeSpec", () => {
+  it("writes the calculations, the dataset, the breakdowns, and the last n nights", () => {
+    const spec = querySpec({
+      v: 1,
+      dataset: "events",
+      nights: { last: 90 },
+      calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
+      breakdowns: ["type"],
+      granularity: "week",
+    });
+
+    expect(summarizeSpec(spec)).toBe("COUNT, P95(duration) of events by type, last 90 nights");
+  });
+
+  it("joins several breakdowns and writes one night as last night", () => {
+    const spec = querySpec({
+      v: 1,
+      dataset: "events",
+      nights: { last: 1 },
+      calculations: [{ op: "COUNT" }],
+      breakdowns: ["type", "hour_of_night"],
+    });
+
+    expect(summarizeSpec(spec)).toBe("COUNT of events by type, hour_of_night, last night");
+  });
+
+  it("writes a fixed range as its dates and skips the by clause for a query without breakdowns", () => {
+    const spec = querySpec({
+      v: 1,
+      dataset: "nights",
+      nights: { from: "2026-12-20", to: "2027-01-02" },
+      calculations: [{ op: "AVG", column: "ahi" }],
+    });
+
+    expect(summarizeSpec(spec)).toBe("AVG(ahi) of nights, Dec 20, 2026 – Jan 2, 2027");
   });
 });

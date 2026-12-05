@@ -2,7 +2,7 @@ import type { QueryResult } from "@airway/contract/api/query";
 import type { RunLinks } from "@airway/contract/api/procedures";
 import { canonicalJson } from "@airway/contract/query/canonical";
 import type { QuerySpec } from "@airway/contract/query/spec";
-import { queryOptions, type UseQueryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions, type UseQueryOptions } from "@tanstack/react-query";
 import { httpStatus } from "../api/errors.ts";
 import type { Api } from "../api/trpc.ts";
 
@@ -31,7 +31,13 @@ export function runOptions(
 ): UseQueryOptions<RunResult, Error, RunResult, SpecKey> {
   return queryOptions<RunResult, Error, RunResult, SpecKey>({
     queryKey: ["query.run", canonicalJson(spec)],
-    queryFn: async ({ signal }) => await api.client.query.run.mutate(spec, { signal }),
+    queryFn: async ({ signal }) => {
+      const result = await api.client.query.run.mutate(spec, { signal });
+      // The run added a history row, so the History tab loads its list again.
+      void api.queryClient.invalidateQueries({ queryKey: api.trpc.history.list.pathKey() });
+
+      return result;
+    },
     ...ONCE,
   });
 }
@@ -62,6 +68,28 @@ export function allGroupsOptions(
     queryFn: async ({ signal }) => await api.client.query.tile.query(total, { signal }),
     enabled: spec.breakdowns.length > 0,
     ...ONCE,
+  });
+}
+
+// The History tab loads this many runs at a time.
+const HISTORY_PAGE = 20;
+
+/**
+ * Returns the `useInfiniteQuery` options that load the query history through `history.list`, 20
+ * runs per page. Each request after the first passes the previous page's `before` value. The
+ * server returns a null `before` on the last page.
+ */
+// oxlint-disable-next-line typescript/explicit-function-return-type -- TanStack Query infers the options' type; writing it out would repeat its generics
+export function historyOptions(api: Api) {
+  return infiniteQueryOptions({
+    queryKey: api.trpc.history.list.pathKey(),
+    queryFn: async ({ pageParam, signal }) =>
+      await api.client.history.list.query(
+        pageParam === null ? { limit: HISTORY_PAGE } : { before: pageParam, limit: HISTORY_PAGE },
+        { signal },
+      ),
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) => page.before,
   });
 }
 
