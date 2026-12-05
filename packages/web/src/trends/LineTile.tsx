@@ -44,7 +44,10 @@ export function LineTile({
 }: LineTileProps): React.JSX.Element {
   const unit = nightsUnit(metric, summary.step);
   const values = bucketValues(summary, (bucket) => bucket.values[metric.name] ?? null);
-  const description = tileDescription(title, summary, values, (value) => measure(value, unit));
+  const description = tileDescription(title, summary, values, {
+    format: (value) => measure(value, unit),
+    markers,
+  });
   const line = chartValues(values, unit);
 
   return (

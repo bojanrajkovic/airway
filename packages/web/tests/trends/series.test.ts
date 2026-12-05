@@ -13,6 +13,7 @@ import {
   percentileLines,
   tileDescription,
 } from "../../src/trends/series.ts";
+import type { Marker } from "../../src/charts/markers.ts";
 import { nightsMetric, rangeSummary, therapyFill } from "../support/summaries.ts";
 
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
@@ -109,6 +110,28 @@ describe("measure", () => {
 });
 
 describe("tileDescription", () => {
+  it("counts the note and settings-change markers and skips a kind with zero markers", () => {
+    const summary = rangeSummary(
+      { step: SummaryStep.Night, from: date("2030-09-02"), to: date("2030-09-03") },
+      () => null,
+    );
+    const marker = (kind: Marker["kind"]): Marker => ({
+      kind,
+      night: date("2030-09-02"),
+      label: "x",
+    });
+
+    expect(
+      tileDescription("AHI", summary, [1.5, 2.5], { format: String, markers: [marker("note")] }),
+    ).toBe("AHI by night, Sep 2 to Sep 3. Latest 2.5. Low 1.5, high 2.5. 1 note.");
+    expect(
+      tileDescription("AHI", summary, [null, null], {
+        format: String,
+        markers: [marker("note"), marker("note"), marker("settings")],
+      }),
+    ).toBe("AHI by night, Sep 2 to Sep 3. No data. 2 notes, 1 settings change.");
+  });
+
   it("summarizes the range, the latest value, the minimum, and the maximum", () => {
     const summary = rangeSummary(
       { step: SummaryStep.Week, from: date("2030-09-02"), to: date("2030-09-29") },
@@ -116,9 +139,10 @@ describe("tileDescription", () => {
     );
 
     expect(
-      tileDescription("AHI", summary, [2.1, null, 3.4, 2.4], (value) =>
-        measure(value, nightsUnit(metric("ahi"), SummaryStep.Week)),
-      ),
+      tileDescription("AHI", summary, [2.1, null, 3.4, 2.4], {
+        format: (value) => measure(value, nightsUnit(metric("ahi"), SummaryStep.Week)),
+        markers: [],
+      }),
     ).toBe("AHI by week, Sep 2 to Sep 29. Latest 2.4. Low 2.1, high 3.4.");
   });
 
@@ -128,10 +152,10 @@ describe("tileDescription", () => {
       () => null,
     );
 
-    expect(tileDescription("AHI", summary, [1.5, null], String)).toBe(
+    expect(tileDescription("AHI", summary, [1.5, null], { format: String, markers: [] })).toBe(
       "AHI by night, Sep 2 to Sep 3. The latest night has no data. Low 1.5, high 1.5.",
     );
-    expect(tileDescription("AHI", summary, [null, null], String)).toBe(
+    expect(tileDescription("AHI", summary, [null, null], { format: String, markers: [] })).toBe(
       "AHI by night, Sep 2 to Sep 3. No data.",
     );
   });

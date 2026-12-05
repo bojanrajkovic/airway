@@ -56,7 +56,10 @@ export function PercentileTile({
 }: PercentileTileProps): React.JSX.Element {
   const unit = nightsUnit(metric, summary.step);
   const { machine, samples } = percentileLines(summary, metric, signal);
-  const description = tileDescription(title, summary, machine, (value) => measure(value, unit));
+  const description = tileDescription(title, summary, machine, {
+    format: (value) => measure(value, unit),
+    markers,
+  });
   const line = (name: string, data: (number | null)[]): Series => ({
     type: "line",
     name,

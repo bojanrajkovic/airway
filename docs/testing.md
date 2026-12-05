@@ -141,7 +141,7 @@ Every spec imports `test` and `expect` from `tests/e2e/fixtures.ts`. That `test`
 
 A failed test keeps its trace in `test-results/`. `pnpm exec playwright show-trace <trace.zip>` opens it. Git ignores `test-results/`. When the job fails, CI uploads the folder as the `e2e-results` artifact.
 
-`routes.spec.ts` opens every route and checks that the header and a heading render from the built server. `app-status.spec.ts` checks that the header shows the display name from `app.status`, that `/` opens a trends range, and that a 403 from the API shows the no-access panel. `trends.spec.ts` checks the Last night card, the six tiles on a `night`-step range, the event-type picker, and that the AHI tile reports no data for the night without a DATALOG folder.
+`routes.spec.ts` opens every route and checks that the header and a heading render from the built server. `app-status.spec.ts` checks that the header shows the display name from `app.status`, that `/` opens a trends range, and that a 403 from the API shows the no-access panel. `trends.spec.ts` checks the Last night card, the six tiles on a `night`-step range, the event-type picker, and that the AHI tile reports no data for the night without a DATALOG folder. `notes.spec.ts` adds a note from `/notes/new` for the last synthetic night and checks that the trends page shows the note's marker for that range. It then deletes the note, restores it with Undo, and deletes it again, so the notes list ends empty, as it started.
 
 ## Real-data check
 

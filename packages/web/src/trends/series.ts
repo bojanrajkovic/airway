@@ -127,28 +127,55 @@ export function bucketValues(
 }
 
 /**
- * Returns the sentence that describes a tile's chart to screen readers. It states the title, the
- * step and range, the latest bucket's value, and the lowest and highest values, such as "AHI by
- * week, Sep 2 to Sep 29. Latest 2.4. Low 2.1, high 3.4."
+ * Resolves to the function that `tileDescription` formats each value with, and the markers that
+ * the tile's chart draws.
+ */
+export type DescriptionOptions = { format: (value: number) => string; markers: Marker[] };
+
+/**
+ * Returns the sentences that describe a tile's chart to screen readers. They state the title, the
+ * step and range, the latest bucket's value, the lowest and highest values, and the number of
+ * note and settings-change markers, such as "AHI by week, Sep 2 to Sep 29. Latest 2.4. Low 2.1,
+ * high 3.4. 1 note, 2 settings changes."
  */
 export function tileDescription(
   title: string,
   summary: RangeSummary,
   values: (number | null)[],
-  format: (value: number) => string,
+  { format, markers }: DescriptionOptions,
 ): string {
   const range = `${title} by ${summary.step}, ${shortNightLabel(summary.from)} to ${shortNightLabel(summary.to)}.`;
   const present = values.filter((value) => value !== null);
+  const counts = markerCounts(markers);
 
   if (present.length === 0) {
-    return `${range} No data.`;
+    return `${range} No data.${counts}`;
   }
 
   const latest = values.at(-1) ?? null;
   const latestText =
     latest === null ? `The latest ${summary.step} has no data.` : `Latest ${format(latest)}.`;
 
-  return `${range} ${latestText} Low ${format(Math.min(...present))}, high ${format(Math.max(...present))}.`;
+  return `${range} ${latestText} Low ${format(Math.min(...present))}, high ${format(Math.max(...present))}.${counts}`;
+}
+
+const MARKER_NAMES: [Marker["kind"], string, string][] = [
+  ["note", "note", "notes"],
+  ["settings", "settings change", "settings changes"],
+];
+
+/**
+ * Returns the number of note and settings-change markers as a sentence with a leading space, such
+ * as " 1 note, 2 settings changes.". It skips a kind with zero markers and returns "" when `markers` is empty.
+ */
+function markerCounts(markers: Marker[]): string {
+  const counts = MARKER_NAMES.flatMap(([kind, one, many]) => {
+    const count = markers.filter((marker) => marker.kind === kind).length;
+
+    return count === 0 ? [] : [`${String(count)} ${count === 1 ? one : many}`];
+  });
+
+  return counts.length === 0 ? "" : ` ${counts.join(", ")}.`;
 }
 
 /**
