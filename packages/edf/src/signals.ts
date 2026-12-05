@@ -45,20 +45,25 @@ export function readSignals<L extends string>(
     return err({ kind: "range_out_of_bounds", fromRecord, toRecord, records });
   }
 
+  const record = (n: number): number => file.header.headerBytes + n * recordBytes(file);
+
   return coversRecords(bytes, file, toRecord).andThen(() =>
-    decode(bytes, file, labels, { fromRecord, toRecord }),
+    readRecords(bytes.subarray(record(fromRecord), record(toRecord)), file, labels),
   );
 }
 
-// Decodes the records in [fromRecord, toRecord) for each label. `readSignals` has already
-// checked the range.
-function decode<L extends string>(
+/**
+ * Reads the samples of the signals named in `labels` from `bytes`, which holds only records and
+ * starts at the first byte of a record. A caller that read part of a file passes those bytes here.
+ * The function decodes every whole record in `bytes`, as `readSignals` does.
+ */
+export function readRecords<L extends string>(
   bytes: Uint8Array,
-  { header, signals }: EdfFileHeaders,
+  { signals }: Pick<EdfFileHeaders, "signals">,
   labels: readonly L[],
-  { fromRecord, toRecord }: Required<RecordRange>,
 ): Result<EdfSamples<L>, EdfReadError> {
   const stride = recordBytes({ signals });
+  const records = Math.floor(bytes.length / stride);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   // A record stores the signals' samples back to back, in header order.
   const offsets = signals.map((_, i) =>
@@ -77,11 +82,11 @@ function decode<L extends string>(
     const { samplesPerRecord: per, digitalMin, digitalMax } = signal;
     const physicalMin = Number(signal.physicalMin);
     const scale = step(signal);
-    const values = new Float64Array((toRecord - fromRecord) * per);
+    const values = new Float64Array(records * per);
     let i = 0;
 
-    for (let record = fromRecord; record < toRecord; record += 1) {
-      const start = header.headerBytes + record * stride + (offsets[index] ?? 0);
+    for (let record = 0; record < records; record += 1) {
+      const start = record * stride + (offsets[index] ?? 0);
 
       for (let sample = 0; sample < per; sample += 1) {
         const digital = view.getInt16(start + 2 * sample, true);
