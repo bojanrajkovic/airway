@@ -129,7 +129,7 @@ An end-to-end test is a `*.spec.ts` file in `tests/e2e/`. Playwright's test runn
 Before the first test, `tests/e2e/global-setup.ts` starts the server:
 
 1. It creates an empty database with `createDatabase` from `@airway/testing/database`. The `databaseUrl` fixture calls the same function.
-2. It writes a synthetic CPAP data folder for a child, with 10 nights plus every edge-case night, and loads those nights into `derived`. `prepareCpapData` in `tests/support/cpap-data.ts` does this for the setup and for the image test. The server reads its version from `derived.meta`, sees that it matches, and skips the rebuild.
+2. It writes a synthetic CPAP data folder for a child, with 10 nights plus every edge-case night, and loads those nights into `derived`. `syntheticOptions()` in `tests/e2e/server.ts` dates the 10 nights so that the last one is yesterday in the home zone. `summary.lastNight` reads that night. The edge-case nights follow on later dates. A spec builds its URLs from `syntheticOptions()` and `lastNight()`. `prepareCpapData` in `tests/support/cpap-data.ts` does this for the setup and for the image test. The server reads its version from `derived.meta`, sees that it matches, and skips the rebuild.
 3. It starts `packages/server/dist/main.js` on port 3900 with auth off, the `America/Chicago` home zone, and a sample patient and author. `AIRWAY_E2E_PORT` picks another port.
 4. It waits up to 60 seconds for `/readyz` to return 200.
 
@@ -141,7 +141,7 @@ Every spec imports `test` and `expect` from `tests/e2e/fixtures.ts`. That `test`
 
 A failed test keeps its trace in `test-results/`. `pnpm exec playwright show-trace <trace.zip>` opens it. Git ignores `test-results/`. When the job fails, CI uploads the folder as the `e2e-results` artifact.
 
-`routes.spec.ts` opens every route and checks that the header and a heading render from the built server. `app-status.spec.ts` checks that the header shows the display name from `app.status`, that `/` opens a trends range, and that a 403 from the API shows the no-access panel.
+`routes.spec.ts` opens every route and checks that the header and a heading render from the built server. `app-status.spec.ts` checks that the header shows the display name from `app.status`, that `/` opens a trends range, and that a 403 from the API shows the no-access panel. `trends.spec.ts` checks the Last night card, the six tiles on a `night`-step range, the event-type picker, and that the AHI tile reports no data for the night without a DATALOG folder.
 
 ## Real-data check
 
