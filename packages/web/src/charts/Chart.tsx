@@ -4,7 +4,13 @@ import { useEffect, useRef } from "react";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { axisOption, type TimeAxis } from "./axes.ts";
 import { echarts, type ChartOption, type ChartSeries, type EChartsType } from "./echarts.ts";
-import { MARKER_PATHS, markerBuckets, type Marker, type MarkerBucket } from "./markers.ts";
+import {
+  instantMarkers,
+  MARKER_PATHS,
+  markerBuckets,
+  type Marker,
+  type MarkerBucket,
+} from "./markers.ts";
 import { useChartTheme, type ChartTheme } from "./theme.ts";
 import { axisTooltip, cellTooltip } from "./tooltip.ts";
 
@@ -34,7 +40,7 @@ function markLine(
     symbol: "none",
     label: { show: false },
     lineStyle: { color: theme.marker.line, type: "dotted", width: 1 },
-    data: buckets.map(({ bucket }) => ({ xAxis: bucket.toString() })),
+    data: buckets.map(({ x }) => ({ xAxis: x })),
   };
 }
 
@@ -51,13 +57,13 @@ function markPoint(
     symbolSize: MARKER_SIZE,
     label: { show: false },
     itemStyle: { color: theme.marker.glyph },
-    data: buckets.flatMap(({ bucket, markers }) => {
+    data: buckets.flatMap(({ x, markers }) => {
       const kinds = MARKER_KINDS.filter((kind) => markers.some((marker) => marker.kind === kind));
 
       // `y` is in pixels from the chart's top and overrides the y of `coord`.
       return kinds.map((kind, index) => ({
         name: kind,
-        coord: [bucket.toString(), 0],
+        coord: [x, 0],
         y: MARKER_Y,
         symbol: `path://${MARKER_PATHS[kind]}`,
         symbolOffset: [kinds.length === 1 ? 0 : (index * 2 - 1) * MARKER_OFFSET, 0],
@@ -68,6 +74,33 @@ function markPoint(
 
 /** Resolves to a series with the name and unit that the tooltip shows. */
 export type Series = ChartSeries & { name: string; unit: ColumnUnit };
+
+/**
+ * Returns the markers that `Chart` draws on `x`. On an instant axis, each group's `x` is the time of
+ * a series point that has a value.
+ */
+function axisMarkers(x: TimeAxis, series: Series[], zone: string): MarkerBucket[] {
+  switch (x.kind) {
+    case "night":
+      return markerBuckets(x.markers ?? [], x.step, x.buckets);
+    case "instant": {
+      const times = series.flatMap(({ data }) => {
+        const points: unknown[] = data ?? [];
+
+        return points.flatMap((point) =>
+          Array.isArray(point) && typeof point[0] === "number" && typeof point[1] === "number"
+            ? [point[0]]
+            : [],
+        );
+      });
+
+      return instantMarkers(x.markers ?? [], times, zone);
+    }
+
+    case "hour":
+      return [];
+  }
+}
 
 type ChartProps = {
   /** Describes what the chart shows. Screen readers can't read the canvas, so this is required. */
@@ -107,7 +140,7 @@ export function Chart({ height, x, series, option, ...aria }: ChartProps): React
     [],
   );
 
-  const markers = x.kind === "night" ? markerBuckets(x.markers ?? [], x.step, x.buckets) : [];
+  const markers = axisMarkers(x, series, zone);
   const units = series.map(({ unit }) => unit);
   const chartOption: ChartOption = {
     ...(markers.length > 0 && { grid: MARKER_GRID }),
