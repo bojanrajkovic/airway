@@ -13,13 +13,15 @@ export const ExploreRoute = createLazyRoute("/explore")({
         <UnreadableQuery issues={query.issues} raw={query.raw} />
       </>
     ) : (
-      <ExplorerPage />
+      <ExplorerPage spec={query.kind === "spec" ? query.spec : null} />
     );
   },
 });
 
 /** Renders /explore/sql. */
-export const ExploreSqlRoute = createLazyRoute("/explore/sql")({ component: ExplorerPage });
+export const ExploreSqlRoute = createLazyRoute("/explore/sql")({
+  component: () => <ExplorerPage spec={null} />,
+});
 
 /** Renders /s/$code, a saved query's short link. */
 export const SharedQueryRoute = createLazyRoute("/s/$code")({
