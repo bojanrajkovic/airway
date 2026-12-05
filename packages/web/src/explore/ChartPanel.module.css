@@ -22,6 +22,17 @@
   gap: var(--space-6);
 }
 
+.marker {
+  gap: var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.shape {
+  width: var(--space-8);
+  height: var(--space-8);
+  fill: var(--color-marker-glyph);
+}
+
 .chart {
   display: flex;
   flex-direction: column;

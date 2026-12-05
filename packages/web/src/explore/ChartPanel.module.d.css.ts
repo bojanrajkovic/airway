@@ -5,7 +5,9 @@ declare const styles: {
   readonly "heading": string;
   readonly "key": string;
   readonly "legend": string;
+  readonly "marker": string;
   readonly "panel": string;
+  readonly "shape": string;
   readonly "time": string;
 };
 export = styles;

@@ -27,6 +27,7 @@ function props({ spec, result }: SpecResult): ChartPanelProps {
     spec,
     breakdowns: result.columns.filter(({ key }) => key.startsWith("b")),
     describedBy: "results-table",
+    markers: [],
   };
 }
 
