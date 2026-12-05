@@ -75,12 +75,7 @@ export function rowsSelection(
       nights: { from: nights.from.toString(), to: nights.to.toString() },
       ...(series === undefined ? {} : { granularity: series.granularity }),
     },
-    // Only calculations return wall times, so a breakdown value never takes this branch.
-    breakdowns: group.breakdowns.map((value) =>
-      value instanceof Temporal.PlainDateTime || value instanceof Temporal.PlainTime
-        ? value.toString()
-        : value,
-    ),
+    breakdowns: group.breakdowns,
     ...(bucket === null ? {} : { bucket }),
   };
 }
