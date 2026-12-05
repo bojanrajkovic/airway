@@ -27,6 +27,8 @@ Every chart in the web app uses the `Chart` component in `packages/web/src/chart
 
 ECharts draws on a `<canvas>`, and screen readers can't read the text on a canvas. So `Chart` sets `role="img"` on its container and requires `aria-label`. When the second series is a line, `Chart` draws it dashed, so readers can tell the two series apart without color.
 
+`Chart` watches its container with a `ResizeObserver` and resizes the chart to the container's size. It turns off echarts-for-react's own resizing, which ignores the first resize after a chart mounts. echarts-for-react measures the container with a temporary chart before it creates the real one, so `Chart` holds option updates until the real chart exists. The real chart starts with the latest option and the theme.
+
 ## Allowed imports
 
 `src/charts/echarts.ts` is the only file that imports ECharts. It registers the parts of ECharts that airway uses:
