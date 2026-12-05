@@ -19,7 +19,7 @@ flowchart LR
 - The editor area holds the query editor. Both routes leave it empty until the builder and the SQL editor exist.
 - The action row is under the editor area.
 - The results area shows the [results](#results) of the link's query. A page without a query shows the "No results yet" empty state.
-- The side panel (`src/explore/SidePanel.tsx`) has the Rows and History tabs. The Rows tab lists the [selected rows](#rows-panel), and the History tab shows one placeholder sentence.
+- The side panel (`src/explore/SidePanel.tsx`) has the Rows and History tabs. The Rows tab lists the [selected rows](#rows-panel), and the History tab lists the [query history](#history-panel).
 
 The `/explore` and `/explore/sql` routes both render `ExplorerPage` (`src/explore/ExplorerPage.tsx`), which passes each area its content. `/explore` passes the spec from `q`, or null when the link has no `q`. `/explore/sql` always passes null. When `/explore` can't read `q`, the route renders the `<h1>` and the [unreadable-link panel](#url-state) in place of the layout.
 
@@ -143,6 +143,22 @@ sequenceDiagram
 - Each row links to the waveform viewer through `rowLink`, which calls `waveformLink` from `@airway/contract/api/waveform`. The link covers 5 minutes centered on the row's `ts`. A row of the `nights` dataset has a null `ts`, so its link covers the night from noon to noon in the home zone.
 
 A new selection remounts `RowsPanel`, which lists the first 20 rows again.
+
+### History panel
+
+The History tab lists the queries that people and agents ran, newest first. Each `query.run` call records one run.
+
+`HistoryPanel` (`src/explore/HistoryPanel.tsx`) loads the runs through `history.list`, 20 at a time, with TanStack Query's `useInfiniteQuery`. `historyOptions` in `src/explore/queries.ts` returns the options for `useInfiniteQuery`. The "Older runs" button loads the next page by passing the last page's `before` value. On the last page, the server returns a null `before`, and `HistoryPanel` hides the button. When `query.run` returns, `runOptions` invalidates the history, so the list loads again and shows the new run.
+
+`History` (`src/explore/History.tsx`) renders the runs in a `GridList`. Each entry shows:
+
+- who ran it, as `authorLabel` from `@airway/contract/author` writes it, such as "Sam" or "Agent for Sam"
+- when it ran, in the home zone, such as "Dec 2, 21:14 EST"
+- whether it came from the builder or SQL
+- a one-line summary. For a builder query, `summarizeSpec` in `labels.ts` writes a line such as "COUNT, P95(duration) of events by type, last 90 nights". For a SQL query, the summary is the statement's first line.
+- the row count, the short link, and "truncated" when the server truncated the result
+
+Selecting an entry, with a click or with Enter, opens its short link at `/s/<code>`.
 
 ## URL state
 
