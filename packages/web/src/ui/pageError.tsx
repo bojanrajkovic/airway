@@ -1,3 +1,5 @@
+import { httpStatus } from "../api/errors.ts";
+
 /** Resolves to the fields that each kind of page error has, keyed by kind. */
 type PageErrorFields = {
   "no-access": object;
@@ -43,14 +45,13 @@ export function panelText<K extends PageErrorKind>(error: PageError<K>): PanelTe
 }
 
 /**
- * Converts the value a route threw into a page error. An object whose `status` is the number 403
+ * Converts the value a route threw into a page error. An API error whose response has status 403
  * becomes `no-access`, and anything else becomes a `failure` with the error's text.
  */
 export function toPageError(error: unknown): PageError<"no-access" | "failure"> {
-  const forbidden =
-    typeof error === "object" && error !== null && "status" in error && error.status === 403;
-
-  return forbidden ? { kind: "no-access" } : { kind: "failure", detail: describe(error) };
+  return httpStatus(error) === 403
+    ? { kind: "no-access" }
+    : { kind: "failure", detail: describe(error) };
 }
 
 /** Returns `Name: message` for an error, followed by one `cause:` line for each cause. */

@@ -12,7 +12,10 @@
     "@airway/contract": "workspace:*",
     "@airway/edf": "workspace:*",
     "@internationalized/date": "catalog:",
+    "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
+    "@trpc/client": "catalog:",
+    "@trpc/tanstack-react-query": "catalog:",
     "clsx": "catalog:",
     "echarts": "catalog:",
     "echarts-for-react": "catalog:",
@@ -25,6 +28,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@airway/server": "workspace:*",
     "@babel/core": "catalog:",
     "@rolldown/plugin-babel": "catalog:",
     "@storybook/addon-a11y": "catalog:",
