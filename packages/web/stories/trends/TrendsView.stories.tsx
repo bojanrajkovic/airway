@@ -79,6 +79,23 @@ function props(
   );
 
   return {
+    lastNight: {
+      night: range.to,
+      status: "arrived",
+      arrivedAt: Temporal.Instant.from("2026-12-02T12:42:00Z"),
+      values: {
+        usage: 432,
+        ahi: 2.4,
+        oai: 1.5,
+        cai: 0.6,
+        hi: 0.3,
+        leak_p95: 14.2,
+        mask_pressure_p95: 10.8,
+        mask_pressure_p50: 9.4,
+        sessions: 2,
+        longest_stretch: 271,
+      },
+    },
     summary: rangeSummary(range, (start, index) =>
       gaps.includes(index) ? null : fill(start, index),
     ),
@@ -122,3 +139,14 @@ export const ByWeek: Story = {
 
 /** Shows 30 nights with a settings change, a note, and two nights without data. */
 export const ByNight: Story = { args: props(NIGHTS, [12, 13], [12, 13]) };
+
+/** Shows the page when last night's data hasn't arrived and its deadline hasn't passed. */
+export const LastNightPending: Story = {
+  args: {
+    lastNight: {
+      night: WEEKS.to,
+      status: "pending",
+      deadline: Temporal.Instant.from("2026-12-02T20:00:00Z"),
+    },
+  },
+};

@@ -19,12 +19,14 @@ The trends page's path is `/trends/$step/$from/$to`, the path that the contract'
 
 `TrendsView` in `packages/web/src/trends/TrendsView.tsx` renders the page from top to bottom:
 
-1. A toolbar with the step toggle on the left, and the range caption and the marker legend on the right. On a phone, the caption and legend appear under the toggle.
-2. A grid of six therapy tiles: Usage, AHI, Leak P95, Pressure P95, Sessions per night, and Longest unbroken stretch. The grid has 1 column on a phone, 2 from 640 px, and 3 from 1024 px. `THERAPY_TILES` in `src/trends/tiles.ts` lists the tiles in this order.
-3. The event heatmap, across the page's full width.
+1. The [Last night card](#the-last-night-card).
+2. A toolbar with the step toggle on the left, and the range caption and the marker legend on the right. On a phone, the caption and legend appear under the toggle.
+3. A grid of six therapy tiles: Usage, AHI, Leak P95, Pressure P95, Sessions per night, and Longest unbroken stretch. The grid has 1 column on a phone, 2 from 640 px, and 3 from 1024 px. `THERAPY_TILES` in `src/trends/tiles.ts` lists the tiles in this order.
+4. The event heatmap, across the page's full width.
 
 The caller loads the data and passes it to `TrendsView` as props:
 
+- the `LastNightSummary` from `summary.lastNight`
 - the `RangeSummary` for the range
 - the settings changes and notes in the range
 - the heatmap's query result
@@ -240,3 +242,18 @@ flowchart TD
 `summary.lastNight` reads last night's `nights` row and `daily_usage` row. The night's DATALOG folder counts as imported when the `nights` row exists. For an `arrived` night, the result includes the row's `arrived_at` and the row's metrics in display units. For a `pending` or `missing` night, it includes `deadline`, the instant of the cutoff on the day after the night. `dataDeadline(night, home)` computes it, and the card shows it in the home time zone.
 
 A night with no STR.edf record counts as used. STR.edf arrives with the night's files. When the files haven't arrived, STR.edf has no record for last night either, so the night's status is `pending` before the cutoff and `missing` after it. Set the cutoff after the time a normal night's files arrive.
+
+### The Last night card
+
+`LastNightCard` in `packages/web/src/trends/LastNightCard.tsx` shows the `LastNightSummary` at the top of the trends page. Its title includes the night's dates, such as "Last night Tue Dec 1 → Wed Dec 2". `summary.lastNight` decides the status and the deadline, and the card only formats them.
+
+The card's grid has 2 columns on a phone, 4 from 640 px, and 8 from 1024 px. Usage and AHI each span two columns. The AHI cell shows four numbers, each above its label: AHI, Obstructive, Central, and Hypopnea. The other four cells show leak P95, pressure P95, sessions, and the longest unbroken stretch. The pressure P95 caption also shows the median pressure. `nightsUnit` and `measureParts` read units and rounding from the registry, as they do for the tiles. A figure whose value is null shows an en dash.
+
+| Status | Label beside the title | Message | Figures |
+|---|---|---|---|
+| `arrived` | none | none | The night's values |
+| `pending` | Pending | "Last night’s data hasn’t arrived yet. After 15:00 EST the card shows it as missing." | En dashes |
+| `missing` | Missing | "Last night’s data didn’t arrive by 15:00 EST." | En dashes |
+| `unused` | Not used | "The machine recorded no use last night." | `0h 00m` for usage, en dashes for the rest |
+
+In the pending and missing messages, `formatInstant` shows the result's `deadline` in the home time zone, such as `15:00 EST`.

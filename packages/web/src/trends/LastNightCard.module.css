@@ -1,0 +1,112 @@
+/* Media queries can't read custom properties, so the 640 px and 1024 px breakpoints are literals. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12) 0;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-8);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-body);
+  font-weight: 700;
+}
+
+.night {
+  font-weight: 400;
+}
+
+.status {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+}
+
+.message {
+  margin: 0;
+  font-size: var(--font-size-body);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(var(--space-8) + var(--space-2)) var(--space-16);
+}
+
+.cell {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  padding-top: var(--space-6);
+  border-top: var(--rule-width) dotted var(--color-rule-dotted);
+  font-variant-numeric: tabular-nums;
+}
+
+.wide {
+  grid-column: span 2;
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+}
+
+.value,
+.slash {
+  font-size: var(--font-size-headline);
+  line-height: 1.1;
+}
+
+/* A unit that doesn't fit beside the number wraps under it. */
+.value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-4);
+  font-weight: 700;
+}
+
+.secondary {
+  font-weight: 400;
+}
+
+.slash,
+.empty,
+.unit,
+.caption {
+  color: var(--color-text-muted);
+}
+
+.unit {
+  font-size: var(--font-size-body);
+  font-weight: 400;
+}
+
+.caption {
+  font-size: var(--font-size-caption);
+}
+
+@media (width >= 640px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: var(--space-24);
+  }
+}
+
+@media (width >= 1024px) {
+  .card {
+    padding-bottom: calc(var(--space-12) + var(--space-2));
+  }
+
+  .grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    column-gap: var(--space-28);
+  }
+}
