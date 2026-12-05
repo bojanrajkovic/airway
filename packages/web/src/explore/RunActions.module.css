@@ -1,3 +1,10 @@
+.run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
 .hint,
 .edited {
   color: var(--color-text-muted);
@@ -8,13 +15,27 @@
   font-weight: 700;
 }
 
-/* Below 640 px, RunActions hides the Shift+Enter hint, and "Edited, not run yet" is on its own line under the action row's buttons. */
+.error {
+  color: var(--color-text-destructive);
+  font-size: var(--font-size-caption);
+}
+
+/*
+ * Below 640 px, RunActions hides the Shift+Enter hint. The Run button and the text become flex
+ * items of the action row. "Edited, not run yet" and the error are each on their own line under the
+ * row's buttons.
+ */
 @media (width < 640px) {
+  .run {
+    display: contents;
+  }
+
   .hint {
     display: none;
   }
 
-  .edited {
+  .edited,
+  .error {
     flex-basis: 100%;
     order: 1;
   }

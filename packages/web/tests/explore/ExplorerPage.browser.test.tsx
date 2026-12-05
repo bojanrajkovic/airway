@@ -2,6 +2,7 @@ import type { AppStatus } from "@airway/contract/api/status";
 import { RuleSet } from "@airway/contract/profile";
 import { canonicalJson } from "@airway/contract/query/canonical";
 import { CalculationOp, type QuerySpec } from "@airway/contract/query/spec";
+import { ShortLinkKind } from "@airway/contract/notes/values";
 import { transformer } from "@airway/contract/transformer";
 import { focusManager } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
@@ -32,7 +33,7 @@ const STATUS: AppStatus = {
 };
 
 const { spec, result } = eventsByType();
-const RUN = { ...result, link: null, shortLink: "/s/abcdefghjk" };
+const RUN = { ...result, link: null, shortLink: "https://airway.example/s/abcdefghjk" };
 const ALL_GROUPS = queryResult(allGroupsSpec(spec), {
   nights: STORY_NIGHTS,
   groups: [{ breakdowns: [], totals: [427, 19.8], values: () => null }],
@@ -66,9 +67,13 @@ const urlOf = (input: RequestInfo | URL): string =>
 /**
  * Returns a `fetch` that responds to `query.run` with `run`. It responds to a batched procedure
  * with an error when `failures` lists the procedure, and otherwise with the procedure's data from
- * `BATCHED`.
+ * `batched` if `batched` lists the procedure, or from `BATCHED` if it doesn't.
  */
-function server(run: Reply, failures: string[] = []): ReturnType<typeof vi.fn<typeof fetch>> {
+function server(
+  run: Reply,
+  failures: string[] = [],
+  batched: Record<string, unknown> = {},
+): ReturnType<typeof vi.fn<typeof fetch>> {
   return vi.fn<typeof fetch>(async (input, init) => {
     if (isRun(input)) {
       return await run(init?.signal ?? null);
@@ -76,7 +81,9 @@ function server(run: Reply, failures: string[] = []): ReturnType<typeof vi.fn<ty
 
     const paths = new URL(urlOf(input), location.href).pathname.replace("/trpc/", "").split(",");
     const bodies = paths.map((path) =>
-      failures.includes(path) ? ERROR : { result: { data: transformer.serialize(BATCHED[path]) } },
+      failures.includes(path)
+        ? ERROR
+        : { result: { data: transformer.serialize({ ...BATCHED, ...batched }[path]) } },
     );
 
     return await Promise.resolve(
@@ -339,4 +346,51 @@ it("runs an edited draft again when its result is already cached, and reuses it 
   router.history.back();
   await expect.element(screen.getByRole("button", { name: "events Dataset" })).toBeVisible();
   expect(runs(fetch)).toBe(3);
+});
+
+// Twenty filters, each listing 50 session numbers, put this query's link over the 4,000-character
+// limit.
+const LONG = querySpec({
+  v: 1,
+  dataset: "events",
+  nights: { last: 30 },
+  filters: Array.from({ length: 20 }, (_, filter) => ({
+    column: "session",
+    op: "in",
+    value: Array.from({ length: 50 }, (_, index) => 1000 + filter * 50 + index),
+  })),
+});
+const LONG_SESSIONS = switchDataset(LONG, "sessions").spec;
+
+it("runs a draft over the link limit once and opens its short link", async () => {
+  await page.viewport(1280, 800);
+  const fetch = server(ok(RUN), [], {
+    "links.resolve": { kind: ShortLinkKind.Spec, spec: LONG_SESSIONS },
+  });
+  const { screen, router } = await openWithRouter(fetch, LONG);
+  await expect.poll(() => runs(fetch)).toBe(1);
+
+  await screen.getByRole("button", { name: "events Dataset" }).click();
+  await screen.getByRole("option", { name: "sessions" }).click();
+  await screen.getByRole("button", { name: "Run" }).click();
+
+  await expect.poll(() => router.state.location.pathname).toBe("/s/abcdefghjk");
+  await expect.element(screen.getByRole("button", { name: "sessions Dataset" })).toBeVisible();
+  await expect.element(screen.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
+  expect(runs(fetch)).toBe(2);
+});
+
+it("keeps the URL and shows the error beside Run when `query.run` fails for a draft over the link limit", async () => {
+  await page.viewport(1280, 800);
+  const run = vi.fn<Reply>().mockImplementationOnce(ok(RUN)).mockImplementation(failing);
+  const { screen, router } = await openWithRouter(server(run), LONG);
+  await expect.element(screen.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
+  const before = router.state.location.href;
+
+  await screen.getByRole("button", { name: "events Dataset" }).click();
+  await screen.getByRole("option", { name: "sessions" }).click();
+  await screen.getByRole("button", { name: "Run" }).click();
+
+  await expect.element(screen.getByText("The database is down.", { exact: true })).toBeVisible();
+  expect(router.state.location.href).toBe(before);
 });

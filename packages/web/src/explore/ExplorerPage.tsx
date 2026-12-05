@@ -1,5 +1,7 @@
 import { canonicalJson } from "@airway/contract/query/canonical";
+import { toExploreUrl } from "@airway/contract/query/link";
 import type { QuerySpec } from "@airway/contract/query/spec";
+import { useMutation } from "@tanstack/react-query";
 import { useLocation, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useState } from "react";
 import { EmptyState } from "../ui/EmptyState.tsx";
@@ -8,7 +10,7 @@ import { newQuery } from "./draft.ts";
 import styles from "./ExplorerPage.module.css";
 import { ExplorerLayout } from "./ExplorerLayout.tsx";
 import { HistoryPanel } from "./HistoryPanel.tsx";
-import { allGroupsOptions, runOptions } from "./queries.ts";
+import { allGroupsOptions, errorText, runOptions } from "./queries.ts";
 import { RowsPanel } from "./RowsPanel.tsx";
 import { RunActions } from "./RunActions.tsx";
 import { RunResults } from "./RunResults.tsx";
@@ -44,9 +46,31 @@ export function ExplorerPage(props: ExplorerPageProps): React.JSX.Element {
   const [tab, setTab] = useState<PanelTab>("rows");
   const [panelOpen, setPanelOpen] = useState(false);
   const edited = spec !== null && canonicalJson(draft) !== canonicalJson(spec);
+  // For a draft over the link limit, Run calls `query.run` first and then opens the short link from
+  // the result.
+  const longRun = useMutation(
+    {
+      mutationFn: async (next: QuerySpec) => await api.queryClient.query(runOptions(api, next)),
+      onSuccess: async ({ shortLink }) => {
+        const code = new URL(shortLink).pathname.replace(/^\/s\//v, "");
+
+        await navigate({ to: "/s/$code", params: { code } });
+      },
+    },
+    api.queryClient,
+  );
   const run = (): void => {
+    const tooLong = toExploreUrl(draft).match(
+      () => false,
+      () => true,
+    );
+
+    if (longRun.isPending) {
+      return;
+    }
+
     // refetchQueries keeps the cached result on screen until the new run returns.
-    if (spec !== null && !edited && pathname === "/explore") {
+    if (spec !== null && !edited && (pathname === "/explore" || tooLong)) {
       void api.queryClient.refetchQueries({
         queryKey: runOptions(api, spec).queryKey,
         exact: true,
@@ -62,14 +86,44 @@ export function ExplorerPage(props: ExplorerPageProps): React.JSX.Element {
     // Otherwise the page would show a result cached earlier in the session and skip `query.run`.
     api.queryClient.removeQueries({ queryKey: runOptions(api, draft).queryKey, exact: true });
     api.queryClient.removeQueries({ queryKey: allGroupsOptions(api, draft).queryKey, exact: true });
+
+    if (tooLong) {
+      longRun.mutate(draft);
+
+      return;
+    }
+
     void navigate({ to: "/explore", search: { q: canonicalJson(draft) } });
   };
 
   return (
     <ExplorerLayout
-      actions={props.view === "builder" ? <RunActions edited={edited} onRun={run} /> : null}
+      actions={
+        props.view === "builder" ? (
+          <RunActions
+            edited={edited}
+            onRun={run}
+            status={
+              longRun.isPending
+                ? { kind: "running" }
+                : longRun.isError
+                  ? { kind: "failed", message: errorText(longRun.error) }
+                  : { kind: "idle" }
+            }
+          />
+        ) : null
+      }
       editor={
-        props.view === "builder" ? <Builder draft={draft} onChange={setDraft} onRun={run} /> : null
+        props.view === "builder" ? (
+          <Builder
+            draft={draft}
+            onChange={(next) => {
+              longRun.reset();
+              setDraft(next);
+            }}
+            onRun={run}
+          />
+        ) : null
       }
       onPanelOpenChange={setPanelOpen}
       panel={
