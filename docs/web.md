@@ -22,13 +22,13 @@ flowchart LR
   root --> share["/s/$code (lazy)"]
   root --> waveform["/waveform"]
   root --> notes["/notes (lazy)"]
-  notes --> newNote["/notes/new"]
+  notes --> newNote["/notes/new (lazy)"]
   notes --> note["/notes/$id (lazy)"]
 ```
 
-The root route renders `AppShell`, and each page renders inside it. `/` redirects to `/trends`, the home page. `/trends` redirects to the default range on `/trends/$step/$from/$to`, as [Trends](trends.md#the-trends-route) describes. The range route fetches the trends page's data before it renders the page ([Loading](trends.md#loading)). `/notes` fetches the list of notes and renders it beside its child page, `/notes/new` or `/notes/$id` ([Notes](notes.md#web-pages)). `/notes/$id` fetches one note. Every other route renders only an `<h1>` with the page title.
+The root route renders `AppShell`, and each page renders inside it. `/` redirects to `/trends`, the home page. `/trends` redirects to the default range on `/trends/$step/$from/$to`, as [Trends](trends.md#the-trends-route) describes. The range route fetches the trends page's data before it renders the page ([Loading](trends.md#loading)). `/notes` fetches the list of notes and renders it beside its child page, `/notes/new` or `/notes/$id` ([Notes](notes.md#web-pages)). `/notes/$id` fetches one note, and `/notes/new` shows the form that adds one. Every other route renders only an `<h1>` with the page title.
 
-The explorer's three routes (`/explore`, `/explore/sql`, and `/s/$code`) load their components from `src/routes/explore.lazy.tsx` with `.lazy()`. The build puts that module in its own chunk, so the other pages don't download the query builder. `/notes` and `/notes/$id` load their components from `src/routes/notes.lazy.tsx` the same way, so the other pages don't download the Markdown renderer.
+The explorer's three routes (`/explore`, `/explore/sql`, and `/s/$code`) load their components from `src/routes/explore.lazy.tsx` with `.lazy()`. The build puts that module in its own chunk, so the other pages don't download the query builder. The three notes routes load their components from `src/routes/notes.lazy.tsx` the same way, so the other pages don't download the Markdown renderer.
 
 ### Loading app.status
 
@@ -65,6 +65,10 @@ The client sends `Accept: application/json` with every request. An identity-awar
 A query that fails runs again up to three times, except after a 4xx response. `shouldRetry` in `src/api/trpc.ts` makes that decision.
 
 `httpStatus(error)` in `src/api/errors.ts` returns the HTTP status of the response that caused a client error. It reads the status from the procedure's error when the server sent one, and from the response otherwise. The auth check's 403 response has a body in another format, so `httpStatus` reads the status from the response.
+
+### Mutations
+
+The note form's save is the web app's first mutation. `src/notes/mutations.ts` wraps `notes.add` in TanStack Query's `useMutation`. After a save, `invalidateNoteLists` marks every cached `notes.list` result stale. It matches on the procedure's key prefix, so it covers the notes list for each filter and the notes that the trends page reads for its markers. Queries that the current page uses fetch again in the background while the page opens the new note. Other queries fetch again the next time a page reads them.
 
 ## Layout
 
@@ -117,7 +121,10 @@ The server reads the home time zone from `AIRWAY_TIME_ZONE` and returns it as `t
 | `formatTime(instant, zone)` | The wall time in `zone` | `07:42` |
 | `formatInstant(instant, zone)` | The wall time in `zone` and the zone's abbreviation | `07:42 EST` |
 | `formatTimeRange(start, end, zone)` | Both wall times in `zone`, with seconds, and the zone's abbreviation | `03:13:30 – 03:14:10 EST` |
+| `zoneAbbreviation(instant, zone)` | The zone's abbreviation at `instant` | `EST` |
 | `nightLabel(night)` | Both dates of the night that starts on `night`, a `Temporal.PlainDate` | `Tue Nov 24 → Wed Nov 25` |
+| `dayLabel(date)` | The weekday, month, and day of `date` | `Tue Nov 24` |
+| `formatDayTime(instant, zone)` | The day and clock time in `zone`, with seconds and the zone's abbreviation | `Mon Sep 14, 22:00:00 EDT` |
 | `shortNightLabel(night)` | The first date of the night, for chart axes | `Nov 24` |
 | `formatDuration(seconds)` | Hours and minutes, rounded to the nearest minute | `7h 42m` |
 | `formatNumber(value, decimals)` | The value rounded to `decimals` places | `1,204.5` |

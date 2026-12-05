@@ -166,11 +166,9 @@ const notesRoute = createRoute({
   },
 }).lazy(async () => (await import("./routes/notes.lazy.tsx")).NotesRoute);
 
-const newNoteRoute = createRoute({
-  getParentRoute: () => notesRoute,
-  path: "new",
-  component: () => <h1>Add note</h1>,
-});
+const newNoteRoute = createRoute({ getParentRoute: () => notesRoute, path: "new" }).lazy(
+  async () => (await import("./routes/notes.lazy.tsx")).NewNoteRoute,
+);
 
 // Shows the not-found panel when the ID isn't a positive integer or when `notes.get` returns
 // `NOT_FOUND`.

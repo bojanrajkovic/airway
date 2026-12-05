@@ -1,0 +1,57 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  max-width: 600px;
+  padding-top: var(--space-16);
+}
+
+.title {
+  margin: 0;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding-top: var(--space-16);
+}
+
+/* Two fields side by side, as wide as each other. */
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-16);
+}
+
+/* The copied components set their own widths, so each field here fills its column instead. */
+.form .pair > * {
+  width: 100%;
+  min-width: 0;
+}
+
+.times {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Matches the fields' labels. */
+.legend {
+  padding: 0 0 var(--space-4);
+  font-weight: 500;
+}
+
+.serverMessage {
+  margin: 0;
+  color: var(--color-text-destructive);
+}
+
+.buttons {
+  display: flex;
+  gap: var(--space-8);
+  padding-top: var(--space-16);
+  border-top: var(--rule-width) solid var(--color-rule);
+}

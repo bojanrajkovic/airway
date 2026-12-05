@@ -196,6 +196,45 @@ All days are in the home time zone.
 
 Below 1024 px, a "← Notes" link above the dates returns to the list with the same filter.
 
+### Add form
+
+`/notes/new` renders `NewNotePage`, which wraps `NoteForm`. The form has these fields:
+
+- First night
+- Last night (optional)
+- Date precision: Day, Month, or Year
+- Category: the six categories other than `finding`
+- From and To (optional)
+- Body, in Markdown
+
+Save runs `toNoteInput`, which builds the `notes.add` input and checks it with the contract's `AddNote` in the browser. `toNoteInput` also runs three checks that `AddNote` leaves to the server:
+
+- The last night can't be before the first night.
+- From and To must both be set or both be empty.
+- To must be after From and no later than the end of the last night.
+
+Each invalid field shows its message under it, and focus moves to the first invalid field.
+
+While the save runs, Save shows a spinner and ignores presses. Each submit clears the server message from the previous save. When the server rejects a save with `BAD_REQUEST`, the form shows the server's message above the buttons. For any other error, the form shows "Couldn't save the note. Try again." After a save, the page opens the new note. Cancel returns to the list.
+
+For a note dated to the month or year, the form still shows both date pickers. The form sends the 1st of the picked month, or 1 January of the picked year, for both nights. The line under First night reads "Dated to November 2026" or "Dated to 2026". Only a note dated to the day can have a time range, so the form hides the time fields and clears their values.
+
+#### Time range
+
+From and To are clock times in the home time zone. `toInstantRange` places From during the first night, and To during the last night, or during the first night when the note has one night. `toInstantRange` places each time on its night's date when the resulting instant is at or after the night opens (`nightOpens`), and on the next day otherwise. A night opens at noon on the CPAP's clock, so it opens at 12:00 home time in winter and at 13:00 during daylight saving time. On a note for Sep 14 to 20, From 22:00 and To 07:00 resolve to Sep 14 at 22:00 and Sep 21 at 07:00.
+
+When To is before From, `toInstantRange` moves To a day later, which always puts it after From. On a one-night note in winter, a range from 22:00 to 12:00 then ends at the night's close, which is when the next night opens. When To, moved or not, is after the last night's close, `toInstantRange` returns `to_after_close`, and the form shows when the night ends, such as "The night ends at 12:00 on Thu Jan 15." `toInstantRange` returns `to_after_close` for these one-night ranges:
+
+- 22:00 to 12:30 in winter.
+- 23:00 to 22:00, because To moves to 22:00 the next day.
+- A range that ends after 12:00 on the night of the autumn clock change, because the next night opens at 12:00 home time instead of 13:00.
+
+When To and From resolve to the same instant, `toInstantRange` returns `to_before_from`, and the form shows "To must be after From." The server also checks that the range falls inside the note's nights.
+
+When From or To has a time, the line under the field shows the day and time it resolves to, such as "Mon Sep 14, 22:00:00 EDT".
+
+For a time in the repeated hour of the autumn clock change, `toInstantRange` uses the first occurrence. The zone abbreviation on the line under the field, such as EDT, tells the two occurrences apart. A time in the skipped hour of the spring change doesn't exist, so the form rejects it and shows a message such as "02:30 doesn't exist on Sun Mar 8. The clocks go from 02:00 to 03:00." `toInstantRange` reads both clock times in the message from the time zone's transition.
+
 ### Markdown
 
 `NoteBody` renders a note's text as Markdown with [react-markdown](https://github.com/remarkjs/react-markdown). It drops raw HTML, and react-markdown's default `urlTransform` removes unsafe link targets, such as `javascript:` URLs. `NoteBody` adds `rel="noreferrer"` to links. The Content-Security-Policy allows images only from airway itself, so a remote image would render as a broken icon. `NoteBody` renders every image as its alt text instead. In a list row, `NoteBody` renders only the text, with the Markdown formatting removed, and CSS cuts it off after two lines. In a list row, `NoteBody` parses only the first 300 characters of the text, which is enough to fill two lines.

@@ -1,0 +1,37 @@
+import { SummaryStep } from "@airway/contract/api/summary";
+import { NoteCategory } from "@airway/contract/notes/values";
+import { expect, it } from "vitest";
+import { createApi } from "../../src/api/trpc.ts";
+import { invalidateNoteLists } from "../../src/notes/mutations.ts";
+import { notesQueries } from "../../src/notes/queries.ts";
+import { trendsQueries } from "../../src/trends/queries.ts";
+
+it("invalidates the notes list for every filter and the trends page's notes", async () => {
+  const api = createApi(() => {
+    throw new Error("No query is active, so invalidating the queries shouldn't fetch.");
+  });
+  const keys = [
+    notesQueries(api.trpc).list(undefined).queryKey,
+    notesQueries(api.trpc).list(NoteCategory.Illness).queryKey,
+    trendsQueries(
+      api.trpc,
+      {
+        step: SummaryStep.Week,
+        from: Temporal.PlainDate.from("2026-09-03"),
+        to: Temporal.PlainDate.from("2026-12-01"),
+      },
+      "all",
+    ).notes.queryKey,
+  ];
+  for (const key of keys) {
+    api.queryClient.setQueryData(key, []);
+  }
+
+  await invalidateNoteLists(api);
+
+  expect(keys.map((key) => api.queryClient.getQueryState(key)?.isInvalidated)).toEqual([
+    true,
+    true,
+    true,
+  ]);
+});
