@@ -1,5 +1,8 @@
+import type { Note } from "@airway/contract/api/procedures";
 import { useMutation } from "@tanstack/react-query";
 import type { Api } from "../api/trpc.ts";
+import { toastQueue } from "../ui/aria/Toast.tsx";
+import { notesQueries } from "./queries.ts";
 
 /**
  * Marks every cached `notes.list` result stale, whatever its input, so the notes list and the
@@ -17,6 +20,102 @@ export function useAddNote(api: Api) {
       // The page navigates without waiting for the lists to fetch again.
       onSuccess: () => {
         void invalidateNoteLists(api);
+      },
+    }),
+  );
+}
+
+/**
+ * Stores `note` as the `notes.get` result for its ID and marks every `notes.list` result stale,
+ * without waiting for the lists to fetch again.
+ */
+function storeNote(api: Api, note: Note): void {
+  api.queryClient.setQueryData(notesQueries(api.trpc).note(note.id).queryKey, note);
+  void invalidateNoteLists(api);
+}
+
+// A toast stays up this long unless the person closes it.
+const TOAST_MS = 8000;
+
+/** Shows an error toast with the failed action and the server's message. */
+function toastError(action: string, error: { message: string }): void {
+  toastQueue.add(
+    { title: `Couldn't ${action} the note. ${error.message}`, action: null },
+    { timeout: TOAST_MS },
+  );
+}
+
+/** Returns a mutation that calls `notes.update` and then stores the edited note. */
+// oxlint-disable-next-line typescript/explicit-function-return-type -- tRPC infers the mutation's types
+export function useUpdateNote(api: Api) {
+  return useMutation(
+    api.trpc.notes.update.mutationOptions({
+      onSuccess: (note) => {
+        storeNote(api, note);
+      },
+    }),
+  );
+}
+
+/**
+ * Resolves to the callbacks that `useDeleteNote` runs after a delete. `onDeleted` leaves the note
+ * page, and the toast's Undo button calls `onUndo`.
+ */
+export type DeleteCallbacks = { onDeleted: () => Promise<void>; onUndo: (note: Note) => void };
+
+/**
+ * Returns a mutation that calls `notes.delete`. When the delete succeeds, the mutation:
+ *
+ * 1. marks every `notes.list` result stale,
+ * 2. runs `onDeleted`,
+ * 3. stores the deleted note as the `notes.get` result for the note's ID, and
+ * 4. shows the "Note deleted" toast.
+ *
+ * When the delete fails, the mutation shows an error toast.
+ */
+// oxlint-disable-next-line typescript/explicit-function-return-type -- tRPC infers the mutation's types
+export function useDeleteNote(api: Api, { onDeleted, onUndo }: DeleteCallbacks) {
+  return useMutation(
+    api.trpc.notes.delete.mutationOptions({
+      onSuccess: async (note) => {
+        // Marks the note lists stale, so the /notes loader fetches them again and gets a list
+        // without the deleted note.
+        void invalidateNoteLists(api);
+        // Leaves the note page before writing the deleted note to the cache, so the page never
+        // renders the deleted note. If navigation fails, the handler still updates the cache and
+        // shows the toast.
+        await onDeleted().catch(() => undefined);
+        api.queryClient.setQueryData(notesQueries(api.trpc).note(note.id).queryKey, note);
+        toastQueue.add(
+          {
+            title: "Note deleted",
+            action: {
+              label: "Undo",
+              onAction: () => {
+                onUndo(note);
+              },
+            },
+          },
+          { timeout: TOAST_MS },
+        );
+      },
+      onError: (error) => {
+        toastError("delete", error);
+      },
+    }),
+  );
+}
+
+/** Returns a mutation that calls `notes.restore` and stores the restored note. A failure shows an error toast. */
+// oxlint-disable-next-line typescript/explicit-function-return-type -- tRPC infers the mutation's types
+export function useRestoreNote(api: Api) {
+  return useMutation(
+    api.trpc.notes.restore.mutationOptions({
+      onSuccess: (note) => {
+        storeNote(api, note);
+      },
+      onError: (error) => {
+        toastError("restore", error);
       },
     }),
   );

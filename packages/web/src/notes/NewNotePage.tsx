@@ -19,8 +19,8 @@ const EMPTY: NoteFormValues = {
 
 /**
  * Renders the form that adds a note. Saving calls `notes.add` and opens the new note. When the
- * server rejects a save with `BAD_REQUEST`, the form shows the server's message above the buttons. The
- * server writes that message for a person to read.
+ * server rejects a save with `BAD_REQUEST`, the form shows the server's message above the
+ * buttons. The server writes that message for a person to read.
  */
 export function NewNotePage(): React.JSX.Element {
   const { api } = route.useRouteContext();
@@ -31,6 +31,8 @@ export function NewNotePage(): React.JSX.Element {
   return (
     <NoteForm
       title="Add note"
+      fields="all"
+      storedRange={null}
       initial={EMPTY}
       pending={add.isPending}
       serverMessage={

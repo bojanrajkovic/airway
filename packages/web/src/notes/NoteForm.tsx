@@ -1,9 +1,10 @@
 import { isOneOf, valuesOf } from "@airway/contract/enum";
 import { AddNote } from "@airway/contract/notes/inputs";
-import { DatePrecision } from "@airway/contract/notes/values";
+import { DatePrecision, NoteCategory } from "@airway/contract/notes/values";
 import { useEffect, useRef, useState } from "react";
 import { fromCalendarDate, fromTime, toCalendarDate, toTime } from "../lib/dates.ts";
 import { formatDayTime, nightLabel } from "../lib/format.ts";
+import type { InstantRange } from "./toInstantRange.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { Button } from "../ui/aria/Button.tsx";
 import { DatePicker } from "../ui/aria/DatePicker.tsx";
@@ -13,7 +14,14 @@ import { Select, SelectItem } from "../ui/aria/Select.tsx";
 import { TextArea } from "../ui/aria/TextField.tsx";
 import { TimeField } from "../ui/aria/TimeField.tsx";
 import { BackLink } from "./BackLink.tsx";
-import { type FieldErrors, type NoteFormValues, placedTimes, toNoteInput } from "./noteInput.ts";
+import {
+  type FieldErrors,
+  type NoteFormValues,
+  placedTimes,
+  sameTiming,
+  toBodyInput,
+  toNoteInput,
+} from "./noteInput.ts";
 import styles from "./NoteForm.module.css";
 
 const PRECISIONS: [DatePrecision, string][] = [
@@ -32,19 +40,26 @@ const FIRST_INVALID =
  *
  * - `pending` is true while the save runs. Save shows a spinner and ignores presses.
  * - `serverMessage` is the server's reason for rejecting the last save, or null.
+ * - `storedRange` is an edited note's stored time range, or null. The form shows and sends it
+ *   until the person changes the nights, the date precision, From, or To.
  * - `onSubmitStart` runs at the start of each submit, before the checks.
- * - `onSubmit` receives the checked `notes.add` input.
  * - `onCancel` runs when the person presses Cancel.
+ * - With `fields: "all"`, `onSubmit` receives the note's fields after they pass validation.
+ *   With `fields: "body"`, for a finding note, every field but Body is disabled and `onSubmit`
+ *   receives the body alone.
  */
 export type NoteFormProps = {
   title: string;
   initial: NoteFormValues;
   pending: boolean;
-  serverMessage: string | null;
+  serverMessage: React.ReactNode;
+  storedRange: InstantRange | null;
   onSubmitStart: () => void;
-  onSubmit: (input: AddNote) => void;
   onCancel: () => void;
-};
+} & (
+  | { fields: "all"; onSubmit: (input: AddNote) => void }
+  | { fields: "body"; onSubmit: (input: Pick<AddNote, "body">) => void }
+);
 
 /**
  * Returns the line under First night, which shows the night's two dates, or the month or year that
@@ -68,15 +83,9 @@ function datedTo(night: Temporal.PlainDate, precision: DatePrecision): string {
  * the values. Each invalid field shows its message, and focus moves to the first one. The form
  * hides the time range for a note dated to the month or year.
  */
-export function NoteForm({
-  title,
-  initial,
-  pending,
-  serverMessage,
-  onSubmitStart,
-  onSubmit,
-  onCancel,
-}: NoteFormProps): React.JSX.Element {
+export function NoteForm(props: NoteFormProps): React.JSX.Element {
+  const { title, initial, pending, serverMessage, onSubmitStart, onCancel } = props;
+  const bodyOnly = props.fields === "body";
   const zone = useHomeZone();
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -87,7 +96,8 @@ export function NoteForm({
     setValues((current) => ({ ...current, ...changed }));
   };
 
-  const placed = placedTimes(values, zone);
+  const kept = props.storedRange !== null && sameTiming(values, initial) ? props.storedRange : null;
+  const placed = placedTimes(values, zone, kept);
 
   // Moves focus to the first invalid field after each submit that fails the checks.
   useEffect(() => {
@@ -100,6 +110,11 @@ export function NoteForm({
     <div className={styles.page}>
       <BackLink />
       <h1 className={styles.title}>{title}</h1>
+      {bodyOnly ? (
+        <p className={styles.hint}>
+          A finding&apos;s nights and category come from its query, so only the body can change.
+        </p>
+      ) : null}
       <Form
         ref={form}
         aria-label="Note"
@@ -109,10 +124,14 @@ export function NoteForm({
         onSubmit={(event) => {
           event.preventDefault();
           onSubmitStart();
-          toNoteInput(values, zone).match(
-            (input) => {
+          const checked =
+            props.fields === "body"
+              ? toBodyInput(values.body).map(props.onSubmit)
+              : toNoteInput(values, zone, kept).map(props.onSubmit);
+
+          checked.match(
+            () => {
               setErrors({});
-              onSubmit(input);
             },
             (found) => {
               setErrors(found);
@@ -124,6 +143,7 @@ export function NoteForm({
         <div className={styles.pair}>
           <DatePicker
             name="firstNight"
+            isDisabled={bodyOnly}
             label="First night"
             value={firstNight === null ? null : toCalendarDate(firstNight)}
             onChange={(date) => {
@@ -133,6 +153,7 @@ export function NoteForm({
           />
           <DatePicker
             name="lastNight"
+            isDisabled={bodyOnly}
             label="Last night (optional)"
             value={values.lastNight === null ? null : toCalendarDate(values.lastNight)}
             onChange={(date) => {
@@ -143,6 +164,7 @@ export function NoteForm({
         <div className={styles.pair}>
           <RadioGroup
             name="datePrecision"
+            isDisabled={bodyOnly}
             label="Date precision"
             orientation="horizontal"
             value={datePrecision}
@@ -167,6 +189,7 @@ export function NoteForm({
           </RadioGroup>
           <Select
             name="category"
+            isDisabled={bodyOnly}
             label="Category"
             placeholder="Choose a category"
             value={values.category}
@@ -176,11 +199,13 @@ export function NoteForm({
               set({ category: typeof key === "string" && isOneOf(options, key) ? key : null });
             }}
           >
-            {AddNote.shape.category.options.map((category) => (
-              <SelectItem key={category} id={category}>
-                {category}
-              </SelectItem>
-            ))}
+            {(bodyOnly ? valuesOf(NoteCategory) : AddNote.shape.category.options).map(
+              (category) => (
+                <SelectItem key={category} id={category}>
+                  {category}
+                </SelectItem>
+              ),
+            )}
           </Select>
         </div>
         {datePrecision === DatePrecision.Day ? (
@@ -195,6 +220,7 @@ export function NoteForm({
                   <TimeField
                     key={field}
                     name={field === "from" ? "startsAt" : "endsAt"}
+                    isDisabled={bodyOnly}
                     label={field === "from" ? "From" : "To"}
                     granularity="second"
                     hourCycle={24}

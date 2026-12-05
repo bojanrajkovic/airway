@@ -12,6 +12,7 @@ const meta = {
   parameters: { gutter: false },
   args: {
     title: "Add note",
+    fields: "all",
     initial: {
       firstNight: null,
       lastNight: null,
@@ -23,6 +24,7 @@ const meta = {
     },
     pending: false,
     serverMessage: null,
+    storedRange: null,
     onSubmitStart: fn(),
     onSubmit: fn(),
     onCancel: fn(),
@@ -84,3 +86,20 @@ export const ServerMessage: Story = {
 
 /** Shows the form while the save runs. */
 export const Saving: Story = { args: { initial: FILLED, pending: true } };
+
+/** Shows a finding note's edit form, where only the body can change. */
+export const FindingEdit: Story = {
+  args: {
+    title: "Edit note",
+    fields: "body",
+    initial: {
+      ...FILLED,
+      firstNight: Temporal.PlainDate.from("2026-11-01"),
+      lastNight: Temporal.PlainDate.from("2026-11-30"),
+      category: NoteCategory.Finding,
+      from: null,
+      to: null,
+      body: "Hypopneas cluster between 03:00 and 05:00.",
+    },
+  },
+};

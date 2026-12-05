@@ -55,3 +55,8 @@
   padding-top: var(--space-16);
   border-top: var(--rule-width) solid var(--color-rule);
 }
+
+.hint {
+  margin: var(--space-8) 0 0;
+  color: var(--color-text-muted);
+}

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, userEvent, within } from "storybook/test";
 import { AppShell } from "../../src/layout/AppShell.tsx";
 import { NoteView } from "../../src/notes/NoteView.tsx";
 import { ILLNESS_NOTE as ILLNESS } from "../../tests/support/notes.ts";
@@ -8,7 +9,7 @@ const meta = {
   component: NoteView,
   decorators: [withRouter],
   parameters: { gutter: false },
-  args: { note: ILLNESS },
+  args: { note: ILLNESS, busy: false, onDelete: fn(), onRestore: fn() },
   render: (args) => (
     <AppShell
       status={{ deviceModel: "AirSense 10", displayName: "Robin", timeZone: "America/New_York" }}
@@ -53,4 +54,15 @@ export const Edited: Story = {
 /** Shows a deleted note. */
 export const Deleted: Story = {
   args: { note: { ...ILLNESS, deletedAt: Temporal.Instant.from("2026-11-20T15:00:00Z") } },
+};
+
+/** Shows the dialog that asks before a delete. */
+export const DeleteDialog: Story = {
+  play: async ({ canvas, canvasElement }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Delete" }));
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole("dialog");
+    await expect(dialog).toHaveTextContent(
+      "The note from Nov 12, 2026 disappears from airway and from agents.",
+    );
+  },
 };

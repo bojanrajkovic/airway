@@ -1,3 +1,4 @@
+import type { Note } from "@airway/contract/api/procedures";
 import {
   createRootRouteWithContext,
   createRoute,
@@ -170,25 +171,46 @@ const newNoteRoute = createRoute({ getParentRoute: () => notesRoute, path: "new"
   async () => (await import("./routes/notes.lazy.tsx")).NewNoteRoute,
 );
 
-// Shows the not-found panel when the ID isn't a positive integer or when `notes.get` returns
-// `NOT_FOUND`.
+// Both note routes show the not-found panel when the ID isn't a positive integer or when
+// `notes.get` returns `NOT_FOUND`.
+type NoteIdContext = { noteId: number };
+
+const noteIdContext = ({ params }: { params: { id: string } }): NoteIdContext =>
+  parseNoteId(params.id).match(
+    (noteId) => ({ noteId }),
+    (): never => {
+      // oxlint-disable-next-line typescript/only-throw-error -- the router catches this object
+      throw notFound();
+    },
+  );
+
+const loadNote = async (api: Api, noteId: number): Promise<Note> =>
+  await api.queryClient.query(notesQueries(api.trpc).note(noteId)).catch((error: unknown) => {
+    throw httpStatus(error) === 404 ? notFound() : error;
+  });
+
 const noteRoute = createRoute({
   getParentRoute: () => notesRoute,
   path: "$id",
-  beforeLoad: ({ params }) =>
-    parseNoteId(params.id).match(
-      (noteId) => ({ noteId }),
-      (): never => {
-        // oxlint-disable-next-line typescript/only-throw-error -- the router catches this object
-        throw notFound();
-      },
-    ),
+  beforeLoad: noteIdContext,
   loader: async ({ context: { api, noteId } }): Promise<void> => {
-    await api.queryClient.query(notesQueries(api.trpc).note(noteId)).catch((error: unknown) => {
-      throw httpStatus(error) === 404 ? notFound() : error;
-    });
+    await loadNote(api, noteId);
   },
 }).lazy(async () => (await import("./routes/notes.lazy.tsx")).NoteRoute);
+
+// The edit route shows the not-found panel for a deleted note, because a note must be restored
+// before anyone edits it.
+const editNoteRoute = createRoute({
+  getParentRoute: () => notesRoute,
+  path: "$id/edit",
+  beforeLoad: noteIdContext,
+  loader: async ({ context: { api, noteId } }): Promise<void> => {
+    if ((await loadNote(api, noteId)).deletedAt !== null) {
+      // oxlint-disable-next-line typescript/only-throw-error -- the router catches this object
+      throw notFound();
+    }
+  },
+}).lazy(async () => (await import("./routes/notes.lazy.tsx")).EditNoteRoute);
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
@@ -198,7 +220,7 @@ const routeTree = rootRoute.addChildren([
   exploreSqlRoute,
   sharedQueryRoute,
   waveformRoute,
-  notesRoute.addChildren([newNoteRoute, noteRoute]),
+  notesRoute.addChildren([newNoteRoute, noteRoute, editNoteRoute]),
 ]);
 
 /**

@@ -1,6 +1,7 @@
 declare const styles: {
   readonly "buttons": string;
   readonly "form": string;
+  readonly "hint": string;
   readonly "legend": string;
   readonly "page": string;
   readonly "pair": string;

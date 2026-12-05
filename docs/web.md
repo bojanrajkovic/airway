@@ -24,11 +24,12 @@ flowchart LR
   root --> notes["/notes (lazy)"]
   notes --> newNote["/notes/new (lazy)"]
   notes --> note["/notes/$id (lazy)"]
+  notes --> edit["/notes/$id/edit (lazy)"]
 ```
 
-The root route renders `AppShell`, and each page renders inside it. `/` redirects to `/trends`, the home page. `/trends` redirects to the default range on `/trends/$step/$from/$to`, as [Trends](trends.md#the-trends-route) describes. The range route fetches the trends page's data before it renders the page ([Loading](trends.md#loading)). `/notes` fetches the list of notes and renders it beside its child page, `/notes/new` or `/notes/$id` ([Notes](notes.md#web-pages)). `/notes/$id` fetches one note, and `/notes/new` shows the form that adds one. Every other route renders only an `<h1>` with the page title.
+The root route renders `AppShell`, and each page renders inside it. `/` redirects to `/trends`, the home page. `/trends` redirects to the default range on `/trends/$step/$from/$to`, as [Trends](trends.md#the-trends-route) describes. The range route fetches the trends page's data before it renders the page ([Loading](trends.md#loading)). `/notes` fetches the list of notes and renders it beside its child page, `/notes/new` or `/notes/$id` ([Notes](notes.md#web-pages)). `/notes/$id` fetches one note, `/notes/$id/edit` fetches the note for the edit form, and `/notes/new` shows the form that adds a note. Every other route renders only an `<h1>` with the page title.
 
-The explorer's three routes (`/explore`, `/explore/sql`, and `/s/$code`) load their components from `src/routes/explore.lazy.tsx` with `.lazy()`. The build puts that module in its own chunk, so the other pages don't download the query builder. The three notes routes load their components from `src/routes/notes.lazy.tsx` the same way, so the other pages don't download the Markdown renderer.
+The explorer's three routes (`/explore`, `/explore/sql`, and `/s/$code`) load their components from `src/routes/explore.lazy.tsx` with `.lazy()`. The build puts that module in its own chunk, so the other pages don't download the query builder. The four notes routes load their components from `src/routes/notes.lazy.tsx` the same way, so the other pages don't download the Markdown renderer.
 
 ### Loading app.status
 
@@ -68,7 +69,7 @@ A query that fails runs again up to three times, except after a 4xx response. `s
 
 ### Mutations
 
-The note form's save is the web app's first mutation. `src/notes/mutations.ts` wraps `notes.add` in TanStack Query's `useMutation`. After a save, `invalidateNoteLists` marks every cached `notes.list` result stale. It matches on the procedure's key prefix, so it covers the notes list for each filter and the notes that the trends page reads for its markers. Queries that the current page uses fetch again in the background while the page opens the new note. Other queries fetch again the next time a page reads them.
+`src/notes/mutations.ts` wraps `notes.add`, `notes.update`, `notes.delete`, and `notes.restore` in TanStack Query's `useMutation`. After an edit, delete, or restore, the mutation writes the returned note into the `notes.get` cache. After any of the four mutations, `invalidateNoteLists` marks every cached `notes.list` result stale. It matches on the procedure's key prefix, so it covers the notes list for each filter and the notes that the trends page reads for its markers. Queries that the current page uses fetch again in the background while the page opens the new note. Other queries fetch again the next time a page reads them.
 
 ## Layout
 
@@ -194,6 +195,8 @@ Every color is a token, so the contrast test replaces contrast checks on rendere
 ## Components
 
 Our own components live in `src/ui/`, each as `Name.tsx` with a CSS Module, `Name.module.css`, beside it. Components copied from the React Aria registry live in `src/ui/aria/` and keep their plain CSS files.
+
+`src/ui/aria/Toast.tsx` defines the app's one toast queue, `toastQueue`, and `AppToastRegion`, which `AppShell` renders once after `<main>`. Call `toastQueue.add({ title, action }, { timeout })` to show a toast at the bottom of the screen. `action` is a button, such as Undo, or null. Each toast also has a close button. `Toast.tsx` builds both on React Aria's `UNSTABLE_ToastRegion`, `UNSTABLE_Toast`, and `UNSTABLE_ToastQueue`.
 
 For text that only screen readers should read, such as a chart's description, use `VisuallyHidden` from `react-aria-components/VisuallyHidden`. It keeps the text in the accessibility tree and hides it on screen.
 
