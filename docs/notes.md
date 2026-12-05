@@ -157,6 +157,34 @@ flowchart TD
 
 Each method runs in a span named after it, such as `findings.save`, and sets the note's ID as an attribute. `save` and `runNow` also set the row count, `truncated`, and `derived_version`.
 
+## Web pages
+
+The web app's notes pages live in `packages/web/src/notes/`. `/notes` shows the list of notes. Its child pages, `/notes/new` and `/notes/$id`, open beside the list. At 1024 px and up, the list is a 400 px column on the left. On `/notes` itself, when the list has a note, the right side shows "Choose a note from the list, or add one." Below 1024 px, CSS hides the hint, and hides the list while a child page is open. An open child page renders the page's only `<h1>`, so the list's "Notes" title is an `<h2>`.
+
+### List
+
+The route's loader fetches `notes.list`, which returns every note that isn't deleted, sorted by first night, newest first. `NotesPage` reads the result from the query cache and passes it to `NotesView`. Each row links to `/notes/$id` and shows the note's dates, its category, its author, and the first two lines of its text. The open note's row has `aria-current="page"` and a gray background. `authorLabel` from `@airway/contract/author` returns the name the page shows for a note's author, such as "Alex" or "Agent for Sam".
+
+`formatNoteDate` formats a note's nights at the note's date precision:
+
+| Note | Shown as |
+|---|---|
+| Day | Nov 12, 2026 |
+| Day range in one month | Sep 14 – 20, 2026 |
+| Day range across months | Sep 28 – Oct 3, 2026 |
+| Month, month range | Oct 2026, Oct – Nov 2026 |
+| Year, year range | 2025, 2025 – 2026 |
+
+Before anyone adds a note, the list shows "No notes yet" in place of the filter and rows.
+
+### Category filter
+
+The filter above the rows has All and the seven categories. Picking a category sets `?category=` on the current page, so an open note stays open. The route's loader then fetches `notes.list` for that category, and the server filters the list. Child pages keep the param, so the filter stays set while a note is open. If `category` is unknown, the list shows every note. If no notes match the category, the list shows "No <category> notes." under the filter.
+
+### Markdown
+
+`NoteBody` renders a note's text as Markdown with [react-markdown](https://github.com/remarkjs/react-markdown). It drops raw HTML, and react-markdown's default `urlTransform` removes unsafe link targets, such as `javascript:` URLs. `NoteBody` adds `rel="noreferrer"` to links. The Content-Security-Policy allows images only from airway itself, so a remote image would render as a broken icon. `NoteBody` renders every image as its alt text instead. In a list row, `NoteBody` renders only the text, with the Markdown formatting removed, and CSS cuts it off after two lines. In a list row, `NoteBody` parses only the first 300 characters of the text, which is enough to fill two lines.
+
 ## Migrations
 
 `drizzle-kit generate` writes the SQL migrations from the schema into `packages/contract/drizzle/`. After changing `notes/schema.ts`, run it and commit the new migration with the change:

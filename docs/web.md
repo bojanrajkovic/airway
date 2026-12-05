@@ -21,14 +21,14 @@ flowchart LR
   root --> sql["/explore/sql (lazy)"]
   root --> share["/s/$code (lazy)"]
   root --> waveform["/waveform"]
-  root --> notes["/notes"]
-  root --> newNote["/notes/new"]
-  root --> note["/notes/$id"]
+  root --> notes["/notes (lazy)"]
+  notes --> newNote["/notes/new"]
+  notes --> note["/notes/$id"]
 ```
 
-The root route renders `AppShell`, and each page renders inside it. `/` redirects to `/trends`, the home page. `/trends` redirects to the default range on `/trends/$step/$from/$to`, as [Trends](trends.md#the-trends-route) describes. The range route fetches the trends page's data before it renders the page ([Loading](trends.md#loading)). Every other route renders only an `<h1>` with the page title.
+The root route renders `AppShell`, and each page renders inside it. `/` redirects to `/trends`, the home page. `/trends` redirects to the default range on `/trends/$step/$from/$to`, as [Trends](trends.md#the-trends-route) describes. The range route fetches the trends page's data before it renders the page ([Loading](trends.md#loading)). `/notes` fetches the list of notes and renders it beside its child page, `/notes/new` or `/notes/$id` ([Notes](notes.md#web-pages)). Every other route renders only an `<h1>` with the page title.
 
-The explorer's three routes (`/explore`, `/explore/sql`, and `/s/$code`) load their components from `src/routes/explore.lazy.tsx` with `.lazy()`. The build puts that module in its own chunk, so the other pages don't download the query builder.
+The explorer's three routes (`/explore`, `/explore/sql`, and `/s/$code`) load their components from `src/routes/explore.lazy.tsx` with `.lazy()`. The build puts that module in its own chunk, so the other pages don't download the query builder. `/notes` loads its component from `src/routes/notes.lazy.tsx` the same way, so the other pages don't download the Markdown renderer.
 
 ### Loading app.status
 

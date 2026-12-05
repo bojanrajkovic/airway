@@ -1,0 +1,163 @@
+/* Media queries can't read custom properties, so the 1024 px breakpoint is a literal. */
+.page {
+  display: flex;
+  flex-direction: column;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Below 1024 px, an open note or form takes the whole width. */
+.detailOpen .list {
+  display: none;
+}
+
+.hint {
+  display: none;
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+@media (width >= 1024px) {
+  .page {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .list,
+  .detailOpen .list {
+    display: flex;
+    flex: 0 0 400px;
+    box-sizing: border-box;
+    padding-right: calc(var(--space-16) + var(--space-4));
+  }
+
+  .detail {
+    flex: 1 1 auto;
+    align-self: stretch;
+    min-width: 0;
+    padding-left: var(--space-28);
+    border-left: var(--rule-width) solid var(--color-rule);
+  }
+
+  .hint {
+    display: block;
+    padding-top: var(--space-16);
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-12) 0 var(--space-8);
+}
+
+/* The title is an <h2> while a child page is open, so this rule gives the <h2> the <h1>'s font size. */
+.title {
+  margin: 0;
+  font-size: var(--font-size-title);
+}
+
+/* --control-height makes the link 44 px tall on a touch screen and 32 px with a mouse. */
+.add {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0 var(--space-16);
+  border-radius: var(--radius);
+  background: var(--color-text);
+  color: var(--color-page);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.option {
+  min-height: var(--control-height);
+  padding: 0 var(--space-12) 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  cursor: pointer;
+
+  &[data-selected] {
+    color: var(--color-text);
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: var(--underline-width);
+    text-underline-offset: var(--space-4);
+  }
+}
+
+.rows {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border-top: var(--rule-width) solid var(--color-rule);
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: var(--control-height);
+  padding: var(--space-8) 0;
+  border-bottom: var(--rule-width) dotted var(--color-rule-dotted);
+  color: var(--color-text);
+  text-decoration: none;
+
+  &[aria-current="page"] {
+    background: var(--color-row-selected);
+  }
+
+  /* At 1024 px and up, the open note's gray background extends past the text on both sides. */
+  @media (width >= 1024px) {
+    margin: 0 calc(-1 * var(--space-8));
+    padding: var(--space-8);
+  }
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-8);
+  font-size: var(--font-size-label);
+}
+
+.date {
+  font-weight: 700;
+}
+
+.tag {
+  padding: 0 var(--space-4);
+  border: var(--rule-width) solid var(--color-rule);
+  border-radius: var(--radius);
+}
+
+.author {
+  flex-grow: 1;
+  text-align: end;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.empty {
+  border-top: var(--rule-width) solid var(--color-rule);
+}
+
+.none {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-12) 0;
+  border-top: var(--rule-width) solid var(--color-rule);
+  color: var(--color-text-muted);
+}
