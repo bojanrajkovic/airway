@@ -26,7 +26,7 @@ const input = z.strictObject({
     .optional()
     .describe("When the event started, with a UTC offset, such as 2030-01-15T22:30:00-05:00."),
   ends_at: time.optional().describe("When the event ended. Send it together with starts_at."),
-  category: AddNote.shape.category,
+  category: AddNote.shape.category.describe("To record a finding, call save_finding."),
   body: AddNote.shape.body.describe("The note's text, in Markdown."),
 });
 

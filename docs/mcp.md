@@ -55,7 +55,7 @@ A tool is a controller, like a tRPC procedure: it calls the same services ([Serv
 | `query_error` | The statement failed, timed out, or was cancelled. For a failed statement, the message comes from Postgres. |
 | `internal_error` | airway failed. The message tells the agent to try again later, and the log records the cause. |
 
-`access` is `read` or `write`, and `defineTool` turns it into the hints that `tools/list` returns. A `read` tool is marked read-only and idempotent. A `write` tool sets `readOnlyHint`, `idempotentHint`, and `destructiveHint` to false, because it adds a record on every call and never removes one. `add_note` is the only `write` tool.
+`access` is `read` or `write`, and `defineTool` turns it into the hints that `tools/list` returns. A `read` tool is marked read-only and idempotent. A `write` tool sets `readOnlyHint`, `idempotentHint`, and `destructiveHint` to false, because it adds a record on every call and never removes one. `add_note` and `save_finding` are the `write` tools.
 
 `defineTool` wraps each call. The call runs in a span named `tools/call <name>` and records its duration on the `mcp.server.operation.duration` histogram, both with `mcp.method.name` and `gen_ai.tool.name`. A failed call sets `error.type` to its kind. The wrapper logs one line per call with the tool, the outcome, and the duration. A handler that throws is a bug, so the wrapper logs the exception and returns `internal_error`. The span, the histogram, and the log omit arguments and results, because those contain queries and data.
 
@@ -67,6 +67,7 @@ A tool is a controller, like a tRPC procedure: it calls the same services ([Serv
 | `summarize_nights` | `from`, `to`, `step`, and optionally `metrics` | Returns one row per night, week, or month with the figures of the trends page, in display units, and a link to that page ([Trends](trends.md)) |
 | `list_notes` | optionally `from`, `to`, and `category` | Returns the notes whose nights overlap the range, newest first ([Notes](notes.md#service)) |
 | `add_note` | `first_night`, `category`, `body`, and optionally `last_night`, `date_precision`, `starts_at`, and `ends_at` | Stores a note whose author is the person the agent acts for, and returns the note's ID and a link ([Notes](notes.md#service)) |
+| `save_finding` | `short_link` and `body` | Saves a builder query as a finding note with a snapshot of its rows, and returns the finding's ID, a link, its nights, and the row count ([Notes](notes.md#findings)) |
 
 ### describe_datasets
 
@@ -157,6 +158,22 @@ The description explains that nights follow the CPAP's clock, which stays on win
 The note's author is the verified person on the `mcp` channel. airway labels the note "Agent for" plus the person's first name. An agent can't edit or delete a note. The person edits or deletes it in the web app.
 
 The tool returns `{"id": 12, "link": "https://airway.example.test/notes/12"}`. `NotesService.link` builds the link from `AIRWAY_PUBLIC_URL`.
+
+### save_finding
+
+`save_finding` calls `FindingsService.save` ([Findings](notes.md#findings)). It's the only way to save a finding, because tRPC has no procedure for it. The description tells the agent to call it only when the person asks to save a finding.
+
+The agent passes the `short_link` from `run_query`'s result. The input schema takes the link's last path segment and checks it with `ShortCode`, the schema of a short link's code, so a bare code works too. The SDK refuses a value that doesn't end in a short code before the handler runs.
+
+`save_finding` accepts only builder queries. airway runs a finding's query again after a scoring change, so the query needs fixed nights, and airway can't read the nights of a SQL statement. For a SQL short link, the tool returns `invalid_input` with a message that tells the agent to rebuild the query with `run_query` and save that link. An unknown short code returns `not_found`, and a failed run returns the error that `run_query` returns for it.
+
+The result is one JSON object:
+
+```json
+{"id":12,"link":"https://airway.example/notes/12","first_night":"2030-01-01","last_night":"2030-01-31","row_count":4,"truncated":false}
+```
+
+`first_night` and `last_night` are the nights of the saved query. For a `{"last": n}` query, they're the dates that the range was fixed to. `row_count` is the number of rows in the first snapshot. `truncated` is true when those rows were cut at the limits of an agent result ([Caps](#caps)).
 
 ## Query results
 

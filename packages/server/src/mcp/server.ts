@@ -6,6 +6,7 @@ import { describeDatasetsTool } from "./tools/describe-datasets.ts";
 import { listNotes } from "./tools/list-notes.ts";
 import { runQuery } from "./tools/run-query.ts";
 import { runSql } from "./tools/run-sql.ts";
+import { saveFinding } from "./tools/save-finding.ts";
 import { summarizeNights } from "./tools/summarize-nights.ts";
 
 /** Lists every tool the server offers. */
@@ -16,6 +17,7 @@ export const TOOLS: Tool[] = [
   summarizeNights,
   listNotes,
   addNote,
+  saveFinding,
 ];
 
 /**

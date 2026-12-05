@@ -5,6 +5,7 @@ import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { metrics, type Histogram } from "@opentelemetry/api";
 import { ResultAsync } from "neverthrow";
 import type { z } from "zod";
+import type { FindingsService } from "../findings/findings-service.ts";
 import type { Runs } from "../history/runs.ts";
 import type { Logger } from "../logger.ts";
 import type { NotesService } from "../notes/notes-service.ts";
@@ -35,6 +36,7 @@ export type ToolServices = {
   imported: Pick<ImportedData, "read">;
   summary: Record<Channel, Pick<SummaryService, "range">>;
   notes: Pick<NotesService, "list" | "add" | "link">;
+  findings: Pick<FindingsService, "save">;
 };
 
 /** Holds the services, author, and logger that `register` binds to a tool for one request. */
