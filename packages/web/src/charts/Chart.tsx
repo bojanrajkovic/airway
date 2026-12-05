@@ -114,6 +114,8 @@ type ChartProps = {
   series: Series[];
   /** Every other ECharts option, such as the y axis and the grid. */
   option: Omit<ChartOption, "series" | "xAxis" | "tooltip">;
+  /** The name of a series to emphasize with ECharts' `highlight` action. */
+  highlight?: string;
 };
 
 /**
@@ -121,11 +123,32 @@ type ChartProps = {
  * line, it's dashed, so readers can tell the two series apart without color. The chart redraws
  * when the color scheme changes.
  */
-export function Chart({ height, x, series, option, ...aria }: ChartProps): React.JSX.Element {
+export function Chart({
+  height,
+  x,
+  series,
+  option,
+  highlight,
+  ...aria
+}: ChartProps): React.JSX.Element {
   const theme = useChartTheme();
   const zone = useHomeZone();
   const chart = useRef<EChartsType | null>(null);
   const resizes = useRef<ResizeObserver | null>(null);
+  const emphasize = (instance: EChartsType): void => {
+    instance.dispatchAction({ type: "downplay", seriesIndex: series.map((_, index) => index) });
+
+    if (highlight !== undefined) {
+      instance.dispatchAction({ type: "highlight", seriesName: highlight });
+    }
+  };
+
+  // Runs after every render, because each new option clears the emphasis.
+  useEffect(() => {
+    if (chart.current !== null) {
+      emphasize(chart.current);
+    }
+  });
 
   // setTheme redraws the chart before the next paint. A theme prop would make echarts-for-react
   // dispose the chart and build a new one a few frames later.
@@ -176,6 +199,7 @@ export function Chart({ height, x, series, option, ...aria }: ChartProps): React
       onChartReady={(instance) => {
         chart.current = instance;
         instance.setTheme(theme.echarts);
+        emphasize(instance);
 
         resizes.current?.disconnect();
         resizes.current = new ResizeObserver(() => {

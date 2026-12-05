@@ -81,9 +81,11 @@ A [query result](query.md#results) has one series row for each group and bucket.
 3. For a calculation that returns a time or a date, `ChartPanel` shows a line of text in place of the chart: "MAX(ts) gives a time, so it has no chart. Its values are in the table."
 4. For a query with breakdowns, a caption says how many groups are charted, such as "10 of 12 groups charted".
 
+A group is active while the pointer is over its row in the results table or the row has keyboard focus. `Results` stores the active group's rank in state and passes it to `ChartPanel`. Each chart emphasizes the active group's line and fades the others. When the active group isn't one of the charted groups, each chart adds that group's line as a dashed line, in the color that `lineColor` returns for the group. Tab moves focus into the table, and the arrow keys move focus between rows.
+
 `lineColor` in `src/explore/colors.ts` picks each group's color. When the only breakdown is `type`, each line uses its event type's color (`--color-event-*`), so an event type has the same color here as everywhere else in the app. Arousals and other event types without an `--color-event-*` token use a series color by rank, like every other group. The group ranked first uses `--color-series-1`, the second uses `--color-series-2`, and so on. `Swatch` (`src/explore/Swatch.tsx`) draws the legend's line in the same color through a CSS class, because the page's Content-Security-Policy blocks inline styles.
 
-`Chart` dashes the second line series. `ChartPanel` passes a solid `lineStyle` to every line, so the lines differ only in color. A line needs two points, so ECharts draws nothing for a point whose neighbors both have no value. `lonePoints` in `chartSeries.ts` finds those points, and `ChartPanel` draws each one as a dot.
+`Chart` dashes the second line series. `ChartPanel` passes a solid `lineStyle` to every charted group's line, so those lines differ only in color. A line needs two points, so ECharts draws nothing for a point whose neighbors both have no value. `lonePoints` in `chartSeries.ts` finds those points, and `ChartPanel` draws each one as a dot.
 
 ### Results area
 
@@ -95,7 +97,7 @@ A [query result](query.md#results) has one series row for each group and bucket.
 4. The table, with one row per group. Each breakdown has a column, and each calculation has a column with its unit in the header, such as "P95(duration) · s". `shownColumns` in `labels.ts` gives a mean of whole numbers, such as AVG of an event count, one decimal, so 2.6 doesn't show as 3. The row of each charted group starts with a swatch of its line's color. The charts point screen readers to the table with `aria-describedby`.
 5. An "All groups" row under the table, with each calculation computed over every group together. `Results` leaves the row out when its `allGroups` prop is null.
 
-The table is `ResultTable` (`src/ui/ResultTable.tsx`). It takes rows of values and a list of columns, each with a label, a kind, and a unit. It writes each value with `formatCell` and aligns numbers right, except in the first column, which names the row. It shows the first 200 rows, and a "Show 200 more" button under it shows the next 200. `ResultTable` takes only columns and rows, so other pages that show query rows can use it.
+The table is `ResultTable` (`src/ui/ResultTable.tsx`). It takes rows of values and a list of columns, each with a label, a kind, and a unit. It writes each value with `formatCell` and aligns numbers right, except in the first column, which names the row. It shows the first 200 rows, and a "Show 200 more" button under it shows the next 200. `ResultTable` takes only columns and rows, so other pages that show query rows can use it. `ResultTable` calls the optional `onRowActiveChange` with a row's ID when the pointer enters or leaves the row, and when the row gains or loses focus.
 
 ## URL state
 

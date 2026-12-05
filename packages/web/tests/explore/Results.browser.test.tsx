@@ -1,0 +1,60 @@
+import { expect, it } from "vitest";
+import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
+import { echarts } from "../../src/charts/echarts.ts";
+import { Results } from "../../src/explore/Results.tsx";
+import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
+import { eventsByHour } from "../support/results.ts";
+import "../../src/styles/base.css";
+
+/** Renders the results of COUNT of events by hour of night, which has twelve groups. */
+async function renderResults(): Promise<Awaited<ReturnType<typeof render>>> {
+  return await render(
+    <HomeZoneProvider value="America/New_York">
+      <Results
+        {...eventsByHour()}
+        allGroups={null}
+        markers={[]}
+        ranAt={Temporal.Instant.from("2026-12-03T02:14Z")}
+      />
+    </HomeZoneProvider>,
+  );
+}
+
+/** Returns the number of lines that the chart draws, once ECharts has drawn it. */
+async function lineCount(screen: Awaited<ReturnType<typeof render>>): Promise<number> {
+  const container = screen.getByRole("img").element();
+
+  if (!(container instanceof HTMLElement)) {
+    throw new TypeError("expected the chart's container to be an HTML element");
+  }
+
+  await expect.poll(() => echarts.getInstanceByDom(container)?.getOption()).toBeDefined();
+  const series: unknown = echarts.getInstanceByDom(container)?.getOption()["series"];
+
+  return Array.isArray(series) ? series.length : 0;
+}
+
+it("draws an uncharted group's line while its row is hovered", async () => {
+  const screen = await renderResults();
+  // The twelfth group, 20:00, has the fewest events, so the charts leave it out.
+  const row = screen.getByRole("row").nth(12);
+
+  await expect.poll(async () => await lineCount(screen)).toBe(10);
+  await row.hover();
+  await expect.poll(async () => await lineCount(screen)).toBe(11);
+  await screen.getByRole("heading", { name: /^COUNT/v }).hover();
+  await expect.poll(async () => await lineCount(screen)).toBe(10);
+});
+
+it("draws an uncharted group's line while its row has keyboard focus", async () => {
+  const screen = await renderResults();
+
+  await expect.poll(async () => await lineCount(screen)).toBe(10);
+  await userEvent.tab();
+  // The first row has focus. The twelfth row is eleven rows down, and the tenth is the last charted.
+  await userEvent.keyboard("{ArrowDown>11/}");
+  await expect.poll(async () => await lineCount(screen)).toBe(11);
+  await userEvent.keyboard("{ArrowUp>2/}");
+  await expect.poll(async () => await lineCount(screen)).toBe(10);
+});
