@@ -4,6 +4,7 @@ import {
   formatDuration,
   formatInstant,
   formatMeasure,
+  formatTimeRange,
   nightLabel,
   rangeLabel,
 } from "../../src/lib/format.ts";
@@ -65,6 +66,22 @@ describe.each([
     });
   },
 );
+
+describe("formatTimeRange", () => {
+  const zone = "America/New_York";
+
+  it("shows seconds and one abbreviation when both ends have the same abbreviation", () => {
+    expect(formatTimeRange(at("2026-11-25T08:13:30Z"), at("2026-11-25T08:14:10Z"), zone)).toBe(
+      "03:13:30 – 03:14:10 EST",
+    );
+  });
+
+  it("shows each end's abbreviation across the fall-back change", () => {
+    expect(formatTimeRange(at("2026-11-01T05:30:00Z"), at("2026-11-01T06:10:00Z"), zone)).toBe(
+      "01:30:00 EDT – 01:10:00 EST",
+    );
+  });
+});
 
 describe("nightLabel", () => {
   it.each([

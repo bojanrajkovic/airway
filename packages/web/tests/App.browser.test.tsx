@@ -279,3 +279,42 @@ it("sets ?category= when the reader picks a category, and keeps the open note", 
     .element(screen.getByRole("link", { name: "Nov 12, 2026", exact: false }))
     .toHaveAttribute("aria-current", "page");
 });
+
+it("shows the not-found panel for a note ID that isn't a positive integer", async () => {
+  const api = apiWith(STATUS);
+  preloadNotes(api);
+  const { screen } = await renderAt("/notes/abc", api);
+
+  await expect
+    .element(screen.getByRole("heading", { level: 1, name: "Page not found" }))
+    .toBeVisible();
+});
+
+it("shows the not-found panel when notes.get returns NOT_FOUND", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+    Response.json(
+      [
+        {
+          error: transformer.serialize({
+            message: "No such note",
+            code: -32_004,
+            data: { code: "NOT_FOUND", httpStatus: 404 },
+          }),
+        },
+      ],
+      { status: 404 },
+    ),
+  );
+  const api = createApi(fetch);
+  api.queryClient.setQueryData(api.trpc.app.status.queryKey(), STATUS);
+  preloadNotes(api);
+  const { screen } = await renderAt("/notes/99", api);
+
+  await expect
+    .element(screen.getByRole("heading", { level: 1, name: "Page not found" }))
+    .toBeVisible();
+  expect(fetch).toHaveBeenCalledWith(
+    expect.stringContaining("/trpc/notes.get?"),
+    expect.anything(),
+  );
+});

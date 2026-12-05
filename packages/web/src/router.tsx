@@ -10,11 +10,12 @@ import {
   type RouterHistory,
   useRouteContext,
 } from "@tanstack/react-router";
+import { httpStatus } from "./api/errors.ts";
 import type { Api } from "./api/trpc.ts";
 import { AppShell } from "./layout/AppShell.tsx";
 import { RouteError } from "./layout/RouteError.tsx";
 import { RouteNotFound } from "./layout/RouteNotFound.tsx";
-import { NotesSearch } from "./notes/params.ts";
+import { NotesSearch, parseNoteId } from "./notes/params.ts";
 import { notesQueries } from "./notes/queries.ts";
 import { defaultRange, parseTrendsParams, TrendsSearch } from "./trends/params.ts";
 import { trendsQueries } from "./trends/queries.ts";
@@ -171,11 +172,25 @@ const newNoteRoute = createRoute({
   component: () => <h1>Add note</h1>,
 });
 
+// Shows the not-found panel when the ID isn't a positive integer or when `notes.get` returns
+// `NOT_FOUND`.
 const noteRoute = createRoute({
   getParentRoute: () => notesRoute,
   path: "$id",
-  component: () => <h1>Note</h1>,
-});
+  beforeLoad: ({ params }) =>
+    parseNoteId(params.id).match(
+      (noteId) => ({ noteId }),
+      (): never => {
+        // oxlint-disable-next-line typescript/only-throw-error -- the router catches this object
+        throw notFound();
+      },
+    ),
+  loader: async ({ context: { api, noteId } }): Promise<void> => {
+    await api.queryClient.query(notesQueries(api.trpc).note(noteId)).catch((error: unknown) => {
+      throw httpStatus(error) === 404 ? notFound() : error;
+    });
+  },
+}).lazy(async () => (await import("./routes/notes.lazy.tsx")).NoteRoute);
 
 const routeTree = rootRoute.addChildren([
   indexRoute,

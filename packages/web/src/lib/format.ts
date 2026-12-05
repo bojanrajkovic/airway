@@ -14,6 +14,17 @@ function zoneName(instant: Temporal.Instant, zone: string, locale: string): stri
   );
 }
 
+/** Returns the abbreviation of `zone` at `instant`, such as `EST`, `BST`, or `GMT+9`. */
+function abbreviation(instant: Temporal.Instant, zone: string): string {
+  const usName = zoneName(instant, zone, LOCALE);
+
+  // US English has abbreviations only for American zones and writes other zones as an offset,
+  // such as GMT+1. British English also has abbreviations for European zones, such as BST and CET.
+  return usName.startsWith("GMT+") || usName.startsWith("GMT-")
+    ? zoneName(instant, zone, "en-GB")
+    : usName;
+}
+
 /** Returns the wall time of `instant` in `zone` on a 24-hour clock, such as `07:42`. */
 export function formatTime(instant: Temporal.Instant, zone: string): string {
   return new Intl.DateTimeFormat(LOCALE, {
@@ -31,15 +42,34 @@ export function formatTime(instant: Temporal.Instant, zone: string): string {
  * `GMT+9`.
  */
 export function formatInstant(instant: Temporal.Instant, zone: string): string {
-  const usName = zoneName(instant, zone, LOCALE);
-  // US English has abbreviations only for American zones and writes other zones as an offset,
-  // such as GMT+1. British English also has abbreviations for European zones, such as BST and CET.
-  const name =
-    usName.startsWith("GMT+") || usName.startsWith("GMT-")
-      ? zoneName(instant, zone, "en-GB")
-      : usName;
+  return `${formatTime(instant, zone)} ${abbreviation(instant, zone)}`;
+}
 
-  return `${formatTime(instant, zone)} ${name}`;
+/**
+ * Returns the wall times of `start` and `end` in `zone`, with seconds, such as
+ * `03:13:30 – 03:14:10 EST`. When the abbreviation changes between `start` and `end`, as it does
+ * across a clock change, the range includes an abbreviation after each time, such as
+ * `01:30:00 EDT – 01:10:00 EST`.
+ */
+export function formatTimeRange(
+  start: Temporal.Instant,
+  end: Temporal.Instant,
+  zone: string,
+): string {
+  const time = (instant: Temporal.Instant): string =>
+    new Intl.DateTimeFormat(LOCALE, {
+      timeZone: zone,
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).format(instant.epochMilliseconds);
+  const startName = abbreviation(start, zone);
+  const endName = abbreviation(end, zone);
+
+  return startName === endName
+    ? `${time(start)} – ${time(end)} ${endName}`
+    : `${time(start)} ${startName} – ${time(end)} ${endName}`;
 }
 
 /**
