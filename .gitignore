@@ -10,3 +10,6 @@ __screenshots__/
 
 # Vitest browser mode writes test attachments here.
 .vitest/
+
+# The end-to-end tests write Playwright traces and the server's log here.
+test-results/

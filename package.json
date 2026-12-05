@@ -19,6 +19,7 @@
     "test:db": "vitest run --project db",
     "test:browser": "vitest run --project browser --project storybook",
     "test:image": "vitest run --project image",
+    "test:e2e": "pnpm build && playwright test",
     "check:real": "vitest run --project real",
     "check": "pnpm run --no-bail \"/^(typecheck|lint|format:check|test)$/\"",
     "db:up": "scripts/db.sh up",
@@ -29,6 +30,7 @@
   "devDependencies": {
     "@airway/synthetic": "workspace:*",
     "@airway/testing": "workspace:*",
+    "@playwright/test": "catalog:",
     "@storybook/addon-vitest": "catalog:",
     "@stylistic/eslint-plugin": "catalog:",
     "@tsconfig/node": "catalog:",

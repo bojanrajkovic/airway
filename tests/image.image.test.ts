@@ -2,17 +2,12 @@
 // Checks that the image starts with only its production dependencies, migrates the notes, loads
 // its night worker, and serves the web build. The unit, db, and browser tests check everything
 // else against the source.
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
 import { GenericContainer, Wait, type StartedTestContainer } from "testcontainers";
 import { afterAll, expect } from "vitest";
-import { loadDerived } from "@airway/synthetic/load";
-import { syntheticNights } from "@airway/synthetic/model";
-import { Patient } from "@airway/synthetic/patients";
-import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
+import { prepareCpapData, serverSettings } from "./support/cpap-data.ts";
 
 const image = process.env["AIRWAY_IMAGE"] ?? "";
 
@@ -49,45 +44,13 @@ async function freePort(): Promise<number> {
   return address.port;
 }
 
-/** Pairs the mounted CPAP data folder with the number of nights loaded from it. */
-type Prepared = { folder: string; nights: number };
-
-/**
- * Writes a synthetic CPAP data folder and loads its nights into derived. `loadDerived` writes the
- * image's version to derived.meta, so startup skips the rebuild. A rebuild would first wait 2
- * minutes for the new files to settle.
- * Returns the folder and the number of nights.
- */
-async function prepare(databaseUrl: string): Promise<Prepared> {
-  const model = syntheticNights({ seed: 1, nights: 3 })._unsafeUnwrap();
-  const arrivedAt = Temporal.Now.instant();
-  const { files, rows } = synthesize(model.nights, model.zone, {
-    patient: Patient.Child,
-    arrivedAt,
-  })._unsafeUnwrap();
-  const folder = await mkdtemp(join(tmpdir(), "airway-image-"));
-
-  for (const { path, bytes } of files) {
-    await mkdir(dirname(join(folder, path)), { recursive: true });
-    await writeFile(join(folder, path), bytes);
-  }
-
-  // The container runs as a different user, so the folder must be world-readable.
-  await chmod(folder, 0o755);
-  await withClient(databaseUrl, async (client) => {
-    await loadDerived(client, rows, { builtAt: arrivedAt });
-  });
-
-  return { folder, nights: rows.nights.length };
-}
-
 type Started = { container: StartedTestContainer; base: string; folder: string; nights: number };
 
 let started: Promise<Started> | undefined = undefined;
 
 /** Starts the image once per file, against the database that the first test asks for. */
 async function start(databaseUrl: string): Promise<Started> {
-  const { folder, nights } = await prepare(databaseUrl);
+  const { folder, nights } = await prepareCpapData(databaseUrl, { seed: 1, nights: 3 });
   const port = await freePort();
   const container = await new ReadOnlyContainer(image)
     // Runs as the image's own user, like the pod.
@@ -96,18 +59,7 @@ async function start(databaseUrl: string): Promise<Started> {
     .withNetworkMode("host")
     .withTmpFs({ "/tmp": "rw" })
     .withBindMounts([{ source: folder, target: "/cpap-data", mode: "ro" }])
-    .withEnvironment({
-      DATABASE_URL: databaseUrl,
-      PORT: String(port),
-      AIRWAY_PATIENT_NAME: "Sample Patient",
-      AIRWAY_PATIENT_BIRTH_DATE: "2015-03-14",
-      AIRWAY_TIME_ZONE: "America/Chicago",
-      AIRWAY_CPAP_DATA_PATH: "/cpap-data",
-      AIRWAY_PUBLIC_URL: `http://127.0.0.1:${String(port)}`,
-      AIRWAY_AUTH: "none",
-      AIRWAY_LOCAL_AUTHOR_NAME: "Sample Person",
-      AIRWAY_LOCAL_AUTHOR_EMAIL: "sample@example.test",
-    })
+    .withEnvironment(serverSettings({ databaseUrl, port, cpapDataPath: "/cpap-data" }))
     .withWaitStrategy(Wait.forLogMessage(/"msg":"listening"/v))
     .start();
 

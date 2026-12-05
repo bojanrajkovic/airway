@@ -30,8 +30,9 @@
       "enabled": false
     },
     {
-      "description": "Move Playwright's image in the workflows to the playwright package's version and pin its digest, in the same commit as the package",
-      "matchPackageNames": ["playwright"],
+      "description": "Update playwright and @playwright/test in one PR, because the two packages must have the same version. Move Playwright's image in the workflows to that version and pin its digest, in the same commit",
+      "matchPackageNames": ["playwright", "@playwright/test"],
+      "groupName": "playwright",
       "postUpgradeTasks": {
         "commands": ["scripts/renovate/playwright-image.sh"],
         "fileFilters": [".github/workflows/*.yml"],

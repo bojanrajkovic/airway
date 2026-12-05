@@ -1,0 +1,19 @@
+import { defineConfig, devices } from "@playwright/test";
+import { BASE_URL } from "./tests/e2e/server.ts";
+
+// End-to-end tests run the built server and web app together. tests/e2e/global-setup.ts starts
+// the server; docs/testing.md describes the setup.
+export default defineConfig({
+  testDir: "tests/e2e",
+  globalSetup: "./tests/e2e/global-setup.ts",
+  forbidOnly: process.env["CI"] !== undefined,
+  reporter: process.env["CI"] === undefined ? "list" : [["list"], ["github"]],
+  use: {
+    baseURL: BASE_URL,
+    // The browser runs in Asia/Tokyo, and the server's home zone is America/Chicago. A page that
+    // formats a time in the device's zone shows a different hour, and its test fails.
+    timezoneId: "Asia/Tokyo",
+    trace: "retain-on-failure",
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+});
