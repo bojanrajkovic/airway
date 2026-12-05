@@ -10,6 +10,7 @@ import { render } from "vitest-browser-react";
 import { RouteError } from "../src/layout/RouteError.tsx";
 import { createAppRouter, type AppRouter, type RouterContext } from "../src/router.tsx";
 import "../src/styles/base.css";
+import { responseError } from "./support/errors.ts";
 
 const STATUS: RouterContext["status"] = {
   displayName: "Robin",
@@ -107,11 +108,11 @@ it("shows only the display name when the device model is null", async () => {
   await expect.element(screen.getByText("Robin", { exact: true })).toBeVisible();
 });
 
-it("shows the no-access panel for an error with status 403", async () => {
-  const screen = await renderThrowing(Object.assign(new Error("FORBIDDEN"), { status: 403 }));
+it("shows the no-access panel for an API error with status 403", async () => {
+  const screen = await renderThrowing(responseError(403));
 
   await expect.element(screen.getByRole("heading", { level: 1, name: "No access" })).toBeVisible();
-  await expect.element(screen.getByText("FORBIDDEN")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("HTTP 403")).not.toBeInTheDocument();
 });
 
 it("shows any other error's raw text and a Retry button", async () => {

@@ -29,7 +29,7 @@ One page per area. Each page describes how that area works now. A page whose are
 
 ## The web app
 
-- [Web](web.md): tokens, components, routes, and time display
+- [Web](web.md): tokens, components, routes, the API client, and time display
 - [Charts](charts.md): the shared chart component
 - [Trends](trends.md): the trends page and night summaries
 - [Explorer](explorer.md): the explorer, its links, and query history

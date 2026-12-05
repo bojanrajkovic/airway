@@ -37,6 +37,24 @@ The router's context has a `status` object with four fields from `AppStatus`: `d
 - `UTC` as the `timeZone`
 - null `nights`
 
+## API client
+
+`src/api/trpc.ts` creates the client for the server's tRPC API. `createApi(fetch)` returns `queryClient`, a TanStack Query `QueryClient`, and `trpc`, which has an entry for each of the server's procedures. `trpc.app.status.queryOptions()` returns the options for `useQuery` or `queryClient.query`. The procedures' input and output types come from `AppRouter`. The web app imports it from `@airway/server/trpc` as a type only, so the server's code stays out of the web build.
+
+The client sends each request to `/trpc` and batches the calls that start together into one request. It encodes values with the contract's superjson transformer, so a `Temporal.PlainDate` from the server arrives as a `Temporal.PlainDate`.
+
+The client sends `Accept: application/json` with every request. An identity-aware proxy such as Pomerium responds to a request that accepts HTML with a redirect to its sign-in page, and `fetch` can't use that redirect. With this header, the proxy responds with 401 once the sign-in session has ended.
+
+`createBrowserApi()` wraps the browser's `fetch` in `signInFetch` from `src/api/fetch.ts`:
+
+- On a 401, `signInFetch` sets a flag in `sessionStorage` and reloads the page. The proxy redirects the page load to its sign-in page. The request never settles while the page unloads, so the page keeps its current view. Other requests that get a 401 while the page unloads stay pending too.
+- If the reloaded page receives another 401, `signInFetch` returns that response to the caller, and the page shows a failure.
+- `signInFetch` clears the flag on any other response, so a later 401 reloads the page again.
+
+A query that fails runs again up to three times, except after a 4xx response. `shouldRetry` in `src/api/trpc.ts` makes that decision.
+
+`httpStatus(error)` in `src/api/errors.ts` returns the HTTP status of the response that caused a client error. It reads the status from the procedure's error when the server sent one, and from the response otherwise. The auth check's 403 response has a body in another format, so `httpStatus` reads the status from the response.
+
 ## Layout
 
 `src/layout/AppShell.tsx` renders the page header and a `<main id="content">` that contains the page. The header is one row at every width: the app name, then the display name and device model, then links to Trends, Explore, and Notes. The link to the current page has `aria-current="page"` and is bold and underlined. A link counts as current on its own path and every path under it, so Notes is current on `/notes/new`.
@@ -73,7 +91,7 @@ Three components in `src/ui/` render in place of a page's content while it loads
 
 The panel text comes from one object with an entry for each kind, so TypeScript rejects a new kind until it has an entry. The raw text of a failure is the error's `Name: message`, followed by one `cause:` line for each error in its `cause` chain. React escapes the text, so HTML tags in an error message appear as written.
 
-The router renders `RouteError` (`src/layout/RouteError.tsx`) when a route throws, and `RouteNotFound` when no route matches. `RouteError` passes the thrown value to `toPageError`, which returns `no-access` for an object whose `status` is the number 403 and `failure` for anything else. Retry calls `router.invalidate()`, which loads the route's data again and clears the error. `toPageError` reads the HTTP status from an error's `status` property. The API client (#54) must set that property on the errors it throws, or `toPageError` must also read the client's own error type.
+The router renders `RouteError` (`src/layout/RouteError.tsx`) when a route throws, and `RouteNotFound` when no route matches. `RouteError` passes the thrown value to `toPageError`, which returns `no-access` when [`httpStatus`](#api-client) returns 403 for it and `failure` for anything else. Retry calls `router.invalidate()`, which loads the route's data again and clears the error.
 
 Each panel renders below the header, so the header still marks the current page's link.
 
