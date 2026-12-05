@@ -19,6 +19,7 @@ export const ExploreRoute = createLazyRoute("/explore")({
       <ExplorerPage
         key={query.kind === "spec" ? canonicalJson(query.spec) : ""}
         spec={query.kind === "spec" ? query.spec : null}
+        view="builder"
       />
     );
   },
@@ -26,7 +27,7 @@ export const ExploreRoute = createLazyRoute("/explore")({
 
 /** Renders /explore/sql. */
 export const ExploreSqlRoute = createLazyRoute("/explore/sql")({
-  component: () => <ExplorerPage spec={null} />,
+  component: () => <ExplorerPage view="sql" />,
 });
 
 /** Renders /s/$code, a saved query's short link. */

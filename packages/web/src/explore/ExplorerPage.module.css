@@ -1,0 +1,4 @@
+/* The results of the query that ran fade while the draft differs from it. They stay clickable. */
+.edited {
+  opacity: 0.5;
+}

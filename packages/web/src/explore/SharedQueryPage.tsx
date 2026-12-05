@@ -16,7 +16,7 @@ export function SharedQueryPage(): React.JSX.Element {
 
   return target.kind === ShortLinkKind.Spec ? (
     // The key changes with the query, so React remounts the page and resets the selection.
-    <ExplorerPage key={canonicalJson(target.spec)} spec={target.spec} />
+    <ExplorerPage key={canonicalJson(target.spec)} spec={target.spec} view="builder" />
   ) : (
     <>
       <h1>Explore</h1>

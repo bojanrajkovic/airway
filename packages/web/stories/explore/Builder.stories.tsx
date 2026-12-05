@@ -1,0 +1,101 @@
+import type { QuerySpec } from "@airway/contract/query/spec";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
+import { expect, fn, screen, waitFor } from "storybook/test";
+import { Builder } from "../../src/explore/Builder.tsx";
+import { newQuery } from "../../src/explore/draft.ts";
+import { ExplorerLayout } from "../../src/explore/ExplorerLayout.tsx";
+import { RunActions } from "../../src/explore/RunActions.tsx";
+import { AppShell } from "../../src/layout/AppShell.tsx";
+import { querySpec } from "../../tests/support/results.ts";
+import { withRouterAt } from "../support/router.tsx";
+
+const meta = {
+  component: Builder,
+  args: { draft: newQuery(), onChange: fn(), onRun: fn() },
+  decorators: [withRouterAt("/explore")],
+  parameters: { gutter: false },
+  // The story keeps the draft in React state and renders the builder in the explorer's layout.
+  render: function Render(args) {
+    const [draft, setDraft] = useState<QuerySpec>(args.draft);
+
+    return (
+      <AppShell
+        status={{ deviceModel: "AirSense 10", displayName: "Robin", timeZone: "America/New_York" }}
+      >
+        <ExplorerLayout
+          actions={
+            <RunActions
+              edited={draft !== args.draft}
+              onRun={() => {
+                args.onRun();
+              }}
+            />
+          }
+          editor={<Builder {...args} draft={draft} onChange={setDraft} />}
+          onPanelOpenChange={() => undefined}
+          panel={null}
+          panelOpen={false}
+          results={null}
+        />
+      </AppShell>
+    );
+  },
+} satisfies Meta<typeof Builder>;
+
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+/** A new query, which counts nights over the last 30 nights. */
+export const NewQuery: Story = {};
+
+/** A switch from events to nights, which removes the clauses that nights can't use. */
+export const RemovedClauses: Story = {
+  args: {
+    draft: querySpec({
+      v: 1,
+      dataset: "events",
+      nights: { last: 90 },
+      calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
+      filters: [{ column: "duration", op: ">=", value: 10 }],
+      breakdowns: ["type"],
+    }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "events Dataset" }));
+    await userEvent.click(await screen.findByRole("option", { name: "nights" }));
+    await expect(
+      canvas.getByText(
+        "Removed unsupported clauses: P95(duration), filter on duration, breakdown by type.",
+      ),
+    ).toBeVisible();
+    await expect(canvas.getByText("Edited, not run yet")).toBeVisible();
+  },
+};
+
+/** A switch from sessions to nights, which can't use the 15m step. */
+export const StepReset: Story = {
+  args: {
+    draft: querySpec({ v: 1, dataset: "sessions", nights: { last: 7 }, granularity: "15m" }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "sessions Dataset" }));
+    await userEvent.click(await screen.findByRole("option", { name: "nights" }));
+    await expect(
+      canvas.getByText("Step changed to Auto because nights doesn’t have a 15m step."),
+    ).toBeVisible();
+  },
+};
+
+/** The Dataset select open with the five datasets. */
+export const DatasetOpen: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "nights Dataset" }));
+    const listbox = await screen.findByRole("listbox");
+    // The popover fades in, so the list becomes visible a moment after the popover opens.
+    await waitFor(async () => {
+      await expect(listbox).toBeVisible();
+    });
+  },
+};

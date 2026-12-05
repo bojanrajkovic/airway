@@ -1,0 +1,21 @@
+.hint,
+.edited {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.edited {
+  font-weight: 700;
+}
+
+/* Below 640 px, RunActions hides the Shift+Enter hint, and "Edited, not run yet" is on its own line under the action row's buttons. */
+@media (width < 640px) {
+  .hint {
+    display: none;
+  }
+
+  .edited {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
