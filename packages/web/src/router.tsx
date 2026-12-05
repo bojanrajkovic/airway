@@ -14,6 +14,8 @@ import type { Api } from "./api/trpc.ts";
 import { AppShell } from "./layout/AppShell.tsx";
 import { RouteError } from "./layout/RouteError.tsx";
 import { RouteNotFound } from "./layout/RouteNotFound.tsx";
+import { NotesSearch } from "./notes/params.ts";
+import { notesQueries } from "./notes/queries.ts";
 import { defaultRange, parseTrendsParams, TrendsSearch } from "./trends/params.ts";
 import { trendsQueries } from "./trends/queries.ts";
 import { TrendsPage } from "./trends/TrendsPage.tsx";
@@ -151,21 +153,27 @@ const waveformRoute = createRoute({
   component: () => <h1>Waveform</h1>,
 });
 
+// /notes renders the list beside its child page. Its component loads on first visit, so other pages
+// don't download the Markdown renderer.
 const notesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "notes",
-  component: () => <h1>Notes</h1>,
-});
+  validateSearch: NotesSearch,
+  loaderDeps: ({ search }) => ({ category: search.category }),
+  loader: async ({ context: { api }, deps }): Promise<void> => {
+    await api.queryClient.query(notesQueries(api.trpc).list(deps.category));
+  },
+}).lazy(async () => (await import("./routes/notes.lazy.tsx")).NotesRoute);
 
 const newNoteRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "notes/new",
+  getParentRoute: () => notesRoute,
+  path: "new",
   component: () => <h1>Add note</h1>,
 });
 
 const noteRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "notes/$id",
+  getParentRoute: () => notesRoute,
+  path: "$id",
   component: () => <h1>Note</h1>,
 });
 
@@ -177,9 +185,7 @@ const routeTree = rootRoute.addChildren([
   exploreSqlRoute,
   sharedQueryRoute,
   waveformRoute,
-  notesRoute,
-  newNoteRoute,
-  noteRoute,
+  notesRoute.addChildren([newNoteRoute, noteRoute]),
 ]);
 
 /**

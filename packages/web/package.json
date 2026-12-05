@@ -24,6 +24,7 @@
     "react": "catalog:",
     "react-aria-components": "catalog:",
     "react-dom": "catalog:",
+    "react-markdown": "catalog:",
     "temporal-polyfill": "catalog:",
     "zod": "catalog:"
   },

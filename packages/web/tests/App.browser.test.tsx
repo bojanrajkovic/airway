@@ -2,6 +2,7 @@ import type { AppStatus } from "@airway/contract/api/status";
 import { RuleSet } from "@airway/contract/profile";
 import { SummaryStep, type SummaryRange } from "@airway/contract/api/summary";
 import { EventType } from "@airway/contract/derived/values";
+import { NoteCategory } from "@airway/contract/notes/values";
 import { transformer } from "@airway/contract/transformer";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -12,6 +13,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { type Api, createApi } from "../src/api/trpc.ts";
 import { RouteError } from "../src/layout/RouteError.tsx";
@@ -19,6 +21,7 @@ import { createAppRouter, type AppRouter } from "../src/router.tsx";
 import "../src/styles/base.css";
 import { responseError } from "./support/errors.ts";
 import { heatmapResult } from "./support/heatmap.ts";
+import { preloadNotes } from "./support/notes.ts";
 import { preloadTrends } from "./support/trends.ts";
 
 const STATUS: AppStatus = {
@@ -258,4 +261,21 @@ it("shows the not-found panel for an unknown path", async () => {
     .toBeVisible();
   await expect.element(screen.getByText("/trend", { exact: true })).toBeVisible();
   await expect.element(screen.getByRole("link", { name: "Go to Trends" })).toBeVisible();
+});
+
+it("sets ?category= when the reader picks a category, and keeps the open note", async () => {
+  // At 1024 px and up, the list shows beside the open note.
+  await page.viewport(1280, 800);
+  const api = apiWith(STATUS);
+  preloadNotes(api);
+  preloadNotes(api, NoteCategory.Illness);
+  const { screen, router } = await renderAt("/notes/6", api);
+
+  await screen.getByRole("radio", { name: "illness" }).click();
+
+  await expect.poll(() => router.state.location.search).toEqual({ category: NoteCategory.Illness });
+  expect(router.state.location.pathname).toBe("/notes/6");
+  await expect
+    .element(screen.getByRole("link", { name: "Nov 12, 2026", exact: false }))
+    .toHaveAttribute("aria-current", "page");
 });
