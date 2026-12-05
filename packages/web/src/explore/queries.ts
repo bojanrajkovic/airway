@@ -4,6 +4,7 @@ import { canonicalJson } from "@airway/contract/query/canonical";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { queryOptions, type UseQueryOptions } from "@tanstack/react-query";
 import type { Api } from "../api/trpc.ts";
+import { toPageError } from "../ui/pageError.tsx";
 
 /** Resolves to what `query.run` returns: the result and its links. */
 export type RunResult = QueryResult & RunLinks;
@@ -62,4 +63,11 @@ export function allGroupsOptions(
     enabled: spec.breakdowns.length > 0,
     ...ONCE,
   });
+}
+
+/** Returns the server's error message for a failed request, or a no-access message for a 403. */
+export function errorText(error: unknown): string {
+  const page = toPageError(error);
+
+  return page.kind === "failure" ? page.detail : "Your account can’t run queries.";
 }

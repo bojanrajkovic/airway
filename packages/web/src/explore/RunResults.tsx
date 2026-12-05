@@ -3,8 +3,7 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
 import { trendMarkers } from "../trends/markers.ts";
 import { Button } from "../ui/aria/Button.tsx";
-import { toPageError } from "../ui/pageError.tsx";
-import { allGroupsOptions, runOptions } from "./queries.ts";
+import { allGroupsOptions, errorText, runOptions } from "./queries.ts";
 import { Results } from "./Results.tsx";
 import styles from "./RunResults.module.css";
 import type { Selection } from "./selection.ts";
@@ -18,13 +17,6 @@ export type RunResultsProps = {
   selection: Selection | null;
   onSelect: (selection: Selection) => void;
 };
-
-/** Returns the server's error message for a failed request, or a no-access message for a 403. */
-function errorText(error: unknown): string {
-  const page = toPageError(error);
-
-  return page.kind === "failure" ? page.detail : "Your account can’t run queries.";
-}
 
 /**
  * Runs `spec` and renders the results area. While the query runs, the area shows "Running the
