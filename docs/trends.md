@@ -2,7 +2,7 @@
 
 This page covers airway's trends page and the summary procedures that supply its figures.
 
-The trends route shows only the page title. The tile components, which the page will render, take the `RangeSummary` that `summary.range` returns.
+The trends route shows only the page title. The tile components, which the page will render, take their data as props. The line tiles take the `RangeSummary` that `summary.range` returns, and the event heatmap takes the result of a builder query.
 
 ## The trends route
 
@@ -62,6 +62,51 @@ A tile's y axis starts at 0 unless the caller sets `fitAxis`. The pressure tile 
 ### Accessible name
 
 A tile link's accessible name is its visible text followed by a sentence from `tileDescription`, such as "AHI by week, Sep 2 to Sep 29. Latest 2.4. Low 2.1, high 3.4." The sentence is in a visually hidden span. The chart and the legend are hidden from screen readers, because the sentence describes them.
+
+### Event heatmap
+
+`HeatmapTile` in `packages/web/src/trends/HeatmapTile.tsx` draws events by hour of night. Each row is a night and each column is an hour in the home time zone. A cell's color shows how many events the machine scored in that hour. Counts of 4 or more share the top color.
+
+```mermaid
+flowchart LR
+  P["?events= in the URL"] --> T[TrendsSearch]
+  R[the page's range] --> N["heatmapRange(range)"]
+  T --> S["heatmapSpec(events, nights)"]
+  N --> S
+  S --> Q[query.tile]
+  Q --> C["heatmapCells(result, importedNights)"]
+  I[imported nights] --> C
+  C --> H[HeatmapTile]
+  S --> L[heatmapHref]
+  L --> H
+```
+
+`heatmapSpec(events, range)` in `@airway/contract/query/heatmap` returns the builder spec that the tile runs and links to. It counts rows of the `events` dataset with a `night` step and a breakdown by `hour_of_night`, so each night is a bucket and each hour is a group. The spec always filters on `source = resmed`, so the tile counts the events that the machine scored and leaves out the candidates that airway scores. `events` is `all` or one AHI event type. `all` counts obstructive, central, and unclassified apneas, plus hypopneas.
+
+The heatmap has one row per night at every step. The builder returns at most 10,000 series rows to the web app, and a night has up to 24 of them, so the result covers about 400 nights. So `heatmapRange(range)` in `src/trends/heatmap.ts` returns the nights that the heatmap covers: the page's range, or the latest 365 nights of a longer range. When the heatmap covers fewer nights than the page, the tile's top row shows the number of nights, as in "count per hour · latest 365 nights".
+
+The tile takes five props:
+
+- the page's range
+- the spec's result
+- the imported nights in the range
+- the picked event type
+- a callback that runs when the user picks a type
+
+`heatmapCells` in `src/trends/heatmap.ts` builds the grid:
+
+- The grid has a row for every night in the result's range.
+- The builder's result leaves out nights with no events, so `heatmapCells` sets every hour of a missing imported night to 0. `heatmapCells` skips nights that weren't imported, and the chart leaves their rows blank.
+- The columns run from 21:00 to 08:00, across midnight. When the range has events outside those hours, the columns widen to include them. A night runs from noon to noon, so the widest grid runs from 12:00 to 11:00.
+- Each cell is `[hour, night, count, bucket]`. `bucket` is the count capped at 4. The chart's visual map colors each cell by `bucket`, and the tooltip shows `count`.
+
+The top row shows the title and the event-type picker, a React Aria `Select` with "All AHI events" and the four AHI types. The heatmap and the line tiles render their top rows with `TileHead`. A link can't contain a control, so the picker is outside the tile's link. Only the chart is a link, and `heatmapHref(events, range)` points it at the explorer with the same spec.
+
+The color ramp uses the picked type's `--heatmap-*` tokens. "All AHI events" uses violet, which is separate from every event type's color. A legend under the chart shows the ramp from 0 to "4+ events per hour" and a dotted box labeled "no data".
+
+The link's accessible name is a sentence from `heatmapDescription`, such as "All AHI events per hour of night, one row per night, Sep 7 to Dec 1. The peak hour is 03:00. Nights with no data are blank." The peak hour is the hour with the most events over the range.
+
+The trends route stores the picked type in its `?events=` search param, such as `/trends/week/2030-01-01/2030-03-31?events=hypopnea`. `TrendsSearch` in `src/trends/params.ts` parses it. A missing or unknown value means all AHI events.
 
 ### Rendering on scroll
 

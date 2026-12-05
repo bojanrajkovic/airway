@@ -1,5 +1,6 @@
 import { SummaryRange, SummaryStep } from "@airway/contract/api/summary";
 import { PlainDateString } from "@airway/contract/dates";
+import { AHI_EVENT_TYPES } from "@airway/contract/query/heatmap";
 import { err, ok, type Result } from "neverthrow";
 import { z } from "zod";
 
@@ -35,3 +36,14 @@ export function parseTrendsParams(params: {
 export function defaultRange(last: Temporal.PlainDate): SummaryRange {
   return { step: SummaryStep.Week, from: last.subtract({ days: DEFAULT_NIGHTS - 1 }), to: last };
 }
+
+/**
+ * Parses the trends route's search params. `events` is the heatmap's event type. A missing or
+ * unknown `events` becomes `all`, so an old or mistyped link still opens the page.
+ */
+export const TrendsSearch = z.object({
+  events: z
+    .enum(["all", ...AHI_EVENT_TYPES])
+    .catch("all")
+    .default("all"),
+});

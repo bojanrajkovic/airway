@@ -122,7 +122,7 @@ function instantLabel(
 }
 
 /** Returns an hour of the night, such as 3, as `03:00`. */
-const hourLabel = (hour: number): string => `${String(hour).padStart(2, "0")}:00`;
+export const hourLabel = (hour: number): string => `${String(hour).padStart(2, "0")}:00`;
 
 /** Returns the last night of the bucket that starts on `start`. */
 function lastNight(start: Temporal.PlainDate, step: SummaryStep): Temporal.PlainDate {
