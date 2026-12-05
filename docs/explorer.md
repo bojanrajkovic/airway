@@ -114,10 +114,33 @@ flowchart LR
 
 - A chart click selects the bucket under the pointer and the group of the line nearest to it (see [Charts](charts.md)). Each chart marks the bucket with a vertical line and a larger point on the group's line.
 - A row click selects the group across every bucket in the result's nights. The table marks the selected group's row.
+- On the focused chart, the arrow keys move a pending selection that only that chart draws. Enter makes it the selection, as a click does. See [Chart keys](#chart-keys).
 - Selecting switches the side panel to the Rows tab and, below 1024 px, opens the drawer or the sheet.
 - A new query clears the selection, because the `/explore` and `/s/$code` routes render `ExplorerPage` with the spec's canonical JSON as its React key.
 
 `Selection` in `src/explore/selection.ts` holds the group and the bucket. The bucket is a date for a night, week, or month step, and an instant for a shorter step.
+
+### Chart keys
+
+Each explorer chart is in the tab order, so a keyboard user can select one bucket of one group:
+
+| Key | What it does |
+|---|---|
+| Left, Right | Moves one bucket earlier or later, and stops at the first and last bucket |
+| Up, Down | Moves to the previous or next charted group, and stops at the first and last |
+| Enter | Selects the bucket and group, the same as a click |
+
+The arrow keys move a pending selection. The focused chart marks it with the same vertical line and larger point that it uses for a clicked bucket. Enter passes the pending selection to `ExplorerPage`, which shows the Rows tab and, below 1024 px, opens the drawer or sheet. When the chart loses focus, it drops the pending selection and marks the selected bucket again.
+
+At the right end of its heading line, the focused chart shows the pending selection's bucket and group as text, such as "Selected: Sep 7 – Sep 13 · Central apnea". Because the arrow keys don't open the chart's tooltip, a keyboard user reads the bucket and group from this text. The text has `aria-live="polite"`, so a screen reader announces each move after it finishes what it's reading.
+
+`chartKey` in `src/explore/chartKeys.ts` decides what a key does. It returns one of three actions:
+
+- `move`, with the next pending selection
+- `select`, for Enter
+- `ignore`, for any other key, which the browser handles
+
+Without a selected bucket on the chart, the first arrow key moves the pending selection to the first bucket. `axisBuckets` lists the buckets that Left and Right move through. On a night, week, or month axis, Left and Right move through every bucket. On an axis with a shorter step, they move through each time where a charted line has a value. These are the same points that a click can select.
 
 ### Rows panel
 

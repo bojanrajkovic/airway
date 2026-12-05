@@ -30,7 +30,7 @@ async function renderResults(): Promise<Awaited<ReturnType<typeof render>>> {
 
 /** Returns the number of lines that the chart draws, once ECharts has drawn it. */
 async function lineCount(screen: Awaited<ReturnType<typeof render>>): Promise<number> {
-  const container = screen.getByRole("img").element();
+  const container = screen.getByRole("application").element();
 
   if (!(container instanceof HTMLElement)) {
     throw new TypeError("expected the chart's container to be an HTML element");
@@ -58,8 +58,10 @@ it("draws an uncharted group's line while its row has keyboard focus", async () 
   const screen = await renderResults();
 
   await expect.poll(async () => await lineCount(screen)).toBe(10);
+  // The first Tab focuses the chart, and the second focuses the table's first row. The twelfth row
+  // is eleven rows down, and the tenth is the last charted.
   await userEvent.tab();
-  // The first row has focus. The twelfth row is eleven rows down, and the tenth is the last charted.
+  await userEvent.tab();
   await userEvent.keyboard("{ArrowDown>11/}");
   await expect.poll(async () => await lineCount(screen)).toBe(11);
   await userEvent.keyboard("{ArrowUp>2/}");

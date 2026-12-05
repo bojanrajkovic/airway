@@ -149,6 +149,13 @@ type ChartProps = {
   onSelect?: (pick: ChartPick) => void;
   /** A bucket and series that the chart marks with a vertical line and a larger point. */
   selected?: ChartPick;
+  /**
+   * Handles a key press while the chart has focus. With it, the chart joins the tab order and has
+   * `role="application"`, so a screen reader passes the arrow keys to the chart.
+   */
+  onKeyDown?: (event: React.KeyboardEvent<HTMLDivElement>) => void;
+  /** Runs when the chart loses focus. */
+  onBlur?: () => void;
 };
 
 /**
@@ -165,6 +172,8 @@ export function Chart({
   highlight,
   onSelect,
   selected,
+  onKeyDown,
+  onBlur,
   ...aria
 }: ChartProps): React.JSX.Element {
   const theme = useChartTheme();
@@ -294,9 +303,11 @@ export function Chart({
       shouldSetOption={() => chart.current !== null}
       style={{ height }}
       // An <img> can't contain a canvas, so the container sets role="img" and screen readers
-      // announce its aria-label.
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-      role="img"
+      // announce its aria-label. A chart with onKeyDown sets role="application" so screen readers
+      // pass it the arrow keys.
+      role={onKeyDown === undefined ? "img" : "application"}
+      {...(onKeyDown === undefined ? {} : { tabIndex: 0, onKeyDown })}
+      {...(onBlur === undefined ? {} : { onBlur })}
       {...aria}
     />
   );

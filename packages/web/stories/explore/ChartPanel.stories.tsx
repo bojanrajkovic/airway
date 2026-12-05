@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import { ChartPanel, type ChartPanelProps } from "../../src/explore/ChartPanel.tsx";
 import { chartSeries } from "../../src/explore/chartSeries.ts";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
@@ -65,6 +65,19 @@ export const MoreThanTenGroups: Story = { args: props(eventsByHour()) };
  * dashed line and fades the other lines.
  */
 export const UnchartedGroupActive: Story = { args: { ...props(eventsByHour()), active: 12 } };
+
+/**
+ * The COUNT chart after a keyboard user focuses it and presses Right twice and Down once. The chart
+ * marks the pending selection, and the line above it names the bucket and group.
+ */
+export const KeyboardSelection: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const [count] = canvas.getAllByRole("application");
+    count?.focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowDown}");
+    await expect(canvas.getByText("Selected: Sep 7 – Sep 13 · Central apnea")).toBeInTheDocument();
+  },
+};
 
 const countAndLast = querySpec({
   v: 1,

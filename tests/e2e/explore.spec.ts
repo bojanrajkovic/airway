@@ -15,7 +15,7 @@ const QUERY = {
 test("a link to COUNT of events by type shows a chart and the results table", async ({ page }) => {
   await page.goto(`/explore?q=${encodeURIComponent(JSON.stringify(QUERY))}`);
 
-  await expect(page.getByRole("img", { name: /^COUNT events per week/v })).toBeVisible();
+  await expect(page.getByRole("application", { name: /^COUNT events per week/v })).toBeVisible();
   await expect(page.getByRole("rowheader", { name: "All groups" })).toBeVisible();
   await expect(page.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
 });
@@ -25,7 +25,7 @@ test("a click on a chart bucket lists its rows in the side panel", async ({ page
   // events.
   const nightly = { v: 1, dataset: "events", nights: NIGHTS, granularity: "night" };
   await page.goto(`/explore?q=${encodeURIComponent(JSON.stringify(nightly))}`);
-  const chart = page.getByRole("img", { name: /^COUNT events per night/v });
+  const chart = page.getByRole("application", { name: /^COUNT events per night/v });
   await expect(chart).toBeVisible();
 
   await chart.click();
