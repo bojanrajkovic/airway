@@ -1,6 +1,7 @@
 import { SummaryStep, type SummaryRange } from "@airway/contract/api/summary";
 import { describe, expect, it } from "vitest";
 import {
+  formatCell,
   formatDuration,
   formatInstant,
   formatMeasure,
@@ -178,5 +179,21 @@ describe("rangeLabel", () => {
     expect(rangeLabel(range(step, "2026-11-02", "2026-11-04"), 1)).toBe(
       `Nov 2 – Nov 4, 2026 · ${count}`,
     );
+  });
+});
+
+describe("formatCell", () => {
+  const zone = "America/New_York";
+
+  it.each([
+    { cell: 1204, unit: undefined, text: "1,204" },
+    { cell: 21.43, unit: { unit: "s", decimals: 1 }, text: "21.4" },
+    { cell: null, unit: undefined, text: "–" },
+    { cell: "resmed", unit: undefined, text: "resmed" },
+    { cell: true, unit: undefined, text: "true" },
+    { cell: Temporal.PlainDate.from("2026-12-01"), unit: undefined, text: "Dec 1" },
+    { cell: at("2026-12-02T10:14Z"), unit: undefined, text: "Dec 2, 05:14 EST" },
+  ])("writes $cell as $text", ({ cell, unit, text }) => {
+    expect(formatCell(cell, unit, zone)).toBe(text);
   });
 });

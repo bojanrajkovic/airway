@@ -1,0 +1,134 @@
+import type { Cell, QueryResult, ResultColumn, SeriesRow } from "@airway/contract/api/query";
+import {
+  calculationKind,
+  calculationLabel,
+  CalculationOp,
+  granularityOf,
+  parseSpec,
+  type QuerySpec,
+} from "@airway/contract/query/spec";
+import { DATASETS } from "@airway/contract/registry/datasets";
+import type { Dataset } from "@airway/contract/registry/define";
+import { displayUnit, type ColumnUnit } from "@airway/contract/registry/units";
+import { COLUMN_UNITS } from "@airway/edf/columns";
+
+/**
+ * Returns the parsed spec for `input`, with every default filled in. Throws on an invalid spec.
+ * `input` is the spec as plain JSON, with strings in place of the contract's enums.
+ */
+export const querySpec = (input: unknown): QuerySpec => parseSpec(input)._unsafeUnwrap();
+
+const datasetOf = (spec: QuerySpec): Dataset =>
+  DATASETS.find(({ name }) => name === spec.dataset) ?? DATASETS[0];
+
+/** Returns a metric column's display unit, which the server sets on its result columns. */
+function unitOf(dataset: Dataset, name: string): ColumnUnit | undefined {
+  const column = dataset.columns.find((one) => one.name === name);
+
+  if (column?.role !== "metric") {
+    return undefined;
+  }
+
+  if (column.unit !== "from_header") {
+    return column.unit;
+  }
+
+  const stored = COLUMN_UNITS.find(
+    ({ dataset: table, column_name }) => table === dataset.name && column_name === name,
+  );
+
+  return stored === undefined ? undefined : displayUnit(stored);
+}
+
+/** Returns the result columns for `spec`: its breakdowns, then its calculations. */
+export function resultColumns(spec: QuerySpec): ResultColumn[] {
+  const dataset = datasetOf(spec);
+  const breakdowns = spec.breakdowns.map((name, index): ResultColumn => {
+    const kind = dataset.columns.find((column) => column.name === name)?.kind ?? "integer";
+
+    return { key: `b${String(index)}`, label: name, kind };
+  });
+  const calculations = spec.calculations.map((calculation, index): ResultColumn => {
+    const unit =
+      calculation.op === CalculationOp.Count || calculation.op === CalculationOp.CountDistinct
+        ? undefined
+        : unitOf(dataset, calculation.column);
+
+    return {
+      key: `c${String(index)}`,
+      label: calculationLabel(calculation),
+      kind: calculationKind(dataset, calculation),
+      ...(unit === undefined ? {} : { unit }),
+    };
+  });
+
+  return [...breakdowns, ...calculations];
+}
+
+/**
+ * Describes one synthetic group: its breakdown values, its totals, and its values in each bucket.
+ * `values` returns null for a bucket without dataset rows, and `queryResult` leaves that bucket
+ * out of the series.
+ */
+export type GroupFill = {
+  breakdowns: Cell[];
+  totals: Cell[];
+  values: (bucket: Temporal.Instant | Temporal.PlainDate, index: number) => Cell[] | null;
+};
+
+/**
+ * Describes a synthetic result: the nights in its range, its groups in rank order, the buckets
+ * passed to `GroupFill.values`, and whether the result is truncated.
+ */
+export type ResultFill = {
+  nights: QueryResult["nights"];
+  groups: GroupFill[];
+  buckets?: (Temporal.Instant | Temporal.PlainDate)[];
+  truncated?: boolean;
+};
+
+/**
+ * Returns a synthetic `QueryResult` for `spec`, in the shape that `query.run` returns. Each entry
+ * of `groups` becomes a group, ranked in list order. When the spec has a granularity, the series
+ * has one row per group per bucket, minus the buckets where that group's `values` returns null.
+ */
+export function queryResult(
+  spec: QuerySpec,
+  { nights, groups, buckets = [], truncated = false }: ResultFill,
+): QueryResult {
+  const granularity = granularityOf(datasetOf(spec), spec);
+  const rows = groups.flatMap(({ values }, index) =>
+    buckets.flatMap((bucket, bucketIndex): SeriesRow[] => {
+      const cells = values(bucket, bucketIndex);
+
+      return cells === null ? [] : [{ bucket, group: index + 1, values: cells }];
+    }),
+  );
+
+  return {
+    columns: resultColumns(spec),
+    nights,
+    groups: groups.map(({ breakdowns, totals }, index) => ({
+      rank: index + 1,
+      breakdowns,
+      totals,
+    })),
+    ...(granularity === undefined ? {} : { series: { granularity, rows } }),
+    truncated,
+  };
+}
+
+/** Returns the first night of each week from the Monday of `from`'s week through `to`. */
+export function weeks(from: Temporal.PlainDate, to: Temporal.PlainDate): Temporal.PlainDate[] {
+  const starts: Temporal.PlainDate[] = [];
+
+  for (
+    let week = from.subtract({ days: from.dayOfWeek - 1 });
+    Temporal.PlainDate.compare(week, to) <= 0;
+    week = week.add({ weeks: 1 })
+  ) {
+    starts.push(week);
+  }
+
+  return starts;
+}
