@@ -2,6 +2,27 @@
 
 This doc describes the explorer page, its links, and the query history.
 
+## Layout
+
+`ExplorerLayout` (`src/explore/ExplorerLayout.tsx`) lays out the page's areas and contains only markup and CSS. The route passes each area's content as a prop.
+
+```mermaid
+flowchart LR
+  subgraph page["page column"]
+    direction TB
+    title["title row: Explore, Builder | SQL"] ~~~ editor["editor area"] ~~~ actions["action row"] ~~~ results["results area"]
+  end
+  page ~~~ panel["side panel: Rows | History"]
+```
+
+- The title row has the `<h1>` and two links. Builder goes to `/explore`, and SQL goes to `/explore/sql`. The link to the current view has `aria-current="page"`. Builder and SQL are links instead of tabs because each view has its own URL.
+- The editor area holds the query editor. Both routes leave it empty until the builder and the SQL editor exist.
+- The action row is under the editor area.
+- The results area shows the "No results yet" empty state until the explorer loads results.
+- The side panel (`src/explore/SidePanel.tsx`) has the Rows and History tabs. Each tab shows one placeholder sentence. At 1024 px and wider, the panel is a 340 px column on the right with a rule on its left. Below 1024 px, CSS hides it.
+
+The `/explore` and `/explore/sql` routes both render `ExplorerPage` (`src/explore/ExplorerPage.tsx`), which passes each area its content. When `/explore` can't read `q`, the route renders the `<h1>` and the [unreadable-link panel](#url-state) in place of the layout.
+
 ## URL state
 
 `/explore` reads its query from the `q` search param. `q` is the query's [canonical JSON](query.md#canonical-form), percent-encoded, as `toExploreUrl` writes it.

@@ -9,10 +9,8 @@ import {
   TabPanels as RACTabPanels,
   type TabPanelProps,
   TabPanel as RACTabPanel,
-  SelectionIndicator,
   type TabPanelsProps
 } from 'react-aria-components/Tabs';
-import {composeRenderProps} from 'react-aria-components/composeRenderProps';
 import './Tabs.css';
 
 export function Tabs(props: TabsProps) {
@@ -24,16 +22,7 @@ export function TabList<T>(props: TabListProps<T>) {
 }
 
 export function Tab(props: TabProps) {
-  return (
-    <RACTab {...props}>
-      {composeRenderProps(props.children, children => (
-        <>
-          {children}
-          <SelectionIndicator />
-        </>
-      ))}
-    </RACTab>
-  );
+  return <RACTab {...props} />;
 }
 
 export function TabPanels<T>(props: TabPanelsProps<T>) {
