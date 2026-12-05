@@ -32,6 +32,7 @@ Each `ScannedFile` has its path relative to the folder, its kind, its night, and
   - the warning count
   - the checksum result
   - the number of bad records
+- `readEdfRecords(ctx, path, request)` reads a file's header and then only the records that the request selects, in an `edf.read_records` span. The waveform viewer's window reader uses it ([Waveforms](waveforms.md)). It first compares the file's size with `request.size`, the size at import. When the sizes differ or the file is gone, it returns `file_changed` before it reads any records, because the imported records may be at other offsets. The request's `range` function receives the header and returns the records to read, and `readEdfRecords` cuts that range to the records on disk. The span records the path, the number of records read, and their bytes.
 
 `readEdfHeader` turns each header warning, such as a `startdate_mismatch`, into an `edf.warning` span event with the warning's kind and details, and logs the warning at `warn` with the file's path. `readEdfFile` only counts the warnings, because `readEdfHeader` logged them when the readiness check read the header.
 
@@ -138,6 +139,7 @@ const flow = signals.value["Flow.40ms"];
 - A physical value is `physicalMin + (digital - digitalMin) × step`. A digital value outside the signal's digital range reads as NaN, because the machine writes -1 there to mean "no value".
 - Signals that weren't asked for, Crc16 among them, are skipped by byte offset.
 - `readSignals` and `readAnnotations` both need the file's bytes through its last record. When the bytes end sooner, as they do after a header-only read, each function returns `bytes_too_short`.
+- `readRecords(bytes, file, labels)` decodes bytes that hold only records and start at the first byte of a record. `readSignals` and any caller that read part of a file call it.
 
 ### Annotations
 

@@ -16,11 +16,14 @@ import {
 } from "@airway/edf/file";
 import {
   FIXED_BYTES,
+  isReadable,
   readHeader,
+  recordBytes,
   type EdfFileHeaders,
   type EdfReadError,
   type EdfWarning,
 } from "@airway/edf/header";
+import { readRecords, type EdfSamples, type RecordRange } from "@airway/edf/signals";
 import type { Logger } from "../logger.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
@@ -222,6 +225,96 @@ export function readEdfFile(
         if (file.badRecords.length > 0) {
           logger.warn({ badRecords: file.badRecords }, "EDF records don't match their Crc16");
         }
+
+        return read;
+      });
+  });
+}
+
+/**
+ * Reports that a file's size differs from its size at import, or that the file is gone. The
+ * records that ingest read are then at other offsets, or missing.
+ */
+export type FileChanged = { kind: "file_changed"; path: string };
+
+/** Selects what `readEdfRecords` reads from one file. */
+export type RecordsRequest<L extends string> = {
+  /** `size` is the file's size in bytes when ingest imported it. */
+  size: number;
+  labels: readonly L[];
+  /**
+   * Returns the records to read once the header is known. `readEdfRecords` cuts the range to the
+   * records that the file has.
+   */
+  range: (file: EdfFileHeaders) => Required<RecordRange>;
+};
+
+/**
+ * Holds the samples of the records that `readEdfRecords` read. `fromRecord` is the number of the
+ * first record read, and `bytesRead` counts the record bytes.
+ */
+export type EdfRecords<L extends string> = {
+  file: EdfFileHeaders;
+  fromRecord: number;
+  samples: EdfSamples<L>;
+  bytesRead: number;
+};
+
+/**
+ * Reads the header of the EDF file at `path` and then only the records that `request.range`
+ * selects, in an `edf.read_records` span. `path` is relative to the CPAP data folder. The span
+ * records the path, the number of records read, and their bytes.
+ *
+ * Returns `file_changed` before it reads any records when the file is gone or its size differs
+ * from `request.size`. A file that holds only a header returns empty sample arrays.
+ */
+export function readEdfRecords<L extends string>(
+  ctx: Pick<AppContext, "config">,
+  path: string,
+  { size, labels, range }: RecordsRequest<L>,
+): ResultAsync<EdfRecords<L>, EdfFileError | FileChanged> {
+  const changed: FileChanged = { kind: "file_changed", path };
+  const records = (handle: FileHandle): ResultAsync<EdfRecords<L>, EdfFileError | FileChanged> =>
+    ResultAsync.fromPromise(handle.stat(), readFailed(path))
+      .andThen((stat) => (stat.size === size ? headerFromHandle(handle, path) : errAsync(changed)))
+      .andThen((file) => {
+        if (file.size.verdict === "reject") {
+          return errAsync(withPath(path)({ kind: "size_rejected", reason: file.size.reason }));
+        }
+
+        const onDisk = isReadable(file) ? file.size.records : 0;
+        const wanted = range(file);
+        const fromRecord = Math.min(Math.max(wanted.fromRecord, 0), onDisk);
+        const toRecord = Math.min(Math.max(wanted.toRecord, fromRecord), onDisk);
+        const stride = recordBytes(file);
+        const length = (toRecord - fromRecord) * stride;
+
+        return ResultAsync.fromPromise(
+          handle.read(
+            new Uint8Array(length),
+            0,
+            length,
+            file.header.headerBytes + fromRecord * stride,
+          ),
+          readFailed(path),
+        ).andThen(({ buffer, bytesRead }) =>
+          readRecords(buffer.subarray(0, bytesRead), file, labels)
+            .map((samples) => ({ file, fromRecord, samples, bytesRead }))
+            .mapErr(withPath(path)),
+        );
+      });
+
+  return inSpanAsync("edf.read_records", (span) => {
+    span.setAttribute("airway.file.path", path);
+
+    return ResultAsync.fromPromise(open(join(ctx.config.cpapDataPath, path), "r"), readFailed(path))
+      .orElse((error) => errAsync(isNotFound(error.cause) ? changed : error))
+      .andThen((handle) => closeAfter(handle, records(handle)))
+      .map((read) => {
+        span.setAttributes({
+          "edf.records_read": read.bytesRead / recordBytes(read.file),
+          "airway.file.bytes_read": read.bytesRead,
+        });
 
         return read;
       });

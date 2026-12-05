@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isReadable, readHeader } from "../src/header.ts";
-import { readSignals, type RecordRange } from "../src/signals.ts";
+import { isReadable, readHeader, recordBytes } from "../src/header.ts";
+import { readRecords, readSignals, type RecordRange } from "../src/signals.ts";
 import { readable } from "./readable.ts";
 import { crc16, flow, plain, withSamples, type HeaderFields, type SignalFields } from "./bytes.ts";
 
@@ -47,6 +47,20 @@ describe("readSignals", () => {
     const part = readSignals(bytes, file, ["Flow.40ms"], { fromRecord: 3, toRecord: 5 });
 
     expect(part._unsafeUnwrap()["Flow.40ms"]).toEqual(full.subarray(6, 10));
+  });
+
+  it("reads the same samples from a range's bytes alone as from the whole file", () => {
+    const bytes = withSamples(
+      fields(6),
+      Array.from({ length: 6 }, (_, n) => record(n + 1)),
+    );
+    const file = readable(bytes);
+    const offset = (n: number): number => file.header.headerBytes + n * recordBytes(file);
+    const labels = ["Flow.40ms", "Leak.2s"] as const;
+
+    expect(readRecords(bytes.subarray(offset(3), offset(5)), file, labels)).toEqual(
+      readSignals(bytes, file, labels, { fromRecord: 3, toRecord: 5 }),
+    );
   });
 
   it("reads records past the header's count", () => {
