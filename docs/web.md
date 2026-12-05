@@ -241,6 +241,8 @@ The fields format dates for the browser's locale, so in US English they show `11
 
 `Tab` marks the current tab with bold, underlined text, like the current link in the header, in place of the registry's sliding selection indicator.
 
+`GridList` draws a list with a dotted rule above each item, like the table's rows, in place of the registry's grid of cards. When the pointer is over an item that has an action, the item shows the selected-row background.
+
 Two changes to the copied date components fix errors that the axe accessibility checker reports. `DatePicker` and `DateRangePicker` wrap the calendar in a `Dialog` so that the popover has an accessible name. Each calendar's `<header>` has `role="presentation"`, because a `<header>` inside the calendar would otherwise be a second banner landmark.
 
 ## Component gallery
