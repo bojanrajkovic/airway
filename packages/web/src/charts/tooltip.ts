@@ -1,5 +1,5 @@
 import type { ColumnUnit } from "@airway/contract/registry/units";
-import { formatMeasure, shortNightLabel } from "../lib/format.ts";
+import { formatMeasure, nightLabel, shortNightLabel } from "../lib/format.ts";
 import { axisTitle, type TimeAxis } from "./axes.ts";
 import styles from "./Chart.module.css";
 import { echarts, type TooltipParams } from "./echarts.ts";
@@ -80,5 +80,45 @@ export function axisTooltip(
     }));
 
     return tooltipHtml(axisTitle(axis, axisValue, zone), [...rows, ...marks]);
+  };
+}
+
+/** Resolves to the fields of a tooltip point that `cellTooltip` reads. */
+export type CellPoint = Pick<Exclude<TooltipParams, unknown[]>, "seriesIndex" | "value">;
+
+/**
+ * Returns the formatter for a heatmap cell's tooltip. A cell's value is `[x, night, count]`: the x
+ * category, the night as an ISO date, and the count. The tooltip's title is the night. Its one row
+ * shows the x category, formatted by `axisTitle`, and the count, rounded to its series' unit. Like
+ * `axisTooltip`'s formatter, this formatter escapes every interpolated string and styles its markup
+ * with classes.
+ */
+export function cellTooltip(
+  axis: TimeAxis,
+  units: ColumnUnit[],
+  zone: string,
+): (params: CellPoint | CellPoint[]) => string {
+  return (params) => {
+    const point = Array.isArray(params) ? params[0] : params;
+    const value = point?.value;
+    const unit = point?.seriesIndex === undefined ? undefined : units[point.seriesIndex];
+
+    if (!Array.isArray(value) || unit === undefined) {
+      return "";
+    }
+
+    const [x, night, count] = value;
+
+    if (
+      (typeof x !== "string" && typeof x !== "number") ||
+      typeof night !== "string" ||
+      typeof count !== "number"
+    ) {
+      return "";
+    }
+
+    return tooltipHtml(nightLabel(Temporal.PlainDate.from(night)), [
+      { label: axisTitle(axis, x, zone), value: formatMeasure(count, unit), marker: null },
+    ]);
   };
 }

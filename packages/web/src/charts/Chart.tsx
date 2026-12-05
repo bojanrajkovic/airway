@@ -6,7 +6,7 @@ import { axisOption, type TimeAxis } from "./axes.ts";
 import { echarts, type ChartOption, type ChartSeries, type EChartsType } from "./echarts.ts";
 import { MARKER_PATHS, markerBuckets, type Marker, type MarkerBucket } from "./markers.ts";
 import { useChartTheme, type ChartTheme } from "./theme.ts";
-import { axisTooltip } from "./tooltip.ts";
+import { axisTooltip, cellTooltip } from "./tooltip.ts";
 
 // The mockups draw the second series with 4 px dashes and 3 px gaps.
 const DASHED = [4, 3];
@@ -100,22 +100,16 @@ export function Chart({ height, x, series, option, ...aria }: ChartProps): React
   }, [theme]);
 
   const markers = x.kind === "night" ? markerBuckets(x.markers ?? [], x.step, x.buckets) : [];
+  const units = series.map(({ unit }) => unit);
   const chartOption: ChartOption = {
     ...(markers.length > 0 && { grid: MARKER_GRID }),
     ...option,
     xAxis: axisOption(x, zone, MAX_TICKS),
     // The axis tooltip shows one y value per series. A heatmap cell has a count for an x and y
-    // pair, so only line charts show the axis tooltip.
-    tooltip: {
-      show: series.every(({ type }) => type === "line"),
-      trigger: "axis",
-      formatter: axisTooltip(
-        x,
-        series.map(({ unit }) => unit),
-        markers,
-        zone,
-      ),
-    },
+    // pair, so a chart with a heatmap uses an item tooltip, which shows the hovered cell.
+    tooltip: series.every(({ type }) => type === "line")
+      ? { trigger: "axis", formatter: axisTooltip(x, units, markers, zone) }
+      : { trigger: "item", formatter: cellTooltip(x, units, zone) },
     series: series.map((item, index) => {
       if (index === 0 && markers.length > 0) {
         return {
