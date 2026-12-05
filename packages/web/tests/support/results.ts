@@ -11,6 +11,7 @@ import { DATASETS } from "@airway/contract/registry/datasets";
 import type { Dataset } from "@airway/contract/registry/define";
 import { displayUnit, type ColumnUnit } from "@airway/contract/registry/units";
 import { COLUMN_UNITS } from "@airway/edf/columns";
+import type { Marker } from "../../src/charts/markers.ts";
 
 /**
  * Returns the parsed spec for `input`, with every default filled in. Throws on an invalid spec.
@@ -138,6 +139,12 @@ export const STORY_NIGHTS = {
   from: Temporal.PlainDate.from("2026-09-04"),
   to: Temporal.PlainDate.from("2026-12-02"),
 };
+
+/** A synthetic settings change and note in `STORY_NIGHTS`. */
+export const STORY_MARKERS: Marker[] = [
+  { kind: "settings", night: Temporal.PlainDate.from("2026-10-05"), label: "EPR 3 → 2" },
+  { kind: "note", night: Temporal.PlainDate.from("2026-11-19"), label: "Robin had a cold" },
+];
 
 /** Resolves to a synthetic query result and its spec. */
 export type SpecResult = { spec: QuerySpec; result: QueryResult };
