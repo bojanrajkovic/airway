@@ -52,9 +52,15 @@ export type WaveformSeries = { unit: string; pieces: WaveformPiece[] };
 
 /**
  * Describes an event that the machine flagged. `duration` is in seconds, and it's null for an
- * event that lacks a duration.
+ * event that lacks a duration. `outsideMaskOn` is true for an event that fell outside every
+ * mask-on period of its night.
  */
-export type WaveformEvent = { ts: Temporal.Instant; type: EventType; duration: number | null };
+export type WaveformEvent = {
+  ts: Temporal.Instant;
+  type: EventType;
+  duration: number | null;
+  outsideMaskOn: boolean;
+};
 
 /** `waveform.window` returns each signal's values over the window, keyed by signal name. */
 export type WaveformData = {

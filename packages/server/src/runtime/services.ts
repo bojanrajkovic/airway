@@ -9,6 +9,7 @@ import { QueryService } from "../query/query-service.ts";
 import { QueryRunner } from "../query/run.ts";
 import { SqlService } from "../sql/sql-service.ts";
 import { SummaryService } from "../trends/summary-service.ts";
+import { WaveformService } from "../waveform/waveform-service.ts";
 import type { AppContext } from "./context.ts";
 
 /**
@@ -19,6 +20,7 @@ export type Services = {
   query: Record<Channel, QueryService>;
   sql: Record<Channel, SqlService>;
   summary: Record<Channel, SummaryService>;
+  waveform: Record<Channel, WaveformService>;
   links: ShortLinks;
   history: HistoryStore;
   notes: NotesService;
@@ -74,6 +76,10 @@ export function createServices(ctx: AppContext): Services {
     imported: {
       [Channel.Web]: new ImportedData(runners[Channel.Web]),
       [Channel.Mcp]: new ImportedData(runners[Channel.Mcp]),
+    },
+    waveform: {
+      [Channel.Web]: new WaveformService(runners[Channel.Web]),
+      [Channel.Mcp]: new WaveformService(runners[Channel.Mcp]),
     },
     runs: new Runs({ ...queries, links, history }),
   };
