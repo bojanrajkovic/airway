@@ -63,6 +63,7 @@
 .actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-8);
   padding: var(--space-8) 0 0;
 }
@@ -84,4 +85,9 @@
     outline: var(--focus-ring-width) solid var(--color-focus-ring);
     outline-offset: var(--focus-ring-width);
   }
+}
+
+.copied {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-label);
 }

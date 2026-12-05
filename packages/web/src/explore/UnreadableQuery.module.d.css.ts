@@ -1,5 +1,6 @@
 declare const styles: {
   readonly "actions": string;
+  readonly "copied": string;
   readonly "issue": string;
   readonly "issues": string;
   readonly "label": string;
