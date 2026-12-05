@@ -14,6 +14,14 @@ const STATUS_LABELS: Record<LastNightSummary["status"], string> = {
   unused: "Not used",
 };
 
+/** Lists the indexes that the AHI cell always shows beside the AHI, each with its caption. */
+const AHI_PARTS = [
+  ["oai", "Obstructive"],
+  ["cai", "Central"],
+  ["hi", "Hypopnea"],
+] as const;
+const UNCLASSIFIED = ["uai", "Unclassified"] as const;
+
 /** Resolves to a figure's number and unit as text, and whether its value is null. */
 type Figure = { value: string; unit: string; empty: boolean };
 
@@ -27,13 +35,9 @@ function figure(values: Record<string, number | null>, name: string): Figure {
   };
 }
 
-/** Renders a figure's number and unit above its caption. A secondary figure's number uses the regular font weight. */
-function figureSpan(
-  { value, unit, empty }: Figure,
-  caption: string,
-  secondary: boolean,
-): React.JSX.Element {
-  const classes = [styles.value, secondary ? styles.secondary : "", empty ? styles.empty : ""];
+/** Renders a figure's number and unit above its caption. */
+function figureSpan({ value, unit, empty }: Figure, caption: string): React.JSX.Element {
+  const classes = [styles.value, empty ? styles.empty : ""];
 
   return (
     <span className={styles.figure}>
@@ -51,8 +55,9 @@ function figureSpan(
  * night's dates. A label beside the title shows the status of a pending, missing, or unused night.
  *
  * - An arrived night shows usage, AHI, leak P95, pressure P95, sessions, and the longest unbroken
- *   stretch. The AHI cell adds the obstructive, central, and hypopnea indexes, and the pressure P95
- *   caption adds the median pressure. A figure whose value is null shows an en dash.
+ *   stretch. Beside the AHI, the obstructive, central, and hypopnea indexes appear in two columns
+ *   of smaller type. When the unclassified apnea index is above 0, the cell shows it too, so the
+ *   indexes add up to the AHI. The pressure P95 caption adds the median pressure. A figure whose value is null shows an en dash.
  * - A pending or missing night shows a message with its deadline in the home time zone.
  * - For an unused night, the card shows usage as `0h 00m` and a message that the machine recorded
  *   no use.
@@ -67,6 +72,8 @@ export function LastNightCard({ lastNight }: { lastNight: LastNightSummary }): R
         ? { usage: 0 }
         : {};
   const read = (name: string): Figure => figure(values, name);
+  // Most nights have no unclassified apneas, so the card shows that index only when it is above 0.
+  const parts = [...AHI_PARTS, ...((values["uai"] ?? 0) > 0 ? [UNCLASSIFIED] : [])];
 
   return (
     <section aria-labelledby={titleId} className={styles.card}>
@@ -91,35 +98,32 @@ export function LastNightCard({ lastNight }: { lastNight: LastNightSummary }): R
         <p className={styles.message}>The machine recorded no use last night.</p>
       ) : null}
       <div className={styles.grid}>
+        <div className={`${styles.cell} ${styles.wide}`}>{figureSpan(read("usage"), "Usage")}</div>
         <div className={`${styles.cell} ${styles.wide}`}>
-          {figureSpan(read("usage"), "Usage", false)}
+          {figureSpan(read("ahi"), "AHI")}
+          <span className={styles.parts}>
+            {parts.map(([name, caption]) => {
+              const { value, empty } = read(name);
+
+              return (
+                <span className={styles.part} key={name}>
+                  <span className={empty ? styles.empty : undefined}>{value}</span>{" "}
+                  <span className={styles.caption}>{caption}</span>
+                </span>
+              );
+            })}
+          </span>
         </div>
-        <div className={`${styles.cell} ${styles.wide}`}>
-          {figureSpan(read("ahi"), "AHI", false)}
-          <span aria-hidden="true" className={styles.slash}>
-            /
-          </span>
-          {figureSpan(read("oai"), "Obstructive", true)}
-          <span aria-hidden="true" className={styles.slash}>
-            /
-          </span>
-          {figureSpan(read("cai"), "Central", true)}
-          <span aria-hidden="true" className={styles.slash}>
-            /
-          </span>
-          {figureSpan(read("hi"), "Hypopnea", true)}
-        </div>
-        <div className={styles.cell}>{figureSpan(read("leak_p95"), "Leak P95", false)}</div>
+        <div className={styles.cell}>{figureSpan(read("leak_p95"), "Leak P95")}</div>
         <div className={styles.cell}>
           {figureSpan(
             read("mask_pressure_p95"),
             `Pressure P95 · median ${read("mask_pressure_p50").value}`,
-            false,
           )}
         </div>
-        <div className={styles.cell}>{figureSpan(read("sessions"), "Sessions", false)}</div>
+        <div className={styles.cell}>{figureSpan(read("sessions"), "Sessions")}</div>
         <div className={styles.cell}>
-          {figureSpan(read("longest_stretch"), "Longest unbroken stretch", false)}
+          {figureSpan(read("longest_stretch"), "Longest unbroken stretch")}
         </div>
       </div>
     </section>

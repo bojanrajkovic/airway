@@ -44,6 +44,30 @@ describe("LastNightCard", () => {
     await expect.element(screen.getByText("10.80 cmH2O")).toBeVisible();
     await expect.element(screen.getByText("Pressure P95 · median 9.40")).toBeVisible();
     await expect.element(screen.getByText("4h 31m")).toBeVisible();
+    await expect.element(screen.getByText("Unclassified")).not.toBeInTheDocument();
+  });
+
+  it("adds the unclassified apnea index when it is above 0", async () => {
+    const screen = await renderCard({
+      night: NIGHT,
+      status: "arrived",
+      arrivedAt: Temporal.Instant.from("2030-01-02T12:00:00Z"),
+      values: { usage: 432, ahi: 2.7, oai: 1.5, cai: 0.6, hi: 0.3, uai: 0.3 },
+    });
+
+    await expect.element(screen.getByText("Unclassified")).toBeVisible();
+  });
+
+  it("leaves out an unclassified apnea index of 0", async () => {
+    const screen = await renderCard({
+      night: NIGHT,
+      status: "arrived",
+      arrivedAt: Temporal.Instant.from("2030-01-02T12:00:00Z"),
+      values: { usage: 432, ahi: 2.4, oai: 1.5, cai: 0.6, hi: 0.3, uai: 0 },
+    });
+
+    await expect.element(screen.getByText("Hypopnea")).toBeVisible();
+    await expect.element(screen.getByText("Unclassified")).not.toBeInTheDocument();
   });
 
   it("shows an en dash for a null value", async () => {

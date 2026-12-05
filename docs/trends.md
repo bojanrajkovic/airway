@@ -268,7 +268,7 @@ A night with no STR.edf record counts as used. STR.edf arrives with the night's 
 
 `LastNightCard` in `packages/web/src/trends/LastNightCard.tsx` shows the `LastNightSummary` at the top of the trends page. Its title includes the night's dates, such as "Last night Tue Dec 1 → Wed Dec 2". `summary.lastNight` decides the status and the deadline, and the card only formats them.
 
-The card's grid has 2 columns on a phone, 4 from 640 px, and 8 from 1024 px. Usage and AHI each span two columns. The AHI cell shows four numbers, each above its label: AHI, Obstructive, Central, and Hypopnea. The other four cells show leak P95, pressure P95, sessions, and the longest unbroken stretch. The pressure P95 caption also shows the median pressure. `nightsUnit` and `measureParts` read units and rounding from the registry, as they do for the tiles. A figure whose value is null shows an en dash.
+The card's grid has 2 columns on a phone, 4 from 640 px, and 8 from 1024 px. Usage and AHI each span two columns. The AHI cell shows the AHI and, beside it in smaller type, the obstructive, central, and hypopnea indexes in two columns. When the night's unclassified apnea index is above 0, the cell shows it too, so the indexes add up to the AHI. The other four cells show leak P95, pressure P95, sessions, and the longest unbroken stretch. The pressure P95 caption also shows the median pressure. `nightsUnit` and `measureParts` read units and rounding from the registry, as they do for the tiles. A figure whose value is null shows an en dash.
 
 | Status | Label beside the title | Message | Figures |
 |---|---|---|---|
