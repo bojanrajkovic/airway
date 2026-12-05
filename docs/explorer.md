@@ -31,7 +31,7 @@ The side panel has three placements:
 | 640–1023 px | A drawer on the right edge, up to 420 px wide | The "Rows and history" button at the right end of the action row |
 | Below 640 px | A sheet at the bottom, 75% of the viewport tall | The same button |
 
-`ExplorerLayout` reads the width with `useMediaQuery("(width >= 1024px)")` from `src/lib/useMediaQuery.ts`. At 1024 px and wider it renders the panel in an `<aside>`. Below that it renders the button, which opens the same `SidePanel` in the `Modal` and `Dialog` from `src/ui/aria/`. A modal traps focus and dims the page behind a scrim, and the docked column must leave focus and the page alone. CSS can't turn focus trapping on or off, so `ExplorerLayout` chooses between the two in React. CSS places the modal as the drawer or the sheet. The dialog closes with its × button, with Escape, or with a tap outside it, and focus returns to the "Rows and history" button.
+`ExplorerLayout` reads the width with `useMediaQuery("(width >= 1024px)")` from `src/lib/useMediaQuery.ts`. At 1024 px and wider it renders the panel in an `<aside>`. Below that it renders the button, which opens the same `SidePanel` in the `Modal` and `Dialog` from `src/ui/aria/`. A modal traps focus and dims the page behind a scrim, and the docked column must leave focus and the page alone. CSS can't turn focus trapping on or off, so `ExplorerLayout` chooses between the two in React. CSS places the modal as the drawer or the sheet. The dialog closes with its × button, with Escape, or with a tap outside it, and focus returns to the "Rows and history" button. `ExplorerPage` holds the dialog's open state and passes it to `ExplorerLayout` as `panelOpen`, so a selection can open the dialog.
 
 ## Results
 
@@ -97,7 +97,27 @@ A group is active while the pointer is over its row in the results table or the 
 4. The table, with one row per group. Each breakdown has a column, and each calculation has a column with its unit in the header, such as "P95(duration) · s". `shownColumns` in `labels.ts` gives a mean of whole numbers, such as AVG of an event count, one decimal, so 2.6 doesn't show as 3. The row of each charted group starts with a swatch of its line's color. The charts point screen readers to the table with `aria-describedby`.
 5. An "All groups" row under the table, with each calculation computed over every group together. `Results` leaves the row out when its `allGroups` prop is null.
 
-The table is `ResultTable` (`src/ui/ResultTable.tsx`). It takes rows of values and a list of columns, each with a label, a kind, and a unit. It writes each value with `formatCell` and aligns numbers right, except in the first column, which names the row. It shows the first 200 rows, and a "Show 200 more" button under it shows the next 200. `ResultTable` takes only columns and rows, so other pages that show query rows can use it. `ResultTable` calls the optional `onRowActiveChange` with a row's ID when the pointer enters or leaves the row, and when the row gains or loses focus.
+The table is `ResultTable` (`src/ui/ResultTable.tsx`). It takes rows of values and a list of columns, each with a label, a kind, and a unit. It writes each value with `formatCell` and aligns numbers right, except in the first column, which names the row. It shows the first 200 rows, and a "Show 200 more" button under it shows the next 200. `ResultTable` takes only columns and rows, so other pages that show query rows can use it. `ResultTable` calls the optional `onRowActiveChange` with a row's ID when the pointer enters or leaves the row, and when the row gains or loses focus. With the optional `selection`, a click, Enter, or Space on a row selects the row and passes its ID to `selection.onSelect`. The row whose ID is `selection.selectedId` shows as selected.
+
+### Selection
+
+A click on a chart point or a results row selects a group, and the Rows tab lists the group's rows. `ExplorerPage` holds the selection in React state, so the URL doesn't change.
+
+```mermaid
+flowchart LR
+  chart["click on a chart"] -->|"pickPoint: bucket and nearest line"| select["selection: group and bucket"]
+  row["click, Enter, or Space on a table row"] -->|"group, every bucket"| select
+  select --> tab["Rows tab shown"]
+  select --> open["below 1024 px, the drawer or sheet opens"]
+  select --> mark["charts mark the bucket, and the table marks the row"]
+```
+
+- A chart click selects the bucket under the pointer and the group of the line nearest to it (see [Charts](charts.md)). Each chart marks the bucket with a vertical line and a larger point on the group's line.
+- A row click selects the group across every bucket in the result's nights. The table marks the selected group's row.
+- Selecting switches the side panel to the Rows tab and, below 1024 px, opens the drawer or the sheet.
+- A new query clears the selection, because the `/explore` route renders `ExplorerPage` with the spec's canonical JSON as its React key.
+
+`Selection` in `src/explore/selection.ts` holds the group and the bucket. The bucket is a date for a night, week, or month step, and an instant for a shorter step.
 
 ## URL state
 

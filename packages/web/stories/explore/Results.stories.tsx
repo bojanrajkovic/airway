@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import { Results } from "../../src/explore/Results.tsx";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import {
@@ -16,6 +16,11 @@ const ZONE = "America/New_York";
 const RAN_AT = Temporal.Instant.from("2026-12-03T02:14Z");
 const byType = eventsByType();
 const byHour = eventsByHour();
+const [obstructive] = byType.result.groups;
+
+if (obstructive === undefined) {
+  throw new Error("the story's result has no groups");
+}
 
 const meta = {
   component: Results,
@@ -26,7 +31,14 @@ const meta = {
       </HomeZoneProvider>
     ),
   ],
-  args: { ...byType, ranAt: RAN_AT, allGroups: [427, 19.8], markers: [] },
+  args: {
+    ...byType,
+    ranAt: RAN_AT,
+    allGroups: [427, 19.8],
+    markers: [],
+    selection: null,
+    onSelect: fn(),
+  },
 } satisfies Meta<typeof Results>;
 
 export default meta;
@@ -38,6 +50,17 @@ export const TwoCalculations: Story = {};
 
 /** The same query with a settings change and a note marked on their weeks. */
 export const WithMarkers: Story = { args: { markers: STORY_MARKERS } };
+
+/** The same query after a click on the obstructive apneas' point in the week of Nov 23. */
+export const SelectedBucket: Story = {
+  args: {
+    markers: STORY_MARKERS,
+    selection: {
+      group: obstructive,
+      bucket: Temporal.PlainDate.from("2026-11-23"),
+    },
+  },
+};
 
 const countByType = querySpec({
   v: 1,

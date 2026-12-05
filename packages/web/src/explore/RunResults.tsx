@@ -7,9 +7,17 @@ import { toPageError } from "../ui/pageError.tsx";
 import { allGroupsOptions, runOptions } from "./queries.ts";
 import { Results } from "./Results.tsx";
 import styles from "./RunResults.module.css";
+import type { Selection } from "./selection.ts";
 
-/** Resolves to the query that the results area runs and shows. */
-export type RunResultsProps = { spec: QuerySpec };
+/**
+ * Resolves to the query that the results area runs and shows, the selected group and bucket, and
+ * the function that receives a new selection.
+ */
+export type RunResultsProps = {
+  spec: QuerySpec;
+  selection: Selection | null;
+  onSelect: (selection: Selection) => void;
+};
 
 /** Returns the server's error message for a failed request, or a no-access message for a 403. */
 function errorText(error: unknown): string {
@@ -25,7 +33,7 @@ function errorText(error: unknown): string {
  * the result's nights and passes them to the charts as markers. When the "All groups" row or the
  * markers fail to load, a line under the results shows the error.
  */
-export function RunResults({ spec }: RunResultsProps): React.JSX.Element {
+export function RunResults({ spec, selection, onSelect }: RunResultsProps): React.JSX.Element {
   const { api } = useRouteContext({ from: "__root__" });
   const run = useQuery(runOptions(api, spec), api.queryClient);
   const allGroups = useQuery(allGroupsOptions(api, spec), api.queryClient);
@@ -65,8 +73,10 @@ export function RunResults({ spec }: RunResultsProps): React.JSX.Element {
       <Results
         allGroups={allGroups.data?.groups[0]?.totals ?? null}
         markers={trendMarkers(changes.data ?? [], notes.data ?? [])}
+        onSelect={onSelect}
         ranAt={Temporal.Instant.fromEpochMilliseconds(run.dataUpdatedAt)}
         result={run.data}
+        selection={selection}
         spec={spec}
       />
       {allGroups.isError ? (

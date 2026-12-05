@@ -9,6 +9,7 @@ import { lonePoints, type ResultChart } from "./chartSeries.ts";
 import styles from "./ChartPanel.module.css";
 import { colorValue, lineColor } from "./colors.ts";
 import { groupLabel, STEP_PERIODS } from "./labels.ts";
+import { bucketX, pickBucket, type Selection } from "./selection.ts";
 import { Swatch } from "./Swatch.tsx";
 
 const CHART_HEIGHT = 160;
@@ -24,7 +25,8 @@ const MARKER_KEYS: { kind: Marker["kind"]; label: string }[] = [
  * Resolves to the pivoted result, the spec that produced it, the result's breakdown columns, the
  * ID of the table that describes the charts, the settings changes and notes to mark, and the rank
  * of the active group. A group is active while the pointer is over its table row or the row has
- * focus. `groupLabel` uses the breakdown columns to label each group.
+ * focus. `selection` is the selected group and bucket, and `onSelect` receives a chart click's
+ * group and bucket. `groupLabel` uses the breakdown columns to label each group.
  */
 export type ChartPanelProps = {
   chart: ResultChart;
@@ -33,6 +35,8 @@ export type ChartPanelProps = {
   describedBy: string;
   markers: Marker[];
   active: number | null;
+  selection: Selection | null;
+  onSelect: (selection: Selection) => void;
 };
 
 /**
@@ -58,7 +62,8 @@ function headingDetail(column: ResultColumn, spec: QuerySpec, chart: ResultChart
  * line is solid, and a point with no value on either side renders as a dot. Each chart draws
  * `markers`, and the legend ends with a key for the settings change and note shapes. Each chart
  * emphasizes the active group's line. When the active group isn't one of the charted groups, each
- * chart adds the group's line as a dashed line.
+ * chart adds the group's line as a dashed line. Each chart marks the selected bucket on the
+ * selected group's line.
  */
 export function ChartPanel({
   chart,
@@ -67,6 +72,8 @@ export function ChartPanel({
   describedBy,
   markers,
   active,
+  selection,
+  onSelect,
 }: ChartPanelProps): React.JSX.Element {
   const zone = useHomeZone();
   const theme = useChartTheme();
@@ -138,6 +145,8 @@ export function ChartPanel({
           };
         });
         const charted = series.slice(0, chart.charted).map(({ name }) => name);
+        const selectedIndex = lines.findIndex(({ group }) => group.rank === selection?.group.rank);
+        const bucket = selectedIndex === -1 ? null : (selection?.bucket ?? null);
 
         return (
           <section className={styles.chart} key={column.key}>
@@ -151,7 +160,17 @@ export function ChartPanel({
               {...(activeGroup === undefined
                 ? {}
                 : { highlight: groupLabel(activeGroup, breakdowns, zone) })}
+              onSelect={({ x, seriesIndex }) => {
+                const line = lines[seriesIndex];
+
+                if (line !== undefined) {
+                  onSelect({ group: line.group, bucket: pickBucket(x) });
+                }
+              }}
               option={{ yAxis: { type: "value", splitNumber: 2 } }}
+              {...(bucket === null
+                ? {}
+                : { selected: { x: bucketX(bucket), seriesIndex: selectedIndex } })}
               series={series}
               x={{ ...chart.x, markers }}
             />
