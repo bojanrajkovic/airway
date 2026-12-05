@@ -1,5 +1,12 @@
+import { SummaryStep, type SummaryRange } from "@airway/contract/api/summary";
 import { describe, expect, it } from "vitest";
-import { formatDuration, formatInstant, formatMeasure, nightLabel } from "../../src/lib/format.ts";
+import {
+  formatDuration,
+  formatInstant,
+  formatMeasure,
+  nightLabel,
+  rangeLabel,
+} from "../../src/lib/format.ts";
 
 const at = (iso: string): Temporal.Instant => Temporal.Instant.from(iso);
 
@@ -102,5 +109,57 @@ describe("formatMeasure", () => {
 
   it("writes null as an en dash", () => {
     expect(formatMeasure(null, { unit: "min", decimals: 1 })).toBe("–");
+  });
+});
+
+describe("rangeLabel", () => {
+  const range = (step: SummaryStep, from: string, to: string): SummaryRange => ({
+    step,
+    from: Temporal.PlainDate.from(from),
+    to: Temporal.PlainDate.from(to),
+  });
+
+  it.each([
+    {
+      step: SummaryStep.Night,
+      from: "2026-09-03",
+      buckets: 90,
+      label: "Sep 3 – Dec 1, 2026 · 90 nights",
+    },
+    {
+      step: SummaryStep.Week,
+      from: "2026-09-03",
+      buckets: 14,
+      label: "Sep 3 – Dec 1, 2026 · 14 weeks",
+    },
+    {
+      step: SummaryStep.Month,
+      from: "2026-06-04",
+      buckets: 7,
+      label: "Jun 4 – Dec 1, 2026 · 7 months",
+    },
+  ])("labels a $step range inside one year", ({ step, from, buckets, label }) => {
+    expect(rangeLabel(range(step, from, "2026-12-01"), buckets)).toBe(label);
+  });
+
+  it("writes both years for a range across two years", () => {
+    expect(rangeLabel(range(SummaryStep.Week, "2026-12-01", "2027-01-31"), 10)).toBe(
+      "Dec 1, 2026 – Jan 31, 2027 · 10 weeks",
+    );
+  });
+
+  it("writes one date for a range of one night", () => {
+    expect(rangeLabel(range(SummaryStep.Night, "2026-11-02", "2026-11-02"), 1)).toBe(
+      "Nov 2, 2026 · 1 night",
+    );
+  });
+
+  it.each([
+    [SummaryStep.Week, "1 week"],
+    [SummaryStep.Month, "1 month"],
+  ])("writes a single %s bucket in the singular", (step, count) => {
+    expect(rangeLabel(range(step, "2026-11-02", "2026-11-04"), 1)).toBe(
+      `Nov 2 – Nov 4, 2026 · ${count}`,
+    );
   });
 });
