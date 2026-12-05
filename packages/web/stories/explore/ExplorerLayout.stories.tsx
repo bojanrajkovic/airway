@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, screen, waitFor } from "storybook/test";
 import { ExplorerLayout } from "../../src/explore/ExplorerLayout.tsx";
 import { SidePanel } from "../../src/explore/SidePanel.tsx";
 import { AppShell } from "../../src/layout/AppShell.tsx";
@@ -62,5 +62,33 @@ export const History: Story = {
       "aria-selected",
       "true",
     );
+  },
+};
+
+/** Opens the panel as a drawer on the right, at a tablet's width. */
+export const Drawer: Story = {
+  decorators: [withRouterAt("/explore")],
+  globals: { viewport: { value: "tablet" } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Rows and history" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rows and history" });
+    // The overlay fades in, so the dialog becomes visible a moment after it opens.
+    await waitFor(async () => {
+      await expect(dialog).toBeVisible();
+    });
+  },
+};
+
+/** Opens the panel as a sheet at the bottom, at a phone's width. */
+export const Sheet: Story = {
+  decorators: [withRouterAt("/explore")],
+  globals: { viewport: { value: "mobile2" } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Rows and history" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rows and history" });
+    // The overlay fades in, so the dialog becomes visible a moment after it opens.
+    await waitFor(async () => {
+      await expect(dialog).toBeVisible();
+    });
   },
 };
