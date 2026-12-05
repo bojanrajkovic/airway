@@ -27,8 +27,10 @@ Every chart in the web app uses the `Chart` component in `packages/web/src/chart
 | `highlight` | The name of a series to emphasize. Optional |
 | `onSelect` | Receives the bucket and series of a click in the plot. Optional |
 | `selected` | A bucket and series to mark as selected. Optional |
+| `onKeyDown` | Handles a key press while the chart has focus. Optional |
+| `onBlur` | Runs when the chart loses focus. Optional |
 
-ECharts draws on a `<canvas>`, and screen readers can't read the text on a canvas. So `Chart` sets `role="img"` on its container and requires `aria-label`. When the second series is a line, `Chart` draws it dashed, so readers can tell the two series apart without color.
+ECharts draws on a `<canvas>`, and screen readers can't read the text on a canvas. So `Chart` sets `role="img"` on its container and requires `aria-label`. With `onKeyDown`, the container joins the tab order and sets `role="application"` in place of `img`. With that role, a screen reader passes the arrow keys to the chart instead of using them to move through the page. When the second series is a line, `Chart` draws it dashed, so readers can tell the two series apart without color.
 
 `Chart` emphasizes the series named in `highlight` with ECharts' `highlight` action. A new option clears the emphasis, so `Chart` dispatches the action again after each render.
 
