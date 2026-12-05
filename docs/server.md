@@ -177,6 +177,14 @@ The findings procedures map the findings service's errors ([Notes](notes.md#find
 | `invalid`, with the service's message | `BAD_REQUEST` |
 | `not_found` | `NOT_FOUND` |
 
+The waveform procedures map the waveform service's errors ([Waveforms](waveforms.md#reading-a-window)). Query errors map as in the first table, with `INTERNAL_SERVER_ERROR` for `sql_error`:
+
+| Error | Code |
+|---|---|
+| `not_found` | `NOT_FOUND` |
+| `file_changed` | `PRECONDITION_FAILED` |
+| `unreadable` | `INTERNAL_SERVER_ERROR` |
+
 If a spec fails `querySpec`, the procedure responds with `BAD_REQUEST` before it calls a service. The message includes the field's name and, for an unknown column, the dataset's columns.
 
 Each call runs in a span named `trpc.<path>` and records its duration on the `rpc.server.call.duration` histogram. The server sets `rpc.method` to the procedure's path on both the span and the histogram point. When a call fails, the span records the tRPC code as `error.type`. Only a code that maps to a 5xx marks the span as an error. The server keeps procedure inputs out of the span and the histogram.

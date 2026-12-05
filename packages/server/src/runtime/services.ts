@@ -78,8 +78,8 @@ export function createServices(ctx: AppContext): Services {
       [Channel.Mcp]: new ImportedData(runners[Channel.Mcp]),
     },
     waveform: {
-      [Channel.Web]: new WaveformService(runners[Channel.Web]),
-      [Channel.Mcp]: new WaveformService(runners[Channel.Mcp]),
+      [Channel.Web]: new WaveformService(runners[Channel.Web], ctx),
+      [Channel.Mcp]: new WaveformService(runners[Channel.Mcp], ctx),
     },
     runs: new Runs({ ...queries, links, history }),
   };
