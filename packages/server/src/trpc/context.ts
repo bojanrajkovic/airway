@@ -12,6 +12,7 @@ import type { NotesService } from "../notes/notes-service.ts";
 import type { ImportedData } from "../query/imported.ts";
 import type { QueryService } from "../query/query-service.ts";
 import type { SummaryService } from "../trends/summary-service.ts";
+import type { WaveformService } from "../waveform/waveform-service.ts";
 
 /**
  * Lists the service methods that the procedures call. `createServices` returns objects with
@@ -26,6 +27,7 @@ export type ApiServices = {
   findings: Pick<FindingsService, "get" | "runNow">;
   imported: Record<Channel, Pick<ImportedData, "read">>;
   summary: Record<Channel, Pick<SummaryService, "range" | "lastNight" | "settingsChanges">>;
+  waveform: Record<Channel, Pick<WaveformService, "night">>;
 };
 
 /** tRPC passes this to every procedure as `ctx`. */

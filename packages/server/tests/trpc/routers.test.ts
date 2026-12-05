@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { FindingError } from "../../src/findings/findings-service.ts";
 import type { RunsError } from "../../src/history/runs.ts";
 import type { NoteError } from "../../src/notes/notes-service.ts";
+import type { WaveformError } from "../../src/waveform/waveform-service.ts";
 import type { ApiServices } from "../../src/trpc/context.ts";
 import { appRouter } from "../../src/trpc/router.ts";
 import { testContext } from "../support/context.ts";
@@ -67,7 +68,7 @@ const IMPORTED = {
 type Harness = { caller: ReturnType<typeof appRouter.createCaller>; calls: string[] };
 
 /** Calls the router with services that record each call. When `fail` is set, every service returns `fail` as its error. */
-function harness(fail?: RunsError | NoteError | FindingError): Harness {
+function harness(fail?: RunsError | NoteError | FindingError | WaveformError): Harness {
   const calls: string[] = [];
   const answer = <T>(name: string, value: T): ResultAsync<T, never> => {
     calls.push(name);
@@ -93,7 +94,12 @@ function harness(fail?: RunsError | NoteError | FindingError): Harness {
       }),
     settingsChanges: () => answer("summary.settingsChanges", []),
   };
+  const waveform: ApiServices["waveform"][Channel] = {
+    night: ({ night }) =>
+      answer("waveform.night", { night, sessions: [], segments: [], events: [] }),
+  };
   const services: ApiServices = {
+    waveform: { [Channel.Web]: waveform, [Channel.Mcp]: waveform },
     summary: { [Channel.Web]: summary, [Channel.Mcp]: summary },
     query: { [Channel.Web]: query, [Channel.Mcp]: query },
     runs: {
@@ -308,6 +314,31 @@ describe("app.status", () => {
     const { caller } = harness({ kind: "unavailable", cause: new Error("down") });
 
     expect((await failure(caller.app.status())).code).toBe("SERVICE_UNAVAILABLE");
+  });
+});
+
+describe("the waveform router", () => {
+  const night = Temporal.PlainDate.from("2030-01-25");
+
+  it("returns the night's overview", async () => {
+    const { caller, calls } = harness();
+
+    expect(await caller.waveform.night({ night })).toEqual({
+      night,
+      sessions: [],
+      segments: [],
+      events: [],
+    });
+    expect(calls).toEqual(["waveform.night"]);
+  });
+
+  it.each<[WaveformError, string]>([
+    [{ kind: "not_found" }, "NOT_FOUND"],
+    [{ kind: "sql_error", message: "column gone" }, "INTERNAL_SERVER_ERROR"],
+  ])("maps %j to %s", async (error, code) => {
+    const { caller } = harness(error);
+
+    expect((await failure(caller.waveform.night({ night }))).code).toBe(code);
   });
 });
 

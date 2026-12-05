@@ -8,6 +8,7 @@ import { notesRouter } from "./routers/notes.ts";
 import { queryRouter } from "./routers/query.ts";
 import { sqlRouter } from "./routers/sql.ts";
 import { summaryRouter } from "./routers/summary.ts";
+import { waveformRouter } from "./routers/waveform.ts";
 
 export const appRouter = router({
   /** Answers with the caller's label, so a client can check the API and auth end to end. */
@@ -20,6 +21,7 @@ export const appRouter = router({
   findings: findingsRouter,
   summary: summaryRouter,
   app: statusRouter,
+  waveform: waveformRouter,
 });
 
 /**
