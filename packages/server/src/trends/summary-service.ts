@@ -1,5 +1,10 @@
 // Reads the figures for the trends page and the `summarize_nights` tool. docs/trends.md describes them.
-import { dataMissing, lastNightKey, type DataMissingHome } from "@airway/contract/api/last-night";
+import {
+  dataDeadline,
+  dataMissing,
+  lastNightKey,
+  type DataMissingHome,
+} from "@airway/contract/api/last-night";
 import {
   SummaryStep,
   trendsLink,
@@ -205,21 +210,27 @@ export type LastNightRows = {
 /**
  * Builds last night's summary. `arrived` is the night's `nights` row, which exists once the
  * night's DATALOG folder is imported. When `arrived` is undefined, `dataMissing` decides the status from `strDay`,
- * the night's `daily_usage` row.
+ * the night's `daily_usage` row. A `pending` or `missing` night includes the deadline.
  */
 export function toLastNight(
   { night, arrived, strDay }: LastNightRows,
   now: Temporal.Instant,
   home: DataMissingHome,
 ): LastNightSummary {
-  return arrived === undefined
-    ? { night, status: dataMissing(strDay, false, now, home) }
-    : {
-        night,
-        status: "arrived",
-        arrivedAt: arrived.arrivedAt,
-        values: toDisplayValues(arrived.values),
-      };
+  if (arrived !== undefined) {
+    return {
+      night,
+      status: "arrived",
+      arrivedAt: arrived.arrivedAt,
+      values: toDisplayValues(arrived.values),
+    };
+  }
+
+  const status = dataMissing(strDay, false, now, home);
+
+  return status === "unused"
+    ? { night, status }
+    : { night, status, deadline: dataDeadline(night, home) };
 }
 
 /** Holds what a `SummaryService` reads besides the database. */

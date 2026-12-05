@@ -3,7 +3,6 @@ import { PlainDate } from "../dates.ts";
 import { PercentileSignal } from "../derived/values.ts";
 import { valuesOf } from "../enum.ts";
 import { LIMITS } from "../query/spec.ts";
-import type { LastNightStatus } from "./last-night.ts";
 
 /**
  * Lists the steps that a summary can bucket nights by. A `week` is an ISO week, which starts on
@@ -105,7 +104,11 @@ export type RangeSummary = SummaryRange & {
   link: string;
 };
 
-/** `summary.lastNight` returns last night's status. An `arrived` night also includes its values. */
+/**
+ * `summary.lastNight` returns last night's status. An `arrived` night also includes its values. A
+ * `pending` or `missing` night includes `deadline`, the instant at which `pending` becomes
+ * `missing`.
+ */
 export type LastNightSummary =
   | {
       night: Temporal.PlainDate;
@@ -114,7 +117,8 @@ export type LastNightSummary =
       arrivedAt: Temporal.Instant;
       values: MetricValues;
     }
-  | { night: Temporal.PlainDate; status: Exclude<LastNightStatus, "arrived"> };
+  | { night: Temporal.PlainDate; status: "pending" | "missing"; deadline: Temporal.Instant }
+  | { night: Temporal.PlainDate; status: "unused" };
 
 /**
  * Describes one machine setting that changed on a night. The values are in the device's units, as

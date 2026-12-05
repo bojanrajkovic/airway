@@ -58,3 +58,16 @@ test("a night without a nights row derives its status from STR.edf and the cutof
   expect(status(undefined, "14:59")).toBe("pending");
   expect(status({ usage: 300 }, "15:00")).toBe("missing");
 });
+
+test("a pending or missing night includes the cutoff on the next day as its deadline", () => {
+  const summary = (strDay: { usage: number } | undefined, time: string): object =>
+    toLastNight({ night: NIGHT, arrived: undefined, strDay }, at(time), HOME);
+
+  expect(summary(undefined, "09:00")).toEqual({
+    night: NIGHT,
+    status: "pending",
+    deadline: at("15:00"),
+  });
+  expect(summary(undefined, "18:00")).toMatchObject({ status: "missing", deadline: at("15:00") });
+  expect(summary({ usage: 0 }, "18:00")).toEqual({ night: NIGHT, status: "unused" });
+});

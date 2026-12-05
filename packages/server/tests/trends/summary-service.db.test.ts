@@ -188,7 +188,13 @@ describe("SummaryService.lastNight", { timeout: 30_000 }, () => {
 
     const result = (await summary.lastNight(new AbortController().signal))._unsafeUnwrap();
 
-    expect(result).toEqual({ night: USED_ONLY, status: "missing" });
+    expect(result).toEqual({
+      night: USED_ONLY,
+      status: "missing",
+      deadline: USED_ONLY.add({ days: 1 })
+        .toZonedDateTime({ timeZone: ZONE, plainTime: "15:00" })
+        .toInstant(),
+    });
   });
 });
 
