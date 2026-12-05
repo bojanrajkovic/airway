@@ -1,3 +1,4 @@
+import { SummaryStep, type SummaryRange } from "@airway/contract/api/summary";
 import type { ColumnUnit } from "@airway/contract/registry/units";
 
 const LOCALE = "en-US";
@@ -82,4 +83,33 @@ export function formatNumber(value: number, decimals: number): string {
  */
 export function formatMeasure(value: number | null, unit: ColumnUnit): string {
   return value === null ? "–" : `${formatNumber(value, unit.decimals)} ${unit.unit}`;
+}
+
+const BUCKET_NAMES: Record<SummaryStep, [one: string, many: string]> = {
+  [SummaryStep.Night]: ["night", "nights"],
+  [SummaryStep.Week]: ["week", "weeks"],
+  [SummaryStep.Month]: ["month", "months"],
+};
+
+/**
+ * Returns the caption for a range and its number of buckets, such as
+ * `Sep 3 – Dec 1, 2026 · 14 weeks`. For a range across two years, the caption includes both
+ * years, such as `Dec 1, 2026 – Jan 31, 2027 · 10 weeks`. For a range of one night, it shows one
+ * date.
+ */
+export function rangeLabel({ step, from, to }: SummaryRange, buckets: number): string {
+  const [one, many] = BUCKET_NAMES[step];
+  const count = `${String(buckets)} ${buckets === 1 ? one : many}`;
+  const end = `${shortNightLabel(to)}, ${String(to.year)}`;
+
+  if (from.equals(to)) {
+    return `${end} · ${count}`;
+  }
+
+  const start =
+    from.year === to.year
+      ? shortNightLabel(from)
+      : `${shortNightLabel(from)}, ${String(from.year)}`;
+
+  return `${start} – ${end} · ${count}`;
 }

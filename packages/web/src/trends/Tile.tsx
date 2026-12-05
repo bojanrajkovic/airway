@@ -57,6 +57,7 @@ export function Tile({
   fitAxis,
 }: TileProps): React.JSX.Element {
   return (
+    // shortcut: a plain link reloads the app, navigate through the router once the explorer route exists (#38)
     <a className={styles.tile} href={href}>
       <TileHead rule={rule} title={title}>
         <span className={styles.latest}>
