@@ -16,6 +16,8 @@ Vitest runs six projects, all defined in `vitest.config.ts`:
 | `image` | `pnpm test:image` | Every `*.image.test.ts`, against a built image |
 | `real` | `pnpm check:real` | Every `*.real.test.ts`, against your real CPAP data folder |
 
+Outside Vitest, `pnpm test:e2e` runs every `*.spec.ts` file in `tests/e2e/` with Playwright, against the built server ([End-to-end tests](#end-to-end-tests)).
+
 Vitest runs the files, and the tests inside each file, in a random order, so a test that needs another test to run first fails. A failing run prints its seed, and `pnpm test --sequence.seed=<seed>` replays that order.
 
 To save time, the `unit` project shares one module registry across files instead of starting a fresh registry for each file. A test that sets up process-wide state, such as an OpenTelemetry SDK that registers global providers, would leak that state into other files. Such tests are named `*.telemetry.test.ts`, and the `telemetry` project runs each file with its own module registry.
@@ -117,6 +119,29 @@ AIRWAY_IMAGE=localhost/airway:dev pnpm test:image
 ```
 
 If you use Podman, start its socket with `systemctl --user start podman.socket`, then also set `DOCKER_HOST=unix://$XDG_RUNTIME_DIR/podman/podman.sock` and `TESTCONTAINERS_RYUK_DISABLED=true`. Ryuk, the container that testcontainers uses to clean up, needs the Docker socket mounted, which rootless Podman doesn't allow.
+
+## End-to-end tests
+
+An end-to-end test is a `*.spec.ts` file in `tests/e2e/`. Playwright's test runner, `@playwright/test`, opens the web app in Chromium. The app calls a real server, which uses a real database. `playwright.config.ts` at the repo root configures the runner.
+
+`pnpm test:e2e` builds the server and the web app, then runs the tests. It needs Postgres, either from `pnpm db:up` or at the URL in `AIRWAY_TEST_POSTGRES_URL`.
+
+Before the first test, `tests/e2e/global-setup.ts` starts the server:
+
+1. It creates an empty database with `createDatabase` from `@airway/testing/database`. The `databaseUrl` fixture calls the same function.
+2. It writes a synthetic CPAP data folder for a child, with 10 nights plus every edge-case night, and loads those nights into `derived`. `prepareCpapData` in `tests/support/cpap-data.ts` does this for the setup and for the image test. The server reads its version from `derived.meta`, sees that it matches, and skips the rebuild.
+3. It starts `packages/server/dist/main.js` on port 3900 with auth off, the `America/Chicago` home zone, and a sample patient and author. `AIRWAY_E2E_PORT` picks another port.
+4. It waits up to 60 seconds for `/readyz` to return 200.
+
+After the last test, the setup stops the server, drops the database, and deletes the folder. The server's log goes to `test-results/server.log`.
+
+Chromium runs in the `Asia/Tokyo` time zone, as in the browser tests. The server's home zone is `America/Chicago`, so a page that formats a time in the device's zone shows a different hour and fails its test.
+
+Every spec imports `test` and `expect` from `tests/e2e/fixtures.ts`. That `test` adds a listener for the browser's `securitypolicyviolation` event on each page and fails the test when the page violates the [Content-Security-Policy](web.md#content-security-policy).
+
+A failed test keeps its trace in `test-results/`. `pnpm exec playwright show-trace <trace.zip>` opens it. Git ignores `test-results/`. When the job fails, CI uploads the folder as the `e2e-results` artifact.
+
+`routes.spec.ts` opens every route and checks that the header and a heading render from the built server.
 
 ## Real-data check
 

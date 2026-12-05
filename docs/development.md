@@ -19,6 +19,7 @@ You need [mise](https://mise.jdx.dev) and a container runtime, [Podman](https://
 | `pnpm test:db` | The database tests; start Postgres first |
 | `pnpm test:browser` | The browser tests and the gallery's stories, in Chromium ([Testing](testing.md#browser-tests)) |
 | `pnpm test:image` | The image tests, against the image in `AIRWAY_IMAGE` ([Testing](testing.md#image-tests)) |
+| `pnpm test:e2e` | Builds the app, then runs the end-to-end tests against the built server ([Testing](testing.md#end-to-end-tests)) |
 | `pnpm check:real` | Rebuilds derived from your real CPAP data folder in a throwaway database and compares the counts with saved ones ([Testing](testing.md#real-data-check)); run it before merging an ingest change |
 | `pnpm db:up` / `db:down` | Start or stop Postgres in Podman or Docker |
 | `pnpm synth --out <dir>` | Write a synthetic CPAP data folder ([Synthetic data](synthetic-data.md#pnpm-synth)) |
