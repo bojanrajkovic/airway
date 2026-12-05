@@ -3,6 +3,7 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  notFound,
   Outlet,
   redirect,
   type Router,
@@ -12,9 +13,13 @@ import {
 import { AppShell } from "./layout/AppShell.tsx";
 import { RouteError } from "./layout/RouteError.tsx";
 import { RouteNotFound } from "./layout/RouteNotFound.tsx";
+import { defaultRange, parseTrendsParams } from "./trends/params.ts";
+import { EmptyState } from "./ui/EmptyState.tsx";
 
 /** Resolves to the values that every route can read with `useRouteContext`. */
-export type RouterContext = { status: Pick<AppStatus, "displayName" | "deviceModel" | "timeZone"> };
+export type RouterContext = {
+  status: Pick<AppStatus, "displayName" | "deviceModel" | "timeZone" | "nights">;
+};
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: function Root() {
@@ -41,9 +46,38 @@ const indexRoute = createRoute({
   },
 });
 
+// /trends redirects to the default range, or shows an empty state before the first import.
 const trendsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "trends",
+  beforeLoad: ({ context }): void => {
+    if (context.status.nights !== null) {
+      const { step, from, to } = defaultRange(context.status.nights.last);
+
+      redirect({
+        to: "/trends/$step/$from/$to",
+        params: { step, from: from.toString(), to: to.toString() },
+        throw: true,
+      });
+    }
+  },
+  component: () => (
+    <EmptyState title="No nights yet">
+      Trends appear after airway imports its first night.
+    </EmptyState>
+  ),
+});
+
+// The path matches `trendsLink` in the contract.
+const trendsRangeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "trends/$step/$from/$to",
+  beforeLoad: ({ params }): void => {
+    parseTrendsParams(params).match(
+      () => undefined,
+      () => notFound({ throw: true }),
+    );
+  },
   component: () => <h1>Trends</h1>,
 });
 
@@ -88,6 +122,7 @@ const noteRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   trendsRoute,
+  trendsRangeRoute,
   exploreRoute,
   exploreSqlRoute,
   sharedQueryRoute,

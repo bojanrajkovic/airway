@@ -2,7 +2,18 @@
 
 This page covers airway's trends page and the summary procedures that supply its figures.
 
-The trends page isn't built yet. The summary procedures return the data it will draw.
+The trends page has its route but shows only its title. The summary procedures return the data it will draw.
+
+## The trends route
+
+The trends page's path is `/trends/$step/$from/$to`, the path that the contract's `trendsLink` builds. For example, `/trends/week/2030-01-01/2030-01-31` shows January 2030 by week. `parseTrendsParams` in `packages/web/src/trends/params.ts` parses the three params with the contract's `SummaryRange` schema, so the page accepts the same ranges that `summary.range` does. The page shows the not-found panel when:
+
+- the step isn't `night`, `week`, or `month`
+- a date isn't an ISO calendar date
+- `from` is after `to`
+- the range covers more than 3,660 nights
+
+`/trends` redirects to the range that `defaultRange(last)` returns, a weekly range over the 90 nights that end on `last`, the last imported night. The router reads `last` from `nights` in the router's context. Before the first import, `nights` is null, and `/trends` shows "No nights yet".
 
 ## How nights combine
 

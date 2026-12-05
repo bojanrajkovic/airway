@@ -5,7 +5,7 @@ const meta = {
   component: EmptyState,
   args: {
     title: "No nights yet",
-    children: "Nights appear here after the first import from the CPAP's SD card.",
+    children: "Trends appear after airway imports its first night.",
   },
 } satisfies Meta<typeof EmptyState>;
 
