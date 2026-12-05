@@ -170,13 +170,20 @@ The notes procedures map the notes service's errors ([Notes](notes.md#checks)):
 | `not_found` | `NOT_FOUND` |
 | `unavailable` | `SERVICE_UNAVAILABLE` |
 
+The findings procedures map the findings service's errors ([Notes](notes.md#findings)). Query and short link errors map as in the table above, with `INTERNAL_SERVER_ERROR` for `sql_error`:
+
+| Error | Code |
+|---|---|
+| `invalid`, with the service's message | `BAD_REQUEST` |
+| `not_found` | `NOT_FOUND` |
+
 If a spec fails `querySpec`, the procedure responds with `BAD_REQUEST` before it calls a service. The message includes the field's name and, for an unknown column, the dataset's columns.
 
 Each call runs in a span named `trpc.<path>` and records its duration on the `rpc.server.call.duration` histogram. The server sets `rpc.method` to the procedure's path on both the span and the histogram point. When a call fails, the span records the tRPC code as `error.type`. Only a code that maps to a 5xx marks the span as an error. The server keeps procedure inputs out of the span and the histogram.
 
 ### Procedures
 
-The contract defines the inputs and return types of the procedures in this table. The router serves `ping` and the query, SQL, link, and history procedures. The input schemas and return types are in these `@airway/contract` modules:
+The contract defines the inputs and return types of the procedures in this table. The router serves `ping` and the query, SQL, link, history, notes, findings, and summary procedures. The input schemas and return types are in these `@airway/contract` modules:
 
 - Queries: `api/procedures` and `query/spec`
 - Notes: `notes/api`
