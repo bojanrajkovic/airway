@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { EventSource, EventType } from "../../src/derived/values.ts";
+import { AHI_EVENT_TYPES, heatmapSpec, type HeatmapEvents } from "../../src/query/heatmap.ts";
+import { parseSpec } from "../../src/query/spec.ts";
+
+const RANGE = {
+  from: Temporal.PlainDate.from("2030-01-01"),
+  to: Temporal.PlainDate.from("2030-03-31"),
+};
+const EVERY: HeatmapEvents[] = ["all", ...AHI_EVENT_TYPES];
+
+describe("heatmapSpec", () => {
+  it.for(EVERY)("counts only the machine's events for %s", (events) => {
+    expect(heatmapSpec(events, RANGE).filters).toContainEqual({
+      column: "source",
+      op: "=",
+      value: EventSource.Resmed,
+    });
+  });
+
+  it.for(EVERY)("returns a spec that parseSpec accepts for %s", (events) => {
+    const spec = heatmapSpec(events, RANGE);
+
+    expect(parseSpec(spec)._unsafeUnwrap()).toEqual(spec);
+  });
+
+  it('counts the four AHI event types for "all"', () => {
+    expect(heatmapSpec("all", RANGE).filters).toContainEqual({
+      column: "type",
+      op: "in",
+      value: [
+        EventType.ObstructiveApnea,
+        EventType.CentralApnea,
+        EventType.UnclassifiedApnea,
+        EventType.Hypopnea,
+      ],
+    });
+  });
+
+  it("counts only the event type it's given", () => {
+    expect(heatmapSpec(EventType.Hypopnea, RANGE).filters).toContainEqual({
+      column: "type",
+      op: "=",
+      value: EventType.Hypopnea,
+    });
+  });
+
+  it("counts events per night and hour of night over the range", () => {
+    const spec = heatmapSpec("all", RANGE);
+
+    expect(spec).toMatchObject({
+      dataset: "events",
+      nights: { from: "2030-01-01", to: "2030-03-31" },
+      calculations: [{ op: "COUNT" }],
+      breakdowns: ["hour_of_night"],
+      granularity: "night",
+    });
+  });
+});
