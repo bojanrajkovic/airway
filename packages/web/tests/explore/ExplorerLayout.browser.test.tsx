@@ -4,20 +4,33 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
+import { useState } from "react";
 import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { ExplorerLayout } from "../../src/explore/ExplorerLayout.tsx";
 import "../../src/styles/base.css";
 
-/** Renders the layout at /explore, with a paragraph as the side panel's content. */
+/** Renders the layout with a paragraph as the side panel's content, and keeps its open state. */
+function Layout(): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <ExplorerLayout
+      actions={null}
+      editor={null}
+      onPanelOpenChange={setOpen}
+      panel={<p>Panel content</p>}
+      panelOpen={open}
+      results={null}
+    />
+  );
+}
+
+/** Renders the layout at /explore. */
 async function renderLayout(): ReturnType<typeof render> {
   const router = createRouter({
-    routeTree: createRootRoute({
-      component: () => (
-        <ExplorerLayout actions={null} editor={null} panel={<p>Panel content</p>} results={null} />
-      ),
-    }),
+    routeTree: createRootRoute({ component: Layout }),
     history: createMemoryHistory({ initialEntries: ["/explore"] }),
   });
 

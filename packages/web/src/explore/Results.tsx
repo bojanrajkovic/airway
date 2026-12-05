@@ -8,6 +8,7 @@ import { ResultTable, type ResultRow } from "../ui/ResultTable.tsx";
 import { ChartPanel } from "./ChartPanel.tsx";
 import { chartSeries } from "./chartSeries.ts";
 import { lineColor } from "./colors.ts";
+import type { Selection } from "./selection.ts";
 import {
   breakdownLabel,
   nightsLabel,
@@ -26,6 +27,9 @@ import { Swatch } from "./Swatch.tsx";
  * - the query has no breakdowns, so its one group is already the total;
  * - the totals are loading;
  * - the totals failed to load.
+ *
+ * `selection` is the selected group and bucket. `onSelect` receives the group of a clicked table
+ * row, or the group and bucket of a clicked chart point.
  */
 export type ResultsProps = {
   spec: QuerySpec;
@@ -33,6 +37,8 @@ export type ResultsProps = {
   ranAt: Temporal.Instant;
   allGroups: Cell[] | null;
   markers: Marker[];
+  selection: Selection | null;
+  onSelect: (selection: Selection) => void;
 };
 
 /**
@@ -54,6 +60,8 @@ export function Results({
   ranAt,
   allGroups,
   markers,
+  selection,
+  onSelect,
 }: ResultsProps): React.JSX.Element {
   const result = { ...loaded, columns: shownColumns(loaded.columns, spec) };
   const zone = useHomeZone();
@@ -101,6 +109,8 @@ export function Results({
           describedBy={tableId}
           active={active}
           markers={markers}
+          onSelect={onSelect}
+          selection={selection}
           spec={spec}
         />
       )}
@@ -120,6 +130,16 @@ export function Results({
           setActive((current) => (isActive ? rank : current === rank ? null : current));
         }}
         rows={rows}
+        selection={{
+          selectedId: selection === null ? null : String(selection.group.rank),
+          onSelect: (id) => {
+            const group = result.groups.find(({ rank }) => String(rank) === id);
+
+            if (group !== undefined) {
+              onSelect({ group, bucket: null });
+            }
+          },
+        }}
       />
     </section>
   );
