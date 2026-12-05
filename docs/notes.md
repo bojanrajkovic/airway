@@ -46,7 +46,7 @@ Timestamps are `timestamptz` and nights are `date`. Drizzle's node-postgres driv
 
 ## Inputs
 
-`@airway/contract/notes/api` defines the zod schemas that the note procedures and MCP's note tools accept as input. They're built from the tables with drizzle-zod, so a column's type is written once. The web app imports only their types, so Drizzle stays out of the browser bundle.
+`@airway/contract/notes/inputs` defines the zod schemas that the note procedures and MCP's note tools accept as input. The file imports only zod and airway's own modules, so the web app can run the same schemas in the browser. `@airway/contract/notes/api` re-exports them and adds `ListHistory` and `HistoryEntry`, which drizzle-zod builds from `query_history`. A type test in `packages/contract/tests/notes/api.test.ts` checks that `AddNote` is assignable to the `notes` table's insert type, so `typecheck` fails when a column's type changes and `AddNote` still has the old one.
 
 | Schema | Taken by |
 |---|---|
@@ -99,7 +99,7 @@ A deleted note can't be edited until it's restored. `get` still returns it, with
 
 ### Checks
 
-`validateNote` checks a note before `add` or `update` writes it. A finding note is read-only except for its body, because its nights and category come from its finding. A note's time range must fall inside its nights. A night runs from noon to noon on the CPAP's clock, which stays on winter time all year ([Configuration](configuration.md#the-cpaps-clock)). The range can start at noon on the first night and end at noon on the day after the last night.
+`validateNote` checks a note before `add` or `update` writes it. A finding note is read-only except for its body, because its nights and category come from its finding. A note's time range must fall inside its nights. A night runs from noon to noon on the CPAP's clock, which stays on winter time all year ([Configuration](configuration.md#the-cpaps-clock)). The range can start at noon on the first night and end at noon on the day after the last night. `validateNote` finds when each night opens with `nightOpens(night, zone)` from `@airway/contract/clock`.
 
 Three CHECK constraints on `notes.notes` check the dates. When an input fails `validateNote` or breaks one of those constraints, the service returns `invalid` with a reason and a message for the person:
 

@@ -1,4 +1,4 @@
-import { toInstant } from "../clock.ts";
+import { nightOpens } from "../clock.ts";
 import type { UsedStrDay } from "./str.ts";
 import { SessionSource } from "./values.ts";
 
@@ -45,7 +45,7 @@ function overlap(span: Span, session: Span): number {
 
 // Returns STR.edf's used slots as spans. Slot 0 without a mask-on starts at noon, as in OSCAR.
 function slotSpans({ night, zone, maskOn, maskOff }: SessionInputs): Span[] {
-  const noon = toInstant(night.toPlainDateTime("12:00"), zone);
+  const noon = nightOpens(night, zone);
   const instant = (minutes: number): Temporal.Instant => noon.add({ minutes });
 
   return maskOff.flatMap((off, slot): Span[] => {

@@ -25,6 +25,6 @@ In development, `pnpm dev` loads `.env.example`, then `.env` if it exists, so yo
 
 ## The CPAP's clock
 
-The CPAP's clock has no time zone and stays on one offset all year. airway reads its timestamps with the home time zone's winter offset. For `America/New_York`, that's `-05:00`, even in July. `winterOffset` in `@airway/contract/clock` takes the smaller of the zone's January and July offsets, which is the offset without DST in either hemisphere.
+The CPAP's clock has no time zone and stays on one offset all year. airway reads its timestamps with the home time zone's winter offset. For `America/New_York`, that's `-05:00`, even in July. `winterOffset` in `@airway/contract/clock` takes the smaller of the zone's January and July offsets, which is the offset without DST in either hemisphere. A night runs from noon to noon on this clock. `nightOpens` in the same module returns the instant a night opens, which is 13:00 home time during DST.
 
 Set the machine's clock to the home zone's winter time, and leave it there across DST changes. If you move the clock to summer time, airway reads every later session an hour early until you set the clock back. The clock drifts a few minutes a year, and airway ignores the drift. Setting the clock removes the drift from that night on.

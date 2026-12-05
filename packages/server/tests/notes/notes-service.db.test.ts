@@ -1,8 +1,8 @@
 import { Writable } from "node:stream";
 import { Channel, type Author } from "@airway/contract/author";
 import type { AddNote } from "@airway/contract/notes/api";
-import { MAX_BODY_LENGTH, notes as notesTable } from "@airway/contract/notes/schema";
-import { DatePrecision, NoteCategory } from "@airway/contract/notes/values";
+import { notes as notesTable } from "@airway/contract/notes/schema";
+import { DatePrecision, MAX_BODY_LENGTH, NoteCategory } from "@airway/contract/notes/values";
 import { test } from "@airway/testing/postgres";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { pino, type Logger } from "pino";

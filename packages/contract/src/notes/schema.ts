@@ -16,10 +16,7 @@ import type { AgentResult } from "../api/agent.ts";
 import { Channel } from "../author.ts";
 import type { QuerySpecInput } from "../query/spec.ts";
 import { instant, plainDate } from "./columns.ts";
-import { DatePrecision, NoteCategory, ShortLinkKind } from "./values.ts";
-
-/** A note's body can be at most this many characters long. */
-export const MAX_BODY_LENGTH = 32_000;
+import { DatePrecision, MAX_BODY_LENGTH, NoteCategory, ShortLinkKind } from "./values.ts";
 
 // Callers pass only our own constants, so `oneOf` writes the values into the DDL as literals.
 const oneOf = (column: Column, values: readonly string[]): SQL =>

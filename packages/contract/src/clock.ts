@@ -18,6 +18,13 @@ export function winterOffset(zone: string, year: number): string {
 export const toInstant = (time: Temporal.PlainDateTime, zone: string): Temporal.Instant =>
   time.toZonedDateTime(winterOffset(zone, time.year)).toInstant();
 
+/**
+ * Returns the instant that `night` opens. A night runs from noon to noon on the CPAP's clock, so
+ * during daylight saving time it opens at 13:00 home time.
+ */
+export const nightOpens = (night: Temporal.PlainDate, zone: string): Temporal.Instant =>
+  toInstant(night.toPlainDateTime("12:00"), zone);
+
 /** Converts an instant to the time that the CPAP's clock shows. */
 export const toDeviceTime = (at: Temporal.Instant, zone: string): Temporal.PlainDateTime =>
   at.toZonedDateTimeISO(winterOffset(zone, at.toZonedDateTimeISO(zone).year)).toPlainDateTime();
