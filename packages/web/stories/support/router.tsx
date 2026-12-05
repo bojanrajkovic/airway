@@ -7,14 +7,19 @@ import {
 } from "@tanstack/react-router";
 
 /**
- * Renders the story as the root route of a router at /trends, for components that render router
- * links.
+ * Returns a decorator that renders the story as the root route of a router at `path`, for
+ * components that render router links.
  */
-export const withRouter: Decorator = (Story) => {
-  const router = createRouter({
-    routeTree: createRootRoute({ component: Story }),
-    history: createMemoryHistory({ initialEntries: ["/trends"] }),
-  });
+export function withRouterAt(path: string): Decorator {
+  return function WithRouter(Story) {
+    const router = createRouter({
+      routeTree: createRootRoute({ component: Story }),
+      history: createMemoryHistory({ initialEntries: [path] }),
+    });
 
-  return <RouterProvider router={router} />;
-};
+    return <RouterProvider router={router} />;
+  };
+}
+
+/** Renders the story as the root route of a router at /trends. */
+export const withRouter: Decorator = withRouterAt("/trends");
