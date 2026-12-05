@@ -1,0 +1,136 @@
+import { SummaryStep } from "@airway/contract/api/summary";
+import { valuesOf } from "@airway/contract/enum";
+import { Combine } from "@airway/contract/registry/define";
+import { describe, expect, it } from "vitest";
+import {
+  bucketValues,
+  COMBINE_LABELS,
+  combineLabel,
+  measure,
+  nightAxis,
+  nightsUnit,
+  tileDescription,
+} from "../../src/trends/series.ts";
+import { nightsMetric, rangeSummary } from "../support/summaries.ts";
+
+const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
+const metric = nightsMetric;
+
+describe("bucketValues", () => {
+  it("returns null for a bucket without summarized nights and 0 for a zero value", () => {
+    const summary = rangeSummary(
+      { step: SummaryStep.Night, from: date("2030-01-01"), to: date("2030-01-03") },
+      (_, index) => ({ values: { ahi: index === 0 ? 0 : 2.5 }, samplePercentiles: null }),
+    );
+    // The middle bucket has a value, and its `summarizedNights` is 0.
+    const buckets = summary.buckets.map((bucket, index) =>
+      index === 1 ? { ...bucket, summarizedNights: 0 } : bucket,
+    );
+
+    expect(bucketValues({ ...summary, buckets }, (bucket) => bucket.values["ahi"] ?? null)).toEqual(
+      [0, null, 2.5],
+    );
+  });
+});
+
+describe("nightAxis", () => {
+  it("has one category per night across both clock changes", () => {
+    const summary = rangeSummary(
+      { step: SummaryStep.Night, from: date("2030-03-01"), to: date("2030-11-30") },
+      () => null,
+    );
+    const axis = nightAxis(summary, []);
+
+    expect(axis.kind === "night" && axis.buckets).toHaveLength(275);
+    expect(axis).toMatchObject({ step: SummaryStep.Night, markers: [] });
+    expect(axis.kind === "night" && axis.buckets.map(String).slice(8, 11)).toEqual([
+      "2030-03-09",
+      "2030-03-10",
+      "2030-03-11",
+    ]);
+    expect(axis.kind === "night" && axis.buckets.map(String).slice(246, 249)).toEqual([
+      "2030-11-02",
+      "2030-11-03",
+      "2030-11-04",
+    ]);
+  });
+
+  it("has one category per week, starting on each week's Monday", () => {
+    const summary = rangeSummary(
+      { step: SummaryStep.Week, from: date("2030-03-06"), to: date("2030-11-06") },
+      () => null,
+    );
+    const axis = nightAxis(summary, []);
+
+    expect(axis.kind === "night" && axis.buckets.map(String).at(0)).toBe("2030-03-04");
+    expect(axis.kind === "night" && axis.buckets.map(String).at(-1)).toBe("2030-11-04");
+    expect(axis.kind === "night" && axis.buckets).toHaveLength(36);
+  });
+});
+
+describe("combine labels", () => {
+  it.each(valuesOf(Combine))("has a label for %s", (combine) => {
+    expect(COMBINE_LABELS[combine]).not.toBe("");
+  });
+
+  it("labels a week of AHI and leaves the night step unlabeled", () => {
+    expect(combineLabel(metric("ahi"), SummaryStep.Week)).toBe("events ÷ hours");
+    expect(combineLabel(metric("ahi"), SummaryStep.Night)).toBeNull();
+  });
+});
+
+describe("measure", () => {
+  it.each([
+    { name: "usage", value: 432, text: "7h 12m" },
+    { name: "longest_stretch", value: 271.4, text: "4h 31m" },
+    { name: "ahi", value: 2.44, text: "2.4" },
+    { name: "leak_p95", value: 14.2, text: "14.2 L/min" },
+    { name: "mask_pressure_p95", value: 10.8, text: "10.80 cmH2O" },
+  ])("formats $name in its display unit as $text", ({ name, value, text }) => {
+    expect(measure(value, nightsUnit(metric(name), SummaryStep.Week))).toBe(text);
+  });
+
+  it("writes a night's count as a whole number without a unit", () => {
+    expect(measure(2, nightsUnit(metric("sessions"), SummaryStep.Night))).toBe("2");
+  });
+
+  it.each([SummaryStep.Week, SummaryStep.Month])(
+    "writes a %s's mean of a count with one decimal",
+    (step) => {
+      expect(measure(1.57, nightsUnit(metric("sessions"), step))).toBe("1.6");
+    },
+  );
+
+  it("returns an en dash for null", () => {
+    expect(measure(null, nightsUnit(metric("ahi"), SummaryStep.Week))).toBe("–");
+  });
+});
+
+describe("tileDescription", () => {
+  it("summarizes the range, the latest value, the minimum, and the maximum", () => {
+    const summary = rangeSummary(
+      { step: SummaryStep.Week, from: date("2030-09-02"), to: date("2030-09-29") },
+      () => null,
+    );
+
+    expect(
+      tileDescription("AHI", summary, [2.1, null, 3.4, 2.4], (value) =>
+        measure(value, nightsUnit(metric("ahi"), SummaryStep.Week)),
+      ),
+    ).toBe("AHI by week, Sep 2 to Sep 29. Latest 2.4. Low 2.1, high 3.4.");
+  });
+
+  it("says when the latest bucket or the whole range has no data", () => {
+    const summary = rangeSummary(
+      { step: SummaryStep.Night, from: date("2030-09-02"), to: date("2030-09-03") },
+      () => null,
+    );
+
+    expect(tileDescription("AHI", summary, [1.5, null], String)).toBe(
+      "AHI by night, Sep 2 to Sep 3. The latest night has no data. Low 1.5, high 1.5.",
+    );
+    expect(tileDescription("AHI", summary, [null, null], String)).toBe(
+      "AHI by night, Sep 2 to Sep 3. No data.",
+    );
+  });
+});

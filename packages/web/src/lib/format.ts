@@ -68,19 +68,18 @@ export function formatDuration(seconds: number): string {
   return `${String(hours)}h ${String(minutes % MINUTES_PER_HOUR).padStart(2, "0")}m`;
 }
 
+/** Returns `value` rounded to `decimals` places, with US English separators, such as `1,204.5`. */
+export function formatNumber(value: number, decimals: number): string {
+  return new Intl.NumberFormat(LOCALE, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(value);
+}
+
 /**
  * Returns `value` rounded to the unit's decimals, followed by the unit, such as `4.2 min`. Returns an
  * en dash for a null value.
  */
 export function formatMeasure(value: number | null, unit: ColumnUnit): string {
-  if (value === null) {
-    return "–";
-  }
-
-  const number = new Intl.NumberFormat(LOCALE, {
-    minimumFractionDigits: unit.decimals,
-    maximumFractionDigits: unit.decimals,
-  }).format(value);
-
-  return `${number} ${unit.unit}`;
+  return value === null ? "–" : `${formatNumber(value, unit.decimals)} ${unit.unit}`;
 }

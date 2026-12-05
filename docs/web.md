@@ -90,6 +90,7 @@ The server reads the home time zone from `AIRWAY_TIME_ZONE` and returns it as `t
 | `nightLabel(night)` | Both dates of the night that starts on `night`, a `Temporal.PlainDate` | `Tue Nov 24 → Wed Nov 25` |
 | `shortNightLabel(night)` | The first date of the night, for chart axes | `Nov 24` |
 | `formatDuration(seconds)` | Hours and minutes, rounded to the nearest minute | `7h 42m` |
+| `formatNumber(value, decimals)` | The value rounded to `decimals` places | `1,204.5` |
 | `formatMeasure(value, unit)` | The value rounded to the unit's decimals, then the unit, or an en dash (`–`) for null | `4.2 min` |
 
 `formatInstant` uses `Intl.DateTimeFormat` with the zone, so a fall-back night shows its repeated hour twice with different abbreviations: `01:30 EDT`, then `01:30 EST`. A spring-forward night skips the missing hour. US English has abbreviations only for American zones, so `formatInstant` uses the British English abbreviation for other zones, such as `BST` or `CET`. A zone with neither shows its offset, such as `GMT+9`.
@@ -156,6 +157,8 @@ Every color is a token, so the contrast test replaces contrast checks on rendere
 ## Components
 
 Our own components live in `src/ui/`, each as `Name.tsx` with a CSS Module, `Name.module.css`, beside it. Components copied from the React Aria registry live in `src/ui/aria/` and keep their plain CSS files.
+
+For text that only screen readers should read, such as a chart's description, use `VisuallyHidden` from `react-aria-components/VisuallyHidden`. It keeps the text in the accessibility tree and hides it on screen.
 
 `WhenVisible` in `src/ui/` delays rendering a slow child, such as a chart, until the reader scrolls near it. It reserves `height` pixels and uses an `IntersectionObserver` to render the child the first time the box comes within 200 px of the viewport. After that the child stays rendered, so scrolling back doesn't draw it again.
 
