@@ -153,11 +153,17 @@ describe("runStatements", () => {
     });
 
     expect(result._unsafeUnwrapErr()).toEqual({ kind: "cancelled" });
-    const { rows } = await ctx.db.write.pool.query(
-      "select pid from pg_stat_activity where pid = $1",
-      [backend],
-    );
-    expect(rows).toEqual([]);
+    // Postgres ends the backend a moment after the client closes the socket.
+    await expect
+      .poll(async () => {
+        const { rowCount } = await ctx.db.write.pool.query(
+          "select pid from pg_stat_activity where pid = $1",
+          [backend],
+        );
+
+        return rowCount;
+      })
+      .toBe(0);
     expect(await backendOf(ctx)).not.toBe(backend);
   });
 
