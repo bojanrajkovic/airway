@@ -1,5 +1,10 @@
 import type { QueryResult } from "@airway/contract/api/query";
-import { SummaryStep, type RangeSummary, type SettingChange } from "@airway/contract/api/summary";
+import {
+  SummaryStep,
+  type LastNightSummary,
+  type RangeSummary,
+  type SettingChange,
+} from "@airway/contract/api/summary";
 import type { HeatmapEvents } from "@airway/contract/query/heatmap";
 import { createLink } from "@tanstack/react-router";
 import { VisuallyHidden } from "react-aria-components/VisuallyHidden";
@@ -7,6 +12,7 @@ import { MARKER_PATHS } from "../charts/markers.ts";
 import { rangeLabel } from "../lib/format.ts";
 import { Link } from "../ui/aria/Link.tsx";
 import { HeatmapTile } from "./HeatmapTile.tsx";
+import { LastNightCard } from "./LastNightCard.tsx";
 import { LineTile } from "./LineTile.tsx";
 import { trendMarkers, type MarkedNote } from "./markers.ts";
 import { PercentileTile } from "./PercentileTile.tsx";
@@ -25,6 +31,7 @@ const STEP_LABELS: Record<SummaryStep, string> = {
 /**
  * Resolves to the trends page's data.
  *
+ * - `lastNight` is the result of `summary.lastNight`.
  * - `summary` is the result of `summary.range` for the page's range and step.
  * - `settingsChanges` and `notes` are the changes and notes in the range. Each tile draws a
  *   marker for each one.
@@ -34,6 +41,7 @@ const STEP_LABELS: Record<SummaryStep, string> = {
  * - The heatmap calls `onEventsChange` when the user picks another event type.
  */
 export type TrendsViewProps = {
+  lastNight: LastNightSummary;
   summary: RangeSummary;
   settingsChanges: SettingChange[];
   notes: MarkedNote[];
@@ -44,11 +52,12 @@ export type TrendsViewProps = {
 };
 
 /**
- * Renders the trends page: the step toggle, the range caption, the legend for the marker shapes,
+ * Renders the trends page: the Last night card, the step toggle, the range caption, the legend for the marker shapes,
  * the therapy tiles, and the event heatmap. Each step in the toggle links to the same range at
  * that step and keeps the `?events=` param. Each therapy tile links to its metric in the explorer.
  */
 export function TrendsView({
+  lastNight,
   summary,
   settingsChanges,
   notes,
@@ -64,6 +73,7 @@ export function TrendsView({
   return (
     <>
       <VisuallyHidden elementType="h1">Trends</VisuallyHidden>
+      <LastNightCard lastNight={lastNight} />
       <div className={styles.toolbar}>
         <nav aria-label="Step" className={styles.steps}>
           {Object.values(SummaryStep).map((step) => (
