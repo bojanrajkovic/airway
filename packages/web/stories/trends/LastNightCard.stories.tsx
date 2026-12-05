@@ -42,6 +42,16 @@ type Story = StoryObj<typeof meta>;
 
 export const Arrived: Story = {};
 
+// The machine scored unclassified apneas, so the AHI cell shows a fifth number.
+export const Unclassified: Story = {
+  args: {
+    lastNight: {
+      ...meta.args.lastNight,
+      values: { ...meta.args.lastNight.values, ahi: 2.7, uai: 0.3 },
+    },
+  },
+};
+
 export const Pending: Story = {
   args: { lastNight: { night: NIGHT, status: "pending", deadline: DEADLINE } },
 };

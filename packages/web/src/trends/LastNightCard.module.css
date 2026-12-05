@@ -53,13 +53,30 @@
   grid-column: span 2;
 }
 
+/*
+ * Shows the indexes in two columns beside the AHI, so the cell stays within its two card columns.
+ * With this line height, the first row's digits are as tall as the top of the AHI's digits, and
+ * the second row shares a baseline with the AHI's caption.
+ */
+.parts {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  column-gap: var(--space-16);
+  margin-left: var(--space-8);
+  font-size: var(--font-size-title);
+  line-height: 1.4;
+}
+
+.part {
+  white-space: nowrap;
+}
+
 .figure {
   display: flex;
   flex-direction: column;
 }
 
-.value,
-.slash {
+.value {
   font-size: var(--font-size-headline);
   line-height: 1.1;
 }
@@ -73,11 +90,6 @@
   font-weight: 700;
 }
 
-.secondary {
-  font-weight: 400;
-}
-
-.slash,
 .empty,
 .unit,
 .caption {

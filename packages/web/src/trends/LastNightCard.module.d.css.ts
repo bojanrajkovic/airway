@@ -8,8 +8,8 @@ declare const styles: {
   readonly "head": string;
   readonly "message": string;
   readonly "night": string;
-  readonly "secondary": string;
-  readonly "slash": string;
+  readonly "part": string;
+  readonly "parts": string;
   readonly "status": string;
   readonly "title": string;
   readonly "unit": string;
