@@ -1,6 +1,12 @@
 import type { ResultColumn } from "@airway/contract/api/query";
 import { describe, expect, it } from "vitest";
-import { groupLabel } from "../../src/explore/labels.ts";
+import {
+  groupLabel,
+  nightsLabel,
+  shownColumns,
+  truncatedMessage,
+} from "../../src/explore/labels.ts";
+import { eventsByHour, querySpec } from "../support/results.ts";
 
 const ZONE = "America/New_York";
 const type: ResultColumn = { key: "b0", label: "type", kind: "enum" };
@@ -22,5 +28,60 @@ describe("groupLabel", () => {
 
   it("labels the one group of a query without breakdowns", () => {
     expect(groupLabel({ rank: 1, breakdowns: [], totals: [4] }, [], ZONE)).toBe("All rows");
+  });
+});
+
+describe("nightsLabel", () => {
+  const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
+
+  it.each([
+    { from: "2026-09-04", to: "2026-12-02", text: "Sep 4 – Dec 2, 2026 · 90 nights" },
+    { from: "2026-12-20", to: "2027-01-02", text: "Dec 20, 2026 – Jan 2, 2027 · 14 nights" },
+    { from: "2026-12-02", to: "2026-12-02", text: "Dec 2, 2026 · 1 night" },
+  ])("writes $from to $to as $text", ({ from, to, text }) => {
+    expect(nightsLabel({ from: date(from), to: date(to) })).toBe(text);
+  });
+});
+
+describe("truncatedMessage", () => {
+  const { spec, result } = eventsByHour();
+
+  it("says how many groups the table and charts show when the result has as many groups as the limit", () => {
+    expect(truncatedMessage(result, { ...spec, limit: 12 })).toMatch(
+      /^The table and charts show only the first 12 groups/v,
+    );
+  });
+
+  it("says the charts are missing points when the result has fewer groups than the limit", () => {
+    expect(truncatedMessage(result, spec)).toMatch(/^This query returned more than 10,000 rows/v);
+  });
+});
+
+describe("shownColumns", () => {
+  const spec = querySpec({
+    v: 1,
+    dataset: "nights",
+    nights: { last: 30 },
+    calculations: [
+      { op: "AVG", column: "hypopneas" },
+      { op: "SUM", column: "hypopneas" },
+      { op: "AVG", column: "ahi" },
+    ],
+  });
+  const events = { unit: "events", decimals: 0 };
+  const columns: ResultColumn[] = [
+    { key: "b0", label: "night", kind: "date" },
+    { key: "c0", label: "AVG(hypopneas)", kind: "number", unit: events },
+    { key: "c1", label: "SUM(hypopneas)", kind: "number", unit: events },
+    { key: "c2", label: "AVG(ahi)", kind: "number", unit: { unit: "", decimals: 2 } },
+  ];
+
+  it("gives a mean of whole numbers one decimal and leaves every other column as it is", () => {
+    expect(shownColumns(columns, spec).map(({ unit }) => unit?.decimals)).toEqual([
+      undefined,
+      1,
+      0,
+      2,
+    ]);
   });
 });

@@ -22,7 +22,12 @@ function props({ spec, result }: SpecResult): ChartPanelProps {
     throw new Error("the story's result has no series");
   }
 
-  return { chart, spec, breakdowns: result.columns.filter(({ key }) => key.startsWith("b")) };
+  return {
+    chart,
+    spec,
+    breakdowns: result.columns.filter(({ key }) => key.startsWith("b")),
+    describedBy: "results-table",
+  };
 }
 
 const meta = {
