@@ -30,12 +30,23 @@ The root route renders `AppShell`, and each page renders inside it. `/` redirect
 
 The explorer's three routes (`/explore`, `/explore/sql`, and `/s/$code`) load their components from `src/routes/explore.lazy.tsx` with `.lazy()`. The build puts that module in its own chunk, so the other pages don't download the query builder.
 
-The router's context has a `status` object with four fields from `AppStatus`: `displayName`, `deviceModel`, `timeZone`, and `nights`. `AppStatus` is the type that `app.status` returns in the contract. `AppShell` shows the first two in the header and provides `timeZone` to the page. `nights` holds the first and last imported nights, and `/trends` reads the last one. Before the first import, `deviceModel` and `nights` are null, and the header shows only the display name. Until the root route loads `status` from `app.status`, `App.tsx` passes these values:
+### Loading app.status
 
-- an empty `displayName`
-- a null `deviceModel`
-- `UTC` as the `timeZone`
-- null `nights`
+`src/App.tsx` creates the [API client](#api-client) with `createBrowserApi()`, passes it to `createAppRouter` as the router's context, and wraps the router in TanStack Query's `QueryClientProvider`. Tests pass `createAppRouter` a client from `createApi` that already holds a status, so they send no request.
+
+The root route's `beforeLoad` fetches `app.status` through the client and returns it as `status`, so every route reads `status` from its context. `AppStatus` is the type that `app.status` returns in the contract. `AppShell` shows `displayName` and `deviceModel` in the header and provides `timeZone` to the page. `nights` holds the first and last imported nights, and `/trends` reads the last one. Before the first import, `deviceModel` and `nights` are null, and the header shows only the display name.
+
+`beforeLoad` runs on every navigation. The query's result stays fresh for one minute, so a navigation after that fetches `app.status` again. A tab that stays open picks up the nights that a later import adds. When that later request fails, the route keeps the status it has, so the page still loads.
+
+The header renders in every state of the `app.status` request:
+
+| State | The header shows | Below the header |
+|---|---|---|
+| Loading | The app name and the links | `Pending` |
+| The request fails | The app name and the links | The error panel from `RouteError`: "No access" for a 403, or the failure with Retry |
+| Loaded | The app name, the display name and device model, and the links | The page |
+
+The root route sets `pendingMs` and `pendingMinMs` to 0. The router's defaults would leave the first load blank for a second and then hold the loading state for at least half a second. `Pending` waits half a second before it shows its text, so a fast load shows the header and then the page.
 
 ## API client
 
@@ -57,7 +68,7 @@ A query that fails runs again up to three times, except after a 4xx response. `s
 
 ## Layout
 
-`src/layout/AppShell.tsx` renders the page header and a `<main id="content">` that contains the page. The header is one row at every width: the app name, then the display name and device model, then links to Trends, Explore, and Notes. The link to the current page has `aria-current="page"` and is bold and underlined. A link counts as current on its own path and every path under it, so Notes is current on `/notes/new`.
+`src/layout/AppShell.tsx` renders the page header and a `<main id="content">` that contains the page. The header is one row at every width: the app name, then the display name and device model, then links to Trends, Explore, and Notes. `AppShell` takes the status as one `status` prop. With a null `status`, the header leaves out the display name and device model. The link to the current page has `aria-current="page"` and is bold and underlined. A link counts as current on its own path and every path under it, so Notes is current on `/notes/new`.
 
 Each link is `--control-height` tall: 44 px on a touch screen and 32 px with a mouse. The first Tab on a page shows a "Skip to content" link, which moves focus to `<main>`.
 

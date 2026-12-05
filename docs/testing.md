@@ -141,7 +141,7 @@ Every spec imports `test` and `expect` from `tests/e2e/fixtures.ts`. That `test`
 
 A failed test keeps its trace in `test-results/`. `pnpm exec playwright show-trace <trace.zip>` opens it. Git ignores `test-results/`. When the job fails, CI uploads the folder as the `e2e-results` artifact.
 
-`routes.spec.ts` opens every route and checks that the header and a heading render from the built server.
+`routes.spec.ts` opens every route and checks that the header and a heading render from the built server. `app-status.spec.ts` checks that the header shows the display name from `app.status`, that `/` opens a trends range, and that a 403 from the API shows the no-access panel.
 
 ## Real-data check
 

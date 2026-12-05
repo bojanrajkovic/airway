@@ -113,7 +113,9 @@ const meta = {
   parameters: { gutter: false },
   args: { ...props(WEEKS, [8], [57, 58, 59, 60]), onEventsChange: fn() },
   render: (args) => (
-    <AppShell deviceModel="AirSense 10" displayName="Robin" timeZone="America/New_York">
+    <AppShell
+      status={{ deviceModel: "AirSense 10", displayName: "Robin", timeZone: "America/New_York" }}
+    >
       <TrendsView {...args} />
     </AppShell>
   ),
