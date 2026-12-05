@@ -1,6 +1,9 @@
 import type { AppStatus } from "@airway/contract/api/status";
 import { RuleSet } from "@airway/contract/profile";
+import { SummaryStep, type SummaryRange } from "@airway/contract/api/summary";
+import { EventType } from "@airway/contract/derived/values";
 import { transformer } from "@airway/contract/transformer";
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -15,6 +18,8 @@ import { RouteError } from "../src/layout/RouteError.tsx";
 import { createAppRouter, type AppRouter } from "../src/router.tsx";
 import "../src/styles/base.css";
 import { responseError } from "./support/errors.ts";
+import { heatmapResult } from "./support/heatmap.ts";
+import { preloadTrends } from "./support/trends.ts";
 
 const STATUS: AppStatus = {
   displayName: "Robin",
@@ -50,7 +55,14 @@ async function renderAt(path: string, api: Api = apiWith(STATUS)): Promise<Rende
     history: createMemoryHistory({ initialEntries: [path] }),
   });
 
-  return { screen: await render(<RouterProvider router={router} />), router };
+  return {
+    screen: await render(
+      <QueryClientProvider client={api.queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    ),
+    router,
+  };
 }
 
 /** Renders a router whose only route throws `error` from its loader. */
@@ -72,10 +84,21 @@ async function renderThrowing(error: unknown): ReturnType<typeof render> {
   return await render(<RouterProvider router={router} />);
 }
 
-it("renders the shell on a trends range with Trends as the current page", async () => {
-  const { screen } = await renderAt("/trends/week/2030-01-01/2030-01-31");
+const JANUARY: SummaryRange = {
+  step: SummaryStep.Week,
+  from: Temporal.PlainDate.from("2030-01-01"),
+  to: Temporal.PlainDate.from("2030-01-31"),
+};
+
+it("renders the shell and the tiles on a trends range, with Trends as the current page", async () => {
+  const api = apiWith(STATUS);
+  preloadTrends(api, JANUARY);
+  const { screen } = await renderAt("/trends/week/2030-01-01/2030-01-31", api);
 
   await expect.element(screen.getByRole("heading", { level: 1, name: "Trends" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("link", { name: "AHI by week", exact: false }))
+    .toBeVisible();
   await expect.element(screen.getByText("Robin · AirSense 10")).toBeVisible();
   await expect
     .element(screen.getByRole("link", { name: "Trends" }))
@@ -86,10 +109,38 @@ it("renders the shell on a trends range with Trends as the current page", async 
 });
 
 it("redirects / to a weekly range over the 90 nights that end on the last imported night", async () => {
-  const { screen, router } = await renderAt("/");
+  const api = apiWith(STATUS);
+  preloadTrends(api, {
+    step: SummaryStep.Week,
+    from: Temporal.PlainDate.from("2029-12-02"),
+    to: Temporal.PlainDate.from("2030-03-01"),
+  });
+  const { screen, router } = await renderAt("/", api);
 
   await expect.element(screen.getByRole("heading", { level: 1, name: "Trends" })).toBeVisible();
   expect(router.state.location.pathname).toBe("/trends/week/2029-12-02/2030-03-01");
+});
+
+it("fetches only the heatmap when the reader picks another event type", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValue(
+      Response.json([{ result: { data: transformer.serialize(heatmapResult(JANUARY, [])) } }]),
+    );
+  const api = createApi(fetch);
+  api.queryClient.setQueryData(api.trpc.app.status.queryKey(), STATUS);
+  preloadTrends(api, JANUARY);
+  const { screen, router } = await renderAt("/trends/week/2030-01-01/2030-01-31", api);
+
+  await screen.getByRole("button", { name: "Event type", exact: false }).click();
+  await screen.getByRole("option", { name: "Hypopnea" }).click();
+
+  await expect.poll(() => router.state.location.search).toEqual({ events: EventType.Hypopnea });
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(fetch).toHaveBeenCalledWith(
+    expect.stringContaining("/trpc/query.tile?"),
+    expect.anything(),
+  );
 });
 
 it('shows "No nights yet" on /trends before the first import', async () => {

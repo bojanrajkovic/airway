@@ -15,6 +15,8 @@ import { AppShell } from "./layout/AppShell.tsx";
 import { RouteError } from "./layout/RouteError.tsx";
 import { RouteNotFound } from "./layout/RouteNotFound.tsx";
 import { defaultRange, parseTrendsParams, TrendsSearch } from "./trends/params.ts";
+import { trendsQueries } from "./trends/queries.ts";
+import { TrendsPage } from "./trends/TrendsPage.tsx";
 import { EmptyState } from "./ui/EmptyState.tsx";
 import { Pending } from "./ui/Pending.tsx";
 
@@ -103,13 +105,30 @@ const trendsRangeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "trends/$step/$from/$to",
   validateSearch: TrendsSearch,
-  beforeLoad: ({ params }): void => {
+  beforeLoad: ({ params }) =>
     parseTrendsParams(params).match(
-      () => undefined,
-      () => notFound({ throw: true }),
-    );
+      (range) => ({ range }),
+      (): never => {
+        // oxlint-disable-next-line typescript/only-throw-error -- the router catches this object
+        throw notFound();
+      },
+    ),
+  loaderDeps: ({ search }) => ({ events: search.events }),
+  // The six calls start together, so the client sends them in one request. The page appears once
+  // all of them have returned.
+  loader: async ({ context: { api, range }, deps }): Promise<void> => {
+    const queries = trendsQueries(api.trpc, range, deps.events);
+
+    await Promise.all([
+      api.queryClient.query(queries.lastNight),
+      api.queryClient.query(queries.summary),
+      api.queryClient.query(queries.nights),
+      api.queryClient.query(queries.settingsChanges),
+      api.queryClient.query(queries.notes),
+      api.queryClient.query(queries.heatmap),
+    ]);
   },
-  component: () => <h1>Trends</h1>,
+  component: TrendsPage,
 });
 
 // The explorer's routes load their components on first visit, so other pages don't download the
