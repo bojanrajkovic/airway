@@ -15,7 +15,8 @@ The page follows the device's light or dark setting, because `index.html` and `s
 ```mermaid
 flowchart LR
   root["root: AppShell"] --> index["/ (redirects to /trends)"]
-  root --> trends["/trends"]
+  root --> trends["/trends (redirects to a range)"]
+  root --> range["/trends/$step/$from/$to"]
   root --> explore["/explore (lazy)"]
   root --> sql["/explore/sql (lazy)"]
   root --> share["/s/$code (lazy)"]
@@ -25,11 +26,16 @@ flowchart LR
   root --> note["/notes/$id"]
 ```
 
-The root route renders `AppShell`, and each page renders inside it. `/` redirects to `/trends`, the home page. Every route except `/` renders only an `<h1>` with the page title.
+The root route renders `AppShell`, and each page renders inside it. `/` redirects to `/trends`, the home page. `/trends` redirects to the default range on `/trends/$step/$from/$to`, as [Trends](trends.md#the-trends-route) describes. Every other route renders only an `<h1>` with the page title.
 
 The explorer's three routes (`/explore`, `/explore/sql`, and `/s/$code`) load their components from `src/routes/explore.lazy.tsx` with `.lazy()`. The build puts that module in its own chunk, so the other pages don't download the query builder.
 
-The router's context has a `status` object with three fields from `AppStatus`: `displayName`, `deviceModel`, and `timeZone`. `AppStatus` is the type that `app.status` returns in the contract. `AppShell` shows the first two in the header and provides `timeZone` to the page. Before the first import, `deviceModel` is null and the header shows only the display name. `App.tsx` passes an empty `displayName`, a null `deviceModel`, and a `timeZone` of `UTC` until the root route loads all three from `app.status`.
+The router's context has a `status` object with four fields from `AppStatus`: `displayName`, `deviceModel`, `timeZone`, and `nights`. `AppStatus` is the type that `app.status` returns in the contract. `AppShell` shows the first two in the header and provides `timeZone` to the page. `nights` holds the first and last imported nights, and `/trends` reads the last one. Before the first import, `deviceModel` and `nights` are null, and the header shows only the display name. Until the root route loads `status` from `app.status`, `App.tsx` passes these values:
+
+- an empty `displayName`
+- a null `deviceModel`
+- `UTC` as the `timeZone`
+- null `nights`
 
 ## Layout
 
