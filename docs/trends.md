@@ -123,7 +123,7 @@ A tile's y axis starts at 0 unless the caller sets `fitAxis`. The pressure tile 
 
 ### Accessible name
 
-A tile link's accessible name is its visible text followed by a sentence from `tileDescription`, such as "AHI by week, Sep 2 to Sep 29. Latest 2.4. Low 2.1, high 3.4." The sentence is in a visually hidden span. The chart and the legend are hidden from screen readers, because the sentence describes them.
+A tile link's accessible name is its visible text followed by sentences from `tileDescription`, such as "AHI by week, Sep 2 to Sep 29. Latest 2.4. Low 2.1, high 3.4. 1 note, 2 settings changes." The last sentence counts the tile's note and settings-change markers, because the chart draws them on a canvas that screen readers can't read. The count sentence lists only kinds with at least one marker, and `tileDescription` omits it when the tile has no markers. The sentences are in a visually hidden span. The chart and the legend are hidden from screen readers, because the sentences describe them.
 
 ### Event heatmap
 
