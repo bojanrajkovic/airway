@@ -165,9 +165,25 @@ const exploreSqlRoute = createRoute({ getParentRoute: () => rootRoute, path: "ex
   async () => (await import("./routes/explore.lazy.tsx")).ExploreSqlRoute,
 );
 
-const sharedQueryRoute = createRoute({ getParentRoute: () => rootRoute, path: "s/$code" }).lazy(
-  async () => (await import("./routes/explore.lazy.tsx")).SharedQueryRoute,
-);
+// The loader resolves the short code with `links.resolve`. It throws `notFound()` when the server
+// rejects the code as invalid (400) or can't find it (404).
+const sharedQueryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "s/$code",
+  loader: async ({ context: { api }, params: { code } }) =>
+    await api.queryClient
+      .query(api.trpc.links.resolve.queryOptions({ code }))
+      .catch((error: unknown) => {
+        const status = httpStatus(error);
+
+        if (status === 400 || status === 404) {
+          // oxlint-disable-next-line typescript/only-throw-error -- the router catches this object
+          throw notFound();
+        }
+
+        throw error;
+      }),
+}).lazy(async () => (await import("./routes/explore.lazy.tsx")).SharedQueryRoute);
 
 const waveformRoute = createRoute({
   getParentRoute: () => rootRoute,
