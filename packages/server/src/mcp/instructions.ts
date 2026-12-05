@@ -1,11 +1,4 @@
-import { ruleSetFor, type PatientProfile } from "@airway/contract/profile";
-
-export type InstructionsInput = {
-  profile: PatientProfile;
-  /** `deviceModel` is null before the first import. */
-  deviceModel: string | null;
-  today: Temporal.PlainDate;
-};
+import type { AppStatus } from "@airway/contract/api/status";
 
 const RULES = [
   "Call describe_datasets before you query. It lists every dataset and column with its units, and the nights that have data.",
@@ -19,18 +12,21 @@ const RULES = [
 /**
  * Returns the instructions that an agent reads when it connects. They name the patient and the
  * device, say that the machine scores the nights, name the rule set that applies at the patient's
- * age, and explain the tools. They state the patient's age in whole
- * years and omit the birth date.
+ * age, and explain the tools. They state the patient's age in whole years.
  */
-export function buildInstructions({ profile, deviceModel, today }: InstructionsInput): string {
-  const { years } = profile.birthDate.until(today, { largestUnit: "years" });
+export function buildInstructions({
+  displayName,
+  age,
+  ruleSet,
+  deviceModel,
+}: Pick<AppStatus, "displayName" | "age" | "ruleSet" | "deviceModel">): string {
   const device =
     deviceModel === null
       ? "The device model isn't known yet, because no data has been imported."
       : `The device is a ${deviceModel}.`;
 
   return [
-    `airway holds ${profile.name}'s CPAP data. ${profile.name} is ${String(years)} years old. ${device} The machine flags every event and scores the AHI. airway records the AASM rule set for ${profile.name}'s age on each night in nights.rule_set. Today the rule set is ${ruleSetFor(today, profile)}. Use it to pick thresholds when you judge a night's numbers.`,
+    `airway holds ${displayName}'s CPAP data. ${displayName} is ${String(age.years)} years old. ${device} The machine flags every event and scores the AHI. airway records the AASM rule set for ${displayName}'s age on each night in nights.rule_set. Today the rule set is ${ruleSet}. Use it to pick thresholds when you judge a night's numbers.`,
     ...RULES.map((rule) => `- ${rule}`),
   ].join("\n");
 }

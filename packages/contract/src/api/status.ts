@@ -20,7 +20,8 @@ export type AppStatus = {
   deviceModel: string | null;
   /** `nights` is the first and last imported night, or null before the first import. */
   nights: { first: Temporal.PlainDate; last: Temporal.PlainDate } | null;
-  derivedVersion: number;
+  /** `derivedVersion` is the version of the derived tables, or null before the first import. */
+  derivedVersion: number | null;
   /** `timeZone` is the home time zone, such as `America/New_York`. */
   timeZone: string;
 };

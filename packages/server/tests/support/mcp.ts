@@ -9,7 +9,10 @@ export const FAILING_SERVICES: ToolServices = {
     runSql: () => errAsync({ kind: "cancelled" }),
     runSpec: () => errAsync({ kind: "cancelled" }),
   },
-  imported: { read: () => errAsync({ kind: "cancelled" }) },
+  imported: {
+    web: { read: () => errAsync({ kind: "cancelled" }) },
+    mcp: { read: () => errAsync({ kind: "cancelled" }) },
+  },
   summary: {
     web: { range: () => errAsync({ kind: "cancelled" }) },
     mcp: { range: () => errAsync({ kind: "cancelled" }) },

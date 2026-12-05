@@ -33,7 +33,7 @@ export const INTERNAL_ERROR: ToolError = {
 /** Holds the services that tools call. */
 export type ToolServices = {
   runs: Pick<Runs, "runSql" | "runSpec">;
-  imported: Pick<ImportedData, "read">;
+  imported: Record<Channel, Pick<ImportedData, "read">>;
   summary: Record<Channel, Pick<SummaryService, "range">>;
   notes: Pick<NotesService, "list" | "add" | "link">;
   findings: Pick<FindingsService, "save">;

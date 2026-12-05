@@ -58,6 +58,11 @@ const SNAPSHOT: Snapshot = {
   result: { columns: ["COUNT"], rows: [[12]], truncated: false },
 };
 const FINDING = { note: NOTE, shortCode: "0123456789", snapshots: [SNAPSHOT] };
+const IMPORTED = {
+  deviceModel: "AirSense 11",
+  nights: { from: RESULT.nights.from, to: RESULT.nights.to },
+  derivedVersion: 1,
+};
 
 type Harness = { caller: ReturnType<typeof appRouter.createCaller>; calls: string[] };
 
@@ -109,6 +114,10 @@ function harness(fail?: RunsError | NoteError | FindingError): Harness {
       update: (_patch, author) => answer(`notes.update by ${author.name}`, NOTE),
       remove: () => answer("notes.remove", NOTE),
       restore: () => answer("notes.restore", NOTE),
+    },
+    imported: {
+      [Channel.Web]: { read: () => answer("imported.read on web", IMPORTED) },
+      [Channel.Mcp]: { read: () => answer("imported.read on mcp", IMPORTED) },
     },
     findings: {
       get: () => answer("findings.get", FINDING),
@@ -276,6 +285,29 @@ describe("the notes router", () => {
 
     expect(await failure(caller.notes.add(input))).toEqual({ code, message });
     expect((await failure(caller.notes.update({ id: 7, body: "Edited." }))).code).toBe(code);
+  });
+});
+
+describe("app.status", () => {
+  it("reads the imported data on the caller's channel and returns the status", async () => {
+    const { caller, calls } = harness();
+
+    expect(await caller.app.status()).toEqual({
+      displayName: "Test Patient",
+      age: { years: 13, months: 7 },
+      ruleSet: "pediatric",
+      deviceModel: "AirSense 11",
+      nights: { first: RESULT.nights.from, last: RESULT.nights.to },
+      derivedVersion: 1,
+      timeZone: "America/Chicago",
+    });
+    expect(calls).toEqual(["imported.read on web"]);
+  });
+
+  it("responds with SERVICE_UNAVAILABLE when the read fails", async () => {
+    const { caller } = harness({ kind: "unavailable", cause: new Error("down") });
+
+    expect((await failure(caller.app.status())).code).toBe("SERVICE_UNAVAILABLE");
   });
 });
 

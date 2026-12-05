@@ -110,7 +110,7 @@ export const summarizeNights = defineTool(
   },
   (args, { services, author, signal }) =>
     checkArgs(args).asyncAndThen(({ range, metrics }) =>
-      services.imported
+      services.imported[author.channel]
         .read(signal)
         .mapErr(() => INTERNAL_ERROR)
         .andThen((imported) => checkImported(range, imported))

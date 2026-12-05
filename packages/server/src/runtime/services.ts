@@ -23,8 +23,8 @@ export type Services = {
   history: HistoryStore;
   notes: NotesService;
   findings: FindingsService;
-  /** Reads the device, the night range, and the version for agents. */
-  imported: ImportedData;
+  /** Reads the device, the night range, and the version. */
+  imported: Record<Channel, ImportedData>;
   /** Runs a query and records it in the history. */
   runs: Runs;
 };
@@ -71,7 +71,10 @@ export function createServices(ctx: AppContext): Services {
       clock: ctx.clock,
       logger: ctx.logger,
     }),
-    imported: new ImportedData(runners[Channel.Mcp]),
+    imported: {
+      [Channel.Web]: new ImportedData(runners[Channel.Web]),
+      [Channel.Mcp]: new ImportedData(runners[Channel.Mcp]),
+    },
     runs: new Runs({ ...queries, links, history }),
   };
 }

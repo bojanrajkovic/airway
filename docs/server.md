@@ -183,7 +183,7 @@ Each call runs in a span named `trpc.<path>` and records its duration on the `rp
 
 ### Procedures
 
-The contract defines the inputs and return types of the procedures in this table. The router serves `ping` and the query, SQL, link, history, notes, findings, and summary procedures. The input schemas and return types are in these `@airway/contract` modules:
+The contract defines the inputs and return types of the procedures in this table. The router serves `ping`, `app.status`, and the query, SQL, link, history, notes, findings, and summary procedures. The input schemas and return types are in these `@airway/contract` modules:
 
 - Queries: `api/procedures` and `query/spec`
 - Notes: `notes/api`
@@ -217,6 +217,20 @@ A zod schema validates each procedure's input. The server sends each output with
 | `app.status` | query | none | `AppStatus` |
 
 MCP's `save_finding` calls the findings service directly, so the table lists only `findings.get` and `findings.runNow`.
+
+### app.status
+
+`app.status` returns the values that the web app's header shows. `toAppStatus` in `src/status.ts` builds them from the config, today's date, and the imported data:
+
+| Field | Source |
+|---|---|
+| `displayName`, `timeZone` | The config |
+| `age`, `ruleSet` | The config's birth date and today's date in the home time zone |
+| `deviceModel`, `nights`, `derivedVersion` | One statement, which `ImportedData` in `src/query/imported.ts` runs |
+
+`age` holds whole years and months. It replaces the birth date, because a name and a birth date together identify a minor. Before the first import, `deviceModel`, `nights`, and `derivedVersion` are null.
+
+`buildInstructions` also takes the name, age, rule set, and device model from `toAppStatus` ([MCP](mcp.md#instructions)).
 
 ## The web build
 
