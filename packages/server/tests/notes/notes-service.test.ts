@@ -60,16 +60,39 @@ describe("validateNote", () => {
     );
   });
 
-  it("refuses to move a finding note to another category", () => {
-    const note = { ...JANUARY, startsAt: null, endsAt: null };
-    const finding = { category: NoteCategory.Finding };
+  const FINDING = {
+    ...JANUARY,
+    lastNight: night("2030-01-20"),
+    category: NoteCategory.Finding,
+    startsAt: null,
+    endsAt: null,
+  };
 
-    expect(validateNote(note, ZONE, finding)).toEqual({
+  it.each([
+    ["category", { category: NoteCategory.Other }],
+    ["first night", { firstNight: night("2030-01-14") }],
+    ["last night", { lastNight: null }],
+    ["precision", { datePrecision: DatePrecision.Month }],
+    ["time range", { startsAt: at("2030-01-15T20:00:00Z"), endsAt: at("2030-01-15T21:00:00Z") }],
+  ])("refuses an edit to a finding note's %s", (_name, change) => {
+    expect(validateNote({ ...FINDING, ...change }, ZONE, FINDING)).toEqual({
       kind: "invalid",
-      reason: "finding_category",
+      reason: "finding_read_only",
     });
-    expect(validateNote({ ...note, ...finding }, ZONE, finding)).toEqual({ kind: "ok" });
-    expect(validateNote(note, ZONE, { category: NoteCategory.Illness })).toEqual({ kind: "ok" });
+  });
+
+  it("accepts an edit that keeps a finding note's nights and category", () => {
+    const again = { ...FINDING, lastNight: night("2030-01-20") };
+
+    expect(validateNote(again, ZONE, FINDING)).toEqual({ kind: "ok" });
+  });
+
+  it("accepts a category change on a note in another category", () => {
+    const note = { ...JANUARY, startsAt: null, endsAt: null };
+
+    expect(validateNote(note, ZONE, { ...note, category: NoteCategory.Illness })).toEqual({
+      kind: "ok",
+    });
   });
 
   it("passes a time range on a month note, which a table constraint refuses", () => {

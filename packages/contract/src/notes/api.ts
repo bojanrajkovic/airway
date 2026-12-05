@@ -62,8 +62,8 @@ export const AddNote = noteFields.strict();
 export type AddNote = z.infer<typeof AddNote>;
 
 /**
- * Validates the input of `notes.update`, which is the note's ID and the fields to change. The
- * database rejects an update that changes a finding note's category.
+ * Validates the input of `notes.update`, which is the note's ID and the fields to change. A
+ * finding note is read-only except for its body.
  */
 export const UpdateNote = noteFields.partial().extend(NoteId.shape).strict();
 export type UpdateNote = z.infer<typeof UpdateNote>;
