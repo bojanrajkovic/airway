@@ -39,7 +39,11 @@
   --button-background-pressed: var(--color-row-selected);
   --highlight-background: var(--color-row-selected);
   --highlight-background-pressed: var(--color-row-selected);
-  --highlight-background-invalid: var(--color-text-destructive);
+  /*
+   * A focused invalid date segment uses the row-selected background, because the normal text color
+   * has too little contrast on the destructive color.
+   */
+  --highlight-background-invalid: var(--color-row-selected);
   --highlight-foreground: var(--color-text);
   --highlight-hover: var(--color-row-selected);
   --highlight-pressed: var(--color-row-selected);

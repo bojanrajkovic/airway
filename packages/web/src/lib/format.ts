@@ -15,7 +15,7 @@ function zoneName(instant: Temporal.Instant, zone: string, locale: string): stri
 }
 
 /** Returns the abbreviation of `zone` at `instant`, such as `EST`, `BST`, or `GMT+9`. */
-function abbreviation(instant: Temporal.Instant, zone: string): string {
+export function zoneAbbreviation(instant: Temporal.Instant, zone: string): string {
   const usName = zoneName(instant, zone, LOCALE);
 
   // US English has abbreviations only for American zones and writes other zones as an offset,
@@ -42,7 +42,7 @@ export function formatTime(instant: Temporal.Instant, zone: string): string {
  * `GMT+9`.
  */
 export function formatInstant(instant: Temporal.Instant, zone: string): string {
-  return `${formatTime(instant, zone)} ${abbreviation(instant, zone)}`;
+  return `${formatTime(instant, zone)} ${zoneAbbreviation(instant, zone)}`;
 }
 
 /**
@@ -64,8 +64,8 @@ export function formatTimeRange(
       second: "2-digit",
       hourCycle: "h23",
     }).format(instant.epochMilliseconds);
-  const startName = abbreviation(start, zone);
-  const endName = abbreviation(end, zone);
+  const startName = zoneAbbreviation(start, zone);
+  const endName = zoneAbbreviation(end, zone);
 
   return startName === endName
     ? `${time(start)} – ${time(end)} ${endName}`
@@ -77,10 +77,28 @@ export function formatTimeRange(
  * `Tue Nov 24 → Wed Nov 25`.
  */
 export function nightLabel(night: Temporal.PlainDate): string {
-  const day = (date: Temporal.PlainDate): string =>
-    `${date.toLocaleString(LOCALE, { weekday: "short" })} ${date.toLocaleString(LOCALE, { month: "short", day: "numeric" })}`;
+  return `${dayLabel(night)} → ${dayLabel(night.add({ days: 1 }))}`;
+}
 
-  return `${day(night)} → ${day(night.add({ days: 1 }))}`;
+/**
+ * Returns the day and clock time of `instant` in `zone`, with seconds and the zone's abbreviation,
+ * such as `Mon Sep 14, 22:00:00 EDT`.
+ */
+export function formatDayTime(instant: Temporal.Instant, zone: string): string {
+  const time = new Intl.DateTimeFormat(LOCALE, {
+    timeZone: zone,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).format(instant.epochMilliseconds);
+
+  return `${dayLabel(instant.toZonedDateTimeISO(zone).toPlainDate())}, ${time} ${zoneAbbreviation(instant, zone)}`;
+}
+
+/** Returns the weekday, month, and day of `date`, such as `Tue Nov 24`. */
+export function dayLabel(date: Temporal.PlainDate): string {
+  return `${date.toLocaleString(LOCALE, { weekday: "short" })} ${date.toLocaleString(LOCALE, { month: "short", day: "numeric" })}`;
 }
 
 /**
