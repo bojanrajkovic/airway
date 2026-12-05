@@ -84,7 +84,7 @@ function harness(fail?: RunsError | NoteError | FindingError): Harness {
     lastNight: () =>
       answer("summary.lastNight", {
         night: Temporal.PlainDate.from("2030-01-01"),
-        status: "pending" as const,
+        status: "unused" as const,
       }),
     settingsChanges: () => answer("summary.settingsChanges", []),
   };

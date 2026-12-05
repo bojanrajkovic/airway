@@ -76,7 +76,7 @@ The `summary.range` span records the pool, the step, the night count, the bucket
 
 ## Last night
 
-`@airway/contract/api/last-night` decides whether last night's data has arrived. `summary.lastNight` and the Last night card both call it, so both apply the same cutoff.
+`@airway/contract/api/last-night` decides whether last night's data has arrived. `summary.lastNight` calls it, and the Last night card shows the status that `summary.lastNight` returns.
 
 `lastNightKey(now, zone)` is today's date in the home time zone, minus one day. `dataMissing(strDay, folderImported, now, { zone, cutoff })` takes `cutoff`, which is `AIRWAY_DATA_MISSING_CUTOFF`, a time of day in the home time zone that defaults to 15:00 ([Configuration](configuration.md)). It returns one of four statuses:
 
@@ -90,6 +90,6 @@ flowchart TD
   C -->|no| missing
 ```
 
-`summary.lastNight` reads last night's `nights` row and `daily_usage` row. The night's DATALOG folder counts as imported when the `nights` row exists. For an `arrived` night, the result includes the row's `arrived_at` and the row's metrics in display units.
+`summary.lastNight` reads last night's `nights` row and `daily_usage` row. The night's DATALOG folder counts as imported when the `nights` row exists. For an `arrived` night, the result includes the row's `arrived_at` and the row's metrics in display units. For a `pending` or `missing` night, it includes `deadline`, the instant of the cutoff on the day after the night. `dataDeadline(night, home)` computes it, and the card shows it in the home time zone.
 
 A night with no STR.edf record counts as used. STR.edf arrives with the night's files. When the files haven't arrived, STR.edf has no record for last night either, so the night's status is `pending` before the cutoff and `missing` after it. Set the cutoff after the time a normal night's files arrive.

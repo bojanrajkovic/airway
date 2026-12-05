@@ -25,6 +25,17 @@ export function lastNightKey(now: Temporal.Instant, zone: string): Temporal.Plai
 }
 
 /**
+ * Returns the instant after which a used night without a DATALOG folder is `missing`: the cutoff
+ * on the day after `night`, in the home time zone.
+ */
+export function dataDeadline(
+  night: Temporal.PlainDate,
+  { zone, cutoff }: DataMissingHome,
+): Temporal.Instant {
+  return night.add({ days: 1 }).toZonedDateTime({ timeZone: zone, plainTime: cutoff }).toInstant();
+}
+
+/**
  * Returns last night's status at `now`. `strDay` is last night's `daily_usage` row, from STR.edf,
  * and `folderImported` says whether last night's DATALOG folder was imported.
  *
@@ -47,7 +58,7 @@ export function dataMissing(
   strDay: Pick<DailyUsageRow, "usage"> | undefined,
   folderImported: boolean,
   now: Temporal.Instant,
-  { zone, cutoff }: DataMissingHome,
+  home: DataMissingHome,
 ): LastNightStatus {
   if (folderImported) {
     return "arrived";
@@ -57,10 +68,7 @@ export function dataMissing(
     return "unused";
   }
 
-  const deadline = lastNightKey(now, zone)
-    .add({ days: 1 })
-    .toZonedDateTime({ timeZone: zone, plainTime: cutoff })
-    .toInstant();
+  const deadline = dataDeadline(lastNightKey(now, home.zone), home);
 
   return Temporal.Instant.compare(now, deadline) < 0 ? "pending" : "missing";
 }
