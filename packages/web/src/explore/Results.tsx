@@ -1,6 +1,7 @@
 import type { Cell, QueryResult } from "@airway/contract/api/query";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { useId } from "react";
+import type { Marker } from "../charts/markers.ts";
 import { formatInstant, shortNightLabel } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { ResultTable, type ResultRow } from "../ui/ResultTable.tsx";
@@ -18,8 +19,9 @@ import styles from "./Results.module.css";
 import { Swatch } from "./Swatch.tsx";
 
 /**
- * Resolves to what the results area shows: the spec, its result, when the query ran, and the
- * totals across all groups. `allGroups` is null when:
+ * Resolves to what the results area shows: the spec, its result, when the query ran, the totals
+ * across all groups, and the settings changes and notes that the charts mark. `allGroups` is null
+ * when:
  *
  * - the query has no breakdowns, so its one group is already the total;
  * - the totals are loading;
@@ -30,6 +32,7 @@ export type ResultsProps = {
   result: QueryResult;
   ranAt: Temporal.Instant;
   allGroups: Cell[] | null;
+  markers: Marker[];
 };
 
 /**
@@ -48,6 +51,7 @@ export function Results({
   result: loaded,
   ranAt,
   allGroups,
+  markers,
 }: ResultsProps): React.JSX.Element {
   const result = { ...loaded, columns: shownColumns(loaded.columns, spec) };
   const zone = useHomeZone();
@@ -87,7 +91,13 @@ export function Results({
         </p>
       </div>
       {chart === null ? null : (
-        <ChartPanel breakdowns={breakdowns} chart={chart} describedBy={tableId} spec={spec} />
+        <ChartPanel
+          breakdowns={breakdowns}
+          chart={chart}
+          describedBy={tableId}
+          markers={markers}
+          spec={spec}
+        />
       )}
       {result.truncated ? (
         <p className={styles.truncated}>
