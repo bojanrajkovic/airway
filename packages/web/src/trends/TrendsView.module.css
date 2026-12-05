@@ -1,0 +1,93 @@
+/* Media queries can't read custom properties, so the 640 px and 1024 px breakpoints are literals. */
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--space-6);
+  border-top: var(--rule-width) solid var(--color-rule);
+}
+
+.steps {
+  display: flex;
+}
+
+/* --control-height makes each link 44 px tall on a touch screen and 32 px with a mouse. */
+.step {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding-right: calc(var(--space-12) + var(--space-2));
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-body);
+  text-decoration: none;
+
+  &[aria-current="page"] {
+    color: var(--color-text);
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: var(--underline-width);
+    text-underline-offset: var(--space-4);
+  }
+
+  &[data-focus-visible] {
+    outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  }
+}
+
+.meta {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.legend {
+  display: flex;
+  gap: var(--space-12);
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.shape {
+  width: var(--space-8);
+  height: var(--space-8);
+  fill: var(--color-marker-glyph);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--space-24);
+}
+
+@media (width >= 640px) {
+  .toolbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-12);
+    padding-bottom: 0;
+  }
+
+  .meta {
+    gap: var(--space-16);
+  }
+
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width >= 1024px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--space-28);
+  }
+}

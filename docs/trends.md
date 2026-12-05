@@ -2,7 +2,7 @@
 
 This page covers airway's trends page and the summary procedures that supply its figures.
 
-The trends route shows only the page title. The tile components, which the page will render, take their data as props. The line tiles take the `RangeSummary` that `summary.range` returns, and the event heatmap takes the result of a builder query.
+The trends route shows only the page title. `TrendsView`, the page that the route will render, takes its data as props. The line tiles take the `RangeSummary` that `summary.range` returns, and the event heatmap takes the result of a builder query.
 
 ## The trends route
 
@@ -14,6 +14,45 @@ The trends page's path is `/trends/$step/$from/$to`, the path that the contract'
 - the range covers more than 3,660 nights
 
 `/trends` redirects to the range that `defaultRange(last)` returns, a weekly range over the 90 nights that end on `last`, the last imported night. The router reads `last` from `nights` in the router's context. Before the first import, `nights` is null, and `/trends` shows "No nights yet".
+
+## The trends page
+
+`TrendsView` in `packages/web/src/trends/TrendsView.tsx` renders the page from top to bottom:
+
+1. A toolbar with the step toggle on the left, and the range caption and the marker legend on the right. On a phone, the caption and legend appear under the toggle.
+2. A grid of six therapy tiles: Usage, AHI, Leak P95, Pressure P95, Sessions per night, and Longest unbroken stretch. The grid has 1 column on a phone, 2 from 640 px, and 3 from 1024 px. `THERAPY_TILES` in `src/trends/tiles.ts` lists the tiles in this order.
+3. The event heatmap, across the page's full width.
+
+The caller loads the data and passes it to `TrendsView` as props:
+
+- the `RangeSummary` for the range
+- the settings changes and notes in the range
+- the heatmap's query result
+- the imported nights
+- the event type picked in the heatmap, and a callback that runs when the user picks another
+
+### Step toggle
+
+The toggle has three links: Day, Week, and Month. "Day" is the toggle's label for the `night` step. Each link opens the same range at its step, such as `/trends/night/2026-09-03/2026-12-01?events=all`, and keeps the `?events=` param. The step is part of the URL, so a reload or a middle-click opens the same view. The link for the current step has `aria-current="page"` and is bold and underlined.
+
+### Range caption
+
+`rangeLabel(range, buckets)` in `src/lib/format.ts` returns the caption, which shows the first and last night and then the number of buckets, such as `Sep 3 – Dec 1, 2026 · 14 weeks`. For a range across two years, the caption includes both years, such as `Dec 1, 2026 – Jan 31, 2027 · 10 weeks`. For a range of one night, it shows one date. The count is the number of buckets in the summary, so a weekly range includes each week that overlaps it.
+
+### Markers
+
+`trendMarkers(changes, notes)` in `src/trends/markers.ts` turns settings changes and notes into chart markers, and every tile draws them on its night axis ([Charts](charts.md#markers)):
+
+| Source | Shape | Night | Label |
+|---|---|---|---|
+| `SettingChange` | Diamond | The night of the change | The setting with its old and new values, such as `EPR 3 → 2`. A missing value shows as an en dash |
+| Note | Triangle | The note's `firstNight` | The note's first line, cut to 60 characters |
+
+The legend in the toolbar draws both shapes from `MARKER_PATHS` and labels them "settings change" and "note".
+
+### Links to the explorer
+
+Each therapy tile links to the explorer. `tileSpec(column, range)` in `src/trends/tiles.ts` returns the link's builder spec. The spec calculates the mean of the tile's metric over the `nights` dataset, by night, across the page's range. Each bucket contains one night, so the mean equals that night's value. `tileHref` turns the spec into an `/explore?q=` link with the contract's `toExploreUrl`. A tile link is a plain `<a href>`, so following it reloads the app.
 
 ## Tiles
 
