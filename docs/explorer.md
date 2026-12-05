@@ -77,7 +77,7 @@ A [query result](query.md#results) has one series row for each group and bucket.
 `ChartPanel` (`src/explore/ChartPanel.tsx`) draws the pivoted result:
 
 1. A legend lists each charted group next to a swatch in the color of the group's line. When the charts mark settings changes or notes, the legend ends with "◆ settings change ▲ note".
-2. `ChartPanel` draws a heading and a [`Chart`](charts.md) for each calculation. A chart with a night, week, or month step draws a marker for each settings change and note, on the bucket that contains the marker's night. The heading shows the calculation, such as `COUNT`, followed by muted text. For a count, the muted text says what it counts per bucket, such as "events per week". For any other calculation, it shows the unit.
+2. `ChartPanel` draws a heading and a [`Chart`](charts.md) for each calculation. Each chart draws a marker for each settings change and note. With a night, week, or month step, the marker goes on the bucket that contains its night. With a shorter step, it goes on the first bucket in its night that has data (see [Markers](charts.md#markers)). The heading shows the calculation, such as `COUNT`, followed by muted text. For a count, the muted text says what it counts per bucket, such as "events per week". For any other calculation, it shows the unit.
 3. For a calculation that returns a time or a date, `ChartPanel` shows a line of text in place of the chart: "MAX(ts) gives a time, so it has no chart. Its values are in the table."
 4. For a query with breakdowns, a caption says how many groups are charted, such as "10 of 12 groups charted".
 

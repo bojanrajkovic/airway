@@ -53,8 +53,8 @@ function headingDetail(column: ResultColumn, spec: QuerySpec, chart: ResultChart
  * then a caption with the number of groups charted. For a calculation that returns a time or a
  * date, it renders a line of text in place of the chart. With a `type` breakdown, each line uses
  * its event type's color; any other breakdown uses the series colors by rank. Every line is solid,
- * and a point with no value on either side renders as a dot. On a night axis, each chart draws
- * `markers`, and the legend ends with a key for the settings change and note shapes.
+ * and a point with no value on either side renders as a dot. Each chart draws `markers`, and the
+ * legend ends with a key for the settings change and note shapes.
  */
 export function ChartPanel({
   chart,
@@ -66,7 +66,7 @@ export function ChartPanel({
   const zone = useHomeZone();
   const theme = useChartTheme();
   const groups = chart.groups.slice(0, chart.charted);
-  const marked = chart.x.kind === "night" && markers.length > 0;
+  const marked = markers.length > 0;
 
   return (
     <div className={styles.panel}>
@@ -138,7 +138,7 @@ export function ChartPanel({
               height={CHART_HEIGHT}
               option={{ yAxis: { type: "value", splitNumber: 2 } }}
               series={series}
-              x={chart.x.kind === "night" ? { ...chart.x, markers } : chart.x}
+              x={{ ...chart.x, markers }}
             />
           </section>
         );
