@@ -2,7 +2,7 @@
 
 This page covers airway's trends page and the summary procedures that supply its figures.
 
-The trends page has its route but shows only its title. The summary procedures return the data it will draw.
+The trends route shows only the page title. The tile components, which the page will render, take the `RangeSummary` that `summary.range` returns.
 
 ## The trends route
 
@@ -14,6 +14,58 @@ The trends page's path is `/trends/$step/$from/$to`, the path that the contract'
 - the range covers more than 3,660 nights
 
 `/trends` redirects to the range that `defaultRange(last)` returns, a weekly range over the 90 nights that end on `last`, the last imported night. The router reads `last` from `nights` in the router's context. Before the first import, `nights` is null, and `/trends` shows "No nights yet".
+
+## Tiles
+
+A tile is one small chart on the trends page. `Tile` in `packages/web/src/trends/Tile.tsx` renders a tile as one link to the tile's `href`. The link has a visible focus ring. The top row shows the title, the combining-rule label, and the latest bucket's value with its unit. The chart is below the top row.
+
+```mermaid
+flowchart LR
+  S[RangeSummary] --> V[bucketValues: one value per bucket]
+  S --> A[nightAxis: one category per bucket]
+  M[nights metric] --> U[nightsUnit]
+  V --> T[Tile]
+  A --> T
+  U --> T
+```
+
+Two components draw tiles:
+
+| Component | Tiles | Lines |
+|---|---|---|
+| `LineTile` | Usage, AHI, sessions, longest unbroken stretch | One line for the metric |
+| `PercentileTile` | Leak P95, pressure P95 | The machine's value, plus a dashed line at the week and month steps |
+
+Each takes a metric of the `nights` registry, the `RangeSummary`, the tile's `href`, and the `markers` to draw on the night axis. The metric's unit and rounding come from the registry. For a machine signal, `nightsUnit` reads the unit from `COLUMN_UNITS` in `@airway/edf` and converts it with `displayUnit`, which the server also uses. Usage and other values in minutes show as hours and minutes, such as `7h 12m`, and the chart plots them in hours. The tile writes a count, such as sessions, without a unit, because the tile's title says what the count measures. It writes a night's count as a whole number, and the mean of a count over a week or month with one decimal.
+
+### Series
+
+`src/trends/series.ts` maps a summary's buckets to the chart. `summary.range` returns a bucket for every step in the range, so the web app uses the buckets as they arrive. `nightAxis` returns one axis category per bucket, taken from the bucket's `start`. `bucketValues` returns one value per bucket, and null for a bucket without summarized nights. Each line sets `connectNulls: false`, so the line breaks at an empty bucket instead of dropping to 0.
+
+### Combining-rule labels
+
+At the week and month steps, the top row shows a label after the title that says how a bucket combines its nights, such as "AHI · events ÷ hours". At the night step, the top row shows only the title. The labels come from `COMBINE_LABELS`, a `Record` keyed by `Combine`, so adding a `Combine` member without a label is a compile error.
+
+| `combine` | Label |
+|---|---|
+| `rate` | events ÷ hours |
+| `median` | median of nightly |
+| `max` | highest night |
+| `mean` | mean per night |
+
+### Percentile lines
+
+At the night step, a percentile tile draws the machine's nightly P95. At the week and month steps, the solid line plots each bucket's value, which `summary.range` computes as the median of the nightly P95s. A dashed line plots the P95 that airway recomputes from each bucket's 2 s samples (`samplePercentiles`). The top row shows both latest values, the recomputed one in the dashed line's color. A legend under the chart labels the lines "machine" and "recomputed from 2 s samples".
+
+A tile's y axis starts at 0 unless the caller sets `fitAxis`. The pressure tile sets it, because pressure changes by a few tenths around 10 cmH2O, and an axis from 0 would draw those changes as a flat line. The pressure tile's axis covers only the values in the range.
+
+### Accessible name
+
+A tile link's accessible name is its visible text followed by a sentence from `tileDescription`, such as "AHI by week, Sep 2 to Sep 29. Latest 2.4. Low 2.1, high 3.4." The sentence is in a visually hidden span. The chart and the legend are hidden from screen readers, because the sentence describes them.
+
+### Rendering on scroll
+
+The page has a dozen tiles, and most start below the fold on a phone. Each tile wraps its chart in `WhenVisible` ([Web](web.md#components)). `WhenVisible` reserves the chart's height and creates the ECharts instance when the tile first comes within 200 px of the viewport.
 
 ## How nights combine
 
