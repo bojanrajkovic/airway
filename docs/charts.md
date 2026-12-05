@@ -24,8 +24,11 @@ Every chart in the web app uses the `Chart` component in `packages/web/src/chart
 | `x` | The time axis, described in [Time axes](#time-axes) |
 | `series` | The line and heatmap series. Each series has a `name` and a `unit` of type `ColumnUnit`, and the tooltip shows both |
 | `option` | Every other ECharts option, such as the y axis and the visual map |
+| `highlight` | The name of a series to emphasize. Optional |
 
 ECharts draws on a `<canvas>`, and screen readers can't read the text on a canvas. So `Chart` sets `role="img"` on its container and requires `aria-label`. When the second series is a line, `Chart` draws it dashed, so readers can tell the two series apart without color.
+
+`Chart` emphasizes the series named in `highlight` with ECharts' `highlight` action. A new option clears the emphasis, so `Chart` dispatches the action again after each render.
 
 `Chart` watches its container with a `ResizeObserver` and resizes the chart to the container's size. It turns off echarts-for-react's own resizing, which ignores the first resize after a chart mounts. echarts-for-react measures the container with a temporary chart before it creates the real one, so `Chart` holds option updates until the real chart exists. The real chart starts with the latest option and the theme.
 
