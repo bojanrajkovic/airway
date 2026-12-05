@@ -1,0 +1,67 @@
+import { spec } from "@airway/contract/query/arbitrary";
+import { canonicalJson } from "@airway/contract/query/canonical";
+import { toExploreUrl } from "@airway/contract/query/link";
+import { defaultParseSearch } from "@tanstack/react-router";
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { parseSearch, readExploreQuery, stringifySearch } from "../../src/explore/search.ts";
+
+const EVENTS = '{"v":1,"dataset":"events","nights":{"last":7}}';
+
+describe("stringifySearch and parseSearch", () => {
+  it("write the same search string as toExploreUrl and read back the same q", () => {
+    fc.assert(
+      fc.property(spec, (generated) => {
+        const url = toExploreUrl(generated);
+        // toExploreUrl rejects a spec that's too long for a link, so skip those.
+        fc.pre(url.isOk());
+
+        const q = canonicalJson(generated);
+        const search = stringifySearch({ q });
+
+        expect(`/explore${search}`).toBe(url._unsafeUnwrap());
+        expect(parseSearch(search)).toEqual({ q });
+      }),
+    );
+  });
+
+  it("writes q first and the other params as the default writer does", () => {
+    expect(stringifySearch({ events: "all", q: EVENTS })).toBe(
+      `?q=${encodeURIComponent(EVENTS)}&events=all`,
+    );
+  });
+
+  it("reads every param other than q as the default parser does", () => {
+    const search = `?q=${encodeURIComponent(EVENTS)}&events=all&count=3`;
+
+    expect(parseSearch(search)).toEqual({ ...defaultParseSearch(search), q: EVENTS });
+    expect(parseSearch("?events=all")).toEqual({ events: "all" });
+  });
+
+  it("keeps text that isn't JSON as written", () => {
+    expect(parseSearch(`?q=${encodeURIComponent('{"v":1,')}`)).toEqual({ q: '{"v":1,' });
+  });
+});
+
+describe("readExploreQuery", () => {
+  it("returns a new query when there's no q", () => {
+    expect(readExploreQuery(undefined)).toEqual({ kind: "new" });
+  });
+
+  it("returns the spec in q", () => {
+    const read = readExploreQuery(EVENTS);
+
+    expect(read.kind).toBe("spec");
+    expect(read.kind === "spec" && canonicalJson(read.spec)).toBe(EVENTS);
+  });
+
+  it("returns the raw text and the issues of a q it can't read", () => {
+    const q = EVENTS.replace('"v":1', '"v":2');
+
+    const read = readExploreQuery(q);
+
+    expect(read.kind).toBe("unreadable");
+    expect(read.kind === "unreadable" && read.raw).toBe(q);
+    expect(read.kind === "unreadable" && read.issues.map(({ path }) => path)).toEqual(["v"]);
+  });
+});
