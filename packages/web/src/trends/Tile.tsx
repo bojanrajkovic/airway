@@ -3,6 +3,7 @@ import { Chart, type Series } from "../charts/Chart.tsx";
 import { WhenVisible } from "../ui/WhenVisible.tsx";
 import type { MeasureParts } from "./series.ts";
 import styles from "./Tile.module.css";
+import { TileHead } from "./TileHead.tsx";
 
 const CHART_HEIGHT = 112;
 
@@ -56,17 +57,13 @@ export function Tile({
 }: TileProps): React.JSX.Element {
   return (
     <a className={styles.tile} href={href}>
-      <span className={styles.head}>
-        <span>
-          <span className={styles.title}>{title}</span>
-          {rule === null ? null : <span className={styles.muted}> · {rule}</span>}
-        </span>
+      <TileHead rule={rule} title={title}>
         <span className={styles.latest}>
           <span className={styles.value}>{latest.value}</span>
           {sample === null ? null : <span className={styles.sample}> {sample}</span>}
           {latest.unit === "" ? null : <span className={styles.muted}> {latest.unit}</span>}
         </span>
-      </span>
+      </TileHead>
       <span className={styles.hidden}>{description}</span>
       <div aria-hidden="true">
         <WhenVisible height={CHART_HEIGHT}>

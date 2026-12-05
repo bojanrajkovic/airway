@@ -13,7 +13,7 @@ import {
 import { AppShell } from "./layout/AppShell.tsx";
 import { RouteError } from "./layout/RouteError.tsx";
 import { RouteNotFound } from "./layout/RouteNotFound.tsx";
-import { defaultRange, parseTrendsParams } from "./trends/params.ts";
+import { defaultRange, parseTrendsParams, TrendsSearch } from "./trends/params.ts";
 import { EmptyState } from "./ui/EmptyState.tsx";
 
 /** Resolves to the values that every route can read with `useRouteContext`. */
@@ -72,6 +72,7 @@ const trendsRoute = createRoute({
 const trendsRangeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "trends/$step/$from/$to",
+  validateSearch: TrendsSearch,
   beforeLoad: ({ params }): void => {
     parseTrendsParams(params).match(
       () => undefined,

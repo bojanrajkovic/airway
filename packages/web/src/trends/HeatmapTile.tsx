@@ -1,0 +1,142 @@
+import type { QueryResult } from "@airway/contract/api/query";
+import type { NightRange } from "@airway/contract/api/summary";
+import type { HeatmapEvents } from "@airway/contract/query/heatmap";
+import { Chart } from "../charts/Chart.tsx";
+import { useChartTheme } from "../charts/theme.ts";
+import { shortNightLabel } from "../lib/format.ts";
+import { Select, SelectItem } from "../ui/aria/Select.tsx";
+import { WhenVisible } from "../ui/WhenVisible.tsx";
+import {
+  EVENT_LABELS,
+  EVENT_RAMPS,
+  HEATMAP_CHOICES,
+  heatmapCells,
+  heatmapDescription,
+  heatmapHref,
+  TOP_BUCKET,
+} from "./heatmap.ts";
+import styles from "./HeatmapTile.module.css";
+import tileStyles from "./Tile.module.css";
+import { TileHead } from "./TileHead.tsx";
+
+// The mockups draw each night as a 4 px row. With a short range, the chart is as tall as a line tile's chart.
+const ROW_HEIGHT = 4;
+const MIN_HEIGHT = 112;
+// Leaves room for the hour labels under the rows.
+const AXIS_HEIGHT = 24;
+// The tooltip shows a bare count, because the title row says "count per hour".
+const COUNT = { unit: "", decimals: 0 };
+
+/**
+ * Resolves to the heatmap tile's inputs.
+ *
+ * - `range` is the page's range.
+ * - `result` is the result of `heatmapSpec(events, heatmapRange(range))` from `query.tile`.
+ * - `importedNights` lists the nights that airway imported in the range.
+ * - `events` is the picked event type, and `onEventsChange` reports a new pick.
+ */
+export type HeatmapTileProps = {
+  range: NightRange;
+  result: QueryResult;
+  importedNights: Temporal.PlainDate[];
+  events: HeatmapEvents;
+  onEventsChange: (events: HeatmapEvents) => void;
+};
+
+/**
+ * Renders the hour-of-night event heatmap, with one row per night and one column per hour. Each
+ * cell's color comes from the picked type's ramp and shows the count of `events`. The top row
+ * shows the title and the event-type picker. The chart is a link to the explorer with the same
+ * spec, and the link's accessible name is the sentence from `heatmapDescription`. A legend under
+ * the chart shows the ramp. When the result starts after the page's range does, the top row says
+ * how many nights the heatmap shows.
+ */
+export function HeatmapTile({
+  range,
+  result,
+  importedNights,
+  events,
+  onEventsChange,
+}: HeatmapTileProps): React.JSX.Element {
+  const theme = useChartTheme();
+  const grid = heatmapCells(result, importedNights);
+  const label = EVENT_LABELS[events];
+  const ramp = theme.heatmap[EVENT_RAMPS[events]];
+  const description = heatmapDescription(label, grid);
+  const height = Math.max(MIN_HEIGHT, grid.nights.length * ROW_HEIGHT) + AXIS_HEIGHT;
+  const capped = Temporal.PlainDate.compare(result.nights.from, range.from) > 0;
+  const rule = capped
+    ? `count per hour · latest ${String(grid.nights.length)} nights`
+    : "count per hour";
+
+  return (
+    <div className={tileStyles.tile}>
+      <TileHead rule={rule} title="Events by hour of night">
+        <Select
+          // A custom className replaces React Aria's default class, so the function adds the default class back.
+          className={({ defaultClassName }) => `${defaultClassName ?? ""} ${styles.picker}`}
+          label="Event type"
+          onChange={(key) => {
+            const picked = HEATMAP_CHOICES.find((choice) => choice === key);
+
+            if (picked !== undefined) {
+              onEventsChange(picked);
+            }
+          }}
+          value={events}
+        >
+          {HEATMAP_CHOICES.map((choice) => (
+            <SelectItem id={choice} key={choice}>
+              {EVENT_LABELS[choice]}
+            </SelectItem>
+          ))}
+        </Select>
+      </TileHead>
+      <a className={styles.link} href={heatmapHref(events, result.nights)}>
+        <span className={tileStyles.hidden}>{description}</span>
+        <div aria-hidden="true">
+          <WhenVisible height={height}>
+            <Chart
+              aria-label={description}
+              height={height}
+              option={{
+                yAxis: {
+                  type: "category",
+                  data: grid.nights.map(String),
+                  inverse: true,
+                  axisLabel: {
+                    formatter: (night: string) => shortNightLabel(Temporal.PlainDate.from(night)),
+                  },
+                },
+                // Colors each cell by its bucket, the fourth value of a `HeatmapCell`.
+                visualMap: {
+                  type: "piecewise",
+                  show: false,
+                  dimension: 3,
+                  pieces: ramp.map((color, value) => ({ value, color })),
+                },
+              }}
+              series={[{ type: "heatmap", name: label, unit: COUNT, data: grid.cells }]}
+              x={{ kind: "hour", hours: grid.hours }}
+            />
+          </WhenVisible>
+        </div>
+      </a>
+      <span aria-hidden="true" className={tileStyles.legend}>
+        <span className={styles.ramp}>
+          0
+          <svg className={styles.swatches} viewBox={`0 0 ${String(ramp.length * 18)} 10`}>
+            {ramp.map((color, index) => (
+              <rect fill={color} height="10" key={color} width="18" x={index * 18} />
+            ))}
+          </svg>
+          {TOP_BUCKET}+ events per hour
+        </span>
+        <span className={tileStyles.key}>
+          <span className={styles.empty} />
+          no data
+        </span>
+      </span>
+    </div>
+  );
+}
