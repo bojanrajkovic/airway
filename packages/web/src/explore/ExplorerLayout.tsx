@@ -1,5 +1,10 @@
 import { createLink } from "@tanstack/react-router";
+import { X } from "lucide-react";
+import { useMediaQuery } from "../lib/useMediaQuery.ts";
+import { Button } from "../ui/aria/Button.tsx";
+import { Dialog, DialogTrigger } from "../ui/aria/Dialog.tsx";
 import { Link } from "../ui/aria/Link.tsx";
+import { Modal } from "../ui/aria/Modal.tsx";
 import styles from "./ExplorerLayout.module.css";
 
 const EditorLink = createLink(Link);
@@ -17,7 +22,9 @@ export type ExplorerLayoutProps = {
 
 /**
  * Renders the explorer page: a title row with the Builder and SQL links, then the editor, the
- * actions, and the results. At 1024 px and wider, the side panel is a column on the right.
+ * actions, and the results. At 1024 px and wider, the side panel is a column on the right. Below
+ * 1024 px, a "Rows and history" button at the end of the action row opens the panel in a modal
+ * dialog. CSS places the dialog as a drawer on the right, or as a sheet at the bottom below 640 px.
  */
 export function ExplorerLayout({
   editor,
@@ -25,6 +32,9 @@ export function ExplorerLayout({
   results,
   panel,
 }: ExplorerLayoutProps): React.JSX.Element {
+  // CSS can't turn focus trapping on or off, so React picks between the modal and the docked column.
+  const docked = useMediaQuery("(width >= 1024px)");
+
   return (
     <div className={styles.layout}>
       <div className={styles.page}>
@@ -40,12 +50,37 @@ export function ExplorerLayout({
           </nav>
         </div>
         <div className={styles.editorArea}>{editor}</div>
-        <div className={styles.actions}>{actions}</div>
+        <div className={styles.actions}>
+          {actions}
+          {docked ? null : (
+            <span className={styles.panelButton}>
+              <DialogTrigger>
+                <Button variant="secondary">Rows and history</Button>
+                <Modal className={styles.modal} isDismissable>
+                  <Dialog aria-label="Rows and history" className={styles.dialog}>
+                    {({ close }) => (
+                      <>
+                        <span className={styles.close}>
+                          <Button aria-label="Close panel" onPress={close} variant="quiet">
+                            <X aria-hidden />
+                          </Button>
+                        </span>
+                        {panel}
+                      </>
+                    )}
+                  </Dialog>
+                </Modal>
+              </DialogTrigger>
+            </span>
+          )}
+        </div>
         <div className={styles.results}>{results}</div>
       </div>
-      <aside aria-label="Rows and history" className={styles.panel}>
-        {panel}
-      </aside>
+      {docked ? (
+        <aside aria-label="Rows and history" className={styles.panel}>
+          {panel}
+        </aside>
+      ) : null}
     </div>
   );
 }

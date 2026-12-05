@@ -19,9 +19,19 @@ flowchart LR
 - The editor area holds the query editor. Both routes leave it empty until the builder and the SQL editor exist.
 - The action row is under the editor area.
 - The results area shows the "No results yet" empty state until the explorer loads results.
-- The side panel (`src/explore/SidePanel.tsx`) has the Rows and History tabs. Each tab shows one placeholder sentence. At 1024 px and wider, the panel is a 340 px column on the right with a rule on its left. Below 1024 px, CSS hides it.
+- The side panel (`src/explore/SidePanel.tsx`) has the Rows and History tabs. Each tab shows one placeholder sentence.
 
 The `/explore` and `/explore/sql` routes both render `ExplorerPage` (`src/explore/ExplorerPage.tsx`), which passes each area its content. When `/explore` can't read `q`, the route renders the `<h1>` and the [unreadable-link panel](#url-state) in place of the layout.
+
+The side panel has three placements:
+
+| Viewport width | Placement | How it opens |
+|---|---|---|
+| 1024 px and wider | A 340 px column on the right, with a rule on its left | Always shown |
+| 640–1023 px | A drawer on the right edge, up to 420 px wide | The "Rows and history" button at the right end of the action row |
+| Below 640 px | A sheet at the bottom, 75% of the viewport tall | The same button |
+
+`ExplorerLayout` reads the width with `useMediaQuery("(width >= 1024px)")` from `src/lib/useMediaQuery.ts`. At 1024 px and wider it renders the panel in an `<aside>`. Below that it renders the button, which opens the same `SidePanel` in the `Modal` and `Dialog` from `src/ui/aria/`. A modal traps focus and dims the page behind a scrim, and the docked column must leave focus and the page alone. CSS can't turn focus trapping on or off, so `ExplorerLayout` chooses between the two in React. CSS places the modal as the drawer or the sheet. The dialog closes with its × button, with Escape, or with a tap outside it, and focus returns to the "Rows and history" button.
 
 ## URL state
 
