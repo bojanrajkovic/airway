@@ -242,6 +242,29 @@ export function columnsFor({ columns }: Dataset, op: CalculationOp): string[] {
 }
 
 /**
+ * Returns the names of the dataset's dimension and date columns, which are the columns that a query
+ * can break down by. Almost every row has a different timestamp, so a timestamp column would put
+ * each row in a group of its own.
+ */
+export function breakdownsFor({ columns }: Dataset): string[] {
+  return namesOf(columns.filter(({ role, kind }) => role !== "metric" && kind !== "timestamp"));
+}
+
+/** Builds the schema for one breakdown. The schema accepts one name from `breakdownsFor(dataset)`. */
+// oxlint-disable-next-line typescript/explicit-function-return-type -- zod infers this schema's type; writing it out would repeat the schema
+function breakdownSchema(dataset: Dataset) {
+  const timestamps = namesOf(dataset.columns.filter(({ kind }) => kind === "timestamp"));
+
+  return z.enum(breakdownsFor(dataset), {
+    // For any other wrong name, zod's default message lists the columns that the field allows.
+    error: ({ input }) =>
+      typeof input === "string" && timestamps.includes(input)
+        ? `${input} is a timestamp column, and a breakdown by it would return one group per row. Set granularity to group the rows by time`
+        : undefined,
+  });
+}
+
+/**
  * Builds the schema for one calculation in a dataset. The schema has four shapes, picked by `op`,
  * and each shape lists the columns that `columnsFor` returns for its operations. COUNT takes no
  * column, and COUNT_DISTINCT takes any column. SUM, AVG, and the percentiles take a metric. MIN and
@@ -360,10 +383,7 @@ function fieldsSchema(dataset: Dataset) {
       .max(LIMITS.filters)
       .default([]),
     filter_combination: z.enum(FilterCombination).default(FilterCombination.And),
-    breakdowns: z
-      .array(z.enum(namesOf(dataset.columns.filter(({ role }) => role !== "metric"))))
-      .max(LIMITS.breakdowns)
-      .default([]),
+    breakdowns: z.array(breakdownSchema(dataset)).max(LIMITS.breakdowns).default([]),
     // An order names a calculation by its op and column, or a breakdown by its column alone.
     orders: z
       .array(

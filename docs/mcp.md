@@ -91,7 +91,7 @@ An agent calls `describe_datasets` before it queries. The result is JSON text bu
 The handler checks the arguments with `parseSpec`. A wrong name returns `invalid_input` with the field's path and the dataset's valid names, so the agent can correct the call:
 
 ```
-breakdowns[0]: Invalid option: expected one of "night"|"ts"|"session"|"hour_of_night"|"type"|"source"|"outside_mask_on"
+breakdowns[0]: Invalid option: expected one of "night"|"session"|"hour_of_night"|"type"|"source"|"outside_mask_on"
 ```
 
 The handler then calls `Runs.runSpec` with the agent's author, the same call that tRPC's `query.run` makes. `toTable` in `src/query/agent-table.ts` flattens the result into one table:

@@ -42,7 +42,7 @@ The schema is generated from the [registry](data-model.md#columns) with one vari
 
 - **Calculations.** `COUNT` takes no column. `COUNT_DISTINCT` takes any column. `SUM`, `AVG`, and the percentiles (`P001` to `P999`) take a metric. `MIN` and `MAX` take any number, integer, timestamp, or date column, and return a value of the column's kind. `columnsFor(dataset, op)` lists the columns an operation takes.
 - **Filters.** A column's kind decides which operations a filter on the column can use ([`operationsFor`](data-model.md#columns)) and what the filter's value must be: a number, an integer, a boolean, one of an enum's values, a date, or a time. A time must carry its offset, such as `2026-06-01T02:00:00-04:00`. `in` and `not-in` take a list of up to 50 values, and `exists` and `does-not-exist` are written without a value.
-- **Breakdowns.** A breakdown can be any time or dimension column.
+- **Breakdowns.** A breakdown can be any dimension column or date column, such as `type` or `night`. `breakdownsFor(dataset)` lists them. The spec rejects timestamp columns, such as `ts`, a session's `ended_at`, and a night's `arrived_at`. Almost every row has a different timestamp, so each row would be its own group. To group rows by time, a query sets `granularity`. The `events`, `samples`, and `breaths` datasets also have `hour_of_night`.
 - **Granularity.** The step can be the dataset's grain or longer. `nights` allows `night`, `week`, and `month`. The other four also allow `2s`, `30s`, `1m`, `5m`, `15m`, and `1h`. Each step covers a limited range ([Range limits](#range-limits)).
 
 Numbers in filters and havings are in display units: a leak filter is in L/min ([Units](data-model.md#units)).
