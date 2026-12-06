@@ -95,6 +95,8 @@ Chromium runs in the `Asia/Tokyo` time zone for both browser tests and stories. 
 
 The command runs Vitest once for the browser tests and then, if they pass, once for the stories. The two runs are separate because, when one Vitest process runs both the `browser` and `storybook` projects, the first click in a small test file can fail with `Frame was detached` or `Cannot find "vitest-iframe" on the page` ([vitest#11876](https://github.com/vitest-dev/vitest/issues/11876)).
 
+Both projects rebuild Vite's dependency cache on each run. The rebuild adds about a second to the run. A cache from an earlier run can lack a package that source code has since started importing. Vite then adds the package mid-run and reloads the page, which fails every test in the running file.
+
 `takeScreenshots(name)` in `packages/web/tests/support/` saves desktop and phone shots in light and dark to `tests/__screenshots__/`. After it resizes the page, it waits 100 ms for a chart that has just come into view to start. Then it waits until every chart is as wide as its container. git ignores the screenshots; CI uploads them as the `screenshots` artifact for PR comments. Nothing compares them.
 
 ## Image tests

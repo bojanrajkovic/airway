@@ -63,6 +63,9 @@ export default defineConfig({
         extends: true,
         plugins: [react()],
         resolve: { tsconfigPaths: true },
+        // Rebuilds Vite's dependency cache on each run. A stale cache can lack a dependency that
+        // source code now imports. Vite then adds it mid-run and reloads the page.
+        optimizeDeps: { force: true },
         test: { name: "browser", include: BROWSER, browser: browser() },
       },
       // Renders each story in packages/web/stories/ as a test and saves its screenshots.
@@ -70,9 +73,12 @@ export default defineConfig({
         extends: true,
         plugins: [...reactPlugins(), storybookTest({ configDir: "packages/web/.storybook" })],
         resolve: { tsconfigPaths: true },
-        // Vite scans these files for dependencies before the first story runs. If Vite found a new
-        // dependency mid-run, it would reload the page and fail the running stories.
-        optimizeDeps: { entries: ["stories/**/*.stories.tsx", ".storybook/preview.tsx"] },
+        // Rebuilds Vite's dependency cache on each run by scanning every story first. If Vite found
+        // a new dependency mid-run, it would reload the page and fail the running stories.
+        optimizeDeps: {
+          entries: ["stories/**/*.stories.tsx", ".storybook/preview.tsx"],
+          force: true,
+        },
         test: {
           name: "storybook",
           // takeScreenshots writes files, and the Storybook plugin turns off file writes unless the
