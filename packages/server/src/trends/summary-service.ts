@@ -25,7 +25,7 @@ import { samples } from "@airway/contract/registry/samples";
 import { toDisplay, type ColumnUnit } from "@airway/contract/registry/units";
 import type { ResultAsync } from "neverthrow";
 import type { QueryRunner, RunError } from "../query/run.ts";
-import { storedUnit } from "../query/units.ts";
+import { storedUnit } from "@airway/edf/columns";
 import { inSpanAsync } from "../telemetry.ts";
 import { groupNights, startOf, type NightBucket } from "./buckets.ts";
 import { combine, NIGHTS_METRICS } from "./combine.ts";
