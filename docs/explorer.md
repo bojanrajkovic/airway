@@ -52,8 +52,9 @@ flowchart TD
 - Run always calls `query.run`, so each Run adds a history row. Back, Forward, opening a History entry, and opening a link reuse a cached result.
   - When the draft is unchanged on `/explore`, Run calls `query.run` for the applied query and `query.tile` for the "All groups" row. The old results stay on screen until the new ones arrive. `runOptions` sets `staleTime: Infinity` and turns off refetching on focus and reconnect, so only Run repeats a query.
   - Otherwise, Run removes the draft's cached result before it navigates, so the page runs the draft even if the draft ran earlier in the session.
+- When the draft's link would be longer than the [4,000-character cap](#links), `toExploreUrl` returns `too_long`, and Run calls `query.run` before it navigates. While that run is in progress, the Run button reads "Running…" and is disabled. When the run returns, the page opens the run's short link, `/s/<code>`. The short-link page reads the result from the cache, so the query runs once and adds one history row. When the run fails, the URL stays as it is, and the server's error shows beside Run until the next Run or edit. On the draft's `/s/<code>` page, Run on an unchanged draft over the cap runs the query again and keeps the old results on screen, as it does on `/explore`.
 - While the draft's canonical JSON differs from the applied query's, the page shows "Edited, not run yet" beside Run and draws the results at half opacity. The charts and the table stay clickable. On a page without a query, the results area shows the empty state, and the draft never counts as edited.
-- Below 640 px, the action row hides the "or Shift+Enter" text, and "Edited, not run yet" is on its own line under the row's buttons.
+- Below 640 px, the action row hides the "or Shift+Enter" text. The "Edited, not run yet" text and a failed run's error are each on their own line under the row's buttons.
 
 `Builder` (`src/explore/Builder.tsx`) renders the builder's rows. Each row has a label column and a content column, with a dotted rule between rows. Below 640 px, the label is above the content. The builder has one row:
 

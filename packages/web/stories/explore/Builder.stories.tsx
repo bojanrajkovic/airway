@@ -27,6 +27,7 @@ const meta = {
           actions={
             <RunActions
               edited={draft !== args.draft}
+              status={{ kind: "idle" }}
               onRun={() => {
                 args.onRun();
               }}
