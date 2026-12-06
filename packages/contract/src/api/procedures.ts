@@ -9,7 +9,17 @@ import { DATASETS } from "../registry/datasets.ts";
 import { Granularity } from "../registry/define.ts";
 import type { Cell, ResultColumn } from "./query.ts";
 
-const cell = z.union([z.number(), z.string(), z.boolean(), Instant, PlainDate, z.null()]);
+// Accepts every type in `Cell`, so a client can send a group's breakdown values back unchanged.
+const cell = z.union([
+  z.number(),
+  z.string(),
+  z.boolean(),
+  Instant,
+  PlainDate,
+  z.instanceof(Temporal.PlainDateTime),
+  z.instanceof(Temporal.PlainTime),
+  z.null(),
+]);
 
 // A bucket of these steps starts at a date. A bucket of any shorter step starts at an instant.
 const DATE_STEPS: readonly Granularity[] = [Granularity.Night, Granularity.Week, Granularity.Month];
