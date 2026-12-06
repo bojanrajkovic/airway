@@ -5,7 +5,7 @@
 
 .select {
   width: auto;
-  min-width: 120px;
+  min-width: 170px;
 }
 
 .notice {
@@ -13,4 +13,9 @@
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-label);
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
 }

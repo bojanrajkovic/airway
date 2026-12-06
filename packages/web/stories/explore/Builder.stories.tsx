@@ -100,3 +100,35 @@ export const DatasetOpen: Story = {
     });
   },
 };
+
+/** The Step select open for nights, where Night is the shortest step. */
+export const StepNights: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText("Auto picks Night for 30 nights")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Auto Step" }));
+    const options = await screen.findAllByRole("option");
+    await expect(options.map((option) => option.textContent)).toStrictEqual([
+      "Auto",
+      "None (totals only)",
+      "Night",
+      "Week",
+      "Month",
+    ]);
+  },
+};
+
+/** The Step select open for sessions over 7 nights, where 30s is the shortest step. */
+export const StepSessions: Story = {
+  args: {
+    draft: querySpec({ v: 1, dataset: "sessions", nights: { last: 7 }, granularity: "auto" }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText("Auto picks 1h for 7 nights")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Auto Step" }));
+    const option = await screen.findByRole("option", { name: "30s" });
+    // The popover fades in, so the option becomes visible a moment after the popover opens.
+    await waitFor(async () => {
+      await expect(option).toBeVisible();
+    });
+  },
+};

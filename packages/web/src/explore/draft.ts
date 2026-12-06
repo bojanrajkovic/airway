@@ -1,8 +1,11 @@
-import type { Granularity } from "@airway/contract/registry/define";
+import { DATASETS } from "@airway/contract/registry/datasets";
+import { Granularity, type Dataset } from "@airway/contract/registry/define";
 import {
   CalculationOp,
   DEFAULT_LIMIT,
   FilterCombination,
+  granularitiesFor,
+  granularityOf,
   parseSpec,
   type Calculation,
   type Filter,
@@ -99,4 +102,38 @@ export function switchDataset(spec: QuerySpec, dataset: string): Switched {
     removed,
     resetStep,
   };
+}
+
+/** Looks up the spec's dataset in the registry. */
+function datasetOf(spec: QuerySpec): Dataset {
+  // A parsed spec's dataset is always in the registry, so the fallback never runs.
+  return DATASETS.find(({ name }) => name === spec.dataset) ?? DATASETS[0];
+}
+
+/** Returns the steps that the spec's dataset and night range allow, shortest first. */
+export function stepChoices(spec: QuerySpec): readonly Granularity[] {
+  return granularitiesFor(datasetOf(spec), spec.nights);
+}
+
+/** Returns the step that `auto` picks for the spec's dataset and night range. */
+export function autoStep(spec: QuerySpec): Granularity {
+  return (
+    granularityOf(datasetOf(spec), { nights: spec.nights, granularity: "auto" }) ??
+    Granularity.Month
+  );
+}
+
+/** Resolves to a choice in the Step select: `auto`, `none` for totals only, or a step. */
+export type StepChoice = Granularity | "auto" | "none";
+
+/** Returns `spec` with the chosen step. `none` removes the step, so the query returns totals only. */
+export function setStep(spec: QuerySpec, step: StepChoice): QuerySpec {
+  if (step !== "none") {
+    return { ...spec, granularity: step };
+  }
+
+  const next = { ...spec };
+  delete next.granularity;
+
+  return next;
 }

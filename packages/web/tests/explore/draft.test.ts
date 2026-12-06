@@ -1,9 +1,16 @@
 import { spec as anySpec } from "@airway/contract/query/arbitrary";
 import { parseSpec } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
+import { Granularity } from "@airway/contract/registry/define";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { newQuery, switchDataset } from "../../src/explore/draft.ts";
+import {
+  autoStep,
+  newQuery,
+  setStep,
+  stepChoices,
+  switchDataset,
+} from "../../src/explore/draft.ts";
 import { querySpec } from "../support/results.ts";
 
 describe("newQuery", () => {
@@ -79,5 +86,46 @@ describe("switchDataset", () => {
         expect(switched.dataset).toBe(name);
       }),
     );
+  });
+});
+
+describe("stepChoices and autoStep", () => {
+  it("offers Night, Week, and Month for nights", () => {
+    const nights = querySpec({ v: 1, dataset: "nights", nights: { last: 30 } });
+
+    expect(stepChoices(nights)).toStrictEqual(["night", "week", "month"]);
+  });
+
+  it("offers the steps that cover the range for a dataset with a 2 s grain", () => {
+    const week = querySpec({ v: 1, dataset: "sessions", nights: { last: 7 } });
+
+    expect(stepChoices(week)).toStrictEqual([
+      "30s",
+      "1m",
+      "5m",
+      "15m",
+      "1h",
+      "night",
+      "week",
+      "month",
+    ]);
+  });
+
+  it("returns the step that auto picks", () => {
+    const range = { from: "2026-09-04", to: "2026-12-02" };
+
+    expect(autoStep(querySpec({ v: 1, dataset: "nights", nights: { last: 30 } }))).toBe("night");
+    expect(autoStep(querySpec({ v: 1, dataset: "events", nights: { last: 1 } }))).toBe("5m");
+    expect(autoStep(querySpec({ v: 1, dataset: "events", nights: range }))).toBe("night");
+  });
+});
+
+describe("setStep", () => {
+  it("sets a step, and removes the step for totals only", () => {
+    const spec = newQuery();
+
+    expect(setStep(spec, Granularity.Week).granularity).toBe("week");
+    expect("granularity" in setStep(spec, "none")).toBe(false);
+    expect(parseSpec(setStep(spec, "none")).isOk()).toBe(true);
   });
 });
