@@ -61,6 +61,25 @@ flowchart TD
 - **Dataset.** A select with the five datasets: nights, sessions, events, samples, and breaths. `switchDataset(spec, dataset)` in `draft.ts` moves the draft to the new dataset. It validates each calculation, filter, breakdown, order, and having against the new dataset with `parseSpec`, which reads the contract's registry. It removes the clauses that fail, and the orders and havings that name a removed calculation. When it removes every calculation, it adds a COUNT. A step that the new dataset doesn't allow becomes `auto`. A line under the row lists what the switch removed or reset, such as "Removed unsupported clauses: P95(duration), filter on duration.", or "Step changed to Auto because nights doesn’t have a 15m step." The line stays until the next edit.
 - **Step.** A select with Auto, None (totals only), and each step that `granularitiesFor(dataset, nights)` returns for the draft's dataset and nights, such as Night, Week, and Month for `nights`. Auto sets the granularity to `auto`. None removes the granularity, so the query returns totals only. Choosing an option calls `setStep` in `draft.ts`, which returns the edited draft. While Auto is chosen, a hint beside the select shows the step that `granularityOf` picks and the number of nights in the range, such as "Auto picks Night for 30 nights".
 
+### Clause rows
+
+A query can have several clauses of one kind, such as several calculations. `ClauseRow` (`src/explore/ClauseRow.tsx`) renders a builder row for one kind of clause. The row shows each clause as a chip, followed by an add button.
+
+```
+ Calculations │ [COUNT ×] [P95(duration) · s ×]  + Add calculation
+              │            ┌──────────────────────┐
+              │            │ the clause's editor  │
+              │            │ [Remove calculation] │
+              │            └──────────────────────┘
+```
+
+- The chips are a React Aria `TagGroup`, so they share one tab stop. The arrow keys move between chips.
+- A click or Enter on a chip opens a popover under the chip. The popover holds the clause's editor. The add button opens the editor for a new clause. The row's caller passes a function that renders the editor's fields for a clause's index. The index of a new clause is the number of chips, so after the editor adds the clause, the popover stays open on the new chip.
+- Delete or Backspace removes the focused chip. A chip's × button and the popover's Remove button remove it too. When the row's only chip is removed, focus moves to the add button.
+- When the query has as many clauses as the spec allows, the add button is disabled. Text beside it shows the count, such as "10 of 10 calculations", and the button's `aria-describedby` points at that text. A disabled button can't take focus, so on a row at its limit, focus moves to the edited clause's chip when the popover closes.
+- Below 640 px, the popover is as wide as the page and has a Done button that closes it.
+- The row renders its `children` after the add button.
+
 ## Results
 
 ### Running the query
