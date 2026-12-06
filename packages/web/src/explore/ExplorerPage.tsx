@@ -1,6 +1,6 @@
 import { canonicalJson } from "@airway/contract/query/canonical";
 import type { QuerySpec } from "@airway/contract/query/spec";
-import { useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useState } from "react";
 import { EmptyState } from "../ui/EmptyState.tsx";
 import { Builder } from "./Builder.tsx";
@@ -8,6 +8,7 @@ import { newQuery } from "./draft.ts";
 import styles from "./ExplorerPage.module.css";
 import { ExplorerLayout } from "./ExplorerLayout.tsx";
 import { HistoryPanel } from "./HistoryPanel.tsx";
+import { allGroupsOptions, runOptions } from "./queries.ts";
 import { RowsPanel } from "./RowsPanel.tsx";
 import { RunActions } from "./RunActions.tsx";
 import { RunResults } from "./RunResults.tsx";
@@ -23,8 +24,10 @@ export type ExplorerPageProps = { view: "builder"; spec: QuerySpec | null } | { 
 /**
  * Renders the explorer. In the builder view, the builder edits a draft that starts from `spec`, or
  * from `newQuery()` when `spec` is null. Run and Shift+Enter open `/explore` with the draft as
- * `q`. While the draft differs from `spec`, the page shows "Edited, not run yet" beside Run and
- * draws the results at half opacity. The SQL view leaves the editor area and the action row empty.
+ * `q`. Run always calls `query.run`. On `/explore`, Run with an unchanged draft runs the query again
+ * and keeps the old results on screen until the new ones arrive. While the draft differs from
+ * `spec`, the page shows "Edited, not run yet" beside Run and draws the results at half opacity.
+ * The SQL view leaves the editor area and the action row empty.
  *
  * The results area runs `spec` and shows its results, or shows the "No results yet" empty state
  * when there's no query. A click on a chart point or a table row selects a group and shows the
@@ -33,13 +36,32 @@ export type ExplorerPageProps = { view: "builder"; spec: QuerySpec | null } | { 
  */
 export function ExplorerPage(props: ExplorerPageProps): React.JSX.Element {
   const spec = props.view === "builder" ? props.spec : null;
+  const { api } = useRouteContext({ from: "__root__" });
   const navigate = useNavigate();
+  const pathname = useLocation({ select: (location) => location.pathname });
   const [draft, setDraft] = useState(spec ?? newQuery());
   const [selection, setSelection] = useState<Selection | null>(null);
   const [tab, setTab] = useState<PanelTab>("rows");
   const [panelOpen, setPanelOpen] = useState(false);
   const edited = spec !== null && canonicalJson(draft) !== canonicalJson(spec);
   const run = (): void => {
+    // refetchQueries keeps the cached result on screen until the new run returns.
+    if (spec !== null && !edited && pathname === "/explore") {
+      void api.queryClient.refetchQueries({
+        queryKey: runOptions(api, spec).queryKey,
+        exact: true,
+      });
+      void api.queryClient.refetchQueries({
+        queryKey: allGroupsOptions(api, spec).queryKey,
+        exact: true,
+      });
+
+      return;
+    }
+
+    // Otherwise the page would show a result cached earlier in the session and skip `query.run`.
+    api.queryClient.removeQueries({ queryKey: runOptions(api, draft).queryKey, exact: true });
+    api.queryClient.removeQueries({ queryKey: allGroupsOptions(api, draft).queryKey, exact: true });
     void navigate({ to: "/explore", search: { q: canonicalJson(draft) } });
   };
 

@@ -49,6 +49,9 @@ flowchart TD
 - `ExplorerPage` holds the draft in React state. It starts from the applied query, or from `newQuery()` in `src/explore/draft.ts` when the URL has no query. `newQuery()` returns a COUNT of `nights` over the last 30 nights, with the step `auto`. The routes set `ExplorerPage`'s React key to the query's canonical JSON, so a new URL remounts the page with a new draft.
 - The draft is always a valid spec. Each edit calls a function in `draft.ts`, and each of those functions returns a spec that `parseSpec` accepts.
 - Run, or Shift+Enter anywhere in the builder, navigates to `/explore` with the draft's canonical JSON as `q`, even on a `/s/$code` page. Plain Enter doesn't run.
+- Run always calls `query.run`, so each Run adds a history row. Back, Forward, opening a History entry, and opening a link reuse a cached result.
+  - When the draft is unchanged on `/explore`, Run calls `query.run` for the applied query and `query.tile` for the "All groups" row. The old results stay on screen until the new ones arrive. `runOptions` sets `staleTime: Infinity` and turns off refetching on focus and reconnect, so only Run repeats a query.
+  - Otherwise, Run removes the draft's cached result before it navigates, so the page runs the draft even if the draft ran earlier in the session.
 - While the draft's canonical JSON differs from the applied query's, the page shows "Edited, not run yet" beside Run and draws the results at half opacity. The charts and the table stay clickable. On a page without a query, the results area shows the empty state, and the draft never counts as edited.
 - Below 640 px, the action row hides the "or Shift+Enter" text, and "Edited, not run yet" is on its own line under the row's buttons.
 
@@ -63,7 +66,7 @@ flowchart TD
 When the page has a spec, it runs the spec through `query.run`. `runOptions(api, spec)` in `src/explore/queries.ts` returns the `useQuery` options for the run:
 
 - The cache key is the spec's [canonical JSON](query.md#canonical-form), so two links to the same query share one result.
-- `query.run` is a mutation that records a history row on each call, so the page runs each query once. The options set `staleTime` to `Infinity` and turn off `retry`, `refetchOnWindowFocus`, and `refetchOnReconnect`.
+- `query.run` is a mutation that records a history row on each call, so the page runs a query only when the reader presses [Run](#draft-and-run) or opens a query that has no cached result. The options set `staleTime` to `Infinity` and turn off `retry`, `refetchOnWindowFocus`, and `refetchOnReconnect`.
 - `runOptions` passes the query's `AbortSignal` to `client.query.run.mutate`, so leaving the page while the query runs aborts the request.
 
 While the query runs, the results area shows "Running the query…". When the run fails, it shows the server's error and a "Try again" button, which runs the query again. When the run succeeds, it renders `Results` (see [Results area](#results-area)) and passes the time the run finished as the "Ran" time.
