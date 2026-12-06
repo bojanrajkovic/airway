@@ -59,6 +59,18 @@ A [query result](query.md#results) has one series row for each group and bucket.
 
 `Chart` dashes the second line series. `ChartPanel` passes a solid `lineStyle` to every line, so the lines differ only in color. A line needs two points, so ECharts draws nothing for a point whose neighbors both have no value. `lonePoints` in `chartSeries.ts` finds those points, and `ChartPanel` draws each one as a dot.
 
+### Results area
+
+`Results` (`src/explore/Results.tsx`) takes the spec, its result, the time the query ran, and the "All groups" totals as props, and renders the results area from top to bottom:
+
+1. A header line with the step, the nights, and their count, such as "Results · Week · Sep 4 – Dec 2, 2026 · 90 nights". On the right, the line says when the query ran and how many series rows it returned, such as "Ran Dec 2 at 21:14 EST · 44 rows". Without a step, the line shows "Totals only" on the left and the number of groups on the right.
+2. The [charts](#charts), when the result has a series.
+3. A "Truncated." banner when the server truncated the result. When the result has as many groups as the query's limit, the banner says that the table and charts show only that many groups. Otherwise the series had more than 10,000 rows, and the banner says that the charts are missing points for the groups at the bottom of the table.
+4. The table, with one row per group. Each breakdown has a column, and each calculation has a column with its unit in the header, such as "P95(duration) · s". `shownColumns` in `labels.ts` gives a mean of whole numbers, such as AVG of an event count, one decimal, so 2.6 doesn't show as 3. The row of each charted group starts with a swatch of its line's color. The charts point screen readers to the table with `aria-describedby`.
+5. An "All groups" row under the table, with each calculation computed over every group together. `Results` leaves the row out when its `allGroups` prop is null.
+
+The table is `ResultTable` (`src/ui/ResultTable.tsx`). It takes rows of values and a list of columns, each with a label, a kind, and a unit. It writes each value with `formatCell` and aligns numbers right, except in the first column, which names the row. It shows the first 200 rows, and a "Show 200 more" button under it shows the next 200. `ResultTable` takes only columns and rows, so other pages that show query rows can use it.
+
 ## URL state
 
 `/explore` reads its query from the `q` search param. `q` is the query's [canonical JSON](query.md#canonical-form), percent-encoded, as `toExploreUrl` writes it.

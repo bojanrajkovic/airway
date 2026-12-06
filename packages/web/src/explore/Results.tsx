@@ -1,0 +1,106 @@
+import type { Cell, QueryResult } from "@airway/contract/api/query";
+import type { QuerySpec } from "@airway/contract/query/spec";
+import { useId } from "react";
+import { formatInstant, shortNightLabel } from "../lib/format.ts";
+import { useHomeZone } from "../lib/homeZone.tsx";
+import { ResultTable, type ResultRow } from "../ui/ResultTable.tsx";
+import { ChartPanel } from "./ChartPanel.tsx";
+import { chartSeries } from "./chartSeries.ts";
+import { lineColor } from "./colors.ts";
+import {
+  breakdownLabel,
+  nightsLabel,
+  shownColumns,
+  STEP_LABELS,
+  truncatedMessage,
+} from "./labels.ts";
+import styles from "./Results.module.css";
+import { Swatch } from "./Swatch.tsx";
+
+/**
+ * Resolves to what the results area shows: the spec, its result, when the query ran, and the
+ * totals across all groups. `allGroups` is null when:
+ *
+ * - the query has no breakdowns, so its one group is already the total;
+ * - the totals are loading;
+ * - the totals failed to load.
+ */
+export type ResultsProps = {
+  spec: QuerySpec;
+  result: QueryResult;
+  ranAt: Temporal.Instant;
+  allGroups: Cell[] | null;
+};
+
+/**
+ * Renders a query's results from top to bottom:
+ *
+ * - a header line with the step, the nights, and when the query ran;
+ * - the charts;
+ * - a banner when the server truncated the result;
+ * - the table.
+ *
+ * The table lists every group, and each charted group's row starts with a swatch of its line's
+ * color. An "All groups" row under the table shows `allGroups`.
+ */
+export function Results({
+  spec,
+  result: loaded,
+  ranAt,
+  allGroups,
+}: ResultsProps): React.JSX.Element {
+  const result = { ...loaded, columns: shownColumns(loaded.columns, spec) };
+  const zone = useHomeZone();
+  const tableId = useId();
+  const chart = chartSeries(result, spec, zone);
+  const breakdowns = result.columns.filter(({ key }) => key.startsWith("b"));
+  const step = result.series === undefined ? "Totals only" : STEP_LABELS[result.series.granularity];
+  const ranDate = shortNightLabel(ranAt.toZonedDateTimeISO(zone).toPlainDate());
+  const size =
+    result.series === undefined
+      ? `${String(result.groups.length)} ${result.groups.length === 1 ? "group" : "groups"}`
+      : `${String(result.series.rows.length)} ${result.series.rows.length === 1 ? "row" : "rows"}`;
+  const rows = result.groups.map((group): ResultRow => ({
+    id: String(group.rank),
+    cells: [
+      ...breakdowns.map((column, index) =>
+        breakdownLabel(group.breakdowns[index] ?? null, column, zone),
+      ),
+      ...group.totals,
+    ],
+    lead:
+      chart !== null && breakdowns.length > 0 && group.rank <= chart.charted ? (
+        <Swatch color={lineColor(group, breakdowns)} />
+      ) : null,
+  }));
+  const footer =
+    allGroups === null ? null : ["All groups", ...breakdowns.slice(1).map(() => ""), ...allGroups];
+
+  return (
+    <section aria-labelledby={`${tableId}-title`} className={styles.results}>
+      <div className={styles.header}>
+        <h2 className={styles.title} id={`${tableId}-title`}>
+          <strong>Results</strong> · {step} · {nightsLabel(result.nights)}
+        </h2>
+        <p className={styles.ran}>
+          Ran {ranDate} at {formatInstant(ranAt, zone)} · {size}
+        </p>
+      </div>
+      {chart === null ? null : (
+        <ChartPanel breakdowns={breakdowns} chart={chart} describedBy={tableId} spec={spec} />
+      )}
+      {result.truncated ? (
+        <p className={styles.truncated}>
+          <strong>Truncated.</strong> <span>{truncatedMessage(result, spec)}</span>
+        </p>
+      ) : null}
+      <ResultTable
+        aria-label="Results"
+        columns={result.columns}
+        footer={footer}
+        id={tableId}
+        rows={rows}
+      />
+    </section>
+  );
+}

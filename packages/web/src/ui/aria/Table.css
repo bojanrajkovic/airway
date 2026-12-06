@@ -1,10 +1,13 @@
 @import './theme.css';
 @import './utilities.css';
 
+/*
+ * Tables draw rules like the app's sections, in place of a border and zebra stripes: a solid rule
+ * under the header, a dotted rule between rows, and a solid rule above the footer.
+ */
+
 .react-aria-Table {
-  border: 0.5px solid var(--border-color);
-  border-radius: var(--radius);
-  background: var(--overlay-background);
+  background: var(--color-page);
   overflow: clip;
   outline: none;
   border-spacing: 0;
@@ -12,7 +15,7 @@
   width: 100%;
   word-break: break-word;
   forced-color-adjust: none;
-  font: var(--font-size) system-ui;
+  font-size: var(--font-size);
 
   div& {
     padding: 0;
@@ -66,14 +69,7 @@
   }
 
   &[data-pressed] {
-    background: var(--gray-100);
-  }
-
-  &:nth-child(2n) {
-    background: var(--gray-100);
-    &[data-pressed] {
-      background: var(--gray-200);
-    }
+    background: var(--gray-200);
   }
 
   &[data-selected] {
@@ -154,8 +150,17 @@
 
 .react-aria-Cell,
 .react-aria-Column {
-  padding: var(--spacing-2);
+  padding: var(--space-8);
   text-align: left;
+
+  &:first-child {
+    padding-inline-start: 0;
+  }
+
+  &:last-child {
+    padding-inline-end: 0;
+  }
+
   outline: none;
   box-sizing: border-box;
   position: relative;
@@ -187,14 +192,12 @@
   --button-shadow: transparent;
   --button-border-size: 0px;
   cursor: default;
-  border-bottom: 0.5px solid var(--border-color);
-  border-inline-end: 0.5px solid var(--border-color);
+  --button-text: var(--color-text-muted);
+  border-bottom: var(--rule-width) solid var(--border-color);
+  font-size: var(--font-size-label);
+  font-weight: 400;
   position: relative;
   z-index: calc(sibling-count() - sibling-index());
-
-  &:last-child {
-    border-inline-end: none;
-  }
 
   &[data-pressed] {
     background: var(--gray-200);
@@ -211,7 +214,6 @@
   .column-header {
     display: flex;
     align-items: center;
-    font-weight: 600;
   }
 
   .column-name {
@@ -282,9 +284,9 @@
 
 .react-aria-Cell {
   transform: translateZ(0);
-  --border-color: var(--gray-300);
-  tr:not(:last-child) & {
-    border-bottom: 0.5px solid var(--border-color);
+  --border-color: var(--color-rule-dotted);
+  tbody tr:not(:last-child) & {
+    border-bottom: var(--rule-width) dotted var(--border-color);
   }
 
   [data-selected]:has(+ [data-selected]) & {
@@ -386,5 +388,8 @@
 
 .react-aria-TableFooter {
   font-weight: bold;
-  background: var(--gray-200);
+
+  .react-aria-Cell {
+    border-top: var(--rule-width) solid var(--color-rule);
+  }
 }
