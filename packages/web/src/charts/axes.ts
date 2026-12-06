@@ -11,12 +11,13 @@ const DISAMBIGUATIONS = ["earlier", "later"] as const;
 /**
  * Resolves to a chart's time axis. An `instant` axis runs from `from` to `to`. A `night` axis has
  * one category for each bucket of the summary step, and `buckets` lists each bucket's first night
- * in order. `markers` lists the settings changes and notes that `Chart` marks, each on the bucket
- * that contains its night.
+ * in order. `markers` lists the settings changes and notes that `Chart` marks. On a `night` axis,
+ * `Chart` marks each one on the bucket that contains its night. On an `instant` axis, it marks each
+ * one on the first bucket in its night that has data.
  * An `hour` axis has one category for each hour of the night, such as 21 or 3, in order.
  */
 export type TimeAxis =
-  | { kind: "instant"; from: Temporal.Instant; to: Temporal.Instant }
+  | { kind: "instant"; from: Temporal.Instant; to: Temporal.Instant; markers?: Marker[] }
   | { kind: "night"; step: SummaryStep; buckets: Temporal.PlainDate[]; markers?: Marker[] }
   | { kind: "hour"; hours: number[] };
 

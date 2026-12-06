@@ -112,3 +112,16 @@ export const ByQuarterHour: Story = {
     }),
   }),
 };
+
+/**
+ * The same night with a settings change, which the chart marks on the first quarter hour of the
+ * night that has data.
+ */
+export const ByQuarterHourWithMarker: Story = {
+  args: {
+    ...ByQuarterHour.args,
+    markers: [
+      { kind: "settings", night: Temporal.PlainDate.from("2026-11-30"), label: "EPR 3 → 2" },
+    ],
+  },
+};

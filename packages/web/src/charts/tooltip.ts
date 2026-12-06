@@ -71,13 +71,13 @@ export function axisTooltip(
 
       return measure === null ? [] : [{ label: seriesName ?? "", value: measure, marker: null }];
     });
-    const marks = (
-      markers.find(({ bucket }) => bucket.toString() === axisValue)?.markers ?? []
-    ).map(({ kind, night, label }): Row => ({
-      label: shortNightLabel(night),
-      value: label,
-      marker: kind,
-    }));
+    const marks = (markers.find(({ x }) => String(x) === String(axisValue))?.markers ?? []).map(
+      ({ kind, night, label }): Row => ({
+        label: shortNightLabel(night),
+        value: label,
+        marker: kind,
+      }),
+    );
 
     return tooltipHtml(axisTitle(axis, axisValue, zone), [...rows, ...marks]);
   };
