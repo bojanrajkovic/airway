@@ -2,7 +2,40 @@
 
 This doc describes the explorer page, its links, and the query history.
 
-The links are built. The page is still to come.
+## URL state
+
+`/explore` reads its query from the `q` search param. `q` is the query's [canonical JSON](query.md#canonical-form), percent-encoded, as `toExploreUrl` writes it.
+
+```mermaid
+flowchart TD
+  url["/explore?q=text"] --> parse["parseSearch keeps q as text"]
+  parse --> read["readExploreQuery(q)"]
+  read -->|no q| fresh["the page with a new query"]
+  read -->|valid spec| canonical{"q is the spec's canonical JSON?"}
+  canonical -->|no| redirect["redirect, replacing the history entry, to the canonical q"]
+  canonical -->|yes| page["the page with that spec"]
+  read -->|unreadable| panel["the unreadable-link panel"]
+```
+
+TanStack Router's default parser would turn a JSON `q` into an object, and its default writer would quote JSON text a second time. `parseSearch` and `stringifySearch` in `src/explore/search.ts` keep `q` as text both ways. Because `q` stays text, the unreadable-link panel can show the query text from the link. For a spec, the page writes the same URL that `toExploreUrl(spec)` returns, so a link that the server builds opens unchanged. The router's default parser and writer handle every other param, such as Trends' `?events=`.
+
+`readExploreQuery(q)` wraps `parseExploreQuery` and returns one of three kinds:
+
+| Kind | When | Holds |
+|---|---|---|
+| `new` | There's no `q` | Nothing |
+| `spec` | `q` is a valid spec | The spec |
+| `unreadable` | `q` isn't JSON or isn't a valid spec | The raw text and the issues |
+
+The `/explore` route's `beforeLoad` reads `q` and puts the result in the route's context. When `q` is a valid spec in another form, such as with its keys in another order, `beforeLoad` redirects to the canonical `q` and replaces the history entry, so the Back button skips the old URL.
+
+When `q` can't be read, `UnreadableQuery` (`src/explore/UnreadableQuery.tsx`) renders a panel under the page's `<h1>`. The panel shows:
+
+- each issue, with its path
+- the query text from the link
+- a "Start a new query" link to `/explore`
+
+The panel has `role="alert"`, so a screen reader announces it.
 
 ## Links
 

@@ -42,6 +42,7 @@
     "@vitest/browser-playwright": "catalog:",
     "babel-plugin-react-compiler": "catalog:",
     "colorjs.io": "catalog:",
+    "fast-check": "catalog:",
     "pino-pretty": "catalog:",
     "playwright": "catalog:",
     "postcss": "catalog:",

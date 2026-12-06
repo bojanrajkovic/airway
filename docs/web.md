@@ -27,9 +27,11 @@ flowchart LR
   notes --> edit["/notes/$id/edit (lazy)"]
 ```
 
-The root route renders `AppShell`, and each page renders inside it. `/` redirects to `/trends`, the home page. `/trends` redirects to the default range on `/trends/$step/$from/$to`, as [Trends](trends.md#the-trends-route) describes. The range route fetches the trends page's data before it renders the page ([Loading](trends.md#loading)). `/notes` fetches the list of notes and renders it beside its child page, `/notes/new` or `/notes/$id` ([Notes](notes.md#web-pages)). `/notes/$id` fetches one note, `/notes/$id/edit` fetches the note for the edit form, and `/notes/new` shows the form that adds a note. Every other route renders only an `<h1>` with the page title.
+The root route renders `AppShell`, and each page renders inside it. `/` redirects to `/trends`, the home page. `/trends` redirects to the default range on `/trends/$step/$from/$to`, as [Trends](trends.md#the-trends-route) describes. The range route fetches the trends page's data before it renders the page ([Loading](trends.md#loading)). `/explore` reads its query from `?q=`, as [Explorer](explorer.md#url-state) describes. `/notes` fetches the list of notes and renders it beside its child page, `/notes/new` or `/notes/$id` ([Notes](notes.md#web-pages)). `/notes/$id` fetches one note, `/notes/$id/edit` fetches the note for the edit form, and `/notes/new` shows the form that adds a note. Every other route renders only an `<h1>` with the page title.
 
-The explorer's three routes (`/explore`, `/explore/sql`, and `/s/$code`) load their components from `src/routes/explore.lazy.tsx` with `.lazy()`. The build puts that module in its own chunk, so the other pages don't download the query builder. The four notes routes load their components from `src/routes/notes.lazy.tsx` the same way, so the other pages don't download the Markdown renderer.
+The explorer's three routes (`/explore`, `/explore/sql`, and `/s/$code`) load their components from `src/routes/explore.lazy.tsx` with `.lazy()`. The build puts that module in its own chunk, so the other pages don't download the query builder. A lazy route file exports only the component, so `/explore`'s `validateSearch` and `beforeLoad` live in `src/router.tsx`. The four notes routes load their components from `src/routes/notes.lazy.tsx` the same way, so the other pages don't download the Markdown renderer.
+
+The router reads and writes search params with `parseSearch` and `stringifySearch` from `src/explore/search.ts`. They keep `q` as text and handle every other param as TanStack Router's defaults do.
 
 ### Loading app.status
 

@@ -11,8 +11,11 @@ import {
   type RouterHistory,
   useRouteContext,
 } from "@tanstack/react-router";
+import { canonicalJson } from "@airway/contract/query/canonical";
+import { z } from "zod";
 import { httpStatus } from "./api/errors.ts";
 import type { Api } from "./api/trpc.ts";
+import { parseSearch, readExploreQuery, stringifySearch } from "./explore/search.ts";
 import { AppShell } from "./layout/AppShell.tsx";
 import { RouteError } from "./layout/RouteError.tsx";
 import { RouteNotFound } from "./layout/RouteNotFound.tsx";
@@ -137,9 +140,26 @@ const trendsRangeRoute = createRoute({
 
 // The explorer's routes load their components on first visit, so other pages don't download the
 // query builder.
-const exploreRoute = createRoute({ getParentRoute: () => rootRoute, path: "explore" }).lazy(
-  async () => (await import("./routes/explore.lazy.tsx")).ExploreRoute,
-);
+const exploreRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "explore",
+  validateSearch: z.object({ q: z.string().optional() }),
+  // Redirect a valid spec in another form to its canonical `q`, so each spec has one URL.
+  beforeLoad: ({ search }) => {
+    const query = readExploreQuery(search.q);
+
+    if (query.kind === "spec" && canonicalJson(query.spec) !== search.q) {
+      redirect({
+        to: "/explore",
+        search: { q: canonicalJson(query.spec) },
+        replace: true,
+        throw: true,
+      });
+    }
+
+    return { query };
+  },
+}).lazy(async () => (await import("./routes/explore.lazy.tsx")).ExploreRoute);
 
 const exploreSqlRoute = createRoute({ getParentRoute: () => rootRoute, path: "explore/sql" }).lazy(
   async () => (await import("./routes/explore.lazy.tsx")).ExploreSqlRoute,
@@ -237,6 +257,8 @@ export function createAppRouter({ context, history }: AppRouterOptions): AppRout
   return createRouter({
     routeTree,
     context,
+    parseSearch,
+    stringifySearch,
     ...(history === undefined ? {} : { history }),
     defaultErrorComponent: RouteError,
     defaultNotFoundComponent: RouteNotFound,
