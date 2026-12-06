@@ -1,0 +1,87 @@
+/* Media queries can't read custom properties, so the 1024 px breakpoint is a literal. */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (width >= 1024px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    column-gap: var(--space-28);
+  }
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-8) 0 var(--space-4);
+}
+
+.title {
+  margin: 0;
+}
+
+.editors {
+  display: flex;
+}
+
+/* --control-height makes each link 44 px tall on a touch screen and 32 px with a mouse. */
+.editor {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding-left: calc(var(--space-12) + var(--space-2));
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-body);
+  text-decoration: none;
+
+  &[aria-current="page"] {
+    color: var(--color-text);
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: var(--underline-width);
+    text-underline-offset: var(--space-4);
+  }
+
+  &[data-focus-visible] {
+    outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  }
+}
+
+.editorArea {
+  border-top: var(--rule-width) solid var(--color-rule);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--control-height);
+  padding: var(--space-8) 0 calc(var(--space-8) + var(--space-2));
+  border-top: var(--rule-width) dotted var(--color-rule-dotted);
+}
+
+.results {
+  border-top: var(--rule-width) solid var(--color-rule);
+}
+
+.panel {
+  display: none;
+}
+
+@media (width >= 1024px) {
+  .panel {
+    display: block;
+    padding: var(--space-8) 0 0 calc(var(--space-16) + var(--space-4));
+    border-left: var(--rule-width) solid var(--color-rule);
+  }
+}

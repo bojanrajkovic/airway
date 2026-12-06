@@ -61,6 +61,14 @@ it("keeps a canonical link as it is", async () => {
   await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
 });
 
+it("marks Builder as the current view on a link with a query", async () => {
+  const { screen } = await renderAt(link(CANONICAL));
+
+  await expect
+    .element(screen.getByRole("link", { name: "Builder" }))
+    .toHaveAttribute("aria-current", "page");
+});
+
 it.for([
   { what: "a version airway doesn't read", q: CANONICAL.replace('"v":1', '"v":2') },
   { what: "text that isn't JSON", q: '{"v":1,"dataset":' },
