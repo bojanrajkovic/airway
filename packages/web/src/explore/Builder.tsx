@@ -1,18 +1,21 @@
-import { nightCount, type QuerySpec } from "@airway/contract/query/spec";
+import { CalculationOp, LIMITS, nightCount, type QuerySpec } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
 import { useState } from "react";
 import { Select, SelectItem } from "../ui/aria/Select.tsx";
 import styles from "./Builder.module.css";
 import { BuilderRow } from "./BuilderRow.tsx";
+import { CalculationEditor } from "./CalculationEditor.tsx";
+import { ClauseRow } from "./ClauseRow.tsx";
 import {
   autoStep,
+  removeCalculation,
   setStep,
   stepChoices,
   switchDataset,
   type StepChoice,
   type Switched,
 } from "./draft.ts";
-import { removedMessage, STEP_LABELS } from "./labels.ts";
+import { calculationChip, removedMessage, STEP_LABELS } from "./labels.ts";
 
 /** Returns a choice's label in the Step select, such as `Auto` or `Week`. */
 const choiceLabel = (choice: StepChoice): string =>
@@ -31,10 +34,11 @@ export type BuilderProps = {
 };
 
 /**
- * Renders the query builder's Dataset and Step rows. After a dataset switch removes clauses or
- * resets the step, a line under the Dataset row lists the changes until the next edit. While the
- * step is Auto, a hint beside the Step select shows the step that Auto picks, such as "Auto picks
- * Night for 30 nights". Shift+Enter anywhere in the builder calls `onRun`.
+ * Renders the query builder's Dataset, Calculations, and Step rows. After a dataset switch removes
+ * clauses or resets the step, a line under the Dataset row lists the changes until the next edit.
+ * The Calculations row shows a chip for each calculation, and a chip opens a `CalculationEditor`.
+ * While the step is Auto, a hint beside the Step select shows the step that Auto picks, such as
+ * "Auto picks Night for 30 nights". Shift+Enter anywhere in the builder calls `onRun`.
  */
 export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Element {
   const [switched, setSwitched] = useState<Switched | null>(null);
@@ -50,6 +54,14 @@ export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Ele
         ]
           .filter((line) => line !== "")
           .join(" ");
+  const onlyCount =
+    draft.calculations.length === 1 && draft.calculations[0]?.op === CalculationOp.Count;
+
+  // An edit other than a dataset switch clears the line that lists what the last switch removed.
+  const edit = (next: QuerySpec): void => {
+    setSwitched(null);
+    onChange(next);
+  };
 
   return (
     // This handler runs in the capture phase, so it handles Shift+Enter before a control inside the
@@ -89,6 +101,21 @@ export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Ele
           </>
         )}
       </BuilderRow>
+      <ClauseRow
+        chips={draft.calculations.map((one) => calculationChip(draft, one))}
+        renderEditor={(index) => <CalculationEditor index={index} onChange={edit} spec={draft} />}
+        label="Calculations"
+        max={LIMITS.calculations}
+        noun={{ one: "calculation", many: "calculations" }}
+        // A query needs a calculation, so a COUNT that is the only calculation can't be removed.
+        {...(onlyCount
+          ? {}
+          : {
+              onRemove: (index: number) => {
+                edit(removeCalculation(draft, index));
+              },
+            })}
+      />
       <BuilderRow label="Step">
         {(labelId) => (
           <>
@@ -100,8 +127,7 @@ export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Ele
                 const step = choices.find((choice) => choice === key);
 
                 if (step !== undefined) {
-                  setSwitched(null);
-                  onChange(setStep(draft, step));
+                  edit(setStep(draft, step));
                 }
               }}
               value={draft.granularity ?? "none"}
