@@ -1,0 +1,62 @@
+.swatch {
+  flex: none;
+  width: var(--space-16);
+  height: var(--space-6);
+  stroke-width: calc(var(--chart-line-width) * 1.5);
+}
+
+.series0 {
+  stroke: var(--color-series-1);
+}
+
+.series1 {
+  stroke: var(--color-series-2);
+}
+
+.series2 {
+  stroke: var(--color-series-3);
+}
+
+.series3 {
+  stroke: var(--color-series-4);
+}
+
+.series4 {
+  stroke: var(--color-series-5);
+}
+
+.series5 {
+  stroke: var(--color-series-6);
+}
+
+.series6 {
+  stroke: var(--color-series-7);
+}
+
+.series7 {
+  stroke: var(--color-series-8);
+}
+
+.series8 {
+  stroke: var(--color-series-9);
+}
+
+.series9 {
+  stroke: var(--color-series-10);
+}
+
+.obstructive {
+  stroke: var(--color-event-obstructive);
+}
+
+.central {
+  stroke: var(--color-event-central);
+}
+
+.hypopnea {
+  stroke: var(--color-event-hypopnea);
+}
+
+.unclassified {
+  stroke: var(--color-event-unclassified);
+}

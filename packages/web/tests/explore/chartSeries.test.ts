@@ -1,7 +1,7 @@
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { SummaryStep } from "@airway/contract/api/summary";
 import { describe, expect, it } from "vitest";
-import { chartSeries, type ResultChart } from "../../src/explore/chartSeries.ts";
+import { chartSeries, lonePoints, type ResultChart } from "../../src/explore/chartSeries.ts";
 import { queryResult, querySpec, weeks, type GroupFill } from "../support/results.ts";
 
 const ZONE = "America/New_York";
@@ -144,5 +144,11 @@ describe("chartSeries", () => {
         ],
       ],
     ]);
+  });
+});
+
+describe("lonePoints", () => {
+  it("marks a value whose neighbors are null or missing", () => {
+    expect(lonePoints([4, null, 2, 3, null, 0])).toEqual([true, false, false, false, false, true]);
   });
 });

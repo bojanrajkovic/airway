@@ -26,6 +26,21 @@ export const STEP_LABELS: Record<Granularity, string> = {
   [Granularity.Month]: "Month",
 };
 
+/**
+ * Maps each step to the period that a chart's heading shows, such as `week` in `events per week`.
+ */
+export const STEP_PERIODS: Record<Granularity, string> = {
+  [Granularity.TwoSeconds]: "2 seconds",
+  [Granularity.ThirtySeconds]: "30 seconds",
+  [Granularity.OneMinute]: "minute",
+  [Granularity.FiveMinutes]: "5 minutes",
+  [Granularity.FifteenMinutes]: "15 minutes",
+  [Granularity.OneHour]: "hour",
+  [Granularity.Night]: "night",
+  [Granularity.Week]: "week",
+  [Granularity.Month]: "month",
+};
+
 const isEventType = (value: string): value is EventType =>
   Object.values<string>(EventType).includes(value);
 

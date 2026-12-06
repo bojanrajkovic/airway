@@ -12,12 +12,14 @@ export type HeatmapRamp = "all" | EventColor;
 
 /**
  * Resolves to the chart colors and sizes from tokens.css. `echarts` is the theme that `Chart`
- * passes to ECharts. `events` and `heatmap` are the colors that a chart sets on its own series and
- * visual map. Each heatmap ramp lists the colors for 0, 1, 2, 3, and 4 or more events per hour.
- * `marker` contains the colors of a marker's line and shape.
+ * passes to ECharts. `series` lists the ten series colors, from `--color-series-1` to
+ * `--color-series-10`. `events` and `heatmap` are the colors that a chart sets on its own series
+ * and visual map. Each heatmap ramp lists the colors for 0, 1, 2, 3, and 4 or more events per
+ * hour. `marker` contains the colors of a marker's line and shape.
  */
 export type ChartTheme = {
   echarts: Record<string, unknown>;
+  series: string[];
   events: Record<EventColor, string>;
   heatmap: Record<HeatmapRamp, string[]>;
   marker: { line: string; glyph: string };
@@ -36,6 +38,9 @@ function readTheme(): ChartTheme {
   const page = token("color-page");
   const fontFamily = token("font-sans");
   const fontSize = pixels("font-size-axis");
+  const series = Array.from({ length: SERIES_COUNT }, (_, index) =>
+    token(`color-series-${String(index + 1)}`),
+  );
   const ramp = (name: HeatmapRamp): string[] =>
     Array.from({ length: HEATMAP_STEPS }, (_, step) => token(`heatmap-${name}-${String(step)}`));
   const heatmap: Record<HeatmapRamp, string[]> = {
@@ -54,9 +59,7 @@ function readTheme(): ChartTheme {
 
   return {
     echarts: {
-      color: Array.from({ length: SERIES_COUNT }, (_, index) =>
-        token(`color-series-${String(index + 1)}`),
-      ),
+      color: series,
       backgroundColor: "transparent",
       animation: false,
       textStyle: { color: text, fontFamily, fontSize },
@@ -78,6 +81,7 @@ function readTheme(): ChartTheme {
         axisPointer: { lineStyle: { color: muted, width: 1, type: "solid" } },
       },
     },
+    series,
     events: {
       obstructive: token("color-event-obstructive"),
       central: token("color-event-central"),
