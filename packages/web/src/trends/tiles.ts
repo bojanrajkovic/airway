@@ -1,6 +1,5 @@
 import type { NightRange } from "@airway/contract/api/summary";
 import { PercentileSignal } from "@airway/contract/derived/values";
-import { toExploreUrl } from "@airway/contract/query/link";
 import {
   CalculationOp,
   DEFAULT_LIMIT,
@@ -89,10 +88,4 @@ export function tileSpec(column: string, range: NightRange): QuerySpec {
     limit: DEFAULT_LIMIT,
     granularity: Granularity.Night,
   };
-}
-
-/** Returns the explorer link for `tileSpec(column, range)`. */
-export function tileHref(column: string, range: NightRange): string {
-  // The spec is far shorter than `LINK_LIMIT`, so `toExploreUrl` never returns an error here.
-  return toExploreUrl(tileSpec(column, range)).unwrapOr("/explore");
 }

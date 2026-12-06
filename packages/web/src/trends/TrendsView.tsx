@@ -16,7 +16,7 @@ import { LastNightCard } from "./LastNightCard.tsx";
 import { LineTile } from "./LineTile.tsx";
 import { trendMarkers, type MarkedNote } from "./markers.ts";
 import { PercentileTile } from "./PercentileTile.tsx";
-import { THERAPY_TILES, tileHref } from "./tiles.ts";
+import { THERAPY_TILES, tileSpec } from "./tiles.ts";
 import styles from "./TrendsView.module.css";
 
 const StepLink = createLink(Link);
@@ -109,11 +109,11 @@ export function TrendsView({
       </div>
       <div className={styles.grid}>
         {THERAPY_TILES.map((tile) => {
-          const href = tileHref(tile.metric.name, summary);
+          const spec = tileSpec(tile.metric.name, summary);
 
           return tile.kind === "line" ? (
             <LineTile
-              href={href}
+              spec={spec}
               key={tile.title}
               markers={markers}
               metric={tile.metric}
@@ -123,7 +123,7 @@ export function TrendsView({
           ) : (
             <PercentileTile
               fitAxis={tile.fitAxis}
-              href={href}
+              spec={spec}
               key={tile.title}
               markers={markers}
               metric={tile.metric}

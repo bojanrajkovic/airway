@@ -3,7 +3,9 @@ import { PercentileSignal } from "@airway/contract/derived/values";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import { PercentileTile } from "../../src/trends/PercentileTile.tsx";
+import { tileSpec } from "../../src/trends/tiles.ts";
 import { nightsMetric, rangeSummary, therapyFill } from "../../tests/support/summaries.ts";
+import { withRouter } from "../support/router.tsx";
 
 // Synthetic ranges of 30 nights, 13 weeks, and 6 months that end on Dec 1, 2026.
 const RANGES = {
@@ -48,8 +50,14 @@ const meta = {
         <Story />
       </HomeZoneProvider>
     ),
+    withRouter,
   ],
-  args: { ...LEAK, summary: summary(RANGES.week), href: "/explore", markers: [] },
+  args: {
+    ...LEAK,
+    summary: summary(RANGES.week),
+    spec: tileSpec("leak_p95", RANGES.week),
+    markers: [],
+  },
 } satisfies Meta<typeof PercentileTile>;
 
 export default meta;

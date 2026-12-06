@@ -1,6 +1,8 @@
 import type { QueryResult } from "@airway/contract/api/query";
 import type { NightRange } from "@airway/contract/api/summary";
-import type { HeatmapEvents } from "@airway/contract/query/heatmap";
+import { canonicalJson } from "@airway/contract/query/canonical";
+import { heatmapSpec, type HeatmapEvents } from "@airway/contract/query/heatmap";
+import { Link } from "@tanstack/react-router";
 import { VisuallyHidden } from "react-aria-components/VisuallyHidden";
 import { Chart } from "../charts/Chart.tsx";
 import { useChartTheme } from "../charts/theme.ts";
@@ -13,7 +15,6 @@ import {
   HEATMAP_CHOICES,
   heatmapCells,
   heatmapDescription,
-  heatmapHref,
   TOP_BUCKET,
 } from "./heatmap.ts";
 import styles from "./HeatmapTile.module.css";
@@ -93,7 +94,11 @@ export function HeatmapTile({
           ))}
         </Select>
       </TileHead>
-      <a className={styles.link} href={heatmapHref(events, result.nights)}>
+      <Link
+        className={styles.link}
+        search={{ q: canonicalJson(heatmapSpec(events, result.nights)) }}
+        to="/explore"
+      >
         <VisuallyHidden elementType="span">{description}</VisuallyHidden>
         <div aria-hidden="true">
           <WhenVisible height={height}>
@@ -122,7 +127,7 @@ export function HeatmapTile({
             />
           </WhenVisible>
         </div>
-      </a>
+      </Link>
       <span aria-hidden="true" className={tileStyles.legend}>
         <span className={styles.ramp}>
           0

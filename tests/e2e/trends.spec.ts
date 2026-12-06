@@ -28,6 +28,23 @@ test("a night-step range shows six tiles, and the AHI tile says the latest night
   );
 });
 
+test("the AHI tile opens its query in the explorer, and the browser loads the app once", async ({
+  page,
+}) => {
+  let documents = 0;
+  page.on("request", (request) => {
+    if (request.resourceType() === "document") {
+      documents += 1;
+    }
+  });
+  await page.goto(`/trends/night/${String(options.start)}/${String(lastNight())}`);
+
+  await page.getByRole("link", { name: /AHI by night/v }).click();
+
+  await expect(page.getByRole("application", { name: /^AVG\(ahi\)/v })).toBeVisible();
+  expect(documents).toBe(1);
+});
+
 test("picking an event type sets ?events= and labels the heatmap with that type", async ({
   page,
 }) => {

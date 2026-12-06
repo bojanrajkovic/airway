@@ -1,15 +1,7 @@
 import type { QueryResult } from "@airway/contract/api/query";
-import { EventType } from "@airway/contract/derived/values";
-import { heatmapSpec } from "@airway/contract/query/heatmap";
-import { parseExploreQuery } from "@airway/contract/query/link";
 import { describe, expect, it } from "vitest";
 import { heatmapResult, type HourCount } from "../support/heatmap.ts";
-import {
-  heatmapCells,
-  heatmapDescription,
-  heatmapHref,
-  heatmapRange,
-} from "../../src/trends/heatmap.ts";
+import { heatmapCells, heatmapDescription, heatmapRange } from "../../src/trends/heatmap.ts";
 
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 const FROM = date("2030-01-01");
@@ -100,20 +92,6 @@ describe("heatmapDescription", () => {
   it("says when the range has no events", () => {
     expect(heatmapDescription("Hypopnea", heatmapCells(result([]), NIGHTS))).toBe(
       "Hypopnea per hour of night, one row per night, Jan 1 to Jan 3. No events. Nights with no data are blank.",
-    );
-  });
-});
-
-describe("heatmapHref", () => {
-  it("links to the explorer with the heatmap's spec", () => {
-    const range = { from: FROM, to: TO };
-    const q = new URL(
-      heatmapHref(EventType.CentralApnea, range),
-      "http://airway.test",
-    ).searchParams.get("q");
-
-    expect(parseExploreQuery(q ?? "")._unsafeUnwrap()).toEqual(
-      heatmapSpec(EventType.CentralApnea, range),
     );
   });
 });

@@ -1,8 +1,7 @@
 import type { QueryResult } from "@airway/contract/api/query";
 import { EventType } from "@airway/contract/derived/values";
 import type { NightRange } from "@airway/contract/api/summary";
-import { heatmapSpec, type HeatmapEvents } from "@airway/contract/query/heatmap";
-import { toExploreUrl } from "@airway/contract/query/link";
+import type { HeatmapEvents } from "@airway/contract/query/heatmap";
 import { hourLabel } from "../charts/axes.ts";
 import type { HeatmapRamp } from "../charts/theme.ts";
 import { shortNightLabel } from "../lib/format.ts";
@@ -162,10 +161,4 @@ export function heatmapDescription(label: string, { range, peak }: HeatmapGrid):
   const peakText = peak === null ? "No events." : `The peak hour is ${hourLabel(peak)}.`;
 
   return `${label} per hour of night, one row per night, ${nights}. ${peakText} Nights with no data are blank.`;
-}
-
-/** Returns the explorer link for the heatmap's spec, so the tile opens the same query. */
-export function heatmapHref(events: HeatmapEvents, range: NightRange): string {
-  // The spec is far shorter than `LINK_LIMIT`, so the fallback never shows.
-  return toExploreUrl(heatmapSpec(events, range)).unwrapOr("/explore");
 }

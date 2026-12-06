@@ -75,11 +75,11 @@ The legend in the toolbar draws both shapes from `MARKER_PATHS` and labels them 
 
 ### Links to the explorer
 
-Each therapy tile links to the explorer. `tileSpec(column, range)` in `src/trends/tiles.ts` returns the link's builder spec. The spec calculates the mean of the tile's metric over the `nights` dataset, by night, across the page's range. Each bucket contains one night, so the mean equals that night's value. `tileHref` turns the spec into an `/explore?q=` link with the contract's `toExploreUrl`. A tile link is a plain `<a href>`, so following it reloads the app.
+Each therapy tile links to the explorer. `tileSpec(column, range)` in `src/trends/tiles.ts` returns the link's builder spec. The spec calculates the mean of the tile's metric over the `nights` dataset, by night, across the page's range. Each bucket contains one night, so the mean equals that night's value. `Tile` renders a TanStack Router `Link` to `/explore` with the spec's canonical JSON as `q`. Following the link opens the explorer in the app that the browser already loaded.
 
 ## Tiles
 
-A tile is one small chart on the trends page. `Tile` in `packages/web/src/trends/Tile.tsx` renders a tile as one link to the tile's `href`. The link has a visible focus ring. The top row shows the title, the combining-rule label, and the latest bucket's value with its unit. The chart is below the top row.
+A tile is one small chart on the trends page. `Tile` in `packages/web/src/trends/Tile.tsx` renders a tile as one link that opens the tile's `spec` in the explorer. The link has a visible focus ring. The top row shows the title, the combining-rule label, and the latest bucket's value with its unit. The chart is below the top row.
 
 ```mermaid
 flowchart LR
@@ -98,7 +98,7 @@ Two components draw tiles:
 | `LineTile` | Usage, AHI, sessions, longest unbroken stretch | One line for the metric |
 | `PercentileTile` | Leak P95, pressure P95 | The machine's value, plus a dashed line at the week and month steps |
 
-Each takes a metric of the `nights` registry, the `RangeSummary`, the tile's `href`, and the `markers` to draw on the night axis. The metric's unit and rounding come from the registry. For a machine signal, `nightsUnit` reads the unit from `COLUMN_UNITS` in `@airway/edf` and converts it with `displayUnit`, which the server also uses. Usage and other values in minutes show as hours and minutes, such as `7h 12m`, and the chart plots them in hours. The tile writes a count, such as sessions, without a unit, because the tile's title says what the count measures. It writes a night's count as a whole number, and the mean of a count over a week or month with one decimal.
+Each takes a metric of the `nights` registry, the `RangeSummary`, the tile's `spec`, and the `markers` to draw on the night axis. The metric's unit and rounding come from the registry. For a machine signal, `nightsUnit` reads the unit from `COLUMN_UNITS` in `@airway/edf` and converts it with `displayUnit`, which the server also uses. Usage and other values in minutes show as hours and minutes, such as `7h 12m`, and the chart plots them in hours. The tile writes a count, such as sessions, without a unit, because the tile's title says what the count measures. It writes a night's count as a whole number, and the mean of a count over a week or month with one decimal.
 
 ### Series
 
@@ -139,8 +139,7 @@ flowchart LR
   Q --> C["heatmapCells(result, importedNights)"]
   I[imported nights] --> C
   C --> H[HeatmapTile]
-  S --> L[heatmapHref]
-  L --> H
+  S -->|"the chart's link to /explore"| H
 ```
 
 `heatmapSpec(events, range)` in `@airway/contract/query/heatmap` returns the builder spec that the tile runs and links to. It counts rows of the `events` dataset with a `night` step and a breakdown by `hour_of_night`, so each night is a bucket and each hour is a group. The spec always filters on `source = resmed`, so the tile counts the events that the machine scored and leaves out the candidates that airway scores. `events` is `all` or one AHI event type. `all` counts obstructive, central, and unclassified apneas, plus hypopneas.
@@ -162,7 +161,7 @@ The tile takes five props:
 - The columns run from 21:00 to 08:00, across midnight. When the range has events outside those hours, the columns widen to include them. A night runs from noon to noon, so the widest grid runs from 12:00 to 11:00.
 - Each cell is `[hour, night, count, bucket]`. `bucket` is the count capped at 4. The chart's visual map colors each cell by `bucket`, and the tooltip shows `count`.
 
-The top row shows the title and the event-type picker, a React Aria `Select` with "All AHI events" and the four AHI types. The heatmap and the line tiles render their top rows with `TileHead`. A link can't contain a control, so the picker is outside the tile's link. Only the chart is a link, and `heatmapHref(events, range)` points it at the explorer with the same spec.
+The top row shows the title and the event-type picker, a React Aria `Select` with "All AHI events" and the four AHI types. The heatmap and the line tiles render their top rows with `TileHead`. A link can't contain a control, so the picker is outside the tile's link. Only the chart is a link. It's a router `Link` that opens `heatmapSpec(events, result.nights)` in the explorer.
 
 The color ramp uses the picked type's `--heatmap-*` tokens. "All AHI events" uses violet, which is separate from every event type's color. A legend under the chart shows the ramp from 0 to "4+ events per hour" and a dotted box labeled "no data".
 
