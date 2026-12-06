@@ -13,6 +13,7 @@ import {
   type Dataset,
 } from "../registry/define.ts";
 import {
+  breakdownsFor,
   calculationKind,
   calculationLabel,
   CalculationOp,
@@ -121,7 +122,6 @@ const length = fc.oneof(
 );
 
 function specOf(dataset: Dataset): fc.Arbitrary<QuerySpecInput> {
-  const groupable = dataset.columns.filter(({ role }) => role !== "metric").map(({ name }) => name);
   const filter = fc.constantFrom(...dataset.columns).chain(filterOf);
   const clauses = fc.record(
     {
@@ -144,7 +144,7 @@ function specOf(dataset: Dataset): fc.Arbitrary<QuerySpecInput> {
       }),
       filters: fc.array(filter, { maxLength: LIMITS.filters }),
       filter_combination: fc.constantFrom(...valuesOf(FilterCombination)),
-      breakdowns: fc.shuffledSubarray(groupable, { maxLength: LIMITS.breakdowns }),
+      breakdowns: fc.shuffledSubarray(breakdownsFor(dataset), { maxLength: LIMITS.breakdowns }),
       limit: fc.integer({ min: 1, max: LIMITS.limit }),
     },
     { requiredKeys: ["v", "dataset", "nights"] },

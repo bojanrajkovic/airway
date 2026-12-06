@@ -38,7 +38,7 @@ A dataset is a list of columns, and each column is described once, in `@airway/c
 | `enumeration(name, values, description)` | dimension | One of a fixed list of spelled-out values |
 | `time(name, kind, description)` | time | A timestamp or a night |
 
-A query can group by time and dimension columns, but it can't group by metrics. `operationsFor(column)` returns the filter operations that a column allows. It works them out from the column's kind, so a column's definition doesn't list operations.
+A query can group by dimension columns and date columns. [`breakdownsFor(dataset)`](query.md#the-query-spec) lists them. `operationsFor(column)` returns the filter operations that a column allows. It works them out from the column's kind, so a column's definition doesn't list operations.
 
 Every `nights` metric also has `combine`, which says how airway combines the metric's values over a week or month of nights: `rate`, `median`, `max`, or `mean`. The helpers in `nights.ts` set it from the kind of column they make, and [Trends](trends.md#how-nights-combine) explains each one.
 

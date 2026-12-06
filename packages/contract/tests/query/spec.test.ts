@@ -282,6 +282,25 @@ describe("parseSpec", () => {
   });
 
   it.for([
+    { dataset: "events", column: "ts" },
+    { dataset: "sessions", column: "ended_at" },
+    { dataset: "nights", column: "arrived_at" },
+  ])(
+    "rejects a breakdown by the timestamp column $column and says to set granularity",
+    ({ dataset, column }) => {
+      const [issue] = parseSpec({ ...events, dataset, breakdowns: [column] })._unsafeUnwrapErr();
+
+      expect(issue?.path).toBe("breakdowns[0]");
+      expect(issue?.message).toContain(`${column} is a timestamp column`);
+      expect(issue?.message).toContain("granularity");
+    },
+  );
+
+  it("accepts a breakdown by the date column night", () => {
+    expect(parseSpec({ ...events, breakdowns: ["night"] }).isOk()).toBe(true);
+  });
+
+  it.for([
     { granularity: "2s", nights: { last: 1 } },
     { granularity: "2s", nights: { from: "2031-03-01", to: "2031-03-01" } },
     { granularity: "30s", nights: { last: 7 } },
