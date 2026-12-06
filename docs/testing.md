@@ -11,7 +11,7 @@ Vitest runs six projects, all defined in `vitest.config.ts`:
 | `unit` | `pnpm test` (also part of `pnpm check`) | Every `*.test.ts` and `*.test.tsx` except telemetry, database, browser, image, and real-data tests |
 | `telemetry` | `pnpm test` (also part of `pnpm check`) | Every `*.telemetry.test.ts`, each file isolated |
 | `db` | `pnpm test:db` | Every `*.db.test.ts` and `*.db.test.tsx`, against a real Postgres |
-| `browser` | `pnpm test:browser` | Every `*.browser.test.ts` and `*.browser.test.tsx`, in Chromium |
+| `browser` | `pnpm test:browser` | Every `*.browser.test.ts` and `*.browser.test.tsx` in `packages/web/tests/`, in Chromium |
 | `storybook` | `pnpm test:browser` | Every story in `packages/web/stories/`, in Chromium |
 | `image` | `pnpm test:image` | Every `*.image.test.ts`, against a built image |
 | `real` | `pnpm check:real` | Every `*.real.test.ts`, against your real CPAP data folder |
@@ -87,13 +87,15 @@ CI's `Database tests` and `Image` jobs and the publish workflow run the same ima
 
 ## Browser tests
 
-A browser test is named `*.browser.test.tsx` and renders components in a real Chromium, through Vitest's browser mode and Playwright. Before the first run, install Chromium with `pnpm exec playwright install chromium`; CI runs in Playwright's image, which includes Chromium.
+A browser test is a `*.browser.test.tsx` file in `packages/web/tests/`. It renders components in a real Chromium, through Vitest's browser mode and Playwright. The `browser` project's root is `packages/web`, because Vite resolves the React plugin's dependencies from the project's root and only `packages/web` installs React. Before the first run, install Chromium with `pnpm exec playwright install chromium`; CI runs in Playwright's image, which includes Chromium.
 
 Chromium runs in the `Asia/Tokyo` time zone for both browser tests and stories. Tests set home zones other than Tokyo, so a test fails when code formats a time in the device's zone instead of the home zone.
 
 `pnpm test:browser` also runs each story in the [component gallery](web.md#component-gallery) as a test. [Web](web.md#component-gallery) lists what fails a story.
 
 The command runs Vitest once for the browser tests and then, if they pass, once for the stories. The two runs are separate because, when one Vitest process runs both the `browser` and `storybook` projects, the first click in a small test file can fail with `Frame was detached` or `Cannot find "vitest-iframe" on the page` ([vitest#11876](https://github.com/vitest-dev/vitest/issues/11876)).
+
+Both projects rebuild Vite's dependency cache on each run. The rebuild adds about a second to the run. A cache from an earlier run can lack a package that source code has since started importing. Vite then adds the package mid-run and reloads the page, which fails every test in the running file.
 
 `takeScreenshots(name)` in `packages/web/tests/support/` saves desktop and phone shots in light and dark to `tests/__screenshots__/`. After it resizes the page, it waits 100 ms for a chart that has just come into view to start. Then it waits until every chart is as wide as its container. git ignores the screenshots; CI uploads them as the `screenshots` artifact for PR comments. Nothing compares them.
 
