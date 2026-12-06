@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { fn } from "storybook/test";
 import { ChartPanel, type ChartPanelProps } from "../../src/explore/ChartPanel.tsx";
 import { chartSeries } from "../../src/explore/chartSeries.ts";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
@@ -29,6 +30,8 @@ function props({ spec, result }: SpecResult): ChartPanelProps {
     describedBy: "results-table",
     markers: [],
     active: null,
+    selection: null,
+    onSelect: fn(),
   };
 }
 

@@ -1,9 +1,10 @@
 import { SummaryStep } from "@airway/contract/api/summary";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { Chart } from "../../src/charts/Chart.tsx";
 import { echarts } from "../../src/charts/echarts.ts";
 import { MARKER_PATHS, type Marker } from "../../src/charts/markers.ts";
+import type { ChartPick } from "../../src/charts/pick.ts";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import "../../src/styles/base.css";
 
@@ -177,4 +178,42 @@ it("draws with the theme's settings when the chart re-renders while it starts", 
 
   // The theme turns animation off. A chart that drew before it got the theme would animate.
   expect(echarts.getInstanceByDom(container)?.getOption()).toMatchObject({ animation: false });
+});
+
+it("reports a click as the bucket under the pointer and the series nearest to it", async () => {
+  const onSelect = vi.fn<(pick: ChartPick) => void>();
+  const screen = await render(
+    <HomeZoneProvider value="America/New_York">
+      <Chart
+        aria-label="AHI on three synthetic nights"
+        height={120}
+        onSelect={onSelect}
+        x={{ kind: "night", step: SummaryStep.Night, buckets: NIGHTS }}
+        series={[
+          { type: "line", name: "AHI", unit: { unit: "/h", decimals: 1 }, data: [2, 3, 1] },
+          { type: "line", name: "CAI", unit: { unit: "/h", decimals: 1 }, data: [6, 8, 7] },
+        ]}
+        option={{ yAxis: { type: "value" } }}
+      />
+    </HomeZoneProvider>,
+  );
+  const container = screen.getByRole("img").element();
+
+  if (!(container instanceof HTMLElement)) {
+    throw new TypeError("expected the chart's container to be an HTML element");
+  }
+
+  await expect.poll(() => echarts.getInstanceByDom(container)?.getOption()).toBeDefined();
+  // Clicks a little below CAI's value on Nov 24 (the second night) and far above AHI's value.
+  const pixel: unknown = echarts
+    .getInstanceByDom(container)
+    ?.convertToPixel({ gridIndex: 0 }, ["2026-11-24", 7.5]);
+
+  if (!Array.isArray(pixel) || typeof pixel[0] !== "number" || typeof pixel[1] !== "number") {
+    throw new TypeError("expected ECharts to convert the point to a pixel");
+  }
+
+  await screen.getByRole("img").click({ position: { x: pixel[0], y: pixel[1] } });
+
+  expect(onSelect).toHaveBeenCalledWith({ x: "2026-11-24", seriesIndex: 1 });
 });

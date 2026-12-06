@@ -11,6 +11,7 @@ import {
   type Marker,
   type MarkerBucket,
 } from "./markers.ts";
+import { pickPoint, pickValue, seriesPoints, type ChartPick } from "./pick.ts";
 import { useChartTheme, type ChartTheme } from "./theme.ts";
 import { axisTooltip, cellTooltip } from "./tooltip.ts";
 
@@ -26,6 +27,8 @@ const MARKER_SIZE = 8;
 // When a bucket has two shapes, `markPoint` moves each one 5 px to either side of the line.
 const MARKER_OFFSET = 5;
 const MARKER_KINDS: Marker["kind"][] = ["settings", "note"];
+// The selected point is a little larger than a lone point's 5 px dot.
+const SELECTED_SIZE = 9;
 
 /**
  * Returns the `markLine` option that draws a dotted vertical line on each bucket in `buckets`. The
@@ -72,6 +75,40 @@ function markPoint(
   };
 }
 
+/**
+ * Returns a series with empty `data` that draws a solid vertical line on `pick`'s bucket and a
+ * point in `color` at `value`. It leaves out the point when `value` is undefined.
+ */
+function selectedSeries(
+  pick: ChartPick,
+  value: number | undefined,
+  color: string,
+  theme: ChartTheme,
+): ChartSeries {
+  return {
+    type: "line",
+    data: [],
+    silent: true,
+    markLine: {
+      silent: true,
+      symbol: "none",
+      label: { show: false },
+      lineStyle: { color: theme.text, type: "solid", width: 1 },
+      data: [{ xAxis: pick.x }],
+    },
+    ...(value !== undefined && {
+      markPoint: {
+        silent: true,
+        symbol: "circle",
+        symbolSize: SELECTED_SIZE,
+        label: { show: false },
+        itemStyle: { color },
+        data: [{ name: "selected", coord: [pick.x, value] }],
+      },
+    }),
+  };
+}
+
 /** Resolves to a series with the name and unit that the tooltip shows. */
 export type Series = ChartSeries & { name: string; unit: ColumnUnit };
 
@@ -84,15 +121,7 @@ function axisMarkers(x: TimeAxis, series: Series[], zone: string): MarkerBucket[
     case "night":
       return markerBuckets(x.markers ?? [], x.step, x.buckets);
     case "instant": {
-      const times = series.flatMap(({ data }) => {
-        const points: unknown[] = data ?? [];
-
-        return points.flatMap((point) =>
-          Array.isArray(point) && typeof point[0] === "number" && typeof point[1] === "number"
-            ? [point[0]]
-            : [],
-        );
-      });
+      const times = seriesPoints(series, x).flatMap((points) => points.map(([time]) => time));
 
       return instantMarkers(x.markers ?? [], times, zone);
     }
@@ -116,12 +145,17 @@ type ChartProps = {
   option: Omit<ChartOption, "series" | "xAxis" | "tooltip">;
   /** The name of a series to emphasize with ECharts' `highlight` action. */
   highlight?: string;
+  /** Receives the bucket under the pointer and the nearest series when the plot is clicked. */
+  onSelect?: (pick: ChartPick) => void;
+  /** A bucket and series that the chart marks with a vertical line and a larger point. */
+  selected?: ChartPick;
 };
 
 /**
  * Draws a chart with ECharts, in the colors and sizes from tokens.css. When the second series is a
  * line, it's dashed, so readers can tell the two series apart without color. The chart redraws
- * when the color scheme changes.
+ * when the color scheme changes. A click in the plot picks the bucket under the pointer and the
+ * series nearest to it with `pickPoint`.
  */
 export function Chart({
   height,
@@ -129,12 +163,15 @@ export function Chart({
   series,
   option,
   highlight,
+  onSelect,
+  selected,
   ...aria
 }: ChartProps): React.JSX.Element {
   const theme = useChartTheme();
   const zone = useHomeZone();
   const chart = useRef<EChartsType | null>(null);
   const resizes = useRef<ResizeObserver | null>(null);
+  const select = useRef<(pixel: [number, number]) => void>(() => undefined);
   const emphasize = (instance: EChartsType): void => {
     instance.dispatchAction({ type: "downplay", seriesIndex: series.map((_, index) => index) });
 
@@ -148,6 +185,29 @@ export function Chart({
     if (chart.current !== null) {
       emphasize(chart.current);
     }
+  });
+
+  // The chart registers its click listener once, on mount, so the listener calls `select.current`
+  // to reach the latest `onSelect`.
+  useEffect(() => {
+    select.current = (pixel) => {
+      const instance = chart.current;
+
+      if (onSelect === undefined || instance?.containPixel({ gridIndex: 0 }, pixel) !== true) {
+        return;
+      }
+
+      // A category axis returns the bucket's index, and a time axis the time in milliseconds.
+      const at: unknown = instance.convertFromPixel({ gridIndex: 0 }, pixel);
+
+      if (Array.isArray(at) && typeof at[0] === "number" && typeof at[1] === "number") {
+        const pick = pickPoint(x, seriesPoints(series, x), [at[0], at[1]]);
+
+        if (pick !== null) {
+          onSelect(pick);
+        }
+      }
+    };
   });
 
   // setTheme redraws the chart before the next paint. A theme prop would make echarts-for-react
@@ -165,6 +225,8 @@ export function Chart({
 
   const markers = axisMarkers(x, series, zone);
   const units = series.map(({ unit }) => unit);
+  const selectedColor =
+    selected === undefined ? undefined : series[selected.seriesIndex]?.itemStyle?.color;
   const chartOption: ChartOption = {
     ...(markers.length > 0 && { grid: MARKER_GRID }),
     ...option,
@@ -174,19 +236,31 @@ export function Chart({
     tooltip: series.every(({ type }) => type === "line")
       ? { trigger: "axis", formatter: axisTooltip(x, units, markers, zone) }
       : { trigger: "item", formatter: cellTooltip(x, units, zone) },
-    series: series.map((item, index) => {
-      if (index === 0 && markers.length > 0) {
-        return {
-          ...item,
-          markLine: markLine(markers, theme),
-          markPoint: markPoint(markers, theme),
-        };
-      }
+    series: [
+      ...series.map((item, index): ChartSeries => {
+        if (index === 0 && markers.length > 0) {
+          return {
+            ...item,
+            markLine: markLine(markers, theme),
+            markPoint: markPoint(markers, theme),
+          };
+        }
 
-      return item.type === "line" && index === 1
-        ? { ...item, lineStyle: { type: DASHED, ...item.lineStyle } }
-        : item;
-    }),
+        return item.type === "line" && index === 1
+          ? { ...item, lineStyle: { type: DASHED, ...item.lineStyle } }
+          : item;
+      }),
+      ...(selected === undefined
+        ? []
+        : [
+            selectedSeries(
+              selected,
+              pickValue(x, seriesPoints(series, x), selected),
+              typeof selectedColor === "string" ? selectedColor : theme.text,
+              theme,
+            ),
+          ]),
+    ],
   };
 
   return (
@@ -200,6 +274,9 @@ export function Chart({
         chart.current = instance;
         instance.setTheme(theme.echarts);
         emphasize(instance);
+        instance.getZr().on("click", ({ offsetX, offsetY }) => {
+          select.current([offsetX, offsetY]);
+        });
 
         resizes.current?.disconnect();
         resizes.current = new ResizeObserver(() => {

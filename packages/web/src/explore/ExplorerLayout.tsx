@@ -11,13 +11,16 @@ const EditorLink = createLink(Link);
 
 /**
  * Resolves to the content of the explorer's areas: the query editor, the row of actions under it,
- * the results, and the side panel.
+ * the results, and the side panel. Below 1024 px, `panelOpen` sets whether the side panel's dialog
+ * is open, and the button and the dialog call `onPanelOpenChange` with each new open state.
  */
 export type ExplorerLayoutProps = {
   editor: React.ReactNode;
   actions: React.ReactNode;
   results: React.ReactNode;
   panel: React.ReactNode;
+  panelOpen: boolean;
+  onPanelOpenChange: (isOpen: boolean) => void;
 };
 
 /**
@@ -31,6 +34,8 @@ export function ExplorerLayout({
   actions,
   results,
   panel,
+  panelOpen,
+  onPanelOpenChange,
 }: ExplorerLayoutProps): React.JSX.Element {
   // CSS can't turn focus trapping on or off, so React picks between the modal and the docked column.
   const docked = useMediaQuery("(width >= 1024px)");
@@ -59,7 +64,7 @@ export function ExplorerLayout({
           {actions}
           {docked ? null : (
             <span className={styles.panelButton}>
-              <DialogTrigger>
+              <DialogTrigger isOpen={panelOpen} onOpenChange={onPanelOpenChange}>
                 <Button variant="secondary">Rows and history</Button>
                 <Modal className={styles.modal} isDismissable>
                   <Dialog aria-label="Rows and history" className={styles.dialog}>
