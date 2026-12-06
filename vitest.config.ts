@@ -66,7 +66,14 @@ export default defineConfig({
         // Rebuilds Vite's dependency cache on each run. A stale cache can lack a dependency that
         // source code now imports. Vite then adds it mid-run and reloads the page.
         optimizeDeps: { force: true },
-        test: { name: "browser", include: BROWSER, browser: browser() },
+        // Vite resolves the React plugin's dependencies from the project's root, and only
+        // packages/web installs React.
+        root: "packages/web",
+        test: {
+          name: "browser",
+          include: ["tests/**/*.browser.test.{ts,tsx}"],
+          browser: browser(),
+        },
       },
       // Renders each story in packages/web/stories/ as a test and saves its screenshots.
       {
