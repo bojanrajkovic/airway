@@ -18,7 +18,9 @@ export type ResultRow = { id: string; cells: Value[]; lead: React.ReactNode };
 
 /**
  * Resolves to the table's inputs. `columns` lists each column's label, kind, and unit. `footer` is
- * a row of totals under the body, or null for a table without one.
+ * a row of totals under the body, or null for a table without one. `ResultTable` calls
+ * `onRowActiveChange` with a body row's ID and `true` when the pointer enters the row or the row
+ * gains focus, and with `false` when the pointer leaves or the row loses focus.
  */
 export type ResultTableProps = {
   "aria-label": string;
@@ -26,6 +28,7 @@ export type ResultTableProps = {
   columns: ResultColumn[];
   rows: ResultRow[];
   footer: Value[] | null;
+  onRowActiveChange?: (id: string, isActive: boolean) => void;
 };
 
 // The first column names each row, so it stays aligned left even when it holds numbers.
@@ -45,6 +48,7 @@ export function ResultTable({
   columns,
   rows,
   footer,
+  onRowActiveChange,
   ...aria
 }: ResultTableProps): React.JSX.Element {
   const zone = useHomeZone();
@@ -75,7 +79,28 @@ export function ResultTable({
           ))}
         </TableHeader>
         <TableBody items={rows.slice(0, shown)}>
-          {({ id, cells: values, lead }) => <Row id={id}>{cells(values, lead)}</Row>}
+          {({ id, cells: values, lead }) => {
+            const onChange = (isActive: boolean): void => {
+              onRowActiveChange?.(id, isActive);
+            };
+
+            // React Aria reports hover only on rows that have an action, so the row listens for
+            // pointer events itself.
+            return (
+              <Row
+                id={id}
+                onFocusChange={onChange}
+                onPointerEnter={() => {
+                  onChange(true);
+                }}
+                onPointerLeave={() => {
+                  onChange(false);
+                }}
+              >
+                {cells(values, lead)}
+              </Row>
+            );
+          }}
         </TableBody>
         {footer === null ? null : (
           <TableFooter>

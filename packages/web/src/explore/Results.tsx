@@ -1,6 +1,6 @@
 import type { Cell, QueryResult } from "@airway/contract/api/query";
 import type { QuerySpec } from "@airway/contract/query/spec";
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { Marker } from "../charts/markers.ts";
 import { formatInstant, shortNightLabel } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
@@ -44,7 +44,9 @@ export type ResultsProps = {
  * - the table.
  *
  * The table lists every group, and each charted group's row starts with a swatch of its line's
- * color. An "All groups" row under the table shows `allGroups`.
+ * color. While the pointer is over a group's row or the row has focus, the charts emphasize the
+ * group's line. If the group isn't charted, each chart adds the group's line as a dashed line. An
+ * "All groups" row under the table shows `allGroups`.
  */
 export function Results({
   spec,
@@ -56,6 +58,8 @@ export function Results({
   const result = { ...loaded, columns: shownColumns(loaded.columns, spec) };
   const zone = useHomeZone();
   const tableId = useId();
+  // The rank of the group whose table row is under the pointer or has focus.
+  const [active, setActive] = useState<number | null>(null);
   const chart = chartSeries(result, spec, zone);
   const breakdowns = result.columns.filter(({ key }) => key.startsWith("b"));
   const step = result.series === undefined ? "Totals only" : STEP_LABELS[result.series.granularity];
@@ -95,6 +99,7 @@ export function Results({
           breakdowns={breakdowns}
           chart={chart}
           describedBy={tableId}
+          active={active}
           markers={markers}
           spec={spec}
         />
@@ -109,6 +114,11 @@ export function Results({
         columns={result.columns}
         footer={footer}
         id={tableId}
+        onRowActiveChange={(id, isActive) => {
+          const rank = Number(id);
+
+          setActive((current) => (isActive ? rank : current === rank ? null : current));
+        }}
         rows={rows}
       />
     </section>
