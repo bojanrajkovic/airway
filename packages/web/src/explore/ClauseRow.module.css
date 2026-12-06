@@ -14,6 +14,12 @@
   outline: none;
 }
 
+/* An editor's select or combo box is as wide as the popover. */
+.editor :global(.react-aria-Select),
+.editor :global(.react-aria-ComboBox) {
+  width: 100%;
+}
+
 .footer {
   display: flex;
   justify-content: space-between;

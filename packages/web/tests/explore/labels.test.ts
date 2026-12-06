@@ -3,6 +3,7 @@ import { Comparison } from "@airway/contract/registry/define";
 import { CalculationOp, SortOrder } from "@airway/contract/query/spec";
 import { describe, expect, it } from "vitest";
 import {
+  calculationChip,
   groupLabel,
   nightsLabel,
   removedMessage,
@@ -125,6 +126,33 @@ describe("summarizeSpec", () => {
     });
 
     expect(summarizeSpec(spec)).toBe("AVG(ahi) of nights, Dec 20, 2026 – Jan 2, 2027");
+  });
+});
+
+describe("calculationChip", () => {
+  const events = querySpec({ v: 1, dataset: "events", nights: { last: 30 } });
+  const samples = querySpec({ v: 1, dataset: "samples", nights: { last: 1 } });
+  const nights = querySpec({ v: 1, dataset: "nights", nights: { last: 30 } });
+
+  it("adds the unit of a metric column's values", () => {
+    expect(calculationChip(events, { op: CalculationOp.P95, column: "duration" })).toBe(
+      "P95(duration) · s",
+    );
+  });
+
+  it("writes the unit that the explorer shows for a column stored in L/s", () => {
+    expect(calculationChip(samples, { op: CalculationOp.Avg, column: "leak" })).toBe(
+      "AVG(leak) · L/min",
+    );
+  });
+
+  it("writes only the label for COUNT, COUNT_DISTINCT, and a column without a unit", () => {
+    expect(calculationChip(events, { op: CalculationOp.Count })).toBe("COUNT");
+    expect(calculationChip(events, { op: CalculationOp.CountDistinct, column: "duration" })).toBe(
+      "COUNT_DISTINCT(duration)",
+    );
+    expect(calculationChip(events, { op: CalculationOp.Max, column: "night" })).toBe("MAX(night)");
+    expect(calculationChip(nights, { op: CalculationOp.Avg, column: "ahi" })).toBe("AVG(ahi)");
   });
 });
 

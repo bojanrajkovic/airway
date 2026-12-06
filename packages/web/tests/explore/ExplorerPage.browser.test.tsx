@@ -301,6 +301,9 @@ it("runs the draft on Shift+Enter in the builder", async () => {
   await screen.getByRole("button", { name: "events Dataset" }).click();
   await screen.getByRole("option", { name: "sessions" }).click();
 
+  // The list closes with a transition, and focus returns to the Dataset button when the transition ends.
+  await expect.element(screen.getByRole("button", { name: "sessions Dataset" })).toHaveFocus();
+
   await userEvent.keyboard("{Enter}{Escape}");
   expect(router.state.location.search.q).toBe(canonicalJson(spec));
   await userEvent.keyboard("{Shift>}{Enter}{/Shift}");

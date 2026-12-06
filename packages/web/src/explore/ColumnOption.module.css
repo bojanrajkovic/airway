@@ -1,0 +1,20 @@
+.line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.name {
+  font-weight: 500;
+}
+
+.unit,
+.description {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.description {
+  white-space: normal;
+}
