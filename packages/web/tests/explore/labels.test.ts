@@ -1,8 +1,11 @@
 import type { ResultColumn } from "@airway/contract/api/query";
+import { Comparison } from "@airway/contract/registry/define";
+import { CalculationOp, SortOrder } from "@airway/contract/query/spec";
 import { describe, expect, it } from "vitest";
 import {
   groupLabel,
   nightsLabel,
+  removedMessage,
   shownColumns,
   summarizeSpec,
   truncatedMessage,
@@ -122,5 +125,35 @@ describe("summarizeSpec", () => {
     });
 
     expect(summarizeSpec(spec)).toBe("AVG(ahi) of nights, Dec 20, 2026 – Jan 2, 2027");
+  });
+});
+
+describe("removedMessage", () => {
+  it("lists each removed clause", () => {
+    const message = removedMessage([
+      { kind: "calculation", calculation: { op: CalculationOp.P95, column: "leak" } },
+      { kind: "filter", filter: { column: "type", op: Comparison.Equal, value: "hypopnea" } },
+      { kind: "breakdown", column: "type" },
+      { kind: "order", order: { column: "type", order: SortOrder.Ascending } },
+      {
+        kind: "having",
+        having: {
+          calculate_op: CalculationOp.P95,
+          column: "leak",
+          op: Comparison.GreaterThan,
+          value: 1,
+        },
+      },
+    ]);
+
+    expect(message).toBe(
+      "Removed unsupported clauses: P95(leak), filter on type, breakdown by type, order by type, having on P95(leak).",
+    );
+  });
+
+  it("writes one removed clause in the singular", () => {
+    expect(removedMessage([{ kind: "breakdown", column: "type" }])).toBe(
+      "Removed an unsupported clause: breakdown by type.",
+    );
   });
 });

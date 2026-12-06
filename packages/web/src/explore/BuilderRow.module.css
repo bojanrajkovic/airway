@@ -1,0 +1,42 @@
+/* Each row is a label column and a content column, with a dotted rule between rows. */
+.row {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  column-gap: var(--space-12);
+  align-items: start;
+  padding: var(--space-4) 0;
+
+  & + & {
+    border-top: var(--rule-width) dotted var(--color-rule-dotted);
+  }
+}
+
+/* The label lines up with the row's first control, above any line under it. */
+.label {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+/* Below 640 px, the label is above the content, so the content is as wide as the row. */
+@media (width < 640px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-6) 0 var(--space-8);
+  }
+
+  .label {
+    min-height: 0;
+    padding-bottom: var(--space-4);
+  }
+}
+
+.content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6) var(--space-12);
+  min-width: 0;
+}

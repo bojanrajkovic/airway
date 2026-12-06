@@ -9,6 +9,7 @@ import { calculationLabel, CalculationOp, type QuerySpec } from "@airway/contrac
 import { EventType } from "@airway/contract/derived/values";
 import { Granularity } from "@airway/contract/registry/define";
 import { formatCell, formatNumber, shortNightLabel } from "../lib/format.ts";
+import type { RemovedClause } from "./draft.ts";
 
 /** Maps each event type to the name that the explorer shows for it. */
 export const EVENT_TYPE_LABELS: Record<EventType, string> = {
@@ -156,4 +157,47 @@ export function truncatedMessage(result: QueryResult, spec: QuerySpec): string {
   return result.groups.length >= spec.limit
     ? `The table and charts show only the first ${String(spec.limit)} groups. Narrow the filters or break down by fewer columns.`
     : `This query returned more than ${formatNumber(WEB_ROW_LIMIT, 0)} rows, so the charts are missing points for the groups at the bottom of the table. Choose fewer nights or a longer step.`;
+}
+
+/**
+ * Returns the name of a clause that a dataset switch removed, such as `P95(duration)` for a
+ * calculation or `filter on duration` for a filter.
+ */
+export function clauseLabel(clause: RemovedClause): string {
+  switch (clause.kind) {
+    case "calculation": {
+      return calculationLabel(clause.calculation);
+    }
+
+    case "filter": {
+      return `filter on ${clause.filter.column}`;
+    }
+
+    case "breakdown": {
+      return `breakdown by ${clause.column}`;
+    }
+
+    case "order": {
+      const { op, column } = clause.order;
+
+      return `order by ${op === undefined ? (column ?? "") : calculationLabel({ op, column })}`;
+    }
+
+    case "having": {
+      const { calculate_op: op, column } = clause.having;
+
+      return `having on ${calculationLabel({ op, column })}`;
+    }
+  }
+}
+
+/**
+ * Returns the line that lists the clauses that a dataset switch removed, such as
+ * `Removed unsupported clauses: P95(duration), filter on duration.`
+ */
+export function removedMessage(removed: RemovedClause[]): string {
+  const lead =
+    removed.length === 1 ? "Removed an unsupported clause" : "Removed unsupported clauses";
+
+  return `${lead}: ${removed.map(clauseLabel).join(", ")}.`;
 }

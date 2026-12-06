@@ -1,6 +1,7 @@
 import type { AppStatus } from "@airway/contract/api/status";
 import { RuleSet } from "@airway/contract/profile";
 import { canonicalJson } from "@airway/contract/query/canonical";
+import { CalculationOp } from "@airway/contract/query/spec";
 import { transformer } from "@airway/contract/transformer";
 import { focusManager } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
@@ -9,7 +10,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createApi } from "../../src/api/trpc.ts";
 import { allGroupsSpec } from "../../src/explore/queries.ts";
-import { createAppRouter } from "../../src/router.tsx";
+import { createAppRouter, type AppRouter } from "../../src/router.tsx";
 import { eventRows, eventsByType, queryResult, STORY_NIGHTS } from "../support/results.ts";
 import "../../src/styles/base.css";
 
@@ -82,8 +83,10 @@ const isRun = (input: RequestInfo | URL): boolean => urlOf(input).includes("/trp
 const runs = (fetch: ReturnType<typeof server>): number =>
   fetch.mock.calls.filter(([input]) => isRun(input)).length;
 
+type Rendered = { screen: Awaited<ReturnType<typeof render>>; router: AppRouter };
+
 /** Renders the explorer for `spec`, with `app.status` already in the cache. */
-async function open(fetch: typeof globalThis.fetch): Promise<Awaited<ReturnType<typeof render>>> {
+async function openWithRouter(fetch: typeof globalThis.fetch): Promise<Rendered> {
   const api = createApi(fetch);
   api.queryClient.setQueryData(api.trpc.app.status.queryKey(), STATUS);
   // Turns off retries so a failed request shows its error at once.
@@ -92,7 +95,26 @@ async function open(fetch: typeof globalThis.fetch): Promise<Awaited<ReturnType<
     initialEntries: [`/explore?q=${encodeURIComponent(canonicalJson(spec))}`],
   });
 
-  return await render(<RouterProvider router={createAppRouter({ context: { api }, history })} />);
+  const router = createAppRouter({ context: { api }, history });
+
+  return { screen: await render(<RouterProvider router={router} />), router };
+}
+
+const open = async (fetch: typeof globalThis.fetch): Promise<Awaited<ReturnType<typeof render>>> =>
+  (await openWithRouter(fetch)).screen;
+
+/**
+ * Returns an element's effective opacity, which is the product of its own opacity and every
+ * ancestor's.
+ */
+function opacityOf(element: Element): number {
+  let opacity = 1;
+
+  for (let node: Element | null = element; node !== null; node = node.parentElement) {
+    opacity *= Number(getComputedStyle(node).opacity);
+  }
+
+  return opacity;
 }
 
 it("runs the link's query once and shows its results with the All groups row", async () => {
@@ -217,4 +239,53 @@ it("moves the selection with the arrow keys and lists the selected bucket's rows
     .element(screen.getByRole("heading", { name: "Sep 7 – Sep 13", exact: true }))
     .toBeVisible();
   expect(rowRequests()).toBe(1);
+});
+
+it("keeps a dataset switch in the draft until Run and lists the clauses that the switch removed", async () => {
+  await page.viewport(1280, 800);
+  const fetch = server(ok(RUN));
+  const { screen, router } = await openWithRouter(fetch);
+  const allGroups = screen.getByRole("rowheader", { name: "All groups" });
+  await expect.element(allGroups).toBeVisible();
+  const before = router.state.location.href;
+
+  await screen.getByRole("button", { name: "events Dataset" }).click();
+  await screen.getByRole("option", { name: "nights" }).click();
+
+  await expect
+    .element(screen.getByText("Removed unsupported clauses: P95(duration), breakdown by type."))
+    .toBeVisible();
+  await expect.element(screen.getByText("Edited, not run yet")).toBeVisible();
+  expect(opacityOf(allGroups.element())).toBe(0.5);
+  expect(router.state.location.href).toBe(before);
+  expect(runs(fetch)).toBe(1);
+
+  await screen.getByRole("button", { name: "Run" }).click();
+
+  await expect.element(screen.getByText("Edited, not run yet")).not.toBeInTheDocument();
+  expect(router.state.location.search).toStrictEqual({
+    q: canonicalJson({
+      ...spec,
+      dataset: "nights",
+      calculations: [{ op: CalculationOp.Count }],
+      breakdowns: [],
+    }),
+  });
+  await expect.element(screen.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
+  expect(opacityOf(screen.getByRole("rowheader", { name: "Obstructive apnea" }).element())).toBe(1);
+  expect(runs(fetch)).toBe(2);
+});
+
+it("runs the draft on Shift+Enter in the builder", async () => {
+  await page.viewport(1280, 800);
+  const { screen, router } = await openWithRouter(server(ok(RUN)));
+  await screen.getByRole("button", { name: "events Dataset" }).click();
+  await screen.getByRole("option", { name: "sessions" }).click();
+
+  await userEvent.keyboard("{Enter}{Escape}");
+  expect(router.state.location.search.q).toBe(canonicalJson(spec));
+  await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+
+  await expect.element(screen.getByText("Edited, not run yet")).not.toBeInTheDocument();
+  expect(router.state.location.search.q).toContain('"dataset":"sessions"');
 });

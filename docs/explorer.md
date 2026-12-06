@@ -16,12 +16,12 @@ flowchart LR
 ```
 
 - The title row has the `<h1>` and two links. Builder goes to `/explore`, and SQL goes to `/explore/sql`. The link to the current view has `aria-current="page"`. Builder and SQL are links instead of tabs because each view has its own URL.
-- The editor area holds the query editor. Both routes leave it empty until the builder and the SQL editor exist.
-- The action row is under the editor area.
+- The editor area holds the [builder](#draft-and-run). `/explore/sql` leaves it empty until the SQL editor exists.
+- The action row is under the editor area and has the Run button. `/explore/sql` leaves it empty.
 - The results area shows the [results](#results) of the link's query. A page without a query shows the "No results yet" empty state.
 - The side panel (`src/explore/SidePanel.tsx`) has the Rows and History tabs. The Rows tab lists the [selected rows](#rows-panel), and the History tab lists the [query history](#history-panel).
 
-The `/explore`, `/explore/sql`, and `/s/$code` routes render `ExplorerPage` (`src/explore/ExplorerPage.tsx`), which passes each area its content. `/explore` passes the spec from `q`, or null when the link has no `q`. `/explore/sql` always passes null. `/s/$code` passes the spec that its [short link](#opening-a-short-link) stores, and renders a stored SQL statement without `ExplorerPage`. When `/explore` can't read `q`, the route renders the `<h1>` and the [unreadable-link panel](#url-state) in place of the layout.
+The `/explore`, `/explore/sql`, and `/s/$code` routes render `ExplorerPage` (`src/explore/ExplorerPage.tsx`), which passes each area its content. `/explore` passes the builder view with the spec from `q`, or with null when the link has no `q`. `/explore/sql` passes only the SQL view. `/s/$code` passes the spec that its [short link](#opening-a-short-link) stores, and renders a stored SQL statement without `ExplorerPage`. When `/explore` can't read `q`, the route renders the `<h1>` and the [unreadable-link panel](#url-state) in place of the layout.
 
 The side panel has three placements:
 
@@ -32,6 +32,29 @@ The side panel has three placements:
 | Below 640 px | A sheet at the bottom, 75% of the viewport tall | The same button |
 
 `ExplorerLayout` reads the width with `useMediaQuery("(width >= 1024px)")` from `src/lib/useMediaQuery.ts`. At 1024 px and wider it renders the panel in an `<aside>`. Below that it renders the button, which opens the same `SidePanel` in the `Modal` and `Dialog` from `src/ui/aria/`. A modal traps focus and dims the page behind a scrim, and the docked column must leave focus and the page alone. CSS can't turn focus trapping on or off, so `ExplorerLayout` chooses between the two in React. CSS places the modal as the drawer or the sheet. The dialog closes with its × button, with Escape, or with a tap outside it, and focus returns to the "Rows and history" button. `ExplorerPage` holds the dialog's open state and passes it to `ExplorerLayout` as `panelOpen`, so a selection can open the dialog.
+
+## Draft and Run
+
+The builder edits a draft, which is a copy of the query in the page's React state. The URL stores the applied query, which is the query that last ran. Run or Shift+Enter writes the draft to the URL, which makes it the applied query.
+
+```mermaid
+flowchart TD
+  url["URL ?q= (applied query)"] -->|query.run| results["charts, table, Rows, History"]
+  url -->|"starts the draft; a new URL starts it again"| draft["draft (always a valid spec)"]
+  edits["builder edits"] --> draft
+  draft -->|"Run or Shift+Enter"| url
+  draft -->|"differs from the applied query"| edited["Edited, not run yet; results at half opacity"]
+```
+
+- `ExplorerPage` holds the draft in React state. It starts from the applied query, or from `newQuery()` in `src/explore/draft.ts` when the URL has no query. `newQuery()` returns a COUNT of `nights` over the last 30 nights, with the step `auto`. The routes set `ExplorerPage`'s React key to the query's canonical JSON, so a new URL remounts the page with a new draft.
+- The draft is always a valid spec. Each edit calls a function in `draft.ts`, and each of those functions returns a spec that `parseSpec` accepts.
+- Run, or Shift+Enter anywhere in the builder, navigates to `/explore` with the draft's canonical JSON as `q`, even on a `/s/$code` page. Plain Enter doesn't run.
+- While the draft's canonical JSON differs from the applied query's, the page shows "Edited, not run yet" beside Run and draws the results at half opacity. The charts and the table stay clickable. On a page without a query, the results area shows the empty state, and the draft never counts as edited.
+- Below 640 px, the action row hides the "or Shift+Enter" text, and "Edited, not run yet" is on its own line under the row's buttons.
+
+`Builder` (`src/explore/Builder.tsx`) renders the builder's rows. Each row has a label column and a content column, with a dotted rule between rows. Below 640 px, the label is above the content. The builder has one row:
+
+- **Dataset.** A select with the five datasets: nights, sessions, events, samples, and breaths. `switchDataset(spec, dataset)` in `draft.ts` moves the draft to the new dataset. It validates each calculation, filter, breakdown, order, and having against the new dataset with `parseSpec`, which reads the contract's registry. It removes the clauses that fail, and the orders and havings that name a removed calculation. When it removes every calculation, it adds a COUNT. A step that the new dataset doesn't allow becomes `auto`. A line under the row lists what the switch removed or reset, such as "Removed unsupported clauses: P95(duration), filter on duration.", or "Step changed to Auto because nights doesn’t have a 15m step." The line stays until the next edit.
 
 ## Results
 

@@ -34,3 +34,13 @@ test("a click on a chart bucket lists its rows in the side panel", async ({ page
   await expect(rows.getByRole("row").nth(1)).toBeVisible();
   await expect(page.getByRole("tab", { name: "Rows" })).toHaveAttribute("aria-selected", "true");
 });
+
+test("Run on a new query runs it and shows a chart and the results table", async ({ page }) => {
+  await page.goto("/explore");
+
+  await page.getByRole("button", { name: "Run" }).click();
+
+  await expect(page).toHaveURL(/\/explore\?q=/v);
+  await expect(page.getByRole("application", { name: /^COUNT nights per night/v })).toBeVisible();
+  await expect(page.getByRole("grid", { name: "Results" }).getByRole("rowheader")).toBeVisible();
+});

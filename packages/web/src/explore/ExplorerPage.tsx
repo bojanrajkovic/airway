@@ -1,32 +1,54 @@
+import { canonicalJson } from "@airway/contract/query/canonical";
 import type { QuerySpec } from "@airway/contract/query/spec";
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { EmptyState } from "../ui/EmptyState.tsx";
+import { Builder } from "./Builder.tsx";
+import { newQuery } from "./draft.ts";
+import styles from "./ExplorerPage.module.css";
 import { ExplorerLayout } from "./ExplorerLayout.tsx";
 import { HistoryPanel } from "./HistoryPanel.tsx";
 import { RowsPanel } from "./RowsPanel.tsx";
+import { RunActions } from "./RunActions.tsx";
 import { RunResults } from "./RunResults.tsx";
 import type { Selection } from "./selection.ts";
 import { SidePanel, type PanelTab } from "./SidePanel.tsx";
 
-/** Resolves to the query that the page runs, or null when the link has no query. */
-export type ExplorerPageProps = { spec: QuerySpec | null };
+/**
+ * Resolves to the explorer's view. In the builder view, `spec` is the query that the page runs, or
+ * null when the link has no query. The SQL view omits `spec`.
+ */
+export type ExplorerPageProps = { view: "builder"; spec: QuerySpec | null } | { view: "sql" };
 
 /**
- * Renders the explorer's layout with an empty editor area. The results area runs `spec` and shows
- * its results, or shows the "No results yet" empty state when `spec` is null. A click on a chart
- * point or a table row selects a group and shows the Rows tab. Below 1024 px, the selection also
- * opens the side panel. The History tab lists the queries that people and agents ran, newest
- * first.
+ * Renders the explorer. In the builder view, the builder edits a draft that starts from `spec`, or
+ * from `newQuery()` when `spec` is null. Run and Shift+Enter open `/explore` with the draft as
+ * `q`. While the draft differs from `spec`, the page shows "Edited, not run yet" beside Run and
+ * draws the results at half opacity. The SQL view leaves the editor area and the action row empty.
+ *
+ * The results area runs `spec` and shows its results, or shows the "No results yet" empty state
+ * when there's no query. A click on a chart point or a table row selects a group and shows the
+ * Rows tab. Below 1024 px, the selection also opens the side panel. The History tab lists the
+ * queries that people and agents ran, newest first.
  */
-export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
+export function ExplorerPage(props: ExplorerPageProps): React.JSX.Element {
+  const spec = props.view === "builder" ? props.spec : null;
+  const navigate = useNavigate();
+  const [draft, setDraft] = useState(spec ?? newQuery());
   const [selection, setSelection] = useState<Selection | null>(null);
   const [tab, setTab] = useState<PanelTab>("rows");
   const [panelOpen, setPanelOpen] = useState(false);
+  const edited = spec !== null && canonicalJson(draft) !== canonicalJson(spec);
+  const run = (): void => {
+    void navigate({ to: "/explore", search: { q: canonicalJson(draft) } });
+  };
 
   return (
     <ExplorerLayout
-      actions={null}
-      editor={null}
+      actions={props.view === "builder" ? <RunActions edited={edited} onRun={run} /> : null}
+      editor={
+        props.view === "builder" ? <Builder draft={draft} onChange={setDraft} onRun={run} /> : null
+      }
       onPanelOpenChange={setPanelOpen}
       panel={
         <SidePanel
@@ -53,15 +75,17 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
             calculation and the results table appear here.
           </EmptyState>
         ) : (
-          <RunResults
-            onSelect={(next) => {
-              setSelection(next);
-              setTab("rows");
-              setPanelOpen(true);
-            }}
-            selection={selection}
-            spec={spec}
-          />
+          <div className={edited ? styles.edited : undefined}>
+            <RunResults
+              onSelect={(next) => {
+                setSelection(next);
+                setTab("rows");
+                setPanelOpen(true);
+              }}
+              selection={selection}
+              spec={spec}
+            />
+          </div>
         )
       }
     />
