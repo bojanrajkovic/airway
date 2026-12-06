@@ -1,7 +1,11 @@
+import { valuesOf } from "@airway/contract/enum";
 import { DATASETS } from "@airway/contract/registry/datasets";
-import { Granularity, type Dataset } from "@airway/contract/registry/define";
+import { Granularity, type Column, type Dataset } from "@airway/contract/registry/define";
 import {
+  breakdownsFor,
+  calculationLabel,
   CalculationOp,
+  columnsFor,
   DEFAULT_LIMIT,
   FilterCombination,
   granularitiesFor,
@@ -13,7 +17,9 @@ import {
   type Order,
   type QuerySpec,
   type QuerySpecInput,
+  type SpecIssue,
 } from "@airway/contract/query/spec";
+import type { Result } from "neverthrow";
 
 /** Returns the query that a page without `?q=` starts from, which counts nights over the last 30. */
 export function newQuery(): QuerySpec {
@@ -21,7 +27,7 @@ export function newQuery(): QuerySpec {
     v: 1,
     dataset: "nights",
     nights: { last: 30 },
-    calculations: [{ op: CalculationOp.Count }],
+    calculations: [COUNT],
     filters: [],
     filter_combination: FilterCombination.And,
     breakdowns: [],
@@ -29,6 +35,35 @@ export function newQuery(): QuerySpec {
     havings: [],
     limit: DEFAULT_LIMIT,
     granularity: "auto",
+  };
+}
+
+const COUNT = { op: CalculationOp.Count } as const;
+
+/**
+ * Returns whether `parseSpec` accepts a spec that has the dataset and nights of `spec` and only
+ * `clauses`. Only the contract encodes the registry's rules, so every edit asks `parseSpec`.
+ */
+function fits(
+  { dataset, nights }: Pick<QuerySpec, "dataset" | "nights">,
+  clauses: Partial<QuerySpecInput>,
+): boolean {
+  return parseSpec({ v: 1, dataset, nights, ...clauses }).isOk();
+}
+
+/**
+ * Returns the orders and havings of `spec` that `parseSpec` accepts in a query with these
+ * calculations and breakdowns. An order must name a calculation or a breakdown of the query, and a
+ * having must name a calculation.
+ */
+function fitting(
+  spec: QuerySpec,
+  calculations: Calculation[],
+  breakdowns: string[],
+): Pick<QuerySpec, "orders" | "havings"> {
+  return {
+    orders: spec.orders.filter((one) => fits(spec, { calculations, breakdowns, orders: [one] })),
+    havings: spec.havings.filter((one) => fits(spec, { calculations, havings: [one] })),
   };
 }
 
@@ -53,22 +88,16 @@ export type Switched = { spec: QuerySpec; removed: RemovedClause[]; resetStep: G
  * calculation, it adds a COUNT. A step that the new dataset doesn't allow becomes `auto`.
  */
 export function switchDataset(spec: QuerySpec, dataset: string): Switched {
-  const base = { v: 1, dataset, nights: spec.nights };
-  // Validates with the contract's `parseSpec`, so only the contract encodes the registry's rules.
-  const fits = (clauses: Partial<QuerySpecInput>): boolean =>
-    parseSpec({ ...base, ...clauses }).isOk();
+  const moved = { ...spec, dataset };
 
-  const calculations = spec.calculations.filter((one) => fits({ calculations: [one] }));
-  const kept = calculations.length > 0 ? calculations : [{ op: CalculationOp.Count } as const];
-  const filters = spec.filters.filter((one) => fits({ filters: [one] }));
-  const breakdowns = spec.breakdowns.filter((one) => fits({ breakdowns: [one] }));
-  const orders = spec.orders.filter((one) =>
-    fits({ calculations: kept, breakdowns, orders: [one] }),
-  );
-  const havings = spec.havings.filter((one) => fits({ calculations: kept, havings: [one] }));
+  const calculations = spec.calculations.filter((one) => fits(moved, { calculations: [one] }));
+  const kept = calculations.length > 0 ? calculations : [COUNT];
+  const filters = spec.filters.filter((one) => fits(moved, { filters: [one] }));
+  const breakdowns = spec.breakdowns.filter((one) => fits(moved, { breakdowns: [one] }));
+  const { orders, havings } = fitting(moved, kept, breakdowns);
   const step = spec.granularity;
   const resetStep =
-    step === undefined || step === "auto" || fits({ granularity: step }) ? null : step;
+    step === undefined || step === "auto" || fits(moved, { granularity: step }) ? null : step;
 
   const removed: RemovedClause[] = [
     ...spec.calculations
@@ -108,6 +137,142 @@ export function switchDataset(spec: QuerySpec, dataset: string): Switched {
 function datasetOf(spec: QuerySpec): Dataset {
   // A parsed spec's dataset is always in the registry, so the fallback never runs.
   return DATASETS.find(({ name }) => name === spec.dataset) ?? DATASETS[0];
+}
+
+/**
+ * Returns `spec` with `next` as the calculation at `index`, or the contract's issues when
+ * `parseSpec` rejects the result. An index of `spec.calculations.length` adds `next` after the
+ * last calculation.
+ *
+ * Each order and having that named the replaced calculation names `next` in the result. The
+ * function removes a having whose value `next` can't be compared with, such as a date once
+ * MAX(night) becomes COUNT.
+ */
+export function setCalculation(
+  spec: QuerySpec,
+  index: number,
+  next: Calculation,
+): Result<QuerySpec, SpecIssue[]> {
+  const old = spec.calculations[index];
+  const label = old === undefined ? undefined : calculationLabel(old);
+  const calculations = spec.calculations.toSpliced(index, 1, next);
+  const column = "column" in next ? { column: next.column } : {};
+
+  const orders = spec.orders.map((one) =>
+    one.op !== undefined && calculationLabel({ op: one.op, column: one.column }) === label
+      ? { op: next.op, ...column, order: one.order }
+      : one,
+  );
+  const havings = spec.havings
+    .map((one) =>
+      calculationLabel({ op: one.calculate_op, column: one.column }) === label
+        ? { calculate_op: next.op, ...column, op: one.op, value: one.value }
+        : one,
+    )
+    .filter((one) => fits(spec, { calculations, havings: [one] }));
+
+  return parseSpec({ ...spec, calculations, orders, havings });
+}
+
+/**
+ * Returns `spec` without the calculation at `index`, and without the orders and havings that name
+ * it. When that calculation is the only one, a COUNT replaces it, because a query needs at least
+ * one. Removing a query's only COUNT returns an equal query.
+ */
+export function removeCalculation(spec: QuerySpec, index: number): QuerySpec {
+  const rest = spec.calculations.toSpliced(index, 1);
+  const calculations = rest.length > 0 ? rest : [COUNT];
+
+  return { ...spec, calculations, ...fitting(spec, calculations, spec.breakdowns) };
+}
+
+/**
+ * Returns `spec` with `column` as the breakdown at `index`, or the contract's issues when
+ * `parseSpec` rejects the result. An index of `spec.breakdowns.length` adds `column` after the last
+ * breakdown. An order that sorted by the replaced breakdown sorts by `column` in the result.
+ */
+export function setBreakdown(
+  spec: QuerySpec,
+  index: number,
+  column: string,
+): Result<QuerySpec, SpecIssue[]> {
+  const old = spec.breakdowns[index];
+
+  return parseSpec({
+    ...spec,
+    breakdowns: spec.breakdowns.toSpliced(index, 1, column),
+    orders: spec.orders.map((one) =>
+      one.op === undefined && one.column === old ? { ...one, column } : one,
+    ),
+  });
+}
+
+/** Returns `spec` without the breakdown at `index`, and without the order that sorts by it. */
+export function removeBreakdown(spec: QuerySpec, index: number): QuerySpec {
+  const breakdowns = spec.breakdowns.toSpliced(index, 1);
+
+  return { ...spec, breakdowns, ...fitting(spec, spec.calculations, breakdowns) };
+}
+
+/**
+ * Returns the columns that the calculation at `index` can use with `op`. The list leaves out each
+ * column that another calculation already uses with `op`, because a query can't repeat a
+ * calculation. Pass `spec.calculations.length` as `index` for a new calculation.
+ */
+export function columnChoices(spec: QuerySpec, index: number, op: CalculationOp): Column[] {
+  const dataset = datasetOf(spec);
+  const allowed = columnsFor(dataset, op);
+  const taken = spec.calculations
+    .filter((one, at) => at !== index && one.op === op)
+    .map((one) => ("column" in one ? one.column : undefined));
+
+  return dataset.columns.filter(({ name }) => allowed.includes(name) && !taken.includes(name));
+}
+
+/**
+ * Returns the operations that the calculation at `index` can have. The list includes COUNT unless
+ * another calculation is a COUNT. It includes every other operation for which `columnChoices`
+ * returns at least one column.
+ */
+export function operationChoices(spec: QuerySpec, index: number): CalculationOp[] {
+  const counted = spec.calculations.some(
+    (one, at) => at !== index && one.op === CalculationOp.Count,
+  );
+
+  return valuesOf(CalculationOp).filter((op) =>
+    op === CalculationOp.Count ? !counted : columnChoices(spec, index, op).length > 0,
+  );
+}
+
+/**
+ * Returns the dataset's dimension and date columns that no breakdown other than the one at `index`
+ * uses. Pass `spec.breakdowns.length` as `index` for a new breakdown.
+ */
+export function breakdownChoices(spec: QuerySpec, index: number): Column[] {
+  const dataset = datasetOf(spec);
+  const allowed = breakdownsFor(dataset);
+  const taken = spec.breakdowns.filter((_, at) => at !== index);
+
+  return dataset.columns.filter(({ name }) => allowed.includes(name) && !taken.includes(name));
+}
+
+/** Resolves to the calculation or the breakdown that an order sorts by. */
+export type OrderTarget = Omit<Order, "order">;
+
+/**
+ * Returns each calculation and breakdown of the query that no order other than the one at `index`
+ * sorts by, calculations first. Pass `spec.orders.length` as `index` for a new order.
+ */
+export function orderChoices(spec: QuerySpec, index: number): OrderTarget[] {
+  const key = ({ op, column }: OrderTarget): string | undefined =>
+    op === undefined ? column : calculationLabel({ op, column });
+  const taken = spec.orders.filter((_, at) => at !== index).map(key);
+  const targets: OrderTarget[] = [
+    ...spec.calculations,
+    ...spec.breakdowns.map((column) => ({ column })),
+  ];
+
+  return targets.filter((one) => !taken.includes(key(one)));
 }
 
 /** Returns the steps that the spec's dataset and night range allow, shortest first. */

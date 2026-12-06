@@ -1,12 +1,20 @@
 import { spec as anySpec } from "@airway/contract/query/arbitrary";
-import { parseSpec } from "@airway/contract/query/spec";
+import { CalculationOp, LIMITS, parseSpec, type QuerySpec } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
 import { Granularity } from "@airway/contract/registry/define";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   autoStep,
+  breakdownChoices,
+  columnChoices,
   newQuery,
+  operationChoices,
+  orderChoices,
+  removeBreakdown,
+  removeCalculation,
+  setBreakdown,
+  setCalculation,
   setStep,
   stepChoices,
   switchDataset,
@@ -127,5 +135,241 @@ describe("setStep", () => {
     expect(setStep(spec, Granularity.Week).granularity).toBe("week");
     expect("granularity" in setStep(spec, "none")).toBe(false);
     expect(parseSpec(setStep(spec, "none")).isOk()).toBe(true);
+  });
+});
+
+/** Returns a query on events with an order and a having on each calculation, and two breakdowns. */
+const eventsQuery = (): QuerySpec =>
+  querySpec({
+    v: 1,
+    dataset: "events",
+    nights: { last: 30 },
+    calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
+    breakdowns: ["type", "source"],
+    orders: [
+      { op: "P95", column: "duration", order: "ascending" },
+      { column: "type" },
+      { op: "COUNT" },
+    ],
+    havings: [
+      { calculate_op: "P95", column: "duration", op: ">", value: 10 },
+      { calculate_op: "COUNT", op: ">", value: 2 },
+    ],
+  });
+
+type Edit = { spec: QuerySpec; index: number };
+
+/** Generates a spec and an index into its `field` list. When the list has room, the index can also be one past the last clause. */
+const specAndIndex = (field: "calculations" | "breakdowns"): fc.Arbitrary<Edit> =>
+  anySpec.chain((spec) =>
+    fc.record({
+      spec: fc.constant(spec),
+      index: fc.nat({ max: Math.min(spec[field].length, LIMITS[field] - 1) }),
+    }),
+  );
+
+describe("setCalculation", () => {
+  it("replaces a calculation, and the order and the having on it name the new calculation", () => {
+    const changed = setCalculation(eventsQuery(), 1, {
+      op: CalculationOp.Avg,
+      column: "duration",
+    })._unsafeUnwrap();
+
+    expect(changed.calculations).toStrictEqual([
+      { op: "COUNT" },
+      { op: "AVG", column: "duration" },
+    ]);
+    expect(changed.orders).toStrictEqual([
+      { op: "AVG", column: "duration", order: "ascending" },
+      { column: "type", order: "descending" },
+      { op: "COUNT", order: "descending" },
+    ]);
+    expect(changed.havings).toStrictEqual([
+      { calculate_op: "AVG", column: "duration", op: ">", value: 10 },
+      { calculate_op: "COUNT", op: ">", value: 2 },
+    ]);
+  });
+
+  it("removes a having whose value can't be compared with the new calculation", () => {
+    const latest = querySpec({
+      v: 1,
+      dataset: "events",
+      nights: { last: 30 },
+      calculations: [{ op: "MAX", column: "night" }],
+      havings: [{ calculate_op: "MAX", column: "night", op: ">", value: "2026-06-01" }],
+    });
+
+    const changed = setCalculation(latest, 0, { op: CalculationOp.Count })._unsafeUnwrap();
+
+    expect(changed.calculations).toStrictEqual([{ op: "COUNT" }]);
+    expect(changed.havings).toStrictEqual([]);
+  });
+
+  it("adds a calculation when the index is one past the last", () => {
+    const added = setCalculation(eventsQuery(), 2, {
+      op: CalculationOp.Max,
+      column: "duration",
+    })._unsafeUnwrap();
+
+    expect(added.calculations.at(-1)).toStrictEqual({ op: "MAX", column: "duration" });
+    expect(added.calculations).toHaveLength(3);
+    expect(added.orders).toStrictEqual(eventsQuery().orders);
+  });
+
+  it("returns the contract's issue for a calculation that the query already has", () => {
+    const issues = setCalculation(eventsQuery(), 1, { op: CalculationOp.Count })._unsafeUnwrapErr();
+
+    expect(issues).toContainEqual({
+      path: "calculations[1]",
+      message: "COUNT is already in calculations",
+    });
+  });
+
+  it("returns a valid spec for any operation and column from the choice lists", () => {
+    const edit = specAndIndex("calculations").chain(({ spec, index }) =>
+      fc.constantFrom(...operationChoices(spec, index)).chain((op) =>
+        fc.record({
+          spec: fc.constant(spec),
+          index: fc.constant(index),
+          next:
+            op === CalculationOp.Count
+              ? fc.constant({ op })
+              : fc
+                  .constantFrom(...columnChoices(spec, index, op))
+                  .map(({ name }) => ({ op, column: name })),
+        }),
+      ),
+    );
+
+    fc.assert(
+      fc.property(edit, ({ spec, index, next }) => {
+        expect(setCalculation(spec, index, next).isOk()).toBe(true);
+      }),
+    );
+  });
+});
+
+describe("removeCalculation", () => {
+  it("removes a calculation and the order and the having that name it", () => {
+    const removed = removeCalculation(eventsQuery(), 1);
+
+    expect(removed.calculations).toStrictEqual([{ op: "COUNT" }]);
+    expect(removed.orders).toStrictEqual([
+      { column: "type", order: "descending" },
+      { op: "COUNT", order: "descending" },
+    ]);
+    expect(removed.havings).toStrictEqual([{ calculate_op: "COUNT", op: ">", value: 2 }]);
+  });
+
+  it("leaves a COUNT when it removes the only calculation", () => {
+    const longest = querySpec({
+      v: 1,
+      dataset: "events",
+      nights: { last: 30 },
+      calculations: [{ op: "MAX", column: "duration" }],
+      orders: [{ op: "MAX", column: "duration" }],
+    });
+
+    const removed = removeCalculation(longest, 0);
+
+    expect(removed.calculations).toStrictEqual([{ op: "COUNT" }]);
+    expect(removed.orders).toStrictEqual([]);
+  });
+
+  it("returns a valid spec for any spec and any of its calculations", () => {
+    fc.assert(
+      fc.property(anySpec, fc.nat({ max: LIMITS.calculations - 1 }), (spec, index) => {
+        expect(parseSpec(removeCalculation(spec, index)).isOk()).toBe(true);
+      }),
+    );
+  });
+});
+
+describe("setBreakdown and removeBreakdown", () => {
+  it("replaces a breakdown, and the order on it sorts by the new column", () => {
+    const changed = setBreakdown(eventsQuery(), 0, "session")._unsafeUnwrap();
+
+    expect(changed.breakdowns).toStrictEqual(["session", "source"]);
+    expect(changed.orders[1]).toStrictEqual({ column: "session", order: "descending" });
+  });
+
+  it("adds a breakdown when the index is one past the last", () => {
+    const added = setBreakdown(eventsQuery(), 2, "session")._unsafeUnwrap();
+
+    expect(added.breakdowns).toStrictEqual(["type", "source", "session"]);
+  });
+
+  it("returns the contract's issue for a fourth breakdown", () => {
+    const three = setBreakdown(eventsQuery(), 2, "session")._unsafeUnwrap();
+
+    expect(setBreakdown(three, 3, "hour_of_night").isErr()).toBe(true);
+  });
+
+  it("removes a breakdown and the order that sorts by it", () => {
+    const removed = removeBreakdown(eventsQuery(), 0);
+
+    expect(removed.breakdowns).toStrictEqual(["source"]);
+    expect(removed.orders).toStrictEqual([
+      { op: "P95", column: "duration", order: "ascending" },
+      { op: "COUNT", order: "descending" },
+    ]);
+    expect(removed.havings).toStrictEqual(eventsQuery().havings);
+  });
+
+  it("returns a valid spec for any column from the choice list, and for any removal", () => {
+    fc.assert(
+      fc.property(specAndIndex("breakdowns"), fc.nat(), ({ spec, index }, pick) => {
+        const choices = breakdownChoices(spec, index);
+        const column = choices[pick % Math.max(choices.length, 1)];
+
+        expect(column === undefined || setBreakdown(spec, index, column.name).isOk()).toBe(true);
+        expect(parseSpec(removeBreakdown(spec, index)).isOk()).toBe(true);
+      }),
+    );
+  });
+});
+
+describe("choice lists", () => {
+  const names = (columns: readonly { name: string }[]): string[] => columns.map(({ name }) => name);
+
+  it("lists, for a percentile, only the metric columns that no other calculation uses with it", () => {
+    const spec = eventsQuery();
+
+    expect(names(columnChoices(spec, 1, CalculationOp.P95))).toStrictEqual(["duration"]);
+    expect(names(columnChoices(spec, 2, CalculationOp.P95))).toStrictEqual([]);
+    expect(names(columnChoices(spec, 2, CalculationOp.Min))).toStrictEqual([
+      "night",
+      "ts",
+      "session",
+      "hour_of_night",
+      "duration",
+    ]);
+  });
+
+  it("lists every operation except COUNT and P95 for a new calculation when the query has both", () => {
+    const spec = eventsQuery();
+    const taken: CalculationOp[] = [CalculationOp.Count, CalculationOp.P95];
+
+    expect(operationChoices(spec, 2)).toStrictEqual(
+      Object.values(CalculationOp).filter((op) => !taken.includes(op)),
+    );
+    expect(operationChoices(spec, 0)).toContain(CalculationOp.Count);
+  });
+
+  it("lists the dimension and date columns that no other breakdown uses", () => {
+    expect(names(breakdownChoices(eventsQuery(), 0))).toStrictEqual([
+      "night",
+      "session",
+      "hour_of_night",
+      "type",
+      "outside_mask_on",
+    ]);
+  });
+
+  it("lists the calculations and breakdowns that no other order sorts by", () => {
+    const spec = eventsQuery();
+
+    expect(orderChoices(spec, 3)).toStrictEqual([{ column: "source" }]);
+    expect(orderChoices(spec, 1)).toStrictEqual([{ column: "type" }, { column: "source" }]);
   });
 });
