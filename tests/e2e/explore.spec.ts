@@ -44,3 +44,19 @@ test("Run on a new query runs it and shows a chart and the results table", async
   await expect(page.getByRole("application", { name: /^COUNT nights per night/v })).toBeVisible();
   await expect(page.getByRole("grid", { name: "Results" }).getByRole("rowheader")).toBeVisible();
 });
+
+test("a breakdown by type added in the builder returns a row for each event type", async ({
+  page,
+}) => {
+  await page.goto("/explore");
+
+  await page.getByRole("button", { name: "nights Dataset" }).click();
+  await page.getByRole("option", { name: "events" }).click();
+  await page.getByRole("button", { name: "Add breakdown" }).click();
+  await page.getByRole("combobox", { name: "Column" }).click();
+  await page.getByRole("option", { name: /^type/v }).click();
+  await page.getByRole("button", { name: "Run" }).click();
+
+  await expect(page.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
+  await expect(page.getByRole("rowheader", { name: "All groups" })).toBeVisible();
+});
