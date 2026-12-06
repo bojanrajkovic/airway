@@ -47,6 +47,8 @@ While the query runs, the results area shows "Running the query…". When the ru
 
 For a query with breakdowns, the page loads the "All groups" row with a second query. `allGroupsSpec(spec)` returns the spec without its breakdowns, havings, orders, and step. The page runs that spec through `query.tile`, which doesn't add a history row. The page fills the row with the totals of the result's one group. When that query fails, the page still shows the group rows and adds a line under the table with the error. A query without breakdowns already has one group, so the page skips the second query and leaves out the row.
 
+When the run finishes, the page loads the settings changes (`summary.settingsChanges`) and the notes (`notes.list`) for the result's nights. `trendMarkers` from `src/trends/markers.ts` turns them into [markers](charts.md#markers), the same diamonds and triangles that Trends draws. When either query fails, the charts draw the markers that did load, and a line under the results shows the error.
+
 ```mermaid
 sequenceDiagram
   participant Page as ExplorerPage
@@ -55,6 +57,8 @@ sequenceDiagram
   Page->>Server: query.tile(allGroupsSpec(spec)), when the spec has breakdowns
   Server-->>Page: groups and series
   Server-->>Page: one group with the totals across all groups
+  Page->>Server: summary.settingsChanges and notes.list for the result's nights
+  Server-->>Page: settings changes and notes
 ```
 
 ### Chart lines
@@ -72,8 +76,8 @@ A [query result](query.md#results) has one series row for each group and bucket.
 
 `ChartPanel` (`src/explore/ChartPanel.tsx`) draws the pivoted result:
 
-1. A legend lists each charted group next to a swatch in the color of the group's line.
-2. `ChartPanel` draws a heading and a [`Chart`](charts.md) for each calculation. The heading shows the calculation, such as `COUNT`, followed by muted text. For a count, the muted text says what it counts per bucket, such as "events per week". For any other calculation, it shows the unit.
+1. A legend lists each charted group next to a swatch in the color of the group's line. When the charts mark settings changes or notes, the legend ends with "◆ settings change ▲ note".
+2. `ChartPanel` draws a heading and a [`Chart`](charts.md) for each calculation. A chart with a night, week, or month step draws a marker for each settings change and note, on the bucket that contains the marker's night. The heading shows the calculation, such as `COUNT`, followed by muted text. For a count, the muted text says what it counts per bucket, such as "events per week". For any other calculation, it shows the unit.
 3. For a calculation that returns a time or a date, `ChartPanel` shows a line of text in place of the chart: "MAX(ts) is a time, so it isn’t charted. Its values are in the table."
 4. For a query with breakdowns, a caption says how many groups are charted, such as "10 of 12 groups charted".
 

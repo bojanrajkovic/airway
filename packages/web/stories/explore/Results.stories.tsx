@@ -7,6 +7,7 @@ import {
   eventsByType,
   queryResult,
   querySpec,
+  STORY_MARKERS,
   STORY_NIGHTS,
   weeks,
 } from "../../tests/support/results.ts";
@@ -25,7 +26,7 @@ const meta = {
       </HomeZoneProvider>
     ),
   ],
-  args: { ...byType, ranAt: RAN_AT, allGroups: [427, 19.8] },
+  args: { ...byType, ranAt: RAN_AT, allGroups: [427, 19.8], markers: [] },
 } satisfies Meta<typeof Results>;
 
 export default meta;
@@ -34,6 +35,9 @@ type Story = StoryObj<typeof meta>;
 
 /** COUNT and P95(duration) of events by type, by week, with the "All groups" row. */
 export const TwoCalculations: Story = {};
+
+/** The same query with a settings change and a note marked on their weeks. */
+export const WithMarkers: Story = { args: { markers: STORY_MARKERS } };
 
 const countByType = querySpec({
   v: 1,

@@ -1,6 +1,8 @@
 import type { ResultColumn } from "@airway/contract/api/query";
 import { CalculationOp, type QuerySpec } from "@airway/contract/query/spec";
+import clsx from "clsx";
 import { Chart, type Series } from "../charts/Chart.tsx";
+import { MARKER_PATHS, type Marker } from "../charts/markers.ts";
 import { useChartTheme } from "../charts/theme.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { lonePoints, type ResultChart } from "./chartSeries.ts";
@@ -13,17 +15,22 @@ const CHART_HEIGHT = 160;
 // The diameter of the dot that marks a lone point.
 const DOT_SIZE = 5;
 const NO_UNIT = { unit: "", decimals: 0 };
+const MARKER_KEYS: { kind: Marker["kind"]; label: string }[] = [
+  { kind: "settings", label: "settings change" },
+  { kind: "note", label: "note" },
+];
 
 /**
- * Resolves to the pivoted result, the spec that produced it, the result's breakdown columns, and the
- * ID of the table that describes the charts. `groupLabel` uses the breakdown columns to label each
- * group.
+ * Resolves to the pivoted result, the spec that produced it, the result's breakdown columns, the
+ * ID of the table that describes the charts, and the settings changes and notes to mark.
+ * `groupLabel` uses the breakdown columns to label each group.
  */
 export type ChartPanelProps = {
   chart: ResultChart;
   spec: QuerySpec;
   breakdowns: ResultColumn[];
   describedBy: string;
+  markers: Marker[];
 };
 
 /**
@@ -46,28 +53,41 @@ function headingDetail(column: ResultColumn, spec: QuerySpec, chart: ResultChart
  * then a caption with the number of groups charted. For a calculation that returns a time or a
  * date, it renders a line of text in place of the chart. With a `type` breakdown, each line uses
  * its event type's color; any other breakdown uses the series colors by rank. Every line is solid,
- * and a point with no value on either side renders as a dot.
+ * and a point with no value on either side renders as a dot. On a night axis, each chart draws
+ * `markers`, and the legend ends with a key for the settings change and note shapes.
  */
 export function ChartPanel({
   chart,
   spec,
   breakdowns,
   describedBy,
+  markers,
 }: ChartPanelProps): React.JSX.Element {
   const zone = useHomeZone();
   const theme = useChartTheme();
   const groups = chart.groups.slice(0, chart.charted);
+  const marked = chart.x.kind === "night" && markers.length > 0;
 
   return (
     <div className={styles.panel}>
-      {groups.length === 0 ? null : (
-        <ul aria-label="Charted groups" className={styles.legend}>
+      {groups.length === 0 && !marked ? null : (
+        <ul aria-label="Legend" className={styles.legend}>
           {groups.map((group) => (
             <li className={styles.key} key={group.rank}>
               <Swatch color={lineColor(group, breakdowns)} />
               {groupLabel(group, breakdowns, zone)}
             </li>
           ))}
+          {marked
+            ? MARKER_KEYS.map(({ kind, label }) => (
+                <li className={clsx(styles.key, styles.marker)} key={kind}>
+                  <svg aria-hidden="true" className={styles.shape} viewBox="0 0 10 10">
+                    <path d={MARKER_PATHS[kind]} />
+                  </svg>
+                  {label}
+                </li>
+              ))
+            : null}
         </ul>
       )}
       {chart.calculations.map((calculation) => {
@@ -118,7 +138,7 @@ export function ChartPanel({
               height={CHART_HEIGHT}
               option={{ yAxis: { type: "value", splitNumber: 2 } }}
               series={series}
-              x={chart.x}
+              x={chart.x.kind === "night" ? { ...chart.x, markers } : chart.x}
             />
           </section>
         );

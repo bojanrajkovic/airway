@@ -29,39 +29,53 @@ const ALL_GROUPS = queryResult(allGroupsSpec(spec), {
   groups: [{ breakdowns: [], totals: [427, 19.8], values: () => null }],
 });
 
-/** Resolves to the response that the mocked server sends for one procedure. */
+/** Resolves to the response that the mocked server sends for `query.run`. */
 type Reply = (signal: AbortSignal | null) => Promise<Response>;
 
-const ok = (data: unknown, batched: boolean): Reply => {
-  const body = { result: { data: transformer.serialize(data) } };
+const ok =
+  (data: unknown): Reply =>
+  async () =>
+    await Promise.resolve(Response.json({ result: { data: transformer.serialize(data) } }));
 
-  return async () => await Promise.resolve(Response.json(batched ? [body] : body));
+const ERROR = {
+  error: transformer.serialize({ message: "The database is down.", code: -32_603, data: {} }),
 };
 
-const failing: Reply = async () =>
-  await Promise.resolve(
-    Response.json(
-      {
-        error: transformer.serialize({ message: "The database is down.", code: -32_603, data: {} }),
-      },
-      { status: 500 },
-    ),
-  );
+const failing: Reply = async () => await Promise.resolve(Response.json(ERROR, { status: 500 }));
 
-/** Returns a `fetch` that responds to `query.run` with `run` and to `query.tile` with `tile`. */
-function server(
-  run: Reply,
-  tile: Reply = ok(ALL_GROUPS, true),
-): ReturnType<typeof vi.fn<typeof fetch>> {
+// What the mocked server returns for each batched procedure.
+const BATCHED: Record<string, unknown> = {
+  "query.tile": ALL_GROUPS,
+  "summary.settingsChanges": [],
+  "notes.list": [],
+};
+
+const urlOf = (input: RequestInfo | URL): string =>
+  input instanceof Request ? input.url : input.toString();
+
+/**
+ * Returns a `fetch` that responds to `query.run` with `run`. It responds to a batched procedure
+ * with an error when `failures` lists the procedure, and otherwise with the procedure's data from
+ * `BATCHED`.
+ */
+function server(run: Reply, failures: string[] = []): ReturnType<typeof vi.fn<typeof fetch>> {
   return vi.fn<typeof fetch>(async (input, init) => {
-    const signal = init?.signal ?? null;
+    if (isRun(input)) {
+      return await run(init?.signal ?? null);
+    }
 
-    return isRun(input) ? await run(signal) : await tile(signal);
+    const paths = new URL(urlOf(input), location.href).pathname.replace("/trpc/", "").split(",");
+    const bodies = paths.map((path) =>
+      failures.includes(path) ? ERROR : { result: { data: transformer.serialize(BATCHED[path]) } },
+    );
+
+    return await Promise.resolve(
+      Response.json(bodies, { status: failures.length > 0 ? 207 : 200 }),
+    );
   });
 }
 
-const isRun = (input: RequestInfo | URL): boolean =>
-  (input instanceof Request ? input.url : input.toString()).includes("/trpc/query.run");
+const isRun = (input: RequestInfo | URL): boolean => urlOf(input).includes("/trpc/query.run");
 
 const runs = (fetch: ReturnType<typeof server>): number =>
   fetch.mock.calls.filter(([input]) => isRun(input)).length;
@@ -70,6 +84,8 @@ const runs = (fetch: ReturnType<typeof server>): number =>
 async function open(fetch: typeof globalThis.fetch): Promise<Awaited<ReturnType<typeof render>>> {
   const api = createApi(fetch);
   api.queryClient.setQueryData(api.trpc.app.status.queryKey(), STATUS);
+  // Turns off retries so a failed request shows its error at once.
+  api.queryClient.setDefaultOptions({ queries: { retry: false } });
   const history = createMemoryHistory({
     initialEntries: [`/explore?q=${encodeURIComponent(canonicalJson(spec))}`],
   });
@@ -78,7 +94,7 @@ async function open(fetch: typeof globalThis.fetch): Promise<Awaited<ReturnType<
 }
 
 it("runs the link's query once and shows its results with the All groups row", async () => {
-  const fetch = server(ok(RUN, false));
+  const fetch = server(ok(RUN));
   const screen = await open(fetch);
 
   await expect.element(screen.getByRole("rowheader", { name: "All groups" })).toBeVisible();
@@ -86,11 +102,10 @@ it("runs the link's query once and shows its results with the All groups row", a
   expect(runs(fetch)).toBe(1);
 });
 
-it("skips the refetch when the window regains focus", async () => {
-  const fetch = server(ok(RUN, false));
+it("skips running the query again when the window regains focus", async () => {
+  const fetch = server(ok(RUN));
   const screen = await open(fetch);
   await expect.element(screen.getByRole("rowheader", { name: "All groups" })).toBeVisible();
-  const sent = fetch.mock.calls.length;
 
   focusManager.setFocused(false);
   focusManager.setFocused(true);
@@ -98,7 +113,7 @@ it("skips the refetch when the window regains focus", async () => {
     setTimeout(resolve, 100);
   });
 
-  expect(fetch.mock.calls.length).toBe(sent);
+  expect(runs(fetch)).toBe(1);
   focusManager.setFocused(undefined);
 });
 
@@ -113,7 +128,7 @@ it("aborts the run when the page unmounts", async () => {
 });
 
 it("shows the server's error and runs the query again on Try again", async () => {
-  const run = vi.fn<Reply>().mockImplementationOnce(failing).mockImplementation(ok(RUN, false));
+  const run = vi.fn<Reply>().mockImplementationOnce(failing).mockImplementation(ok(RUN));
   const screen = await open(server(run));
 
   await expect
@@ -126,10 +141,25 @@ it("shows the server's error and runs the query again on Try again", async () =>
 });
 
 it("keeps the group rows when the All groups row fails to load", async () => {
-  const screen = await open(server(ok(RUN, false), failing));
+  const screen = await open(server(ok(RUN), ["query.tile"]));
 
   await expect
     .element(screen.getByText("Couldn’t load the “All groups” row", { exact: false }))
     .toBeVisible();
   await expect.element(screen.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
+});
+
+it("draws the charts without markers when the notes fail to load", async () => {
+  const screen = await open(server(ok(RUN), ["notes.list"]));
+
+  await expect
+    .element(
+      screen.getByText("Couldn’t load the settings changes and notes for the charts", {
+        exact: false,
+      }),
+    )
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("heading", { name: "COUNT events per week" }))
+    .toBeVisible();
 });
