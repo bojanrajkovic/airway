@@ -2,9 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor } from "storybook/test";
 import { ExplorerLayout } from "../../src/explore/ExplorerLayout.tsx";
+import { History as HistoryList } from "../../src/explore/History.tsx";
 import { SidePanel, type PanelTab } from "../../src/explore/SidePanel.tsx";
 import { AppShell } from "../../src/layout/AppShell.tsx";
 import { EmptyState } from "../../src/ui/EmptyState.tsx";
+import { historyEntries } from "../../tests/support/history.ts";
 import { withRouterAt } from "../support/router.tsx";
 
 const meta = {
@@ -37,7 +39,21 @@ const meta = {
         <ExplorerLayout
           {...args}
           onPanelOpenChange={setOpen}
-          panel={<SidePanel onTabChange={setTab} rows={null} tab={tab} />}
+          panel={
+            <SidePanel
+              history={
+                <HistoryList
+                  entries={historyEntries()}
+                  loadingOlder={false}
+                  onOlder={null}
+                  onOpen={() => undefined}
+                />
+              }
+              onTabChange={setTab}
+              rows={null}
+              tab={tab}
+            />
+          }
           panelOpen={open}
         />
       </AppShell>

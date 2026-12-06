@@ -5,7 +5,7 @@ import {
   type QueryResult,
   type ResultColumn,
 } from "@airway/contract/api/query";
-import { CalculationOp, type QuerySpec } from "@airway/contract/query/spec";
+import { calculationLabel, CalculationOp, type QuerySpec } from "@airway/contract/query/spec";
 import { EventType } from "@airway/contract/derived/values";
 import { Granularity } from "@airway/contract/registry/define";
 import { formatCell, formatNumber, shortNightLabel } from "../lib/format.ts";
@@ -104,11 +104,19 @@ export function shownColumns(columns: ResultColumn[], spec: QuerySpec): ResultCo
  */
 export function nightsLabel({ from, to }: QueryResult["nights"]): string {
   const count = from.until(to).days + 1;
-  const nights = `${String(count)} ${count === 1 ? "night" : "nights"}`;
+
+  return `${datesLabel({ from, to })} · ${String(count)} ${count === 1 ? "night" : "nights"}`;
+}
+
+/**
+ * Returns a range of nights as dates, such as `Sep 4 – Dec 2, 2026`, or as one date when the range
+ * covers one night.
+ */
+function datesLabel({ from, to }: QueryResult["nights"]): string {
   const end = `${shortNightLabel(to)}, ${String(to.year)}`;
 
-  if (count === 1) {
-    return `${end} · ${nights}`;
+  if (from.equals(to)) {
+    return end;
   }
 
   const start =
@@ -116,7 +124,28 @@ export function nightsLabel({ from, to }: QueryResult["nights"]): string {
       ? shortNightLabel(from)
       : `${shortNightLabel(from)}, ${String(from.year)}`;
 
-  return `${start} – ${end} · ${nights}`;
+  return `${start} – ${end}`;
+}
+
+/**
+ * Returns a one-line summary of a builder query for the history, such as
+ * `COUNT, P95(duration) of events by type, last 90 nights`.
+ */
+export function summarizeSpec(spec: QuerySpec): string {
+  const calculations = spec.calculations.map(calculationLabel).join(", ");
+  const breakdowns = spec.breakdowns.length === 0 ? "" : ` by ${spec.breakdowns.join(", ")}`;
+  const { nights } = spec;
+  const range =
+    "last" in nights
+      ? nights.last === 1
+        ? "last night"
+        : `last ${String(nights.last)} nights`
+      : datesLabel({
+          from: Temporal.PlainDate.from(nights.from),
+          to: Temporal.PlainDate.from(nights.to),
+        });
+
+  return `${calculations} of ${spec.dataset}${breakdowns}, ${range}`;
 }
 
 /**
