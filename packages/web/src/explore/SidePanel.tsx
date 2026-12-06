@@ -1,14 +1,22 @@
+import { EmptyState } from "../ui/EmptyState.tsx";
 import { Tab, TabList, TabPanel, TabPanels, Tabs } from "../ui/aria/Tabs.tsx";
 import styles from "./SidePanel.module.css";
 
 /** Resolves to the ID of one of the side panel's tabs. */
 export type PanelTab = "rows" | "history";
 
-/** Resolves to the tab that the side panel shows and the function that receives a new tab. */
-export type SidePanelProps = { tab: PanelTab; onTabChange: (tab: PanelTab) => void };
+/**
+ * Resolves to the tab that the side panel shows, the function that receives a new tab, and the
+ * Rows tab's content, or null before anything is selected.
+ */
+export type SidePanelProps = {
+  tab: PanelTab;
+  onTabChange: (tab: PanelTab) => void;
+  rows: React.ReactNode;
+};
 
 /** Renders the Rows and History tabs beside the explorer's results, with `tab` selected. */
-export function SidePanel({ tab, onTabChange }: SidePanelProps): React.JSX.Element {
+export function SidePanel({ tab, onTabChange, rows }: SidePanelProps): React.JSX.Element {
   return (
     <Tabs
       onSelectionChange={(key) => {
@@ -22,9 +30,11 @@ export function SidePanel({ tab, onTabChange }: SidePanelProps): React.JSX.Eleme
       </TabList>
       <TabPanels>
         <TabPanel id="rows">
-          <p className={styles.placeholder}>
-            Click a chart bucket or a results row to list its rows here.
-          </p>
+          {rows ?? (
+            <EmptyState title="Select a chart point or a group">
+              The rows that match your selection appear here. Each row links to the waveform viewer.
+            </EmptyState>
+          )}
         </TabPanel>
         <TabPanel id="history">
           <p className={styles.placeholder}>The queries you run appear here.</p>

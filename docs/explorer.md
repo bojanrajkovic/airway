@@ -19,7 +19,7 @@ flowchart LR
 - The editor area holds the query editor. Both routes leave it empty until the builder and the SQL editor exist.
 - The action row is under the editor area.
 - The results area shows the [results](#results) of the link's query. A page without a query shows the "No results yet" empty state.
-- The side panel (`src/explore/SidePanel.tsx`) has the Rows and History tabs. Each tab shows one placeholder sentence.
+- The side panel (`src/explore/SidePanel.tsx`) has the Rows and History tabs. The Rows tab lists the [selected rows](#rows-panel), and the History tab shows one placeholder sentence.
 
 The `/explore` and `/explore/sql` routes both render `ExplorerPage` (`src/explore/ExplorerPage.tsx`), which passes each area its content. `/explore` passes the spec from `q`, or null when the link has no `q`. `/explore/sql` always passes null. When `/explore` can't read `q`, the route renders the `<h1>` and the [unreadable-link panel](#url-state) in place of the layout.
 
@@ -97,7 +97,7 @@ A group is active while the pointer is over its row in the results table or the 
 4. The table, with one row per group. Each breakdown has a column, and each calculation has a column with its unit in the header, such as "P95(duration) · s". `shownColumns` in `labels.ts` gives a mean of whole numbers, such as AVG of an event count, one decimal, so 2.6 doesn't show as 3. The row of each charted group starts with a swatch of its line's color. The charts point screen readers to the table with `aria-describedby`.
 5. An "All groups" row under the table, with each calculation computed over every group together. `Results` leaves the row out when its `allGroups` prop is null.
 
-The table is `ResultTable` (`src/ui/ResultTable.tsx`). It takes rows of values and a list of columns, each with a label, a kind, and a unit. It writes each value with `formatCell` and aligns numbers right, except in the first column, which names the row. It shows the first 200 rows, and a "Show 200 more" button under it shows the next 200. `ResultTable` takes only columns and rows, so other pages that show query rows can use it. `ResultTable` calls the optional `onRowActiveChange` with a row's ID when the pointer enters or leaves the row, and when the row gains or loses focus. With the optional `selection`, a click, Enter, or Space on a row selects the row and passes its ID to `selection.onSelect`. The row whose ID is `selection.selectedId` shows as selected.
+The table is `ResultTable` (`src/ui/ResultTable.tsx`). It takes rows of values and a list of columns, each with a label, a kind, and a unit. It writes each value with `formatCell` and aligns numbers right, except in the first column, which names the row. It shows the first 200 rows, and a "Show 200 more" button under it shows the next 200. A row with an `href` opens that path on a click or on Enter. `ResultTable` takes only columns and rows, so other pages that show query rows can use it. `ResultTable` calls the optional `onRowActiveChange` with a row's ID when the pointer enters or leaves the row, and when the row gains or loses focus. With the optional `selection`, a click, Enter, or Space on a row selects the row and passes its ID to `selection.onSelect`. The row whose ID is `selection.selectedId` shows as selected.
 
 ### Selection
 
@@ -118,6 +118,31 @@ flowchart LR
 - A new query clears the selection, because the `/explore` route renders `ExplorerPage` with the spec's canonical JSON as its React key.
 
 `Selection` in `src/explore/selection.ts` holds the group and the bucket. The bucket is a date for a night, week, or month step, and an instant for a shorter step.
+
+### Rows panel
+
+The Rows tab lists the dataset rows behind the selection. Before anything is selected, it shows the "Select a chart point or a group" empty state.
+
+```mermaid
+sequenceDiagram
+  participant Panel as RowsPanel
+  participant Cache as query.run cache
+  participant Server
+  Panel->>Cache: read the result of spec
+  Panel->>Server: query.rows(spec at the result's nights and step, group's breakdowns, bucket)
+  Server-->>Panel: columns, up to 100 rows, truncated
+```
+
+`RowsPanel` (`src/explore/RowsPanel.tsx`) reads the run's result from the TanStack Query cache, which `RunResults` filled. `rowsSelection` in `src/explore/rows.ts` builds the `query.rows` input. It replaces the spec's nights with the result's first and last night, and `auto` with the result's step, because `{"last": n}` and `auto` can pick other nights or another step later. For a selected table row, `rowsSelection` leaves out the bucket, so the server lists the group's rows across every night. While the rows load, the panel shows "Loading rows…". When they fail, it shows the server's error.
+
+`Rows` (`src/explore/Rows.tsx`) renders the rows in a `ResultTable`:
+
+- The heading shows the bucket in the chart tooltip's format, or the result's nights when the selection's bucket is null. The line under it shows the group and the row count.
+- `rowColumns` orders the columns: Night, Time, the columns that the query breaks down by, calculates, and filters on, then the rest in the dataset's order.
+- The table lists the first 20 rows, and a "Show all N rows" button lists the rest. The server returns up to 100 rows. When it leaves rows out, the count reads "first 100 rows", and a line under the table suggests narrowing the filters or the nights.
+- Each row links to the waveform viewer through `rowLink`, which calls `waveformLink` from `@airway/contract/api/waveform`. The link covers 5 minutes centered on the row's `ts`. A row of the `nights` dataset has a null `ts`, so its link covers the night from noon to noon in the home zone.
+
+A new selection remounts `RowsPanel`, which lists the first 20 rows again.
 
 ## URL state
 

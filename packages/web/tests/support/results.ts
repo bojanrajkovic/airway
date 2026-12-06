@@ -1,3 +1,4 @@
+import type { BucketRows } from "@airway/contract/api/procedures";
 import type { Cell, QueryResult, ResultColumn, SeriesRow } from "@airway/contract/api/query";
 import {
   calculationKind,
@@ -217,5 +218,44 @@ export function eventsByHour(): SpecResult {
         values: (_, index) => [Math.round(wave(9 - rank * 0.7, index, rank))],
       })),
     }),
+  };
+}
+
+/**
+ * Returns `count` synthetic `query.rows` rows of obstructive apneas in the events dataset, 7
+ * minutes apart from 23:00 on `night` in New York. `truncated` sets whether the server left more
+ * rows out.
+ */
+export function eventRows(night: Temporal.PlainDate, count: number, truncated = false): BucketRows {
+  const dataset = datasetOf(querySpec({ v: 1, dataset: "events", nights: { last: 1 } }));
+  const start = night.toZonedDateTime({ timeZone: "America/New_York", plainTime: "23:00" });
+
+  return {
+    columns: dataset.columns.map(({ name, kind }) => {
+      const unit = unitOf(dataset, name);
+
+      return { key: name, label: name, kind, ...(unit === undefined ? {} : { unit }) };
+    }),
+    rows: Array.from({ length: count }, (_, index) => {
+      const ts = start.add({ minutes: index * 7 }).toInstant();
+      const hour = Math.floor((index * 7) / 60);
+
+      // night, ts, session, hour_of_night, type, source, outside_mask_on, duration
+      return {
+        night,
+        ts,
+        values: [
+          night,
+          ts,
+          1,
+          (23 + hour) % 24,
+          "obstructive_apnea",
+          "resmed",
+          false,
+          10 + (index % 9),
+        ],
+      };
+    }),
+    truncated,
   };
 }
