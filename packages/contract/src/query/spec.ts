@@ -250,7 +250,7 @@ export function breakdownsFor({ columns }: Dataset): string[] {
   return namesOf(columns.filter(({ role, kind }) => role !== "metric" && kind !== "timestamp"));
 }
 
-/** Builds the schema for one breakdown. The schema accepts one name from `breakdownsFor(dataset)`. */
+/** Builds a schema that accepts one name from `breakdownsFor(dataset)` as a breakdown. */
 // oxlint-disable-next-line typescript/explicit-function-return-type -- zod infers this schema's type; writing it out would repeat the schema
 function breakdownSchema(dataset: Dataset) {
   const timestamps = namesOf(dataset.columns.filter(({ kind }) => kind === "timestamp"));
