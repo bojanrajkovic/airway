@@ -8,7 +8,9 @@ import {
 import {
   calculationLabel,
   CalculationOp,
+  SortOrder,
   type Calculation,
+  type Order,
   type QuerySpec,
 } from "@airway/contract/query/spec";
 import { EventType } from "@airway/contract/derived/values";
@@ -16,7 +18,7 @@ import { Granularity, type Column } from "@airway/contract/registry/define";
 import { displayUnit } from "@airway/contract/registry/units";
 import { storedUnit } from "@airway/edf/columns";
 import { formatCell, formatNumber, shortNightLabel } from "../lib/format.ts";
-import { datasetOf, type RemovedClause } from "./draft.ts";
+import { datasetOf, type OrderTarget, type RemovedClause } from "./draft.ts";
 
 /** Maps each event type to the name that the explorer shows for it. */
 export const EVENT_TYPE_LABELS: Record<EventType, string> = {
@@ -196,6 +198,33 @@ export function calculationChip(spec: QuerySpec, calculation: Calculation): stri
 }
 
 /**
+ * Returns the label of the calculation or the breakdown that an order sorts by, such as
+ * `P95(duration)` or `type`.
+ */
+export function targetLabel({ op, column }: OrderTarget): string {
+  return op === undefined ? (column ?? "") : calculationLabel({ op, column });
+}
+
+/** Returns the text of an order's chip in the builder, such as `COUNT, descending`. */
+export function orderLabel(order: Order): string {
+  return `${targetLabel(order)}, ${order.order}`;
+}
+
+/**
+ * Returns the line that says how the server ranks the groups of a query without orders, such as
+ * "Groups rank by COUNT, descending". The server ranks them by the first calculation. Returns null
+ * for a query with orders. Also returns null for a query without breakdowns, because its result is
+ * one group.
+ */
+export function rankText(spec: QuerySpec): string | null {
+  const [first] = spec.calculations;
+
+  return first === undefined || spec.orders.length > 0 || spec.breakdowns.length === 0
+    ? null
+    : `Groups rank by ${calculationLabel(first)}, ${SortOrder.Descending}`;
+}
+
+/**
  * Returns the name of a clause that a dataset switch removed, such as `P95(duration)` for a
  * calculation or `filter on duration` for a filter.
  */
@@ -214,9 +243,7 @@ export function clauseLabel(clause: RemovedClause): string {
     }
 
     case "order": {
-      const { op, column } = clause.order;
-
-      return `order by ${op === undefined ? (column ?? "") : calculationLabel({ op, column })}`;
+      return `order by ${targetLabel(clause.order)}`;
     }
 
     case "having": {

@@ -19,3 +19,28 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
 }
+
+/* The Limit field is at the end of the Order row, with its label beside the input. */
+.limit {
+  display: flex;
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-8);
+
+  & :global(.react-aria-Label) {
+    margin-bottom: 0;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-caption);
+    font-weight: inherit;
+  }
+}
+
+/* Below 640 px, the Limit field is on its own line and starts at the row's left edge. */
+@media (width < 640px) {
+  .limit {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+}
