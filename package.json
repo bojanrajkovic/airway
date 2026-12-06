@@ -17,7 +17,7 @@
     "format:check": "oxfmt --check",
     "test": "vitest run --project unit --project telemetry",
     "test:db": "vitest run --project db",
-    "test:browser": "vitest run --project browser --project storybook",
+    "test:browser": "vitest run --project browser && vitest run --project storybook",
     "test:image": "vitest run --project image",
     "test:e2e": "pnpm build && playwright test",
     "check:real": "vitest run --project real",
