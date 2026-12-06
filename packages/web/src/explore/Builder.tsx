@@ -2,12 +2,14 @@ import { CalculationOp, LIMITS, nightCount, type QuerySpec } from "@airway/contr
 import { DATASETS } from "@airway/contract/registry/datasets";
 import { useState } from "react";
 import { Select, SelectItem } from "../ui/aria/Select.tsx";
+import { BreakdownEditor } from "./BreakdownEditor.tsx";
 import styles from "./Builder.module.css";
 import { BuilderRow } from "./BuilderRow.tsx";
 import { CalculationEditor } from "./CalculationEditor.tsx";
 import { ClauseRow } from "./ClauseRow.tsx";
 import {
   autoStep,
+  removeBreakdown,
   removeCalculation,
   setStep,
   stepChoices,
@@ -34,11 +36,13 @@ export type BuilderProps = {
 };
 
 /**
- * Renders the query builder's Dataset, Calculations, and Step rows. After a dataset switch removes
- * clauses or resets the step, a line under the Dataset row lists the changes until the next edit.
- * The Calculations row shows a chip for each calculation, and a chip opens a `CalculationEditor`.
- * While the step is Auto, a hint beside the Step select shows the step that Auto picks, such as
- * "Auto picks Night for 30 nights". Shift+Enter anywhere in the builder calls `onRun`.
+ * Renders the query builder's Dataset, Calculations, Breakdowns, and Step rows. After a dataset
+ * switch removes clauses or resets the step, a line under the Dataset row lists the changes until
+ * the next edit. The Calculations row shows a chip for each calculation, and a chip opens a
+ * `CalculationEditor`. The Breakdowns row shows a chip for each breakdown, and a chip opens a
+ * `BreakdownEditor`. While the step is Auto, a hint beside the Step select shows the step that
+ * Auto picks, such as "Auto picks Night for 30 nights". Shift+Enter anywhere in the builder calls
+ * `onRun`.
  */
 export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Element {
   const [switched, setSwitched] = useState<Switched | null>(null);
@@ -115,6 +119,26 @@ export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Ele
                 edit(removeCalculation(draft, index));
               },
             })}
+      />
+      <ClauseRow
+        chips={draft.breakdowns}
+        label="Breakdowns"
+        max={LIMITS.breakdowns}
+        noun={{ one: "breakdown", many: "breakdowns" }}
+        onRemove={(index) => {
+          edit(removeBreakdown(draft, index));
+        }}
+        renderEditor={(index, close) => (
+          <BreakdownEditor
+            index={index}
+            // A breakdown has one field, so choosing a column closes the editor.
+            onChange={(next) => {
+              edit(next);
+              close();
+            }}
+            spec={draft}
+          />
+        )}
       />
       <BuilderRow label="Step">
         {(labelId) => (

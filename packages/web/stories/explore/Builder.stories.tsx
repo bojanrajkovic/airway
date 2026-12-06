@@ -133,8 +133,8 @@ export const StepSessions: Story = {
   },
 };
 
-const eventsQuery = (calculations: unknown[]): QuerySpec =>
-  querySpec({ v: 1, dataset: "events", nights: { last: 90 }, calculations });
+const eventsQuery = (calculations: unknown[], breakdowns: string[] = []): QuerySpec =>
+  querySpec({ v: 1, dataset: "events", nights: { last: 90 }, calculations, breakdowns });
 
 /** A calculation's editor, with the Column list open on the one metric that P95 can use. */
 export const CalculationEditor: Story = {
@@ -181,5 +181,28 @@ export const CalculationLimit: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Add calculation" })).toBeDisabled();
     await expect(canvas.getByText("10 of 10 calculations")).toBeVisible();
+  },
+};
+
+/** A new breakdown, with the Column list open on the columns that events can break down by. */
+export const NewBreakdown: Story = {
+  args: { draft: eventsQuery([{ op: "COUNT" }], ["type"]) },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add breakdown" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Column" }));
+    const option = await screen.findByRole("option", { name: /^source/v });
+    // The popover fades in, so the option becomes visible a moment after the popover opens.
+    await waitFor(async () => {
+      await expect(option).toBeVisible();
+    });
+  },
+};
+
+/** A query with three breakdowns, the most that a query can have. */
+export const BreakdownLimit: Story = {
+  args: { draft: eventsQuery([{ op: "COUNT" }], ["type", "source", "session"]) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Add breakdown" })).toBeDisabled();
+    await expect(canvas.getByText("3 of 3 breakdowns")).toBeVisible();
   },
 };
