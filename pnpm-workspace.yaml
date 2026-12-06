@@ -122,3 +122,9 @@ permissions:
   # pnpm installs that binary as an optional dependency. drizzle-kit runs without the postinstall.
   esbuild:
     build: false
+
+patchedDependencies:
+  # The patch makes Vitest's Playwright provider get a test file's frame from the iframe element.
+  # Remove the patch and the vitest rule in renovate.json when Vitest fixes
+  # https://github.com/vitest-dev/vitest/issues/11876.
+  "@vitest/browser-playwright@5.1.2": patches/@vitest__browser-playwright@5.1.2.patch

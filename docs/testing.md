@@ -93,6 +93,8 @@ Chromium runs in the `Asia/Tokyo` time zone for both browser tests and stories. 
 
 `pnpm test:browser` also runs each story in the [component gallery](web.md#component-gallery) as a test. [Web](web.md#component-gallery) lists what fails a story.
 
+`patches/@vitest__browser-playwright@5.1.2.patch` changes how Vitest's Playwright provider finds a test file's frame. The provider looks the frame up by name in Playwright's list of frames. Right after Vitest replaces one test file's iframe with the next, that list can still contain the old frame, or the new frame before it has a name. A test that clicks at that moment fails with `Frame was detached` or `Cannot find "vitest-iframe" on the page` ([vitest#11876](https://github.com/vitest-dev/vitest/issues/11876)). With the patch, the provider calls `contentFrame()` on the iframe element to get its frame. pnpm applies the patch only to version 5.1.2, and `pnpm install` fails when the version changes. A rule in `renovate.json` turns off Renovate's updates for `vitest` and `@vitest/*`, so the version stays at 5.1.2. To upgrade Vitest, remove the patch and that rule, or make the patch again for the new version.
+
 `takeScreenshots(name)` in `packages/web/tests/support/` saves desktop and phone shots in light and dark to `tests/__screenshots__/`. After it resizes the page, it waits 100 ms for a chart that has just come into view to start. Then it waits until every chart is as wide as its container. git ignores the screenshots; CI uploads them as the `screenshots` artifact for PR comments. Nothing compares them.
 
 ## Image tests

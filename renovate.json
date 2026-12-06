@@ -30,6 +30,11 @@
       "enabled": false
     },
     {
+      "description": "pnpm patches @vitest/browser-playwright, and the patch applies only to version 5.1.2. vitest and @vitest/* release together, so Renovate leaves them all at 5.1.2 until vitest-dev/vitest#11876 is fixed. Remove this rule when you remove the patch",
+      "matchPackageNames": ["vitest", "@vitest/*"],
+      "enabled": false
+    },
+    {
       "description": "Update playwright and @playwright/test in one PR, because the two packages must have the same version. Move Playwright's image in the workflows to that version and pin its digest, in the same commit",
       "matchPackageNames": ["playwright", "@playwright/test"],
       "groupName": "playwright",
