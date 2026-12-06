@@ -208,6 +208,8 @@ Our own components live in `src/ui/`, each as `Name.tsx` with a CSS Module, `Nam
 
 For text that only screen readers should read, such as a chart's description, use `VisuallyHidden` from `react-aria-components/VisuallyHidden`. It keeps the text in the accessibility tree and hides it on screen.
 
+`useCopyLink` in `src/ui/useCopyLink.ts` copies text to the clipboard for a copy button. It returns a `copy` function and a short message for the caller to show beside its button: "Link copied" after a copy, or "Couldn’t copy the link" when the clipboard write fails. A caller can pass other messages, such as "Query text copied". The message clears 4 s after the latest copy.
+
 `WhenVisible` in `src/ui/` delays rendering a slow child, such as a chart, until the reader scrolls near it. It reserves `height` pixels and uses an `IntersectionObserver` to render the child the first time the box comes within 200 px of the viewport. After that the child stays rendered, so scrolling back doesn't draw it again.
 
 Vite compiles each CSS Module and gives its class names unique suffixes. TypeScript reads a module's class names from `Name.module.d.css.ts`, which [typed-css-modules](https://github.com/Quramy/typed-css-modules) writes. After you add, rename, or remove a class, run `pnpm --filter @airway/web css-types` and commit the changed file. `pnpm typecheck` fails when a committed file doesn't match its CSS Module.

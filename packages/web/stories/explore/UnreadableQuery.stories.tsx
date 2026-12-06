@@ -21,6 +21,7 @@ export const UnknownVersion: Story = {
     await expect(
       await canvas.findByRole("heading", { name: "Couldn’t read this link" }),
     ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Copy query text" })).toBeVisible();
   },
 };
 

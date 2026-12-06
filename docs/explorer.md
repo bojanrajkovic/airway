@@ -243,6 +243,7 @@ When `q` can't be read, `UnreadableQuery` (`src/explore/UnreadableQuery.tsx`) re
 - each issue, with its path
 - the query text from the link
 - a "Start a new query" link to `/explore`
+- a "Copy query text" button, which copies the query text with `useCopyLink` and shows "Query text copied" beside it
 
 The panel has `role="alert"`, so a screen reader announces it.
 
