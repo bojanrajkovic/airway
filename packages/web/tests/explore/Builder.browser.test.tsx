@@ -1,7 +1,7 @@
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { useState } from "react";
-import { expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { beforeEach, expect, it } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Builder } from "../../src/explore/Builder.tsx";
 import "../../src/styles/base.css";
@@ -32,6 +32,71 @@ function Harness({ start }: { start: QuerySpec }): React.JSX.Element {
     </>
   );
 }
+
+// Each test starts 1280 px wide, where the builder shows its rows.
+beforeEach(async () => {
+  await page.viewport(1280, 800);
+});
+
+it("replaces the rows with a summary below 640 px until the Edit button is pressed", async () => {
+  await page.viewport(390, 844);
+  const screen = await render(
+    <Harness start={events([{ op: "COUNT" }, { op: "P95", column: "duration" }], ["type"])} />,
+  );
+
+  await expect
+    .element(screen.getByText("COUNT, P95(duration) of events by type, last 30 nights"))
+    .toBeVisible();
+  // Role locators skip hidden elements, so the assertion checks that the locator is empty.
+  await expect
+    .element(screen.getByRole("button", { name: "Add calculation" }))
+    .not.toBeInTheDocument();
+
+  await screen.getByRole("button", { name: "Edit" }).click();
+
+  await expect.element(screen.getByRole("button", { name: "Add calculation" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Done" }))
+    .toHaveAttribute("aria-expanded", "true");
+});
+
+it("keeps showing the rows after a page that started at 640 px or wider narrows below 640 px", async () => {
+  const screen = await render(<Harness start={events([{ op: "COUNT" }])} />);
+
+  await page.viewport(390, 844);
+
+  await expect.element(screen.getByRole("button", { name: "Done" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Add calculation" })).toBeVisible();
+});
+
+it("adds a calculation and removes it with the keyboard", async () => {
+  const screen = await render(<Harness start={events([{ op: "COUNT" }])} />);
+
+  // Three Tab presses move focus to the Dataset select, the COUNT chip, and then the add button.
+  await userEvent.keyboard("{Tab}{Tab}{Tab}{Enter}");
+  await expect.element(screen.getByRole("dialog", { name: "Add calculation" })).toBeVisible();
+
+  await userEvent.keyboard("{Tab}{Enter}");
+  await expect.element(screen.getByRole("option", { name: "MAX" })).toBeVisible();
+  await userEvent.keyboard("MAX{Enter}");
+
+  // The list closes with a transition. Focus returns to the Operation select when the transition ends.
+  await expect.element(screen.getByRole("button", { name: "MAX Operation" })).toHaveFocus();
+
+  await userEvent.keyboard("{Tab}dur{ArrowDown}{Enter}");
+  await expect.element(screen.getByRole("row", { name: "MAX(duration) · s" })).toBeVisible();
+
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+  // The closed popover returns focus to the add button a frame later.
+  await expect.element(screen.getByRole("button", { name: "Add calculation" })).toHaveFocus();
+
+  await userEvent.keyboard("{Shift>}{Tab}{/Shift}{ArrowRight}{Delete}");
+  await expect
+    .element(screen.getByRole("row", { name: "MAX(duration) · s" }))
+    .not.toBeInTheDocument();
+  await expect.element(screen.getByRole("status")).toHaveTextContent('[{"op":"COUNT"}]');
+});
 
 it("adds a percentile from the metric columns, and the new chip shows the column's unit", async () => {
   const screen = await render(<Harness start={events([{ op: "COUNT" }])} />);

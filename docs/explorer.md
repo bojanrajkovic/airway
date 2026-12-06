@@ -71,6 +71,8 @@ flowchart TD
   - Choosing a Sort by value for a new order adds the order and its chip. Changing either field of an existing order edits that order in the draft.
 - **Step.** A select with Auto, None (totals only), and each step that `granularitiesFor(dataset, nights)` returns for the draft's dataset and nights, such as Night, Week, and Month for `nights`. Auto sets the granularity to `auto`. None removes the granularity, so the query returns totals only. Choosing an option calls `setStep` in `draft.ts`, which returns the edited draft. While Auto is chosen, a hint beside the select shows the step that `granularityOf` picks and the number of nights in the range, such as "Auto picks Night for 30 nights".
 
+Below 640 px, the builder hides its rows and shows a one-line summary of the draft and an Edit button. `summarizeSpec` in `labels.ts` returns the summary, such as "COUNT of events by type, last 30 nights". A long summary wraps beside the button. The Edit button shows the rows and changes its label to Done. Pressing Done hides the rows again. A builder that first renders at 640 px or wider keeps showing its rows after the page narrows below 640 px, so an open editor stays anchored to its chip. Running an edited draft opens the page for the new query, where the builder shows the summary again.
+
 ### Clause rows
 
 A query can have several clauses of one kind, such as several calculations. `ClauseRow` (`src/explore/ClauseRow.tsx`) renders a builder row for one kind of clause. The row shows each clause as a chip, followed by an add button.
