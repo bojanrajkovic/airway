@@ -17,7 +17,7 @@ flowchart LR
 
 - The title row has the `<h1>` and two links. Builder goes to `/explore`, and SQL goes to `/explore/sql`. The link to the current view has `aria-current="page"`. Builder and SQL are links instead of tabs because each view has its own URL.
 - The editor area holds the [builder](#draft-and-run). `/explore/sql` leaves it empty until the SQL editor exists.
-- The action row is under the editor area and has the Run button. `/explore/sql` leaves it empty.
+- The action row is under the editor area and has the Run button and the [Link menu](#sharing). `/explore/sql` leaves it empty.
 - The results area shows the [results](#results) of the link's query. A page without a query shows the "No results yet" empty state.
 - The side panel (`src/explore/SidePanel.tsx`) has the Rows and History tabs. The Rows tab lists the [selected rows](#rows-panel), and the History tab lists the [query history](#history-panel).
 
@@ -259,6 +259,15 @@ A query has two links, both made from its [canonical form](query.md#canonical-fo
 The full link contains the whole query. A person or an agent can read and edit it. The page parses the query from the link without a database lookup. A full link is capped at 4,000 characters of path and query. Node rejects a request whose headers, request line included, exceed 16 KB in total. The 4,000-character cap reserves the rest of that 16 KB for cookies and the identity proxy's headers. When a spec's link would be longer than the cap, `toExploreUrl` returns `too_long`, and the short link is the link to share.
 
 `parseExploreQuery(q)` reads a link's decoded `q`. When the text isn't JSON or isn't a valid spec, the error includes the raw text and the issues, so the page can show the text of the bad link.
+
+### Sharing
+
+The "Link" menu button (`src/explore/LinkMenu.tsx`) in the action row copies the links of the query that ran. `ExplorerPage` reads both links from the cached `query.run` result that the results area shows. `query.run` returns each link as an absolute URL that starts with the server's public URL.
+
+- "Copy link" copies the full link. For a query over the 4,000-character cap, `query.run` returns a null full link, and the menu leaves the item out.
+- "Copy short link" copies the short link.
+- After a copy, the message from [`useCopyLink`](web.md#components), such as "Link copied", shows beside the button. Below 640 px, the message is on its own line under the action row's buttons.
+- The button is disabled while the draft has edits that haven't run, while the query runs, after the run fails, and before any query has run.
 
 ### Opening a short link
 
