@@ -1,6 +1,7 @@
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { useState } from "react";
 import { expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Builder } from "../../src/explore/Builder.tsx";
 import "../../src/styles/base.css";
@@ -9,14 +10,25 @@ import { querySpec } from "../support/results.ts";
 const events = (calculations: unknown[], breakdowns: string[] = []): QuerySpec =>
   querySpec({ v: 1, dataset: "events", nights: { last: 30 }, calculations, breakdowns });
 
-/** Renders the builder with its draft in React state, as the explorer page holds it. */
+/**
+ * Renders the builder with its draft in React state, as the explorer page holds it. When the
+ * builder calls `onRun`, the harness shows the limit of the draft at that moment.
+ */
 function Harness({ start }: { start: QuerySpec }): React.JSX.Element {
   const [draft, setDraft] = useState(start);
+  const [ran, setRan] = useState<number | null>(null);
 
   return (
     <>
-      <Builder draft={draft} onChange={setDraft} onRun={() => undefined} />
+      <Builder
+        draft={draft}
+        onChange={setDraft}
+        onRun={() => {
+          setRan(draft.limit);
+        }}
+      />
       <output>{JSON.stringify(draft.calculations)}</output>
+      {ran === null ? null : <p>Ran with limit {ran}</p>}
     </>
   );
 }
@@ -127,6 +139,108 @@ it("disables the add button when the query has three breakdowns", async () => {
 
   await expect.element(screen.getByRole("button", { name: "Add breakdown" })).toBeDisabled();
   await expect.element(screen.getByText("3 of 3 breakdowns")).toBeVisible();
+});
+
+it("adds an order by a breakdown as descending, and the toggle changes its direction", async () => {
+  const screen = await render(<Harness start={events([{ op: "COUNT" }], ["type"])} />);
+
+  await expect.element(screen.getByText("Groups rank by COUNT, descending")).toBeVisible();
+
+  await screen.getByRole("button", { name: "Add order" }).click();
+  await screen.getByRole("button", { name: "Choose a calculation or a breakdown Sort by" }).click();
+  await screen.getByRole("option", { name: "type" }).click();
+
+  await expect.element(screen.getByRole("row", { name: "type, descending" })).toBeVisible();
+  await expect
+    .element(screen.getByText("Groups rank by COUNT, descending"))
+    .not.toBeInTheDocument();
+
+  await screen.getByRole("radio", { name: "Ascending" }).click();
+
+  await expect.element(screen.getByRole("row", { name: "type, ascending" })).toBeVisible();
+});
+
+it("keeps the limit when the Limit field is emptied, and caps a larger number at 1,000", async () => {
+  const screen = await render(<Harness start={events([{ op: "COUNT" }], ["type"])} />);
+  const limit = screen.getByRole("textbox", { name: "Limit" });
+
+  await limit.fill("");
+  await userEvent.tab();
+
+  await expect.element(limit).toHaveValue("100");
+
+  await limit.fill("5000");
+  await userEvent.tab();
+
+  await expect.element(limit).toHaveValue("1,000");
+});
+
+it("runs with the limit typed in the Limit field when Shift+Enter is pressed there", async () => {
+  const screen = await render(<Harness start={events([{ op: "COUNT" }], ["type"])} />);
+
+  await screen.getByRole("textbox", { name: "Limit" }).fill("50");
+  await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+
+  await expect.element(screen.getByText("Ran with limit 50")).toBeVisible();
+});
+
+it("shows the Order row and the Limit field once the query has a breakdown", async () => {
+  const screen = await render(<Harness start={events([{ op: "COUNT" }])} />);
+
+  await expect.element(screen.getByRole("button", { name: "Add order" })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("textbox", { name: "Limit" })).not.toBeInTheDocument();
+
+  await screen.getByRole("button", { name: "Add breakdown" }).click();
+  await screen.getByRole("combobox", { name: "Column" }).click();
+  await screen.getByRole("option", { name: "type What kind of event it is." }).click();
+
+  await expect.element(screen.getByRole("button", { name: "Add order" })).toBeVisible();
+  await expect.element(screen.getByRole("textbox", { name: "Limit" })).toBeVisible();
+});
+
+it("removes the add button when every calculation and breakdown has an order", async () => {
+  const screen = await render(<Harness start={events([{ op: "COUNT" }], ["type"])} />);
+
+  for (const target of ["COUNT", "type"]) {
+    await screen.getByRole("button", { name: "Add order" }).click();
+    await screen
+      .getByRole("button", { name: "Choose a calculation or a breakdown Sort by" })
+      .click();
+    await screen.getByRole("option", { name: target }).click();
+    // The list closes with a transition. Focus returns to the select when the transition ends.
+    await expect.element(screen.getByRole("button", { name: `${target} Sort by` })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+  }
+
+  await expect.element(screen.getByRole("button", { name: "Add order" })).not.toBeInTheDocument();
+  // The add button unmounts once the popover closes, so focus moves to the new order's chip.
+  await expect.element(screen.getByRole("row", { name: "type, descending" })).toHaveFocus();
+});
+
+it("focuses the Calculations row's COUNT chip when removing a calculation hides the Order row's add button", async () => {
+  const screen = await render(
+    <Harness start={events([{ op: "COUNT" }, { op: "P95", column: "duration" }], ["type"])} />,
+  );
+
+  for (const target of ["COUNT", "type"]) {
+    await screen.getByRole("button", { name: "Add order" }).click();
+    await screen
+      .getByRole("button", { name: "Choose a calculation or a breakdown Sort by" })
+      .click();
+    await screen.getByRole("option", { name: target }).click();
+    await expect.element(screen.getByRole("button", { name: `${target} Sort by` })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+  }
+
+  await screen.getByRole("button", { name: "Remove P95(duration) · s" }).click();
+  await expect.element(screen.getByRole("button", { name: "Add order" })).not.toBeInTheDocument();
+  // A focus move from the Order row would run in the next animation frame, so the test waits two frames.
+  await new Promise(requestAnimationFrame);
+  await new Promise(requestAnimationFrame);
+
+  await expect.element(screen.getByRole("row", { name: "COUNT", exact: true })).toHaveFocus();
 });
 
 it("moves focus to the new chip when adding the third breakdown disables the add button", async () => {

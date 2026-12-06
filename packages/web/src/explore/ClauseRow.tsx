@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { Button } from "../ui/aria/Button.tsx";
 import { Dialog } from "../ui/aria/Dialog.tsx";
 import { Popover } from "../ui/aria/Popover.tsx";
@@ -13,6 +13,8 @@ import styles from "./ClauseRow.module.css";
  * - `noun` is the singular and plural name of a clause, such as `calculation` and `calculations`.
  * - `chips` lists the text of each clause's chip, in the query's order.
  * - `max` is the most clauses that the query can have.
+ * - `canAdd` is false when no clause can be added, such as when every calculation and breakdown
+ *   has an order. The row then hides the add button.
  * - `onRemove` removes the clause at an index. Without it, the chips have no × button and the
  *   popover has no Remove button.
  * - `renderEditor` renders the fields that edit the clause at `index`, and `close` closes the popover. An
@@ -25,6 +27,7 @@ export type ClauseRowProps = {
   noun: { one: string; many: string };
   chips: readonly string[];
   max: number;
+  canAdd?: boolean;
   onRemove?: (index: number) => void;
   renderEditor: (index: number, close: () => void) => React.ReactNode;
   children?: React.ReactNode;
@@ -39,6 +42,8 @@ export type ClauseRowProps = {
  *   the chip's × button or the popover's Remove button.
  * - When the query has `max` clauses, the add button is disabled, and text beside it shows the
  *   count, such as "10 of 10 calculations".
+ * - When `canAdd` is false, the row hides the add button, except while a new clause's popover is
+ *   open. The popover is anchored to the button.
  * - Below 640 px, the popover is as wide as the page and has a Done button.
  */
 export function ClauseRow({
@@ -46,12 +51,14 @@ export function ClauseRow({
   noun,
   chips,
   max,
+  canAdd = true,
   onRemove,
   renderEditor,
   children,
 }: ClauseRowProps): React.JSX.Element {
   const [target, setTarget] = useState<number | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
   // Counts how many times the editor has opened. The count is the dialog's `key`, so each opening
   // remounts the editor's fields with the clause's current values.
   const [opened, setOpened] = useState(0);
@@ -60,10 +67,13 @@ export function ClauseRow({
   const add = useRef<HTMLSpanElement>(null);
   const limitId = useId();
   const full = chips.length >= max;
+  // A new clause's popover is anchored to the add button, so the button stays until the popover closes.
+  const showAdd = canAdd || (isOpen && adding);
 
   const open = (next: number): void => {
     // A new clause has no chip, so its popover opens under the add button.
     anchor.current = tags.current.get(next) ?? add.current;
+    setAdding(next === chips.length);
     setOpened((count) => count + 1);
     setTarget(next);
     setIsOpen(true);
@@ -74,19 +84,29 @@ export function ClauseRow({
     setIsOpen(false);
   };
 
-  // A disabled add button can't take focus when the popover closes, so focus moves to the clause's
-  // chip. The popover holds focus until the next frame.
+  // A disabled or hidden add button can't take focus when the popover closes, so focus moves to
+  // the clause's chip. The popover holds focus until the next frame.
+  const focusChip = useEffectEvent((): number | undefined =>
+    target !== null && (full || !canAdd)
+      ? requestAnimationFrame(() => tags.current.get(target)?.focus())
+      : undefined,
+  );
+
+  // This effect runs only when the popover opens or closes, so an edit in another row leaves focus
+  // where it is.
   useEffect(() => {
-    if (isOpen || !full || target === null) {
+    if (isOpen) {
       return undefined;
     }
 
-    const frame = requestAnimationFrame(() => tags.current.get(target)?.focus());
+    const frame = focusChip();
 
     return () => {
-      cancelAnimationFrame(frame);
+      if (frame !== undefined) {
+        cancelAnimationFrame(frame);
+      }
     };
-  }, [isOpen, full, target]);
+  }, [isOpen]);
 
   const remove =
     onRemove === undefined
@@ -142,19 +162,21 @@ export function ClauseRow({
               ))}
             </TagGroup>
           )}
-          <span ref={add}>
-            <Button
-              {...(full ? { "aria-describedby": limitId } : {})}
-              isDisabled={full}
-              onPress={() => {
-                open(chips.length);
-              }}
-              variant="quiet"
-            >
-              <span aria-hidden>+</span> Add {noun.one}
-            </Button>
-          </span>
-          {full ? (
+          {showAdd ? (
+            <span ref={add}>
+              <Button
+                {...(full ? { "aria-describedby": limitId } : {})}
+                isDisabled={full}
+                onPress={() => {
+                  open(chips.length);
+                }}
+                variant="quiet"
+              >
+                <span aria-hidden>+</span> Add {noun.one}
+              </Button>
+            </span>
+          ) : null}
+          {full && showAdd ? (
             <span className={styles.limit} id={limitId}>
               {String(chips.length)} of {String(max)} {noun.many}
             </span>
