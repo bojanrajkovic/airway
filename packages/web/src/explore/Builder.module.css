@@ -3,6 +3,21 @@
   flex-direction: column;
 }
 
+/* A long summary wraps beside the Edit button, and the button stays level with the first line. */
+.summary {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-6) 0;
+}
+
+.summaryText {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .select {
   width: auto;
   min-width: 170px;

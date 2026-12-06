@@ -1,6 +1,8 @@
 import { CalculationOp, LIMITS, nightCount, type QuerySpec } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
+import { useMediaQuery } from "../lib/useMediaQuery.ts";
+import { Button } from "../ui/aria/Button.tsx";
 import { NumberField } from "../ui/aria/NumberField.tsx";
 import { Select, SelectItem } from "../ui/aria/Select.tsx";
 import { BreakdownEditor } from "./BreakdownEditor.tsx";
@@ -19,7 +21,14 @@ import {
   type StepChoice,
   type Switched,
 } from "./draft.ts";
-import { calculationChip, orderLabel, rankText, removedMessage, STEP_LABELS } from "./labels.ts";
+import {
+  calculationChip,
+  orderLabel,
+  rankText,
+  removedMessage,
+  STEP_LABELS,
+  summarizeSpec,
+} from "./labels.ts";
 import { OrderEditor } from "./OrderEditor.tsx";
 
 const WHOLE_NUMBER: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
@@ -54,6 +63,8 @@ export type BuilderProps = {
  *   "Auto picks Night for 30 nights".
  * - Shift+Enter anywhere in the builder calls `onRun`. By then, the draft includes a number typed
  *   in the Limit field.
+ * - Below 640 px, the builder hides its rows and shows a one-line summary of the draft and an Edit
+ *   button. The button shows and hides the rows.
  */
 export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Element {
   const [switched, setSwitched] = useState<Switched | null>(null);
@@ -74,6 +85,10 @@ export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Ele
   const rank = rankText(draft);
   const [runRequests, setRunRequests] = useState(0);
   const run = useEffectEvent(onRun);
+  const phone = useMediaQuery("(width < 640px)");
+  // The rows stay shown below 640 px when the builder first rendered at 640 px or wider.
+  const [editing, setEditing] = useState(!phone);
+  const rowsId = useId();
 
   // Shift+Enter calls `onRun` after the next render, so the draft includes the edit that the
   // focused field saved on blur.
@@ -109,128 +124,146 @@ export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Ele
         }
       }}
     >
-      <BuilderRow label="Dataset">
-        {(labelId) => (
-          <>
-            <Select
-              aria-labelledby={labelId}
-              // A custom className replaces React Aria's default class, so the function adds the default class back.
-              className={({ defaultClassName }) => `${defaultClassName ?? ""} ${styles.select}`}
-              onChange={(key) => {
-                const next = switchDataset(draft, String(key));
-
-                setSwitched(next);
-                onChange(next.spec);
-              }}
-              value={draft.dataset}
-            >
-              {DATASETS.map(({ name }) => (
-                <SelectItem id={name} key={name}>
-                  {name}
-                </SelectItem>
-              ))}
-            </Select>
-            {notice === "" ? null : <p className={styles.notice}>{notice}</p>}
-          </>
-        )}
-      </BuilderRow>
-      <ClauseRow
-        chips={draft.calculations.map((one) => calculationChip(draft, one))}
-        renderEditor={(index) => <CalculationEditor index={index} onChange={edit} spec={draft} />}
-        label="Calculations"
-        max={LIMITS.calculations}
-        noun={{ one: "calculation", many: "calculations" }}
-        // A query needs a calculation, so a COUNT that is the only calculation can't be removed.
-        {...(onlyCount
-          ? {}
-          : {
-              onRemove: (index: number) => {
-                edit(removeCalculation(draft, index));
-              },
-            })}
-      />
-      <ClauseRow
-        chips={draft.breakdowns}
-        label="Breakdowns"
-        max={LIMITS.breakdowns}
-        noun={{ one: "breakdown", many: "breakdowns" }}
-        onRemove={(index) => {
-          edit(removeBreakdown(draft, index));
-        }}
-        renderEditor={(index, close) => (
-          <BreakdownEditor
-            index={index}
-            // A breakdown has one field, so choosing a column closes the editor.
-            onChange={(next) => {
-              edit(next);
-              close();
+      {phone ? (
+        <div className={styles.summary}>
+          <p className={styles.summaryText}>{summarizeSpec(draft)}</p>
+          <Button
+            aria-controls={rowsId}
+            aria-expanded={editing}
+            onPress={() => {
+              setEditing(!editing);
             }}
-            spec={draft}
-          />
-        )}
-      />
-      {/* Orders rank the groups and the limit caps them, and a query without breakdowns has one group. */}
-      {draft.breakdowns.length === 0 ? null : (
+            variant="secondary"
+          >
+            {editing ? "Done" : "Edit"}
+          </Button>
+        </div>
+      ) : null}
+      <div hidden={phone && !editing} id={rowsId}>
+        <BuilderRow label="Dataset">
+          {(labelId) => (
+            <>
+              <Select
+                aria-labelledby={labelId}
+                // A custom className replaces React Aria's default class, so the function adds the default class back.
+                className={({ defaultClassName }) => `${defaultClassName ?? ""} ${styles.select}`}
+                onChange={(key) => {
+                  const next = switchDataset(draft, String(key));
+
+                  setSwitched(next);
+                  onChange(next.spec);
+                }}
+                value={draft.dataset}
+              >
+                {DATASETS.map(({ name }) => (
+                  <SelectItem id={name} key={name}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </Select>
+              {notice === "" ? null : <p className={styles.notice}>{notice}</p>}
+            </>
+          )}
+        </BuilderRow>
         <ClauseRow
-          // The add button appears while a calculation or a breakdown has no order.
-          canAdd={orderChoices(draft, draft.orders.length).length > 0}
-          chips={draft.orders.map(orderLabel)}
-          label="Order"
-          max={LIMITS.calculations + LIMITS.breakdowns}
-          noun={{ one: "order", many: "orders" }}
+          chips={draft.calculations.map((one) => calculationChip(draft, one))}
+          renderEditor={(index) => <CalculationEditor index={index} onChange={edit} spec={draft} />}
+          label="Calculations"
+          max={LIMITS.calculations}
+          noun={{ one: "calculation", many: "calculations" }}
+          // A query needs a calculation, so a COUNT that is the only calculation can't be removed.
+          {...(onlyCount
+            ? {}
+            : {
+                onRemove: (index: number) => {
+                  edit(removeCalculation(draft, index));
+                },
+              })}
+        />
+        <ClauseRow
+          chips={draft.breakdowns}
+          label="Breakdowns"
+          max={LIMITS.breakdowns}
+          noun={{ one: "breakdown", many: "breakdowns" }}
           onRemove={(index) => {
-            edit({ ...draft, orders: draft.orders.toSpliced(index, 1) });
+            edit(removeBreakdown(draft, index));
           }}
-          renderEditor={(index) => <OrderEditor index={index} onChange={edit} spec={draft} />}
-        >
-          {rank === null ? null : <span className={styles.hint}>{rank}</span>}
-          <NumberField
-            className={({ defaultClassName }) => `${defaultClassName ?? ""} ${styles.limit}`}
-            formatOptions={WHOLE_NUMBER}
-            label="Limit"
-            maxValue={LIMITS.limit}
-            minValue={1}
-            // An emptied field reports NaN, and the draft's limit stays as it was.
-            onChange={(limit) => {
-              if (!Number.isNaN(limit)) {
-                edit({ ...draft, limit });
-              }
+          renderEditor={(index, close) => (
+            <BreakdownEditor
+              index={index}
+              // A breakdown has one field, so choosing a column closes the editor.
+              onChange={(next) => {
+                edit(next);
+                close();
+              }}
+              spec={draft}
+            />
+          )}
+        />
+        {/* Orders rank the groups and the limit caps them, and a query without breakdowns has one group. */}
+        {draft.breakdowns.length === 0 ? null : (
+          <ClauseRow
+            // The add button appears while a calculation or a breakdown has no order.
+            canAdd={orderChoices(draft, draft.orders.length).length > 0}
+            chips={draft.orders.map(orderLabel)}
+            label="Order"
+            max={LIMITS.calculations + LIMITS.breakdowns}
+            noun={{ one: "order", many: "orders" }}
+            onRemove={(index) => {
+              edit({ ...draft, orders: draft.orders.toSpliced(index, 1) });
             }}
-            step={1}
-            value={draft.limit}
-          />
-        </ClauseRow>
-      )}
-      <BuilderRow label="Step">
-        {(labelId) => (
-          <>
-            <Select
-              aria-labelledby={labelId}
-              // A custom className replaces React Aria's default class, so the function adds the default class back.
-              className={({ defaultClassName }) => `${defaultClassName ?? ""} ${styles.select}`}
-              onChange={(key) => {
-                const step = choices.find((choice) => choice === key);
-
-                if (step !== undefined) {
-                  edit(setStep(draft, step));
+            renderEditor={(index) => <OrderEditor index={index} onChange={edit} spec={draft} />}
+          >
+            {rank === null ? null : <span className={styles.hint}>{rank}</span>}
+            <NumberField
+              className={({ defaultClassName }) => `${defaultClassName ?? ""} ${styles.limit}`}
+              formatOptions={WHOLE_NUMBER}
+              label="Limit"
+              maxValue={LIMITS.limit}
+              minValue={1}
+              // An emptied field reports NaN, and the draft's limit stays as it was.
+              onChange={(limit) => {
+                if (!Number.isNaN(limit)) {
+                  edit({ ...draft, limit });
                 }
               }}
-              value={draft.granularity ?? "none"}
-            >
-              {choices.map((choice) => (
-                <SelectItem id={choice} key={choice}>
-                  {choiceLabel(choice)}
-                </SelectItem>
-              ))}
-            </Select>
-            {draft.granularity === "auto" ? (
-              <span className={styles.hint}>
-                Auto picks {STEP_LABELS[autoStep(draft)]} for {nightsText(nightCount(draft.nights))}
-              </span>
-            ) : null}
-          </>
+              step={1}
+              value={draft.limit}
+            />
+          </ClauseRow>
         )}
-      </BuilderRow>
+        <BuilderRow label="Step">
+          {(labelId) => (
+            <>
+              <Select
+                aria-labelledby={labelId}
+                // A custom className replaces React Aria's default class, so the function adds the default class back.
+                className={({ defaultClassName }) => `${defaultClassName ?? ""} ${styles.select}`}
+                onChange={(key) => {
+                  const step = choices.find((choice) => choice === key);
+
+                  if (step !== undefined) {
+                    edit(setStep(draft, step));
+                  }
+                }}
+                value={draft.granularity ?? "none"}
+              >
+                {choices.map((choice) => (
+                  <SelectItem id={choice} key={choice}>
+                    {choiceLabel(choice)}
+                  </SelectItem>
+                ))}
+              </Select>
+              {draft.granularity === "auto" ? (
+                <span className={styles.hint}>
+                  Auto picks {STEP_LABELS[autoStep(draft)]} for{" "}
+                  {nightsText(nightCount(draft.nights))}
+                </span>
+              ) : null}
+            </>
+          )}
+        </BuilderRow>
+      </div>
     </div>
   );
 }
