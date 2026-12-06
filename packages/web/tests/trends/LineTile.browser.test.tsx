@@ -1,9 +1,16 @@
 import { SummaryStep } from "@airway/contract/api/summary";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import { LineTile } from "../../src/trends/LineTile.tsx";
+import { tileSpec } from "../../src/trends/tiles.ts";
 import "../../src/styles/base.css";
 import { nightsMetric, rangeSummary, therapyFill } from "../support/summaries.ts";
 
@@ -14,18 +21,25 @@ it("creates an offscreen tile's chart once the page scrolls to the tile", async 
     from: Temporal.PlainDate.from("2030-09-02"),
     to: Temporal.PlainDate.from("2030-11-24"),
   };
-  const screen = await render(
-    <HomeZoneProvider value="America/New_York">
-      <div style={{ height: 3000 }} />
-      <LineTile
-        href="/explore"
-        markers={[]}
-        metric={nightsMetric("ahi")}
-        summary={rangeSummary(range, therapyFill(range.step))}
-        title="AHI"
-      />
-    </HomeZoneProvider>,
-  );
+  // The tile contains a router `Link`, so the test renders the tile in a router's root route.
+  const router = createRouter({
+    routeTree: createRootRoute({
+      component: () => (
+        <HomeZoneProvider value="America/New_York">
+          <div style={{ height: 3000 }} />
+          <LineTile
+            markers={[]}
+            metric={nightsMetric("ahi")}
+            spec={tileSpec("ahi", range)}
+            summary={rangeSummary(range, therapyFill(range.step))}
+            title="AHI"
+          />
+        </HomeZoneProvider>
+      ),
+    }),
+    history: createMemoryHistory({ initialEntries: ["/trends"] }),
+  });
+  const screen = await render(<RouterProvider router={router} />);
   const tile = screen.getByRole("link");
 
   await expect.element(tile).toBeInTheDocument();

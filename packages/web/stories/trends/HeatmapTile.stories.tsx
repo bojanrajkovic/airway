@@ -8,6 +8,7 @@ import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import { heatmapRange } from "../../src/trends/heatmap.ts";
 import { HeatmapTile, type HeatmapTileProps } from "../../src/trends/HeatmapTile.tsx";
 import { heatmapResult, type HourCount } from "../../tests/support/heatmap.ts";
+import { withRouter } from "../support/router.tsx";
 
 // Synthetic ranges of 90, 14, and 400 nights that end on Dec 1, 2026.
 const WEEKS: NightRange = {
@@ -87,6 +88,7 @@ const meta = {
         <Story />
       </HomeZoneProvider>
     ),
+    withRouter,
   ],
   args: { ...props("all", WEEKS, [20, 21, 55], [10, 40]), onEventsChange: fn() },
 } satisfies Meta<typeof HeatmapTile>;

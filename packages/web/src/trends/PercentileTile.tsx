@@ -1,5 +1,6 @@
 import type { RangeSummary } from "@airway/contract/api/summary";
 import type { PercentileSignal } from "@airway/contract/derived/values";
+import type { QuerySpec } from "@airway/contract/query/spec";
 import type { NightsMetric } from "@airway/contract/registry/define";
 import type { Series } from "../charts/Chart.tsx";
 import type { Marker } from "../charts/markers.ts";
@@ -24,7 +25,7 @@ const SAMPLES = "recomputed from 2 s samples";
  * - `metric` is the machine's P95 from the `nights` registry, such as `leak_p95`.
  * - `signal` is the sample signal that airway recomputes the dashed line's P95 from, such as `leak`.
  * - `summary` is the range summary to draw.
- * - `href` is the link that the tile opens.
+ * - `spec` is the builder spec that the tile opens in the explorer.
  * - `markers` are the settings changes and notes to draw on the night axis.
  * - Set `fitAxis` for a metric that changes by a small fraction of its value, such as pressure.
  *   The y axis then covers only the chart's values. Without `fitAxis`, the axis starts at 0.
@@ -34,7 +35,7 @@ export type PercentileTileProps = {
   metric: NightsMetric;
   signal: PercentileSignal;
   summary: RangeSummary;
-  href: string;
+  spec: QuerySpec;
   markers: Marker[];
   fitAxis: boolean;
 };
@@ -50,7 +51,7 @@ export function PercentileTile({
   metric,
   signal,
   summary,
-  href,
+  spec,
   markers,
   fitAxis,
 }: PercentileTileProps): React.JSX.Element {
@@ -71,7 +72,7 @@ export function PercentileTile({
   return (
     <Tile
       fitAxis={fitAxis}
-      href={href}
+      spec={spec}
       latest={measureParts(machine.at(-1) ?? null, unit)}
       rule={combineLabel(metric, summary.step)}
       {...(samples === null

@@ -3,7 +3,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { Marker } from "../../src/charts/markers.ts";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import { LineTile } from "../../src/trends/LineTile.tsx";
+import { tileSpec } from "../../src/trends/tiles.ts";
 import { nightsMetric, rangeSummary, therapyFill } from "../../tests/support/summaries.ts";
+import { withRouter } from "../support/router.tsx";
 
 // Synthetic ranges of 30 nights, 13 weeks, and 6 months that end on Dec 1, 2026.
 const RANGES = {
@@ -43,12 +45,13 @@ const meta = {
         <Story />
       </HomeZoneProvider>
     ),
+    withRouter,
   ],
   args: {
     title: "AHI",
     metric: nightsMetric("ahi"),
     summary: summary(RANGES.week),
-    href: "/explore",
+    spec: tileSpec("ahi", RANGES.week),
     markers: [],
   },
 } satisfies Meta<typeof LineTile>;

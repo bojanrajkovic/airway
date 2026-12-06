@@ -1,4 +1,5 @@
 import type { RangeSummary } from "@airway/contract/api/summary";
+import type { QuerySpec } from "@airway/contract/query/spec";
 import type { NightsMetric } from "@airway/contract/registry/define";
 import type { Marker } from "../charts/markers.ts";
 import {
@@ -19,14 +20,14 @@ import { Tile } from "./Tile.tsx";
  * - `title` is the tile's title.
  * - `metric` is the metric from the `nights` registry.
  * - `summary` is the range summary to draw.
- * - `href` is the link that the tile opens.
+ * - `spec` is the builder spec that the tile opens in the explorer.
  * - `markers` are the settings changes and notes to draw on the night axis.
  */
 export type LineTileProps = {
   title: string;
   metric: NightsMetric;
   summary: RangeSummary;
-  href: string;
+  spec: QuerySpec;
   markers: Marker[];
 };
 
@@ -39,7 +40,7 @@ export function LineTile({
   title,
   metric,
   summary,
-  href,
+  spec,
   markers,
 }: LineTileProps): React.JSX.Element {
   const unit = nightsUnit(metric, summary.step);
@@ -54,7 +55,7 @@ export function LineTile({
     <Tile
       description={description}
       fitAxis={false}
-      href={href}
+      spec={spec}
       latest={measureParts(values.at(-1) ?? null, unit)}
       legend={[]}
       rule={combineLabel(metric, summary.step)}

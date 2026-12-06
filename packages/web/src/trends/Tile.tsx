@@ -1,3 +1,6 @@
+import { canonicalJson } from "@airway/contract/query/canonical";
+import type { QuerySpec } from "@airway/contract/query/spec";
+import { Link } from "@tanstack/react-router";
 import { VisuallyHidden } from "react-aria-components/VisuallyHidden";
 import type { TimeAxis } from "../charts/axes.ts";
 import { Chart, type Series } from "../charts/Chart.tsx";
@@ -20,6 +23,7 @@ export type LegendKey = { label: string; dashed: boolean };
  * - `rule` is the combining-rule label, or null at the night step.
  * - `sample` is the dashed line's latest value, or null when the chart has one line.
  * - `description` summarizes the chart for screen readers.
+ * - `spec` is the builder spec that the tile opens in the explorer.
  * - `x` is the chart's axis.
  * - `series` lists the chart's lines.
  * - When `fitAxis` is true, the y axis covers only the chart's values. When it's false, the axis
@@ -31,7 +35,7 @@ export type TileProps = {
   latest: MeasureParts;
   sample: string | null;
   description: string;
-  href: string;
+  spec: QuerySpec;
   legend: LegendKey[];
   x: TimeAxis;
   series: Series[];
@@ -50,15 +54,14 @@ export function Tile({
   latest,
   sample,
   description,
-  href,
+  spec,
   legend,
   x,
   series,
   fitAxis,
 }: TileProps): React.JSX.Element {
   return (
-    // shortcut: a plain link reloads the app, navigate through the router once the explorer route exists (#38)
-    <a className={styles.tile} href={href}>
+    <Link className={styles.tile} search={{ q: canonicalJson(spec) }} to="/explore">
       <TileHead rule={rule} title={title}>
         <span className={styles.latest}>
           <span className={styles.value}>{latest.value}</span>
@@ -90,6 +93,6 @@ export function Tile({
           ))}
         </span>
       )}
-    </a>
+    </Link>
   );
 }
