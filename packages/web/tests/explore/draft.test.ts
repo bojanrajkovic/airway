@@ -9,12 +9,14 @@ import {
   breakdownChoices,
   columnChoices,
   newQuery,
+  nightDates,
   operationChoices,
   orderChoices,
   removeBreakdown,
   removeCalculation,
   setBreakdown,
   setCalculation,
+  setNights,
   setStep,
   stepChoices,
   switchDataset,
@@ -371,5 +373,57 @@ describe("choice lists", () => {
 
     expect(orderChoices(spec, 3)).toStrictEqual([{ column: "source" }]);
     expect(orderChoices(spec, 1)).toStrictEqual([{ column: "type" }, { column: "source" }]);
+  });
+});
+
+describe("nightDates", () => {
+  const lastNight = Temporal.PlainDate.from("2026-12-02");
+
+  it("ends the most recent n nights at last night", () => {
+    const { from, to } = nightDates({ last: 30 }, lastNight);
+
+    expect([from.toString(), to.toString()]).toEqual(["2026-11-03", "2026-12-02"]);
+  });
+
+  it("returns a fixed range's two dates", () => {
+    const { from, to } = nightDates({ from: "2026-10-01", to: "2026-10-14" }, lastNight);
+
+    expect([from.toString(), to.toString()]).toEqual(["2026-10-01", "2026-10-14"]);
+  });
+});
+
+describe("setNights", () => {
+  const samples = querySpec({
+    v: 1,
+    dataset: "samples",
+    nights: { last: 7 },
+    granularity: "30s",
+  });
+
+  it("keeps a step that can cover the new range", () => {
+    const ranged = setNights(samples, { last: 3 })._unsafeUnwrap();
+
+    expect(ranged.spec.nights).toEqual({ last: 3 });
+    expect(ranged.spec.granularity).toBe(Granularity.ThirtySeconds);
+    expect(ranged.resetStep).toBeNull();
+  });
+
+  it("replaces a step that can't cover the new range with auto and returns the replaced step", () => {
+    const ranged = setNights(samples, { last: 30 })._unsafeUnwrap();
+
+    expect(ranged.spec.granularity).toBe("auto");
+    expect(ranged.resetStep).toBe(Granularity.ThirtySeconds);
+  });
+
+  it("keeps a query without a step as it is", () => {
+    const totals = querySpec({ v: 1, dataset: "samples", nights: { last: 7 } });
+    const ranged = setNights(totals, { last: 90 })._unsafeUnwrap();
+
+    expect(ranged.spec.granularity).toBeUndefined();
+    expect(ranged.resetStep).toBeNull();
+  });
+
+  it("returns the contract's issue for a range that ends before it starts", () => {
+    expect(setNights(samples, { from: "2026-12-02", to: "2026-12-01" }).isErr()).toBe(true);
   });
 });

@@ -1,5 +1,6 @@
 import { CalculationOp, LIMITS, nightCount, type QuerySpec } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
+import type { Granularity } from "@airway/contract/registry/define";
 import { useEffect, useEffectEvent, useId, useState } from "react";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { useMediaQuery } from "../lib/useMediaQuery.ts";
@@ -24,12 +25,14 @@ import {
 } from "./draft.ts";
 import {
   calculationChip,
+  nightsText,
   orderLabel,
   rankText,
   removedMessage,
   STEP_LABELS,
   summarizeSpec,
 } from "./labels.ts";
+import { NightsRow } from "./NightsRow.tsx";
 import { OrderEditor } from "./OrderEditor.tsx";
 
 const WHOLE_NUMBER: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
@@ -38,20 +41,23 @@ const WHOLE_NUMBER: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 const choiceLabel = (choice: StepChoice): string =>
   choice === "auto" ? "Auto" : choice === "none" ? "None (totals only)" : STEP_LABELS[choice];
 
-const nightsText = (count: number): string => (count === 1 ? "1 night" : `${String(count)} nights`);
-
 /**
- * Resolves to the draft that the builder edits, the function that receives each edited draft, and
- * the function that runs the draft.
+ * Resolves to the builder's props.
+ *
+ * - `draft` is the query that the builder edits.
+ * - `lastNight` is the night that ended this morning.
+ * - `onChange` receives each edited draft.
+ * - `onRun` runs the draft.
  */
 export type BuilderProps = {
   draft: QuerySpec;
+  lastNight: Temporal.PlainDate;
   onChange: (draft: QuerySpec) => void;
   onRun: () => void;
 };
 
 /**
- * Renders the query builder's Dataset, Calculations, Breakdowns, Order, and Step rows.
+ * Renders the query builder's Dataset, Calculations, Breakdowns, Order, Nights, and Step rows.
  *
  * - After a dataset switch removes clauses or resets the step, a line under the Dataset row lists
  *   the changes until the next edit.
@@ -60,6 +66,8 @@ export type BuilderProps = {
  * - The Order row appears only while the query has breakdowns, and it ends with the Limit field. While
  *   the query has no orders, the row shows how the server ranks the groups, such as "Groups rank
  *   by COUNT, descending".
+ * - The Nights row is a `NightsRow`. After a change of range replaces the step with Auto, a line
+ *   under the row names the replaced step until the next edit.
  * - While the step is Auto, a hint beside the Step select shows the step that Auto picks, such as
  *   "Auto picks Night for 30 nights".
  * - Shift+Enter anywhere in the builder calls `onRun`. By then, the draft includes a number typed
@@ -67,9 +75,10 @@ export type BuilderProps = {
  * - Below 640 px, the builder hides its rows and shows a one-line summary of the draft and an Edit
  *   button. The button shows and hides the rows.
  */
-export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Element {
+export function Builder({ draft, lastNight, onChange, onRun }: BuilderProps): React.JSX.Element {
   const zone = useHomeZone();
   const [switched, setSwitched] = useState<Switched | null>(null);
+  const [rangeReset, setRangeReset] = useState<Granularity | null>(null);
   const choices: StepChoice[] = ["auto", "none", ...stepChoices(draft)];
   const notice =
     switched === null
@@ -100,9 +109,10 @@ export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Ele
     }
   }, [runRequests]);
 
-  // An edit other than a dataset switch clears the line that lists what the last switch removed.
+  // An edit clears the notices from the last dataset switch and the last change of range.
   const edit = (next: QuerySpec): void => {
     setSwitched(null);
+    setRangeReset(null);
     onChange(next);
   };
 
@@ -153,6 +163,7 @@ export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Ele
                   const next = switchDataset(draft, String(key));
 
                   setSwitched(next);
+                  setRangeReset(null);
                   onChange(next.spec);
                 }}
                 value={draft.dataset}
@@ -234,6 +245,15 @@ export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Ele
             />
           </ClauseRow>
         )}
+        <NightsRow
+          draft={draft}
+          lastNight={lastNight}
+          onChange={({ spec, resetStep }) => {
+            edit(spec);
+            setRangeReset(resetStep);
+          }}
+          resetStep={rangeReset}
+        />
         <BuilderRow label="Step">
           {(labelId) => (
             <>

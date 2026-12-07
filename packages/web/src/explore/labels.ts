@@ -62,6 +62,10 @@ export function valueLabel(value: string): string {
   return isNamed(value) ? VALUE_LABELS[value] : value;
 }
 
+/** Returns a count of nights as text, such as `1 night` or `30 nights`. */
+export const nightsText = (count: number): string =>
+  count === 1 ? "1 night" : `${String(count)} nights`;
+
 /** Maps each step to its name in the results header, such as `Week` or `15m`. */
 export const STEP_LABELS: Record<Granularity, string> = {
   [Granularity.TwoSeconds]: "2s",

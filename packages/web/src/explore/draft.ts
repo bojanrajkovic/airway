@@ -14,6 +14,7 @@ import {
   type Calculation,
   type Filter,
   type Having,
+  type Nights,
   type Order,
   type QuerySpec,
   type QuerySpecInput,
@@ -286,6 +287,45 @@ export function autoStep(spec: QuerySpec): Granularity {
     granularityOf(datasetOf(spec), { nights: spec.nights, granularity: "auto" }) ??
     Granularity.Month
   );
+}
+
+/** Resolves to the first and last night of a range, both included. */
+export type NightDates = { from: Temporal.PlainDate; to: Temporal.PlainDate };
+
+/**
+ * Returns the dates that a range of nights covers. The most recent `last` nights end at
+ * `lastNight`, as they do on the server.
+ */
+export function nightDates(nights: Nights, lastNight: Temporal.PlainDate): NightDates {
+  return "last" in nights
+    ? { from: lastNight.subtract({ days: nights.last - 1 }), to: lastNight }
+    : { from: Temporal.PlainDate.from(nights.from), to: Temporal.PlainDate.from(nights.to) };
+}
+
+/**
+ * Resolves to the query with its new range and the step that `setNights` replaced with `auto`, or
+ * null when the step stayed.
+ */
+export type Ranged = Pick<Switched, "spec" | "resetStep">;
+
+/**
+ * Returns `spec` with the range `nights`, or the contract's issues when `parseSpec` rejects the
+ * range. A step that can't cover the new range becomes `auto`.
+ */
+export function setNights(spec: QuerySpec, nights: Nights): Result<Ranged, SpecIssue[]> {
+  const step = spec.granularity;
+  const resetStep =
+    step === undefined ||
+    step === "auto" ||
+    granularitiesFor(datasetOf(spec), nights).includes(step)
+      ? null
+      : step;
+
+  return parseSpec({
+    ...spec,
+    nights,
+    ...(resetStep === null ? {} : { granularity: "auto" }),
+  }).map((next) => ({ spec: next, resetStep }));
 }
 
 /** Resolves to a choice in the Step select: `auto`, `none` for totals only, or a step. */

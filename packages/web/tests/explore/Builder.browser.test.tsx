@@ -23,6 +23,7 @@ function Harness({ start }: { start: QuerySpec }): React.JSX.Element {
     <HomeZoneProvider value="America/New_York">
       <Builder
         draft={draft}
+        lastNight={Temporal.PlainDate.from("2026-12-02")}
         onChange={setDraft}
         onRun={() => {
           setRan(draft.limit);
