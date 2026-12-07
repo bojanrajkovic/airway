@@ -1,0 +1,120 @@
+import type { QuerySpec } from "@airway/contract/query/spec";
+import { useState } from "react";
+import { expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
+import { render } from "vitest-browser-react";
+import { FilterEditor } from "../../src/explore/FilterEditor.tsx";
+import "../../src/styles/base.css";
+import { querySpec } from "../support/results.ts";
+
+const spec = (dataset: string, filters: unknown[] = []): QuerySpec =>
+  querySpec({ v: 1, dataset, nights: { last: 7 }, filters });
+
+/** Renders the editor for the first filter, keeps the draft in React state, and prints its filters. */
+function Harness({ start }: { start: QuerySpec }): React.JSX.Element {
+  const [draft, setDraft] = useState(start);
+
+  return (
+    <>
+      <FilterEditor index={0} onChange={setDraft} spec={draft} />
+      <output>{JSON.stringify(draft.filters)}</output>
+    </>
+  );
+}
+
+type Screen = Awaited<ReturnType<typeof render>>;
+
+async function chooseColumn(screen: Screen, name: string): Promise<void> {
+  await screen.getByRole("combobox", { name: "Column" }).fill(name);
+  await screen.getByRole("option", { name: new RegExp(`^${name}`, "v") }).click();
+}
+
+async function chooseOperator(screen: Screen, label: string): Promise<void> {
+  await screen.getByRole("button", { name: /Operator$/v }).click();
+  await screen.getByRole("option", { name: label, exact: true }).click();
+}
+
+it("labels a number's field with the display unit and puts the typed number in the draft", async () => {
+  const screen = await render(<Harness start={spec("samples")} />);
+
+  await chooseColumn(screen, "leak");
+  await chooseOperator(screen, ">");
+  await screen.getByRole("textbox", { name: "Value (L/min)" }).fill("24");
+  await userEvent.keyboard("{Tab}");
+
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent('[{"column":"leak","op":">","value":24}]');
+});
+
+it("selects = for a chosen column and puts a fixed value's registry spelling in the draft", async () => {
+  const screen = await render(<Harness start={spec("events")} />);
+
+  await chooseColumn(screen, "type");
+  await expect.element(screen.getByRole("button", { name: "= Operator" })).toBeVisible();
+
+  await screen.getByRole("button", { name: /Value$/v }).click();
+  await screen.getByRole("option", { name: "Obstructive apnea" }).click();
+
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent('[{"column":"type","op":"=","value":"obstructive_apnea"}]');
+});
+
+it("keeps the value as a list of one when the operator changes to in, and adds a second value", async () => {
+  const screen = await render(
+    <Harness start={spec("events", [{ column: "type", op: "=", value: "hypopnea" }])} />,
+  );
+
+  await chooseOperator(screen, "in");
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent('[{"column":"type","op":"in","value":["hypopnea"]}]');
+
+  await screen.getByRole("button", { name: /Values$/v }).click();
+  await screen.getByRole("option", { name: "Central apnea" }).click();
+
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent('[{"column":"type","op":"in","value":["hypopnea","central_apnea"]}]');
+});
+
+it("keeps the first value of a list when the operator changes from not in to ≠", async () => {
+  const screen = await render(
+    <Harness
+      start={spec("events", [{ column: "type", op: "not-in", value: ["arousal", "hypopnea"] }])}
+    />,
+  );
+
+  await chooseOperator(screen, "≠");
+
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent('[{"column":"type","op":"!=","value":"arousal"}]');
+});
+
+it("hides the value input for exists and puts the filter in the draft", async () => {
+  const screen = await render(
+    <Harness start={spec("events", [{ column: "duration", op: ">=", value: 10 }])} />,
+  );
+
+  await chooseOperator(screen, "exists");
+
+  await expect.element(screen.getByRole("textbox", { name: "Value (s)" })).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent('[{"column":"duration","op":"exists"}]');
+});
+
+it("clears the value and leaves the draft as it was when another column is chosen", async () => {
+  const screen = await render(
+    <Harness start={spec("events", [{ column: "duration", op: ">=", value: 10 }])} />,
+  );
+
+  await chooseColumn(screen, "type");
+
+  await expect.element(screen.getByRole("button", { name: "Choose a value Value" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent('[{"column":"duration","op":">=","value":10}]');
+});
