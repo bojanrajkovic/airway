@@ -10,6 +10,12 @@ This repo, its issues, PR bodies and comments, test plans, and screenshots are a
 
 `docs/` has one page per area, listed in [docs/README.md](docs/README.md). Each page describes how the code works now and leaves out its history. Update the page in the same PR as the change. Don't add pages or subfolders, because work runs in parallel stacks and a fixed set of pages keeps the stacks from colliding.
 
+Describe the CPAP data folder by what airway finds when it reads the folder, such as a half-written file or a file that changes between polls. Don't say how files get there, because airway doesn't know.
+
+Justify airway's scope by what the machine or the EDF format does, or by what airway can read correctly. Don't add or drop a feature because of what one patient's nights contain.
+
+When a doc or issue states how the machine behaves, cite papers, clinical guides, manuals, or airway's own measurements. Don't cite patents.
+
 ## Code layout
 
 - Each workspace package lives in `packages/<name>/`. Its code goes in `src/`, and its tests go in `tests/` with the same layout as `src/`.
@@ -17,7 +23,8 @@ This repo, its issues, PR bodies and comments, test plans, and screenshots are a
 - Every dependency's version lives in the catalog in `pnpm-workspace.yaml`.
 - Server code reads its config, logger, and clock from the `AppContext` passed to it, never from `process.env` or globals. A module that serves HTTP, such as MCP, exports `routes(ctx): Hono` from its folder.
 - A night is a `Temporal.PlainDate`.
-- A function that can fail returns neverthrow's `Result` (or `ResultAsync`) instead of throwing.
+- A function that can fail returns neverthrow's `Result` (or `ResultAsync`) instead of throwing. Handle it with `map`, `andThen`, `orElse`, and `match`, so the compiler checks both outcomes. Don't branch on `isErr()` and then read `.error`. Call `_unsafeUnwrap()` only in tests.
+- The code uses every TypeScript feature, including enums and parameter properties, so Node can't run the `.ts` source directly. Each script or CLI builds with rolldown, like `packages/synthetic/rolldown.config.ts`.
 
 [docs/development.md](docs/development.md) has the details, including how to add a package, and [docs/server.md](docs/server.md) covers the server's structure.
 
@@ -25,6 +32,7 @@ This repo, its issues, PR bodies and comments, test plans, and screenshots are a
 
 - Each PR covers one concern.
 - Titles follow [Conventional Commits](https://www.conventionalcommits.org): `feat:`, `fix:`, `build:`, and so on. Add `!` when a change raises `derived_version` or migrates the notes schema. Data changes are always breaking.
+- The maintainer writes release notes by hand in the Release Please PR. Split and title PRs by concern, even when the generated changelog reads worse.
 - PRs merge by squash, and the squash commit's body is the PR body, so write the body as a commit message. Test plans and screenshots go in a PR comment.
 - Tests go where logic can be wrong: parsing, scoring, time math, the SQL path, permissions, and data writes. Skip tests for trivial wiring.
 - `pnpm check` must pass. When database code changes, `pnpm test:db` must pass too. [docs/testing.md](docs/testing.md) explains both.
