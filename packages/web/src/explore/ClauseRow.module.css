@@ -1,0 +1,47 @@
+.limit {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.popover {
+  min-width: 280px;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  outline: none;
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding-top: var(--space-8);
+  border-top: var(--rule-width) dotted var(--color-rule-dotted);
+}
+
+.remove :global(.button-base) {
+  --button-text: var(--color-text-destructive);
+}
+
+/* The footer right-aligns Done when it has no Remove button. */
+.footer:not(:has(.remove)) {
+  justify-content: flex-end;
+}
+
+/* Below 640 px, the popover is as wide as the page, and Done closes it. */
+@media (width < 640px) {
+  .popover {
+    width: calc(100vw - 2 * var(--space-16));
+  }
+}
+
+/* At 640 px and wider, a click outside the popover closes it, so the footer has only the Remove button. */
+@media (width >= 640px) {
+  .done,
+  .footer:not(:has(.remove)) {
+    display: none;
+  }
+}
