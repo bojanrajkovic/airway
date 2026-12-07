@@ -355,6 +355,26 @@ export const FilterTime: Story = {
   },
 };
 
+/** Opens the editor of a filter on a list of whole numbers. The editor shows a chip for each number. */
+export const FilterNumbers: Story = {
+  args: {
+    draft: querySpec({
+      v: 1,
+      dataset: "events",
+      nights: { last: 30 },
+      filters: [{ column: "hour_of_night", op: "in", value: [2, 3, 4] }],
+    }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("row", { name: "hour_of_night in 2, 3, 4" }));
+    const field = await screen.findByRole("textbox", { name: "Add a value" });
+    // The popover fades in, so the field becomes visible a moment after the popover opens.
+    await waitFor(async () => {
+      await expect(field).toBeVisible();
+    });
+  },
+};
+
 /** A range of 14 nights leaves every preset unselected. */
 export const OtherNightCount: Story = {
   args: { draft: querySpec({ v: 1, dataset: "nights", nights: { last: 14 } }) },

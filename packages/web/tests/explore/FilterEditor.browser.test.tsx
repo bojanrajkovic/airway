@@ -173,3 +173,42 @@ it("shows a link's time in the home zone on the 24-hour clock", async () => {
   await expect.element(screen.getByText("15", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("EST", { exact: true })).toBeVisible();
 });
+
+it("adds a whole number to a list on Enter and when focus leaves the field, and ignores a repeat", async () => {
+  const screen = await render(<Harness start={spec("events")} />);
+
+  await chooseColumn(screen, "hour_of_night");
+  await chooseOperator(screen, "in");
+  await screen.getByRole("textbox", { name: "Add a value" }).click();
+  await userEvent.keyboard("2{Enter}");
+  await expect.element(screen.getByRole("textbox", { name: "Add a value" })).toHaveValue("");
+
+  await userEvent.keyboard("2{Enter}3{Tab}");
+
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent('[{"column":"hour_of_night","op":"in","value":[2,3]}]');
+});
+
+it("removes a number from a list when Backspace is pressed on its chip", async () => {
+  const screen = await render(
+    <Harness start={spec("events", [{ column: "hour_of_night", op: "in", value: [2, 3, 4] }])} />,
+  );
+
+  // A click at the chip's center lands on its × button, so the test clicks the chip's left edge.
+  await screen.getByRole("row", { name: "3" }).click({ position: { x: 4, y: 4 } });
+  await userEvent.keyboard("{Backspace}");
+
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent('[{"column":"hour_of_night","op":"in","value":[2,4]}]');
+});
+
+it("disables the field at 50 numbers", async () => {
+  const fifty = Array.from({ length: 50 }, (_, index) => index);
+  const screen = await render(
+    <Harness start={spec("events", [{ column: "hour_of_night", op: "in", value: fifty }])} />,
+  );
+
+  await expect.element(screen.getByRole("textbox", { name: "Add a value" })).toBeDisabled();
+});
