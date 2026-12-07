@@ -13,22 +13,45 @@ import {
   type Order,
   type QuerySpec,
 } from "@airway/contract/query/spec";
-import { EventType } from "@airway/contract/derived/values";
+import { AhiOutcome, EventSource, EventType, SessionSource } from "@airway/contract/derived/values";
+import { RuleSet } from "@airway/contract/profile";
 import { Granularity, type Column } from "@airway/contract/registry/define";
 import { displayUnit } from "@airway/contract/registry/units";
 import { storedUnit } from "@airway/edf/columns";
 import { formatCell, formatNumber, shortNightLabel } from "../lib/format.ts";
 import { datasetOf, type OrderTarget, type RemovedClause } from "./draft.ts";
 
-/** Maps each event type to the name that the explorer shows for it. */
-export const EVENT_TYPE_LABELS: Record<EventType, string> = {
+type NamedValue = EventType | EventSource | SessionSource | AhiOutcome | RuleSet;
+
+// Maps each value of a fixed-value column to the name that the explorer shows for it. Each value
+// belongs to one column, so one map covers every column.
+const VALUE_LABELS: Record<NamedValue, string> = {
   [EventType.ObstructiveApnea]: "Obstructive apnea",
   [EventType.CentralApnea]: "Central apnea",
   [EventType.UnclassifiedApnea]: "Unclassified apnea",
   [EventType.Hypopnea]: "Hypopnea",
   [EventType.Arousal]: "Arousal",
   [EventType.Other]: "Other",
+  [EventSource.Resmed]: "Machine",
+  [EventSource.AirwayCandidate]: "Airway candidate",
+  [SessionSource.Str]: "Machine",
+  [SessionSource.Derived]: "Recording files",
+  [AhiOutcome.Match]: "Match",
+  [AhiOutcome.Mismatch]: "Mismatch",
+  [AhiOutcome.NoUsage]: "No usage",
+  [RuleSet.Pediatric]: "Pediatric",
+  [RuleSet.Adult]: "Adult",
 };
+
+const isNamed = (value: string): value is NamedValue => Object.hasOwn(VALUE_LABELS, value);
+
+/**
+ * Returns the name that the explorer shows for a value of a fixed-value column, such as
+ * `Obstructive apnea` for `obstructive_apnea`. Returns a value that has no name unchanged.
+ */
+export function valueLabel(value: string): string {
+  return isNamed(value) ? VALUE_LABELS[value] : value;
+}
 
 /** Maps each step to its name in the results header, such as `Week` or `15m`. */
 export const STEP_LABELS: Record<Granularity, string> = {
@@ -58,20 +81,18 @@ export const STEP_PERIODS: Record<Granularity, string> = {
   [Granularity.Month]: "month",
 };
 
-const isEventType = (value: string): value is EventType =>
-  Object.values<string>(EventType).includes(value);
-
 /**
- * Returns a breakdown value as text. A value from the events dataset's `type` column becomes the
- * event type's name, such as `Obstructive apnea`, and null becomes `(empty)`.
+ * Returns a breakdown value as text. A value from a fixed-value column, such as the events
+ * dataset's `type`, appears as its name, for example `Obstructive apnea`. Null appears as
+ * `(empty)`.
  */
 export function breakdownLabel(cell: Cell, column: ResultColumn, zone: string): string {
   if (cell === null) {
     return "(empty)";
   }
 
-  if (column.label === "type" && typeof cell === "string" && isEventType(cell)) {
-    return EVENT_TYPE_LABELS[cell];
+  if (column.kind === "enum" && typeof cell === "string") {
+    return valueLabel(cell);
   }
 
   return formatCell(cell, column.unit, zone);
