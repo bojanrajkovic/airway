@@ -27,10 +27,16 @@ describe("groupLabel", () => {
     expect(groupLabel(group, [type, hour], ZONE)).toBe("Central apnea · 3");
   });
 
-  it("writes another column's enum values as stored, and an empty value as (empty)", () => {
-    const group = { rank: 1, breakdowns: ["resmed", null], totals: [] };
+  it("writes an event source as its name, and an empty value as (empty)", () => {
+    const group = { rank: 1, breakdowns: ["airway_candidate", null], totals: [] };
 
-    expect(groupLabel(group, [source, hour], ZONE)).toBe("resmed · (empty)");
+    expect(groupLabel(group, [source, hour], ZONE)).toBe("Airway candidate · (empty)");
+  });
+
+  it("writes a value that has no name unchanged", () => {
+    const group = { rank: 1, breakdowns: ["new_value"], totals: [] };
+
+    expect(groupLabel(group, [source], ZONE)).toBe("new_value");
   });
 
   it("labels the one group of a query without breakdowns", () => {

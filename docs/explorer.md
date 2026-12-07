@@ -140,7 +140,7 @@ A [query result](query.md#results) has one series row for each group and bucket.
 - **Shorter steps.** The x axis is a time axis from noon on the first night to noon after the last night, in the home zone. Each point is a bucket's start time and the calculation's value in that bucket. When the next bucket is missing, `chartSeries` adds a null point one step later, so the line breaks across the empty buckets.
 - **Times.** `chartSeries` returns `{ kind: "time" }` for a calculation that returns a time or a date, such as `MAX(ts)`. Only the table shows its values.
 
-`groupLabel` in `src/explore/labels.ts` builds a group's label by joining its breakdown values with ` · `. It writes a value from the events dataset's `type` column as the event type's name, such as "Obstructive apnea", and an empty value as "(empty)". A query without breakdowns has one group, labeled "All rows". `formatCell` in `src/lib/format.ts` writes every other value: a number rounded to its unit's decimals, a date such as "Dec 1", and an instant in the home zone, such as "Dec 2, 05:14 EST".
+`groupLabel` in `src/explore/labels.ts` builds a group's label by joining its breakdown values with ` · `. `valueLabel` returns the name of a value from a fixed-value column, such as "Obstructive apnea" for the event type `obstructive_apnea` and "Recording files" for the session source `derived`. A value that has no name appears unchanged. An empty value appears as "(empty)". A query without breakdowns has one group, labeled "All rows". `formatCell` in `src/lib/format.ts` writes every other value: a number rounded to its unit's decimals, a date such as "Dec 1", and an instant in the home zone, such as "Dec 2, 05:14 EST".
 
 ### Charts
 
