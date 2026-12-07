@@ -8,7 +8,7 @@ const meta = {
   component: ClauseRow,
   args: {
     label: "Calculations",
-    noun: { one: "calculation", many: "calculations" },
+    noun: "calculation",
     chips: ["COUNT", "P95(duration) · s"],
     max: 10,
     renderEditor: () => <TextField label="Column" />,
@@ -39,12 +39,11 @@ export const Chips: Story = {};
 /** A row without clauses has only the add button. */
 export const Empty: Story = { args: { chips: [] } };
 
-/** A row at its limit, with the add button disabled and the count beside it. */
+/** A row at its limit, with the add button disabled. */
 export const AtLimit: Story = {
   args: { max: 2 },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Add calculation" })).toBeDisabled();
-    await expect(canvas.getByText("2 of 2 calculations")).toBeVisible();
   },
 };
 
@@ -64,7 +63,7 @@ export const EditorOpen: Story = {
 export const TrailingContent: Story = {
   args: {
     label: "Order",
-    noun: { one: "order", many: "orders" },
+    noun: "order",
     chips: ["COUNT, descending"],
     children: <span>Limit 100</span>,
   },

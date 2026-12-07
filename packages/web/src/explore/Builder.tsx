@@ -198,7 +198,7 @@ export function Builder({
           renderEditor={(index) => <CalculationEditor index={index} onChange={edit} spec={draft} />}
           label="Calculations"
           max={LIMITS.calculations}
-          noun={{ one: "calculation", many: "calculations" }}
+          noun="calculation"
           // A query needs a calculation, so a COUNT that is the only calculation can't be removed.
           {...(onlyCount
             ? {}
@@ -212,7 +212,7 @@ export function Builder({
           chips={draft.filters.map((one) => filterLabel(draft, one, zone))}
           label="Filters"
           max={LIMITS.filters}
-          noun={{ one: "filter", many: "filters" }}
+          noun="filter"
           onRemove={(index) => {
             edit({ ...draft, filters: draft.filters.toSpliced(index, 1) });
           }}
@@ -222,7 +222,7 @@ export function Builder({
           chips={draft.breakdowns}
           label="Breakdowns"
           max={LIMITS.breakdowns}
-          noun={{ one: "breakdown", many: "breakdowns" }}
+          noun="breakdown"
           onRemove={(index) => {
             edit(removeBreakdown(draft, index));
           }}
@@ -246,7 +246,7 @@ export function Builder({
             chips={draft.orders.map(orderLabel)}
             label="Order"
             max={LIMITS.calculations + LIMITS.breakdowns}
-            noun={{ one: "order", many: "orders" }}
+            noun="order"
             onRemove={(index) => {
               edit({ ...draft, orders: draft.orders.toSpliced(index, 1) });
             }}

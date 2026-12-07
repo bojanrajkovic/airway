@@ -108,7 +108,7 @@ A query can have several clauses of one kind, such as several calculations. `Cla
 - The chips are a React Aria `TagGroup`, so they share one tab stop. The arrow keys move between chips.
 - A click or Enter on a chip opens a popover under the chip. The popover holds the clause's editor. The add button opens the editor for a new clause. The row's caller passes a function that renders the editor's fields for a clause's index. The index of a new clause is the number of chips, so after the editor adds the clause, the popover stays open on the new chip.
 - Delete or Backspace removes the focused chip. A chip's × button and the popover's Remove button remove it too. When the row's only chip is removed, focus moves to the add button.
-- When the query has as many clauses as the spec allows, the add button is disabled. Text beside it shows the count, such as "10 of 10 calculations", and the button's `aria-describedby` points at that text. A disabled button can't take focus, so on a row at its limit, focus moves to the edited clause's chip when the popover closes.
+- When the query has as many clauses as the spec allows, the add button is disabled. A disabled button can't take focus, so on a row at its limit, focus moves to the edited clause's chip when the popover closes.
 - When the row's caller passes `canAdd` as false, the row hides the add button. The Order row passes false once every calculation and breakdown has an order. The button stays while a new clause's popover is open, because the popover is anchored to the button. When that popover closes, focus moves to the new clause's chip.
 - Below 640 px, the popover is as wide as the page and has a Done button that closes it.
 - The row renders its `children` after the add button.

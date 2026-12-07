@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "../ui/aria/Button.tsx";
 import { Dialog } from "../ui/aria/Dialog.tsx";
 import { Popover } from "../ui/aria/Popover.tsx";
@@ -10,7 +10,7 @@ import styles from "./ClauseRow.module.css";
  * Resolves to a clause row's props.
  *
  * - `label` is the row's label, such as `Calculations`.
- * - `noun` is the singular and plural name of a clause, such as `calculation` and `calculations`.
+ * - `noun` is the singular name of a clause, such as `calculation`.
  * - `chips` lists the text of each clause's chip, in the query's order.
  * - `max` is the most clauses that the query can have.
  * - `canAdd` is false when no clause can be added, such as when every calculation and breakdown
@@ -24,7 +24,7 @@ import styles from "./ClauseRow.module.css";
  */
 export type ClauseRowProps = {
   label: string;
-  noun: { one: string; many: string };
+  noun: string;
   chips: readonly string[];
   max: number;
   canAdd?: boolean;
@@ -40,8 +40,7 @@ export type ClauseRowProps = {
  *   editor for a new clause.
  * - The arrow keys move between chips. Delete or Backspace removes the focused chip, and so does
  *   the chip's × button or the popover's Remove button.
- * - When the query has `max` clauses, the add button is disabled, and text beside it shows the
- *   count, such as "10 of 10 calculations".
+ * - When the query has `max` clauses, the add button is disabled.
  * - When `canAdd` is false, the row hides the add button, except while a new clause's popover is
  *   open. The popover is anchored to the button.
  * - Below 640 px, the popover is as wide as the page and has a Done button.
@@ -65,7 +64,6 @@ export function ClauseRow({
   const anchor = useRef<HTMLElement | null>(null);
   const tags = useRef(new Map<number, HTMLElement>());
   const add = useRef<HTMLSpanElement>(null);
-  const limitId = useId();
   const full = chips.length >= max;
   // A new clause's popover is anchored to the add button, so the button stays until the popover closes.
   const showAdd = canAdd || (isOpen && adding);
@@ -165,20 +163,14 @@ export function ClauseRow({
           {showAdd ? (
             <span ref={add}>
               <Button
-                {...(full ? { "aria-describedby": limitId } : {})}
                 isDisabled={full}
                 onPress={() => {
                   open(chips.length);
                 }}
                 variant="quiet"
               >
-                <span aria-hidden>+</span> Add {noun.one}
+                <span aria-hidden>+</span> Add {noun}
               </Button>
-            </span>
-          ) : null}
-          {full && showAdd ? (
-            <span className={styles.limit} id={limitId}>
-              {String(chips.length)} of {String(max)} {noun.many}
             </span>
           ) : null}
           {children}
@@ -192,9 +184,7 @@ export function ClauseRow({
           >
             {target === null ? null : (
               <Dialog
-                aria-label={
-                  chips[target] === undefined ? `Add ${noun.one}` : `Edit ${chips[target]}`
-                }
+                aria-label={chips[target] === undefined ? `Add ${noun}` : `Edit ${chips[target]}`}
                 className={styles.editor}
                 key={opened}
               >
@@ -208,7 +198,7 @@ export function ClauseRow({
                         }}
                         variant="secondary"
                       >
-                        Remove {noun.one}
+                        Remove {noun}
                       </Button>
                     </span>
                   )}
