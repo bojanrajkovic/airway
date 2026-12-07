@@ -1,9 +1,11 @@
+import { lastNightKey } from "@airway/contract/api/last-night";
 import { canonicalJson } from "@airway/contract/query/canonical";
 import { toExploreUrl } from "@airway/contract/query/link";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useState } from "react";
+import { useHomeZone } from "../lib/homeZone.tsx";
 import { EmptyState } from "../ui/EmptyState.tsx";
 import { Builder } from "./Builder.tsx";
 import { newQuery } from "./draft.ts";
@@ -41,6 +43,7 @@ export function ExplorerPage(props: ExplorerPageProps): React.JSX.Element {
   const spec = props.view === "builder" ? props.spec : null;
   const { api } = useRouteContext({ from: "__root__" });
   const navigate = useNavigate();
+  const zone = useHomeZone();
   const pathname = useLocation({ select: (location) => location.pathname });
   const [draft, setDraft] = useState(spec ?? newQuery());
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -130,6 +133,7 @@ export function ExplorerPage(props: ExplorerPageProps): React.JSX.Element {
         props.view === "builder" ? (
           <Builder
             draft={draft}
+            lastNight={lastNightKey(Temporal.Now.instant(), zone)}
             onChange={(next) => {
               longRun.reset();
               setDraft(next);

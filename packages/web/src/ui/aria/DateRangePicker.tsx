@@ -29,7 +29,7 @@ export function DateRangePicker<T extends DateValue>({
 }: DateRangePickerProps<T>) {
   return (
     <AriaDateRangePicker {...props}>
-      <Label>{label}</Label>
+      {label && <Label>{label}</Label>}
       <Group className="react-aria-Group inset">
         <div className="date-fields">
           <DateInput slot="start">{segment => <DateSegment segment={segment} />}</DateInput>

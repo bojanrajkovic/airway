@@ -12,7 +12,12 @@ import { withRouterAt } from "../support/router.tsx";
 
 const meta = {
   component: Builder,
-  args: { draft: newQuery(), onChange: fn(), onRun: fn() },
+  args: {
+    draft: newQuery(),
+    lastNight: Temporal.PlainDate.from("2026-12-02"),
+    onChange: fn(),
+    onRun: fn(),
+  },
   decorators: [withRouterAt("/explore")],
   parameters: { gutter: false },
   // The story keeps the draft in React state and renders the builder in the explorer's layout.
@@ -258,6 +263,24 @@ export const EveryOrder: Story = {
     await expect(canvas.getByRole("row", { name: "type, ascending" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Add order" })).toBeNull();
   },
+};
+
+/** A change from 7 to 30 nights, which a 30s step can't cover. */
+export const NightsStepReset: Story = {
+  args: {
+    draft: querySpec({ v: 1, dataset: "samples", nights: { last: 7 }, granularity: "30s" }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("radio", { name: "Last 30 nights" }));
+    await expect(
+      canvas.getByText("Step changed to Auto because a 30s step covers at most 7 nights."),
+    ).toBeVisible();
+  },
+};
+
+/** A range of 14 nights leaves every preset unselected. */
+export const OtherNightCount: Story = {
+  args: { draft: querySpec({ v: 1, dataset: "nights", nights: { last: 14 } }) },
 };
 
 const longQuery = querySpec({
