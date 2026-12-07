@@ -6,6 +6,8 @@ import {
   calculationChip,
   groupLabel,
   nightsLabel,
+  orderLabel,
+  rankText,
   removedMessage,
   shownColumns,
   summarizeSpec,
@@ -153,6 +155,34 @@ describe("calculationChip", () => {
     );
     expect(calculationChip(events, { op: CalculationOp.Max, column: "night" })).toBe("MAX(night)");
     expect(calculationChip(nights, { op: CalculationOp.Avg, column: "ahi" })).toBe("AVG(ahi)");
+  });
+});
+
+describe("orderLabel", () => {
+  it("writes the calculation or the breakdown, then the direction", () => {
+    expect(
+      orderLabel({ op: CalculationOp.P95, column: "duration", order: SortOrder.Descending }),
+    ).toBe("P95(duration), descending");
+    expect(orderLabel({ column: "type", order: SortOrder.Ascending })).toBe("type, ascending");
+  });
+});
+
+describe("rankText", () => {
+  const byType = {
+    v: 1,
+    dataset: "events",
+    nights: { last: 30 },
+    calculations: [{ op: "P95", column: "duration" }, { op: "COUNT" }],
+    breakdowns: ["type"],
+  };
+
+  it("names the first calculation for a query with breakdowns and without orders", () => {
+    expect(rankText(querySpec(byType))).toBe("Groups rank by P95(duration), descending");
+  });
+
+  it("returns null for a query with an order, and for a query without breakdowns", () => {
+    expect(rankText(querySpec({ ...byType, orders: [{ column: "type" }] }))).toBeNull();
+    expect(rankText(querySpec({ ...byType, breakdowns: [] }))).toBeNull();
   });
 });
 

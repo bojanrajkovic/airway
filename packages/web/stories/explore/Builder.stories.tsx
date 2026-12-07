@@ -206,3 +206,56 @@ export const BreakdownLimit: Story = {
     await expect(canvas.getByText("3 of 3 breakdowns")).toBeVisible();
   },
 };
+
+/** A query with a breakdown and no orders, so the Order row shows how the server ranks the groups. */
+export const DefaultRank: Story = {
+  args: { draft: eventsQuery([{ op: "COUNT" }, { op: "P95", column: "duration" }], ["type"]) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Groups rank by COUNT, descending")).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Limit" })).toHaveValue("100");
+  },
+};
+
+/** An order's editor, with the order by P95(duration) set to ascending. */
+export const OrderEditor: Story = {
+  args: {
+    draft: querySpec({
+      v: 1,
+      dataset: "events",
+      nights: { last: 90 },
+      calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
+      breakdowns: ["type"],
+      orders: [{ op: "P95", column: "duration", order: "ascending" }],
+    }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("row", { name: "P95(duration), ascending" }));
+    const direction = await screen.findByRole("radio", { name: "Ascending" });
+    // The popover fades in, so the toggle becomes visible a moment after the popover opens.
+    await waitFor(async () => {
+      await expect(direction).toBeVisible();
+    });
+    await expect(direction).toBeChecked();
+  },
+};
+
+/** A query with an order on its calculation and on its breakdown. The Order row hides the add button. */
+export const EveryOrder: Story = {
+  args: {
+    draft: querySpec({
+      v: 1,
+      dataset: "events",
+      nights: { last: 90 },
+      calculations: [{ op: "COUNT" }],
+      breakdowns: ["type"],
+      orders: [
+        { op: "COUNT", order: "descending" },
+        { column: "type", order: "ascending" },
+      ],
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("row", { name: "type, ascending" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Add order" })).toBeNull();
+  },
+};

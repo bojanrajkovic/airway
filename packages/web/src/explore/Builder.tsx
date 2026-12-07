@@ -1,6 +1,7 @@
 import { CalculationOp, LIMITS, nightCount, type QuerySpec } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
+import { NumberField } from "../ui/aria/NumberField.tsx";
 import { Select, SelectItem } from "../ui/aria/Select.tsx";
 import { BreakdownEditor } from "./BreakdownEditor.tsx";
 import styles from "./Builder.module.css";
@@ -9,6 +10,7 @@ import { CalculationEditor } from "./CalculationEditor.tsx";
 import { ClauseRow } from "./ClauseRow.tsx";
 import {
   autoStep,
+  orderChoices,
   removeBreakdown,
   removeCalculation,
   setStep,
@@ -17,7 +19,10 @@ import {
   type StepChoice,
   type Switched,
 } from "./draft.ts";
-import { calculationChip, removedMessage, STEP_LABELS } from "./labels.ts";
+import { calculationChip, orderLabel, rankText, removedMessage, STEP_LABELS } from "./labels.ts";
+import { OrderEditor } from "./OrderEditor.tsx";
+
+const WHOLE_NUMBER: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 
 /** Returns a choice's label in the Step select, such as `Auto` or `Week`. */
 const choiceLabel = (choice: StepChoice): string =>
@@ -36,13 +41,19 @@ export type BuilderProps = {
 };
 
 /**
- * Renders the query builder's Dataset, Calculations, Breakdowns, and Step rows. After a dataset
- * switch removes clauses or resets the step, a line under the Dataset row lists the changes until
- * the next edit. The Calculations row shows a chip for each calculation, and a chip opens a
- * `CalculationEditor`. The Breakdowns row shows a chip for each breakdown, and a chip opens a
- * `BreakdownEditor`. While the step is Auto, a hint beside the Step select shows the step that
- * Auto picks, such as "Auto picks Night for 30 nights". Shift+Enter anywhere in the builder calls
- * `onRun`.
+ * Renders the query builder's Dataset, Calculations, Breakdowns, Order, and Step rows.
+ *
+ * - After a dataset switch removes clauses or resets the step, a line under the Dataset row lists
+ *   the changes until the next edit.
+ * - The Calculations, Breakdowns, and Order rows show a chip for each clause. A chip opens a
+ *   `CalculationEditor`, a `BreakdownEditor`, or an `OrderEditor`.
+ * - The Order row appears only while the query has breakdowns, and it ends with the Limit field. While
+ *   the query has no orders, the row shows how the server ranks the groups, such as "Groups rank
+ *   by COUNT, descending".
+ * - While the step is Auto, a hint beside the Step select shows the step that Auto picks, such as
+ *   "Auto picks Night for 30 nights".
+ * - Shift+Enter anywhere in the builder calls `onRun`. By then, the draft includes a number typed
+ *   in the Limit field.
  */
 export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Element {
   const [switched, setSwitched] = useState<Switched | null>(null);
@@ -60,6 +71,17 @@ export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Ele
           .join(" ");
   const onlyCount =
     draft.calculations.length === 1 && draft.calculations[0]?.op === CalculationOp.Count;
+  const rank = rankText(draft);
+  const [runRequests, setRunRequests] = useState(0);
+  const run = useEffectEvent(onRun);
+
+  // Shift+Enter calls `onRun` after the next render, so the draft includes the edit that the
+  // focused field saved on blur.
+  useEffect(() => {
+    if (runRequests > 0) {
+      run();
+    }
+  }, [runRequests]);
 
   // An edit other than a dataset switch clears the line that lists what the last switch removed.
   const edit = (next: QuerySpec): void => {
@@ -76,7 +98,14 @@ export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Ele
         if (event.key === "Enter" && event.shiftKey) {
           event.preventDefault();
           event.stopPropagation();
-          onRun();
+
+          // The Limit field saves its text on blur.
+          if (event.target instanceof HTMLInputElement) {
+            event.target.blur();
+            event.target.focus();
+          }
+
+          setRunRequests((count) => count + 1);
         }
       }}
     >
@@ -140,6 +169,38 @@ export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Ele
           />
         )}
       />
+      {/* Orders rank the groups and the limit caps them, and a query without breakdowns has one group. */}
+      {draft.breakdowns.length === 0 ? null : (
+        <ClauseRow
+          // The add button appears while a calculation or a breakdown has no order.
+          canAdd={orderChoices(draft, draft.orders.length).length > 0}
+          chips={draft.orders.map(orderLabel)}
+          label="Order"
+          max={LIMITS.calculations + LIMITS.breakdowns}
+          noun={{ one: "order", many: "orders" }}
+          onRemove={(index) => {
+            edit({ ...draft, orders: draft.orders.toSpliced(index, 1) });
+          }}
+          renderEditor={(index) => <OrderEditor index={index} onChange={edit} spec={draft} />}
+        >
+          {rank === null ? null : <span className={styles.hint}>{rank}</span>}
+          <NumberField
+            className={({ defaultClassName }) => `${defaultClassName ?? ""} ${styles.limit}`}
+            formatOptions={WHOLE_NUMBER}
+            label="Limit"
+            maxValue={LIMITS.limit}
+            minValue={1}
+            // An emptied field reports NaN, and the draft's limit stays as it was.
+            onChange={(limit) => {
+              if (!Number.isNaN(limit)) {
+                edit({ ...draft, limit });
+              }
+            }}
+            step={1}
+            value={draft.limit}
+          />
+        </ClauseRow>
+      )}
       <BuilderRow label="Step">
         {(labelId) => (
           <>
