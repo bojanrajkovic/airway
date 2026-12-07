@@ -27,7 +27,7 @@ import {
 } from "@airway/contract/registry/define";
 import { displayUnit, toStored, type ColumnUnit } from "@airway/contract/registry/units";
 import type { Statement } from "./run.ts";
-import { storedUnit } from "./units.ts";
+import { storedUnit } from "@airway/edf/columns";
 
 /** Describes one column of a compiled statement's rows. */
 export type OutputColumn = ResultColumn & {
