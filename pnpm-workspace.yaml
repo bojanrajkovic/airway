@@ -26,9 +26,9 @@ catalog:
   "@stylistic/eslint-plugin": 6.0.1
   "@tanstack/react-query": 5.108.4
   "@tanstack/react-router": 1.170.46
-  "@trpc/client": 11.36.1
-  "@trpc/server": 11.36.1
-  "@trpc/tanstack-react-query": 11.36.1
+  "@trpc/client": 11.36.2
+  "@trpc/server": 11.36.2
+  "@trpc/tanstack-react-query": 11.36.2
   # Every tsconfig extends this alias, so a Node major bump changes only this line.
   "@tsconfig/node": npm:@tsconfig/node26@26.0.2
   "@tsconfig/strictest": 2.0.9
