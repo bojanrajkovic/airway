@@ -6,8 +6,8 @@ import { Builder } from "../../src/explore/Builder.tsx";
 import "../../src/styles/base.css";
 import { querySpec } from "../support/results.ts";
 
-const events = (calculations: unknown[]): QuerySpec =>
-  querySpec({ v: 1, dataset: "events", nights: { last: 30 }, calculations });
+const events = (calculations: unknown[], breakdowns: string[] = []): QuerySpec =>
+  querySpec({ v: 1, dataset: "events", nights: { last: 30 }, calculations, breakdowns });
 
 /** Renders the builder with its draft in React state, as the explorer page holds it. */
 function Harness({ start }: { start: QuerySpec }): React.JSX.Element {
@@ -103,4 +103,38 @@ it("replaces the only calculation with a COUNT when its chip is removed", async 
   await screen.getByRole("button", { name: "Remove MAX(duration) · s" }).click();
 
   await expect.element(screen.getByRole("row", { name: "COUNT" })).toBeVisible();
+});
+
+it("adds a breakdown and closes its editor when a column is chosen", async () => {
+  const screen = await render(<Harness start={events([{ op: "COUNT" }], ["source"])} />);
+
+  await screen.getByRole("button", { name: "Add breakdown" }).click();
+  await screen.getByRole("combobox", { name: "Column" }).click();
+
+  // The list leaves out `source`, which the query already breaks down by.
+  await expect.element(screen.getByRole("option", { name: "source" })).not.toBeInTheDocument();
+
+  await screen.getByRole("option", { name: "type What kind of event it is." }).click();
+
+  await expect.element(screen.getByRole("row", { name: "type" })).toBeVisible();
+  await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("disables the add button when the query has three breakdowns", async () => {
+  const screen = await render(
+    <Harness start={events([{ op: "COUNT" }], ["type", "source", "session"])} />,
+  );
+
+  await expect.element(screen.getByRole("button", { name: "Add breakdown" })).toBeDisabled();
+  await expect.element(screen.getByText("3 of 3 breakdowns")).toBeVisible();
+});
+
+it("moves focus to the new chip when adding the third breakdown disables the add button", async () => {
+  const screen = await render(<Harness start={events([{ op: "COUNT" }], ["source", "session"])} />);
+
+  await screen.getByRole("button", { name: "Add breakdown" }).click();
+  await screen.getByRole("combobox", { name: "Column" }).click();
+  await screen.getByRole("option", { name: "type What kind of event it is." }).click();
+
+  await expect.element(screen.getByRole("row", { name: "type" })).toHaveFocus();
 });
