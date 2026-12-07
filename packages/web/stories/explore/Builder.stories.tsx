@@ -189,7 +189,6 @@ export const CalculationLimit: Story = {
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Add calculation" })).toBeDisabled();
-    await expect(canvas.getByText("10 of 10 calculations")).toBeVisible();
   },
 };
 
@@ -212,7 +211,6 @@ export const BreakdownLimit: Story = {
   args: { draft: eventsQuery([{ op: "COUNT" }], ["type", "source", "session"]) },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Add breakdown" })).toBeDisabled();
-    await expect(canvas.getByText("3 of 3 breakdowns")).toBeVisible();
   },
 };
 

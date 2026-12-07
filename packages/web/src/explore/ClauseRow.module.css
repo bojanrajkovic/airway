@@ -1,8 +1,3 @@
-.limit {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-}
-
 .popover {
   min-width: 280px;
 }

@@ -212,7 +212,6 @@ it("disables the add button when the query has three breakdowns", async () => {
   );
 
   await expect.element(screen.getByRole("button", { name: "Add breakdown" })).toBeDisabled();
-  await expect.element(screen.getByText("3 of 3 breakdowns")).toBeVisible();
 });
 
 it("adds an order by a breakdown as descending, and the toggle changes its direction", async () => {

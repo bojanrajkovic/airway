@@ -11,7 +11,7 @@ const row = (props: Partial<ClauseRowProps> = {}): React.JSX.Element => (
     renderEditor={(index) => <p>Fields for {index}</p>}
     label="Calculations"
     max={10}
-    noun={{ one: "calculation", many: "calculations" }}
+    noun="calculation"
     {...props}
   />
 );
@@ -101,10 +101,9 @@ it("moves focus to the new chip when the popover closes and the row is at the li
   await expect.element(screen.getByRole("row", { name: "MAX(duration)" })).toHaveFocus();
 });
 
-it("disables the add button at the limit and describes it with the count", async () => {
+it("disables the add button at the limit", async () => {
   const screen = await render(row({ max: 2 }));
   const add = screen.getByRole("button", { name: "Add calculation" });
 
   await expect.element(add).toBeDisabled();
-  await expect.element(add).toHaveAccessibleDescription("2 of 2 calculations");
 });
