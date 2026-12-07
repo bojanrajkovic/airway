@@ -47,7 +47,7 @@ flowchart TD
 ```
 
 - `ExplorerPage` holds the draft in React state. It starts from the applied query, or from `newQuery()` in `src/explore/draft.ts` when the URL has no query. `newQuery()` returns a COUNT of `nights` over the last 30 nights, with the step `auto`. The routes set `ExplorerPage`'s React key to the query's canonical JSON, so a new URL remounts the page with a new draft.
-- The draft is always a valid spec. Each edit calls a function in `draft.ts`, and each of those functions returns a spec that `parseSpec` accepts.
+- The draft is always a valid spec. Each edit calls a function in `draft.ts`, which returns a spec that `parseSpec` accepts or the issues that `parseSpec` found. The draft changes only when the function returns a spec.
 - Run, or Shift+Enter anywhere in the builder, navigates to `/explore` with the draft's canonical JSON as `q`, even on a `/s/$code` page. Plain Enter doesn't run.
 - Run always calls `query.run`, so each Run adds a history row. Back, Forward, opening a History entry, and opening a link reuse a cached result.
   - When the draft is unchanged on `/explore`, Run calls `query.run` for the applied query and `query.tile` for the "All groups" row. The old results stay on screen until the new ones arrive. `runOptions` sets `staleTime: Infinity` and turns off refetching on focus and reconnect, so only Run repeats a query.
@@ -79,6 +79,16 @@ A query can have several clauses of one kind, such as several calculations. `Cla
 - When the query has as many clauses as the spec allows, the add button is disabled. Text beside it shows the count, such as "10 of 10 calculations", and the button's `aria-describedby` points at that text. A disabled button can't take focus, so on a row at its limit, focus moves to the edited clause's chip when the popover closes.
 - Below 640 px, the popover is as wide as the page and has a Done button that closes it.
 - The row renders its `children` after the add button.
+
+### Clause edits
+
+`draft.ts` has the functions that edit the draft's calculations and breakdowns, and the functions that list an editor's choices.
+
+- `setCalculation(spec, index, next)` replaces the calculation at `index`. When `index` is the number of calculations, it adds `next` after the last one. Each order and having that named the replaced calculation names `next` in the result. `setCalculation` removes a having whose value `next` can't be compared with. For example, it removes a having that compares `MAX(night)` with a date when the calculation becomes `COUNT`.
+- `removeCalculation(spec, index)` removes a calculation and the orders and havings that name it. A query needs at least one calculation, so removing the only one leaves a `COUNT`.
+- `setBreakdown(spec, index, column)` replaces or adds a breakdown the same way as `setCalculation`. An order that sorted by the replaced breakdown sorts by `column` in the result. `removeBreakdown(spec, index)` removes a breakdown and the order that sorts by it.
+- `setCalculation` and `setBreakdown` return a neverthrow `Result`. They pass the edited query to `parseSpec`, and they return its issues when it rejects the query, for example because the query already has the calculation.
+- `operationChoices`, `columnChoices`, `breakdownChoices`, and `orderChoices` list the choices for the clause at an index. A query can't repeat a calculation, a breakdown, or an order, so each list leaves out the choices that another clause of the query uses. `columnChoices` and `breakdownChoices` return `Column` objects from the registry, so an editor can show each column's unit and description.
 
 ## Results
 
