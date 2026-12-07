@@ -41,7 +41,7 @@ export type ExplorerPageProps = { view: "builder"; spec: QuerySpec | null } | { 
  */
 export function ExplorerPage(props: ExplorerPageProps): React.JSX.Element {
   const spec = props.view === "builder" ? props.spec : null;
-  const { api } = useRouteContext({ from: "__root__" });
+  const { api, status } = useRouteContext({ from: "__root__" });
   const navigate = useNavigate();
   const zone = useHomeZone();
   const pathname = useLocation({ select: (location) => location.pathname });
@@ -133,6 +133,7 @@ export function ExplorerPage(props: ExplorerPageProps): React.JSX.Element {
         props.view === "builder" ? (
           <Builder
             draft={draft}
+            imported={status.nights}
             lastNight={lastNightKey(Temporal.Now.instant(), zone)}
             onChange={(next) => {
               longRun.reset();

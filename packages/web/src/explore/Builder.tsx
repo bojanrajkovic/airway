@@ -1,3 +1,4 @@
+import type { AppStatus } from "@airway/contract/api/status";
 import { CalculationOp, LIMITS, nightCount, type QuerySpec } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
 import type { Granularity } from "@airway/contract/registry/define";
@@ -46,12 +47,14 @@ const choiceLabel = (choice: StepChoice): string =>
  *
  * - `draft` is the query that the builder edits.
  * - `lastNight` is the night that ended this morning.
+ * - `imported` is the first and last imported night, or null before the first import.
  * - `onChange` receives each edited draft.
  * - `onRun` runs the draft.
  */
 export type BuilderProps = {
   draft: QuerySpec;
   lastNight: Temporal.PlainDate;
+  imported: AppStatus["nights"];
   onChange: (draft: QuerySpec) => void;
   onRun: () => void;
 };
@@ -71,11 +74,17 @@ export type BuilderProps = {
  * - While the step is Auto, a hint beside the Step select shows the step that Auto picks, such as
  *   "Auto picks Night for 30 nights".
  * - Shift+Enter anywhere in the builder calls `onRun`. By then, the draft includes a number typed
- *   in the Limit field.
+ *   in the Limit field or a date typed in the Nights row.
  * - Below 640 px, the builder hides its rows and shows a one-line summary of the draft and an Edit
  *   button. The button shows and hides the rows.
  */
-export function Builder({ draft, lastNight, onChange, onRun }: BuilderProps): React.JSX.Element {
+export function Builder({
+  draft,
+  lastNight,
+  imported,
+  onChange,
+  onRun,
+}: BuilderProps): React.JSX.Element {
   const zone = useHomeZone();
   const [switched, setSwitched] = useState<Switched | null>(null);
   const [rangeReset, setRangeReset] = useState<Granularity | null>(null);
@@ -126,8 +135,11 @@ export function Builder({ draft, lastNight, onChange, onRun }: BuilderProps): Re
           event.preventDefault();
           event.stopPropagation();
 
-          // The Limit field saves its text on blur.
-          if (event.target instanceof HTMLInputElement) {
+          // The Limit field and the Nights row's dates save on blur. A date segment is a spin button.
+          if (
+            event.target instanceof HTMLElement &&
+            event.target.matches("input, [role=spinbutton]")
+          ) {
             event.target.blur();
             event.target.focus();
           }
@@ -247,6 +259,7 @@ export function Builder({ draft, lastNight, onChange, onRun }: BuilderProps): Re
         )}
         <NightsRow
           draft={draft}
+          imported={imported}
           lastNight={lastNight}
           onChange={({ spec, resetStep }) => {
             edit(spec);

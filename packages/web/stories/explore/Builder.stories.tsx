@@ -14,6 +14,10 @@ const meta = {
   component: Builder,
   args: {
     draft: newQuery(),
+    imported: {
+      first: Temporal.PlainDate.from("2026-10-24"),
+      last: Temporal.PlainDate.from("2026-12-02"),
+    },
     lastNight: Temporal.PlainDate.from("2026-12-02"),
     onChange: fn(),
     onRun: fn(),
@@ -281,6 +285,35 @@ export const NightsStepReset: Story = {
 /** A range of 14 nights leaves every preset unselected. */
 export const OtherNightCount: Story = {
   args: { draft: querySpec({ v: 1, dataset: "nights", nights: { last: 14 } }) },
+};
+
+const fixed = querySpec({
+  v: 1,
+  dataset: "nights",
+  nights: { from: "2026-10-01", to: "2026-12-02" },
+});
+
+/** Two dates select Custom. The first date is before the imported nights, which start on Oct 24. */
+export const NightsOutsideImports: Story = {
+  args: { draft: fixed },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("The imported nights are Oct 24 – Dec 2, 2026.")).toBeVisible();
+  },
+};
+
+/** Opens the calendar on a Custom range. The days outside the imported nights are disabled. */
+export const NightsCalendar: Story = {
+  args: {
+    draft: querySpec({
+      v: 1,
+      dataset: "nights",
+      nights: { from: "2026-11-09", to: "2026-11-22" },
+    }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /^Calendar/v }));
+    await expect(await screen.findByRole("dialog")).toBeVisible();
+  },
 };
 
 const longQuery = querySpec({
