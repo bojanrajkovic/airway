@@ -69,6 +69,7 @@ flowchart TD
   - **Operator** is a select with the operators that the contract's `operationsFor` returns for the column.
   - `FilterValue` (`src/explore/FilterValue.tsx`) renders the value input, which depends on the column and the operator:
     - A number column has a number field. Its label has the column's display unit, such as "Value (L/min)". The draft holds the number in that unit, and the server converts it to the stored unit.
+    - For `in` and `not-in` on a column of whole numbers, `NumberChips` (`src/explore/NumberChips.tsx`) lists the numbers as chips. Enter in its field adds the typed number, and so does moving focus out of the field. The field ignores a number that's already in the list. At 50 numbers, the field is disabled.
     - A column with fixed values has a select that lists each value by its name. The draft holds the registry's spelling. For `in` and `not-in`, the select takes several values.
     - A yes/no column has a switch, whose label reads "True" or "False". A switch always shows a value, so choosing a yes/no column starts the filter as true.
     - A date column has a date field.

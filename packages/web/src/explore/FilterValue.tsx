@@ -14,6 +14,7 @@ import { Select, SelectItem } from "../ui/aria/Select.tsx";
 import { Switch } from "../ui/aria/Switch.tsx";
 import type { FilterFields } from "./draft.ts";
 import { columnUnit, valueLabel } from "./labels.ts";
+import { NumberChips } from "./NumberChips.tsx";
 
 const LISTS: readonly FilterOperation[] = valuesOf(Membership);
 const WHOLE_NUMBER: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
@@ -45,6 +46,7 @@ export type FilterValueProps = {
  *
  * - A number column has a number field. Its label has the column's display unit, such as
  *   "Value (L/min)". The field reports the number when focus leaves it or the reader presses Enter.
+ * - For `in` and `not-in` on a column of whole numbers, `NumberChips` lists the numbers as chips.
  * - A column with fixed values has a select that lists each value by its name. For `in` and
  *   `not-in`, the select takes several values.
  * - A yes/no column has a switch, whose label reads "True" or "False".
@@ -66,7 +68,12 @@ export function FilterValue({
     case "number":
     case "integer": {
       if (list) {
-        return null;
+        return (
+          <NumberChips
+            onChange={onChange}
+            values={Array.isArray(value) ? value.filter((one) => typeof one === "number") : []}
+          />
+        );
       }
 
       const unit = columnUnit(dataset, column);
