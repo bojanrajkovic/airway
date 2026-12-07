@@ -156,7 +156,7 @@ export function nightsLabel({ from, to }: QueryResult["nights"]): string {
  * Returns a range of nights as dates, such as `Sep 4 – Dec 2, 2026`, or as one date when the range
  * covers one night.
  */
-function datesLabel({ from, to }: QueryResult["nights"]): string {
+export function datesLabel({ from, to }: QueryResult["nights"]): string {
   const end = `${shortNightLabel(to)}, ${String(to.year)}`;
 
   if (from.equals(to)) {

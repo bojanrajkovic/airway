@@ -13,24 +13,31 @@ const events = (calculations: unknown[], breakdowns: string[] = []): QuerySpec =
 
 /**
  * Renders the builder with its draft in React state, as the explorer page holds it. When the
- * builder calls `onRun`, the harness shows the limit of the draft at that moment.
+ * builder calls `onRun`, the harness shows the limit and the nights of the draft at that moment.
  */
 function Harness({ start }: { start: QuerySpec }): React.JSX.Element {
   const [draft, setDraft] = useState(start);
   const [ran, setRan] = useState<number | null>(null);
+  const [ranNights, setRanNights] = useState("");
 
   return (
     <HomeZoneProvider value="America/New_York">
       <Builder
         draft={draft}
+        imported={{
+          first: Temporal.PlainDate.from("2026-10-24"),
+          last: Temporal.PlainDate.from("2026-12-02"),
+        }}
         lastNight={Temporal.PlainDate.from("2026-12-02")}
         onChange={setDraft}
         onRun={() => {
           setRan(draft.limit);
+          setRanNights(JSON.stringify(draft.nights));
         }}
       />
       <output>{JSON.stringify(draft.calculations)}</output>
       {ran === null ? null : <p>Ran with limit {ran}</p>}
+      {ran === null ? null : <p>Ran over {ranNights}</p>}
     </HomeZoneProvider>
   );
 }
@@ -318,4 +325,16 @@ it("moves focus to the new chip when adding the third breakdown disables the add
   await screen.getByRole("option", { name: "type What kind of event it is." }).click();
 
   await expect.element(screen.getByRole("row", { name: "type" })).toHaveFocus();
+});
+
+it("runs with a date typed in the Nights row when Shift+Enter is pressed in the date", async () => {
+  const screen = await render(<Harness start={events([{ op: "COUNT" }])} />);
+
+  await screen.getByRole("spinbutton", { name: /^day, Start Date/v }).click();
+  await userEvent.keyboard("10");
+  await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+
+  await expect
+    .element(screen.getByText('Ran over {"from":"2026-11-10","to":"2026-12-02"}'))
+    .toBeVisible();
 });

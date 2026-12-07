@@ -1,3 +1,4 @@
+import type { AppStatus } from "@airway/contract/api/status";
 import { valuesOf } from "@airway/contract/enum";
 import { DATASETS } from "@airway/contract/registry/datasets";
 import { Granularity, type Column, type Dataset } from "@airway/contract/registry/define";
@@ -300,6 +301,26 @@ export function nightDates(nights: Nights, lastNight: Temporal.PlainDate): Night
   return "last" in nights
     ? { from: lastNight.subtract({ days: nights.last - 1 }), to: lastNight }
     : { from: Temporal.PlainDate.from(nights.from), to: Temporal.PlainDate.from(nights.to) };
+}
+
+/**
+ * Returns `dates` as a fixed range, with each date moved inside the imported nights. Before the
+ * first import, `imported` is null and the dates stay as they are.
+ */
+export function fixedRange({ from, to }: NightDates, imported: AppStatus["nights"]): Nights {
+  const inside = (date: Temporal.PlainDate): Temporal.PlainDate => {
+    if (imported === null) {
+      return date;
+    }
+
+    if (Temporal.PlainDate.compare(date, imported.first) < 0) {
+      return imported.first;
+    }
+
+    return Temporal.PlainDate.compare(date, imported.last) > 0 ? imported.last : date;
+  };
+
+  return { from: inside(from).toString(), to: inside(to).toString() };
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   autoStep,
   breakdownChoices,
   columnChoices,
+  fixedRange,
   newQuery,
   nightDates,
   operationChoices,
@@ -425,5 +426,31 @@ describe("setNights", () => {
 
   it("returns the contract's issue for a range that ends before it starts", () => {
     expect(setNights(samples, { from: "2026-12-02", to: "2026-12-01" }).isErr()).toBe(true);
+  });
+});
+
+describe("fixedRange", () => {
+  const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
+  const imported = { first: date("2026-10-24"), last: date("2026-12-02") };
+
+  it("moves a first date before the imported nights to the first imported night", () => {
+    expect(fixedRange({ from: date("2026-09-04"), to: date("2026-12-02") }, imported)).toEqual({
+      from: "2026-10-24",
+      to: "2026-12-02",
+    });
+  });
+
+  it("returns the last imported night for a range after the imported nights", () => {
+    expect(fixedRange({ from: date("2026-12-10"), to: date("2026-12-16") }, imported)).toEqual({
+      from: "2026-12-02",
+      to: "2026-12-02",
+    });
+  });
+
+  it("returns the dates unchanged when nothing is imported", () => {
+    expect(fixedRange({ from: date("2026-09-04"), to: date("2026-12-02") }, null)).toEqual({
+      from: "2026-09-04",
+      to: "2026-12-02",
+    });
   });
 });
