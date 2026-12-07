@@ -12,6 +12,7 @@ import { BreakdownEditor } from "./BreakdownEditor.tsx";
 import styles from "./Builder.module.css";
 import { BuilderRow } from "./BuilderRow.tsx";
 import { CalculationEditor } from "./CalculationEditor.tsx";
+import { FilterEditor } from "./FilterEditor.tsx";
 import { ClauseRow } from "./ClauseRow.tsx";
 import {
   autoStep,
@@ -26,6 +27,7 @@ import {
 } from "./draft.ts";
 import {
   calculationChip,
+  filterLabel,
   nightsText,
   orderLabel,
   rankText,
@@ -60,12 +62,13 @@ export type BuilderProps = {
 };
 
 /**
- * Renders the query builder's Dataset, Calculations, Breakdowns, Order, Nights, and Step rows.
+ * Renders the query builder's Dataset, Calculations, Filters, Breakdowns, Order, Nights, and Step
+ * rows.
  *
  * - After a dataset switch removes clauses or resets the step, a line under the Dataset row lists
  *   the changes until the next edit.
- * - The Calculations, Breakdowns, and Order rows show a chip for each clause. A chip opens a
- *   `CalculationEditor`, a `BreakdownEditor`, or an `OrderEditor`.
+ * - The Calculations, Filters, Breakdowns, and Order rows show a chip for each clause. A chip
+ *   opens a `CalculationEditor`, a `FilterEditor`, a `BreakdownEditor`, or an `OrderEditor`.
  * - The Order row appears only while the query has breakdowns, and it ends with the Limit field. While
  *   the query has no orders, the row shows how the server ranks the groups, such as "Groups rank
  *   by COUNT, descending".
@@ -204,6 +207,16 @@ export function Builder({
                   edit(removeCalculation(draft, index));
                 },
               })}
+        />
+        <ClauseRow
+          chips={draft.filters.map((one) => filterLabel(draft, one, zone))}
+          label="Filters"
+          max={LIMITS.filters}
+          noun={{ one: "filter", many: "filters" }}
+          onRemove={(index) => {
+            edit({ ...draft, filters: draft.filters.toSpliced(index, 1) });
+          }}
+          renderEditor={(index) => <FilterEditor index={index} onChange={edit} spec={draft} />}
         />
         <ClauseRow
           chips={draft.breakdowns}

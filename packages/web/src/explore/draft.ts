@@ -1,7 +1,12 @@
 import type { AppStatus } from "@airway/contract/api/status";
 import { valuesOf } from "@airway/contract/enum";
 import { DATASETS } from "@airway/contract/registry/datasets";
-import { Granularity, type Column, type Dataset } from "@airway/contract/registry/define";
+import {
+  Granularity,
+  type Column,
+  type Dataset,
+  type FilterOperation,
+} from "@airway/contract/registry/define";
 import {
   breakdownsFor,
   calculationLabel,
@@ -206,6 +211,31 @@ export function setBreakdown(
     orders: spec.orders.map((one) =>
       one.op === undefined && one.column === old ? { ...one, column } : one,
     ),
+  });
+}
+
+/**
+ * Resolves to a filter's fields before `parseSpec` checks them against the column. A null check
+ * omits `value`, and a list operation takes a list.
+ */
+export type FilterFields = {
+  column: string;
+  op: FilterOperation;
+  value?: string | number | boolean | (string | number | boolean)[];
+};
+
+/**
+ * Returns `spec` with `next` as the filter at `index`, or the contract's issues when `parseSpec`
+ * rejects the result. An index of `spec.filters.length` adds `next` after the last filter.
+ */
+export function setFilter(
+  spec: QuerySpec,
+  index: number,
+  next: FilterFields,
+): Result<QuerySpec, SpecIssue[]> {
+  return parseSpec({
+    ...spec,
+    filters: [...spec.filters.slice(0, index), next, ...spec.filters.slice(index + 1)],
   });
 }
 

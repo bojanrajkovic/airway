@@ -282,6 +282,43 @@ export const NightsStepReset: Story = {
   },
 };
 
+const filtered = querySpec({
+  v: 1,
+  dataset: "events",
+  nights: { last: 30 },
+  filters: [
+    { column: "duration", op: ">=", value: 10 },
+    { column: "type", op: "in", value: ["obstructive_apnea", "hypopnea"] },
+    { column: "hour_of_night", op: "exists" },
+  ],
+});
+
+/** Opens the editor of a filter on a number column. The Value field's label has the column's unit. */
+export const FilterEditor: Story = {
+  args: { draft: filtered },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("row", { name: "duration ≥ 10 s" }));
+    const field = await screen.findByRole("textbox", { name: "Value (s)" });
+    // The popover fades in, so the field becomes visible a moment after the popover opens.
+    await waitFor(async () => {
+      await expect(field).toBeVisible();
+    });
+  },
+};
+
+/** Opens the editor of a filter with several fixed values. The select lists them by name. */
+export const FilterValues: Story = {
+  args: { draft: filtered },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("row", { name: "type in Obstructive apnea, Hypopnea" }));
+    const values = await screen.findByRole("button", { name: /Values$/v });
+    // The popover fades in, so the select becomes visible a moment after the popover opens.
+    await waitFor(async () => {
+      await expect(values).toBeVisible();
+    });
+  },
+};
+
 /** A range of 14 nights leaves every preset unselected. */
 export const OtherNightCount: Story = {
   args: { draft: querySpec({ v: 1, dataset: "nights", nights: { last: 14 } }) },
