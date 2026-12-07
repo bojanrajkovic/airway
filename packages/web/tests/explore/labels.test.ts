@@ -1,9 +1,10 @@
 import type { ResultColumn } from "@airway/contract/api/query";
 import { Comparison } from "@airway/contract/registry/define";
-import { CalculationOp, SortOrder } from "@airway/contract/query/spec";
+import { CalculationOp, SortOrder, type Filter, type QuerySpec } from "@airway/contract/query/spec";
 import { describe, expect, it } from "vitest";
 import {
   calculationChip,
+  filterLabel,
   groupLabel,
   nightsLabel,
   orderLabel,
@@ -99,8 +100,66 @@ describe("shownColumns", () => {
   });
 });
 
+describe("filterLabel", () => {
+  const events = querySpec({ v: 1, dataset: "events", nights: { last: 30 } });
+  const nights = querySpec({ v: 1, dataset: "nights", nights: { last: 30 } });
+  const samples = querySpec({ v: 1, dataset: "samples", nights: { last: 1 } });
+  const filterOf = (spec: QuerySpec, filter: unknown): Filter => {
+    const [first] = querySpec({ ...spec, filters: [filter] }).filters;
+
+    if (first === undefined) {
+      throw new Error("the spec has no filter");
+    }
+
+    return first;
+  };
+
+  it.each([
+    { spec: events, filter: { column: "duration", op: ">=", value: 10 }, text: "duration ≥ 10 s" },
+    { spec: samples, filter: { column: "leak", op: ">", value: 24 }, text: "leak > 24 L/min" },
+    {
+      spec: events,
+      filter: { column: "hour_of_night", op: "in", value: [2, 3, 4] },
+      text: "hour_of_night in 2, 3, 4",
+    },
+    {
+      spec: events,
+      filter: { column: "type", op: "!=", value: "obstructive_apnea" },
+      text: "type ≠ Obstructive apnea",
+    },
+    {
+      spec: events,
+      filter: { column: "type", op: "not-in", value: ["arousal", "other"] },
+      text: "type not in Arousal, Other",
+    },
+    {
+      spec: events,
+      filter: { column: "outside_mask_on", op: "=", value: true },
+      text: "outside_mask_on = true",
+    },
+    {
+      spec: nights,
+      filter: { column: "night", op: "<=", value: "2026-12-01" },
+      text: "night ≤ Dec 1, 2026",
+    },
+    {
+      spec: events,
+      filter: { column: "ts", op: "<", value: "2026-12-02T02:00:00-05:00" },
+      text: "ts < Wed Dec 2, 02:00:00 EST",
+    },
+    { spec: nights, filter: { column: "ahi", op: "exists" }, text: "ahi exists" },
+    {
+      spec: nights,
+      filter: { column: "ahi", op: "does-not-exist" },
+      text: "ahi does not exist",
+    },
+  ])("writes $filter as $text", ({ spec, filter, text }) => {
+    expect(filterLabel(spec, filterOf(spec, filter), ZONE)).toBe(text);
+  });
+});
+
 describe("summarizeSpec", () => {
-  it("writes the calculations, the dataset, the breakdowns, and the last n nights", () => {
+  it("writes the calculations, the dataset, the breakdowns, the last n nights, and the step", () => {
     const spec = querySpec({
       v: 1,
       dataset: "events",
@@ -110,7 +169,9 @@ describe("summarizeSpec", () => {
       granularity: "week",
     });
 
-    expect(summarizeSpec(spec)).toBe("COUNT, P95(duration) of events by type, last 90 nights");
+    expect(summarizeSpec(spec, ZONE)).toBe(
+      "COUNT, P95(duration) of events by type, last 90 nights, by week",
+    );
   });
 
   it("joins several breakdowns and writes one night as last night", () => {
@@ -120,12 +181,15 @@ describe("summarizeSpec", () => {
       nights: { last: 1 },
       calculations: [{ op: "COUNT" }],
       breakdowns: ["type", "hour_of_night"],
+      granularity: "5m",
     });
 
-    expect(summarizeSpec(spec)).toBe("COUNT of events by type, hour_of_night, last night");
+    expect(summarizeSpec(spec, ZONE)).toBe(
+      "COUNT of events by type, hour_of_night, last night, by 5 minutes",
+    );
   });
 
-  it("writes a fixed range as its dates and skips the by clause for a query without breakdowns", () => {
+  it("writes a fixed range as its dates, and omits the breakdowns, filters, and step when the query has none", () => {
     const spec = querySpec({
       v: 1,
       dataset: "nights",
@@ -133,7 +197,30 @@ describe("summarizeSpec", () => {
       calculations: [{ op: "AVG", column: "ahi" }],
     });
 
-    expect(summarizeSpec(spec)).toBe("AVG(ahi) of nights, Dec 20, 2026 – Jan 2, 2027");
+    expect(summarizeSpec(spec, ZONE)).toBe("AVG(ahi) of nights, Dec 20, 2026 – Jan 2, 2027");
+  });
+
+  const filtered = {
+    v: 1,
+    dataset: "events",
+    nights: { last: 30 },
+    filters: [
+      { column: "duration", op: ">=", value: 10 },
+      { column: "type", op: "=", value: "hypopnea" },
+    ],
+    granularity: "auto",
+  };
+
+  it("joins the filters with and, and writes the auto step", () => {
+    expect(summarizeSpec(querySpec(filtered), ZONE)).toBe(
+      "COUNT of events where duration ≥ 10 s and type = Hypopnea, last 30 nights, auto step",
+    );
+  });
+
+  it("joins the filters with or when the query combines them with OR", () => {
+    expect(summarizeSpec(querySpec({ ...filtered, filter_combination: "OR" }), ZONE)).toBe(
+      "COUNT of events where duration ≥ 10 s or type = Hypopnea, last 30 nights, auto step",
+    );
   });
 });
 

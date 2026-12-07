@@ -4,6 +4,7 @@ import { beforeEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Builder } from "../../src/explore/Builder.tsx";
+import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import "../../src/styles/base.css";
 import { querySpec } from "../support/results.ts";
 
@@ -19,7 +20,7 @@ function Harness({ start }: { start: QuerySpec }): React.JSX.Element {
   const [ran, setRan] = useState<number | null>(null);
 
   return (
-    <>
+    <HomeZoneProvider value="America/New_York">
       <Builder
         draft={draft}
         onChange={setDraft}
@@ -29,7 +30,7 @@ function Harness({ start }: { start: QuerySpec }): React.JSX.Element {
       />
       <output>{JSON.stringify(draft.calculations)}</output>
       {ran === null ? null : <p>Ran with limit {ran}</p>}
-    </>
+    </HomeZoneProvider>
   );
 }
 

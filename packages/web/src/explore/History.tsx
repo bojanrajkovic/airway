@@ -21,9 +21,9 @@ export type HistoryProps = {
 };
 
 /** Returns `summarizeSpec` of a builder query, or the first line of a SQL statement. */
-const summaryOf = ({ target }: HistoryEntryView): string =>
+const summaryOf = ({ target }: HistoryEntryView, zone: string): string =>
   target.kind === ShortLinkKind.Spec
-    ? summarizeSpec(target.spec)
+    ? summarizeSpec(target.spec, zone)
     : (target.text.trim().split("\n")[0] ?? "");
 
 /**
@@ -58,7 +58,7 @@ export function History({
         renderEmptyState={() => <p className={styles.intro}>Nobody has run a query yet.</p>}
       >
         {(entry) => (
-          <GridListItem id={entry.id} textValue={summaryOf(entry)}>
+          <GridListItem id={entry.id} textValue={summaryOf(entry, zone)}>
             <span className={styles.top}>
               <span>
                 <span className={styles.who}>{authorLabel(entry.author)}</span>{" "}
@@ -69,7 +69,7 @@ export function History({
               </span>
             </span>
             <span className={entry.target.kind === ShortLinkKind.Spec ? styles.line : styles.sql}>
-              {summaryOf(entry)}
+              {summaryOf(entry, zone)}
             </span>
             <span className={styles.meta}>
               {formatNumber(entry.rowCount, 0)} {entry.rowCount === 1 ? "row" : "rows"} ·{" "}

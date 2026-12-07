@@ -71,7 +71,7 @@ flowchart TD
   - Choosing a Sort by value for a new order adds the order and its chip. Changing either field of an existing order edits that order in the draft.
 - **Step.** A select with Auto, None (totals only), and each step that `granularitiesFor(dataset, nights)` returns for the draft's dataset and nights, such as Night, Week, and Month for `nights`. Auto sets the granularity to `auto`. None removes the granularity, so the query returns totals only. Choosing an option calls `setStep` in `draft.ts`, which returns the edited draft. While Auto is chosen, a hint beside the select shows the step that `granularityOf` picks and the number of nights in the range, such as "Auto picks Night for 30 nights".
 
-Below 640 px, the builder hides its rows and shows a one-line summary of the draft and an Edit button. `summarizeSpec` in `labels.ts` returns the summary, such as "COUNT of events by type, last 30 nights". A long summary wraps beside the button. The Edit button shows the rows and changes its label to Done. Pressing Done hides the rows again. A builder that first renders at 640 px or wider keeps showing its rows after the page narrows below 640 px, so an open editor stays anchored to its chip. Running an edited draft opens the page for the new query, where the builder shows the summary again.
+Below 640 px, the builder hides its rows and shows a one-line summary of the draft and an Edit button. `summarizeSpec` in `labels.ts` returns the summary, such as "COUNT of events by type, last 30 nights, auto step". A long summary wraps beside the button. The Edit button shows the rows and changes its label to Done. Pressing Done hides the rows again. A builder that first renders at 640 px or wider keeps showing its rows after the page narrows below 640 px, so an open editor stays anchored to its chip. Running an edited draft opens the page for the new query, where the builder shows the summary again.
 
 ### Clause rows
 
@@ -248,7 +248,14 @@ The History tab lists the queries that people and agents ran, newest first. Each
 - who ran it, as `authorLabel` from `@airway/contract/author` writes it, such as "Sam" or "Agent for Sam"
 - when it ran, in the home zone, such as "Dec 2, 21:14 EST"
 - whether it came from the builder or SQL
-- a one-line summary. For a builder query, `summarizeSpec` in `labels.ts` writes a line such as "COUNT, P95(duration) of events by type, last 90 nights". For a SQL query, the summary is the statement's first line.
+- a one-line summary. For a builder query, `summarizeSpec` in `labels.ts` writes a line such as "COUNT of events by type where duration ≥ 10 s, last 90 nights, by week". The line has these parts, in order:
+  - the calculations and the dataset
+  - the breakdowns, after "by"
+  - the filters, after "where". `filterLabel` writes each number in the column's display unit, such as "leak > 24 L/min", and each fixed value by its name, such as "type = Hypopnea". The filters join with "and", or with "or" when the query combines them with OR.
+  - the nights, such as "last 90 nights" or "Dec 20, 2026 – Jan 2, 2027"
+  - the step, written "by week" or "by 5 minutes" for a named step and "auto step" for `auto`. Without a step, the line ends with the nights.
+
+  For a SQL query, the summary is the statement's first line.
 - the row count, the short link, and "truncated" when the server truncated the result
 
 Selecting an entry, with a click or with Enter, opens its short link at `/s/<code>`.

@@ -8,17 +8,26 @@ import {
 import {
   calculationLabel,
   CalculationOp,
+  FilterCombination,
   SortOrder,
   type Calculation,
+  type Filter,
   type Order,
   type QuerySpec,
 } from "@airway/contract/query/spec";
 import { AhiOutcome, EventSource, EventType, SessionSource } from "@airway/contract/derived/values";
 import { RuleSet } from "@airway/contract/profile";
-import { Granularity, type Column } from "@airway/contract/registry/define";
+import {
+  Comparison,
+  Granularity,
+  Membership,
+  NullCheck,
+  type Column,
+  type FilterOperation,
+} from "@airway/contract/registry/define";
 import { displayUnit } from "@airway/contract/registry/units";
 import { storedUnit } from "@airway/edf/columns";
-import { formatCell, formatNumber, shortNightLabel } from "../lib/format.ts";
+import { formatCell, formatDayTime, formatNumber, shortNightLabel } from "../lib/format.ts";
 import { datasetOf, type OrderTarget, type RemovedClause } from "./draft.ts";
 
 type NamedValue = EventType | EventSource | SessionSource | AhiOutcome | RuleSet;
@@ -158,13 +167,84 @@ function datesLabel({ from, to }: QueryResult["nights"]): string {
   return `${start} – ${end}`;
 }
 
+/** Maps each filter operation to the text that a filter's chip shows for it. */
+export const OPERATION_LABELS: Record<FilterOperation, string> = {
+  [Comparison.Equal]: "=",
+  [Comparison.NotEqual]: "≠",
+  [Comparison.GreaterThan]: ">",
+  [Comparison.GreaterOrEqual]: "≥",
+  [Comparison.LessThan]: "<",
+  [Comparison.LessOrEqual]: "≤",
+  [Membership.In]: "in",
+  [Membership.NotIn]: "not in",
+  [NullCheck.Exists]: "exists",
+  [NullCheck.DoesNotExist]: "does not exist",
+};
+
 /**
- * Returns a one-line summary of a builder query for the history, such as
- * `COUNT, P95(duration) of events by type, last 90 nights`.
+ * Returns one filter value as text: a fixed value's name, a date such as `Dec 1, 2026`, a time in
+ * `zone` such as `Wed Dec 2, 02:00:00 EST`, or a number or a boolean as written.
  */
-export function summarizeSpec(spec: QuerySpec): string {
+function filterValue(value: string | number | boolean, kind: Column["kind"], zone: string): string {
+  if (typeof value !== "string") {
+    return String(value);
+  }
+
+  if (kind === "date") {
+    const date = Temporal.PlainDate.from(value);
+
+    return datesLabel({ from: date, to: date });
+  }
+
+  return kind === "timestamp"
+    ? formatDayTime(Temporal.Instant.from(value), zone)
+    : valueLabel(value);
+}
+
+/**
+ * Returns the text of a filter's chip in the builder, such as `duration ≥ 10 s`,
+ * `type in Obstructive apnea, Hypopnea`, or `ahi exists`. A number uses the column's display
+ * unit, which follows the number.
+ */
+export function filterLabel(spec: QuerySpec, filter: Filter, zone: string): string {
+  const lead = `${filter.column} ${OPERATION_LABELS[filter.op]}`;
+
+  if (!("value" in filter)) {
+    return lead;
+  }
+
+  const column = datasetOf(spec).columns.find(({ name }) => name === filter.column);
+  const kind = column?.kind ?? "number";
+  const values = Array.isArray(filter.value) ? filter.value : [filter.value];
+  const text = values.map((value) => filterValue(value, kind, zone)).join(", ");
+  const unit = column === undefined ? undefined : columnUnit(spec.dataset, column);
+
+  return unit === undefined ? `${lead} ${text}` : `${lead} ${text} ${unit}`;
+}
+
+/** Returns the step as the summary writes it, such as `, by week`, or `, auto step` for `auto`. */
+function stepText(step: QuerySpec["granularity"]): string {
+  if (step === undefined) {
+    return "";
+  }
+
+  return step === "auto" ? ", auto step" : `, by ${STEP_PERIODS[step]}`;
+}
+
+/**
+ * Returns a one-line summary of a builder query for the history and the phone layout, such as
+ * `COUNT of events by type where duration ≥ 10 s, last 90 nights, by week`. The filters join with
+ * `and`, or with `or` when the query combines them with OR. Without a step, the line ends with
+ * the nights.
+ */
+export function summarizeSpec(spec: QuerySpec, zone: string): string {
   const calculations = spec.calculations.map(calculationLabel).join(", ");
   const breakdowns = spec.breakdowns.length === 0 ? "" : ` by ${spec.breakdowns.join(", ")}`;
+  const joiner = spec.filter_combination === FilterCombination.Or ? " or " : " and ";
+  const filters =
+    spec.filters.length === 0
+      ? ""
+      : ` where ${spec.filters.map((one) => filterLabel(spec, one, zone)).join(joiner)}`;
   const { nights } = spec;
   const range =
     "last" in nights
@@ -176,7 +256,7 @@ export function summarizeSpec(spec: QuerySpec): string {
           to: Temporal.PlainDate.from(nights.to),
         });
 
-  return `${calculations} of ${spec.dataset}${breakdowns}, ${range}`;
+  return `${calculations} of ${spec.dataset}${breakdowns}${filters}, ${range}${stepText(spec.granularity)}`;
 }
 
 /**

@@ -1,6 +1,7 @@
 import { CalculationOp, LIMITS, nightCount, type QuerySpec } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
 import { useEffect, useEffectEvent, useId, useState } from "react";
+import { useHomeZone } from "../lib/homeZone.tsx";
 import { useMediaQuery } from "../lib/useMediaQuery.ts";
 import { Button } from "../ui/aria/Button.tsx";
 import { NumberField } from "../ui/aria/NumberField.tsx";
@@ -67,6 +68,7 @@ export type BuilderProps = {
  *   button. The button shows and hides the rows.
  */
 export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Element {
+  const zone = useHomeZone();
   const [switched, setSwitched] = useState<Switched | null>(null);
   const choices: StepChoice[] = ["auto", "none", ...stepChoices(draft)];
   const notice =
@@ -126,7 +128,7 @@ export function Builder({ draft, onChange, onRun }: BuilderProps): React.JSX.Ele
     >
       {phone ? (
         <div className={styles.summary}>
-          <p className={styles.summaryText}>{summarizeSpec(draft)}</p>
+          <p className={styles.summaryText}>{summarizeSpec(draft, zone)}</p>
           <Button
             aria-controls={rowsId}
             aria-expanded={editing}
