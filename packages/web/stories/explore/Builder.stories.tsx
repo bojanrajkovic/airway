@@ -319,6 +319,42 @@ export const FilterValues: Story = {
   },
 };
 
+const timed = querySpec({
+  v: 1,
+  dataset: "events",
+  nights: { last: 30 },
+  filters: [
+    { column: "outside_mask_on", op: "=", value: true },
+    { column: "ts", op: "<", value: "2026-12-02T02:00:00-05:00" },
+  ],
+});
+
+/** Opens the editor of a filter on a yes/no column. The editor shows a switch. */
+export const FilterSwitch: Story = {
+  args: { draft: timed },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("row", { name: "outside_mask_on = true" }));
+    const value = await screen.findByRole("switch", { name: "True" });
+    // The popover fades in, so the switch becomes visible a moment after the popover opens.
+    await waitFor(async () => {
+      await expect(value).toBeVisible();
+    });
+  },
+};
+
+/** Opens the editor of a filter on a time column. The field shows the time in the home zone. */
+export const FilterTime: Story = {
+  args: { draft: timed },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("row", { name: "ts < Wed Dec 2, 02:00:00 EST" }));
+    const hour = await screen.findByRole("spinbutton", { name: /^hour/v });
+    // The popover fades in, so the field becomes visible a moment after the popover opens.
+    await waitFor(async () => {
+      await expect(hour).toBeVisible();
+    });
+  },
+};
+
 /** A range of 14 nights leaves every preset unselected. */
 export const OtherNightCount: Story = {
   args: { draft: querySpec({ v: 1, dataset: "nights", nights: { last: 14 } }) },

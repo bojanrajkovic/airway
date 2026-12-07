@@ -49,7 +49,8 @@ export type FilterEditorProps = {
  * value input.
  *
  * - The combo box lists every column of the dataset. Choosing a column clears the value. The
- *   operator stays if the column allows it, and otherwise it becomes `=`.
+ *   operator stays if the column allows it, and otherwise it becomes `=`. A filter on a yes/no
+ *   column starts as true.
  * - The select lists the operators that `operationsFor` returns for the column.
  * - Changing between a comparison and a list operator keeps the value: one value becomes a list of
  *   one, and a list becomes its first value.
@@ -92,7 +93,8 @@ export function FilterEditor({ spec, index, onChange }: FilterEditorProps): Reac
           if (next !== undefined) {
             const kept = op !== null && operationsFor(next).includes(op);
 
-            edit(next.name, kept ? op : Comparison.Equal, null);
+            // A switch always shows a value, so a filter on a yes/no column starts as true.
+            edit(next.name, kept ? op : Comparison.Equal, next.kind === "boolean" ? true : null);
           }
         }}
         value={name}

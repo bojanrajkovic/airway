@@ -1,6 +1,13 @@
 import { CalendarDate, JapaneseCalendar, Time, toCalendar } from "@internationalized/date";
 import { describe, expect, it } from "vitest";
-import { fromCalendarDate, fromTime, toCalendarDate, toTime } from "../../src/lib/dates.ts";
+import {
+  fromCalendarDate,
+  fromTime,
+  fromZonedDateTime,
+  toCalendarDate,
+  toTime,
+  toZonedDateTime,
+} from "../../src/lib/dates.ts";
 
 describe("toCalendarDate and fromCalendarDate", () => {
   it.each([
@@ -43,4 +50,27 @@ describe("toTime and fromTime", () => {
       "07:42:15.123",
     );
   });
+});
+
+describe("toZonedDateTime and fromZonedDateTime", () => {
+  const ZONE = "America/New_York";
+
+  it("shows an instant as the date and time in the zone", () => {
+    const zoned = toZonedDateTime(Temporal.Instant.from("2026-12-02T07:00:00Z"), ZONE);
+
+    expect(zoned.toString()).toBe("2026-12-02T02:00:00-05:00[America/New_York]");
+  });
+
+  // The clocks go back at 06:00Z on November 1, 2026, so 01:30 happens twice.
+  it.each(["2026-11-01T05:30:00Z", "2026-11-01T06:30:00Z"])(
+    "round-trips %s, one of the two 01:30s on the night the clocks go back",
+    (iso) => {
+      const instant = Temporal.Instant.from(iso);
+      const zoned = toZonedDateTime(instant, ZONE);
+
+      expect(zoned.hour).toBe(1);
+      expect(zoned.minute).toBe(30);
+      expect(fromZonedDateTime(zoned).equals(instant)).toBe(true);
+    },
+  );
 });

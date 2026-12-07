@@ -70,6 +70,9 @@ flowchart TD
   - `FilterValue` (`src/explore/FilterValue.tsx`) renders the value input, which depends on the column and the operator:
     - A number column has a number field. Its label has the column's display unit, such as "Value (L/min)". The draft holds the number in that unit, and the server converts it to the stored unit.
     - A column with fixed values has a select that lists each value by its name. The draft holds the registry's spelling. For `in` and `not-in`, the select takes several values.
+    - A yes/no column has a switch, whose label reads "True" or "False". A switch always shows a value, so choosing a yes/no column starts the filter as true.
+    - A date column has a date field.
+    - A time column has a field for a date and a time to the second, on the 24-hour clock in the home zone. The draft holds the time as text with the zone's offset, such as `2026-12-02T02:00:00-05:00`. `toZonedDateTime` and `fromZonedDateTime` in `src/lib/dates.ts` convert between the field's value and a `Temporal.Instant`.
     - The editor hides the input for `exists` and `does-not-exist`.
   - Changing between a comparison and a list operator keeps the value. One value becomes a list of one, and a list becomes its first value.
   - The draft changes when the fields form a filter that `setFilter` in `draft.ts` accepts. Until then, an existing chip keeps its filter.
