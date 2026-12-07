@@ -259,3 +259,39 @@ export const EveryOrder: Story = {
     await expect(canvas.queryByRole("button", { name: "Add order" })).toBeNull();
   },
 };
+
+const longQuery = querySpec({
+  v: 1,
+  dataset: "events",
+  nights: { last: 90 },
+  calculations: [
+    { op: "COUNT" },
+    { op: "P95", column: "duration" },
+    { op: "AVG", column: "duration" },
+  ],
+  breakdowns: ["type", "source", "hour_of_night"],
+});
+
+/** The builder at a phone's width, where a long summary wraps beside the Edit button. */
+export const PhoneSummary: Story = {
+  globals: { viewport: { value: "mobile2" } },
+  args: { draft: longQuery },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText(
+        "COUNT, P95(duration), AVG(duration) of events by type, source, hour_of_night, last 90 nights",
+      ),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Add calculation" })).toBeNull();
+  },
+};
+
+/** The builder at a phone's width after the Edit button shows the rows. */
+export const PhoneEditing: Story = {
+  globals: { viewport: { value: "mobile2" } },
+  args: { draft: longQuery },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Edit" }));
+    await expect(canvas.getByRole("button", { name: "Add calculation" })).toBeVisible();
+  },
+};
