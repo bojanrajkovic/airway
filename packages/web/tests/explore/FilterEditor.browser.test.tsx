@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { FilterEditor } from "../../src/explore/FilterEditor.tsx";
+import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import "../../src/styles/base.css";
 import { querySpec } from "../support/results.ts";
 
@@ -15,10 +16,10 @@ function Harness({ start }: { start: QuerySpec }): React.JSX.Element {
   const [draft, setDraft] = useState(start);
 
   return (
-    <>
+    <HomeZoneProvider value="America/New_York">
       <FilterEditor index={0} onChange={setDraft} spec={draft} />
       <output>{JSON.stringify(draft.filters)}</output>
-    </>
+    </HomeZoneProvider>
   );
 }
 
@@ -117,4 +118,58 @@ it("clears the value and leaves the draft as it was when another column is chose
   await expect
     .element(screen.getByRole("status"))
     .toHaveTextContent('[{"column":"duration","op":">=","value":10}]');
+});
+
+it("sets a new yes/no filter to true, and the switch changes it to false", async () => {
+  const screen = await render(<Harness start={spec("events")} />);
+
+  await chooseColumn(screen, "outside_mask_on");
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent('[{"column":"outside_mask_on","op":"=","value":true}]');
+
+  // The switch's input is under its track, so the test clicks the label.
+  await screen.getByText("True").click();
+
+  await expect.element(screen.getByRole("switch", { name: "False" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent('[{"column":"outside_mask_on","op":"=","value":false}]');
+});
+
+it("puts a typed date in the draft", async () => {
+  const screen = await render(<Harness start={spec("nights")} />);
+
+  await chooseColumn(screen, "night");
+  await chooseOperator(screen, "≤");
+  await screen.getByRole("spinbutton", { name: /^month/v }).click();
+  await userEvent.keyboard("12012026");
+
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent('[{"column":"night","op":"<=","value":"2026-12-01"}]');
+});
+
+it("puts a typed time in the draft with the home zone's offset", async () => {
+  const screen = await render(<Harness start={spec("events")} />);
+
+  await chooseColumn(screen, "ts");
+  await chooseOperator(screen, "<");
+  await screen.getByRole("spinbutton", { name: /^month/v }).click();
+  await userEvent.keyboard("12022026020000");
+
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent('[{"column":"ts","op":"<","value":"2026-12-02T02:00:00-05:00"}]');
+});
+
+it("shows a link's time in the home zone on the 24-hour clock", async () => {
+  const screen = await render(
+    <Harness start={spec("events", [{ column: "ts", op: "<", value: "2026-12-02T19:30:15Z" }])} />,
+  );
+
+  await expect.element(screen.getByText("14", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("30", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("15", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("EST", { exact: true })).toBeVisible();
 });
