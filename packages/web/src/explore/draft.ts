@@ -134,7 +134,7 @@ export function switchDataset(spec: QuerySpec, dataset: string): Switched {
 }
 
 /** Looks up the spec's dataset in the registry. */
-function datasetOf(spec: QuerySpec): Dataset {
+export function datasetOf(spec: QuerySpec): Dataset {
   // A parsed spec's dataset is always in the registry, so the fallback never runs.
   return DATASETS.find(({ name }) => name === spec.dataset) ?? DATASETS[0];
 }

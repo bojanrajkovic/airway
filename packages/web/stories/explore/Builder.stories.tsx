@@ -132,3 +132,54 @@ export const StepSessions: Story = {
     });
   },
 };
+
+const eventsQuery = (calculations: unknown[]): QuerySpec =>
+  querySpec({ v: 1, dataset: "events", nights: { last: 90 }, calculations });
+
+/** A calculation's editor, with the Column list open on the one metric that P95 can use. */
+export const CalculationEditor: Story = {
+  args: { draft: eventsQuery([{ op: "COUNT" }, { op: "P95", column: "duration" }]) },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("row", { name: "P95(duration) · s" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Column" }));
+    const option = await screen.findByRole("option", { name: /^duration/v });
+    // The popover fades in, so the option becomes visible a moment after the popover opens.
+    await waitFor(async () => {
+      await expect(option).toBeVisible();
+    });
+  },
+};
+
+/** A new calculation, with AVG chosen and the Column list open on the metrics of nights. */
+export const NewCalculation: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add calculation" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Choose an operation Operation" }),
+    );
+    await userEvent.click(await screen.findByRole("option", { name: "AVG" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Column" }));
+    const option = await screen.findByRole("option", { name: /^ahi/v });
+    // The popover fades in, so the option becomes visible a moment after the popover opens.
+    await waitFor(async () => {
+      await expect(option).toBeVisible();
+    });
+  },
+};
+
+/** A query with ten calculations, the most that a query can have. */
+export const CalculationLimit: Story = {
+  args: {
+    draft: eventsQuery([
+      { op: "COUNT" },
+      ...["P50", "P75", "P90", "P95", "P99", "AVG", "MIN", "MAX", "SUM"].map((op) => ({
+        op,
+        column: "duration",
+      })),
+    ]),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Add calculation" })).toBeDisabled();
+    await expect(canvas.getByText("10 of 10 calculations")).toBeVisible();
+  },
+};

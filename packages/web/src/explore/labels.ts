@@ -5,11 +5,18 @@ import {
   type QueryResult,
   type ResultColumn,
 } from "@airway/contract/api/query";
-import { calculationLabel, CalculationOp, type QuerySpec } from "@airway/contract/query/spec";
+import {
+  calculationLabel,
+  CalculationOp,
+  type Calculation,
+  type QuerySpec,
+} from "@airway/contract/query/spec";
 import { EventType } from "@airway/contract/derived/values";
-import { Granularity } from "@airway/contract/registry/define";
+import { Granularity, type Column } from "@airway/contract/registry/define";
+import { displayUnit } from "@airway/contract/registry/units";
+import { storedUnit } from "@airway/edf/columns";
 import { formatCell, formatNumber, shortNightLabel } from "../lib/format.ts";
-import type { RemovedClause } from "./draft.ts";
+import { datasetOf, type RemovedClause } from "./draft.ts";
 
 /** Maps each event type to the name that the explorer shows for it. */
 export const EVENT_TYPE_LABELS: Record<EventType, string> = {
@@ -157,6 +164,35 @@ export function truncatedMessage(result: QueryResult, spec: QuerySpec): string {
   return result.groups.length >= spec.limit
     ? `The table and charts show only the first ${String(spec.limit)} groups. Narrow the filters or break down by fewer columns.`
     : `This query returned more than ${formatNumber(WEB_ROW_LIMIT, 0)} rows, so the charts are missing points for the groups at the bottom of the table. Choose fewer nights or a longer step.`;
+}
+
+/**
+ * Returns the unit that the explorer shows a column's values in, such as `s` or `L/min`, or
+ * undefined for a column without a unit.
+ */
+export function columnUnit(dataset: string, column: Column): string | undefined {
+  const stored = storedUnit(dataset, column);
+
+  // A metric such as an index has the unit "".
+  return stored === undefined || stored.unit === "" ? undefined : displayUnit(stored).unit;
+}
+
+/**
+ * Returns the text of a calculation's chip in the builder. The text is the calculation's label and
+ * the unit of its values, such as `P95(duration) · s`. COUNT and COUNT_DISTINCT return counts, so
+ * their chips show only the label.
+ */
+export function calculationChip(spec: QuerySpec, calculation: Calculation): string {
+  const label = calculationLabel(calculation);
+
+  if (!("column" in calculation) || calculation.op === CalculationOp.CountDistinct) {
+    return label;
+  }
+
+  const column = datasetOf(spec).columns.find(({ name }) => name === calculation.column);
+  const unit = column === undefined ? undefined : columnUnit(spec.dataset, column);
+
+  return unit === undefined ? label : `${label} · ${unit}`;
 }
 
 /**
