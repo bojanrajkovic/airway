@@ -152,8 +152,8 @@ export function sqlChart(result: SqlResult, zone: string): SqlChart | null {
     (row) => {
       const cell = row[xIndex];
 
-      // A chart places each point by its millisecond, so x is the millisecond, and two rows in
-      // the same millisecond have the same x.
+      // ECharts positions a point by its epoch milliseconds, so x is in epoch milliseconds. Two
+      // rows in the same millisecond have the same x.
       if (cell instanceof Temporal.PlainDateTime) {
         return cell.toZonedDateTime(zone).epochMilliseconds;
       }
