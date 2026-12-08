@@ -2,6 +2,7 @@ import { canonicalJson } from "@airway/contract/query/canonical";
 import { createLazyRoute } from "@tanstack/react-router";
 import { ExplorerPage } from "../explore/ExplorerPage.tsx";
 import { SharedQueryPage } from "../explore/SharedQueryPage.tsx";
+import { SqlView } from "../explore/SqlView.tsx";
 import { UnreadableQuery } from "../explore/UnreadableQuery.tsx";
 
 /** Renders /explore, or the unreadable-link panel when `readExploreQuery` can't read `?q=`. */
@@ -19,15 +20,14 @@ export const ExploreRoute = createLazyRoute("/explore")({
       <ExplorerPage
         key={query.kind === "spec" ? canonicalJson(query.spec) : ""}
         spec={query.kind === "spec" ? query.spec : null}
-        view="builder"
       />
     );
   },
 });
 
-/** Renders /explore/sql. */
+/** Renders /explore/sql, the SQL view without a statement. */
 export const ExploreSqlRoute = createLazyRoute("/explore/sql")({
-  component: () => <ExplorerPage view="sql" />,
+  component: () => <SqlView statement={null} />,
 });
 
 /** Renders /s/$code, a saved query's short link. */

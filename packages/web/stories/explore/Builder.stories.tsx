@@ -35,6 +35,7 @@ const meta = {
         <ExplorerLayout
           actions={
             <RunActions
+              canRun
               edited={draft !== args.draft}
               status={{ kind: "idle" }}
               onRun={() => {
@@ -45,6 +46,7 @@ const meta = {
           editor={<Builder {...args} draft={draft} onChange={setDraft} />}
           onPanelOpenChange={() => undefined}
           panel={null}
+          panelLabel="Rows and history"
           panelOpen={false}
           results={null}
         />

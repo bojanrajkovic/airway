@@ -1,0 +1,16 @@
+.editor {
+  padding: var(--space-12) 0;
+}
+
+.editor :global(.react-aria-TextArea) {
+  min-height: 160px;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-label);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.panelTitle {
+  margin: 0 0 var(--space-8);
+  font-size: var(--font-size-body);
+}

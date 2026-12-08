@@ -60,3 +60,23 @@ test("a breakdown by type added in the builder returns a row for each event type
   await expect(page.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
   await expect(page.getByRole("rowheader", { name: "All groups" })).toBeVisible();
 });
+
+test("Run on /explore/sql runs the statement, opens its short link, and adds it to the history", async ({
+  page,
+}) => {
+  const statement = "select night, count(*) as events from events group by night";
+  await page.goto("/explore/sql");
+
+  await page.getByRole("textbox", { name: "SQL statement" }).fill(statement);
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/s\/[0-9a-z]{10}$/v);
+  await expect(page.getByRole("heading", { name: "events", exact: true })).toBeVisible();
+  await expect(page.getByRole("grid", { name: "Results" }).getByRole("row").nth(1)).toBeVisible();
+  await expect(
+    page
+      .getByRole("grid", { name: "Query history" })
+      .getByRole("row")
+      .filter({ hasText: statement }),
+  ).toBeVisible();
+});

@@ -6,7 +6,7 @@ import { withRouterAt } from "../support/router.tsx";
 
 const meta = {
   component: RunActions,
-  args: { edited: false, status: { kind: "idle" }, onRun: fn() },
+  args: { canRun: true, edited: false, status: { kind: "idle" }, onRun: fn() },
   decorators: [
     // Below 640 px, the explorer's action row lays out the text in RunActions, so the story renders RunActions inside ExplorerLayout.
     (Story) => (
@@ -15,6 +15,7 @@ const meta = {
         editor={null}
         onPanelOpenChange={() => undefined}
         panel={null}
+        panelLabel="Rows and history"
         panelOpen={false}
         results={null}
       />
