@@ -1,7 +1,7 @@
 import { spec as anySpec } from "@airway/contract/query/arbitrary";
 import { CalculationOp, LIMITS, parseSpec, type QuerySpec } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
-import { Granularity } from "@airway/contract/registry/define";
+import { Comparison, Granularity } from "@airway/contract/registry/define";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
@@ -17,6 +17,8 @@ import {
   removeCalculation,
   setBreakdown,
   setCalculation,
+  setFilter,
+  setHaving,
   setNights,
   setStep,
   stepChoices,
@@ -329,6 +331,70 @@ describe("setBreakdown and removeBreakdown", () => {
         expect(parseSpec(removeBreakdown(spec, index)).isOk()).toBe(true);
       }),
     );
+  });
+});
+
+describe("setHaving", () => {
+  it("adds a having after the last one, and replaces the having at an index", () => {
+    const spec = eventsQuery();
+    const added = setHaving(spec, 2, {
+      calculate_op: CalculationOp.Count,
+      op: Comparison.LessThan,
+      value: 50,
+    })._unsafeUnwrap();
+    const replaced = setHaving(spec, 0, {
+      calculate_op: CalculationOp.P95,
+      column: "duration",
+      op: Comparison.GreaterOrEqual,
+      value: 20,
+    })._unsafeUnwrap();
+
+    expect(added.havings).toStrictEqual([
+      ...spec.havings,
+      { calculate_op: "COUNT", op: "<", value: 50 },
+    ]);
+    expect(replaced.havings).toStrictEqual([
+      { calculate_op: "P95", column: "duration", op: ">=", value: 20 },
+      { calculate_op: "COUNT", op: ">", value: 2 },
+    ]);
+  });
+
+  it("returns the contract's issue when the value is the wrong kind for the calculation", () => {
+    const issues = setHaving(eventsQuery(), 2, {
+      calculate_op: CalculationOp.Count,
+      op: Comparison.GreaterThan,
+      value: "2026-12-01",
+    })._unsafeUnwrapErr();
+
+    expect(issues.map(({ path }) => path)).toStrictEqual(["havings[2].value"]);
+  });
+});
+
+describe("setFilter", () => {
+  const filtered = (filters: unknown[]): QuerySpec =>
+    querySpec({
+      v: 1,
+      dataset: "events",
+      nights: { last: 30 },
+      filters,
+      filter_combination: "OR",
+    });
+  const duration = { column: "duration", op: Comparison.GreaterOrEqual, value: 10 };
+  const type = { column: "type", op: Comparison.Equal, value: "hypopnea" };
+  const hour = { column: "hour_of_night", op: Comparison.LessThan, value: 4 };
+
+  it("sets AND when it adds a query's second filter, even when the draft was set to OR", () => {
+    const next = setFilter(filtered([duration]), 1, type)._unsafeUnwrap();
+
+    expect(next.filters).toHaveLength(2);
+    expect(next.filter_combination).toBe("AND");
+  });
+
+  it("keeps OR when it adds a third filter or replaces one of two", () => {
+    const two = filtered([duration, type]);
+
+    expect(setFilter(two, 2, hour)._unsafeUnwrap().filter_combination).toBe("OR");
+    expect(setFilter(two, 1, hour)._unsafeUnwrap().filter_combination).toBe("OR");
   });
 });
 
