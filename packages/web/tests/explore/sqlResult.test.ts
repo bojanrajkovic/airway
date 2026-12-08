@@ -153,6 +153,14 @@ describe("sqlChart", () => {
       ],
     },
     {
+      name: "two times in the same millisecond",
+      columns: { ts: "timestamp", n: "number" },
+      rows: [
+        [at("2030-01-02T03:00:00.0001Z"), 2],
+        [at("2030-01-02T03:00:00.0002Z"), 5],
+      ],
+    },
+    {
       name: "one row",
       columns: { ts: "timestamp", n: "number" },
       rows: [[at("2030-01-02T03:00Z"), 2]],

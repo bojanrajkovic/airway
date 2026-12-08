@@ -212,7 +212,7 @@ The table is `ResultTable` (`src/ui/ResultTable.tsx`). It takes rows of values a
 
 A SQL result has columns and rows, with no groups, steps, or units. `sqlChart(result, zone)` in `src/explore/sqlResult.ts` decides what to chart:
 
-- **x axis.** The x column is the first `timestamptz`, `timestamp`, or `date` column. For a `timestamptz` or `timestamp` column, `sqlChart` returns a time axis from the first row's time to the last row's. A `timestamp` has no zone, so `sqlChart` reads it as wall time in the home zone. For a `date` column, `sqlChart` returns a category axis with one category for each row's date. The chart spaces the dates evenly, so the dates on either side of a missing night are adjacent.
+- **x axis.** The x column is the first `timestamptz`, `timestamp`, or `date` column. For a `timestamptz` or `timestamp` column, `sqlChart` returns a time axis from the first row's time to the last row's. A `timestamp` has no zone, so `sqlChart` reads it as wall time in the home zone. A time's x value is its millisecond. For a `date` column, `sqlChart` returns a category axis with one category for each row's date. The chart spaces the dates evenly, so the dates on either side of a missing night are adjacent.
 - **Lines.** `SqlResults` draws each of the first ten number columns as one line in its own chart. Each chart has its own y axis because the columns can differ in scale, such as a count beside a leak rate. A null value breaks the line.
 - **Rows.** `sqlChart` drops a row whose x value is null and sorts the rest by x, because a statement without `ORDER BY` returns its rows in any order.
 - **No chart.** `sqlChart` returns null, and `SqlResults` renders only the table, for a result that has:
@@ -222,7 +222,7 @@ A SQL result has columns and rows, with no groups, steps, or units. `sqlChart(re
 
 The charts ignore clicks and keys, because each point is a single row that the table already shows. The charts point screen readers to the table with `aria-describedby`.
 
-`formatCell` rounds each number in a builder result to the decimals of the number's unit. A SQL result's numbers are in [stored units](data-model.md#units), and the result doesn't include the units. `sqlColumns(result)` sets each number column's decimals to the most that any of its values needs, up to three. The table and the chart tooltips round the column's values to that many decimals, so 4.33 shows as 4.33 and the column's decimal points line up.
+`formatCell` rounds each number in a builder result to the decimals of the number's unit. A SQL result's numbers are in [stored units](data-model.md#units), and the result doesn't include the units. `sqlColumns(result)` sets each number column's decimals to the most that any of its values needs, up to three. The table and the chart tooltips round the column's values to that many decimals, so 4.33 shows as 4.33.
 
 `formatCell` writes a `timestamp` value as a date and time without a zone abbreviation ("Dec 2, 5:14 AM"), and a `time` value as a time of day ("5:14 AM").
 

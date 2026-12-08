@@ -62,7 +62,9 @@ export type ResultChart =
   | Pivot<Extract<TimeAxis, { kind: "night" }>, number | null>
   | Pivot<Extract<TimeAxis, { kind: "instant" }>, [number, number | null]>;
 
-const numberOrNull = (cell: unknown): number | null => (typeof cell === "number" ? cell : null);
+/** Returns `cell` when it's a number, and null for any other value. */
+export const numberOrNull = (cell: unknown): number | null =>
+  typeof cell === "number" ? cell : null;
 
 /** Returns the first night of each `step` bucket, from the bucket that holds `from` through `to`. */
 function nightBuckets(

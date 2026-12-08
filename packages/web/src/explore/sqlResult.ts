@@ -4,6 +4,7 @@ import { SummaryStep } from "@airway/contract/api/summary";
 import type { ColumnUnit } from "@airway/contract/registry/units";
 import type { TimeAxis } from "../charts/axes.ts";
 import type { TableColumn } from "../ui/ResultTable.tsx";
+import { numberOrNull } from "./chartSeries.ts";
 
 /** The SQL view charts at most this many number columns. The table lists every column. */
 const CHARTED_COLUMNS = 10;
@@ -124,11 +125,7 @@ export function sqlChart(result: SqlResult, zone: string): SqlChart | null {
     numbers.map(({ name, index }) => ({
       column: name,
       unit: numberUnit(result, index),
-      data: rows.map(({ x, row }) => {
-        const cell = row[index];
-
-        return point(x, typeof cell === "number" ? cell : null);
-      }),
+      data: rows.map(({ x, row }) => point(x, numberOrNull(row[index]))),
     }));
 
   if (result.columns[xIndex]?.kind === "date") {
@@ -155,13 +152,15 @@ export function sqlChart(result: SqlResult, zone: string): SqlChart | null {
     (row) => {
       const cell = row[xIndex];
 
+      // A chart places each point by its millisecond, so x is the millisecond, and two rows in
+      // the same millisecond have the same x.
       if (cell instanceof Temporal.PlainDateTime) {
-        return cell.toZonedDateTime(zone).toInstant();
+        return cell.toZonedDateTime(zone).epochMilliseconds;
       }
 
-      return cell instanceof Temporal.Instant ? cell : null;
+      return cell instanceof Temporal.Instant ? cell.epochMilliseconds : null;
     },
-    (a, b) => Temporal.Instant.compare(a, b),
+    (a, b) => a - b,
   );
   const first = rows?.at(0);
   const last = rows?.at(-1);
@@ -171,7 +170,11 @@ export function sqlChart(result: SqlResult, zone: string): SqlChart | null {
   }
 
   return {
-    x: { kind: "instant", from: first.x, to: last.x },
-    lines: lines(rows, (x, value): [number, number | null] => [x.epochMilliseconds, value]),
+    x: {
+      kind: "instant",
+      from: Temporal.Instant.fromEpochMilliseconds(first.x),
+      to: Temporal.Instant.fromEpochMilliseconds(last.x),
+    },
+    lines: lines(rows, (x, value): [number, number | null] => [x, value]),
   };
 }

@@ -40,7 +40,7 @@ export function SqlResults({ result, ranAt }: SqlResultsProps): React.JSX.Elemen
           <strong>Results</strong>
         </h2>
         <p className={styles.ran}>
-          Ran {ranDate} at {formatInstant(ranAt, zone)} · {result.rows.length}{" "}
+          Ran {ranDate} at {formatInstant(ranAt, zone)} · {formatNumber(result.rows.length, 0)}{" "}
           {result.rows.length === 1 ? "row" : "rows"}
         </p>
       </div>
