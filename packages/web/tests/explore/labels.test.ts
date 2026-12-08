@@ -49,8 +49,12 @@ describe("nightsLabel", () => {
   const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 
   it.each([
-    { from: "2026-09-04", to: "2026-12-02", text: "Sep 4 – Dec 2, 2026 · 90 nights" },
-    { from: "2026-12-20", to: "2027-01-02", text: "Dec 20, 2026 – Jan 2, 2027 · 14 nights" },
+    { from: "2026-09-04", to: "2026-12-02", text: "Sep 4\u2009–\u2009Dec 2, 2026 · 90 nights" },
+    {
+      from: "2026-12-20",
+      to: "2027-01-02",
+      text: "Dec 20, 2026\u2009–\u2009Jan 2, 2027 · 14 nights",
+    },
     { from: "2026-12-02", to: "2026-12-02", text: "Dec 2, 2026 · 1 night" },
   ])("writes $from to $to as $text", ({ from, to, text }) => {
     expect(nightsLabel({ from: date(from), to: date(to) })).toBe(text);
@@ -145,7 +149,7 @@ describe("filterLabel", () => {
     {
       spec: events,
       filter: { column: "ts", op: "<", value: "2026-12-02T02:00:00-05:00" },
-      text: "ts < Wed Dec 2, 02:00:00 EST",
+      text: "ts < Wed, Dec 2, 2:00:00 AM EST",
     },
     { spec: nights, filter: { column: "ahi", op: "exists" }, text: "ahi exists" },
     {
@@ -197,7 +201,9 @@ describe("summarizeSpec", () => {
       calculations: [{ op: "AVG", column: "ahi" }],
     });
 
-    expect(summarizeSpec(spec, ZONE)).toBe("AVG(ahi) of nights, Dec 20, 2026 – Jan 2, 2027");
+    expect(summarizeSpec(spec, ZONE)).toBe(
+      "AVG(ahi) of nights, Dec 20, 2026\u2009–\u2009Jan 2, 2027",
+    );
   });
 
   const filtered = {

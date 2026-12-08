@@ -2,9 +2,12 @@ import { SummaryStep, type SummaryRange } from "@airway/contract/api/summary";
 import type { Cell } from "@airway/contract/api/query";
 import type { ColumnUnit } from "@airway/contract/registry/units";
 
-const LOCALE = "en-US";
 const MINUTES_PER_HOUR = 60;
 const SECONDS_PER_MINUTE = 60;
+
+// The functions in this file format text for the browser's locale, `navigator.language`, which
+// React Aria's date and time fields also read. The examples in the functions' comments show US
+// English.
 
 /** Returns the abbreviation that `locale` uses for `zone` at `instant`, such as `EST`. */
 function zoneName(instant: Temporal.Instant, zone: string, locale: string): string {
@@ -17,30 +20,49 @@ function zoneName(instant: Temporal.Instant, zone: string, locale: string): stri
 
 /** Returns the abbreviation of `zone` at `instant`, such as `EST`, `BST`, or `GMT+9`. */
 export function zoneAbbreviation(instant: Temporal.Instant, zone: string): string {
-  const usName = zoneName(instant, zone, LOCALE);
+  const usName = zoneName(instant, zone, "en-US");
 
-  // US English has abbreviations only for American zones and writes other zones as an offset,
-  // such as GMT+1. British English also has abbreviations for European zones, such as BST and CET.
+  // The lookup uses US English and then British English in every browser, because together they
+  // have the most abbreviations. US English has abbreviations only for American zones and writes other zones as
+  // an offset, such as GMT+1. British English also has abbreviations for European zones, such as
+  // BST and CET.
   return usName.startsWith("GMT+") || usName.startsWith("GMT-")
     ? zoneName(instant, zone, "en-GB")
     : usName;
 }
 
-/** Returns the wall time of `instant` in `zone` on a 24-hour clock, such as `07:42`. */
-export function formatTime(instant: Temporal.Instant, zone: string): string {
-  return new Intl.DateTimeFormat(LOCALE, {
-    timeZone: zone,
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(instant.epochMilliseconds);
+/**
+ * Formats the wall time of `instant` in `zone` for the locale. The `short` style writes hours and
+ * minutes, such as `7:42 AM`, and the `medium` style adds seconds, such as `7:42:10 AM`.
+ */
+function clockTime(instant: Temporal.Instant, zone: string, timeStyle: "short" | "medium"): string {
+  return new Intl.DateTimeFormat(navigator.language, { timeZone: zone, timeStyle }).format(
+    instant.epochMilliseconds,
+  );
 }
 
 /**
- * Returns the wall time of `instant` in `zone`, on a 24-hour clock, with the zone's abbreviation,
- * such as `07:42 EST`. On a fall-back night, it formats the repeated 01:30 as
- * `01:30 EDT` and then `01:30 EST`. A zone with no abbreviation shows its offset, such as
- * `GMT+9`.
+ * Returns the wall time of `instant` in `zone`, formatted for the locale: `7:42 AM` in US English
+ * and `07:42` in British English.
+ */
+export function formatTime(instant: Temporal.Instant, zone: string): string {
+  return clockTime(instant, zone, "short");
+}
+
+/**
+ * Returns `time` formatted for the locale, such as `2:00 AM`. The text includes seconds when
+ * `time.second` isn't 0, as in `2:00:30 AM`.
+ */
+export function formatWallTime(time: Temporal.PlainTime): string {
+  return time.toLocaleString(navigator.language, {
+    timeStyle: time.second === 0 ? "short" : "medium",
+  });
+}
+
+/**
+ * Returns the wall time of `instant` in `zone` with the zone's abbreviation, such as
+ * `7:42 AM EST`. On a fall-back night, it formats the repeated 1:30 as `1:30 AM EDT` and then
+ * `1:30 AM EST`. A zone with no abbreviation shows its offset, such as `GMT+9`.
  */
 export function formatInstant(instant: Temporal.Instant, zone: string): string {
   return `${formatTime(instant, zone)} ${zoneAbbreviation(instant, zone)}`;
@@ -48,23 +70,16 @@ export function formatInstant(instant: Temporal.Instant, zone: string): string {
 
 /**
  * Returns the wall times of `start` and `end` in `zone`, with seconds, such as
- * `03:13:30 – 03:14:10 EST`. When the abbreviation changes between `start` and `end`, as it does
- * across a clock change, the range includes an abbreviation after each time, such as
- * `01:30:00 EDT – 01:10:00 EST`.
+ * `3:13:30 AM – 3:14:10 AM EST`. When the abbreviation changes between `start` and `end`, as it
+ * does across a clock change, the range includes an abbreviation after each time, such as
+ * `1:30:00 AM EDT – 1:10:00 AM EST`.
  */
 export function formatTimeRange(
   start: Temporal.Instant,
   end: Temporal.Instant,
   zone: string,
 ): string {
-  const time = (instant: Temporal.Instant): string =>
-    new Intl.DateTimeFormat(LOCALE, {
-      timeZone: zone,
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    }).format(instant.epochMilliseconds);
+  const time = (instant: Temporal.Instant): string => clockTime(instant, zone, "medium");
   const startName = zoneAbbreviation(start, zone);
   const endName = zoneAbbreviation(end, zone);
 
@@ -75,7 +90,7 @@ export function formatTimeRange(
 
 /**
  * Returns a label with both dates of the night that starts on `night`, such as
- * `Tue Nov 24 → Wed Nov 25`.
+ * `Tue, Nov 24 → Wed, Nov 25`.
  */
 export function nightLabel(night: Temporal.PlainDate): string {
   return `${dayLabel(night)} → ${dayLabel(night.add({ days: 1 }))}`;
@@ -83,23 +98,21 @@ export function nightLabel(night: Temporal.PlainDate): string {
 
 /**
  * Returns the day and clock time of `instant` in `zone`, with seconds and the zone's abbreviation,
- * such as `Mon Sep 14, 22:00:00 EDT`.
+ * such as `Mon, Sep 14, 10:00:00 PM EDT`.
  */
 export function formatDayTime(instant: Temporal.Instant, zone: string): string {
-  const time = new Intl.DateTimeFormat(LOCALE, {
-    timeZone: zone,
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).format(instant.epochMilliseconds);
-
-  return `${dayLabel(instant.toZonedDateTimeISO(zone).toPlainDate())}, ${time} ${zoneAbbreviation(instant, zone)}`;
+  // `timeStyle` selects the locale's standard time format. Intl can't combine it with the weekday,
+  // month, and day fields, so two calls format the day and the time.
+  return `${dayLabel(instant.toZonedDateTimeISO(zone).toPlainDate())}, ${clockTime(instant, zone, "medium")} ${zoneAbbreviation(instant, zone)}`;
 }
 
-/** Returns the weekday, month, and day of `date`, such as `Tue Nov 24`. */
+/** Returns the weekday, month, and day of `date`, such as `Tue, Nov 24`. */
 export function dayLabel(date: Temporal.PlainDate): string {
-  return `${date.toLocaleString(LOCALE, { weekday: "short" })} ${date.toLocaleString(LOCALE, { month: "short", day: "numeric" })}`;
+  return date.toLocaleString(navigator.language, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
 }
 
 /**
@@ -107,20 +120,49 @@ export function dayLabel(date: Temporal.PlainDate): string {
  * it because the two dates that `nightLabel` returns are too wide for an axis label.
  */
 export function shortNightLabel(night: Temporal.PlainDate): string {
-  return night.toLocaleString(LOCALE, { month: "short", day: "numeric" });
+  return night.toLocaleString(navigator.language, { month: "short", day: "numeric" });
+}
+
+/** Resolves to the parts of a date that `formatDateRange` writes. */
+export type DateFields = Pick<Intl.DateTimeFormatOptions, "year" | "month" | "day">;
+
+/**
+ * Returns the range from `from` to `to` as text, such as `Sep 3 – Dec 1, 2026`. A part that both
+ * dates share appears once, as in `Dec 1 – 7, 2026`, and the text is one date when `from` equals
+ * `to`. `fields` sets which parts of each date appear.
+ */
+export function formatDateRange(
+  from: Temporal.PlainDate,
+  to: Temporal.PlainDate,
+  fields: DateFields = { month: "short", day: "numeric", year: "numeric" },
+): string {
+  // The formatter and both dates use UTC, so the browser's time zone can't shift a date to another
+  // day.
+  const utc = (date: Temporal.PlainDate): number => date.toZonedDateTime("UTC").epochMilliseconds;
+
+  return new Intl.DateTimeFormat(navigator.language, { ...fields, timeZone: "UTC" }).formatRange(
+    utc(from),
+    utc(to),
+  );
 }
 
 /** Returns `seconds` as hours and minutes, rounded to the nearest minute, such as `7h 42m`. */
 export function formatDuration(seconds: number): string {
   const minutes = Math.round(seconds / SECONDS_PER_MINUTE);
-  const hours = Math.floor(minutes / MINUTES_PER_HOUR);
 
-  return `${String(hours)}h ${String(minutes % MINUTES_PER_HOUR).padStart(2, "0")}m`;
+  return new Intl.DurationFormat(navigator.language, {
+    style: "narrow",
+    hoursDisplay: "always",
+    minutesDisplay: "always",
+  }).format({
+    hours: Math.floor(minutes / MINUTES_PER_HOUR),
+    minutes: minutes % MINUTES_PER_HOUR,
+  });
 }
 
-/** Returns `value` rounded to `decimals` places, with US English separators, such as `1,204.5`. */
+/** Returns `value` rounded to `decimals` places, with the locale's separators, such as `1,204.5`. */
 export function formatNumber(value: number, decimals: number): string {
-  return new Intl.NumberFormat(LOCALE, {
+  return new Intl.NumberFormat(navigator.language, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   }).format(value);
@@ -142,31 +184,19 @@ const BUCKET_NAMES: Record<SummaryStep, [one: string, many: string]> = {
 
 /**
  * Returns the caption for a range and its number of buckets, such as
- * `Sep 3 – Dec 1, 2026 · 14 weeks`. For a range across two years, the caption includes both
- * years, such as `Dec 1, 2026 – Jan 31, 2027 · 10 weeks`. For a range of one night, it shows one
- * date.
+ * `Sep 3 – Dec 1, 2026 · 14 weeks`. `formatDateRange` writes the dates, so a range across two
+ * years includes both years, and a range of one night shows one date.
  */
 export function rangeLabel({ step, from, to }: SummaryRange, buckets: number): string {
   const [one, many] = BUCKET_NAMES[step];
-  const count = `${String(buckets)} ${buckets === 1 ? one : many}`;
-  const end = `${shortNightLabel(to)}, ${String(to.year)}`;
 
-  if (from.equals(to)) {
-    return `${end} · ${count}`;
-  }
-
-  const start =
-    from.year === to.year
-      ? shortNightLabel(from)
-      : `${shortNightLabel(from)}, ${String(from.year)}`;
-
-  return `${start} – ${end} · ${count}`;
+  return `${formatDateRange(from, to)} · ${String(buckets)} ${buckets === 1 ? one : many}`;
 }
 
 /**
  * Returns one value of a query result as text. A number rounds to its unit's decimals. A number
  * without a unit, such as a count, rounds to a whole number. An instant shows its date and time in `zone`,
- * such as `Dec 2, 05:14 EST`, and a date shows as `Dec 2`. A null value is an en dash.
+ * such as `Dec 2, 5:14 AM EST`, and a date shows as `Dec 2`. A null value is an en dash.
  */
 export function formatCell(cell: Cell, unit: ColumnUnit | undefined, zone: string): string {
   if (cell === null) {

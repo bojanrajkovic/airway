@@ -75,23 +75,23 @@ Oxlint's `no-restricted-imports` rule reports an import of `echarts` or `echarts
 
 | Kind | Fields | Labels | Tooltip title |
 |---|---|---|---|
-| `instant` | `from` and `to`, each a `Temporal.Instant`, and optional `markers` ([Markers](#markers)) | `formatTime`, such as `01:00`. With a clock change in the range, `formatInstant`, such as `01:00 EST` | Same as the labels |
-| `night` | `step` (a `SummaryStep`), `buckets` (the first night of each bucket), and optional `markers` ([Markers](#markers)) | `shortNightLabel`, such as `Nov 24` | `nightLabel` for a night. For a week or a month, the first and last nights, such as `Nov 23 – Nov 29` |
-| `hour` | `hours`, each an hour of the night, such as 21 or 3 | `21:00` | `21:00` |
+| `instant` | `from` and `to`, each a `Temporal.Instant`, and optional `markers` ([Markers](#markers)) | `formatTime`, such as `1:00 AM`. With a clock change in the range, `formatInstant`, such as `1:00 AM EST` | Same as the labels |
+| `night` | `step` (a `SummaryStep`), `buckets` (the first night of each bucket), and optional `markers` ([Markers](#markers)) | `shortNightLabel`, such as `Nov 24` | `nightLabel` for a night. For a week or a month, the first and last nights, such as `Nov 23 – 29` |
+| `hour` | `hours`, each an hour of the night, such as 21 or 3 | `hourLabel`, such as `9:00 PM` | Same as the labels |
 
 The data of a line on an `instant` axis is a list of `[epochMilliseconds, value]` pairs. A `night` or `hour` axis is a category axis, so a line on it has one value per category.
 
 ECharts places time-axis ticks on round times in the device's zone or in UTC, so `Chart` computes its own ticks. `instantTicks(from, to, zone, maxTicks)` returns the instants whose wall time in `zone` is a multiple of a step. The steps are 1, 2, 5, 10, 15, and 30 minutes; 1, 2, 3, 6, and 12 hours; and one day. `instantTicks` picks the smallest step that produces at most six ticks. `Chart` labels each tick.
 
-When clocks fall back, `instantTicks` places a tick at both instants of the repeated wall time, so the axis shows `01:00 EDT`, then `01:00 EST`. When clocks spring forward, it skips the missing hour.
+When clocks fall back, `instantTicks` places a tick at both instants of the repeated wall time, so the axis shows `1:00 AM EDT`, then `1:00 AM EST`. When clocks spring forward, it skips the missing hour.
 
-An instant axis labels its ticks and its tooltip title with the plain time, such as `23:00`. When `hasClockChange(from, to, zone)` finds a clock change in the axis's range, every label and the title also show the zone's abbreviation, so readers can tell the two `01:00`s apart.
+An instant axis labels its ticks and its tooltip title with the plain time, such as `11:00 PM`. When `hasClockChange(from, to, zone)` finds a clock change in the axis's range, every label and the title also show the zone's abbreviation, so readers can tell the two `1:00 AM`s apart.
 
 ## Tooltip
 
 A chart whose series are all lines shows an axis tooltip. The tooltip shows the hovered time as its title, then each series' name and value. `formatMeasure` rounds the value to its unit's decimals and adds the unit, such as `3.0 /h`. `src/charts/tooltip.ts` builds the tooltip's HTML.
 
-A chart with a heatmap shows the tooltip of the hovered cell instead. Each cell's value is `[x, night, count]`. `x` is the x category, such as `"3"` on an `hour` axis, and `night` is the night as an ISO date. ECharts matches `x` and `night` to the axes' categories by value, so the y axis's `data` must list the nights as ISO dates. The tooltip's title is the night, such as `Tue Nov 24 → Wed Nov 25`. Below the title, one row shows the hour and the count with its unit, such as `03:00` and `2 events`.
+A chart with a heatmap shows the tooltip of the hovered cell instead. Each cell's value is `[x, night, count]`. `x` is the x category, such as `"3"` on an `hour` axis, and `night` is the night as an ISO date. ECharts matches `x` and `night` to the axes' categories by value, so the y axis's `data` must list the nights as ISO dates. The tooltip's title is the night, such as `Tue, Nov 24 → Wed, Nov 25`. Below the title, one row shows the hour and the count with its unit, such as `3:00 AM` and `2 events`.
 
 ```tsx
 <Chart

@@ -1,15 +1,18 @@
 import { SummaryStep, type SummaryRange } from "@airway/contract/api/summary";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   formatCell,
   formatDuration,
   formatInstant,
   formatMeasure,
   formatTimeRange,
+  formatWallTime,
   nightLabel,
   rangeLabel,
 } from "../../src/lib/format.ts";
 
+// Node's Intl puts thin spaces around the en dash of a date range.
+const DASH = "\u2009–\u2009";
 const at = (iso: string): Temporal.Instant => Temporal.Instant.from(iso);
 
 /** Formats an instant every 15 minutes from `from` until `to`. */
@@ -28,23 +31,23 @@ describe.each([
   {
     zone: "America/New_York",
     fallBack: { first: "2026-11-01T05:30Z", second: "2026-11-01T06:30Z" },
-    repeated: ["01:30 EDT", "01:30 EST"],
+    repeated: ["1:30 AM EDT", "1:30 AM EST"],
     springForward: { from: "2026-03-08T05:00Z", to: "2026-03-08T09:00Z" },
-    skippedHour: "02:",
-    gapEdges: ["01:45 EST", "03:00 EDT"],
+    skippedHour: "2:",
+    gapEdges: ["1:45 AM EST", "3:00 AM EDT"],
   },
   {
     zone: "Europe/London",
     fallBack: { first: "2026-10-25T00:30Z", second: "2026-10-25T01:30Z" },
-    repeated: ["01:30 BST", "01:30 GMT"],
+    repeated: ["1:30 AM BST", "1:30 AM GMT"],
     springForward: { from: "2026-03-29T00:00Z", to: "2026-03-29T03:00Z" },
-    skippedHour: "01:",
-    gapEdges: ["00:45 GMT", "02:00 BST"],
+    skippedHour: "1:",
+    gapEdges: ["12:45 AM GMT", "2:00 AM BST"],
   },
 ])(
   "formatInstant in $zone",
   ({ zone, fallBack, repeated, springForward, skippedHour, gapEdges }) => {
-    it("formats the fall-back night's two 01:30s with different abbreviations", () => {
+    it("formats the fall-back night's two 1:30s with different abbreviations", () => {
       expect([
         formatInstant(at(fallBack.first), zone),
         formatInstant(at(fallBack.second), zone),
@@ -60,10 +63,10 @@ describe.each([
       expect(times.join(", ")).toContain(gapEdges.join(", "));
     });
 
-    it("writes midnight as 00:00", () => {
+    it("writes midnight as 12:00 AM", () => {
       const midnight = Temporal.PlainDate.from("2026-01-15").toZonedDateTime(zone).toInstant();
 
-      expect(formatInstant(midnight, zone)).toMatch(/^00:00 /v);
+      expect(formatInstant(midnight, zone)).toMatch(/^12:00 AM /v);
     });
   },
 );
@@ -73,23 +76,23 @@ describe("formatTimeRange", () => {
 
   it("shows seconds and one abbreviation when both ends have the same abbreviation", () => {
     expect(formatTimeRange(at("2026-11-25T08:13:30Z"), at("2026-11-25T08:14:10Z"), zone)).toBe(
-      "03:13:30 – 03:14:10 EST",
+      "3:13:30 AM – 3:14:10 AM EST",
     );
   });
 
   it("shows each end's abbreviation across the fall-back change", () => {
     expect(formatTimeRange(at("2026-11-01T05:30:00Z"), at("2026-11-01T06:10:00Z"), zone)).toBe(
-      "01:30:00 EDT – 01:10:00 EST",
+      "1:30:00 AM EDT – 1:10:00 AM EST",
     );
   });
 });
 
 describe("nightLabel", () => {
   it.each([
-    ["2026-11-24", "Tue Nov 24 → Wed Nov 25"],
-    ["2026-11-30", "Mon Nov 30 → Tue Dec 1"],
-    ["2026-12-31", "Thu Dec 31 → Fri Jan 1"],
-    ["2028-02-28", "Mon Feb 28 → Tue Feb 29"],
+    ["2026-11-24", "Tue, Nov 24 → Wed, Nov 25"],
+    ["2026-11-30", "Mon, Nov 30 → Tue, Dec 1"],
+    ["2026-12-31", "Thu, Dec 31 → Fri, Jan 1"],
+    ["2028-02-28", "Mon, Feb 28 → Tue, Feb 29"],
   ])("labels the night of %s as %s", (night, label) => {
     expect(nightLabel(Temporal.PlainDate.from(night))).toBe(label);
   });
@@ -97,12 +100,12 @@ describe("nightLabel", () => {
 
 describe("formatDuration", () => {
   it.each([
-    [0, "0h 00m"],
+    [0, "0h 0m"],
     [7 * 3600 + 42 * 60, "7h 42m"],
     [7 * 3600 + 41 * 60 + 30, "7h 42m"],
     [59 * 60 + 29, "0h 59m"],
-    [59 * 60 + 30, "1h 00m"],
-    [26 * 3600 + 5 * 60, "26h 05m"],
+    [59 * 60 + 30, "1h 0m"],
+    [26 * 3600 + 5 * 60, "26h 5m"],
   ])("formats %d seconds as %s", (seconds, text) => {
     expect(formatDuration(seconds)).toBe(text);
   });
@@ -142,19 +145,19 @@ describe("rangeLabel", () => {
       step: SummaryStep.Night,
       from: "2026-09-03",
       buckets: 90,
-      label: "Sep 3 – Dec 1, 2026 · 90 nights",
+      label: `Sep 3${DASH}Dec 1, 2026 · 90 nights`,
     },
     {
       step: SummaryStep.Week,
       from: "2026-09-03",
       buckets: 14,
-      label: "Sep 3 – Dec 1, 2026 · 14 weeks",
+      label: `Sep 3${DASH}Dec 1, 2026 · 14 weeks`,
     },
     {
       step: SummaryStep.Month,
       from: "2026-06-04",
       buckets: 7,
-      label: "Jun 4 – Dec 1, 2026 · 7 months",
+      label: `Jun 4${DASH}Dec 1, 2026 · 7 months`,
     },
   ])("labels a $step range inside one year", ({ step, from, buckets, label }) => {
     expect(rangeLabel(range(step, from, "2026-12-01"), buckets)).toBe(label);
@@ -162,7 +165,7 @@ describe("rangeLabel", () => {
 
   it("writes both years for a range across two years", () => {
     expect(rangeLabel(range(SummaryStep.Week, "2026-12-01", "2027-01-31"), 10)).toBe(
-      "Dec 1, 2026 – Jan 31, 2027 · 10 weeks",
+      `Dec 1, 2026${DASH}Jan 31, 2027 · 10 weeks`,
     );
   });
 
@@ -177,7 +180,7 @@ describe("rangeLabel", () => {
     [SummaryStep.Month, "1 month"],
   ])("writes a single %s bucket in the singular", (step, count) => {
     expect(rangeLabel(range(step, "2026-11-02", "2026-11-04"), 1)).toBe(
-      `Nov 2 – Nov 4, 2026 · ${count}`,
+      `Nov 2${DASH}4, 2026 · ${count}`,
     );
   });
 });
@@ -192,8 +195,39 @@ describe("formatCell", () => {
     { cell: "resmed", unit: undefined, text: "resmed" },
     { cell: true, unit: undefined, text: "true" },
     { cell: Temporal.PlainDate.from("2026-12-01"), unit: undefined, text: "Dec 1" },
-    { cell: at("2026-12-02T10:14Z"), unit: undefined, text: "Dec 2, 05:14 EST" },
+    { cell: at("2026-12-02T10:14Z"), unit: undefined, text: "Dec 2, 5:14 AM EST" },
   ])("writes $cell as $text", ({ cell, unit, text }) => {
     expect(formatCell(cell, unit, zone)).toBe(text);
   });
+});
+
+describe("formatWallTime", () => {
+  it.each([
+    ["02:00", "2:00 AM"],
+    ["21:00", "9:00 PM"],
+    ["02:00:30", "2:00:30 AM"],
+  ])("writes %s as %s", (time, text) => {
+    expect(formatWallTime(Temporal.PlainTime.from(time))).toBe(text);
+  });
+});
+
+describe("in a British English browser", () => {
+  beforeEach(() => {
+    vi.spyOn(navigator, "language", "get").mockReturnValue("en-GB");
+  });
+
+  it("shows a time on the 24-hour clock", () => {
+    expect(formatInstant(at("2026-12-02T19:42Z"), "America/New_York")).toBe("14:42 EST");
+    expect(formatWallTime(Temporal.PlainTime.from("02:00"))).toBe("02:00");
+  });
+
+  it("writes the day before the month", () => {
+    expect(nightLabel(Temporal.PlainDate.from("2026-11-24"))).toBe("Tue 24 Nov → Wed 25 Nov");
+  });
+});
+
+it("writes a number with German separators in a German browser", () => {
+  vi.spyOn(navigator, "language", "get").mockReturnValue("de-DE");
+
+  expect(formatMeasure(1234.5, { unit: "mL", decimals: 1 })).toBe("1.234,5 mL");
 });

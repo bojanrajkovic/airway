@@ -85,7 +85,7 @@ describe("heatmapDescription", () => {
     const grid = heatmapCells(result([["2030-01-01", 3, 2]]), NIGHTS);
 
     expect(heatmapDescription("All AHI events", grid)).toBe(
-      "All AHI events per hour of night, one row per night, Jan 1 to Jan 3. The peak hour is 03:00. Nights with no data are blank.",
+      "All AHI events per hour of night, one row per night, Jan 1 to Jan 3. The peak hour is 3:00 AM. Nights with no data are blank.",
     );
   });
 

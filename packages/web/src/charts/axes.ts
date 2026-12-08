@@ -1,5 +1,12 @@
 import { SummaryStep } from "@airway/contract/api/summary";
-import { formatInstant, formatTime, nightLabel, shortNightLabel } from "../lib/format.ts";
+import {
+  formatDateRange,
+  formatInstant,
+  formatTime,
+  formatWallTime,
+  nightLabel,
+  shortNightLabel,
+} from "../lib/format.ts";
 import type { Marker } from "./markers.ts";
 
 const MINUTES_PER_HOUR = 60;
@@ -107,7 +114,7 @@ export function hasClockChange(
 
 /**
  * Returns the label for the instant at `epochMilliseconds` on an instant axis: the time alone, such
- * as `03:00`, or the time and the zone's abbreviation, such as `01:00 EST`, when clocks change
+ * as `3:00 AM`, or the time and the zone's abbreviation, such as `1:00 AM EST`, when clocks change
  * within the axis's range.
  */
 function instantLabel(
@@ -122,8 +129,11 @@ function instantLabel(
     : formatTime(instant, zone);
 }
 
-/** Returns an hour of the night, such as 3, as `03:00`. */
-export const hourLabel = (hour: number): string => `${String(hour).padStart(2, "0")}:00`;
+/**
+ * Returns the label for an hour of the night, formatted for the locale. In US English, the label
+ * for 3 is `3:00 AM`.
+ */
+export const hourLabel = (hour: number): string => formatWallTime(new Temporal.PlainTime(hour));
 
 /** Returns the last night of the bucket that starts on `start`. */
 function lastNight(start: Temporal.PlainDate, step: SummaryStep): Temporal.PlainDate {
@@ -139,8 +149,8 @@ function lastNight(start: Temporal.PlainDate, step: SummaryStep): Temporal.Plain
 
 /**
  * Returns the ECharts option for `axis`. The option labels an instant with its time in `zone`, such
- * as `03:00`, and adds the zone's abbreviation when clocks change within the range. It labels a
- * night with `shortNightLabel`, such as `Nov 24`, and an hour as `03:00`.
+ * as `3:00 AM`, and adds the zone's abbreviation when clocks change within the range. It labels a
+ * night with `shortNightLabel`, such as `Nov 24`, and an hour with `hourLabel`.
  */
 export function axisOption(axis: TimeAxis, zone: string, maxTicks: number): TimeAxisOption {
   switch (axis.kind) {
@@ -209,7 +219,7 @@ export function axisTitle(axis: TimeAxis, value: string | number, zone: string):
 
       return axis.step === SummaryStep.Night
         ? nightLabel(start)
-        : `${shortNightLabel(start)} – ${shortNightLabel(lastNight(start, axis.step))}`;
+        : formatDateRange(start, lastNight(start, axis.step), { month: "short", day: "numeric" });
     }
 
     case "hour":

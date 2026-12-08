@@ -91,6 +91,8 @@ A browser test is a `*.browser.test.tsx` file in `packages/web/tests/`. It rende
 
 Chromium runs in the `Asia/Tokyo` time zone for both browser tests and stories. Tests set home zones other than Tokyo, so a test fails when code formats a time in the device's zone instead of the home zone.
 
+The web app formats dates, times, and numbers for the browser's locale. The tests expect US English text, so Chromium's locale is US English. Node reads its locale from the machine's `LANG`, so `packages/web/tests/support/locale.setup.ts` sets `navigator.language` to US English before each unit test. A test for another locale mocks `navigator.language` itself or wraps a component in React Aria's `I18nProvider`.
+
 `pnpm test:browser` also runs each story in the [component gallery](web.md#component-gallery) as a test. [Web](web.md#component-gallery) lists what fails a story.
 
 The command runs Vitest once for the browser tests and then, if they pass, once for the stories. The two runs are separate because, when one Vitest process runs both the `browser` and `storybook` projects, the first click in a small test file can fail with `Frame was detached` or `Cannot find "vitest-iframe" on the page` ([vitest#11876](https://github.com/vitest-dev/vitest/issues/11876)).
@@ -139,7 +141,7 @@ Before the first test, `tests/e2e/global-setup.ts` starts the server:
 
 After the last test, the setup stops the server, drops the database, and deletes the folder. The server's log goes to `test-results/server.log`.
 
-Chromium runs in the `Asia/Tokyo` time zone, as in the browser tests. The server's home zone is `America/Chicago`, so a page that formats a time in the device's zone shows a different hour and fails its test.
+Chromium runs in the `Asia/Tokyo` time zone with the US English locale, as in the browser tests. The server's home zone is `America/Chicago`, so a page that formats a time in the device's zone shows a different hour and fails its test.
 
 Every spec imports `test` and `expect` from `tests/e2e/fixtures.ts`. That `test` adds a listener for the browser's `securitypolicyviolation` event on each page and fails the test when the page violates the [Content-Security-Policy](web.md#content-security-policy).
 

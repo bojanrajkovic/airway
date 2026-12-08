@@ -13,8 +13,8 @@ describe("cellTooltip", () => {
   it("shows the night, the hour, and the count", () => {
     const html = cellTooltip(HOURS, [EVENTS], ZONE)(cell(["3", "2026-11-24", 2]));
 
-    expect(html).toContain("Tue Nov 24 → Wed Nov 25");
-    expect(html).toContain("03:00");
+    expect(html).toContain("Tue, Nov 24 → Wed, Nov 25");
+    expect(html).toContain("3:00 AM");
     expect(html).toContain("2 events");
   });
 

@@ -71,7 +71,7 @@ function datedTo(night: Temporal.PlainDate, precision: DatePrecision): string {
       return nightLabel(night);
 
     case DatePrecision.Month:
-      return `Dated to ${night.toLocaleString("en-US", { month: "long", year: "numeric" })}`;
+      return `Dated to ${night.toLocaleString(navigator.language, { month: "long", year: "numeric" })}`;
 
     case DatePrecision.Year:
       return `Dated to ${String(night.year)}`;
@@ -223,7 +223,6 @@ export function NoteForm(props: NoteFormProps): React.JSX.Element {
                     isDisabled={bodyOnly}
                     label={field === "from" ? "From" : "To"}
                     granularity="second"
-                    hourCycle={24}
                     value={time === null ? null : toTime(time)}
                     onChange={(picked) => {
                       const changed = picked === null ? null : fromTime(picked);

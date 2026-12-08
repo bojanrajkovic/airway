@@ -344,7 +344,7 @@ export const FilterSwitch: Story = {
 export const FilterTime: Story = {
   args: { draft: timed },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("row", { name: "ts < Wed Dec 2, 02:00:00 EST" }));
+    await userEvent.click(canvas.getByRole("row", { name: "ts < Wed, Dec 2, 2:00:00 AM EST" }));
     const hour = await screen.findByRole("spinbutton", { name: /^hour/v });
     // The popover fades in, so the field becomes visible a moment after the popover opens.
     await waitFor(async () => {

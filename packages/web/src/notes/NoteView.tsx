@@ -31,7 +31,7 @@ const dayIn = (instant: Temporal.Instant, zone: string): string =>
   instant
     .toZonedDateTimeISO(zone)
     .toPlainDate()
-    .toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    .toLocaleString(navigator.language, { month: "short", day: "numeric", year: "numeric" });
 
 /**
  * Renders one note: the dates and category, the time range in home time, who added and edited the

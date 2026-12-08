@@ -27,7 +27,7 @@ import {
 } from "@airway/contract/registry/define";
 import { displayUnit } from "@airway/contract/registry/units";
 import { storedUnit } from "@airway/edf/columns";
-import { formatCell, formatDayTime, formatNumber, shortNightLabel } from "../lib/format.ts";
+import { formatCell, formatDateRange, formatDayTime, formatNumber } from "../lib/format.ts";
 import { datasetOf, type OrderTarget, type RemovedClause } from "./draft.ts";
 
 type NamedValue = EventType | EventSource | SessionSource | AhiOutcome | RuleSet;
@@ -157,18 +157,7 @@ export function nightsLabel({ from, to }: QueryResult["nights"]): string {
  * covers one night.
  */
 export function datesLabel({ from, to }: QueryResult["nights"]): string {
-  const end = `${shortNightLabel(to)}, ${String(to.year)}`;
-
-  if (from.equals(to)) {
-    return end;
-  }
-
-  const start =
-    from.year === to.year
-      ? shortNightLabel(from)
-      : `${shortNightLabel(from)}, ${String(from.year)}`;
-
-  return `${start} – ${end}`;
+  return formatDateRange(from, to);
 }
 
 /** Maps each filter operation to the text that a filter's chip shows for it. */

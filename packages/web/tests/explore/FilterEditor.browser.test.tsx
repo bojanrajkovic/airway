@@ -1,5 +1,6 @@
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { useState } from "react";
+import { I18nProvider } from "react-aria-components";
 import { expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -11,15 +12,26 @@ import { querySpec } from "../support/results.ts";
 const spec = (dataset: string, filters: unknown[] = []): QuerySpec =>
   querySpec({ v: 1, dataset, nights: { last: 7 }, filters });
 
-/** Renders the editor for the first filter, keeps the draft in React state, and prints its filters. */
-function Harness({ start }: { start: QuerySpec }): React.JSX.Element {
+/**
+ * Renders the editor for the first filter, keeps the draft in React state, and prints its filters.
+ * The editor's fields use `locale`.
+ */
+function Harness({
+  start,
+  locale = "en-US",
+}: {
+  start: QuerySpec;
+  locale?: string;
+}): React.JSX.Element {
   const [draft, setDraft] = useState(start);
 
   return (
-    <HomeZoneProvider value="America/New_York">
-      <FilterEditor index={0} onChange={setDraft} spec={draft} />
-      <output>{JSON.stringify(draft.filters)}</output>
-    </HomeZoneProvider>
+    <I18nProvider locale={locale}>
+      <HomeZoneProvider value="America/New_York">
+        <FilterEditor index={0} onChange={setDraft} spec={draft} />
+        <output>{JSON.stringify(draft.filters)}</output>
+      </HomeZoneProvider>
+    </I18nProvider>
   );
 }
 
@@ -150,29 +162,44 @@ it("puts a typed date in the draft", async () => {
     .toHaveTextContent('[{"column":"night","op":"<=","value":"2026-12-01"}]');
 });
 
-it("puts a typed time in the draft with the home zone's offset", async () => {
-  const screen = await render(<Harness start={spec("events")} />);
+it.each([
+  { locale: "en-US", first: /^month/v, keys: "12022026020000a" },
+  { locale: "en-GB", first: /^day/v, keys: "02122026020000" },
+])(
+  "in $locale, puts a typed time in the draft with the home zone's offset",
+  async ({ locale, first, keys }) => {
+    const screen = await render(<Harness locale={locale} start={spec("events")} />);
 
-  await chooseColumn(screen, "ts");
-  await chooseOperator(screen, "<");
-  await screen.getByRole("spinbutton", { name: /^month/v }).click();
-  await userEvent.keyboard("12022026020000");
+    await chooseColumn(screen, "ts");
+    await chooseOperator(screen, "<");
+    await screen.getByRole("spinbutton", { name: first }).click();
+    await userEvent.keyboard(keys);
 
-  await expect
-    .element(screen.getByRole("status"))
-    .toHaveTextContent('[{"column":"ts","op":"<","value":"2026-12-02T02:00:00-05:00"}]');
-});
+    await expect
+      .element(screen.getByRole("status"))
+      .toHaveTextContent('[{"column":"ts","op":"<","value":"2026-12-02T02:00:00-05:00"}]');
+  },
+);
 
-it("shows a link's time in the home zone on the 24-hour clock", async () => {
-  const screen = await render(
-    <Harness start={spec("events", [{ column: "ts", op: "<", value: "2026-12-02T19:30:15Z" }])} />,
-  );
+it.each([
+  { locale: "en-US", clock: "PM", zone: "EST" },
+  { locale: "en-GB", clock: "14", zone: "GMT-5" },
+])(
+  "shows a link's time in the home zone, formatted for $locale",
+  async ({ locale, clock, zone }) => {
+    const screen = await render(
+      <Harness
+        locale={locale}
+        start={spec("events", [{ column: "ts", op: "<", value: "2026-12-02T19:30:15Z" }])}
+      />,
+    );
 
-  await expect.element(screen.getByText("14", { exact: true })).toBeVisible();
-  await expect.element(screen.getByText("30", { exact: true })).toBeVisible();
-  await expect.element(screen.getByText("15", { exact: true })).toBeVisible();
-  await expect.element(screen.getByText("EST", { exact: true })).toBeVisible();
-});
+    await expect.element(screen.getByText(clock, { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("30", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("15", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText(zone, { exact: true })).toBeVisible();
+  },
+);
 
 it("adds a whole number to a list on Enter and when focus leaves the field, and ignores a repeat", async () => {
   const screen = await render(<Harness start={spec("events")} />);

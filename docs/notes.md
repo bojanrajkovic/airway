@@ -186,7 +186,7 @@ The filter above the rows has All and the seven categories. Picking a category s
 `/notes/$id` shows one note. The route reads the ID from the path. It shows the not-found panel when the ID isn't a positive integer or when `notes.get` returns `NOT_FOUND`. `NoteView` shows:
 
 - the note's dates from `formatNoteDate`, with its category beside them
-- the time range in home time, such as "03:13:30 – 03:14:10 EST", when the note has one
+- the time range in home time, such as "3:13:30 AM – 3:14:10 AM EST", when the note has one
 - the author and the day the note was added, such as "Alex · added Nov 12, 2026"
 - after an edit, the editor and the day of the edit, such as "edited by Sam Nov 13, 2026"
 - for a deleted note, "This note was deleted on Nov 20, 2026."
@@ -233,9 +233,9 @@ When To is before From, `toInstantRange` moves To a day later, which always puts
 
 When To and From resolve to the same instant, `toInstantRange` returns `to_before_from`, and the form shows "To must be after From." The server also checks that the range falls inside the note's nights.
 
-When From or To has a time, the line under the field shows the day and time it resolves to, such as "Mon Sep 14, 22:00:00 EDT".
+When From or To has a time, the line under the field shows the day and time it resolves to, such as "Mon, Sep 14, 10:00:00 PM EDT".
 
-For a time in the repeated hour of the autumn clock change, `toInstantRange` uses the first occurrence. The zone abbreviation on the line under the field, such as EDT, tells the two occurrences apart. A time in the skipped hour of the spring change doesn't exist, so the form rejects it and shows a message such as "02:30 doesn't exist on Sun Mar 8. The clocks go from 02:00 to 03:00." `toInstantRange` reads both clock times in the message from the time zone's transition.
+For a time in the repeated hour of the autumn clock change, `toInstantRange` uses the first occurrence. The zone abbreviation on the line under the field, such as EDT, tells the two occurrences apart. A time in the skipped hour of the spring change doesn't exist, so the form rejects it and shows a message such as "2:30 AM doesn't exist on Sun, Mar 8. The clocks go from 2:00 AM to 3:00 AM." `toInstantRange` reads both clock times in the message from the time zone's transition.
 
 ### Edit form
 
