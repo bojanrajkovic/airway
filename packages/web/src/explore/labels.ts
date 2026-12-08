@@ -6,12 +6,15 @@ import {
   type ResultColumn,
 } from "@airway/contract/api/query";
 import {
+  calculationKind,
   calculationLabel,
   CalculationOp,
   FilterCombination,
   SortOrder,
   type Calculation,
+  type CalculationReference,
   type Filter,
+  type Having,
   type Order,
   type QuerySpec,
 } from "@airway/contract/query/spec";
@@ -175,8 +178,9 @@ export const OPERATION_LABELS: Record<FilterOperation, string> = {
 };
 
 /**
- * Returns one filter value as text: a fixed value's name, a date such as `Dec 1, 2026`, a time in
- * `zone` such as `Wed Dec 2, 02:00:00 EST`, or a number or a boolean as written.
+ * Returns one value of a filter or a having as text: a fixed value's name, a date such as
+ * `Dec 1, 2026`, a time in `zone` such as `Wed, Dec 2, 2:00:00 AM EST`, or a number or a boolean
+ * as written.
  */
 function filterValue(value: string | number | boolean, kind: Column["kind"], zone: string): string {
   if (typeof value !== "string") {
@@ -226,9 +230,9 @@ function stepText(step: QuerySpec["granularity"]): string {
 
 /**
  * Returns a one-line summary of a builder query for the history and the phone layout, such as
- * `COUNT of events by type where duration ≥ 10 s, last 90 nights, by week`. The filters join with
- * `and`, or with `or` when the query combines them with OR. Without a step, the line ends with
- * the nights.
+ * `COUNT of events by type where duration ≥ 10 s having COUNT > 5, last 90 nights, by week`. The
+ * filters join with `and`, or with `or` when the query combines them with OR. The havings join
+ * with `and`. Without a step, the line ends with the nights.
  */
 export function summarizeSpec(spec: QuerySpec, zone: string): string {
   const calculations = spec.calculations.map(calculationLabel).join(", ");
@@ -238,6 +242,10 @@ export function summarizeSpec(spec: QuerySpec, zone: string): string {
     spec.filters.length === 0
       ? ""
       : ` where ${spec.filters.map((one) => filterLabel(spec, one, zone)).join(joiner)}`;
+  const havings =
+    spec.havings.length === 0
+      ? ""
+      : ` having ${spec.havings.map((one) => havingLabel(spec, one, zone)).join(" and ")}`;
   const { nights } = spec;
   const range =
     "last" in nights
@@ -249,7 +257,7 @@ export function summarizeSpec(spec: QuerySpec, zone: string): string {
           to: Temporal.PlainDate.from(nights.to),
         });
 
-  return `${calculations} of ${spec.dataset}${breakdowns}${filters}, ${range}${stepText(spec.granularity)}`;
+  return `${calculations} of ${spec.dataset}${breakdowns}${filters}${havings}, ${range}${stepText(spec.granularity)}`;
 }
 
 /**
@@ -274,21 +282,47 @@ export function columnUnit(dataset: string, column: Column): string | undefined 
 }
 
 /**
+ * Returns the unit that the explorer shows a calculation's values in, such as `s` for
+ * P95(duration). Returns undefined for COUNT and COUNT_DISTINCT, which return counts, and for a
+ * column without a unit.
+ */
+export function calculationUnit(
+  spec: QuerySpec,
+  { op, column: name }: CalculationReference,
+): string | undefined {
+  if (name === undefined || op === CalculationOp.CountDistinct) {
+    return undefined;
+  }
+
+  const column = datasetOf(spec).columns.find((one) => one.name === name);
+
+  return column === undefined ? undefined : columnUnit(spec.dataset, column);
+}
+
+/**
  * Returns the text of a calculation's chip in the builder. The text is the calculation's label and
- * the unit of its values, such as `P95(duration) · s`. COUNT and COUNT_DISTINCT return counts, so
- * their chips show only the label.
+ * the unit of its values, such as `P95(duration) · s`. For a calculation without a unit, the text is
+ * only the label.
  */
 export function calculationChip(spec: QuerySpec, calculation: Calculation): string {
   const label = calculationLabel(calculation);
-
-  if (!("column" in calculation) || calculation.op === CalculationOp.CountDistinct) {
-    return label;
-  }
-
-  const column = datasetOf(spec).columns.find(({ name }) => name === calculation.column);
-  const unit = column === undefined ? undefined : columnUnit(spec.dataset, column);
+  const unit = calculationUnit(spec, calculation);
 
   return unit === undefined ? label : `${label} · ${unit}`;
+}
+
+/**
+ * Returns the text of a having's chip in the builder, such as `COUNT > 5`,
+ * `AVG(leak) ≥ 24 L/min`, or `MAX(night) ≤ Dec 1, 2026`. A number is in the calculation's display
+ * unit, and the unit follows the number. A time is in `zone`.
+ */
+export function havingLabel(spec: QuerySpec, having: Having, zone: string): string {
+  const calculation = { op: having.calculate_op, column: having.column };
+  const kind = calculationKind(datasetOf(spec), calculation);
+  const lead = `${calculationLabel(calculation)} ${OPERATION_LABELS[having.op]} ${filterValue(having.value, kind, zone)}`;
+  const unit = calculationUnit(spec, calculation);
+
+  return unit === undefined ? lead : `${lead} ${unit}`;
 }
 
 /**

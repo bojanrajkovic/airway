@@ -271,6 +271,72 @@ it("shows the Order row and the Limit field once the query has a breakdown", asy
   await expect.element(screen.getByRole("textbox", { name: "Limit" })).toBeVisible();
 });
 
+it("shows the Having row once the query has a breakdown, and shows a chip for a new having", async () => {
+  const screen = await render(<Harness start={events([{ op: "COUNT" }])} />);
+
+  await expect.element(screen.getByRole("button", { name: "Add having" })).not.toBeInTheDocument();
+
+  await screen.getByRole("button", { name: "Add breakdown" }).click();
+  await screen.getByRole("combobox", { name: "Column" }).click();
+  await screen.getByRole("option", { name: "type What kind of event it is." }).click();
+  await screen.getByRole("button", { name: "Add having" }).click();
+  await screen.getByRole("textbox", { name: "Value" }).fill("5");
+  await userEvent.keyboard("{Tab}");
+
+  await expect.element(screen.getByRole("row", { name: "COUNT > 5" })).toBeVisible();
+  await expect.element(screen.getByRole("dialog", { name: "Edit COUNT > 5" })).toBeVisible();
+});
+
+it("shows the Having row for a query with a having and no breakdowns, until the reader removes the having", async () => {
+  const screen = await render(
+    <Harness
+      start={querySpec({
+        v: 1,
+        dataset: "events",
+        nights: { last: 30 },
+        havings: [{ calculate_op: "COUNT", op: ">", value: 5 }],
+      })}
+    />,
+  );
+
+  await screen.getByRole("button", { name: "Remove COUNT > 5" }).click();
+
+  await expect.element(screen.getByRole("button", { name: "Add having" })).not.toBeInTheDocument();
+});
+
+const twoFilters = (combination: "AND" | "OR"): QuerySpec =>
+  querySpec({
+    v: 1,
+    dataset: "events",
+    nights: { last: 30 },
+    filters: [
+      { column: "duration", op: ">=", value: 10 },
+      { column: "type", op: "=", value: "hypopnea" },
+    ],
+    filter_combination: combination,
+  });
+
+it("selects Match any for a query that combines its filters with OR, and sets AND when the reader chooses Match all", async () => {
+  const screen = await render(<Harness start={twoFilters("OR")} />);
+
+  await expect.element(screen.getByRole("radio", { name: "Match any" })).toBeChecked();
+
+  await screen.getByRole("radio", { name: "Match all" }).click();
+
+  await expect.element(screen.getByRole("radio", { name: "Match all" })).toBeChecked();
+  await expect.element(screen.getByRole("radio", { name: "Match any" })).not.toBeChecked();
+});
+
+it("hides the Match all and Match any toggle while the query has fewer than two filters", async () => {
+  const screen = await render(<Harness start={twoFilters("AND")} />);
+
+  await expect.element(screen.getByRole("radio", { name: "Match all" })).toBeChecked();
+
+  await screen.getByRole("button", { name: "Remove type = Hypopnea" }).click();
+
+  await expect.element(screen.getByRole("radio", { name: "Match all" })).not.toBeInTheDocument();
+});
+
 it("removes the add button when every calculation and breakdown has an order", async () => {
   const screen = await render(<Harness start={events([{ op: "COUNT" }], ["type"])} />);
 

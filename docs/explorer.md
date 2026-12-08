@@ -68,16 +68,20 @@ flowchart TD
   - **Column** is a combo box with every column of the dataset. Choosing a column clears the value. The operator stays if the column allows it, and otherwise it becomes `=`.
   - **Operator** is a select with the operators that the contract's `operationsFor` returns for the column.
   - `FilterValue` (`src/explore/FilterValue.tsx`) renders the value input, which depends on the column and the operator:
-    - A number column has a number field. Its label has the column's display unit, such as "Value (L/min)". The draft holds the number in that unit, and the server converts it to the stored unit.
+    - A number, date, or time column has a [`ValueField`](#value-fields).
     - For `in` and `not-in` on a column of whole numbers, `NumberChips` (`src/explore/NumberChips.tsx`) lists the numbers as chips. Enter in its field adds the typed number, and so does moving focus out of the field. The field ignores a number that's already in the list. At 50 numbers, the field is disabled.
     - A column with fixed values has a select that lists each value by its name. The draft holds the registry's spelling. For `in` and `not-in`, the select takes several values.
     - A yes/no column has a switch, whose label reads "True" or "False". A switch always shows a value, so choosing a yes/no column starts the filter as true.
-    - A date column has a date field.
-    - A time column has a field for a date and a time to the second, in the home zone. The field formats both for the browser's locale. The draft holds the time as text with the zone's offset, such as `2026-12-02T02:00:00-05:00`. `toZonedDateTime` and `fromZonedDateTime` in `src/lib/dates.ts` convert between the field's value and a `Temporal.Instant`.
     - The editor hides the input for `exists` and `does-not-exist`.
   - Changing between a comparison and a list operator keeps the value. One value becomes a list of one, and a list becomes its first value.
   - The draft changes when the fields form a filter that `setFilter` in `draft.ts` accepts. Until then, an existing chip keeps its filter.
+  - While the query has two or more filters, the row ends with a toggle between "Match all" and "Match any". "Match all" combines the filters with AND, and "Match any" combines them with OR. A draft with one filter can still have its combination set to OR, because a link can include OR for a query with one filter, and removing a filter leaves the combination unchanged. When `setFilter` adds a query's second filter, it sets the combination to AND, so the toggle starts on "Match all".
 - **Breakdowns.** A clause row with a chip for each breakdown, up to 3. A chip shows the breakdown's column, such as `type`. The chip's editor is `BreakdownEditor`, with one Column combo box. The combo box lists the columns that `breakdownChoices` returns, and each option is a `ColumnOption`. Choosing a column changes the draft through `setBreakdown` and closes the editor.
+- **Having.** A clause row with a chip for each having, up to 10. A having compares one calculation with a value, such as `COUNT > 5`, and the server returns only the groups that pass every having. The builder shows this row while the query has breakdowns, because a query without breakdowns has one group. It also shows the row for a query that already has a having. `havingLabel` in `labels.ts` writes the chip's text, such as `COUNT > 5` or `AVG(leak) ≥ 24 L/min`. The chip's editor is `HavingEditor`, with three fields:
+  - **Calculation** is a select with the query's calculations. A new having starts on the first one.
+  - **Operator** is a select with the comparisons: `=`, `≠`, `>`, `≥`, `<`, and `≤`. A new having starts on `>`.
+  - The value is a [`ValueField`](#value-fields) for the kind of value that the calculation returns: a date for MIN or MAX of a date column, a time for MIN or MAX of a time column, and a number for every other calculation. A number field's label has the calculation's display unit. A count's field accepts decimals, because the contract accepts any number for a count. Choosing another calculation keeps the value when the new calculation returns the same kind of value in the same unit, as when `AVG(duration)` replaces `P95(duration)`. Otherwise, the editor clears the field.
+  - The draft changes when the fields form a having that `setHaving` in `draft.ts` accepts. Until then, an existing chip keeps its having.
 - **Order.** A clause row with a chip for each order, such as `COUNT, descending`. The builder shows this row only while the query has breakdowns. Orders rank the groups and the limit caps them, and a query without breakdowns has one group. `orderLabel` in `labels.ts` writes the chip's text. A query can have one order for each of its calculations and breakdowns. Once every calculation and breakdown has an order, the row hides the add button. While the query has no orders, the row shows how the server ranks the groups, such as "Groups rank by COUNT, descending". `rankText` in `labels.ts` writes that line. The row ends with the **Limit** field, a number field from 1 to 1,000 that sets the maximum number of groups that the query returns. Emptying the field leaves the draft's limit unchanged. The chip's editor is `OrderEditor`, with two fields:
   - **Sort by** is a select with the calculations and breakdowns that `orderChoices` returns.
   - **Direction** is a toggle between Ascending and Descending. A new order starts as Descending.
@@ -92,6 +96,14 @@ flowchart TD
 - **Step.** A select with Auto, None (totals only), and each step that `granularitiesFor(dataset, nights)` returns for the draft's dataset and nights, such as Night, Week, and Month for `nights`. Auto sets the granularity to `auto`. None removes the granularity, so the query returns totals only. Choosing an option calls `setStep` in `draft.ts`, which returns the edited draft. While Auto is chosen, a hint beside the select shows the step that `granularityOf` picks and the number of nights in the range, such as "Auto picks Night for 30 nights".
 
 Below 640 px, the builder hides its rows and shows a one-line summary of the draft and an Edit button. `summarizeSpec` in `labels.ts` returns the summary, such as "COUNT of events by type, last 30 nights, auto step". A long summary wraps beside the button. The Edit button shows the rows and changes its label to Done. Pressing Done hides the rows again. A builder that first renders at 640 px or wider keeps showing its rows after the page narrows below 640 px, so an open editor stays anchored to its chip. Running an edited draft opens the page for the new query, where the builder shows the summary again.
+
+### Value fields
+
+`ValueField` (`src/explore/ValueField.tsx`) renders the field for a filter's or a having's value when the value is one number, date, or time.
+
+- For a number, `ValueField` renders a number field. Its label has the display unit, such as "Value (L/min)". The draft holds the number in that unit, and the server converts it to the stored unit.
+- For a date, it renders a date field.
+- For a time, it renders a field for a date and a time to the second, in the home zone. The field formats both for the browser's locale. The draft holds the time as text with the zone's offset, such as `2026-12-02T02:00:00-05:00`. `toZonedDateTime` and `fromZonedDateTime` in `src/lib/dates.ts` convert between the field's value and a `Temporal.Instant`.
 
 ### Clause rows
 
@@ -272,6 +284,7 @@ The History tab lists the queries that people and agents ran, newest first. Each
   - the calculations and the dataset
   - the breakdowns, after "by"
   - the filters, after "where". `filterLabel` writes each number in the column's display unit, such as "leak > 24 L/min", and each fixed value by its name, such as "type = Hypopnea". The filters join with "and", or with "or" when the query combines them with OR.
+  - the havings, after "having", joined with "and". `havingLabel` writes each one, such as "COUNT > 5".
   - the nights, such as "last 90 nights" or "Dec 20, 2026 – Jan 2, 2027"
   - the step, written "by week" or "by 5 minutes" for a named step and "auto step" for `auto`. Without a step, the line ends with the nights.
 

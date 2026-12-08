@@ -227,16 +227,39 @@ export type FilterFields = {
 /**
  * Returns `spec` with `next` as the filter at `index`, or the contract's issues when `parseSpec`
  * rejects the result. An index of `spec.filters.length` adds `next` after the last filter.
+ *
+ * When `setFilter` adds a query's second filter, it sets the combination to AND. A draft with
+ * fewer than two filters can still have its combination set to OR, because a link can include OR
+ * and removing a filter leaves the combination unchanged. The builder shows its "Match all" and
+ * "Match any" toggle only for two or more filters, so the reader can't see or change that OR.
  */
 export function setFilter(
   spec: QuerySpec,
   index: number,
   next: FilterFields,
 ): Result<QuerySpec, SpecIssue[]> {
+  const addsSecond = index === 1 && spec.filters.length === 1;
+
   return parseSpec({
     ...spec,
     filters: [...spec.filters.slice(0, index), next, ...spec.filters.slice(index + 1)],
+    ...(addsSecond ? { filter_combination: FilterCombination.And } : {}),
   });
+}
+
+/**
+ * Returns `spec` with `next` as the having at `index`, or the contract's issues when `parseSpec`
+ * rejects the result. An index of `spec.havings.length` adds `next` after the last having.
+ *
+ * `parseSpec` rejects a having on a calculation that the query doesn't have. It also rejects a
+ * value of the wrong kind, such as a date for COUNT.
+ */
+export function setHaving(
+  spec: QuerySpec,
+  index: number,
+  next: Having,
+): Result<QuerySpec, SpecIssue[]> {
+  return parseSpec({ ...spec, havings: spec.havings.toSpliced(index, 1, next) });
 }
 
 /** Returns `spec` without the breakdown at `index`, and without the order that sorts by it. */

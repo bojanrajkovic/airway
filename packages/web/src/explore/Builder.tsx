@@ -1,5 +1,12 @@
 import type { AppStatus } from "@airway/contract/api/status";
-import { CalculationOp, LIMITS, nightCount, type QuerySpec } from "@airway/contract/query/spec";
+import { valuesOf } from "@airway/contract/enum";
+import {
+  CalculationOp,
+  FilterCombination,
+  LIMITS,
+  nightCount,
+  type QuerySpec,
+} from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
 import type { Granularity } from "@airway/contract/registry/define";
 import { useEffect, useEffectEvent, useId, useState } from "react";
@@ -8,12 +15,15 @@ import { useMediaQuery } from "../lib/useMediaQuery.ts";
 import { Button } from "../ui/aria/Button.tsx";
 import { NumberField } from "../ui/aria/NumberField.tsx";
 import { Select, SelectItem } from "../ui/aria/Select.tsx";
+import { ToggleButton } from "../ui/aria/ToggleButton.tsx";
+import { ToggleButtonGroup } from "../ui/aria/ToggleButtonGroup.tsx";
 import { BreakdownEditor } from "./BreakdownEditor.tsx";
 import styles from "./Builder.module.css";
 import { BuilderRow } from "./BuilderRow.tsx";
 import { CalculationEditor } from "./CalculationEditor.tsx";
 import { FilterEditor } from "./FilterEditor.tsx";
 import { ClauseRow } from "./ClauseRow.tsx";
+import { HavingEditor } from "./HavingEditor.tsx";
 import {
   autoStep,
   orderChoices,
@@ -28,6 +38,7 @@ import {
 import {
   calculationChip,
   filterLabel,
+  havingLabel,
   nightsText,
   orderLabel,
   rankText,
@@ -62,13 +73,18 @@ export type BuilderProps = {
 };
 
 /**
- * Renders the query builder's Dataset, Calculations, Filters, Breakdowns, Order, Nights, and Step
- * rows.
+ * Renders the query builder's Dataset, Calculations, Filters, Breakdowns, Having, Order, Nights,
+ * and Step rows.
  *
  * - After a dataset switch removes clauses or resets the step, a line under the Dataset row lists
  *   the changes until the next edit.
- * - The Calculations, Filters, Breakdowns, and Order rows show a chip for each clause. A chip
- *   opens a `CalculationEditor`, a `FilterEditor`, a `BreakdownEditor`, or an `OrderEditor`.
+ * - The Calculations, Filters, Breakdowns, Having, and Order rows show a chip for each clause. A
+ *   chip opens a `CalculationEditor`, a `FilterEditor`, a `BreakdownEditor`, a `HavingEditor`, or
+ *   an `OrderEditor`.
+ * - While the query has two or more filters, the Filters row ends with a toggle. "Match all"
+ *   combines the filters with AND, and "Match any" combines them with OR. When the reader adds a
+ *   second filter, the toggle starts on "Match all".
+ * - The Having row appears while the query has breakdowns or a having.
  * - The Order row appears only while the query has breakdowns, and it ends with the Limit field. While
  *   the query has no orders, the row shows how the server ranks the groups, such as "Groups rank
  *   by COUNT, descending".
@@ -217,7 +233,27 @@ export function Builder({
             edit({ ...draft, filters: draft.filters.toSpliced(index, 1) });
           }}
           renderEditor={(index) => <FilterEditor index={index} onChange={edit} spec={draft} />}
-        />
+        >
+          {/* The combination applies only to two or more filters. */}
+          {draft.filters.length < 2 ? null : (
+            <ToggleButtonGroup
+              aria-label="Filter combination"
+              disallowEmptySelection
+              onSelectionChange={(keys) => {
+                const next = valuesOf(FilterCombination).find((one) => keys.has(one));
+
+                if (next !== undefined) {
+                  edit({ ...draft, filter_combination: next });
+                }
+              }}
+              selectedKeys={[draft.filter_combination]}
+              selectionMode="single"
+            >
+              <ToggleButton id={FilterCombination.And}>Match all</ToggleButton>
+              <ToggleButton id={FilterCombination.Or}>Match any</ToggleButton>
+            </ToggleButtonGroup>
+          )}
+        </ClauseRow>
         <ClauseRow
           chips={draft.breakdowns}
           label="Breakdowns"
@@ -238,6 +274,19 @@ export function Builder({
             />
           )}
         />
+        {/* A having keeps or drops a whole group, and a query without breakdowns has one group. */}
+        {draft.breakdowns.length === 0 && draft.havings.length === 0 ? null : (
+          <ClauseRow
+            chips={draft.havings.map((one) => havingLabel(draft, one, zone))}
+            label="Having"
+            max={LIMITS.havings}
+            noun="having"
+            onRemove={(index) => {
+              edit({ ...draft, havings: draft.havings.toSpliced(index, 1) });
+            }}
+            renderEditor={(index) => <HavingEditor index={index} onChange={edit} spec={draft} />}
+          />
+        )}
         {/* Orders rank the groups and the limit caps them, and a query without breakdowns has one group. */}
         {draft.breakdowns.length === 0 ? null : (
           <ClauseRow

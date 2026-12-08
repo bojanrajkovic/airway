@@ -286,7 +286,8 @@ function calculationSchema(dataset: Dataset) {
   ]);
 }
 
-type CalculationReference = { op: CalculationOp; column?: string | undefined };
+/** Resolves to the operation and the optional column that identify a calculation in an order or a having. */
+export type CalculationReference = { op: CalculationOp; column?: string | undefined };
 
 /** Labels a calculation for messages and column headings, such as `COUNT` or `P95(leak)`. */
 export function calculationLabel({ op, column }: CalculationReference): string {

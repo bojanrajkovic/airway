@@ -373,6 +373,44 @@ export const FilterNumbers: Story = {
   },
 };
 
+const grouped = querySpec({
+  v: 1,
+  dataset: "events",
+  nights: { last: 90 },
+  calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
+  filters: [
+    { column: "duration", op: ">=", value: 10 },
+    { column: "type", op: "=", value: "hypopnea" },
+  ],
+  filter_combination: "OR",
+  breakdowns: ["type"],
+  havings: [
+    { calculate_op: "COUNT", op: ">", value: 5 },
+    { calculate_op: "P95", column: "duration", op: "<", value: 60 },
+  ],
+});
+
+/** A query that combines two filters with OR, so the Filters row's toggle is on Match any. */
+export const MatchAny: Story = {
+  args: { draft: grouped },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("radio", { name: "Match any" })).toBeChecked();
+  },
+};
+
+/** Opens the editor of a having on a metric. The Value field's label has the calculation's unit. */
+export const HavingEditor: Story = {
+  args: { draft: grouped },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("row", { name: "P95(duration) < 60 s" }));
+    const field = await screen.findByRole("textbox", { name: "Value (s)" });
+    // The popover fades in, so the field becomes visible a moment after the popover opens.
+    await waitFor(async () => {
+      await expect(field).toBeVisible();
+    });
+  },
+};
+
 /** A range of 14 nights leaves every preset unselected. */
 export const OtherNightCount: Story = {
   args: { draft: querySpec({ v: 1, dataset: "nights", nights: { last: 14 } }) },

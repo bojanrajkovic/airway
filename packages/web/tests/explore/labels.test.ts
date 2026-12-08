@@ -6,6 +6,7 @@ import {
   calculationChip,
   filterLabel,
   groupLabel,
+  havingLabel,
   nightsLabel,
   orderLabel,
   rankText,
@@ -227,6 +228,80 @@ describe("summarizeSpec", () => {
     expect(summarizeSpec(querySpec({ ...filtered, filter_combination: "OR" }), ZONE)).toBe(
       "COUNT of events where duration ≥ 10 s or type = Hypopnea, last 30 nights, auto step",
     );
+  });
+
+  it("writes the havings after the filters and joins them with and", () => {
+    const spec = querySpec({
+      v: 1,
+      dataset: "events",
+      nights: { last: 90 },
+      calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
+      filters: [{ column: "duration", op: ">=", value: 10 }],
+      breakdowns: ["type"],
+      havings: [
+        { calculate_op: "COUNT", op: ">", value: 5 },
+        { calculate_op: "P95", column: "duration", op: "<", value: 60 },
+      ],
+      granularity: "week",
+    });
+
+    expect(summarizeSpec(spec, ZONE)).toBe(
+      "COUNT, P95(duration) of events by type where duration ≥ 10 s having COUNT > 5 and P95(duration) < 60 s, last 90 nights, by week",
+    );
+  });
+});
+
+describe("havingLabel", () => {
+  const labelOf = (dataset: string, calculation: unknown, having: object): string => {
+    const spec = querySpec({
+      v: 1,
+      dataset,
+      nights: { last: 1 },
+      calculations: [calculation],
+      havings: [having],
+    });
+    const [first] = spec.havings;
+
+    if (first === undefined) {
+      throw new Error("the spec has no having");
+    }
+
+    return havingLabel(spec, first, ZONE);
+  };
+
+  it.each([
+    {
+      dataset: "events",
+      calculation: { op: "COUNT" },
+      having: { calculate_op: "COUNT", op: ">", value: 5 },
+      text: "COUNT > 5",
+    },
+    {
+      dataset: "samples",
+      calculation: { op: "AVG", column: "leak" },
+      having: { calculate_op: "AVG", column: "leak", op: ">=", value: 24 },
+      text: "AVG(leak) ≥ 24 L/min",
+    },
+    {
+      dataset: "events",
+      calculation: { op: "COUNT_DISTINCT", column: "duration" },
+      having: { calculate_op: "COUNT_DISTINCT", column: "duration", op: "!=", value: 3 },
+      text: "COUNT_DISTINCT(duration) ≠ 3",
+    },
+    {
+      dataset: "events",
+      calculation: { op: "MAX", column: "night" },
+      having: { calculate_op: "MAX", column: "night", op: "<=", value: "2026-12-01" },
+      text: "MAX(night) ≤ Dec 1, 2026",
+    },
+    {
+      dataset: "events",
+      calculation: { op: "MAX", column: "ts" },
+      having: { calculate_op: "MAX", column: "ts", op: "<", value: "2026-12-02T02:00:00-05:00" },
+      text: "MAX(ts) < Wed, Dec 2, 2:00:00 AM EST",
+    },
+  ])("writes $having as $text", ({ dataset, calculation, having, text }) => {
+    expect(labelOf(dataset, calculation, having)).toBe(text);
   });
 });
 
