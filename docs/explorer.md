@@ -201,6 +201,31 @@ A group is active while the pointer is over its row in the results table or the 
 
 The table is `ResultTable` (`src/ui/ResultTable.tsx`). It takes rows of values and a list of columns, each with a label, a kind, and a unit. It writes each value with `formatCell` and aligns numbers right, except in the first column, which names the row. It shows the first 200 rows, and a "Show 200 more" button under it shows the next 200. A row with an `href` opens that path on a click or on Enter. `ResultTable` takes only columns and rows, so other pages that show query rows can use it. `ResultTable` calls the optional `onRowActiveChange` with a row's ID when the pointer enters or leaves the row, and when the row gains or loses focus. With the optional `selection`, a click, Enter, or Space on a row selects the row and passes its ID to `selection.onSelect`. The row whose ID is `selection.selectedId` shows as selected.
 
+### SQL results
+
+`SqlResults` (`src/explore/SqlResults.tsx`) renders the [result of a SQL statement](query.md#raw-sql). It takes the result and the time when the statement ran, and renders these parts from top to bottom:
+
+1. A header line that says when the statement ran and how many rows it returned.
+2. One line chart for each number column, when the result can be charted.
+3. A "Truncated." banner when the statement returned more than 10,000 rows.
+4. The table, in `ResultTable`, with one row per result row and no "All groups" row.
+
+A SQL result has columns and rows, with no groups, steps, or units. `sqlChart(result, zone)` in `src/explore/sqlResult.ts` decides what to chart:
+
+- **x axis.** The x column is the first `timestamptz`, `timestamp`, or `date` column. For a `timestamptz` or `timestamp` column, `sqlChart` returns a time axis from the first row's time to the last row's. A `timestamp` has no zone, so `sqlChart` reads it as wall time in the home zone. For a `date` column, `sqlChart` returns a category axis with one category for each row's date. The chart spaces the dates evenly, so the dates on either side of a missing night are adjacent.
+- **Lines.** `SqlResults` draws each of the first ten number columns as one line in its own chart. Each chart has its own y axis because the columns can differ in scale, such as a count beside a leak rate. A null value breaks the line.
+- **Rows.** `sqlChart` drops a row whose x value is null and sorts the rest by x, because a statement without `ORDER BY` returns its rows in any order.
+- **No chart.** `sqlChart` returns null, and `SqlResults` renders only the table, for a result that has:
+  - no time column or no number column;
+  - fewer than two rows with an x value;
+  - two rows with the same x value, such as a result with one row per night and event type. A line through those rows would join values that belong to different series.
+
+The charts ignore clicks and keys, because each point is a single row that the table already shows. The charts point screen readers to the table with `aria-describedby`.
+
+`formatCell` rounds each number in a builder result to the decimals of the number's unit. A SQL result's numbers are in [stored units](data-model.md#units), and the result doesn't include the units. `sqlColumns(result)` sets each number column's decimals to the most that any of its values needs, up to three. The table and the chart tooltips round the column's values to that many decimals, so 4.33 shows as 4.33 and the column's decimal points line up.
+
+`formatCell` writes a `timestamp` value as a date and time without a zone abbreviation ("Dec 2, 5:14 AM"), and a `time` value as a time of day ("5:14 AM").
+
 ### Selection
 
 A click on a chart point or a results row selects a group, and the Rows tab lists the group's rows. `ExplorerPage` holds the selection in React state, so the URL doesn't change.
