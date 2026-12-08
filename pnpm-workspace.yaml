@@ -50,7 +50,7 @@ catalog:
   drizzle-zod: 0.8.3
   fast-check: 4.11.0
   hono: 4.13.23
-  jose: 6.2.19
+  jose: 6.3.0
   libpg-query: 18.3.0
   lucide-react: 1.87.0
   neverthrow: 8.2.0

@@ -154,8 +154,8 @@ catalogs:
       specifier: 4.13.23
       version: 4.13.23
     jose:
-      specifier: 6.2.19
-      version: 6.2.19
+      specifier: 6.3.0
+      version: 6.3.0
     libpg-query:
       specifier: 18.3.0
       version: 18.3.0
@@ -446,7 +446,7 @@ importers:
         version: 4.13.23
       jose:
         specifier: 'catalog:'
-        version: 6.2.19
+        version: 6.3.0
       libpg-query:
         specifier: 'catalog:'
         version: 18.3.0
@@ -4047,8 +4047,8 @@ packages:
   jackspeak@3.4.3:
     resolution: {integrity: sha512-OGlZQpz2yfahA/Rd1Y8Cd9SIEsqvXkLVoSw/cgwhnhFMDbsQFeZYoJJ7bIZBS9BcamUW96asq/npPWugM+RQBw==}
 
-  jose@6.2.19:
-    resolution: {integrity: sha512-NnThKzdK4dJTUQOBoMB0bF3Xmw4EtbFTo4xzeLaoBwcuOdBVDQcKB3/86DUTWjVMXkZOdaqZVo2OU6DllhS+9Q==}
+  jose@6.3.0:
+    resolution: {integrity: sha512-LlJZRLi7aBKfJWPFaikQ28HrxWWDU6a0j6zW0L/N+4rpZ5zdTWuf6QlBwGlsJufZuh/rajqt1Hx4JIZ6LaSqFg==}
 
   joycon@3.1.1:
     resolution: {integrity: sha512-34wB/Y7MW7bzjKRjUKTa46I2Z7eV62Rkhva+KkopW7Qvv/OSWBqvkSY7vusOPrNuZcUG3tApvdVgNB8POj3SPw==}
@@ -5858,7 +5858,7 @@ snapshots:
       cross-spawn: 7.1.2
       eventsource: 3.0.7
       eventsource-parser: 3.1.1
-      jose: 6.2.19
+      jose: 6.3.0
       pkce-challenge: 5.0.2
       zod: 4.6.7
 
@@ -8076,7 +8076,7 @@ snapshots:
     optionalDependencies:
       '@pkgjs/parseargs': 0.11.0
 
-  jose@6.2.19: {}
+  jose@6.3.0: {}
 
   joycon@3.1.1: {}
 
