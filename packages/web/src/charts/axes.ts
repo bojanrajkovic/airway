@@ -84,7 +84,7 @@ function ticksEvery(
  * `zone`: whole minutes, whole hours, or midnight. It picks the smallest step that produces at
  * most `maxTicks` ticks. On the fall-back night, with an hourly step, it places a tick at each of
  * the two 01:00s. When every step shorter than a day produces too many ticks, it returns every nth
- * midnight, counting from the first. n is the smallest value in `DAY_STRIDES` that produces at
+ * midnight, counting from the first. It uses the smallest n in `DAY_STRIDES` that produces at
  * most `maxTicks` ticks.
  */
 export function instantTicks(
