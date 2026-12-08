@@ -32,8 +32,8 @@ export type SqlViewProps = { statement: string | null };
  * - With an unchanged draft, Run runs `statement` again and keeps the old result on screen until
  *   the new one arrives.
  * - With an edited draft, Run calls `sql.run` and then opens the short link that it returns. The
- *   text area is read-only until the run ends. When the run fails, the server's error shows beside
- *   Run and the draft stays in the editor.
+ *   text area is read-only until the run ends. When the run fails, the view shows the server's
+ *   error beside Run and leaves the draft in the editor.
  * - With a blank draft, Run is disabled.
  *
  * "Copy short link" copies the short link of the statement that ran. The side panel lists the
@@ -75,8 +75,8 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
 
     // Removes the result that an earlier run cached, so the mutation calls `sql.run` again.
     api.queryClient.removeQueries({ queryKey: sqlRunOptions(api, text).queryKey, exact: true });
-    // React Query calls this `onSuccess` only while the view is mounted, so a run that finishes
-    // after the user leaves the page doesn't bring them back.
+    // React Query calls this `onSuccess` only while the view is mounted, so a run that ends after
+    // the user leaves the page doesn't open its short link.
     next.mutate(text, {
       onSuccess: ({ shortLink }) => {
         void navigate({ to: "/s/$code", params: { code: linkCode(shortLink) } });
@@ -121,7 +121,8 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
           <TextArea
             autoCorrect="off"
             description="SQL returns values in stored units, such as leak in L/s. The builder shows leak in L/min."
-            // The run opens its short link when it finishes, which replaces the draft.
+            // The text area is read-only during a run, because opening the run's short link
+            // replaces the draft.
             isReadOnly={next.isPending}
             label="SQL statement"
             onChange={(value) => {

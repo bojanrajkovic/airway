@@ -62,8 +62,8 @@ const ok = (data: unknown): unknown => ({ result: { data: transformer.serialize(
 /**
  * Returns a `fetch` that acts as the server:
  *
- * - `sql.run` returns a result for `AHI` and `LEAK`, and a SQL error for `BROKEN`. It answers a
- *   `LEAK` run after `hold` resolves.
+ * - `sql.run` returns a result for `AHI` and `LEAK`, and a SQL error for `BROKEN`. It responds to
+ *   a `LEAK` run after `hold` resolves.
  * - `links.resolve` returns the statement for each short code.
  * - Every other procedure returns an empty history.
  */
@@ -151,7 +151,7 @@ it("runs an edited statement once and opens the short link that sql.run returns"
   expect(sqlRuns(fetch)).toBe(2);
 });
 
-it("locks the statement during a run, and stays on the page the user opens before the run ends", async () => {
+it("makes the statement read-only during a run, and stays on the page that the user opens before the run ends", async () => {
   const { promise: hold, resolve: release } = Promise.withResolvers<undefined>();
   const { screen, router, api } = await renderAt(`/s/${AHI.code}`, server(hold));
   await expect.element(screen.getByRole("heading", { name: "ahi" })).toBeVisible();
