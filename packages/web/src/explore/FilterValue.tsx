@@ -51,8 +51,8 @@ export type FilterValueProps = {
  *   `not-in`, the select takes several values.
  * - A yes/no column has a switch, whose label reads "True" or "False".
  * - A date column has a date field.
- * - A time column has a field for a date and a time to the second, on the 24-hour clock in the
- *   home zone. The filter's text has the zone's offset.
+ * - A time column has a field for a date and a time to the second, in the home zone. The field
+ *   formats both for the browser's locale. The filter's text has the zone's offset.
  */
 export function FilterValue({
   dataset,
@@ -153,7 +153,6 @@ export function FilterValue({
       return (
         <DateField
           granularity="second"
-          hourCycle={24}
           label="Value"
           // The filter's text has the home zone's offset, such as 2026-12-02T02:00:00-05:00.
           onChange={(time) => {

@@ -3,7 +3,7 @@ import { AddNote } from "@airway/contract/notes/inputs";
 import { DatePrecision, type NoteCategory } from "@airway/contract/notes/values";
 import { err, ok, type Result } from "neverthrow";
 import type { z } from "zod";
-import { dayLabel, formatTime } from "../lib/format.ts";
+import { dayLabel, formatTime, formatWallTime } from "../lib/format.ts";
 import { type InstantRange, placeTime, type RangeError, toInstantRange } from "./toInstantRange.ts";
 
 /**
@@ -38,10 +38,6 @@ const truncate = (date: Temporal.PlainDate, precision: DatePrecision): Temporal.
     ? date
     : date.with({ day: 1, ...(precision === DatePrecision.Year ? { month: 1 } : {}) });
 
-// Shows seconds only when the time has them, such as 02:30 or 02:30:15.
-const clock = (time: Temporal.PlainTime): string =>
-  time.toString({ smallestUnit: time.second === 0 ? "minute" : "second" });
-
 /** Returns the message for a time that the spring clock change skips. */
 const skippedMessage = ({
   date,
@@ -49,7 +45,7 @@ const skippedMessage = ({
   clocksFrom,
   clocksTo,
 }: Extract<RangeError, { kind: "skipped_time" }>): string =>
-  `${clock(time)} doesn't exist on ${dayLabel(date)}. The clocks go from ${clock(clocksFrom)} to ${clock(clocksTo)}.`;
+  `${formatWallTime(time)} doesn't exist on ${dayLabel(date)}. The clocks go from ${formatWallTime(clocksFrom)} to ${formatWallTime(clocksTo)}.`;
 
 /**
  * Resolves to the instants of From and To, with null for a field that has no time or a skipped

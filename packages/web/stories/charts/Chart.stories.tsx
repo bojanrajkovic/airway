@@ -177,7 +177,7 @@ const openTooltip =
 
 export const Tooltip: Story = { ...TwoSeries, play: openTooltip(4, "Leak, recomputed") };
 
-export const HeatmapTooltip: Story = { ...Heatmap, play: openTooltip(16, "Wed Nov 11") };
+export const HeatmapTooltip: Story = { ...Heatmap, play: openTooltip(16, "Wed, Nov 11") };
 
 export const MarkersByNight: Story = {
   args: {

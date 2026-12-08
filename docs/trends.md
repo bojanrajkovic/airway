@@ -165,7 +165,7 @@ The top row shows the title and the event-type picker, a React Aria `Select` wit
 
 The color ramp uses the picked type's `--heatmap-*` tokens. "All AHI events" uses violet, which is separate from every event type's color. A legend under the chart shows the ramp from 0 to "4+ events per hour" and a dotted box labeled "no data".
 
-The link's accessible name is a sentence from `heatmapDescription`, such as "All AHI events per hour of night, one row per night, Sep 7 to Dec 1. The peak hour is 03:00. Nights with no data are blank." The peak hour is the hour with the most events over the range.
+The link's accessible name is a sentence from `heatmapDescription`, such as "All AHI events per hour of night, one row per night, Sep 7 to Dec 1. The peak hour is 3:00 AM. Nights with no data are blank." The peak hour is the hour with the most events over the range.
 
 The trends route stores the picked type in its `?events=` search param, such as `/trends/week/2030-01-01/2030-03-31?events=hypopnea`. `TrendsSearch` in `src/trends/params.ts` parses it. A missing or unknown value means all AHI events.
 
@@ -265,15 +265,15 @@ A night with no STR.edf record counts as used. STR.edf arrives with the night's 
 
 ### The Last night card
 
-`LastNightCard` in `packages/web/src/trends/LastNightCard.tsx` shows the `LastNightSummary` at the top of the trends page. Its title includes the night's dates, such as "Last night Tue Dec 1 → Wed Dec 2". `summary.lastNight` decides the status and the deadline, and the card only formats them.
+`LastNightCard` in `packages/web/src/trends/LastNightCard.tsx` shows the `LastNightSummary` at the top of the trends page. Its title includes the night's dates, such as "Last night Tue, Dec 1 → Wed, Dec 2". `summary.lastNight` decides the status and the deadline, and the card only formats them.
 
 The card's grid has 2 columns on a phone, 4 from 640 px, and 8 from 1024 px. Usage and AHI each span two columns. The AHI cell shows the AHI and, beside it in smaller type, the obstructive, central, and hypopnea indexes in two columns. When the night's unclassified apnea index is above 0, the cell shows it too, so the indexes add up to the AHI. The other four cells show leak P95, pressure P95, sessions, and the longest unbroken stretch. The pressure P95 caption also shows the median pressure. `nightsUnit` and `measureParts` read units and rounding from the registry, as they do for the tiles. A figure whose value is null shows an en dash.
 
 | Status | Label beside the title | Message | Figures |
 |---|---|---|---|
 | `arrived` | none | none | The night's values |
-| `pending` | Pending | "Last night’s data hasn’t arrived yet. After 15:00 EST the card shows it as missing." | En dashes |
-| `missing` | Missing | "Last night’s data didn’t arrive by 15:00 EST." | En dashes |
-| `unused` | Not used | "The machine recorded no use last night." | `0h 00m` for usage, en dashes for the rest |
+| `pending` | Pending | "Last night’s data hasn’t arrived yet. After 3:00 PM EST the card shows it as missing." | En dashes |
+| `missing` | Missing | "Last night’s data didn’t arrive by 3:00 PM EST." | En dashes |
+| `unused` | Not used | "The machine recorded no use last night." | `0h 0m` for usage, en dashes for the rest |
 
-In the pending and missing messages, `formatInstant` shows the result's `deadline` in the home time zone, such as `15:00 EST`.
+In the pending and missing messages, `formatInstant` shows the result's `deadline` in the home time zone, such as `3:00 PM EST`.

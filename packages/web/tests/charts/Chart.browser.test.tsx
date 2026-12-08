@@ -47,7 +47,7 @@ it("shows a series name as text in the tooltip", async () => {
   });
 
   await expect.poll(() => container.textContent).toContain(NAME);
-  expect(container.textContent).toContain("Tue Nov 24 → Wed Nov 25");
+  expect(container.textContent).toContain("Tue, Nov 24 → Wed, Nov 25");
   expect(container.textContent).toContain("3.0 /h");
   expect(container.querySelector("img")).toBeNull();
 });

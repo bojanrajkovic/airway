@@ -13,44 +13,44 @@ function labels(from: string, to: string, zone: string, maxTicks: number): strin
 // The browser test project runs in Asia/Tokyo, so these tests fail if `instantTicks` uses the
 // device's zone.
 describe("instantTicks", () => {
-  it("shows 01:00 twice with different abbreviations on the fall-back night", () => {
+  it("shows 1:00 AM twice with different abbreviations on the fall-back night", () => {
     expect(labels("2026-11-01T04:00Z", "2026-11-01T09:00Z", "America/New_York", 6)).toEqual([
-      "00:00 EDT",
-      "01:00 EDT",
-      "01:00 EST",
-      "02:00 EST",
-      "03:00 EST",
-      "04:00 EST",
+      "12:00 AM EDT",
+      "1:00 AM EDT",
+      "1:00 AM EST",
+      "2:00 AM EST",
+      "3:00 AM EST",
+      "4:00 AM EST",
     ]);
   });
 
   it("skips the missing hour on the spring-forward night", () => {
     expect(labels("2026-03-08T05:00Z", "2026-03-08T09:00Z", "America/New_York", 6)).toEqual([
-      "00:00 EST",
-      "01:00 EST",
-      "03:00 EDT",
-      "04:00 EDT",
-      "05:00 EDT",
+      "12:00 AM EST",
+      "1:00 AM EST",
+      "3:00 AM EDT",
+      "4:00 AM EDT",
+      "5:00 AM EDT",
     ]);
   });
 
   it("picks the smallest step that produces at most maxTicks ticks", () => {
     expect(labels("2026-11-24T02:00Z", "2026-11-24T10:00Z", "America/New_York", 5)).toEqual([
-      "22:00 EST",
-      "00:00 EST",
-      "02:00 EST",
-      "04:00 EST",
+      "10:00 PM EST",
+      "12:00 AM EST",
+      "2:00 AM EST",
+      "4:00 AM EST",
     ]);
   });
 
   it("places ticks every minute in a five-minute window", () => {
     expect(labels("2026-11-24T08:12Z", "2026-11-24T08:17Z", "America/New_York", 6)).toEqual([
-      "03:12 EST",
-      "03:13 EST",
-      "03:14 EST",
-      "03:15 EST",
-      "03:16 EST",
-      "03:17 EST",
+      "3:12 AM EST",
+      "3:13 AM EST",
+      "3:14 AM EST",
+      "3:15 AM EST",
+      "3:16 AM EST",
+      "3:17 AM EST",
     ]);
   });
 
@@ -99,7 +99,7 @@ describe("axisTitle", () => {
     const axis = instantAxis("2026-11-24T02:00Z", "2026-11-24T12:00Z");
 
     expect(axisTitle(axis, at("2026-11-24T08:00Z").epochMilliseconds, "America/New_York")).toBe(
-      "03:00",
+      "3:00 AM",
     );
   });
 
@@ -107,13 +107,13 @@ describe("axisTitle", () => {
     const axis = instantAxis("2026-11-01T04:00Z", "2026-11-01T09:00Z");
 
     expect(axisTitle(axis, at("2026-11-01T06:00Z").epochMilliseconds, "America/New_York")).toBe(
-      "01:00 EST",
+      "1:00 AM EST",
     );
   });
 
   it("shows a week bucket as its first and last nights", () => {
     const axis: TimeAxis = { kind: "night", step: SummaryStep.Week, buckets: [] };
 
-    expect(axisTitle(axis, "2026-11-23", "America/New_York")).toBe("Nov 23 – Nov 29");
+    expect(axisTitle(axis, "2026-11-23", "America/New_York")).toBe("Nov 23 – 29");
   });
 });

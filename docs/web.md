@@ -123,23 +123,27 @@ Each panel renders below the header, so the header still marks the current page'
 
 The server reads the home time zone from `AIRWAY_TIME_ZONE` and returns it as `timeZone` in `app.status`. The web app shows every time in that zone, whatever the device's zone is. `AppShell` wraps the page in `HomeZoneProvider` from `src/lib/homeZone.tsx`, and every component gets the zone from `useHomeZone()`. The functions in `src/lib/format.ts` take the zone as a parameter.
 
-`src/lib/format.ts` turns values into text in US English, with a 24-hour clock:
+`src/lib/format.ts` turns values into text for the browser's locale, which it reads from `navigator.language`. React Aria's date and time fields read the same value, so text and fields use the same formats. A US English browser shows the 12-hour clock, such as `7:42 AM`, and a British English browser shows the 24-hour clock, such as `07:42`. A browser doesn't report the operating system's 24-hour setting, so a reader who wants the 24-hour clock sets the browser's language to one that uses it. Labels and messages are in English in every locale. The examples show US English:
 
 | Function | Returns | Example |
 |---|---|---|
-| `formatTime(instant, zone)` | The wall time in `zone` | `07:42` |
-| `formatInstant(instant, zone)` | The wall time in `zone` and the zone's abbreviation | `07:42 EST` |
-| `formatTimeRange(start, end, zone)` | Both wall times in `zone`, with seconds, and the zone's abbreviation | `03:13:30 – 03:14:10 EST` |
+| `formatTime(instant, zone)` | The wall time in `zone` | `7:42 AM` |
+| `formatWallTime(time)` | The clock time `time`, a `Temporal.PlainTime`, with seconds when they aren't 0 | `2:00 AM` |
+| `formatInstant(instant, zone)` | The wall time in `zone` and the zone's abbreviation | `7:42 AM EST` |
+| `formatTimeRange(start, end, zone)` | Both wall times in `zone`, with seconds, and the zone's abbreviation | `3:13:30 AM – 3:14:10 AM EST` |
 | `zoneAbbreviation(instant, zone)` | The zone's abbreviation at `instant` | `EST` |
-| `nightLabel(night)` | Both dates of the night that starts on `night`, a `Temporal.PlainDate` | `Tue Nov 24 → Wed Nov 25` |
-| `dayLabel(date)` | The weekday, month, and day of `date` | `Tue Nov 24` |
-| `formatDayTime(instant, zone)` | The day and clock time in `zone`, with seconds and the zone's abbreviation | `Mon Sep 14, 22:00:00 EDT` |
+| `nightLabel(night)` | Both dates of the night that starts on `night`, a `Temporal.PlainDate` | `Tue, Nov 24 → Wed, Nov 25` |
+| `dayLabel(date)` | The weekday, month, and day of `date` | `Tue, Nov 24` |
+| `formatDayTime(instant, zone)` | The day and clock time in `zone`, with seconds and the zone's abbreviation | `Mon, Sep 14, 10:00:00 PM EDT` |
 | `shortNightLabel(night)` | The first date of the night, for chart axes | `Nov 24` |
+| `formatDateRange(from, to, fields)` | Both dates, with each part that they share written once. `fields` sets which parts appear, and defaults to month, day, and year | `Dec 1 – 7, 2026` |
 | `formatDuration(seconds)` | Hours and minutes, rounded to the nearest minute | `7h 42m` |
 | `formatNumber(value, decimals)` | The value rounded to `decimals` places | `1,204.5` |
 | `formatMeasure(value, unit)` | The value rounded to the unit's decimals, then the unit, or an en dash (`–`) for null | `4.2 min` |
 
-`formatInstant` uses `Intl.DateTimeFormat` with the zone, so a fall-back night shows its repeated hour twice with different abbreviations: `01:30 EDT`, then `01:30 EST`. A spring-forward night skips the missing hour. US English has abbreviations only for American zones, so `formatInstant` uses the British English abbreviation for other zones, such as `BST` or `CET`. A zone with neither shows its offset, such as `GMT+9`.
+The time functions format with Intl's `timeStyle` option, which selects the locale's standard time format. Intl can't combine `timeStyle` with separate date fields, so a function that returns a day and a time, such as `formatDayTime`, formats each in its own call and joins the two with a comma.
+
+`formatInstant` uses `Intl.DateTimeFormat` with the zone, so a fall-back night shows its repeated hour twice with different abbreviations: `1:30 AM EDT`, then `1:30 AM EST`. A spring-forward night skips the missing hour. `zoneAbbreviation` looks the abbreviation up in US English and then British English, whatever the browser's locale is. US English has abbreviations only for American zones. British English also has abbreviations for European zones, such as `BST` and `CET`. A zone with neither shows its offset, such as `GMT+9`.
 
 `formatMeasure` takes a `ColumnUnit` from the contract's registry. Each `ResultColumn` in a query result stores its `ColumnUnit` in `unit`, and the column's values are already in that unit.
 
@@ -248,7 +252,7 @@ Then:
 
 For example, a page with a date picker for a night passes `toCalendarDate(night)` as the picker's `value` and calls `fromCalendarDate(value)` in `onChange`. `fromCalendarDate` converts a date in another calendar, such as the Japanese calendar, to the same day in the ISO calendar. `Time` has millisecond precision, so `toTime` drops a `PlainTime`'s microseconds and nanoseconds.
 
-The fields format dates for the browser's locale, so in US English they show `11/24/2026`. Pass `hourCycle={24}` to a `TimeField` to show the 24-hour clock that the rest of the app uses.
+The fields format dates and times for the browser's locale, so in US English they show `11/24/2026` and a 12-hour clock with an AM/PM segment.
 
 `Table` draws rules like the app's sections, in place of the registry's border and zebra stripes. A solid rule runs under the header, a dotted rule between rows, and a solid rule above a footer row. Column headers are muted label text.
 

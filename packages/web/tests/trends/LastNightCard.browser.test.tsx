@@ -36,7 +36,7 @@ describe("LastNightCard", () => {
       },
     });
 
-    await expect.element(screen.getByText("Tue Jan 1 → Wed Jan 2")).toBeVisible();
+    await expect.element(screen.getByText("Tue, Jan 1 → Wed, Jan 2")).toBeVisible();
     await expect.element(screen.getByText("7h 12m")).toBeVisible();
     await expect.element(screen.getByText("2.4")).toBeVisible();
     await expect.element(screen.getByText("Obstructive")).toBeVisible();
@@ -87,7 +87,7 @@ describe("LastNightCard", () => {
 
     await expect.element(screen.getByText("Pending")).toBeVisible();
     await expect
-      .element(screen.getByText(/After 15:00 EST the card shows it as missing/v))
+      .element(screen.getByText(/After 3:00 PM EST the card shows it as missing/v))
       .toBeVisible();
   });
 
@@ -96,7 +96,7 @@ describe("LastNightCard", () => {
 
     await expect.element(screen.getByText("Missing")).toBeVisible();
     await expect
-      .element(screen.getByText("Last night’s data didn’t arrive by 15:00 EST."))
+      .element(screen.getByText("Last night’s data didn’t arrive by 3:00 PM EST."))
       .toBeVisible();
   });
 
@@ -105,6 +105,6 @@ describe("LastNightCard", () => {
 
     await expect.element(screen.getByText("Not used")).toBeVisible();
     await expect.element(screen.getByText("The machine recorded no use last night.")).toBeVisible();
-    await expect.element(screen.getByText("0h 00m")).toBeVisible();
+    await expect.element(screen.getByText("0h 0m")).toBeVisible();
   });
 });

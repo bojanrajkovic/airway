@@ -27,11 +27,12 @@ const setColorScheme: BrowserCommand<["light" | "dark"]> = async ({ page }, sche
 // Browser tests and stories render in the same headless Chromium. Vitest mutates the browser config
 // that it receives, so `browser()` returns a new object for each project. The browser runs in
 // Asia/Tokyo, and tests set other home zones, so a test fails if code formats a time in the
-// browser's zone.
+// browser's zone. The web app formats dates, times, and numbers for the browser's locale. The tests
+// expect US English text, so the browser uses `en-US` on every machine.
 const browser = (): BrowserConfigOptions => ({
   enabled: true,
   headless: true,
-  provider: playwright({ contextOptions: { timezoneId: "Asia/Tokyo" } }),
+  provider: playwright({ contextOptions: { timezoneId: "Asia/Tokyo", locale: "en-US" } }),
   instances: [{ browser: "chromium" }],
   commands: { setColorScheme },
 });
@@ -52,6 +53,7 @@ export default defineConfig({
           include: UNIT,
           exclude: [...configDefaults.exclude, ...TELEMETRY, ...DB, ...BROWSER, ...IMAGE, ...REAL],
           isolate: false,
+          setupFiles: ["packages/web/tests/support/locale.setup.ts"],
         },
       },
       // Each telemetry file runs isolated, so its SDK records only that file's spans.

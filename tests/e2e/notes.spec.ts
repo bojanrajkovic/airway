@@ -20,10 +20,10 @@ test("adds a note, finds its trends marker, deletes it, and restores it with Und
   await page.getByRole("button", { name: /Category/v }).click();
   await page.getByRole("option", { name: "other" }).click();
   await page.getByRole("spinbutton", { name: /^hour, From/v }).click();
-  await page.keyboard.type("220000");
+  await page.keyboard.type("100000p");
   await page.getByRole("spinbutton", { name: /^hour, To/v }).click();
-  await page.keyboard.type("230000");
-  await expect(page.getByText(/, 22:00:00 C[DS]T$/v)).toBeVisible();
+  await page.keyboard.type("110000p");
+  await expect(page.getByText(/, 10:00:00 PM C[DS]T$/v)).toBeVisible();
   await page
     .getByRole("textbox", { name: "Body" })
     .fill("Synthetic note from the end-to-end test.");

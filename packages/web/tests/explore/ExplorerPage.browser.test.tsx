@@ -247,13 +247,13 @@ it("moves the selection with the arrow keys and lists the selected bucket's rows
   chart.element().focus();
   await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowDown}");
 
-  await expect.element(screen.getByText("Selected: Sep 7 – Sep 13 · Central apnea")).toBeVisible();
+  await expect.element(screen.getByText("Selected: Sep 7 – 13 · Central apnea")).toBeVisible();
   expect(rowRequests()).toBe(0);
 
   await userEvent.keyboard("{Enter}");
 
   await expect
-    .element(screen.getByRole("heading", { name: "Sep 7 – Sep 13", exact: true }))
+    .element(screen.getByRole("heading", { name: "Sep 7 – 13", exact: true }))
     .toBeVisible();
   expect(rowRequests()).toBe(1);
 });

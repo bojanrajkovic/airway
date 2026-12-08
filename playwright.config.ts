@@ -13,6 +13,9 @@ export default defineConfig({
     // The browser runs in Asia/Tokyo, and the server's home zone is America/Chicago. A page that
     // formats a time in the device's zone shows a different hour, and its test fails.
     timezoneId: "Asia/Tokyo",
+    // The app formats dates, times, and numbers for the browser's locale. The tests expect US
+    // English text, so the browser uses `en-US` on every machine.
+    locale: "en-US",
     trace: "retain-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

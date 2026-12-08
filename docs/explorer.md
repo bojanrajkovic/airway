@@ -73,7 +73,7 @@ flowchart TD
     - A column with fixed values has a select that lists each value by its name. The draft holds the registry's spelling. For `in` and `not-in`, the select takes several values.
     - A yes/no column has a switch, whose label reads "True" or "False". A switch always shows a value, so choosing a yes/no column starts the filter as true.
     - A date column has a date field.
-    - A time column has a field for a date and a time to the second, on the 24-hour clock in the home zone. The draft holds the time as text with the zone's offset, such as `2026-12-02T02:00:00-05:00`. `toZonedDateTime` and `fromZonedDateTime` in `src/lib/dates.ts` convert between the field's value and a `Temporal.Instant`.
+    - A time column has a field for a date and a time to the second, in the home zone. The field formats both for the browser's locale. The draft holds the time as text with the zone's offset, such as `2026-12-02T02:00:00-05:00`. `toZonedDateTime` and `fromZonedDateTime` in `src/lib/dates.ts` convert between the field's value and a `Temporal.Instant`.
     - The editor hides the input for `exists` and `does-not-exist`.
   - Changing between a comparison and a list operator keeps the value. One value becomes a list of one, and a list becomes its first value.
   - The draft changes when the fields form a filter that `setFilter` in `draft.ts` accepts. Until then, an existing chip keeps its filter.
@@ -160,7 +160,7 @@ A [query result](query.md#results) has one series row for each group and bucket.
 - **Shorter steps.** The x axis is a time axis from noon on the first night to noon after the last night, in the home zone. Each point is a bucket's start time and the calculation's value in that bucket. When the next bucket is missing, `chartSeries` adds a null point one step later, so the line breaks across the empty buckets.
 - **Times.** `chartSeries` returns `{ kind: "time" }` for a calculation that returns a time or a date, such as `MAX(ts)`. Only the table shows its values.
 
-`groupLabel` in `src/explore/labels.ts` builds a group's label by joining its breakdown values with ` · `. `valueLabel` returns the name of a value from a fixed-value column, such as "Obstructive apnea" for the event type `obstructive_apnea` and "Recording files" for the session source `derived`. A value that has no name appears unchanged. An empty value appears as "(empty)". A query without breakdowns has one group, labeled "All rows". `formatCell` in `src/lib/format.ts` writes every other value: a number rounded to its unit's decimals, a date such as "Dec 1", and an instant in the home zone, such as "Dec 2, 05:14 EST".
+`groupLabel` in `src/explore/labels.ts` builds a group's label by joining its breakdown values with ` · `. `valueLabel` returns the name of a value from a fixed-value column, such as "Obstructive apnea" for the event type `obstructive_apnea` and "Recording files" for the session source `derived`. A value that has no name appears unchanged. An empty value appears as "(empty)". A query without breakdowns has one group, labeled "All rows". `formatCell` in `src/lib/format.ts` writes every other value: a number rounded to its unit's decimals, a date such as "Dec 1", and an instant in the home zone, such as "Dec 2, 5:14 AM EST".
 
 ### Charts
 
@@ -181,7 +181,7 @@ A group is active while the pointer is over its row in the results table or the 
 
 `Results` (`src/explore/Results.tsx`) takes the spec, its result, the time the query ran, and the "All groups" totals as props, and renders the results area from top to bottom:
 
-1. A header line with the step, the nights, and their count, such as "Results · Week · Sep 4 – Dec 2, 2026 · 90 nights". On the right, the line says when the query ran and how many series rows it returned, such as "Ran Dec 2 at 21:14 EST · 44 rows". Without a step, the line shows "Totals only" on the left and the number of groups on the right.
+1. A header line with the step, the nights, and their count, such as "Results · Week · Sep 4 – Dec 2, 2026 · 90 nights". On the right, the line says when the query ran and how many series rows it returned, such as "Ran Dec 2 at 9:14 PM EST · 44 rows". Without a step, the line shows "Totals only" on the left and the number of groups on the right.
 2. The [charts](#charts), when the result has a series.
 3. A "Truncated." banner when the server truncated the result. When the result has as many groups as the query's limit, the banner says that the table and charts show only that many groups. Otherwise the series had more than 10,000 rows, and the banner says that the charts are missing points for the groups at the bottom of the table.
 4. The table, with one row per group. Each breakdown has a column, and each calculation has a column with its unit in the header, such as "P95(duration) · s". `shownColumns` in `labels.ts` gives a mean of whole numbers, such as AVG of an event count, one decimal, so 2.6 doesn't show as 3. The row of each charted group starts with a swatch of its line's color. The charts point screen readers to the table with `aria-describedby`.
@@ -222,7 +222,7 @@ Each explorer chart is in the tab order, so a keyboard user can select one bucke
 
 The arrow keys move a pending selection. The focused chart marks it with the same vertical line and larger point that it uses for a clicked bucket. Enter passes the pending selection to `ExplorerPage`, which shows the Rows tab and, below 1024 px, opens the drawer or sheet. When the chart loses focus, it drops the pending selection and marks the selected bucket again.
 
-At the right end of its heading line, the focused chart shows the pending selection's bucket and group as text, such as "Selected: Sep 7 – Sep 13 · Central apnea". Because the arrow keys don't open the chart's tooltip, a keyboard user reads the bucket and group from this text. The text has `aria-live="polite"`, so a screen reader announces each move after it finishes what it's reading.
+At the right end of its heading line, the focused chart shows the pending selection's bucket and group as text, such as "Selected: Sep 7 – 13 · Central apnea". Because the arrow keys don't open the chart's tooltip, a keyboard user reads the bucket and group from this text. The text has `aria-live="polite"`, so a screen reader announces each move after it finishes what it's reading.
 
 `chartKey` in `src/explore/chartKeys.ts` decides what a key does. It returns one of three actions:
 
@@ -266,7 +266,7 @@ The History tab lists the queries that people and agents ran, newest first. Each
 `History` (`src/explore/History.tsx`) renders the runs in a `GridList`. Each entry shows:
 
 - who ran it, as `authorLabel` from `@airway/contract/author` writes it, such as "Sam" or "Agent for Sam"
-- when it ran, in the home zone, such as "Dec 2, 21:14 EST"
+- when it ran, in the home zone, such as "Dec 2, 9:14 PM EST"
 - whether it came from the builder or SQL
 - a one-line summary. For a builder query, `summarizeSpec` in `labels.ts` writes a line such as "COUNT of events by type where duration ≥ 10 s, last 90 nights, by week". The line has these parts, in order:
   - the calculations and the dataset

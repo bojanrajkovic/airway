@@ -75,7 +75,7 @@ export const KeyboardSelection: Story = {
     const [count] = canvas.getAllByRole("application");
     count?.focus();
     await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowDown}");
-    await expect(canvas.getByText("Selected: Sep 7 – Sep 13 · Central apnea")).toBeInTheDocument();
+    await expect(canvas.getByText("Selected: Sep 7 – 13 · Central apnea")).toBeInTheDocument();
   },
 };
 
