@@ -77,6 +77,11 @@ describe("instantTicks", () => {
     expect(labels("2026-11-23T04:00Z", "2026-11-28T06:00Z", "America/New_York", 6)).toHaveLength(6);
   });
 
+  it("places ticks at every third midnight across thirteen nights", () => {
+    // Every second midnight would be seven ticks, which is over the limit of six.
+    expect(labels("2026-11-10T05:00Z", "2026-11-22T05:00Z", "America/New_York", 6)).toHaveLength(5);
+  });
+
   it("places ticks at every fourteenth midnight across eleven weeks", () => {
     const ticks = instantTicks(
       at("2026-09-07T04:00Z"),

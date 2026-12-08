@@ -12,11 +12,10 @@ import type { Marker } from "./markers.ts";
 const MINUTES_PER_HOUR = 60;
 const MINUTES_PER_DAY = 1440;
 // Each step divides an hour or a day evenly, so its ticks fall on round wall-clock times.
-const TICK_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, MINUTES_PER_DAY];
-// When the range has more midnights than `maxTicks`, `instantTicks` keeps every nth midnight. These
-// are the values of n it chooses from. With a multiple of seven, every tick falls on the same
-// weekday.
-const DAY_STRIDES = [1, 2, 7, 14, 28, 91, 182, 365];
+const TICK_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720];
+// When no step fits, `instantTicks` keeps every nth midnight. These are the values of n it chooses
+// from. With a multiple of seven, every tick falls on the same weekday.
+const DAY_STRIDES = [1, 2, 3, 4, 7, 14, 28, 56, 91, 182, 365];
 // A night runs from noon to noon, and the night when clocks fall back has 25 hours.
 const LONGEST_NIGHT_HOURS = 25;
 const MIDNIGHT = new Temporal.PlainTime();
@@ -83,8 +82,8 @@ function ticksEvery(
  * Returns up to `maxTicks` instants from `from` to `to` that fall on round wall-clock times in
  * `zone`: whole minutes, whole hours, or midnight. It picks the smallest step that produces at
  * most `maxTicks` ticks. On the fall-back night, with an hourly step, it places a tick at each of
- * the two 01:00s. When the range has more midnights than `maxTicks`, it keeps every nth midnight,
- * counting from the first, where n comes from `DAY_STRIDES`.
+ * the two 01:00s. When no step shorter than a day fits, it keeps every nth midnight, counting from
+ * the first, where n is the smallest value in `DAY_STRIDES` that fits.
  */
 export function instantTicks(
   from: Temporal.Instant,

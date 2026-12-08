@@ -174,7 +174,7 @@ export const TwoNights: Story = {
   },
 };
 
-/** Across twelve weeks, the axis has a tick at every 28th midnight and labels each tick with its date. */
+/** Across thirteen weekly points, the axis has a tick at every 28th midnight and labels each tick with its date. */
 export const ThirteenWeeks: Story = {
   args: {
     "aria-label": "AHI per week, Sep 7 to Nov 30, between 1.2 and 3.6. Synthetic data.",
