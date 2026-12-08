@@ -75,17 +75,19 @@ Oxlint's `no-restricted-imports` rule reports an import of `echarts` or `echarts
 
 | Kind | Fields | Labels | Tooltip title |
 |---|---|---|---|
-| `instant` | `from` and `to`, each a `Temporal.Instant`, and optional `markers` ([Markers](#markers)) | `formatTime`, such as `1:00 AM`. With a clock change in the range, `formatInstant`, such as `1:00 AM EST` | Same as the labels |
+| `instant` | `from` and `to`, each a `Temporal.Instant`, and optional `markers` ([Markers](#markers)) | `formatTime`, such as `1:00 AM`. With a clock change in the range, `formatInstant`, such as `1:00 AM EST`. On an axis that covers more than one night, a tick at midnight shows its date, such as `Nov 24` | The time, in the same format as the labels. On an axis that covers more than one night, the date and the time, such as `Nov 24, 3:00 AM` |
 | `night` | `step` (a `SummaryStep`), `buckets` (the first night of each bucket), and optional `markers` ([Markers](#markers)) | `shortNightLabel`, such as `Nov 24` | `nightLabel` for a night. For a week or a month, the first and last nights, such as `Nov 23 – 29` |
 | `hour` | `hours`, each an hour of the night, such as 21 or 3 | `hourLabel`, such as `9:00 PM` | Same as the labels |
 
 The data of a line on an `instant` axis is a list of `[epochMilliseconds, value]` pairs. A `night` or `hour` axis is a category axis, so a line on it has one value per category.
 
-ECharts places time-axis ticks on round times in the device's zone or in UTC, so `Chart` computes its own ticks. `instantTicks(from, to, zone, maxTicks)` returns the instants whose wall time in `zone` is a multiple of a step. The steps are 1, 2, 5, 10, 15, and 30 minutes; 1, 2, 3, 6, and 12 hours; and one day. `instantTicks` picks the smallest step that produces at most six ticks. `Chart` labels each tick.
+ECharts places time-axis ticks on round times in the device's zone or in UTC, so `Chart` computes its own ticks. `instantTicks(from, to, zone, maxTicks)` returns the instants whose wall time in `zone` is a multiple of a step. The steps are 1, 2, 5, 10, 15, and 30 minutes; 1, 2, 3, 6, and 12 hours; and one day. `instantTicks` picks the smallest step that produces at most six ticks. When the range has more than six midnights, it keeps every 2nd, 7th, 14th, 28th, 91st, 182nd, or 365th midnight, counting from the first. With a multiple of seven, every tick falls on the same weekday. `Chart` labels each tick.
 
 When clocks fall back, `instantTicks` places a tick at both instants of the repeated wall time, so the axis shows `1:00 AM EDT`, then `1:00 AM EST`. When clocks spring forward, it skips the missing hour.
 
 An instant axis labels its ticks and its tooltip title with the plain time, such as `11:00 PM`. When `hasClockChange(from, to, zone)` finds a clock change in the axis's range, every label and the title also show the zone's abbreviation, so readers can tell the two `1:00 AM`s apart.
+
+A time alone is ambiguous on an axis that covers more than one night. `Chart` counts an axis as more than one night when it's longer than 25 hours, because a night runs from noon to noon and the night when clocks fall back has 25 hours. On an axis that long, a tick at midnight shows its date, such as `Nov 24`, and the tooltip title starts with the date, such as `Nov 24, 3:00 AM`.
 
 ## Tooltip
 
