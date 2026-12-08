@@ -6,8 +6,8 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { createApi } from "../../src/api/trpc.ts";
-import type { SqlRunResult } from "../../src/explore/queries.ts";
+import { createApi, type Api } from "../../src/api/trpc.ts";
+import { sqlRunOptions, type SqlRunResult } from "../../src/explore/queries.ts";
 import { createAppRouter, type AppRouter } from "../../src/router.tsx";
 import "../../src/styles/base.css";
 
@@ -62,11 +62,14 @@ const ok = (data: unknown): unknown => ({ result: { data: transformer.serialize(
 /**
  * Returns a `fetch` that acts as the server:
  *
- * - `sql.run` returns a result for `AHI` and `LEAK`, and a SQL error for `BROKEN`.
+ * - `sql.run` returns a result for `AHI` and `LEAK`, and a SQL error for `BROKEN`. It answers a
+ *   `LEAK` run after `hold` resolves.
  * - `links.resolve` returns the statement for each short code.
  * - Every other procedure returns an empty history.
  */
-function server(): ReturnType<typeof vi.fn<typeof fetch>> {
+function server(
+  hold: Promise<undefined> = Promise.resolve(undefined),
+): ReturnType<typeof vi.fn<typeof fetch>> {
   return vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(urlOf(input), location.href);
 
@@ -77,9 +80,13 @@ function server(): ReturnType<typeof vi.fn<typeof fetch>> {
         return await Promise.resolve(Response.json(SQL_ERROR, { status: 400 }));
       }
 
-      const run = body.includes("leak_p95") ? runOf("leak_p95", LEAK.code) : runOf("ahi", AHI.code);
+      if (!body.includes("leak_p95")) {
+        return await Promise.resolve(Response.json(ok(runOf("ahi", AHI.code))));
+      }
 
-      return await Promise.resolve(Response.json(ok(run)));
+      await hold;
+
+      return Response.json(ok(runOf("leak_p95", LEAK.code)));
     }
 
     const paths = url.pathname.replace("/trpc/", "").split(",");
@@ -100,7 +107,7 @@ function server(): ReturnType<typeof vi.fn<typeof fetch>> {
 const sqlRuns = (fetch: ReturnType<typeof server>): number =>
   fetch.mock.calls.filter(([input]) => urlOf(input).includes("sql.run")).length;
 
-type Rendered = { screen: Awaited<ReturnType<typeof render>>; router: AppRouter };
+type Rendered = { screen: Awaited<ReturnType<typeof render>>; router: AppRouter; api: Api };
 
 /** Renders the app at `path` at 1280 px, with `app.status` already in the cache. */
 async function renderAt(path: string, fetch: typeof globalThis.fetch): Promise<Rendered> {
@@ -112,7 +119,7 @@ async function renderAt(path: string, fetch: typeof globalThis.fetch): Promise<R
     history: createMemoryHistory({ initialEntries: [path] }),
   });
 
-  return { screen: await render(<RouterProvider router={router} />), router };
+  return { screen: await render(<RouterProvider router={router} />), router, api };
 }
 
 it("opens a short link to a SQL statement, runs it once, and shows its chart and table", async () => {
@@ -142,6 +149,26 @@ it("runs an edited statement once and opens the short link that sql.run returns"
   await expect.element(screen.getByRole("heading", { name: "leak_p95" })).toBeVisible();
   expect(router.state.location.pathname).toBe(`/s/${LEAK.code}`);
   expect(sqlRuns(fetch)).toBe(2);
+});
+
+it("locks the statement during a run, and stays on the page the user opens before the run ends", async () => {
+  const { promise: hold, resolve: release } = Promise.withResolvers<undefined>();
+  const { screen, router, api } = await renderAt(`/s/${AHI.code}`, server(hold));
+  await expect.element(screen.getByRole("heading", { name: "ahi" })).toBeVisible();
+
+  await screen.getByRole("textbox", { name: "SQL statement" }).fill(LEAK.text);
+  await screen.getByRole("button", { name: "Run" }).click();
+  await expect
+    .element(screen.getByRole("textbox", { name: "SQL statement" }))
+    .toHaveAttribute("readonly");
+
+  await router.navigate({ to: "/explore" });
+  release(undefined);
+
+  await expect
+    .poll(() => api.queryClient.getQueryState(sqlRunOptions(api, LEAK.text).queryKey)?.status)
+    .toBe("success");
+  expect(router.state.location.pathname).toBe("/explore");
 });
 
 it("runs the statement again when Run is pressed with an unchanged draft", async () => {

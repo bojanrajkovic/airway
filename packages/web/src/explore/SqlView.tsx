@@ -31,8 +31,9 @@ export type SqlViewProps = { statement: string | null };
  *
  * - With an unchanged draft, Run runs `statement` again and keeps the old result on screen until
  *   the new one arrives.
- * - With an edited draft, Run calls `sql.run` and then opens the short link that it returns. When
- *   the run fails, the server's error shows beside Run and the draft stays in the editor.
+ * - With an edited draft, Run calls `sql.run` and then opens the short link that it returns. The
+ *   text area is read-only until the run ends. When the run fails, the server's error shows beside
+ *   Run and the draft stays in the editor.
  * - With a blank draft, Run is disabled.
  *
  * "Copy short link" copies the short link of the statement that ran. The side panel lists the
@@ -55,12 +56,7 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
   // `sql.run` returns the statement's short link, so Run calls `sql.run` first and then opens the
   // link.
   const next = useMutation(
-    {
-      mutationFn: async (sql: string) => await api.queryClient.query(sqlRunOptions(api, sql)),
-      onSuccess: async ({ shortLink }) => {
-        await navigate({ to: "/s/$code", params: { code: linkCode(shortLink) } });
-      },
-    },
+    { mutationFn: async (sql: string) => await api.queryClient.query(sqlRunOptions(api, sql)) },
     api.queryClient,
   );
   const running = next.isPending || applied.isFetching;
@@ -79,7 +75,13 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
 
     // Removes the result that an earlier run cached, so the mutation calls `sql.run` again.
     api.queryClient.removeQueries({ queryKey: sqlRunOptions(api, text).queryKey, exact: true });
-    next.mutate(text);
+    // React Query calls this `onSuccess` only while the view is mounted, so a run that finishes
+    // after the user leaves the page doesn't bring them back.
+    next.mutate(text, {
+      onSuccess: ({ shortLink }) => {
+        void navigate({ to: "/s/$code", params: { code: linkCode(shortLink) } });
+      },
+    });
   };
 
   return (
@@ -119,6 +121,8 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
           <TextArea
             autoCorrect="off"
             description="SQL returns values in stored units, such as leak in L/s. The builder shows leak in L/min."
+            // The run opens its short link when it finishes, which replaces the draft.
+            isReadOnly={next.isPending}
             label="SQL statement"
             onChange={(value) => {
               next.reset();
