@@ -4,6 +4,7 @@ import { CalculationOp, STEP_SECONDS, type QuerySpec } from "@airway/contract/qu
 import { Granularity } from "@airway/contract/registry/define";
 import type { TimeAxis } from "../charts/axes.ts";
 import { bucketStart } from "../charts/markers.ts";
+import { numberOrNull } from "../ui/lineSeries.ts";
 
 /** Caps the groups that each chart draws. The table lists every group. */
 export const CHARTED_GROUPS = 10;
@@ -61,13 +62,6 @@ type Pivot<Axis, Point> = {
 export type ResultChart =
   | Pivot<Extract<TimeAxis, { kind: "night" }>, number | null>
   | Pivot<Extract<TimeAxis, { kind: "instant" }>, [number, number | null]>;
-
-/**
- * Returns `cell` when it's a finite number, and null for any other value. A chart can't place NaN
- * or an infinite value, so its line breaks there.
- */
-export const numberOrNull = (cell: unknown): number | null =>
-  typeof cell === "number" && Number.isFinite(cell) ? cell : null;
 
 /** Returns the first night of each `step` bucket, from the bucket that holds `from` through `to`. */
 function nightBuckets(
@@ -215,17 +209,4 @@ export function chartSeries(
     }),
     ...counts,
   };
-}
-
-/**
- * Returns, for each value, whether it's present and both of its neighbors are null or missing. A
- * line needs two points, so `ChartPanel` draws each of these values as a dot.
- */
-export function lonePoints(values: (number | null)[]): boolean[] {
-  return values.map(
-    (value, index) =>
-      value !== null &&
-      (values[index - 1] ?? null) === null &&
-      (values[index + 1] ?? null) === null,
-  );
 }

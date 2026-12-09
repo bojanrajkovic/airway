@@ -15,7 +15,7 @@ import {
   STEP_LABELS,
   truncatedMessage,
 } from "./labels.ts";
-import { ResultsSection } from "./ResultsSection.tsx";
+import { ResultsSection } from "../ui/ResultsSection.tsx";
 import { Swatch } from "./Swatch.tsx";
 
 /**

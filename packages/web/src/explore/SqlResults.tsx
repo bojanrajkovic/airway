@@ -6,8 +6,8 @@ import { useChartTheme } from "../charts/theme.ts";
 import { formatNumber } from "../lib/format.ts";
 import { ResultTable } from "../ui/ResultTable.tsx";
 import chartStyles from "./ChartPanel.module.css";
-import { CHART_HEIGHT, lineSeries } from "./lineSeries.ts";
-import { ResultsSection } from "./ResultsSection.tsx";
+import { CHART_HEIGHT, lineSeries } from "../ui/lineSeries.ts";
+import { ResultsSection } from "../ui/ResultsSection.tsx";
 import { sqlChart, sqlColumns } from "./sqlResult.ts";
 
 /** Resolves to a SQL statement's result and when the statement ran. */

@@ -3,7 +3,7 @@ import type { SqlResult } from "@airway/contract/api/sql";
 import type { ColumnUnit } from "@airway/contract/registry/units";
 import { zonelessX, type TimeScaleAxis } from "../charts/axes.ts";
 import type { TableColumn } from "../ui/ResultTable.tsx";
-import { numberOrNull } from "./chartSeries.ts";
+import { numberOrNull } from "../ui/lineSeries.ts";
 
 /** The SQL view charts at most this many number columns. The table lists every column. */
 const CHARTED_COLUMNS = 10;

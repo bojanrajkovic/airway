@@ -12,7 +12,7 @@ import type { ResultChart } from "./chartSeries.ts";
 import styles from "./ChartPanel.module.css";
 import { colorValue, lineColor } from "./colors.ts";
 import { groupLabel, STEP_PERIODS } from "./labels.ts";
-import { CHART_HEIGHT, lineSeries } from "./lineSeries.ts";
+import { CHART_HEIGHT, lineSeries } from "../ui/lineSeries.ts";
 import { bucketX, pickBucket, type Selection } from "./selection.ts";
 import { Swatch } from "./Swatch.tsx";
 
