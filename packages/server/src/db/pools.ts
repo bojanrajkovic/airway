@@ -116,7 +116,9 @@ export function createPools(config: Pick<Config, "databaseUrl">, logger: Logger)
     statement_timeout: timeoutMs,
     options: "-c search_path=derived",
   });
-  const write = pool("write", 5);
+  // Ingest holds 5 connections during an import: 1 for the advisory lock and 4 for night writes.
+  // Notes writes and query cancellation use the other 2.
+  const write = pool("write", 7);
   const api = pool("api", 5, query(10_000));
   const agent = pool("agent", 3, query(15_000));
 

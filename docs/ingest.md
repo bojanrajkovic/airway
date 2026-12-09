@@ -397,7 +397,7 @@ flowchart TD
   plan --> strReady{STR.edf ready?}
   strReady -- no --> done[return summary, nightsBeforeStr null]
   strReady -- yes --> str[read STR.edf] --> tasks[planTasks]
-  tasks --> nights["night pool computes each task; writeNight writes on 2 connections"]
+  tasks --> nights["night pool computes each task; writeNight writes on 4 connections"]
   nights --> pct[writePercentiles for committed nights]
   pct --> strTables{"rewriteStrTables and Identification.tgt ready?"}
   strTables -- yes --> writeStr[readIdentification, writeStr] --> history
@@ -405,7 +405,7 @@ flowchart TD
   history --> summary[return ImportSummary]
 ```
 
-- `importFolder` writes nights on 2 connections from `pool` at once, and each connection takes the next night when its previous write finishes. Every other statement runs on `client`, the session that holds the advisory lock. Each night commits in its own transaction, so the order of the writes doesn't matter. `importFolder` keeps at most twice `AIRWAY_INGEST_WORKERS` nights computing or waiting for their write, and starts the next night's compute when a connection claims a night. Computes finish faster than writes. Without the cap, every result reaches the main thread early, and the main thread spends its time decoding results and collecting garbage instead of driving the writes.
+- `importFolder` writes nights on 4 connections from `pool` at once, and each connection takes the next night when its previous write finishes. Every other statement runs on `client`, the session that holds the advisory lock. Each night commits in its own transaction, so the order of the writes doesn't matter. `importFolder` keeps at most twice `AIRWAY_INGEST_WORKERS` nights computing or waiting for their write, and starts the next night's compute when a connection claims a night. Computes finish faster than writes. Without the cap, every result reaches the main thread early, and the main thread spends its time decoding results and collecting garbage instead of driving the writes.
 - When a night's compute or write fails, `importFolder` logs the error at `warn`, lists the night in `failed`, and continues with the other nights. Ingest writes `files` rows only for nights that commit, so the next poll plans the failed night again.
 - `importFolder` skips `writePercentiles` when no night committed.
 - When `writePercentiles` fails, `importFolder` deletes the committed nights' `files` rows before it returns the error. The next poll then imports those nights again and retries the recompute.

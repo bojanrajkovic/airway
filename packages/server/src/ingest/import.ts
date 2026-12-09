@@ -60,9 +60,9 @@ type NightOutcomes = { committed: Temporal.PlainDate[]; failed: Temporal.PlainDa
 /** Pairs a night's task with the night pool's pending result for it. */
 type ComputingNight = { task: NightFiles; result: ResultAsync<NightResult, NightPoolError> };
 
-// A second write connection cut a full rebuild's write time by about a third. Three or more ran no
-// faster than two.
-const WRITERS = 2;
+// A full rebuild loads its nights about 5 s faster on 4 write connections than on 2. Writing on 6
+// takes as long as on 4, because encoding COPY text on the main thread then limits the load.
+const WRITERS = 4;
 
 const readStrFile = (ctx: Pick<AppContext, "config">): ResultAsync<StrFile, EdfFileError> =>
   inSpanAsync("ingest.read_str", () =>
