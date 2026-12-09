@@ -77,7 +77,7 @@ Oxlint's `no-restricted-imports` rule reports an import of `echarts` or `echarts
 |---|---|---|---|
 | `instant` | `from` and `to`, each a `Temporal.Instant`, and optional `markers` ([Markers](#markers)) | `formatTime`, such as `1:00 AM`. With a clock change in the range, `formatInstant`, such as `1:00 AM EST`. On an axis that covers more than one night, a tick at midnight shows its date, such as `Nov 24` | The time, in the same format as the labels. On an axis that covers more than one night, the date and the time, such as `Nov 24, 3:00 AM` |
 | `wall` | `from` and `to`, each a `Temporal.PlainDateTime` | The same as on an `instant` axis, without a zone abbreviation | The date and the time, such as `Mar 8, 2:30 AM` |
-| `date` | `from` and `to`, each a `Temporal.PlainDate` | `shortNightLabel`, such as `Nov 24` | Same as the labels |
+| `date` | `from` and `to`, each a `Temporal.PlainDate` | `shortNightLabel`, such as `Nov 24` | The date, such as `Nov 24` |
 | `night` | `step` (a `SummaryStep`), `buckets` (the first night of each bucket), and optional `markers` ([Markers](#markers)) | `shortNightLabel`, such as `Nov 24` | `nightLabel` for a night. For a week or a month, the first and last nights, such as `Nov 23 – 29` |
 | `hour` | `hours`, each an hour of the night, such as 21 or 3 | `hourLabel`, such as `9:00 PM` | Same as the labels |
 
@@ -94,6 +94,13 @@ When clocks fall back, `instantTicks` places a tick at both instants of the repe
 An instant axis labels its ticks and its tooltip title with the plain time, such as `11:00 PM`. When `hasClockChange(from, to, zone)` finds a clock change in the axis's range, every label and the title also show the zone's abbreviation, so readers can tell the two `1:00 AM`s apart.
 
 A time alone is ambiguous on an axis that covers more than one night. `Chart` counts an axis as more than one night when it's longer than 25 hours, because a night runs from noon to noon and the night when clocks fall back has 25 hours. On an axis that long, a tick at midnight shows its date, such as `Nov 24`, and the tooltip title starts with the date, such as `Nov 24, 3:00 AM`.
+
+A date without its year is ambiguous on an axis that covers more than one calendar year. `Chart` reads an instant's year in the home zone. On an `instant`, `wall`, or `date` axis that covers more than one calendar year:
+
+- The first tick shows its year on a second line under its label, such as `Nov 24` over `2026`. The first tick of each later year shows its year too.
+- The tooltip title shows the date with its year, as in `Nov 24, 2026, 3:00 AM` on an `instant` or `wall` axis and `Nov 24, 2026` on a `date` axis.
+
+A `night` axis's labels never show the year. Its tooltip title shows the year of each date when the axis covers more than one calendar year, as in `Thu, Dec 31, 2026 → Fri, Jan 1, 2027` for a night and `Dec 28, 2026 – Jan 3, 2027` for a week. A `night` axis covers more than one calendar year when the first date in its first bucket's title and the last date in its last bucket's title are in different years.
 
 ## Tooltip
 
