@@ -178,9 +178,61 @@ describe("axisOption", () => {
   });
 
   it("labels the same day of the year every few hundred years on a date axis that covers two thousand years", () => {
-    expect(labelsOf({ kind: "date", from: date("0001-01-01"), to: date("2026-01-01") })).toEqual(
-      Array.from({ length: 6 }, () => "Jan 1"),
-    );
+    expect(labelsOf({ kind: "date", from: date("0001-01-01"), to: date("2026-01-01") })).toEqual([
+      "Jan 1\n1",
+      "Jan 1\n339",
+      "Jan 1\n677",
+      "Jan 1\n1015",
+      "Jan 1\n1353",
+      "Jan 1\n1691",
+    ]);
+  });
+
+  it("writes the year under the first tick and under the first tick of the next year on a date axis that covers two years", () => {
+    expect(labelsOf({ kind: "date", from: date("2025-12-29"), to: date("2026-01-03") })).toEqual([
+      "Dec 29\n2025",
+      "Dec 30",
+      "Dec 31",
+      "Jan 1\n2026",
+      "Jan 2",
+      "Jan 3",
+    ]);
+  });
+
+  it("writes the year under the first tick when every tick is in the axis's second year", () => {
+    expect(labelsOf({ kind: "date", from: date("2025-12-15"), to: date("2026-06-15") })).toEqual([
+      "Jan 1\n2026",
+      "Feb 1",
+      "Mar 1",
+      "Apr 1",
+      "May 1",
+      "Jun 1",
+    ]);
+  });
+
+  it("writes the year under the first tick and under the first tick of the next year on an instant axis that covers New Year in the home zone", () => {
+    expect(tickLabels("2026-12-31T17:00Z", "2027-01-01T17:00Z")).toEqual([
+      "12:00 PM\n2026",
+      "6:00 PM",
+      "12:00 AM\n2027",
+      "6:00 AM",
+      "12:00 PM",
+    ]);
+  });
+
+  // The axis runs from 5:00 PM to 11:00 PM on Dec 31 in New York. In UTC, it covers New Year.
+  it("labels every tick without a year on an instant axis that starts and ends in the same year in the home zone", () => {
+    expect(tickLabels("2026-12-31T22:00Z", "2027-01-01T04:00Z")).toEqual([
+      "6:00 PM",
+      "8:00 PM",
+      "10:00 PM",
+    ]);
+  });
+
+  it("writes the year under the first tick and under the first tick of the next year on a wall axis that covers two years", () => {
+    expect(
+      labelsOf({ kind: "wall", from: wall("2026-12-31T22:00"), to: wall("2027-01-01T02:00") }),
+    ).toEqual(["10:00 PM\n2026", "11:00 PM", "12:00 AM\n2027", "1:00 AM", "2:00 AM"]);
   });
 
   // Clocks in New York skip 02:00 to 03:00 on 2026-03-08.
@@ -265,5 +317,65 @@ describe("axisTitle", () => {
     const axis: TimeAxis = { kind: "night", step: SummaryStep.Week, buckets: [] };
 
     expect(axisTitle(axis, "2026-11-23", "America/New_York")).toBe("Nov 23 – 29");
+  });
+
+  it("shows a night bucket as its two dates", () => {
+    const axis: TimeAxis = {
+      kind: "night",
+      step: SummaryStep.Night,
+      buckets: [date("2026-11-23"), date("2026-11-24")],
+    };
+
+    expect(axisTitle(axis, "2026-11-24", "America/New_York")).toBe("Tue, Nov 24 → Wed, Nov 25");
+  });
+
+  it("shows the year before the time on an instant axis that covers New Year in the home zone", () => {
+    const axis = instantAxis("2026-12-31T17:00Z", "2027-01-01T17:00Z");
+
+    expect(axisTitle(axis, at("2027-01-01T08:00Z").epochMilliseconds, "America/New_York")).toBe(
+      "Jan 1, 2027, 3:00 AM",
+    );
+  });
+
+  it("shows the year of a point on a date axis that covers two years", () => {
+    const axis: TimeAxis = { kind: "date", from: date("2026-12-29"), to: date("2027-01-03") };
+
+    expect(axisTitle(axis, zonelessX(date("2027-01-01")), "America/New_York")).toBe("Jan 1, 2027");
+  });
+
+  it("shows the year of a point on a wall axis that covers two years", () => {
+    const axis: TimeAxis = {
+      kind: "wall",
+      from: wall("2026-12-31T22:00"),
+      to: wall("2027-01-01T04:00"),
+    };
+
+    expect(axisTitle(axis, zonelessX(wall("2027-01-01T02:30")), "America/New_York")).toBe(
+      "Jan 1, 2027, 2:30 AM",
+    );
+  });
+
+  it("shows the year of both dates of a night bucket when the buckets cover two years", () => {
+    const axis: TimeAxis = {
+      kind: "night",
+      step: SummaryStep.Night,
+      buckets: [date("2026-12-30"), date("2026-12-31"), date("2027-01-01")],
+    };
+
+    expect(axisTitle(axis, "2026-12-31", "America/New_York")).toBe(
+      "Thu, Dec 31, 2026 → Fri, Jan 1, 2027",
+    );
+  });
+
+  // The last week runs from Dec 28, 2026 to Jan 3, 2027.
+  it("shows the year of a week bucket when the last bucket ends in the next year", () => {
+    const axis: TimeAxis = {
+      kind: "night",
+      step: SummaryStep.Week,
+      buckets: [date("2026-12-21"), date("2026-12-28")],
+    };
+
+    expect(axisTitle(axis, "2026-12-21", "America/New_York")).toBe("Dec 21 – 27, 2026");
+    expect(axisTitle(axis, "2026-12-28", "America/New_York")).toBe("Dec 28, 2026 – Jan 3, 2027");
   });
 });

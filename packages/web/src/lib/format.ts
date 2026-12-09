@@ -90,10 +90,11 @@ export function formatTimeRange(
 
 /**
  * Returns a label with both dates of the night that starts on `night`, such as
- * `Tue, Nov 24 → Wed, Nov 25`.
+ * `Tue, Nov 24 → Wed, Nov 25`. When `year` is true, each date has its year, as in
+ * `Thu, Dec 31, 2026 → Fri, Jan 1, 2027`.
  */
-export function nightLabel(night: Temporal.PlainDate): string {
-  return `${dayLabel(night)} → ${dayLabel(night.add({ days: 1 }))}`;
+export function nightLabel(night: Temporal.PlainDate, year = false): string {
+  return `${dayLabel(night, year)} → ${dayLabel(night.add({ days: 1 }), year)}`;
 }
 
 /**
@@ -106,21 +107,37 @@ export function formatDayTime(instant: Temporal.Instant, zone: string): string {
   return `${dayLabel(instant.toZonedDateTimeISO(zone).toPlainDate())}, ${clockTime(instant, zone, "medium")} ${zoneAbbreviation(instant, zone)}`;
 }
 
-/** Returns the weekday, month, and day of `date`, such as `Tue, Nov 24`. */
-export function dayLabel(date: Temporal.PlainDate): string {
+/**
+ * Returns the weekday, month, and day of `date`, such as `Tue, Nov 24`. When `year` is true, it
+ * adds the year, as in `Tue, Nov 24, 2026`.
+ */
+export function dayLabel(date: Temporal.PlainDate, year = false): string {
   return date.toLocaleString(navigator.language, {
     weekday: "short",
     month: "short",
     day: "numeric",
+    ...(year && { year: "numeric" }),
   });
 }
+
+/** Returns `date` as text such as `Dec 2`, or `Dec 2, 2026` when `year` is true. */
+export const dateLabel = (date: Temporal.PlainDate, year: boolean): string =>
+  date.toLocaleString(navigator.language, {
+    month: "short",
+    day: "numeric",
+    ...(year && { year: "numeric" }),
+  });
+
+/** Returns the year of `date` as text, such as `2026`. */
+export const yearLabel = (date: Temporal.PlainDate): string =>
+  date.toLocaleString(navigator.language, { year: "numeric" });
 
 /**
  * Returns the short label of the night that starts on `night`, such as `Nov 24`. Chart axes use
  * it because the two dates that `nightLabel` returns are too wide for an axis label.
  */
 export function shortNightLabel(night: Temporal.PlainDate): string {
-  return night.toLocaleString(navigator.language, { month: "short", day: "numeric" });
+  return dateLabel(night, false);
 }
 
 /** Resolves to the parts of a date that `formatDateRange` writes. */
@@ -250,14 +267,6 @@ export function timeFormat(cells: Cell[], zone: string): TimeFormat {
     year: new Set([...years, ...ends]).size > 1,
   };
 }
-
-/** Returns `date` as text such as `Dec 2`, or `Dec 2, 2026` when `year` is true. */
-const dateLabel = (date: Temporal.PlainDate, year: boolean): string =>
-  date.toLocaleString(navigator.language, {
-    month: "short",
-    day: "numeric",
-    ...(year && { year: "numeric" }),
-  });
 
 /**
  * Returns one value of a query result as text. A number rounds to its unit's decimals. A number

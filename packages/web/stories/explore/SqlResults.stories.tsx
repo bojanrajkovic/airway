@@ -103,6 +103,22 @@ export const MissingNights: Story = {
 };
 
 /**
+ * One row per night across New Year. The axis covers two years, so the first tick and the tick on
+ * Jan 1 show the year under the date.
+ */
+export const AcrossNewYear: Story = {
+  args: {
+    result: {
+      ...meta.args.result,
+      rows: meta.args.result.rows.map((row, index) => [
+        Temporal.PlainDate.from("2026-12-18").add({ days: index }),
+        ...row.slice(1),
+      ]),
+    },
+  },
+};
+
+/**
  * One row per event across New Year. One start time has a second other than 0, and the start
  * dates fall in two years, so every cell in the `start` column shows its seconds and its year.
  */
