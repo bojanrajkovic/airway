@@ -211,6 +211,25 @@ export function hasClockChange(
   return next !== null && Temporal.Instant.compare(next.toInstant(), to) <= 0;
 }
 
+/** Returns the instants between `from` and `to` when clocks in `zone` change, earliest first. */
+export function clockChanges(
+  from: Temporal.Instant,
+  to: Temporal.Instant,
+  zone: string,
+): Temporal.Instant[] {
+  const changes: Temporal.Instant[] = [];
+
+  for (
+    let next = from.toZonedDateTimeISO(zone).getTimeZoneTransition("next");
+    next !== null && Temporal.Instant.compare(next.toInstant(), to) <= 0;
+    next = next.getTimeZoneTransition("next")
+  ) {
+    changes.push(next.toInstant());
+  }
+
+  return changes;
+}
+
 type InstantRange = { from: Temporal.Instant; to: Temporal.Instant };
 
 /**
@@ -411,6 +430,30 @@ export type TimeAxisOption =
       data: string[];
       axisLabel: { formatter: (value: string) => string; hideOverlap: boolean };
     };
+
+/**
+ * Returns the x of each line that `Chart` draws at a clock change on `axis`. `option` is the
+ * option that `axisOption` returns for `axis`. Only an instant axis has these lines, and only when
+ * one of its ticks is at a time other than midnight. When every tick is at midnight, the axis
+ * covers days, so the hour that clocks skip or repeat is too narrow to see.
+ */
+export function clockChangeLines(axis: TimeAxis, option: TimeAxisOption, zone: string): number[] {
+  if (axis.kind !== "instant" || option.type !== "time") {
+    return [];
+  }
+
+  const timesOfDay = option.axisLabel.customValues.some(
+    (x) =>
+      !Temporal.Instant.fromEpochMilliseconds(x)
+        .toZonedDateTimeISO(zone)
+        .toPlainTime()
+        .equals(MIDNIGHT),
+  );
+
+  return timesOfDay
+    ? clockChanges(axis.from, axis.to, zone).map((change) => change.epochMilliseconds)
+    : [];
+}
 
 /**
  * Returns the tooltip's title for the point at `value` on `axis`: the time in `zone` as

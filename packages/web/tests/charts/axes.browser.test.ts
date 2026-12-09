@@ -3,6 +3,8 @@ import { SummaryStep } from "@airway/contract/api/summary";
 import {
   axisOption,
   axisTitle,
+  clockChangeLines,
+  clockChanges,
   hasClockChange,
   instantTicks,
   zonelessX,
@@ -265,6 +267,70 @@ describe("hasClockChange", () => {
       expect(hasClockChange(at(from), at(to), zone)).toBe(expected);
     },
   );
+});
+
+describe("clockChanges", () => {
+  const changes = (from: string, to: string): string[] =>
+    clockChanges(at(from), at(to), "America/New_York").map(String);
+
+  it("returns the instant when clocks fall back", () => {
+    expect(changes("2026-11-01T04:00Z", "2026-11-01T09:00Z")).toEqual(["2026-11-01T06:00:00Z"]);
+  });
+
+  it("returns no instants on an ordinary night", () => {
+    expect(changes("2026-11-24T02:00Z", "2026-11-24T12:00Z")).toEqual([]);
+  });
+
+  it("returns both changes in a year", () => {
+    expect(changes("2026-01-01T00:00Z", "2027-01-01T00:00Z")).toEqual([
+      "2026-03-08T07:00:00Z",
+      "2026-11-01T06:00:00Z",
+    ]);
+  });
+});
+
+describe("clockChangeLines", () => {
+  const zone = "America/New_York";
+  const lines = (axis: TimeAxis): number[] =>
+    clockChangeLines(axis, axisOption(axis, zone, 6), zone);
+  const fallBack = at("2026-11-01T06:00Z").epochMilliseconds;
+
+  it("returns the clock change on an instant axis whose ticks are times of day", () => {
+    expect(
+      lines({ kind: "instant", from: at("2026-10-31T16:00Z"), to: at("2026-11-01T17:00Z") }),
+    ).toEqual([fallBack]);
+  });
+
+  it("returns no lines on an instant axis whose ticks are dates", () => {
+    expect(
+      lines({ kind: "instant", from: at("2026-10-26T04:00Z"), to: at("2026-11-09T05:00Z") }),
+    ).toEqual([]);
+  });
+
+  // The axis runs from noon on Mar 7 to noon on Mar 10, and clocks spring forward on Mar 8. A
+  // 12-hour step would produce seven ticks, and the limit is six. `instantTicks` uses a one-day
+  // step instead, so every tick is at midnight.
+  it("returns no lines on a three-day instant axis whose ticks are all at midnight", () => {
+    expect(
+      lines({ kind: "instant", from: at("2026-03-07T17:00Z"), to: at("2026-03-10T16:00Z") }),
+    ).toEqual([]);
+  });
+
+  it("returns no lines on a wall axis", () => {
+    expect(
+      lines({ kind: "wall", from: wall("2026-10-31T12:00"), to: wall("2026-11-01T12:00") }),
+    ).toEqual([]);
+  });
+
+  it("returns no lines on a night axis", () => {
+    expect(
+      lines({
+        kind: "night",
+        step: SummaryStep.Night,
+        buckets: [date("2026-10-31"), date("2026-11-01")],
+      }),
+    ).toEqual([]);
+  });
 });
 
 describe("axisTitle", () => {
