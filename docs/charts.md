@@ -79,7 +79,7 @@ Oxlint's `no-restricted-imports` rule reports an import of `echarts` or `echarts
 | `wall` | `from` and `to`, each a `Temporal.PlainDateTime` | The same as on an `instant` axis, without a zone abbreviation | The date and the time, such as `Mar 8, 2:30 AM` |
 | `date` | `from` and `to`, each a `Temporal.PlainDate` | `shortNightLabel`, such as `Nov 24` | The date, such as `Nov 24` |
 | `night` | `step` (a `SummaryStep`), `buckets` (the first night of each bucket), and optional `markers` ([Markers](#markers)) | `shortNightLabel`, such as `Nov 24` | `nightLabel` for a night. For a week or a month, the first and last nights, such as `Nov 23 – 29` |
-| `hour` | `hours`, each an hour of the night, such as 21 or 3 | `hourLabel`, such as `9:00 PM` | Same as the labels |
+| `hour` | `hours` (the hours of the night, such as 21 or 3) and `nights` (the night of each heatmap row) | `hourLabel`, such as `9:00 PM` | Same as the labels |
 
 The data of a line on an `instant`, `wall`, or `date` axis is a list of `[epochMilliseconds, value]` pairs. A `night` or `hour` axis is a category axis, so a line on it has one value per category.
 
@@ -108,13 +108,13 @@ A `night` axis's labels never show the year. Its tooltip title shows the year of
 
 A chart whose series are all lines shows an axis tooltip. The tooltip shows the hovered time as its title, then each series' name and value. `formatMeasure` rounds the value to its unit's decimals and adds the unit, such as `3.0 /h`. `src/charts/tooltip.ts` builds the tooltip's HTML.
 
-A chart with a heatmap shows the tooltip of the hovered cell instead. Each cell's value is `[x, night, count]`. `x` is the x category, such as `"3"` on an `hour` axis, and `night` is the night as an ISO date. ECharts matches `x` and `night` to the axes' categories by value, so the y axis's `data` must list the nights as ISO dates. The tooltip's title is the night, such as `Tue, Nov 24 → Wed, Nov 25`. Below the title, one row shows the hour and the count with its unit, such as `3:00 AM` and `2 events`.
+A chart with a heatmap shows the tooltip of the hovered cell instead. Each cell's value is `[x, night, count]`. `x` is the x category, such as `"3"` on an `hour` axis, and `night` is the night as an ISO date. ECharts matches `x` and `night` to the axes' categories by value, so the y axis's `data` must list the nights as ISO dates. The tooltip's title is the night, such as `Tue, Nov 24 → Wed, Nov 25`. Each date in the title has its year when the heatmap's nights cover more than one calendar year, as in a `night` axis's tooltip title. The tooltip reads those nights from the `hour` axis's `nights`. Below the title, one row shows the hour and the count with its unit, such as `3:00 AM` and `2 events`.
 
 ```tsx
 <Chart
   aria-label="Events per hour of night, one row per night, Nov 10 to Nov 23."
   height={240}
-  x={{ kind: "hour", hours: [21, 22, 23, 0, 1, 2, 3] }}
+  x={{ kind: "hour", hours: [21, 22, 23, 0, 1, 2, 3], nights }}
   series={[{ type: "heatmap", name: "Events", unit: { unit: "events", decimals: 0 }, data: [["3", "2026-11-24", 2]] }]}
   option={{ yAxis: { type: "category", data: nights.map(String) } }}
 />

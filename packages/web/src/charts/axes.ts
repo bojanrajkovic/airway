@@ -37,7 +37,8 @@ const DISAMBIGUATIONS = ["earlier", "later"] as const;
  * in order. `markers` lists the settings changes and notes that `Chart` marks. On a `night` axis,
  * `Chart` marks each one on the bucket that contains its night. On an `instant` axis, it marks each
  * one on the first bucket in its night that has data.
- * An `hour` axis has one category for each hour of the night, such as 21 or 3, in order.
+ * An `hour` axis has one category for each hour of the night, such as 21 or 3, in order. Its
+ * `nights` lists the night of each heatmap row, in order.
  *
  * A `wall` axis and a `date` axis ignore the home zone. A `wall` axis runs from one date and wall
  * time to another, and a `date` axis from one date to another. Each axis places a value at the
@@ -49,7 +50,7 @@ export type TimeAxis =
   | { kind: "wall"; from: Temporal.PlainDateTime; to: Temporal.PlainDateTime }
   | { kind: "date"; from: Temporal.PlainDate; to: Temporal.PlainDate }
   | { kind: "night"; step: SummaryStep; buckets: Temporal.PlainDate[]; markers?: Marker[] }
-  | { kind: "hour"; hours: number[] };
+  | { kind: "hour"; hours: number[]; nights: Temporal.PlainDate[] };
 
 /**
  * Resolves to an axis that places each point by its time. Each point on the axis is `[x, y]`,

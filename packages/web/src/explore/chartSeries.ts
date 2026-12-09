@@ -16,7 +16,7 @@ const ZERO_WHEN_EMPTY = new Set<CalculationOp>([
 ]);
 
 /** Maps each date step to the summary step that a night axis uses. */
-export const SUMMARY_STEPS: Partial<Record<Granularity, SummaryStep>> = {
+const SUMMARY_STEPS: Partial<Record<Granularity, SummaryStep>> = {
   [Granularity.Night]: SummaryStep.Night,
   [Granularity.Week]: SummaryStep.Week,
   [Granularity.Month]: SummaryStep.Month,
@@ -112,14 +112,32 @@ function instantPoints(
 }
 
 /**
+ * Returns the x axis of the charts for a result that covers `nights` with a step of `granularity`.
+ * A night, week, or month axis lists every bucket from the first night to the last. A shorter
+ * step's axis runs from noon on the first night to noon after the last, in `zone`.
+ */
+export function resultAxis(
+  nights: QueryResult["nights"],
+  granularity: Granularity,
+  zone: string,
+): ResultChart["x"] {
+  const step = SUMMARY_STEPS[granularity];
+  const noon = (night: Temporal.PlainDate): Temporal.Instant =>
+    night.toZonedDateTime({ timeZone: zone, plainTime: NOON }).toInstant();
+
+  return step === undefined
+    ? { kind: "instant", from: noon(nights.from), to: noon(nights.to.add({ days: 1 })) }
+    : { kind: "night", step, buckets: nightBuckets(nights, step) };
+}
+
+/**
  * Pivots a query result into one line per group, in rank order, for each calculation. Each chart
- * draws the first `charted` lines. Returns null for a result without a series.
+ * draws the first `charted` lines. Returns null for a result without a series. `resultAxis`
+ * returns the x axis.
  *
- * - A night, week, or month axis lists every bucket from the first night of the result's range to
- *   the last. A bucket without a row is 0 for COUNT, COUNT_DISTINCT, and SUM. For other
- *   calculations it's null, and the line breaks there.
- * - A shorter step's axis runs from noon on the first night to noon after the last, in `zone`.
- *   The line breaks across buckets without a row.
+ * - On a night, week, or month axis, a bucket without a row is 0 for COUNT, COUNT_DISTINCT, and
+ *   SUM. For other calculations it's null, and the line breaks there.
+ * - On a shorter step's axis, the line breaks across buckets without a row.
  * - A calculation that returns a time or a date has `kind: "time"` in place of lines.
  */
 export function chartSeries(
@@ -137,21 +155,15 @@ export function chartSeries(
   const counts = { charted: Math.min(groups.length, CHARTED_GROUPS), total: groups.length };
   const isTime = (column: ResultColumn): boolean =>
     column.kind === "timestamp" || column.kind === "date";
-  const step = SUMMARY_STEPS[result.series.granularity];
+  const x = resultAxis(result.nights, result.series.granularity, zone);
 
-  if (step === undefined) {
+  if (x.kind === "instant") {
     const stepMs = STEP_SECONDS[result.series.granularity] * 1000;
-    const noon = (night: Temporal.PlainDate): Temporal.Instant =>
-      night.toZonedDateTime({ timeZone: zone, plainTime: NOON }).toInstant();
 
     return {
       granularity: result.series.granularity,
       groups,
-      x: {
-        kind: "instant",
-        from: noon(result.nights.from),
-        to: noon(result.nights.to.add({ days: 1 })),
-      },
+      x,
       calculations: columns.map((column, calculation) =>
         isTime(column)
           ? { kind: "time", column }
@@ -168,12 +180,12 @@ export function chartSeries(
     };
   }
 
-  const buckets = nightBuckets(result.nights, step);
+  const { buckets } = x;
 
   return {
     granularity: result.series.granularity,
     groups,
-    x: { kind: "night", step, buckets },
+    x,
     calculations: columns.map((column, calculation) => {
       if (isTime(column)) {
         return { kind: "time", column };
