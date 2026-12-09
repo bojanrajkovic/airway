@@ -7,6 +7,7 @@ import {
   file,
   flow,
   flowFile,
+  flowPressFile,
   plain,
   withSamples,
   withTals,
@@ -48,6 +49,21 @@ describe("readEdf", () => {
     expect(read.signals).toHaveLength(3);
     expect(Object.keys(read.samples)).toEqual(["Flow.40ms"]);
     expect(read.samples["Flow.40ms"]).toHaveLength(2);
+  });
+
+  it("decodes only the data signals named in labels", () => {
+    const fields = plain({
+      records: "1",
+      signals: [flow, { ...flow, label: "Press.40ms" }, crc16],
+    });
+    const read = readEdf(withSamples(fields, [[1, -50, 7, 8, 0]]), flowPressFile, [
+      "Press.40ms",
+    ])._unsafeUnwrap();
+
+    expect(Object.keys(read.samples)).toEqual(["Press.40ms"]);
+    expect(read.samples["Press.40ms"]).toHaveLength(2);
+    // @ts-expect-error -- samples contains only the labels passed to readEdf
+    expect(read.samples["Flow.40ms"]).toBeUndefined();
   });
 
   it("reads an annotation file's annotations", () => {

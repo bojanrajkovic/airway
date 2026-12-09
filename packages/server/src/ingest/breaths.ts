@@ -227,7 +227,7 @@ export function readBreaths(
 
     return ResultAsync.combine(
       segments.map(({ segment, session, brp }) =>
-        readEdfFile(ctx, brp.path, AIRSENSE.brp).map(({ file, check }) => {
+        readEdfFile(ctx, brp.path, AIRSENSE.brp, ["Flow.40ms"]).map(({ file, check }) => {
           const signal = file.signals.find(({ label }) => label === "Flow.40ms");
           const block: BreathBlock = {
             segment,

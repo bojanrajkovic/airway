@@ -83,11 +83,16 @@ function checkType(headers: EdfFileHeaders, type: EdfFileType): Result<void, Edf
  * Returns an error when the file's format or record length differs from `type`, when the file
  * lacks one of the signals that `type` lists, or when `checkFileSize` rejects the file. `readEdf`
  * reads a file that holds only a header as a file with no records.
+ *
+ * For a signal file, `labels` names the data signals to decode, and `samples` contains only those
+ * signals. When `labels` is left out, `readEdf` decodes every data signal of `type`. The checks
+ * above apply to every signal of `type`, including signals that `labels` leaves out.
  */
-export function readEdf<F extends EdfSignalFileType>(
+export function readEdf<F extends EdfSignalFileType, L extends DataLabel<F> = DataLabel<F>>(
   bytes: Uint8Array,
   type: F,
-): Result<EdfFile<F>, EdfReadError>;
+  labels?: readonly L[],
+): Result<EdfSignalFile<L>, EdfReadError>;
 export function readEdf<F extends EdfAnnotationFileType>(
   bytes: Uint8Array,
   type: F,
@@ -95,10 +100,12 @@ export function readEdf<F extends EdfAnnotationFileType>(
 export function readEdf(
   bytes: Uint8Array,
   type: EdfFileType,
+  labels?: readonly string[],
 ): Result<EdfSignalFile<string> | EdfAnnotationFile, EdfReadError>;
 export function readEdf(
   bytes: Uint8Array,
   type: EdfFileType,
+  requested?: readonly string[],
 ): Result<EdfSignalFile<string> | EdfAnnotationFile, EdfReadError> {
   return readHeader(bytes).andThen((headers) =>
     checkType(headers, type).andThen(() => {
@@ -123,7 +130,7 @@ export function readEdf(
         );
       }
 
-      const labels = dataSignals(type).map((signal) => signal.label);
+      const labels = requested ?? dataSignals(type).map((signal) => signal.label);
       const samples = isReadable(headers)
         ? readSignals(bytes, headers, labels)
         : ok(Object.fromEntries(labels.map((label) => [label, new Float64Array()])));
