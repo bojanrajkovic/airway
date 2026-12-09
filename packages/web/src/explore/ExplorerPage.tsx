@@ -2,7 +2,7 @@ import { lastNightKey } from "@airway/contract/api/last-night";
 import { canonicalJson } from "@airway/contract/query/canonical";
 import { toExploreUrl } from "@airway/contract/query/link";
 import type { QuerySpec } from "@airway/contract/query/spec";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useState } from "react";
 import { useHomeZone } from "../lib/homeZone.tsx";
@@ -13,12 +13,13 @@ import styles from "./ExplorerPage.module.css";
 import { ExplorerLayout } from "./ExplorerLayout.tsx";
 import { HistoryPanel } from "./HistoryPanel.tsx";
 import { LinkMenu } from "./LinkMenu.tsx";
-import { allGroupsOptions, errorText, runOptions, linkCode } from "./queries.ts";
+import { allGroupsOptions, rerun, runOptions } from "./queries.ts";
 import { RowsPanel } from "./RowsPanel.tsx";
 import { RunActions } from "./RunActions.tsx";
 import { RunResults } from "./RunResults.tsx";
 import type { Selection } from "./selection.ts";
 import { SidePanel, type PanelTab } from "./SidePanel.tsx";
+import { useLinkRun } from "./useLinkRun.ts";
 
 /** Resolves to the query that the page runs, or null when the link has no query. */
 export type ExplorerPageProps = { spec: QuerySpec | null };
@@ -51,54 +52,42 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
     { ...runOptions(api, spec ?? draft), enabled: spec !== null },
     api.queryClient,
   );
-  // The Link menu copies the links of the query that ran, once that run has finished.
+  // The Link menu copies the links of the result on screen while no run is in progress. After a
+  // failed run, `applied.data` is still the last result.
   const links =
-    spec !== null && !edited && applied.isSuccess && !applied.isFetching ? applied.data : null;
+    spec !== null && !edited && applied.data !== undefined && !applied.isFetching
+      ? applied.data
+      : null;
   // For a draft over the link limit, Run calls `query.run` first and then opens the short link from
   // the result.
-  const longRun = useMutation(
-    {
-      mutationFn: async (next: QuerySpec) => await api.queryClient.query(runOptions(api, next)),
-      onSuccess: async ({ shortLink }) => {
-        await navigate({ to: "/s/$code", params: { code: linkCode(shortLink) } });
-      },
-    },
-    api.queryClient,
-  );
+  const longRun = useLinkRun(runOptions);
   const run = (): void => {
     const tooLong = toExploreUrl(draft).match(
       () => false,
       () => true,
     );
 
-    if (longRun.isPending) {
+    if (longRun.status.kind === "running") {
       return;
     }
 
-    // refetchQueries keeps the cached result on screen until the new run returns.
     if (spec !== null && !edited && (pathname === "/explore" || tooLong)) {
-      void api.queryClient.refetchQueries({
-        queryKey: runOptions(api, spec).queryKey,
-        exact: true,
-      });
-      void api.queryClient.refetchQueries({
-        queryKey: allGroupsOptions(api, spec).queryKey,
-        exact: true,
-      });
+      rerun(api, spec);
 
       return;
     }
 
-    // Otherwise the page would show a result cached earlier in the session and skip `query.run`.
-    api.queryClient.removeQueries({ queryKey: runOptions(api, draft).queryKey, exact: true });
+    // Removes the "All groups" row that an earlier run cached, so the page loads the row again.
+    // `longRun.run` removes the cached `query.run` result itself.
     api.queryClient.removeQueries({ queryKey: allGroupsOptions(api, draft).queryKey, exact: true });
 
     if (tooLong) {
-      longRun.mutate(draft);
+      longRun.run(draft);
 
       return;
     }
 
+    api.queryClient.removeQueries({ queryKey: runOptions(api, draft).queryKey, exact: true });
     void navigate({ to: "/explore", search: { q: canonicalJson(draft) } });
   };
 
@@ -106,18 +95,7 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
     <ExplorerLayout
       actions={
         <>
-          <RunActions
-            canRun
-            edited={edited}
-            onRun={run}
-            status={
-              longRun.isPending
-                ? { kind: "running" }
-                : longRun.isError
-                  ? { kind: "failed", message: errorText(longRun.error) }
-                  : { kind: "idle" }
-            }
-          />
+          <RunActions canRun edited={edited} onRun={run} status={longRun.status} />
           <LinkMenu links={links} />
         </>
       }
@@ -127,7 +105,7 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
           imported={status.nights}
           lastNight={lastNightKey(Temporal.Now.instant(), zone)}
           onChange={(next) => {
-            longRun.reset();
+            longRun.clearError();
             setDraft(next);
           }}
           onRun={run}

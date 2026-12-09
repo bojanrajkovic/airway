@@ -1,19 +1,20 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useNavigate, useRouteContext } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useRouteContext } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "../ui/aria/Button.tsx";
 import { TextArea } from "../ui/aria/TextField.tsx";
 import { EmptyState } from "../ui/EmptyState.tsx";
 import { useCopyLink } from "../ui/useCopyLink.ts";
+import { CopyMessage } from "./CopyMessage.tsx";
 import pageStyles from "./ExplorerPage.module.css";
 import { ExplorerLayout } from "./ExplorerLayout.tsx";
 import { HistoryPanel } from "./HistoryPanel.tsx";
-import linkStyles from "./LinkMenu.module.css";
-import { errorText, linkCode, sqlRunOptions } from "./queries.ts";
+import { sqlRunOptions } from "./queries.ts";
 import { RunActions } from "./RunActions.tsx";
-import runStyles from "./RunResults.module.css";
+import { RunState } from "./RunState.tsx";
 import { SqlResults } from "./SqlResults.tsx";
 import styles from "./SqlView.module.css";
+import { useLinkRun } from "./useLinkRun.ts";
 
 /**
  * Resolves to the SQL statement that the view runs, which is the text that the short link stores,
@@ -32,7 +33,7 @@ export type SqlViewProps = { statement: string | null };
  * - With an unchanged draft, Run runs `statement` again and keeps the old result on screen until
  *   the new one arrives.
  * - With an edited draft, Run calls `sql.run` and then opens the short link that it returns. The
- *   text area is read-only until the run ends. When the run fails, the view shows the server's
+ *   text area is read-only until the link opens. When the run fails, the view shows the server's
  *   error beside Run and leaves the draft in the editor.
  * - With a blank draft, Run is disabled.
  *
@@ -41,7 +42,6 @@ export type SqlViewProps = { statement: string | null };
  */
 export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
   const { api } = useRouteContext({ from: "__root__" });
-  const navigate = useNavigate();
   const { message, copy } = useCopyLink();
   const [draft, setDraft] = useState(statement ?? "");
   const [panelOpen, setPanelOpen] = useState(false);
@@ -55,13 +55,13 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
   );
   // `sql.run` returns the statement's short link, so Run calls `sql.run` first and then opens the
   // link.
-  const next = useMutation(
-    { mutationFn: async (sql: string) => await api.queryClient.query(sqlRunOptions(api, sql)) },
-    api.queryClient,
-  );
-  const running = next.isPending || applied.isFetching;
+  const next = useLinkRun(sqlRunOptions);
+  const opening = next.status.kind === "running";
+  const running = opening || applied.isFetching;
+  // After a failed run, `applied.data` is still the result on screen, so "Copy short link" still
+  // copies its link.
   const shortLink =
-    !edited && applied.isSuccess && !applied.isFetching ? applied.data.shortLink : null;
+    !edited && applied.data !== undefined && !applied.isFetching ? applied.data.shortLink : null;
   const run = (): void => {
     if (text === "" || running) {
       return;
@@ -73,15 +73,7 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
       return;
     }
 
-    // Removes the result that an earlier run cached, so the mutation calls `sql.run` again.
-    api.queryClient.removeQueries({ queryKey: sqlRunOptions(api, text).queryKey, exact: true });
-    // React Query calls this `onSuccess` only while the view is mounted, so a run that ends after
-    // the user leaves the page doesn't open its short link.
-    next.mutate(text, {
-      onSuccess: ({ shortLink }) => {
-        void navigate({ to: "/s/$code", params: { code: linkCode(shortLink) } });
-      },
-    });
+    next.run(text);
   };
 
   return (
@@ -92,15 +84,9 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
             canRun={text !== ""}
             edited={edited}
             onRun={run}
-            status={
-              running
-                ? { kind: "running" }
-                : next.isError
-                  ? { kind: "failed", message: errorText(next.error) }
-                  : { kind: "idle" }
-            }
+            status={applied.isFetching ? { kind: "running" } : next.status}
           />
-          <span className={linkStyles.menu}>
+          <CopyMessage message={message}>
             <Button
               isDisabled={shortLink === null}
               onPress={() => {
@@ -112,8 +98,7 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
             >
               Copy short link
             </Button>
-            {message === null ? null : <span className={linkStyles.message}>{message}</span>}
-          </span>
+          </CopyMessage>
         </>
       }
       editor={
@@ -123,10 +108,10 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
             description="SQL returns values in stored units, such as leak in L/s. The builder shows leak in L/min."
             // The text area is read-only during a run, because opening the run's short link
             // replaces the draft.
-            isReadOnly={next.isPending}
+            isReadOnly={opening}
             label="SQL statement"
             onChange={(value) => {
-              next.reset();
+              next.clearError();
               setDraft(value);
             }}
             onKeyDown={(event) => {
@@ -155,30 +140,22 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
             Write a SQL statement, then press Run. A chart for each number column and the results
             table appear here.
           </EmptyState>
-        ) : applied.isPending ? (
-          <p aria-busy="true" aria-live="polite" className={runStyles.running}>
-            Running the statement…
-          </p>
-        ) : applied.isError ? (
-          <div className={runStyles.error} role="alert">
-            <h2 className={runStyles.title}>Couldn’t run the statement</h2>
-            <p className={runStyles.message}>The server sent this error:</p>
-            <pre className={runStyles.detail}>{errorText(applied.error)}</pre>
-            <Button
-              onPress={() => {
-                void applied.refetch();
-              }}
-              variant="secondary"
-            >
-              Try again
-            </Button>
-          </div>
         ) : (
           <div className={edited ? pageStyles.edited : undefined}>
-            <SqlResults
-              ranAt={Temporal.Instant.fromEpochMilliseconds(applied.dataUpdatedAt)}
-              result={applied.data}
-            />
+            <RunState
+              noun="statement"
+              onRetry={() => {
+                void applied.refetch();
+              }}
+              run={applied}
+            >
+              {(result) => (
+                <SqlResults
+                  ranAt={Temporal.Instant.fromEpochMilliseconds(applied.dataUpdatedAt)}
+                  result={result}
+                />
+              )}
+            </RunState>
           </div>
         )
       }
