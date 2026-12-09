@@ -1,19 +1,20 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useNavigate, useRouteContext } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useRouteContext } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "../ui/aria/Button.tsx";
 import { TextArea } from "../ui/aria/TextField.tsx";
 import { EmptyState } from "../ui/EmptyState.tsx";
 import { useCopyLink } from "../ui/useCopyLink.ts";
+import { CopyMessage } from "./CopyMessage.tsx";
 import pageStyles from "./ExplorerPage.module.css";
 import { ExplorerLayout } from "./ExplorerLayout.tsx";
 import { HistoryPanel } from "./HistoryPanel.tsx";
-import linkStyles from "./LinkMenu.module.css";
-import { errorText, linkCode, sqlRunOptions } from "./queries.ts";
+import { sqlRunOptions } from "./queries.ts";
 import { RunActions } from "./RunActions.tsx";
-import runStyles from "./RunResults.module.css";
+import { RunState } from "./RunState.tsx";
 import { SqlResults } from "./SqlResults.tsx";
 import styles from "./SqlView.module.css";
+import { useLinkRun } from "./useLinkRun.ts";
 
 /**
  * Resolves to the SQL statement that the view runs, which is the text that the short link stores,
@@ -41,7 +42,6 @@ export type SqlViewProps = { statement: string | null };
  */
 export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
   const { api } = useRouteContext({ from: "__root__" });
-  const navigate = useNavigate();
   const { message, copy } = useCopyLink();
   const [draft, setDraft] = useState(statement ?? "");
   const [panelOpen, setPanelOpen] = useState(false);
@@ -54,11 +54,8 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
     api.queryClient,
   );
   // `sql.run` returns the statement's short link, so Run calls `sql.run` first and then opens the
-  // link.
-  const next = useMutation(
-    { mutationFn: async (sql: string) => await api.queryClient.query(sqlRunOptions(api, sql)) },
-    api.queryClient,
-  );
+  // link. A run that ends after the user leaves the page doesn't open it.
+  const next = useLinkRun(sqlRunOptions);
   const running = next.isPending || applied.isFetching;
   const shortLink =
     !edited && applied.isSuccess && !applied.isFetching ? applied.data.shortLink : null;
@@ -73,15 +70,7 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
       return;
     }
 
-    // Removes the result that an earlier run cached, so the mutation calls `sql.run` again.
-    api.queryClient.removeQueries({ queryKey: sqlRunOptions(api, text).queryKey, exact: true });
-    // React Query calls this `onSuccess` only while the view is mounted, so a run that ends after
-    // the user leaves the page doesn't open its short link.
-    next.mutate(text, {
-      onSuccess: ({ shortLink }) => {
-        void navigate({ to: "/s/$code", params: { code: linkCode(shortLink) } });
-      },
-    });
+    next.run(text);
   };
 
   return (
@@ -92,15 +81,9 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
             canRun={text !== ""}
             edited={edited}
             onRun={run}
-            status={
-              running
-                ? { kind: "running" }
-                : next.isError
-                  ? { kind: "failed", message: errorText(next.error) }
-                  : { kind: "idle" }
-            }
+            status={applied.isFetching ? { kind: "running" } : next.status}
           />
-          <span className={linkStyles.menu}>
+          <CopyMessage message={message}>
             <Button
               isDisabled={shortLink === null}
               onPress={() => {
@@ -112,8 +95,7 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
             >
               Copy short link
             </Button>
-            {message === null ? null : <span className={linkStyles.message}>{message}</span>}
-          </span>
+          </CopyMessage>
         </>
       }
       editor={
@@ -155,31 +137,17 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
             Write a SQL statement, then press Run. A chart for each number column and the results
             table appear here.
           </EmptyState>
-        ) : applied.isPending ? (
-          <p aria-busy="true" aria-live="polite" className={runStyles.running}>
-            Running the statement…
-          </p>
-        ) : applied.isError ? (
-          <div className={runStyles.error} role="alert">
-            <h2 className={runStyles.title}>Couldn’t run the statement</h2>
-            <p className={runStyles.message}>The server sent this error:</p>
-            <pre className={runStyles.detail}>{errorText(applied.error)}</pre>
-            <Button
-              onPress={() => {
-                void applied.refetch();
-              }}
-              variant="secondary"
-            >
-              Try again
-            </Button>
-          </div>
         ) : (
-          <div className={edited ? pageStyles.edited : undefined}>
-            <SqlResults
-              ranAt={Temporal.Instant.fromEpochMilliseconds(applied.dataUpdatedAt)}
-              result={applied.data}
-            />
-          </div>
+          <RunState noun="statement" run={applied}>
+            {(result) => (
+              <div className={edited ? pageStyles.edited : undefined}>
+                <SqlResults
+                  ranAt={Temporal.Instant.fromEpochMilliseconds(applied.dataUpdatedAt)}
+                  result={result}
+                />
+              </div>
+            )}
+          </RunState>
         )
       }
     />

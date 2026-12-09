@@ -1,5 +1,5 @@
 declare const styles: {
-  readonly "menu": string;
+  readonly "copy": string;
   readonly "message": string;
 };
 export = styles;

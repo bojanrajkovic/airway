@@ -9,9 +9,9 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { createApi } from "../../src/api/trpc.ts";
+import { createApi, type Api } from "../../src/api/trpc.ts";
 import { switchDataset } from "../../src/explore/draft.ts";
-import { allGroupsSpec } from "../../src/explore/queries.ts";
+import { allGroupsSpec, runOptions } from "../../src/explore/queries.ts";
 import { createAppRouter, type AppRouter } from "../../src/router.tsx";
 import {
   eventRows,
@@ -97,7 +97,7 @@ const isRun = (input: RequestInfo | URL): boolean => urlOf(input).includes("/trp
 const runs = (fetch: ReturnType<typeof server>): number =>
   fetch.mock.calls.filter(([input]) => isRun(input)).length;
 
-type Rendered = { screen: Awaited<ReturnType<typeof render>>; router: AppRouter };
+type Rendered = { screen: Awaited<ReturnType<typeof render>>; router: AppRouter; api: Api };
 
 /** Renders the explorer for `at` (default `spec`) with `app.status` already in the cache. */
 async function openWithRouter(
@@ -114,7 +114,7 @@ async function openWithRouter(
 
   const router = createAppRouter({ context: { api }, history });
 
-  return { screen: await render(<RouterProvider router={router} />), router };
+  return { screen: await render(<RouterProvider router={router} />), router, api };
 }
 
 const open = async (fetch: typeof globalThis.fetch): Promise<Awaited<ReturnType<typeof render>>> =>
@@ -179,6 +179,30 @@ it("shows the server's error and runs the query again on Try again", async () =>
 
   await expect.element(screen.getByRole("rowheader", { name: "All groups" })).toBeVisible();
   expect(run).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the results and shows the error above them when running the query again fails", async () => {
+  await page.viewport(1280, 800);
+  const run = vi
+    .fn<Reply>()
+    .mockImplementationOnce(ok(RUN))
+    .mockImplementationOnce(failing)
+    .mockImplementation(ok(RUN));
+  const screen = await open(server(run));
+  await expect.element(screen.getByRole("rowheader", { name: "All groups" })).toBeVisible();
+
+  await screen.getByRole("button", { name: "Run" }).click();
+
+  const alert = screen.getByRole("alert");
+  await expect.element(alert.getByText("Couldn’t run the query again.")).toBeVisible();
+  await expect.element(alert.getByText("The database is down.", { exact: true })).toBeVisible();
+  await expect.element(screen.getByRole("gridcell", { name: "427" })).toBeVisible();
+
+  await screen.getByRole("button", { name: "Try again" }).click();
+
+  await expect.element(alert).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("gridcell", { name: "427" })).toBeVisible();
+  expect(run).toHaveBeenCalledTimes(3);
 });
 
 it("keeps the group rows when the All groups row fails to load", async () => {
@@ -383,6 +407,34 @@ it("runs a draft over the link limit once and opens its short link", async () =>
   await expect.element(screen.getByRole("button", { name: "sessions Dataset" })).toBeVisible();
   await expect.element(screen.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
   expect(runs(fetch)).toBe(2);
+});
+
+it("stays on the page that the user opens before the run of a draft over the link limit ends", async () => {
+  await page.viewport(1280, 800);
+  const { promise: hold, resolve: release } = Promise.withResolvers<undefined>();
+  const run = vi
+    .fn<Reply>()
+    .mockImplementationOnce(ok(RUN))
+    .mockImplementation(async (signal) => {
+      await hold;
+
+      return await ok(RUN)(signal);
+    });
+  const { screen, router, api } = await openWithRouter(server(run), LONG);
+  await expect.element(screen.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
+
+  await screen.getByRole("button", { name: "events Dataset" }).click();
+  await screen.getByRole("option", { name: "sessions" }).click();
+  await screen.getByRole("button", { name: "Run" }).click();
+  await expect.element(screen.getByRole("button", { name: "Running…" })).toBeVisible();
+
+  await router.navigate({ to: "/explore/sql" });
+  release(undefined);
+
+  await expect
+    .poll(() => api.queryClient.getQueryState(runOptions(api, LONG_SESSIONS).queryKey)?.status)
+    .toBe("success");
+  expect(router.state.location.pathname).toBe("/explore/sql");
 });
 
 it("keeps the URL and shows the error beside Run when `query.run` fails for a draft over the link limit", async () => {

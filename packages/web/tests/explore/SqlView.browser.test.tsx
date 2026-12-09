@@ -182,6 +182,38 @@ it("runs the statement again when Run is pressed with an unchanged draft", async
   await expect.element(screen.getByRole("heading", { name: "ahi" })).toBeVisible();
 });
 
+it("keeps the result and shows the error above it when running the statement again fails", async () => {
+  const respond = server();
+  let runs = 0;
+
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    if (urlOf(input).includes("sql.run")) {
+      runs += 1;
+
+      if (runs === 2) {
+        return Response.json(SQL_ERROR, { status: 400 });
+      }
+    }
+
+    return await respond(input, init);
+  };
+
+  const { screen } = await renderAt(`/s/${AHI.code}`, fetch);
+  await expect.element(screen.getByRole("heading", { name: "ahi" })).toBeVisible();
+
+  await screen.getByRole("button", { name: "Run" }).click();
+
+  const alert = screen.getByRole("alert");
+  await expect.element(alert.getByText("Couldn’t run the statement again.")).toBeVisible();
+  await expect.element(alert.getByText('column "broken" does not exist')).toBeVisible();
+  await expect.element(screen.getByRole("gridcell", { name: "2.5" })).toBeVisible();
+
+  await screen.getByRole("button", { name: "Try again" }).click();
+
+  await expect.element(alert).not.toBeInTheDocument();
+  expect(runs).toBe(3);
+});
+
 it("shows the server's error beside Run when an edited statement fails, and keeps the draft", async () => {
   const fetch = server();
   const { screen, router } = await renderAt(`/s/${AHI.code}`, fetch);

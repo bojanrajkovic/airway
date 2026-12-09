@@ -14,7 +14,7 @@ export type RunResult = QueryResult & RunLinks;
  * Resolves to a cache key: the procedure, then the spec's canonical JSON or the SQL statement's
  * text.
  */
-type RunKey = readonly [procedure: string, input: string];
+export type RunKey = readonly [procedure: string, input: string];
 
 // Each `query.run` or `sql.run` call records a history row, so these options turn off refetching
 // and retries.
