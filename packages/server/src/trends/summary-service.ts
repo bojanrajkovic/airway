@@ -18,7 +18,7 @@ import {
   type SummaryRange,
 } from "@airway/contract/api/summary";
 import type { Cell } from "@airway/contract/api/query";
-import { P50_P95, SIGNAL_VALUES } from "@airway/contract/derived/percentiles";
+import { SIGNAL_PERCENTILES, SIGNAL_ROWS } from "@airway/contract/derived/percentiles";
 import { PercentileSignal } from "@airway/contract/derived/values";
 import { isOneOf, valuesOf } from "@airway/contract/enum";
 import { samples } from "@airway/contract/registry/samples";
@@ -50,12 +50,11 @@ const CUT_PERCENTILES = `
 select cut.start, percentiles.*
 from unnest($1::date[], $2::date[], $3::date[]) as cut (start, first, last)
 cross join lateral (
-  select signal, ${P50_P95}
+  select ${SIGNAL_PERCENTILES}
   from derived.samples
-  cross join lateral (values ${SIGNAL_VALUES}) as signals (signal, value)
-  where samples.night between cut.first and cut.last and value is not null
-  group by signal
-) as percentiles`;
+  where samples.night between cut.first and cut.last
+) as by_cut
+${SIGNAL_ROWS}`;
 
 const LAST_NIGHT = `
 select arrived_at, ${NIGHTS_METRICS.map(({ name }) => name).join(", ")}

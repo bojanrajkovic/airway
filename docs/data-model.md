@@ -133,6 +133,6 @@ Text columns with a fixed set of values, such as an event's `type`, have a CHECK
 
 ### Period percentiles
 
-`rebuildAllPercentiles(schema)` in `@airway/contract/derived/percentiles` returns the SQL that rebuilds all of `period_percentiles` from `samples`: it deletes every row, then fills the table. It computes `percentile_cont(0.5)` and `percentile_cont(0.95)` of leak and mask pressure for each week and each month. Weeks start on Monday. Because it uses `percentile_cont`, a stored value equals the percentile that a query computes from the same samples.
+`rebuildAllPercentiles(schema)` in `@airway/contract/derived/percentiles` returns the SQL that rebuilds all of `period_percentiles` from `samples`: it deletes every row, then fills the table. It computes the P50 and P95 of leak and mask pressure for each week and each month, with one `percentile_cont(array[0.5, 0.95])` per signal column. Weeks start on Monday. It groups the samples by period, then turns the signal columns into rows. If it made one row per sample and signal before grouping, Postgres would sort every one of those rows by signal. Because it uses `percentile_cont`, a stored value equals the percentile that a query computes from the same samples.
 
 `recomputePeriodPercentiles(schema, nights)` takes a non-empty list of nights and recomputes only the weeks and months that contain them. It deletes the rows for those periods and inserts new ones computed from the samples in each period. It recomputes each period once, even when 30 of the nights fall in the same month.
