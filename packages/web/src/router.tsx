@@ -11,6 +11,7 @@ import {
   type RouterHistory,
   useRouteContext,
 } from "@tanstack/react-router";
+import { NoteCategory } from "@airway/contract/notes/values";
 import { canonicalJson } from "@airway/contract/query/canonical";
 import { z } from "zod";
 import { httpStatus } from "./api/errors.ts";
@@ -225,12 +226,17 @@ const loadNote = async (api: Api, noteId: number): Promise<Note> =>
     throw httpStatus(error) === 404 ? notFound() : error;
   });
 
+// A finding's page also shows the finding's short code and snapshot, which `findings.get` returns.
 const noteRoute = createRoute({
   getParentRoute: () => notesRoute,
   path: "$id",
   beforeLoad: noteIdContext,
   loader: async ({ context: { api, noteId } }): Promise<void> => {
-    await loadNote(api, noteId);
+    const note = await loadNote(api, noteId);
+
+    if (note.category === NoteCategory.Finding) {
+      await api.queryClient.query(notesQueries(api.trpc).finding(noteId));
+    }
   },
 }).lazy(async () => (await import("./routes/notes.lazy.tsx")).NoteRoute);
 

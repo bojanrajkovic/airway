@@ -18,12 +18,17 @@ import styles from "./NoteView.module.css";
  * - `onDelete` runs when the person confirms the delete.
  * - `onRestore` runs when the person presses Restore on a deleted note.
  * - `busy` is true while a delete or restore runs. While it's true, the buttons ignore presses.
+ * - `actions` contains extra links and buttons for the row of buttons, or is null. `NoteView`
+ *   renders them first in the row, for a deleted note too.
+ * - `children` is the content that `NoteView` renders under the row of buttons, or null.
  */
 export type NoteViewProps = {
   note: Note;
   onDelete: () => void;
   onRestore: () => void;
   busy: boolean;
+  actions: React.ReactNode;
+  children: React.ReactNode;
 };
 
 /** Returns the date of `instant` in `zone`, such as `Nov 12, 2026`. */
@@ -39,7 +44,14 @@ const dayIn = (instant: Temporal.Instant, zone: string): string =>
  * that asks before it deletes the note. A deleted note shows the day it was deleted and a Restore
  * button.
  */
-export function NoteView({ note, onDelete, onRestore, busy }: NoteViewProps): React.JSX.Element {
+export function NoteView({
+  note,
+  onDelete,
+  onRestore,
+  busy,
+  actions,
+  children,
+}: NoteViewProps): React.JSX.Element {
   const zone = useHomeZone();
   const author = authorLabel({
     email: note.authorEmail,
@@ -74,10 +86,11 @@ export function NoteView({ note, onDelete, onRestore, busy }: NoteViewProps): Re
         <NoteBody body={note.body} />
       </div>
       <div className={styles.actions}>
+        {actions}
         {note.deletedAt === null ? (
           <>
             <Link
-              className={`button-base ${styles.edit}`}
+              className={`button-base ${styles.linkButton}`}
               data-variant="secondary"
               to="/notes/$id/edit"
               params={{ id: String(note.id) }}
@@ -122,6 +135,7 @@ export function NoteView({ note, onDelete, onRestore, busy }: NoteViewProps): Re
           </Button>
         )}
       </div>
+      {children}
     </article>
   );
 }

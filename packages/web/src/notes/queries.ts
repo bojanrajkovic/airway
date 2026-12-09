@@ -9,6 +9,7 @@ const STALE = { staleTime: 60_000 };
  *
  * - `list(category)` fetches the notes in `category`, or every note when `category` is undefined.
  * - `note(id)` fetches one note.
+ * - `finding(id)` fetches a finding note's short code and snapshots.
  *
  * Each route's loader and its page both call `notesQueries`, so they share cache keys.
  */
@@ -17,5 +18,6 @@ export function notesQueries(trpc: Api["trpc"]) {
   return {
     list: (category: NoteCategory | undefined) => trpc.notes.list.queryOptions({ category }, STALE),
     note: (id: number) => trpc.notes.get.queryOptions({ id }, STALE),
+    finding: (id: number) => trpc.findings.get.queryOptions({ id }, STALE),
   };
 }

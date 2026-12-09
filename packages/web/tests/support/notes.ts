@@ -39,16 +39,19 @@ export const ILLNESS_NOTE = syntheticNote({
   author: "Alex",
 });
 
+/** Holds a synthetic finding note for the night of Dec 1, 2026, saved by an agent for Sam. */
+export const FINDING_NOTE = syntheticNote({
+  id: 7,
+  firstNight: date("2026-12-01"),
+  category: NoteCategory.Finding,
+  body: "Hypopneas cluster between 03:00 and 05:00.",
+  author: "Sam",
+  agent: true,
+});
+
 /** Lists seven synthetic notes, one in each category, newest first, as `notes.list` returns them. */
 export const NOTES: Note[] = [
-  syntheticNote({
-    id: 7,
-    firstNight: date("2026-12-01"),
-    category: NoteCategory.Finding,
-    body: "Hypopneas cluster between 03:00 and 05:00.",
-    author: "Sam",
-    agent: true,
-  }),
+  FINDING_NOTE,
   ILLNESS_NOTE,
   syntheticNote({
     id: 5,

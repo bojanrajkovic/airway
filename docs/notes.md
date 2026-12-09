@@ -199,6 +199,28 @@ Below 1024 px, a "← Notes" link above the dates returns to the list with the s
 
 A note has an Edit link and a Delete button. Delete opens a dialog that asks "Delete this note?" and says "The note from Nov 12, 2026 disappears from airway and from agents." The dialog's Delete note button calls `notes.delete`, opens the list, and shows the toast "Note deleted" with an Undo button. The toast closes after 8 seconds or when the person closes it. Undo calls `notes.restore` and opens the note again. A deleted note has a Restore button in place of Edit and Delete. Restore also calls `notes.restore`. When a delete or restore fails, an error toast shows the server's message.
 
+### Finding page
+
+A finding opens on `/notes/$id` like any note. When the note's category is `finding`, the route's loader also calls `findings.get`, and `NotePage` renders `FindingPage`, which passes the finding to `FindingView`.
+
+```mermaid
+sequenceDiagram
+  participant R as /notes/$id loader
+  participant A as API
+  R->>A: notes.get
+  A-->>R: the note
+  opt the note's category is finding
+    R->>A: findings.get
+    A-->>R: the short code and the snapshots
+  end
+```
+
+`FindingView` renders the note through `NoteView`, so a finding has the same heading, author line, text, Edit link, Delete button, and Restore button. The heading shows the finding's nights, because `save` sets the note's dates to the nights of the query. Editing a finding changes only its text ([Edit form](#edit-form)). `FindingView` adds three parts, and renders them for a deleted finding too:
+
+- **Open in explorer** links to `/s/<code>`, the [short link](explorer.md#opening-a-short-link) of the finding's query. The query has fixed nights, so the explorer runs it over the same nights each time.
+- **Copy link** copies the page's address, such as `https://airway.example/notes/7`, and shows "Link copied" beside the button.
+- [`SnapshotResults`](#snapshot) renders **the newest snapshot** under the buttons. `FindingPage` compares the snapshot's `derived_version` with the one in `app.status`, which every route has in its context. When the two differ, `SnapshotResults` shows the "Outdated." banner.
+
 ### Snapshot
 
 `SnapshotResults` renders one [snapshot](#saving) of a finding in a [`ResultsSection`](explorer.md#results-area), the component that also lays out the explorer's results:
