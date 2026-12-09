@@ -123,7 +123,7 @@ export function HeatmapTile({
                 },
               }}
               series={[{ type: "heatmap", name: label, unit: COUNT, data: grid.cells }]}
-              x={{ kind: "hour", hours: grid.hours }}
+              x={{ kind: "hour", hours: grid.hours, nights: grid.nights }}
             />
           </WhenVisible>
         </div>

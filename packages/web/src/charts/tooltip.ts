@@ -1,5 +1,6 @@
+import { SummaryStep } from "@airway/contract/api/summary";
 import type { ColumnUnit } from "@airway/contract/registry/units";
-import { formatMeasure, nightLabel, shortNightLabel } from "../lib/format.ts";
+import { formatMeasure, shortNightLabel } from "../lib/format.ts";
 import { axisTitle, type TimeAxis } from "./axes.ts";
 import styles from "./Chart.module.css";
 import { echarts, type TooltipParams } from "./echarts.ts";
@@ -88,16 +89,23 @@ export type CellPoint = Pick<Exclude<TooltipParams, unknown[]>, "seriesIndex" | 
 
 /**
  * Returns the formatter for a heatmap cell's tooltip. A cell's value is `[x, night, count]`: the x
- * category, the night as an ISO date, and the count. The tooltip's title is the night. Its one row
- * shows the x category, formatted by `axisTitle`, and the count, rounded to its series' unit. Like
- * `axisTooltip`'s formatter, this formatter escapes every interpolated string and styles its markup
- * with classes.
+ * category, the night as an ISO date, and the count. The tooltip's title is the night, as
+ * `axisTitle` formats it on a `night` axis. Each date in the title has its year when the `hour`
+ * axis's nights cover more than one calendar year. The tooltip's one row shows the x category,
+ * formatted by `axisTitle`, and the count, rounded to its series' unit. Like `axisTooltip`'s
+ * formatter, this formatter escapes every interpolated string and styles its markup with classes.
  */
 export function cellTooltip(
   axis: TimeAxis,
   units: ColumnUnit[],
   zone: string,
 ): (params: CellPoint | CellPoint[]) => string {
+  const nights: TimeAxis = {
+    kind: "night",
+    step: SummaryStep.Night,
+    buckets: axis.kind === "hour" ? axis.nights : [],
+  };
+
   return (params) => {
     const point = Array.isArray(params) ? params[0] : params;
     const value = point?.value;
@@ -117,7 +125,7 @@ export function cellTooltip(
       return "";
     }
 
-    return tooltipHtml(nightLabel(Temporal.PlainDate.from(night)), [
+    return tooltipHtml(axisTitle(nights, night, zone), [
       { label: axisTitle(axis, x, zone), value: formatMeasure(count, unit), marker: null },
     ]);
   };

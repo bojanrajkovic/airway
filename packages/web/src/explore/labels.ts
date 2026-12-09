@@ -30,8 +30,11 @@ import {
 } from "@airway/contract/registry/define";
 import { displayUnit } from "@airway/contract/registry/units";
 import { storedUnit } from "@airway/edf/columns";
+import { axisTitle } from "../charts/axes.ts";
 import { formatCell, formatDateRange, formatDayTime, formatNumber } from "../lib/format.ts";
+import { resultAxis } from "./chartSeries.ts";
 import { datasetOf, type OrderTarget, type RemovedClause } from "./draft.ts";
+import { bucketX, type Bucket } from "./selection.ts";
 
 type NamedValue = EventType | EventSource | SessionSource | AhiOutcome | RuleSet;
 
@@ -153,6 +156,17 @@ export function nightsLabel({ from, to }: QueryResult["nights"]): string {
   const count = from.until(to).days + 1;
 
   return `${datesLabel({ from, to })} · ${String(count)} ${count === 1 ? "night" : "nights"}`;
+}
+
+/**
+ * Returns the Rows panel's heading for `bucket` of `result`. The heading is the title that the
+ * chart's tooltip shows for the bucket, such as `Tue, Nov 24 → Wed, Nov 25`. For a null bucket, or
+ * a result without a series, the heading is the result's nights as `nightsLabel` writes them.
+ */
+export function bucketLabel(bucket: Bucket | null, result: QueryResult, zone: string): string {
+  return bucket === null || result.series === undefined
+    ? nightsLabel(result.nights)
+    : axisTitle(resultAxis(result.nights, result.series.granularity, zone), bucketX(bucket), zone);
 }
 
 /**

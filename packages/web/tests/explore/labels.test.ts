@@ -1,8 +1,9 @@
-import type { ResultColumn } from "@airway/contract/api/query";
+import type { QueryResult, ResultColumn } from "@airway/contract/api/query";
 import { Comparison } from "@airway/contract/registry/define";
 import { CalculationOp, SortOrder, type Filter, type QuerySpec } from "@airway/contract/query/spec";
 import { describe, expect, it } from "vitest";
 import {
+  bucketLabel,
   calculationChip,
   filterLabel,
   groupLabel,
@@ -15,7 +16,7 @@ import {
   summarizeSpec,
   truncatedMessage,
 } from "../../src/explore/labels.ts";
-import { eventsByHour, querySpec } from "../support/results.ts";
+import { eventsByHour, queryResult, querySpec } from "../support/results.ts";
 
 const ZONE = "America/New_York";
 const type: ResultColumn = { key: "b0", label: "type", kind: "enum" };
@@ -59,6 +60,47 @@ describe("nightsLabel", () => {
     { from: "2026-12-02", to: "2026-12-02", text: "Dec 2, 2026 · 1 night" },
   ])("writes $from to $to as $text", ({ from, to, text }) => {
     expect(nightsLabel({ from: date(from), to: date(to) })).toBe(text);
+  });
+});
+
+describe("bucketLabel", () => {
+  const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
+
+  /**
+   * Returns an empty result for an events query that covers the nights `from` to `to` with a step
+   * of `granularity`.
+   */
+  const result = (from: string, to: string, granularity?: string): QueryResult => {
+    const spec = querySpec({ v: 1, dataset: "events", nights: { from, to }, granularity });
+
+    return queryResult(spec, { nights: { from: date(from), to: date(to) }, groups: [] });
+  };
+
+  it("writes a night bucket as the night's two dates", () => {
+    const week = result("2026-11-23", "2026-11-29", "night");
+
+    expect(bucketLabel(date("2026-11-24"), week, ZONE)).toBe("Tue, Nov 24 → Wed, Nov 25");
+  });
+
+  it("adds the year to a night bucket when the nights cover more than one calendar year", () => {
+    const week = result("2026-12-28", "2027-01-03", "night");
+
+    expect(bucketLabel(date("2026-12-30"), week, ZONE)).toBe(
+      "Wed, Dec 30, 2026 → Thu, Dec 31, 2026",
+    );
+  });
+
+  it("adds the year to an hour bucket when the nights cover more than one calendar year", () => {
+    const nights = result("2026-12-30", "2027-01-01", "1h");
+    const bucket = Temporal.Instant.from("2026-12-31T08:00:00Z");
+
+    expect(bucketLabel(bucket, nights, ZONE)).toBe("Dec 31, 2026, 3:00 AM");
+  });
+
+  it("writes the result's nights for a selection without a bucket", () => {
+    expect(bucketLabel(null, result("2026-12-02", "2026-12-02"), ZONE)).toBe(
+      "Dec 2, 2026 · 1 night",
+    );
   });
 });
 

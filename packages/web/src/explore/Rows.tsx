@@ -1,18 +1,14 @@
 import type { BucketRows } from "@airway/contract/api/procedures";
 import type { QueryResult } from "@airway/contract/api/query";
-import { SummaryStep } from "@airway/contract/api/summary";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { useId, useState } from "react";
-import { axisTitle } from "../charts/axes.ts";
-import { formatCell } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { Button } from "../ui/aria/Button.tsx";
 import { ResultTable } from "../ui/ResultTable.tsx";
-import { SUMMARY_STEPS } from "./chartSeries.ts";
-import { breakdownLabel, groupLabel, nightsLabel } from "./labels.ts";
+import { breakdownLabel, bucketLabel, groupLabel } from "./labels.ts";
 import { rowColumns, rowLink } from "./rows.ts";
 import styles from "./Rows.module.css";
-import type { Bucket, Selection } from "./selection.ts";
+import type { Selection } from "./selection.ts";
 
 /** The panel lists this many rows until "Show all" is pressed. */
 const FIRST_ROWS = 20;
@@ -24,29 +20,6 @@ export type RowsProps = {
   selection: Selection;
   rows: BucketRows;
 };
-
-/**
- * Returns a bucket's heading: the time of an instant bucket, the nights of a date bucket, or the
- * result's nights when the bucket is null.
- */
-function bucketLabel(bucket: Bucket | null, result: QueryResult, zone: string): string {
-  if (bucket === null) {
-    return nightsLabel(result.nights);
-  }
-
-  if (bucket instanceof Temporal.Instant) {
-    return formatCell(bucket, undefined, zone);
-  }
-
-  const granularity = result.series?.granularity;
-  const step = granularity === undefined ? undefined : SUMMARY_STEPS[granularity];
-
-  return axisTitle(
-    { kind: "night", step: step ?? SummaryStep.Night, buckets: [] },
-    bucket.toString(),
-    zone,
-  );
-}
 
 /**
  * Renders the rows behind a selected group, or behind one bucket of it, under a heading with the

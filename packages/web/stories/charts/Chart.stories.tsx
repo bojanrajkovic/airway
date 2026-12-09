@@ -90,7 +90,7 @@ export const Heatmap: Story = {
     "aria-label":
       "Events per hour of night, one row per night, Nov 10 to Nov 23. The busiest hour is 03:00. Synthetic data.",
     height: 240,
-    x: { kind: "hour", hours: HOURS },
+    x: { kind: "hour", hours: HOURS, nights: NIGHTS },
     option: {
       yAxis: { type: "category", data: NIGHTS.map(String), inverse: true },
       // ECharts colors these five pieces with the five colors of the `all` heatmap ramp: 0, 1, 2,
