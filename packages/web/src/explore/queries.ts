@@ -78,6 +78,18 @@ export function allGroupsOptions(
   });
 }
 
+/**
+ * Runs `spec` again and loads its "All groups" row again. The cached results stay on screen until
+ * the new ones arrive. `refetchQueries` skips the row's query when it's disabled.
+ */
+export function rerun(api: Api, spec: QuerySpec): void {
+  void api.queryClient.refetchQueries({ queryKey: runOptions(api, spec).queryKey, exact: true });
+  void api.queryClient.refetchQueries({
+    queryKey: allGroupsOptions(api, spec).queryKey,
+    exact: true,
+  });
+}
+
 /** Resolves to what `sql.run` returns: the result and the statement's short link. */
 export type SqlRunResult = SqlResult & Pick<RunLinks, "shortLink">;
 

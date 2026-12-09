@@ -188,7 +188,10 @@ it("keeps the results and shows the error above them when running the query agai
     .mockImplementationOnce(ok(RUN))
     .mockImplementationOnce(failing)
     .mockImplementation(ok(RUN));
-  const screen = await open(server(run));
+  const fetch = server(run);
+  const allGroupsLoads = (): number =>
+    fetch.mock.calls.filter(([input]) => urlOf(input).includes("query.tile")).length;
+  const screen = await open(fetch);
   await expect.element(screen.getByRole("rowheader", { name: "All groups" })).toBeVisible();
 
   await screen.getByRole("button", { name: "Run" }).click();
@@ -203,12 +206,14 @@ it("keeps the results and shows the error above them when running the query agai
   await screen.getByRole("row", { name: "Central apnea" }).click();
   await expect.element(screen.getByText("Central apnea · 3 rows")).toBeVisible();
   expect(run).toHaveBeenCalledTimes(2);
+  expect(allGroupsLoads()).toBe(2);
 
   await screen.getByRole("button", { name: "Try again" }).click();
 
   await expect.element(alert).not.toBeInTheDocument();
   await expect.element(screen.getByRole("gridcell", { name: "427" })).toBeVisible();
   expect(run).toHaveBeenCalledTimes(3);
+  expect(allGroupsLoads()).toBe(3);
 });
 
 it("keeps the group rows when the All groups row fails to load", async () => {

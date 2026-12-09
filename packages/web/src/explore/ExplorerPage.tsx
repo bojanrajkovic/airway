@@ -13,7 +13,7 @@ import styles from "./ExplorerPage.module.css";
 import { ExplorerLayout } from "./ExplorerLayout.tsx";
 import { HistoryPanel } from "./HistoryPanel.tsx";
 import { LinkMenu } from "./LinkMenu.tsx";
-import { allGroupsOptions, runOptions } from "./queries.ts";
+import { allGroupsOptions, rerun, runOptions } from "./queries.ts";
 import { RowsPanel } from "./RowsPanel.tsx";
 import { RunActions } from "./RunActions.tsx";
 import { RunResults } from "./RunResults.tsx";
@@ -71,16 +71,8 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
       return;
     }
 
-    // refetchQueries keeps the cached result on screen until the new run returns.
     if (spec !== null && !edited && (pathname === "/explore" || tooLong)) {
-      void api.queryClient.refetchQueries({
-        queryKey: runOptions(api, spec).queryKey,
-        exact: true,
-      });
-      void api.queryClient.refetchQueries({
-        queryKey: allGroupsOptions(api, spec).queryKey,
-        exact: true,
-      });
+      rerun(api, spec);
 
       return;
     }

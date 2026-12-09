@@ -2,7 +2,7 @@ import type { QuerySpec } from "@airway/contract/query/spec";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
 import { trendMarkers } from "../trends/markers.ts";
-import { allGroupsOptions, errorText, runOptions } from "./queries.ts";
+import { allGroupsOptions, errorText, rerun, runOptions } from "./queries.ts";
 import { Results } from "./Results.tsx";
 import styles from "./RunResults.module.css";
 import { RunState } from "./RunState.tsx";
@@ -37,13 +37,7 @@ export function RunResults({ spec, selection, onSelect }: RunResultsProps): Reac
     <RunState
       noun="query"
       onRetry={() => {
-        void run.refetch();
-        // Loads the "All groups" row again too, as Run does. `refetchQueries` skips the row's query
-        // when it's disabled.
-        void api.queryClient.refetchQueries({
-          queryKey: allGroupsOptions(api, spec).queryKey,
-          exact: true,
-        });
+        rerun(api, spec);
       }}
       run={run}
     >
