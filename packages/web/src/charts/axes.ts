@@ -1,5 +1,6 @@
 import { SummaryStep } from "@airway/contract/api/summary";
 import {
+  formatCell,
   formatDateRange,
   formatInstant,
   formatTime,
@@ -17,6 +18,12 @@ const TICK_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720];
 // nth midnight, with n from this list. When n is a multiple of seven, every tick falls on the same
 // weekday.
 const DAY_STRIDES = [1, 2, 3, 4, 7, 14, 28, 56, 91, 182, 365];
+// A `date` axis has a tick on every nth date, with n from `DATE_STRIDES`. When every n in
+// `DATE_STRIDES` produces too many ticks, the axis has a tick on the first day of every nth month,
+// with n from `MONTH_STRIDES`.
+const DATE_STRIDES = [1, 2, 3, 4, 7, 14, 28];
+const MONTH_STRIDES = [1, 2, 3, 6, 12];
+const MONTHS_PER_YEAR = 12;
 // A night runs from noon to noon, and the night when clocks fall back has 25 hours.
 const LONGEST_NIGHT_HOURS = 25;
 const MIDNIGHT = new Temporal.PlainTime();
@@ -29,11 +36,42 @@ const DISAMBIGUATIONS = ["earlier", "later"] as const;
  * `Chart` marks each one on the bucket that contains its night. On an `instant` axis, it marks each
  * one on the first bucket in its night that has data.
  * An `hour` axis has one category for each hour of the night, such as 21 or 3, in order.
+ *
+ * A `wall` axis and a `date` axis ignore the home zone. A `wall` axis runs from one date and wall
+ * time to another, and a `date` axis from one date to another. Each axis places a value at the
+ * value's date and wall time, so a wall time that the home zone's clocks skip has its own position, and every
+ * day on a `date` axis has the same width.
  */
 export type TimeAxis =
   | { kind: "instant"; from: Temporal.Instant; to: Temporal.Instant; markers?: Marker[] }
+  | { kind: "wall"; from: Temporal.PlainDateTime; to: Temporal.PlainDateTime }
+  | { kind: "date"; from: Temporal.PlainDate; to: Temporal.PlainDate }
   | { kind: "night"; step: SummaryStep; buckets: Temporal.PlainDate[]; markers?: Marker[] }
   | { kind: "hour"; hours: number[] };
+
+/**
+ * Resolves to an axis that places each point by its time. Each point on the axis is `[x, y]`,
+ * with x in epoch milliseconds. A `night` or `hour` axis has one category for each point instead.
+ */
+export type TimeScaleAxis = Extract<TimeAxis, { kind: "instant" | "wall" | "date" }>;
+
+/** Returns whether `axis` places each point by its time. */
+export const isTimeScale = (axis: TimeAxis): axis is TimeScaleAxis =>
+  axis.kind === "instant" || axis.kind === "wall" || axis.kind === "date";
+
+// A `wall` or `date` axis reads its values as UTC, which has no clock changes.
+const UTC = "UTC";
+
+/**
+ * Returns the x of `value` on a `wall` or `date` axis. The x is the value's epoch milliseconds
+ * when read as UTC. A date's x is its midnight in UTC.
+ */
+export const zonelessX = (value: Temporal.PlainDate | Temporal.PlainDateTime): number =>
+  value.toZonedDateTime(UTC).epochMilliseconds;
+
+/** Returns the date and wall time at `x` on a `wall` or `date` axis. */
+const wallAt = (x: number): Temporal.PlainDateTime =>
+  Temporal.Instant.fromEpochMilliseconds(x).toZonedDateTimeISO(UTC).toPlainDateTime();
 
 /**
  * Returns the instants from `from` to `to` whose wall time in `zone` is a multiple of `step`
@@ -112,6 +150,39 @@ export function instantTicks(
     1;
 
   return midnights.filter((_, index) => index % stride === 0);
+}
+
+/**
+ * Returns up to `maxTicks` dates from `from` to `to` for a `date` axis. It returns every nth date,
+ * counting from `from`, with the smallest n in `DATE_STRIDES` that produces at most `maxTicks`
+ * ticks. When every n in `DATE_STRIDES` produces more, it returns the first day of every nth
+ * month, with the smallest n in `MONTH_STRIDES` that produces at most `maxTicks` ticks. When every
+ * n in `MONTH_STRIDES` produces more too, n is the smallest multiple of 12 that produces at most
+ * `maxTicks` ticks.
+ */
+function dateTicks(
+  from: Temporal.PlainDate,
+  to: Temporal.PlainDate,
+  maxTicks: number,
+): Temporal.PlainDate[] {
+  const { days } = from.until(to);
+  const stride = DATE_STRIDES.find((every) => Math.floor(days / every) < maxTicks);
+
+  if (stride !== undefined) {
+    return Array.from({ length: Math.floor(days / stride) + 1 }, (_, index) =>
+      from.add({ days: index * stride }),
+    );
+  }
+
+  const first = from.day === 1 ? from : from.add({ months: 1 }).with({ day: 1 });
+  const { months } = first.until(to, { largestUnit: "months" });
+  const every =
+    MONTH_STRIDES.find((step) => Math.floor(months / step) < maxTicks) ??
+    Math.ceil((months + 1) / maxTicks / MONTHS_PER_YEAR) * MONTHS_PER_YEAR;
+
+  return Array.from({ length: Math.floor(months / every) + 1 }, (_, index) =>
+    first.add({ months: index * every }),
+  );
 }
 
 /**
@@ -197,22 +268,37 @@ function lastNight(start: Temporal.PlainDate, step: SummaryStep): Temporal.Plain
  * as `3:00 AM`, and adds the zone's abbreviation when clocks change within the range. On an instant
  * axis that covers more than one night, it labels a tick at midnight with its date. It labels a night with
  * `shortNightLabel`, such as `Nov 24`, and an hour with `hourLabel`.
+ *
+ * A `wall` axis has the ticks and labels of an instant axis in UTC. UTC has no clock changes, so
+ * the labels never include a zone's abbreviation. A `date` axis has a tick on each date that
+ * `dateTicks` returns, and each label is the date, such as `Nov 24`.
  */
 export function axisOption(axis: TimeAxis, zone: string, maxTicks: number): TimeAxisOption {
   switch (axis.kind) {
     case "instant":
+      return instantOption(axis, zone, maxTicks);
+    case "wall":
+      return instantOption(
+        {
+          from: Temporal.Instant.fromEpochMilliseconds(zonelessX(axis.from)),
+          to: Temporal.Instant.fromEpochMilliseconds(zonelessX(axis.to)),
+        },
+        UTC,
+        maxTicks,
+      );
+
+    case "date":
       return {
         type: "time",
-        min: axis.from.epochMilliseconds,
-        max: axis.to.epochMilliseconds,
+        min: zonelessX(axis.from),
+        max: zonelessX(axis.to),
         axisLabel: {
-          customValues: instantTicks(axis.from, axis.to, zone, maxTicks).map(
-            (tick) => tick.epochMilliseconds,
-          ),
-          formatter: (value: number) => instantLabel(axis, value, zone),
+          customValues: dateTicks(axis.from, axis.to, maxTicks).map(zonelessX),
+          formatter: (value) => shortNightLabel(wallAt(value).toPlainDate()),
           hideOverlap: true,
         },
       };
+
     case "night":
       return {
         type: "category",
@@ -232,8 +318,27 @@ export function axisOption(axis: TimeAxis, zone: string, maxTicks: number): Time
 }
 
 /**
- * Resolves to the x-axis option that `axisOption` returns. An instant axis is an ECharts time axis
- * with a label at each tick that `instantTicks` returns. A night or hour axis is a category axis.
+ * Returns the ECharts time axis that covers `range`, with a tick at each instant that
+ * `instantTicks` returns for `zone` and a label from `instantLabel`.
+ */
+function instantOption(range: InstantRange, zone: string, maxTicks: number): TimeAxisOption {
+  return {
+    type: "time",
+    min: range.from.epochMilliseconds,
+    max: range.to.epochMilliseconds,
+    axisLabel: {
+      customValues: instantTicks(range.from, range.to, zone, maxTicks).map(
+        (tick) => tick.epochMilliseconds,
+      ),
+      formatter: (value) => instantLabel(range, value, zone),
+      hideOverlap: true,
+    },
+  };
+}
+
+/**
+ * Resolves to the x-axis option that `axisOption` returns. An instant, wall, or date axis is an
+ * ECharts time axis with a label at each of its ticks. A night or hour axis is a category axis.
  */
 export type TimeAxisOption =
   | {
@@ -255,12 +360,18 @@ export type TimeAxisOption =
 /**
  * Returns the tooltip's title for the point at `value` on `axis`: the time in `zone` as
  * `instantTitle` formats it, the night's two dates, the first and last nights of a week or month, or
- * the hour.
+ * the hour. On a `wall` axis, the title is the date and wall time as `formatCell` formats them for
+ * a table cell, such as `Mar 8, 2:30 AM`. On a `date` axis, it's the date, in the same format as the
+ * labels.
  */
 export function axisTitle(axis: TimeAxis, value: string | number, zone: string): string {
   switch (axis.kind) {
     case "instant":
       return instantTitle(axis, Number(value), zone);
+    case "wall":
+      return formatCell(wallAt(Number(value)), undefined, UTC);
+    case "date":
+      return shortNightLabel(wallAt(Number(value)).toPlainDate());
     case "night": {
       const start = Temporal.PlainDate.from(String(value));
 

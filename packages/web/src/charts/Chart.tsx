@@ -126,6 +126,8 @@ function axisMarkers(x: TimeAxis, series: Series[], zone: string): MarkerBucket[
       return instantMarkers(x.markers ?? [], times, zone);
     }
 
+    case "wall":
+    case "date":
     case "hour":
       return [];
   }
@@ -138,7 +140,10 @@ type ChartProps = {
   "aria-describedby"?: string;
   /** The chart's height in pixels. The chart fills its container's width. */
   height: number;
-  /** The x axis. `Chart` shows its labels and the tooltip's title in the home time zone. */
+  /**
+   * The x axis. `Chart` shows its labels and the tooltip's title in the home time zone, except on
+   * a `wall` or `date` axis, which has no zone.
+   */
   x: TimeAxis;
   series: Series[];
   /** Every other ECharts option, such as the y axis and the grid. */

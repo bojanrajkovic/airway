@@ -1,9 +1,9 @@
-import type { TimeAxis } from "./axes.ts";
+import { isTimeScale, type TimeAxis } from "./axes.ts";
 
 /**
  * Resolves to a point on a chart: its bucket's x value and the index of its series. On a night
  * axis, `x` is the bucket's first night as an ISO date. On an hour axis, it's the hour. On an
- * instant axis, it's the bucket's start in epoch milliseconds.
+ * instant, wall, or date axis, it's the point's time in epoch milliseconds.
  */
 export type ChartPick = { x: string | number; seriesIndex: number };
 
@@ -14,8 +14,8 @@ const pointValue = (value: unknown): number | null => (typeof value === "number"
 
 /**
  * Returns each line series' points that have a value, as `[x, y]` pairs. On a category axis, `x`
- * is the bucket's index. On an instant axis, it's the time in epoch milliseconds. A heatmap series
- * gets an empty list.
+ * is the bucket's index. On an instant, wall, or date axis, it's the point's time in epoch
+ * milliseconds. Returns an empty list for a heatmap series.
  */
 export function seriesPoints(series: SeriesData[], axis: TimeAxis): [number, number][][] {
   return series.map(({ type, data }) => {
@@ -23,7 +23,7 @@ export function seriesPoints(series: SeriesData[], axis: TimeAxis): [number, num
 
     return values.flatMap((value, index): [number, number][] => {
       const [x, y] =
-        axis.kind === "instant" && Array.isArray(value)
+        isTimeScale(axis) && Array.isArray(value)
           ? [pointValue(value[0]), pointValue(value[1])]
           : [index, pointValue(value)];
 
@@ -40,6 +40,8 @@ function pickX(axis: TimeAxis, x: number): string | number | undefined {
     case "hour":
       return axis.hours[x];
     case "instant":
+    case "wall":
+    case "date":
       return x;
   }
 }
