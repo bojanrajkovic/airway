@@ -1,0 +1,124 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect } from "storybook/test";
+import { SqlResults } from "../../src/explore/SqlResults.tsx";
+import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
+
+const ZONE = "America/New_York";
+const FIRST_NIGHT = Temporal.PlainDate.from("2026-11-02");
+const FIRST_HOUR = Temporal.Instant.from("2026-12-02T03:00Z");
+// Every value in these stories is synthetic.
+const nights = Array.from({ length: 30 }, (_, index) => FIRST_NIGHT.add({ days: index }));
+
+const meta = {
+  component: SqlResults,
+  decorators: [
+    (Story) => (
+      <HomeZoneProvider value={ZONE}>
+        <Story />
+      </HomeZoneProvider>
+    ),
+  ],
+  args: {
+    ranAt: Temporal.Instant.from("2026-12-03T02:14Z"),
+    result: {
+      columns: [
+        { name: "night", kind: "date" },
+        { name: "ahi", kind: "number" },
+        { name: "leak_p95", kind: "number" },
+        { name: "mode", kind: "text" },
+      ],
+      rows: nights.map((night, index) => [
+        night,
+        2 + (index % 5) * 0.4,
+        // The fourth night has a null leak value, so the `leak_p95` line breaks there.
+        index === 3 ? null : 0.2 + (index % 4) * 0.02,
+        "APAP",
+      ]),
+      truncated: false,
+    },
+  },
+} satisfies Meta<typeof SqlResults>;
+
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+/** A result with one row per night renders a chart for each of the two number columns, then the table. */
+export const NightColumn: Story = {
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "ahi" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "leak_p95" })).toBeVisible();
+    // The header row and 30 nights.
+    await expect(canvas.getAllByRole("row")).toHaveLength(31);
+    // Every leak value has two decimals, because 0.22 needs two.
+    await expect(canvas.getAllByRole("gridcell", { name: "0.20" })).not.toHaveLength(0);
+  },
+};
+
+/** One row per hour of a night, with a `timestamptz` column on a time axis. */
+export const TimeColumn: Story = {
+  args: {
+    result: {
+      columns: [
+        { name: "hour", kind: "timestamp" },
+        { name: "events", kind: "number" },
+      ],
+      rows: Array.from({ length: 8 }, (_, index) => [
+        FIRST_HOUR.add({ hours: index }),
+        (index * 3) % 7,
+      ]),
+      truncated: false,
+    },
+  },
+};
+
+/** One row per week, with the `timestamptz` that `date_trunc('week', ...)` returns. */
+export const WeekColumn: Story = {
+  args: {
+    result: {
+      columns: [
+        { name: "week", kind: "timestamp" },
+        { name: "avg_ahi", kind: "number" },
+      ],
+      rows: Array.from({ length: 12 }, (_, index) => [
+        Temporal.PlainDate.from("2026-09-07")
+          .add({ weeks: index })
+          .toZonedDateTime(ZONE)
+          .toInstant(),
+        2 + ((index * 5) % 7) / 4,
+      ]),
+      truncated: false,
+    },
+  },
+};
+
+/** Three rows per night, so the result has a table and no chart. */
+export const RepeatedNights: Story = {
+  args: {
+    result: {
+      columns: [
+        { name: "night", kind: "date" },
+        { name: "type", kind: "text" },
+        { name: "count", kind: "number" },
+      ],
+      rows: nights.slice(0, 4).flatMap((night, index) => [
+        [night, "central_apnea", 1 + (index % 2)],
+        [night, "hypopnea", 11 + index],
+        [night, "obstructive_apnea", 5 + (index % 3)],
+      ]),
+      truncated: false,
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole("heading", { name: "count" })).toBeNull();
+    await expect(canvas.getAllByRole("row")).toHaveLength(13);
+  },
+};
+
+/** The statement returned more rows than the limit. */
+export const Truncated: Story = {
+  args: { result: { ...meta.args.result, truncated: true } },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/more than 10,000 rows/v)).toBeVisible();
+  },
+};

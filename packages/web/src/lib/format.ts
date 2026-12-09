@@ -196,7 +196,8 @@ export function rangeLabel({ step, from, to }: SummaryRange, buckets: number): s
 /**
  * Returns one value of a query result as text. A number rounds to its unit's decimals. A number
  * without a unit, such as a count, rounds to a whole number. An instant shows its date and time in `zone`,
- * such as `Dec 2, 5:14 AM EST`, and a date shows as `Dec 2`. A null value is an en dash.
+ * such as `Dec 2, 5:14 AM EST`, and a date shows as `Dec 2`. A date and time without a zone shows
+ * as written, such as `Dec 2, 5:14 AM`, and a time of day as `5:14 AM`. A null value is an en dash.
  */
 export function formatCell(cell: Cell, unit: ColumnUnit | undefined, zone: string): string {
   if (cell === null) {
@@ -215,6 +216,14 @@ export function formatCell(cell: Cell, unit: ColumnUnit | undefined, zone: strin
 
   if (cell instanceof Temporal.PlainDate) {
     return shortNightLabel(cell);
+  }
+
+  if (cell instanceof Temporal.PlainDateTime) {
+    return `${shortNightLabel(cell.toPlainDate())}, ${formatWallTime(cell.toPlainTime())}`;
+  }
+
+  if (cell instanceof Temporal.PlainTime) {
+    return formatWallTime(cell);
   }
 
   return String(cell);

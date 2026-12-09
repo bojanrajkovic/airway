@@ -196,6 +196,12 @@ describe("formatCell", () => {
     { cell: true, unit: undefined, text: "true" },
     { cell: Temporal.PlainDate.from("2026-12-01"), unit: undefined, text: "Dec 1" },
     { cell: at("2026-12-02T10:14Z"), unit: undefined, text: "Dec 2, 5:14 AM EST" },
+    {
+      cell: Temporal.PlainDateTime.from("2026-12-02T05:14"),
+      unit: undefined,
+      text: "Dec 2, 5:14 AM",
+    },
+    { cell: Temporal.PlainTime.from("21:00"), unit: undefined, text: "9:00 PM" },
   ])("writes $cell as $text", ({ cell, unit, text }) => {
     expect(formatCell(cell, unit, zone)).toBe(text);
   });

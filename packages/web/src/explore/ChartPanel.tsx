@@ -3,21 +3,19 @@ import { CalculationOp, type QuerySpec } from "@airway/contract/query/spec";
 import clsx from "clsx";
 import { useState } from "react";
 import { axisTitle } from "../charts/axes.ts";
-import { Chart, type Series } from "../charts/Chart.tsx";
+import { Chart } from "../charts/Chart.tsx";
 import { MARKER_PATHS, type Marker } from "../charts/markers.ts";
 import { useChartTheme } from "../charts/theme.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { axisBuckets, chartKey } from "./chartKeys.ts";
-import { lonePoints, type ResultChart } from "./chartSeries.ts";
+import type { ResultChart } from "./chartSeries.ts";
 import styles from "./ChartPanel.module.css";
 import { colorValue, lineColor } from "./colors.ts";
 import { groupLabel, STEP_PERIODS } from "./labels.ts";
+import { CHART_HEIGHT, lineSeries } from "./lineSeries.ts";
 import { bucketX, pickBucket, type Selection } from "./selection.ts";
 import { Swatch } from "./Swatch.tsx";
 
-const CHART_HEIGHT = 160;
-// The diameter of the dot that marks a lone point.
-const DOT_SIZE = 5;
 const NO_UNIT = { unit: "", decimals: 0 };
 const MARKER_KEYS: { kind: Marker["kind"]; label: string }[] = [
   { kind: "settings", label: "settings change" },
@@ -124,31 +122,16 @@ export function ChartPanel({
         const lines = calculation.lines.filter(
           ({ group }, index) => index < chart.charted || group.rank === active,
         );
-        const series = lines.map(({ group, data }, index): Series => {
-          const color = colorValue(lineColor(group, breakdowns), theme);
-          const lone = lonePoints(data.map((point) => (Array.isArray(point) ? point[1] : point)));
-
-          return {
-            type: "line",
+        const series = lines.map(({ group, data }, index) =>
+          lineSeries({
             name: groupLabel(group, breakdowns, zone),
             unit: column.unit ?? NO_UNIT,
             data,
-            connectNulls: false,
-            showSymbol: true,
-            // ECharts skips symbols on a crowded axis unless `showAllSymbol` is true.
-            showAllSymbol: true,
-            // Turns off the animation that grows the dots in one by one after the first draw.
-            animation: false,
-            symbol: "circle",
-            symbolSize: (_value: unknown, { dataIndex }: { dataIndex: number }) =>
-              lone[dataIndex] === true ? DOT_SIZE : 0,
-            itemStyle: { color },
+            color: colorValue(lineColor(group, breakdowns), theme),
             // A dashed line is the active group's when it isn't one of the charted groups.
-            lineStyle: { type: index < chart.charted ? "solid" : "dashed", color },
-            // Fades the other lines while `Chart` highlights the active group's line.
-            emphasis: { focus: "series", scale: false },
-          };
-        });
+            dashed: index >= chart.charted,
+          }),
+        );
         const charted = series.slice(0, chart.charted).map(({ name }) => name);
         // The arrow keys move a pending selection that only this chart draws. Enter passes it to
         // onSelect.

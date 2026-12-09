@@ -2,7 +2,6 @@ import type { Cell, QueryResult } from "@airway/contract/api/query";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { useId, useState } from "react";
 import type { Marker } from "../charts/markers.ts";
-import { formatInstant, shortNightLabel } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { ResultTable, type ResultRow } from "../ui/ResultTable.tsx";
 import { ChartPanel } from "./ChartPanel.tsx";
@@ -16,7 +15,7 @@ import {
   STEP_LABELS,
   truncatedMessage,
 } from "./labels.ts";
-import styles from "./Results.module.css";
+import { ResultsSection } from "./ResultsSection.tsx";
 import { Swatch } from "./Swatch.tsx";
 
 /**
@@ -71,11 +70,6 @@ export function Results({
   const chart = chartSeries(result, spec, zone);
   const breakdowns = result.columns.filter(({ key }) => key.startsWith("b"));
   const step = result.series === undefined ? "Totals only" : STEP_LABELS[result.series.granularity];
-  const ranDate = shortNightLabel(ranAt.toZonedDateTimeISO(zone).toPlainDate());
-  const size =
-    result.series === undefined
-      ? `${String(result.groups.length)} ${result.groups.length === 1 ? "group" : "groups"}`
-      : `${String(result.series.rows.length)} ${result.series.rows.length === 1 ? "row" : "rows"}`;
   const rows = result.groups.map((group): ResultRow => ({
     id: String(group.rank),
     cells: [
@@ -93,32 +87,28 @@ export function Results({
     allGroups === null ? null : ["All groups", ...breakdowns.slice(1).map(() => ""), ...allGroups];
 
   return (
-    <section aria-labelledby={`${tableId}-title`} className={styles.results}>
-      <div className={styles.header}>
-        <h2 className={styles.title} id={`${tableId}-title`}>
-          <strong>Results</strong> · {step} · {nightsLabel(result.nights)}
-        </h2>
-        <p className={styles.ran}>
-          Ran {ranDate} at {formatInstant(ranAt, zone)} · {size}
-        </p>
-      </div>
-      {chart === null ? null : (
-        <ChartPanel
-          breakdowns={breakdowns}
-          chart={chart}
-          describedBy={tableId}
-          active={active}
-          markers={markers}
-          onSelect={onSelect}
-          selection={selection}
-          spec={spec}
-        />
-      )}
-      {result.truncated ? (
-        <p className={styles.truncated}>
-          <strong>Truncated.</strong> <span>{truncatedMessage(result, spec)}</span>
-        </p>
-      ) : null}
+    <ResultsSection
+      charts={
+        chart === null ? null : (
+          <ChartPanel
+            breakdowns={breakdowns}
+            chart={chart}
+            describedBy={tableId}
+            active={active}
+            markers={markers}
+            onSelect={onSelect}
+            selection={selection}
+            spec={spec}
+          />
+        )
+      }
+      count={result.series === undefined ? result.groups.length : result.series.rows.length}
+      noun={result.series === undefined ? "group" : "row"}
+      ranAt={ranAt}
+      summary={`${step} · ${nightsLabel(result.nights)}`}
+      titleId={`${tableId}-title`}
+      truncated={result.truncated ? truncatedMessage(result, spec) : null}
+    >
       <ResultTable
         aria-label="Results"
         columns={result.columns}
@@ -141,6 +131,6 @@ export function Results({
           },
         }}
       />
-    </section>
+    </ResultsSection>
   );
 }

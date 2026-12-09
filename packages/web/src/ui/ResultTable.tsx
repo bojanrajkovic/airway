@@ -1,4 +1,5 @@
 import type { Cell as Value, ResultColumn } from "@airway/contract/api/query";
+import type { SqlKind } from "@airway/contract/api/sql";
 import clsx from "clsx";
 import { useState } from "react";
 import { formatCell } from "../lib/format.ts";
@@ -18,6 +19,12 @@ const PAGE_ROWS = 200;
 export type ResultRow = { id: string; cells: Value[]; lead: React.ReactNode; href?: string };
 
 /**
+ * Resolves to one of the table's columns. A builder result's column has a registry kind, and a SQL
+ * result's column has a SQL kind.
+ */
+export type TableColumn = Omit<ResultColumn, "kind"> & { kind: ResultColumn["kind"] | SqlKind };
+
+/**
  * Resolves to the table's inputs. `columns` lists each column's label, kind, and unit. `footer` is
  * a row of totals under the body, or null for a table without one. `ResultTable` calls
  * `onRowActiveChange` with a body row's ID and `true` when the pointer enters the row or the row
@@ -28,7 +35,7 @@ export type ResultRow = { id: string; cells: Value[]; lead: React.ReactNode; hre
 export type ResultTableProps = {
   "aria-label": string;
   id: string;
-  columns: ResultColumn[];
+  columns: TableColumn[];
   rows: ResultRow[];
   footer: Value[] | null;
   onRowActiveChange?: (id: string, isActive: boolean) => void;
@@ -36,11 +43,11 @@ export type ResultTableProps = {
 };
 
 // The first column names each row, so it stays aligned left even when it holds numbers.
-const alignsRight = ({ kind }: ResultColumn, index: number): boolean =>
+const alignsRight = ({ kind }: TableColumn, index: number): boolean =>
   index > 0 && (kind === "number" || kind === "integer");
 
 /** Returns a column's header text, such as `P95(duration) · s`. */
-const heading = ({ label, unit }: ResultColumn): string =>
+const heading = ({ label, unit }: TableColumn): string =>
   unit === undefined || unit.unit === "" ? label : `${label} · ${unit.unit}`;
 
 /**
@@ -59,7 +66,7 @@ export function ResultTable({
   const zone = useHomeZone();
   const [shown, setShown] = useState(PAGE_ROWS);
   const more = Math.min(PAGE_ROWS, rows.length - shown);
-  const cellClass = (column: ResultColumn, index: number): string =>
+  const cellClass = (column: TableColumn, index: number): string =>
     clsx("react-aria-Cell", alignsRight(column, index) && styles.numeric);
   const cells = (values: Value[], lead: React.ReactNode): React.JSX.Element[] =>
     columns.map((column, index) => (
