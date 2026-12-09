@@ -151,6 +151,52 @@ export const OrdinaryNight: Story = {
   },
 };
 
+// Two nights in New York, from noon on Nov 23 to noon on Nov 25.
+const TWO_NIGHTS = {
+  from: Temporal.Instant.from("2026-11-23T17:00Z"),
+  to: Temporal.Instant.from("2026-11-25T17:00Z"),
+};
+
+/** An axis that covers more than one night labels each tick at midnight with its date. */
+export const TwoNights: Story = {
+  args: {
+    "aria-label":
+      "Mask pressure between 9 and 11 cmH₂O from noon on Nov 23 to noon on Nov 25. Synthetic data.",
+    x: { kind: "instant", ...TWO_NIGHTS },
+    series: [
+      {
+        type: "line",
+        name: "Pressure",
+        unit: { unit: "cmH₂O", decimals: 1 },
+        data: pressure(TWO_NIGHTS),
+      },
+    ],
+  },
+};
+
+/** Across thirteen weekly points, the axis has a tick at every 28th midnight and labels each tick with its date. */
+export const ThirteenWeeks: Story = {
+  args: {
+    "aria-label": "AHI per week, Sep 7 to Nov 30, between 1.2 and 3.6. Synthetic data.",
+    x: {
+      kind: "instant",
+      from: Temporal.Instant.from("2026-09-07T04:00Z"),
+      to: Temporal.Instant.from("2026-11-30T05:00Z"),
+    },
+    series: [
+      {
+        type: "line",
+        name: "AHI",
+        unit: { unit: "/h", decimals: 1 },
+        data: WEEKS.map((week, index) => [
+          week.toZonedDateTime("America/New_York").epochMilliseconds,
+          wave(2.4, 1.2, 0)[index] ?? null,
+        ]),
+      },
+    ],
+  },
+};
+
 /** Returns a play function that opens the tooltip on the `dataIndex` point of the first series. */
 const openTooltip =
   (dataIndex: number, text: string): NonNullable<Story["play"]> =>

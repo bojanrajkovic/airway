@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { SummaryStep } from "@airway/contract/api/summary";
-import { axisTitle, hasClockChange, instantTicks, type TimeAxis } from "../../src/charts/axes.ts";
+import {
+  axisOption,
+  axisTitle,
+  hasClockChange,
+  instantTicks,
+  type TimeAxis,
+} from "../../src/charts/axes.ts";
 import { formatInstant } from "../../src/lib/format.ts";
 
 const at = (iso: string): Temporal.Instant => Temporal.Instant.from(iso);
@@ -65,6 +71,71 @@ describe("instantTicks", () => {
   it("places ticks at midnight across a week", () => {
     expect(labels("2026-11-23T05:00Z", "2026-11-29T05:00Z", "America/New_York", 8)).toHaveLength(7);
   });
+
+  it("places a tick at each of six midnights in a range a little longer than six days", () => {
+    // From 11:00 PM on Nov 22 to 1:00 AM on Nov 28.
+    expect(labels("2026-11-23T04:00Z", "2026-11-28T06:00Z", "America/New_York", 6)).toHaveLength(6);
+  });
+
+  it("places ticks at every third midnight across thirteen nights", () => {
+    // Every second midnight would be seven ticks, which is over the limit of six.
+    expect(labels("2026-11-10T05:00Z", "2026-11-22T05:00Z", "America/New_York", 6)).toHaveLength(5);
+  });
+
+  it("places ticks at every fourteenth midnight across eleven weeks", () => {
+    const ticks = instantTicks(
+      at("2026-09-07T04:00Z"),
+      at("2026-11-23T05:00Z"),
+      "America/New_York",
+      6,
+    );
+
+    expect(
+      ticks.map((tick) => tick.toZonedDateTimeISO("America/New_York").toPlainDateTime().toString()),
+    ).toEqual([
+      "2026-09-07T00:00:00",
+      "2026-09-21T00:00:00",
+      "2026-10-05T00:00:00",
+      "2026-10-19T00:00:00",
+      "2026-11-02T00:00:00",
+      "2026-11-16T00:00:00",
+    ]);
+  });
+});
+
+describe("axisOption", () => {
+  /** Returns the label of each tick on an instant axis from `from` to `to` in New York. */
+  function tickLabels(from: string, to: string): string[] {
+    const option = axisOption(
+      { kind: "instant", from: at(from), to: at(to) },
+      "America/New_York",
+      6,
+    );
+
+    return option.type === "time"
+      ? option.axisLabel.customValues.map((value) => option.axisLabel.formatter(value))
+      : [];
+  }
+
+  it("labels every tick of one night with its time", () => {
+    expect(tickLabels("2026-11-24T17:00Z", "2026-11-25T17:00Z")).toEqual([
+      "12:00 PM",
+      "6:00 PM",
+      "12:00 AM",
+      "6:00 AM",
+      "12:00 PM",
+    ]);
+  });
+
+  it("labels a tick at midnight with its date on an axis that covers more than one night", () => {
+    expect(tickLabels("2026-11-23T17:00Z", "2026-11-25T17:00Z")).toEqual([
+      "12:00 PM",
+      "Nov 24",
+      "12:00 PM",
+      "Nov 25",
+      "12:00 PM",
+    ]);
+  });
 });
 
 describe("hasClockChange", () => {
@@ -108,6 +179,14 @@ describe("axisTitle", () => {
 
     expect(axisTitle(axis, at("2026-11-01T06:00Z").epochMilliseconds, "America/New_York")).toBe(
       "1:00 AM EST",
+    );
+  });
+
+  it("shows the date before the time on an axis that covers more than one night", () => {
+    const axis = instantAxis("2026-11-23T17:00Z", "2026-11-25T17:00Z");
+
+    expect(axisTitle(axis, at("2026-11-24T08:00Z").epochMilliseconds, "America/New_York")).toBe(
+      "Nov 24, 3:00 AM",
     );
   });
 
