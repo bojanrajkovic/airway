@@ -150,8 +150,8 @@ async function writeNights(
 }
 
 /**
- * Computes `tasks` in the night pool and writes them on `WRITERS` pooled connections. Logs each
- * night that fails and lists it in `failed`.
+ * Computes `tasks` in the night pool and writes them on one pooled connection per task, up
+ * to `WRITERS` connections. Logs each night that fails and lists it in `failed`.
  */
 async function importNights(
   pass: ImportPass,
@@ -162,7 +162,7 @@ async function importNights(
   const nights = computeAhead(pass.ctx.nightPool, tasks, pass.ctx.config.ingestWorkers * 2);
   const outcomes: NightOutcomes = { committed: [], failed: [] };
 
-  const writers = Array.from({ length: WRITERS }, async () => {
+  const writers = Array.from({ length: Math.min(WRITERS, tasks.length) }, async () => {
     await writeNights(pass, nights, outcomes);
   });
   await Promise.all(writers);
