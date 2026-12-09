@@ -1,4 +1,4 @@
-import type { BucketRows, Note, Snapshot } from "@airway/contract/api/procedures";
+import type { BucketRows, Finding, Note, Snapshot } from "@airway/contract/api/procedures";
 import type { QueryResult } from "@airway/contract/api/query";
 import type { SqlResult } from "@airway/contract/api/sql";
 import type { WaveformData } from "@airway/contract/api/waveform";
@@ -57,9 +57,13 @@ const NOTE: Note = {
 const SNAPSHOT: Snapshot = {
   derivedVersion: 1,
   ranAt: Temporal.Instant.from("2030-02-01T14:00:00Z"),
-  result: { columns: ["COUNT"], rows: [[12]], truncated: false },
+  result: {
+    columns: [{ key: "c0", label: "COUNT", kind: "integer" }],
+    rows: [[12]],
+    truncated: false,
+  },
 };
-const FINDING = { note: NOTE, shortCode: "0123456789", snapshots: [SNAPSHOT] };
+const FINDING: Finding = { note: NOTE, shortCode: "0123456789", snapshots: [SNAPSHOT] };
 const IMPORTED = {
   deviceModel: "AirSense 11",
   nights: { from: RESULT.nights.from, to: RESULT.nights.to },

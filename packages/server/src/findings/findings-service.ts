@@ -2,7 +2,7 @@
 // its query again. docs/notes.md (Findings) describes the steps.
 import { AGENT_CHARACTER_LIMIT } from "@airway/contract/api/agent";
 import type { Finding, Note, Snapshot } from "@airway/contract/api/procedures";
-import type { QueryResult } from "@airway/contract/api/query";
+import type { QueryResult, ResultColumn } from "@airway/contract/api/query";
 import type { Author, Channel } from "@airway/contract/author";
 import type { SaveFinding } from "@airway/contract/notes/api";
 import {
@@ -13,6 +13,7 @@ import {
 } from "@airway/contract/notes/schema";
 import { NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import type { QuerySpec } from "@airway/contract/query/spec";
+import { Granularity } from "@airway/contract/registry/define";
 import { desc, eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
@@ -42,12 +43,36 @@ export type FindingError =
 /** Holds a saved finding's note, with the row count and `truncated` flag of its first snapshot. */
 export type SavedFinding = { note: Note; rowCount: number; truncated: boolean };
 
+// For each of these steps, a bucket starts at a date, and the bucket column's label is the step's
+// name. For any shorter step, a bucket starts at an instant.
+const DATE_STEP_LABELS: Partial<Record<Granularity, string>> = {
+  [Granularity.Night]: "Night",
+  [Granularity.Week]: "Week",
+  [Granularity.Month]: "Month",
+};
+
+/**
+ * Returns the column that contains each bucket's start in the snapshot of a result with a series.
+ */
+function bucketColumn(granularity: Granularity): ResultColumn {
+  const label = DATE_STEP_LABELS[granularity];
+
+  return label === undefined
+    ? { key: "bucket", label: "Time", kind: "timestamp" }
+    : { key: "bucket", label, kind: "date" };
+}
+
 /**
  * Converts a builder result to the table that a snapshot stores, and cuts its rows at the row
- * and character limits of an agent result.
+ * and character limits of an agent result. `toTable` builds the rows. The columns are the result's
+ * columns, with the bucket column first when the result has a series.
  */
 export function toSnapshotResult(result: QueryResult): SnapshotResult {
-  const { columns, rows } = toTable(result);
+  const { rows } = toTable(result);
+  const columns =
+    result.series === undefined
+      ? result.columns
+      : [bucketColumn(result.series.granularity), ...result.columns];
   const rest: SnapshotResult = { columns, rows: [], truncated: true };
   const cut = cutRows(rows, AGENT_CHARACTER_LIMIT - JSON.stringify(rest).length);
 
@@ -197,8 +222,9 @@ export class FindingsService {
 
   /**
    * Returns the finding's note, its short code, and its snapshots, newest `derived_version`
-   * first. A deleted finding has `deletedAt` set on its note. It returns `not_found` for a note in
-   * another category.
+   * first. A deleted finding has `deletedAt` set on its note. `get` returns `not_found` for a note
+   * in another category, and for a finding without a snapshot, although `save` writes every finding
+   * with its first snapshot.
    */
   get(id: number): ResultAsync<Finding, FindingError> {
     return inSpanAsync("findings.get", (span) => {
@@ -217,21 +243,20 @@ export class FindingsService {
             .where(eq(findingSnapshots.noteId, id))
             .orderBy(desc(findingSnapshots.derivedVersion)),
         ]),
-      ).andThen(([[finding], snapshots]): Result<Finding, FindingError> => {
-        if (finding === undefined) {
+      ).andThen(([[finding], rows]): Result<Finding, FindingError> => {
+        const [newest, ...older] = rows.map(({ derivedVersion, ranAt, result }): Snapshot => ({
+          derivedVersion,
+          ranAt,
+          result,
+        }));
+
+        if (finding === undefined || newest === undefined) {
           return err(this.#notFound());
         }
 
-        span.setAttribute("airway.finding.snapshots", snapshots.length);
+        span.setAttribute("airway.finding.snapshots", rows.length);
 
-        return ok({
-          ...finding,
-          snapshots: snapshots.map(({ derivedVersion, ranAt, result }) => ({
-            derivedVersion,
-            ranAt,
-            result,
-          })),
-        });
+        return ok({ ...finding, snapshots: [newest, ...older] });
       });
     });
   }

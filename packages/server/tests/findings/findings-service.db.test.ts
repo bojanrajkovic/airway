@@ -99,9 +99,12 @@ describe("FindingsService.save", { timeout: 30_000 }, () => {
     expect(finding.shortCode).toBe(shortCode);
     expect(finding.snapshots).toHaveLength(1);
     expect(finding.snapshots[0]).toMatchObject({ derivedVersion: DERIVED_VERSION, ranAt: NOW });
-    expect(finding.snapshots[0]?.result.columns).toEqual(["type", "COUNT"]);
-    expect(finding.snapshots[0]?.result.rows).toHaveLength(saved.rowCount);
-    expect(finding.snapshots[0]?.result.truncated).toBe(saved.truncated);
+    expect(finding.snapshots[0].result.columns).toMatchObject([
+      { key: "b0", label: "type", kind: "enum" },
+      { key: "c0", label: "COUNT", kind: "integer" },
+    ]);
+    expect(finding.snapshots[0].result.rows).toHaveLength(saved.rowCount);
+    expect(finding.snapshots[0].result.truncated).toBe(saved.truncated);
   });
 
   test("saves a {last: n} query with the nights that the run read", async ({ databaseUrl }) => {

@@ -84,10 +84,7 @@ test(
       truncated: false,
     });
     expect(query.rows.length).toBeGreaterThan(0);
-    expect(snapshot?.result).toEqual({
-      columns: query.columns,
-      rows: query.rows,
-      truncated: false,
-    });
+    expect(snapshot?.result).toMatchObject({ rows: query.rows, truncated: false });
+    expect(snapshot?.result.columns.map(({ label }) => label)).toEqual(query.columns);
   },
 );

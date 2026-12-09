@@ -144,14 +144,15 @@ flowchart TD
 - **Builder queries only.** airway runs a finding's query again after a scoring change, so the query needs fixed nights. airway can't read the nights of a SQL statement, so `save` refuses a SQL short code and tells the caller to rebuild the query with `run_query`.
 - **Fixed nights.** A `{last: n}` range covers different nights each day. `save` replaces it with the first and last night that the run read, and stores the finding under that query's short code. The note gets the same two dates. A one-night query stores `last_night` as null.
 - **Version.** The run returns the `derived_version` of the tables that it read ([Query](query.md#running-a-query)), and the snapshot stores it.
-- **Rows.** `toSnapshotResult` flattens the result with `toTable` and cuts the rows with `cutRows`, the function that cuts a tool's result, so a snapshot has at most 200 rows and 25,000 characters. A cut snapshot has `truncated: true`.
+- **Rows.** `toSnapshotResult` flattens the result with `toTable` and cuts the rows with `cutRows`, the function that cuts a tool's result, so a snapshot has at most 200 rows and 25,000 characters. A cut snapshot has `truncated: true`. A date or a time is ISO 8601 text, because `jsonb` has no date type.
+- **Columns.** A snapshot stores each column's key, label, kind, and display unit, the same fields as a column of a builder result ([Query](query.md#running-a-query)). A page can then format a stored value the way the explorer formats a query's result, even after a later version of airway changes the column's kind or unit. The snapshot of a query with a step starts with a column whose key is `bucket`. For a step shorter than a night, the column's kind is `timestamp` and its label is `Time`. For a step of a night or longer, its kind is `date` and its label is the step's name, such as `Week`.
 - **One transaction.** The note, the finding, and the snapshot are written together on the write pool. A SQL code, an unknown code, or a failed run saves nothing.
 
 `writeSnapshot(db, noteId, snapshot)` inserts one snapshot row. `save` calls it inside its transaction.
 
 ### Reading and running again
 
-`get` returns `not_found` for a note in another category. It still returns a deleted finding, with `deletedAt` set on its note.
+`get` returns `not_found` for a note in another category. It still returns a deleted finding, with `deletedAt` set on its note. `save` writes a finding with its first snapshot, so `Finding.snapshots` always has at least one.
 
 `runNow` runs the finding's query on the caller's pool and returns a snapshot with the current `derived_version` and time. It doesn't save the result, so a finding keeps the rows that its text describes.
 
