@@ -240,6 +240,11 @@ The charts ignore clicks and keys, because each point is a single row that the t
 
 `formatCell` writes a `timestamp` value as a date and time without a zone abbreviation ("Dec 2, 5:14 AM"), and a `time` value as a time of day ("5:14 AM").
 
+`ResultTable` picks one format for each column's dates and times, so the column's cells line up. `timeFormat(cells, zone)` reads the column's value in the footer and in every row that the table receives, including the rows that "Show more" hasn't shown yet. In the Rows tab, the table receives only the rows that it shows. When "Show all N rows" lists the rest, a column can start to show seconds or the year.
+
+- **Seconds.** When a time in the column has a second other than 0, every time in the column shows its seconds ("Dec 2, 5:14:00 AM EST"). The table leaves out fractions of a second.
+- **Year.** When the column's dates fall in more than one calendar year, every date shows its year ("Dec 2, 2026, 5:14 AM EST"). `timeFormat` reads an instant's year in the home zone.
+
 ### Selection
 
 A click on a chart point or a results row selects a group, and the Rows tab lists the group's rows. `ExplorerPage` holds the selection in React state, so the URL doesn't change.

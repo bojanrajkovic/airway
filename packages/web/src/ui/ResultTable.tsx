@@ -2,7 +2,7 @@ import type { Cell as Value, ResultColumn } from "@airway/contract/api/query";
 import type { SqlKind } from "@airway/contract/api/sql";
 import clsx from "clsx";
 import { useState } from "react";
-import { formatCell } from "../lib/format.ts";
+import { formatCell, timeFormat } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { Button } from "./aria/Button.tsx";
 import { Cell, Column, Row, Table, TableBody, TableFooter, TableHeader } from "./aria/Table.tsx";
@@ -52,7 +52,9 @@ const heading = ({ label, unit }: TableColumn): string =>
 
 /**
  * Renders a query result as a table. Each cell shows its value in the column's unit, with times in
- * the home zone. Numbers align right, except in the first column. The table shows the first 200
+ * the home zone. When a time in a column has a second other than 0, every time in the column shows
+ * its seconds. When a column's dates fall in more than one calendar year, every date in the column
+ * shows its year. Numbers align right, except in the first column. The table shows the first 200
  * rows, and a button under it shows 200 more.
  */
 export function ResultTable({
@@ -68,12 +70,17 @@ export function ResultTable({
   const more = Math.min(PAGE_ROWS, rows.length - shown);
   const cellClass = (column: TableColumn, index: number): string =>
     clsx("react-aria-Cell", alignsRight(column, index) && styles.numeric);
+  // `timeFormat` reads each column's value in the footer and in every row, including the rows that
+  // the table hasn't shown yet, so a column's format stays the same when "Show more" adds rows.
+  const formats = columns.map((_, index) =>
+    timeFormat([...rows.map((row) => row.cells[index] ?? null), footer?.[index] ?? null], zone),
+  );
   const cells = (values: Value[], lead: React.ReactNode): React.JSX.Element[] =>
     columns.map((column, index) => (
       <Cell className={cellClass(column, index)} key={column.key}>
         <span className={styles.content}>
           {index === 0 ? lead : null}
-          {formatCell(values[index] ?? null, column.unit, zone)}
+          {formatCell(values[index] ?? null, column.unit, zone, formats[index])}
         </span>
       </Cell>
     ));
