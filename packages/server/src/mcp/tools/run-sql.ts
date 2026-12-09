@@ -1,4 +1,5 @@
 import { AGENT_ROW_LIMIT } from "@airway/contract/api/agent";
+import { SqlText } from "@airway/contract/api/procedures";
 import { z } from "zod";
 import type { RunsError } from "../../history/runs.ts";
 import { toolResult } from "../result.ts";
@@ -35,7 +36,7 @@ export const runSql = defineTool(
     ].join(" "),
     access: "read",
     input: z.strictObject({
-      sql: z.string().trim().min(1).max(20_000).describe("One SELECT statement."),
+      sql: SqlText.max(20_000).describe("One SELECT statement."),
     }),
   },
   ({ sql }, { services, author, signal }) =>

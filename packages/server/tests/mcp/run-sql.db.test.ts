@@ -47,6 +47,19 @@ test("run_sql returns the rows with a short link and records the run as an agent
   ]);
 });
 
+test("run_sql returns the same short link for a statement with CRLF or LF line endings", async ({
+  databaseUrl,
+}) => {
+  const client = await clientOn(databaseUrl);
+
+  const crlf = await call(client, "run_sql", { sql: "select 1\r\nas n" });
+  const lf = await call(client, "run_sql", { sql: "select 1\nas n" });
+
+  expect(agentResult.parse(JSON.parse(crlf.text)).short_link).toBe(
+    agentResult.parse(JSON.parse(lf.text)).short_link,
+  );
+});
+
 test("run_sql returns Postgres's message for a statement that fails", async ({ databaseUrl }) => {
   const client = await clientOn(databaseUrl);
 
