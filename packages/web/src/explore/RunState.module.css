@@ -42,13 +42,16 @@
   border-block: var(--rule-width) solid var(--color-rule);
 }
 
-/* The message takes the row's free width, and wraps the button under it in a narrow results area. */
+/*
+ * The message fills the row's free width. In a narrow results area, the button wraps to the line
+ * under the message.
+ */
 .again .message {
   flex: 1 1 20rem;
   overflow-wrap: anywhere;
 }
 
-/* Postgres writes some errors on several lines, and the line breaks carry meaning. */
+/* Keeps the line breaks of an error that Postgres writes on several lines. */
 .reason {
   white-space: pre-wrap;
 }

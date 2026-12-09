@@ -54,11 +54,12 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
     api.queryClient,
   );
   // `sql.run` returns the statement's short link, so Run calls `sql.run` first and then opens the
-  // link. A run that ends after the user leaves the page doesn't open it.
+  // link.
   const next = useLinkRun(sqlRunOptions);
   const opening = next.status.kind === "running";
   const running = opening || applied.isFetching;
-  // After a failed run, `applied.data` is still the result on screen, so its link still copies.
+  // After a failed run, `applied.data` is still the result on screen, so "Copy short link" still
+  // copies its link.
   const shortLink =
     !edited && applied.data !== undefined && !applied.isFetching ? applied.data.shortLink : null;
   const run = (): void => {

@@ -52,14 +52,14 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
     { ...runOptions(api, spec ?? draft), enabled: spec !== null },
     api.queryClient,
   );
-  // The Link menu copies the links of the result on screen, once its run has finished. After a
+  // The Link menu copies the links of the result on screen while no run is in progress. After a
   // failed run, `applied.data` is still the last result.
   const links =
     spec !== null && !edited && applied.data !== undefined && !applied.isFetching
       ? applied.data
       : null;
   // For a draft over the link limit, Run calls `query.run` first and then opens the short link from
-  // the result. A run that ends after the user leaves the page doesn't open the link.
+  // the result.
   const longRun = useLinkRun(runOptions);
   const run = (): void => {
     const tooLong = toExploreUrl(draft).match(
@@ -77,7 +77,7 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
       return;
     }
 
-    // Otherwise the page would show results cached earlier in the session and skip the server.
+    // Removes the "All groups" row that an earlier run cached, so the page loads the row again.
     // `longRun.run` removes the cached `query.run` result itself.
     api.queryClient.removeQueries({ queryKey: allGroupsOptions(api, draft).queryKey, exact: true });
 

@@ -202,7 +202,7 @@ it("keeps the results and shows the error above them when running the query agai
   await expect.element(screen.getByRole("gridcell", { name: "427" })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Link" })).toBeEnabled();
 
-  // Selecting a row lists its rows from the result on screen, without another run.
+  // Selecting a table row lists that group's rows from the result on screen, without another run.
   await screen.getByRole("row", { name: "Central apnea" }).click();
   await expect.element(screen.getByText("Central apnea · 3 rows")).toBeVisible();
   expect(run).toHaveBeenCalledTimes(2);
@@ -420,7 +420,7 @@ it("runs a draft over the link limit once and opens its short link", async () =>
   expect(runs(fetch)).toBe(2);
 });
 
-it("keeps Run disabled until the short link of a draft over the link limit opens", async () => {
+it("keeps Run disabled for a draft over the link limit until its short link opens", async () => {
   await page.viewport(1280, 800);
   const { promise: hold, resolve: release } = Promise.withResolvers<undefined>();
   const respond = server(ok(RUN), [], {
@@ -455,7 +455,7 @@ it("keeps Run disabled until the short link of a draft over the link limit opens
   expect(runs(fetch)).toBe(2);
 });
 
-it("stays on the page that the user opens before the run of a draft over the link limit ends", async () => {
+it("stays on the page that the user opens while a draft over the link limit runs", async () => {
   await page.viewport(1280, 800);
   const { promise: hold, resolve: release } = Promise.withResolvers<undefined>();
   const run = vi

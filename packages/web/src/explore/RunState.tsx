@@ -4,7 +4,7 @@ import { errorText } from "./queries.ts";
 import styles from "./RunState.module.css";
 
 /**
- * Resolves to the `useQuery` result of a run, the word that the messages use for what ran, the
+ * Resolves to the `useQuery` result of a run, whether the messages say "query" or "statement", the
  * function that "Try again" calls, and the function that renders the run's result.
  */
 export type RunStateProps<Data> = {
@@ -19,8 +19,8 @@ export type RunStateProps<Data> = {
  *
  * - Until the first result arrives, it shows "Running the query…".
  * - When the first run fails, it shows the server's error and a "Try again" button.
- * - When a later run fails, it keeps the last result on screen and shows "Couldn’t run the query
- *   again.", the server's error, and "Try again" above it.
+ * - When a later run fails, it keeps the last result on screen. Above the result, it shows
+ *   "Couldn’t run the query again.", the server's error, and "Try again".
  * - Otherwise it renders `children` with the result.
  *
  * "Try again" calls `onRetry`, and is disabled while the query runs.

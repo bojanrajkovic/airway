@@ -17,8 +17,9 @@ export type RunResult = QueryResult & RunLinks;
 export type RunKey = readonly [procedure: string, input: string];
 
 // Each `query.run` or `sql.run` call records a history row, so these options turn off refetching
-// and retries. `refetchOnMount` is off because a failed run marks the cached result as invalidated,
-// and a component that mounted afterwards, such as `RowsPanel`, would run the query again.
+// and retries. `refetchOnMount` is off because a failed run marks the cached result as
+// invalidated. With `refetchOnMount` on, a component that mounts after the failure, such as
+// `RowsPanel`, would run the query again.
 const ONCE = {
   staleTime: Infinity,
   refetchOnMount: false,

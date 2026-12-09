@@ -6,9 +6,9 @@ import { errorText, linkCode, type RunKey } from "./queries.ts";
 import type { RunStatus } from "./RunActions.tsx";
 
 /**
- * Resolves to a run that opens its short link: the function that starts it, its state for
- * `RunActions`, and the function that clears a failed run's error. The state is `running` from the
- * start of the run until the linked page opens.
+ * Resolves to a run that opens its short link: the function that starts the run, the run's status
+ * for `RunActions`, and the function that clears a failed run's error. The status is `running`
+ * from the start of the run until the linked page opens.
  */
 export type LinkRun<Draft> = {
   run: (draft: Draft) => void;
@@ -17,9 +17,9 @@ export type LinkRun<Draft> = {
 };
 
 /**
- * Returns a run for a draft that has no link until the server stores it: a SQL statement, or a
- * builder query over the link limit. `run(draft)` calls the server through `optionsOf`, which is
- * `runOptions` or `sqlRunOptions`, and then opens the short link that the server returns. The
+ * Returns a run for a draft that has no link until the server stores the draft: a SQL statement,
+ * or a builder query over the link limit. `run(draft)` calls the server through `optionsOf`, which
+ * is `runOptions` or `sqlRunOptions`, and then opens the short link that the server returns. The
  * linked page reads the result from the cache, so the draft runs once.
  *
  * A run that ends after the page unmounts stores its result and doesn't open the link.
@@ -38,16 +38,17 @@ export function useLinkRun<Draft, Result extends Pick<RunLinks, "shortLink">>(
     run: (draft) => {
       // Removes the result that an earlier run cached, so the mutation calls the server again.
       api.queryClient.removeQueries({ queryKey: optionsOf(api, draft).queryKey, exact: true });
-      // React Query calls an `onSuccess` passed to `mutate` only while the page is mounted. One in
-      // the mutation's options would also run after the user leaves the page.
+      // TanStack Query calls an `onSuccess` passed to `mutate` only while the page is mounted. An
+      // `onSuccess` in the mutation's options would also run after the user leaves the page.
       mutation.mutate(draft, {
         onSuccess: ({ shortLink }) => {
           void navigate({ to: "/s/$code", params: { code: linkCode(shortLink) } });
         },
       });
     },
-    // After the run succeeds, the page stays mounted while the router loads the linked page, so
-    // the run counts as running until then. Otherwise Run would start a second run in that time.
+    // After the run succeeds, the page stays mounted while the router loads the linked page. The
+    // status stays `running` until the linked page opens, so pressing Run again can't start a
+    // second run.
     status:
       mutation.isPending || mutation.isSuccess
         ? { kind: "running" }

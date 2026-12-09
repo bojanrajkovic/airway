@@ -45,7 +45,7 @@ export const FailedAgain: Story = {
   },
 };
 
-/** The SQL view's wording. */
+/** A later run failed in the SQL view, where the message says "statement". */
 export const FailedAgainStatement: Story = {
   args: { noun: "statement", run: runOf("The last result", ERROR) },
 };

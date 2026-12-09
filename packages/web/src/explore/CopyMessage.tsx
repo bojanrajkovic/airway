@@ -1,8 +1,8 @@
 import styles from "./CopyMessage.module.css";
 
 /**
- * Resolves to the message that `useCopyLink` returned for the latest copy, or null, and the button
- * that copies.
+ * Resolves to the `message` that `useCopyLink` returns, which is null when there's no message to
+ * show, and the button or menu that copies a link.
  */
 export type CopyMessageProps = { message: string | null; children: React.ReactNode };
 
