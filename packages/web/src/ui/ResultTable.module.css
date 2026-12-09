@@ -22,3 +22,22 @@
   align-items: center;
   gap: var(--space-8);
 }
+
+/* A cell with a bar spans the column's width. The track fills the cell's remaining width, before
+   the number. */
+.barred {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.track {
+  flex: 1;
+  min-width: calc(var(--space-24) * 3);
+}
+
+.bar {
+  display: block;
+  height: var(--space-8);
+  background: var(--color-series-1);
+}

@@ -34,3 +34,29 @@ type Story = StoryObj<typeof meta>;
 
 /** Numbers in their unit, a time in the home zone, an empty value, and a footer row. */
 export const Default: Story = {};
+
+/** A bar before each number of two columns, an empty value without a bar, and no footer. */
+export const Bars: Story = {
+  args: {
+    "aria-label": "Events by type",
+    id: "events",
+    columns: [
+      { key: "b0", label: "type", kind: "enum" },
+      { key: "c0", label: "COUNT", kind: "integer", barMax: 1204 },
+      {
+        key: "c1",
+        label: "AVG(duration)",
+        kind: "number",
+        unit: { unit: "s", decimals: 1 },
+        barMax: 21.5,
+      },
+    ],
+    rows: [
+      { id: "1", cells: ["hypopnea", 1204, 14.25], lead: null },
+      { id: "2", cells: ["central_apnea", 312, 11.5], lead: null },
+      { id: "3", cells: ["obstructive_apnea", 87, 21.5], lead: null },
+      { id: "4", cells: ["rera", 9, null], lead: null },
+    ],
+    footer: null,
+  },
+};

@@ -215,6 +215,8 @@ A group is active while the pointer is over its row in the results table or the 
 
 The table is `ResultTable` (`src/ui/ResultTable.tsx`). It takes rows of values and a list of columns, each with a label, a kind, and a unit. It writes each value with `formatCell` and aligns numbers right, except in the first column, which names the row. It shows the first 200 rows, and a "Show 200 more" button under it shows the next 200. A row with an `href` opens that path on a click or on Enter. `ResultTable` takes only columns and rows, so other pages that show query rows can use it. `ResultTable` calls the optional `onRowActiveChange` with a row's ID when the pointer enters or leaves the row, and when the row gains or loses focus. With the optional `selection`, a click, Enter, or Space on a row selects the row and passes its ID to `selection.onSelect`. The row whose ID is `selection.selectedId` shows as selected.
 
+`ResultTable` draws a bar before the number in each body cell of a column that has the optional `barMax`. The bar's length is the value's share of `barMax`. Every bar in a column starts at the same place and uses the same scale, so a reader can compare the bars. `ResultTable` omits the bar for a null or negative value. It also omits the bars in the footer row, because the footer's total is larger than any group's value. It hides the bars from screen readers, which read each number from the cell's text. The explorer's tables leave `barMax` unset.
+
 ### SQL results
 
 `SqlResults` (`src/explore/SqlResults.tsx`) renders the [result of a SQL statement](query.md#raw-sql). It takes the result and the time when the statement ran, and renders these parts from top to bottom:
