@@ -3,7 +3,7 @@ import { join } from "node:path";
 import pg from "pg";
 import { expect, onTestFinished } from "vitest";
 import { z } from "zod";
-import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
+import { DERIVED_VERSION, derivedIndexStatements } from "@airway/contract/derived/ddl";
 import { edgeCaseNames } from "@airway/synthetic/cases";
 import { test } from "@airway/testing/postgres";
 import { rebuild } from "../../src/ingest/rebuild.ts";
@@ -11,6 +11,9 @@ import type { AppContext } from "../../src/runtime/context.ts";
 import { importContext, synthesizedNights, syntheticFolder } from "../support/cpap-folder.ts";
 
 const lockTimeout = Temporal.Duration.from({ seconds: 1 });
+const INDEX_NAMES = derivedIndexStatements("derived").map(
+  (statement) => /create index (\w+)/v.exec(statement)?.[1],
+);
 
 /** Returns a pool for the test's database with no derived schemas left from an earlier test. */
 async function cleanPool(databaseUrl: string): Promise<pg.Pool> {
@@ -88,6 +91,29 @@ test(
     expect(await schemas(pool)).toEqual(["derived"]);
   },
 );
+
+test("builds every index and adds the foreign keys after the load", async ({ databaseUrl }) => {
+  const pool = await cleanPool(databaseUrl);
+
+  (await run(await importContext(syntheticFolder(1)), pool))._unsafeUnwrap();
+
+  const { rows: indexes } = await pool.query(
+    "select indexname from pg_indexes where schemaname = 'derived' and indexname = any($1)",
+    [INDEX_NAMES],
+  );
+  const { rows: keys } = await pool.query(
+    `select conrelid::regclass::text as "table" from pg_constraint
+     where contype = 'f' and confrelid = 'derived.segments'::regclass
+       and conrelid::regclass::text = any($1) order by 1`,
+    [["derived.breaths", "derived.files", "derived.samples"]],
+  );
+  expect(indexes).toHaveLength(INDEX_NAMES.length);
+  expect(keys).toEqual([
+    { table: "derived.breaths" },
+    { table: "derived.files" },
+    { table: "derived.samples" },
+  ]);
+});
 
 test("lets a query that started before the swap finish on the old tables, and runs new queries on the new tables", async ({
   databaseUrl,

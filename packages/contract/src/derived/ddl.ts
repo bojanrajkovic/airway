@@ -188,20 +188,31 @@ ${["samples", "breaths"].map((table) => `alter table ${schema}.${table} add fore
 }
 
 /**
- * Returns the statements that create the derived tables' indexes. A rebuild creates them before it
- * loads any rows, because the percentile recompute at the end of the load uses them to scan
- * `samples`.
+ * Lists the statements that create the derived tables' indexes, one per index. A rebuild runs them
+ * after it loads the nights and before it recomputes the percentiles, because
+ * the recompute scans `samples` by night.
  */
+export function derivedIndexStatements(schema: DerivedSchema): string[] {
+  const percentiles = valuesOf(PercentileSignal).map(
+    (signal) => `create index samples_night_${signal} on ${schema}.samples (night, ${signal})`,
+  );
+
+  return [
+    `create index events_night_ts on ${schema}.events (night, ts)`,
+    `create index samples_night_ts on ${schema}.samples (night, ts)`,
+    `-- "Latest samples" queries would otherwise scan the table.\ncreate index samples_ts on ${schema}.samples (ts)`,
+    ...percentiles.map((statement, i) =>
+      i === 0
+        ? `-- Feeds percentile_cont sorted values, one night at a time.\n${statement}`
+        : statement,
+    ),
+    `create index breaths_night_ts on ${schema}.breaths (night, ts)`,
+  ];
+}
+
+/** Joins the statements from `derivedIndexStatements` into one string. */
 export function derivedIndexes(schema: DerivedSchema): string {
-  return `
-create index events_night_ts on ${schema}.events (night, ts);
-create index samples_night_ts on ${schema}.samples (night, ts);
--- "Latest samples" queries would otherwise scan the table.
-create index samples_ts on ${schema}.samples (ts);
--- Feeds percentile_cont sorted values, one night at a time.
-${valuesOf(PercentileSignal)
-  .map((signal) => `create index samples_night_${signal} on ${schema}.samples (night, ${signal});`)
-  .join("\n")}
-create index breaths_night_ts on ${schema}.breaths (night, ts);
-`;
+  return `\n${derivedIndexStatements(schema)
+    .map((statement) => `${statement};`)
+    .join("\n")}\n`;
 }
