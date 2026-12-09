@@ -4,6 +4,7 @@ import { z } from "zod";
 import { derivedTables } from "../../src/derived/ddl.ts";
 import {
   rebuildAllPercentiles,
+  rebuildPercentilesPart,
   recomputePeriodPercentiles,
 } from "../../src/derived/percentiles.ts";
 
@@ -117,6 +118,31 @@ test("recomputes only the weeks and months that contain the given nights", async
   expect(after.filter(touched)).toEqual(full.filter(touched));
   expect(after.filter((row) => !touched(row))).toEqual(before.filter((row) => !touched(row)));
   expect(after.filter(touched)).not.toEqual(before.filter(touched));
+});
+
+test("3 parts store the same rows as rebuildAllPercentiles", async ({ databaseUrl }) => {
+  const { parts, full } = await withClient(databaseUrl, async (client) => {
+    const rows = async (): Promise<z.infer<typeof Rows>> =>
+      Rows.parse((await client.query(ALL_ROWS)).rows);
+
+    await client.query(FRESH);
+    await client.query(night("2030-01-28", [0.2, 0.4]));
+    await client.query(night("2030-02-01", [0.6, 0.8]));
+    await client.query(night("2030-03-11", [1.0, 1.2]));
+
+    for (const part of [0, 1, 2]) {
+      await client.query(rebuildPercentilesPart("derived", part, 3));
+    }
+
+    const filled = await rows();
+
+    await client.query(rebuildAllPercentiles("derived"));
+
+    return { parts: filled, full: await rows() };
+  });
+
+  expect(parts).toHaveLength(5);
+  expect(parts).toEqual(full);
 });
 
 test("deletes a period's rows when its samples are deleted", async ({ databaseUrl }) => {

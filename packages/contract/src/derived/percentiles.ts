@@ -56,6 +56,44 @@ ${SIGNAL_ROWS};
 }
 
 /**
+ * Returns the SQL that fills one part of an empty `period_percentiles` from `samples`, for a
+ * rebuild. It numbers the weeks and months in the `nights` table, and computes the percentiles of
+ * each period whose number, modulo `parts`, equals `part`. Running every part from 0 to
+ * `parts - 1` stores the same rows as `rebuildAllPercentiles`.
+ *
+ * `percentile_cont` runs on one core per statement, so a rebuild runs the parts at the same time
+ * on separate connections.
+ */
+export function rebuildPercentilesPart(schema: DerivedSchema, part: number, parts: number): string {
+  const periods = valuesOf(Period)
+    .map((period) => `('${period}')`)
+    .join(", ");
+
+  return `
+insert into ${schema}.period_percentiles (period, period_start, signal, p50, p95)
+select period, period_start, signal, p50, p95
+from (
+  select numbered.period, numbered.period_start,
+    ${SIGNAL_PERCENTILES}
+  from (
+    select period, period_start, row_number() over (order by period_start, period) as n
+    from (
+      select distinct period, date_trunc(period, night::timestamp)::date as period_start
+      from ${schema}.nights
+      cross join (values ${periods}) as p (period)
+    ) as periods
+  ) as numbered
+  join ${schema}.samples
+    on samples.night >= numbered.period_start
+    and samples.night < numbered.period_start + ('1 ' || numbered.period)::interval
+  where numbered.n % ${String(parts)} = ${String(part)}
+  group by numbered.period, numbered.period_start
+) as by_period
+${SIGNAL_ROWS};
+`;
+}
+
+/**
  * Returns the SQL that recomputes the `period_percentiles` rows for each week and month that
  * contains one of `nights`. The SQL deletes those rows, then inserts new rows computed only from the
  * samples inside those periods. It computes each period once and stores the same values that
