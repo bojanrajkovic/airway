@@ -82,6 +82,9 @@ export function planNights(states: FileStates, imported: readonly FileVersion[])
   };
 }
 
+/** Returns the night of a file's DATALOG folder as a string, or null for a file outside DATALOG. */
+const nightKey = ({ night }: ScannedFile): string | null => night?.toString() ?? null;
+
 /** Returns a predicate that tells whether a scanned file is in `night`'s DATALOG folder. */
 export const inNight =
   (night: Temporal.PlainDate) =>
@@ -118,6 +121,9 @@ export function planTasks(
   zone: string,
 ): NightTasks {
   const byDay = new Map(days.map((day) => [day.day.toString(), day]));
+  // Groups the files by night once, so each night's lookup is one map read.
+  const readyByNight = Map.groupBy(states.ready, nightKey);
+  const rejectedByNight = Map.groupBy(states.rejected, nightKey);
 
   return nights.reduce<NightTasks>(
     (planned, night) => {
@@ -129,7 +135,8 @@ export function planTasks(
         return planned;
       }
 
-      const ready = states.ready.filter(inNight(night));
+      const ready = readyByNight.get(night.toString()) ?? [];
+      const rejected = rejectedByNight.get(night.toString()) ?? [];
 
       planned.tasks.push({
         night,
@@ -137,9 +144,7 @@ export function planTasks(
         day,
         files: ready.filter(isSegmentFile),
         eveFiles: ready.filter(isEveFile),
-        rejected: states.rejected.filter(
-          (file) => inNight(night)(file) && file.kind !== FileKind.Crc,
-        ),
+        rejected: rejected.filter((file) => file.kind !== FileKind.Crc),
         crcFiles: ready.filter((file) => file.kind === FileKind.Crc),
       });
 
