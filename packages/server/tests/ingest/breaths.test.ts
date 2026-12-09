@@ -86,6 +86,36 @@ describe("filterFlow", () => {
     expect(smoothed[2]).toBeCloseTo(0.02, 9);
     expect(smoothed[5]).toBeCloseTo(0.04, 9);
   });
+
+  // Computes the filter with one clamped window per sample.
+  const reference = (flow: Float64Array): number[] =>
+    Array.from(flow, (_, i) => {
+      const window = Array.from(flow.subarray(Math.max(0, i - 2), i + 3), (v) =>
+        Math.round(v / 0.002),
+      );
+      const average = window.reduce((sum, v) => sum + v, 0) / window.length;
+
+      return ((average + 1000) * 5) / 2500 - 2;
+    });
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 40])(
+    "returns the clamped-window average of every sample for a %i-sample input",
+    (length) => {
+      const flow = Float64Array.from({ length }, (_, i) => 0.002 * ((i * 37) % 23) - 0.02);
+
+      expect(Array.from(filterFlow(flow, FLOW))).toEqual(reference(flow));
+    },
+  );
+
+  it("returns NaN for the five averages that include a missing sample", () => {
+    const flow = new Float64Array(12).fill(0.1);
+
+    flow[6] = Number.NaN;
+
+    expect(Array.from(filterFlow(flow, FLOW), Number.isNaN)).toEqual(
+      Array.from({ length: 12 }, (_, i) => i >= 4 && i <= 8),
+    );
+  });
 });
 
 const median = (values: readonly number[]): number =>
