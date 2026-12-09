@@ -373,6 +373,6 @@ A short code is ten characters of lower-case Crockford base32 (no `i`, `l`, `o`,
 
 - `shortCode` always returns the same code for the same query, because it hashes the canonical JSON.
 - The hash covers the target's kind, so a spec and a SQL text never share a code.
-- A SQL statement is hashed as written, apart from white space at its ends.
+- A SQL statement is hashed as written, apart from white space at its ends. `sql.run` and `run_sql` turn CRLF line endings into LF before the statement is hashed, so its code is the same for either line ending.
 
 Ten characters are 50 bits. airway supports a single patient, so it stores few enough links that a collision is unlikely. `code` is the primary key of `notes.short_links`, so inserting a code that's already stored fails.

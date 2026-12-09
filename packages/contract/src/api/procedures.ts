@@ -72,8 +72,18 @@ export const BucketSelection = z
   });
 export type BucketSelection = z.infer<typeof BucketSelection>;
 
+/**
+ * Parses the text of one SQL statement. It trims the text and turns CRLF line endings into LF, so
+ * a statement's short code is the same for either line ending.
+ */
+export const SqlText = z
+  .string()
+  .trim()
+  .overwrite((text) => text.replaceAll("\r\n", "\n"))
+  .min(1);
+
 /** `sql.run` takes one read-only SQL statement. */
-export const SqlStatement = z.strictObject({ sql: z.string().trim().min(1) });
+export const SqlStatement = z.strictObject({ sql: SqlText });
 
 /** `links.resolve` takes a link's short code. */
 export const LinkCode = z.strictObject({ code: ShortCode });
