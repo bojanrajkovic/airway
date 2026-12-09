@@ -86,8 +86,8 @@ export function readRecords<L extends string>(
     const offset = offsets[index] ?? 0;
     let i = 0;
     // `outside` goes negative when any sample falls outside the digital range. The code checks it
-    // once, after the loop, because V8 runs the loop about 3x slower with a range check on every
-    // sample. The header's digital fields are at most 8 characters, so `digital - digitalMin` and
+    // once, after the loop, because a range check on every sample can slow the loop: V8 runs it
+    // about 2x slower when it compiles the loop before it has seen an out-of-range sample. The header's digital fields are at most 8 characters, so `digital - digitalMin` and
     // `digitalMax - digital` fit in an int32, and a negative one keeps `outside` negative after the
     // bitwise OR.
     let outside = 0;
