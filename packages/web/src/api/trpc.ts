@@ -41,8 +41,8 @@ export type Api = {
 
 /**
  * Creates the API client. It sends each request to `/trpc` through `fetch` and batches the calls
- * that start together, except `query.run`, which it sends alone so that a slow query doesn't delay
- * the other calls. Tests pass their own `fetch`.
+ * that start together. It sends each `query.run` and `sql.run` call in a request of its own, so
+ * that a slow query doesn't delay the other calls. Tests pass their own `fetch`.
  */
 export function createApi(fetch: typeof globalThis.fetch): Api {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: shouldRetry } } });
@@ -59,7 +59,7 @@ export function createApi(fetch: typeof globalThis.fetch): Api {
     router: routerType<AppRouter>(),
     links: [
       splitLink({
-        condition: (op) => op.path === "query.run",
+        condition: (op) => op.path === "query.run" || op.path === "sql.run",
         true: httpLink(options),
         false: httpBatchLink(options),
       }),

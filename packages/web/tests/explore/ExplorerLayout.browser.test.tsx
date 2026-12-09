@@ -21,6 +21,7 @@ function Layout(): React.JSX.Element {
       editor={null}
       onPanelOpenChange={setOpen}
       panel={<p>Panel content</p>}
+      panelLabel="Rows and history"
       panelOpen={open}
       results={null}
     />

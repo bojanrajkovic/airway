@@ -61,7 +61,7 @@ The root route sets `pendingMs` and `pendingMinMs` to 0. The router's defaults w
 
 The procedures' input and output types come from `AppRouter`. The web app imports it from `@airway/server/trpc` as a type only, so the server's code stays out of the web build.
 
-The client sends each request to `/trpc` and batches the calls that start together into one request. A `splitLink` sends `query.run` in a request of its own, so a slow query doesn't delay the other calls. The client encodes values with the contract's superjson transformer, so a `Temporal.PlainDate` from the server arrives as a `Temporal.PlainDate`.
+The client sends each request to `/trpc` and batches the calls that start together into one request. A `splitLink` sends each `query.run` and `sql.run` call in a request of its own, so a slow query doesn't delay the other calls. The client encodes values with the contract's superjson transformer, so a `Temporal.PlainDate` from the server arrives as a `Temporal.PlainDate`.
 
 The client sends `Accept: application/json` with every request. An identity-aware proxy such as Pomerium responds to a request that accepts HTML with a redirect to its sign-in page, and `fetch` can't use that redirect. With this header, the proxy responds with 401 once the sign-in session has ended.
 

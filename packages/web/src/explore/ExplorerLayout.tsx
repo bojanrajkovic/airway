@@ -11,14 +11,16 @@ const EditorLink = createLink(Link);
 
 /**
  * Resolves to the content of the explorer's areas: the query editor, the row of actions under it,
- * the results, and the side panel. Below 1024 px, `panelOpen` sets whether the side panel's dialog
- * is open, and the button and the dialog call `onPanelOpenChange` with each new open state.
+ * the results, and the side panel. `panelLabel` is the side panel's name, such as "Rows and history".
+ * Below 1024 px, `panelOpen` sets whether the side panel's dialog is open, and the button and the
+ * dialog call `onPanelOpenChange` with each new open state.
  */
 export type ExplorerLayoutProps = {
   editor: React.ReactNode;
   actions: React.ReactNode;
   results: React.ReactNode;
   panel: React.ReactNode;
+  panelLabel: string;
   panelOpen: boolean;
   onPanelOpenChange: (isOpen: boolean) => void;
 };
@@ -26,14 +28,16 @@ export type ExplorerLayoutProps = {
 /**
  * Renders the explorer page: a title row with the Builder and SQL links, then the editor, the
  * actions, and the results. At 1024 px and wider, the side panel is a column on the right. Below
- * 1024 px, a "Rows and history" button at the end of the action row opens the panel in a modal
- * dialog. CSS places the dialog as a drawer on the right, or as a sheet at the bottom below 640 px.
+ * 1024 px, a button at the end of the action row opens the panel in a modal dialog. `panelLabel`
+ * is the button's text and the accessible name of the dialog and the column. CSS places the dialog
+ * as a drawer on the right, or as a sheet at the bottom below 640 px.
  */
 export function ExplorerLayout({
   editor,
   actions,
   results,
   panel,
+  panelLabel,
   panelOpen,
   onPanelOpenChange,
 }: ExplorerLayoutProps): React.JSX.Element {
@@ -65,9 +69,9 @@ export function ExplorerLayout({
           {docked ? null : (
             <span className={styles.panelButton}>
               <DialogTrigger isOpen={panelOpen} onOpenChange={onPanelOpenChange}>
-                <Button variant="secondary">Rows and history</Button>
+                <Button variant="secondary">{panelLabel}</Button>
                 <Modal className={styles.modal} isDismissable>
-                  <Dialog aria-label="Rows and history" className={styles.dialog}>
+                  <Dialog aria-label={panelLabel} className={styles.dialog}>
                     {({ close }) => (
                       <>
                         <span className={styles.close}>
@@ -87,7 +91,7 @@ export function ExplorerLayout({
         <div className={styles.results}>{results}</div>
       </div>
       {docked ? (
-        <aside aria-label="Rows and history" className={styles.panel}>
+        <aside aria-label={panelLabel} className={styles.panel}>
           {panel}
         </aside>
       ) : null}

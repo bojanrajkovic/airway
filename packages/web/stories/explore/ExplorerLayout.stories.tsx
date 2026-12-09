@@ -23,6 +23,7 @@ const meta = {
     ),
     // The render function passes a SidePanel with its tab in state.
     panel: null,
+    panelLabel: "Rows and history",
     panelOpen: false,
     onPanelOpenChange: fn(),
   },

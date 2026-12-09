@@ -16,22 +16,27 @@ flowchart LR
 ```
 
 - The title row has the `<h1>` and two links. Builder goes to `/explore`, and SQL goes to `/explore/sql`. The link to the current view has `aria-current="page"`. Builder and SQL are links instead of tabs because each view has its own URL.
-- The editor area holds the [builder](#draft-and-run). `/explore/sql` leaves it empty until the SQL editor exists.
-- The action row is under the editor area and has the Run button and the [Link menu](#sharing). `/explore/sql` leaves it empty.
+- The editor area contains the [builder](#draft-and-run) in the builder view and the text area in the [SQL view](#sql-view).
+- The action row is under the editor area and has the Run button. The builder view adds the [Link menu](#sharing), and the SQL view adds a "Copy short link" button.
 - The results area shows the [results](#results) of the link's query. A page without a query shows the "No results yet" empty state.
-- The side panel (`src/explore/SidePanel.tsx`) has the Rows and History tabs. The Rows tab lists the [selected rows](#rows-panel), and the History tab lists the [query history](#history-panel).
+- In the builder view, the side panel (`src/explore/SidePanel.tsx`) has the Rows and History tabs. The Rows tab lists the [selected rows](#rows-panel), and the History tab lists the [query history](#history-panel). In the SQL view, the side panel shows only the query history.
 
-The `/explore`, `/explore/sql`, and `/s/$code` routes render `ExplorerPage` (`src/explore/ExplorerPage.tsx`), which passes each area its content. `/explore` passes the builder view with the spec from `q`, or with null when the link has no `q`. `/explore/sql` passes only the SQL view. `/s/$code` passes the spec that its [short link](#opening-a-short-link) stores, and renders a stored SQL statement without `ExplorerPage`. When `/explore` can't read `q`, the route renders the `<h1>` and the [unreadable-link panel](#url-state) in place of the layout.
+Two components render `ExplorerLayout` and pass it each area's content:
+
+- `ExplorerPage` (`src/explore/ExplorerPage.tsx`) renders the builder view. `/explore` passes it the spec from `q`, or null when the link has no `q`. `/s/$code` passes it the spec that its [short link](#opening-a-short-link) stores.
+- `SqlView` (`src/explore/SqlView.tsx`) renders the SQL view. `/explore/sql` passes it null, and `/s/$code` passes it the SQL statement that its short link stores.
+
+When `/explore` can't read `q`, the route renders the `<h1>` and the [unreadable-link panel](#url-state) in place of the layout.
 
 The side panel has three placements:
 
 | Viewport width | Placement | How it opens |
 |---|---|---|
 | 1024 px and wider | A 340 px column on the right, with a rule on its left | Always shown |
-| 640–1023 px | A drawer on the right edge, up to 420 px wide | The "Rows and history" button at the right end of the action row |
+| 640–1023 px | A drawer on the right edge, up to 420 px wide | A button at the right end of the action row. It reads "Rows and history" in the builder view and "History" in the SQL view. |
 | Below 640 px | A sheet at the bottom, 75% of the viewport tall | The same button |
 
-`ExplorerLayout` reads the width with `useMediaQuery("(width >= 1024px)")` from `src/lib/useMediaQuery.ts`. At 1024 px and wider it renders the panel in an `<aside>`. Below that it renders the button, which opens the same `SidePanel` in the `Modal` and `Dialog` from `src/ui/aria/`. A modal traps focus and dims the page behind a scrim, and the docked column must leave focus and the page alone. CSS can't turn focus trapping on or off, so `ExplorerLayout` chooses between the two in React. CSS places the modal as the drawer or the sheet. The dialog closes with its × button, with Escape, or with a tap outside it, and focus returns to the "Rows and history" button. `ExplorerPage` holds the dialog's open state and passes it to `ExplorerLayout` as `panelOpen`, so a selection can open the dialog.
+`ExplorerLayout` reads the width with `useMediaQuery("(width >= 1024px)")` from `src/lib/useMediaQuery.ts`. At 1024 px and wider it renders the panel in an `<aside>`. Below that it renders the button, which opens the same panel in the `Modal` and `Dialog` from `src/ui/aria/`. `panelLabel` is the button's text and the accessible name of the dialog and the `<aside>`. A modal traps focus and dims the page behind a scrim, and the docked column must leave focus and the page alone. CSS can't turn focus trapping on or off, so `ExplorerLayout` chooses between the two in React. CSS places the modal as the drawer or the sheet. The dialog closes with its × button, with Escape, or with a tap outside it, and focus returns to the button. `ExplorerPage` holds the dialog's open state and passes it to `ExplorerLayout` as `panelOpen`, so a selection can open the dialog.
 
 ## Draft and Run
 
@@ -298,9 +303,9 @@ A new selection remounts `RowsPanel`, which lists the first 20 rows again.
 
 ### History panel
 
-The History tab lists the queries that people and agents ran, newest first. Each `query.run` call records one run.
+The History tab lists the queries that people and agents ran, newest first. Each `query.run` or `sql.run` call records one run.
 
-`HistoryPanel` (`src/explore/HistoryPanel.tsx`) loads the runs through `history.list`, 20 at a time, with TanStack Query's `useInfiniteQuery`. `historyOptions` in `src/explore/queries.ts` returns the options for `useInfiniteQuery`. The "Older runs" button loads the next page by passing the last page's `before` value. On the last page, the server returns a null `before`, and `HistoryPanel` hides the button. When `query.run` returns, `runOptions` invalidates the history, so the list loads again and shows the new run.
+`HistoryPanel` (`src/explore/HistoryPanel.tsx`) loads the runs through `history.list`, 20 at a time, with TanStack Query's `useInfiniteQuery`. `historyOptions` in `src/explore/queries.ts` returns the options for `useInfiniteQuery`. The "Older runs" button loads the next page by passing the last page's `before` value. On the last page, the server returns a null `before`, and `HistoryPanel` hides the button. `runOptions` invalidates the history when `query.run` returns, and `sqlRunOptions` invalidates it when `sql.run` returns. The list then loads again and shows the new run.
 
 `History` (`src/explore/History.tsx`) renders the runs in a `GridList`. Each entry shows:
 
@@ -319,6 +324,38 @@ The History tab lists the queries that people and agents ran, newest first. Each
 - the row count, the short link, and "truncated" when the server truncated the result
 
 Selecting an entry, with a click or with Enter, opens its short link at `/s/<code>`.
+
+## SQL view
+
+`SqlView` (`src/explore/SqlView.tsx`) renders the SQL view on `/explore/sql` and on a short link that stores a SQL statement. It runs one statement through [`sql.run`](query.md#raw-sql) and shows the result in [`SqlResults`](#sql-results).
+
+```mermaid
+flowchart TD
+  link["/s/code (the statement that ran)"] -->|"sql.run, once"| results["charts and table"]
+  link -->|starts the draft| draft["draft text"]
+  blank["/explore/sql"] -->|empty draft| draft
+  draft -->|"Run or Shift+Enter with an edited draft"| run["sql.run"]
+  run -->|short link| link
+  run -->|error| message["the server's error beside Run"]
+  draft -->|"Run with an unchanged draft"| again["sql.run again"]
+  again --> results
+```
+
+- The editor is a text area in a monospace font. The text under it says that SQL returns values in [stored units](data-model.md#units).
+- The only link to a SQL statement is its short link, which `sql.run` returns after the server stores the statement. The link's statement is the statement that the `/s/$code` link stores. On `/explore/sql`, the results area shows the "No results yet" empty state.
+- `sqlRunOptions` in `src/explore/queries.ts` returns the `useQuery` options that run the link's statement. The cache key is the statement's text. Like `runOptions`, it sets `staleTime: Infinity` and turns off refetching and retries, so only Run repeats a statement. Opening the link runs the statement once and adds one history row. Back, Forward, and opening a History entry reuse the cached result.
+- Run, or Shift+Enter in the text area, runs the draft. Run is disabled while the draft is blank.
+  - With an edited draft, or on `/explore/sql`, Run calls `sql.run` and then opens the short link that it returns. The new page reads the result from the cache, so the statement runs once. While the run is in progress, the Run button reads "Running…" and is disabled. The text area is read-only during the run, because opening the link replaces the draft. A run that ends after the user leaves the page doesn't open its link.
+  - When that run fails, the URL and the draft stay as they are, and the view shows the server's error beside Run until the next Run or edit. The server records a history row only when the run succeeds.
+  - With an unchanged draft, Run runs the statement again and keeps the old result on screen until the new one arrives.
+- While the draft differs from the link's statement, the view shows "Edited, not run yet" beside Run and draws the result at half opacity. The comparison ignores white space at the draft's ends.
+- "Copy short link" copies the short link that `sql.run` returned, and the message from [`useCopyLink`](web.md#components) shows beside it. The button is disabled:
+  - while the draft is edited;
+  - while the statement runs;
+  - after the link's statement fails;
+  - on `/explore/sql`.
+- When the link's statement fails, the results area shows the server's error and a "Try again" button.
+- The side panel shows the [query history](#history-panel) under a "History" heading.
 
 ## URL state
 
@@ -386,12 +423,12 @@ The `/s/$code` route's loader calls `links.resolve` with the code, and `SharedQu
 flowchart TD
   url["/s/code"] --> resolve["links.resolve(code)"]
   resolve -->|builder query| page["ExplorerPage runs the query, and the URL stays /s/code"]
-  resolve -->|SQL statement| sql["the statement as read-only text"]
+  resolve -->|SQL statement| sql["SqlView runs the statement, and the URL stays /s/code"]
   resolve -->|"400 or 404"| missing["the not-found page"]
 ```
 
 - For a builder query, the explorer page opens with the stored spec and runs it through `query.run`, as it does for a full link. The run adds one row to the history.
-- For a SQL statement, `SqlStatement` (`src/explore/SqlStatement.tsx`) shows the statement as read-only text under the page's `<h1>`, because the explorer can't run SQL yet.
+- For a SQL statement, the [SQL view](#sql-view) opens with the stored statement and runs it through `sql.run`. The run adds one row to the history.
 - The server returns 400 for a code that isn't a valid short code and 404 for a code that it doesn't store. For either status, the loader throws `notFound()`, and the router shows its not-found page.
 
 ## Short codes

@@ -13,34 +13,29 @@ import styles from "./ExplorerPage.module.css";
 import { ExplorerLayout } from "./ExplorerLayout.tsx";
 import { HistoryPanel } from "./HistoryPanel.tsx";
 import { LinkMenu } from "./LinkMenu.tsx";
-import { allGroupsOptions, errorText, runOptions } from "./queries.ts";
+import { allGroupsOptions, errorText, runOptions, linkCode } from "./queries.ts";
 import { RowsPanel } from "./RowsPanel.tsx";
 import { RunActions } from "./RunActions.tsx";
 import { RunResults } from "./RunResults.tsx";
 import type { Selection } from "./selection.ts";
 import { SidePanel, type PanelTab } from "./SidePanel.tsx";
 
-/**
- * Resolves to the explorer's view. In the builder view, `spec` is the query that the page runs, or
- * null when the link has no query. The SQL view omits `spec`.
- */
-export type ExplorerPageProps = { view: "builder"; spec: QuerySpec | null } | { view: "sql" };
+/** Resolves to the query that the page runs, or null when the link has no query. */
+export type ExplorerPageProps = { spec: QuerySpec | null };
 
 /**
- * Renders the explorer. In the builder view, the builder edits a draft that starts from `spec`, or
- * from `newQuery()` when `spec` is null. Run and Shift+Enter open `/explore` with the draft as
- * `q`. Run always calls `query.run`. On `/explore`, Run with an unchanged draft runs the query again
- * and keeps the old results on screen until the new ones arrive. While the draft differs from
- * `spec`, the page shows "Edited, not run yet" beside Run and draws the results at half opacity.
- * The SQL view leaves the editor area and the action row empty.
+ * Renders the explorer's builder view. The builder edits a draft that starts from `spec`, or from
+ * `newQuery()` when `spec` is null. Run and Shift+Enter open `/explore` with the draft as `q`. Run
+ * always calls `query.run`. On `/explore`, Run with an unchanged draft runs the query again and
+ * keeps the old results on screen until the new ones arrive. While the draft differs from `spec`,
+ * the page shows "Edited, not run yet" beside Run and draws the results at half opacity.
  *
  * The results area runs `spec` and shows its results, or shows the "No results yet" empty state
  * when there's no query. A click on a chart point or a table row selects a group and shows the
  * Rows tab. Below 1024 px, the selection also opens the side panel. The History tab lists the
  * queries that people and agents ran, newest first.
  */
-export function ExplorerPage(props: ExplorerPageProps): React.JSX.Element {
-  const spec = props.view === "builder" ? props.spec : null;
+export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
   const { api, status } = useRouteContext({ from: "__root__" });
   const navigate = useNavigate();
   const zone = useHomeZone();
@@ -65,9 +60,7 @@ export function ExplorerPage(props: ExplorerPageProps): React.JSX.Element {
     {
       mutationFn: async (next: QuerySpec) => await api.queryClient.query(runOptions(api, next)),
       onSuccess: async ({ shortLink }) => {
-        const code = new URL(shortLink).pathname.replace(/^\/s\//v, "");
-
-        await navigate({ to: "/s/$code", params: { code } });
+        await navigate({ to: "/s/$code", params: { code: linkCode(shortLink) } });
       },
     },
     api.queryClient,
@@ -112,36 +105,33 @@ export function ExplorerPage(props: ExplorerPageProps): React.JSX.Element {
   return (
     <ExplorerLayout
       actions={
-        props.view === "builder" ? (
-          <>
-            <RunActions
-              edited={edited}
-              onRun={run}
-              status={
-                longRun.isPending
-                  ? { kind: "running" }
-                  : longRun.isError
-                    ? { kind: "failed", message: errorText(longRun.error) }
-                    : { kind: "idle" }
-              }
-            />
-            <LinkMenu links={links} />
-          </>
-        ) : null
+        <>
+          <RunActions
+            canRun
+            edited={edited}
+            onRun={run}
+            status={
+              longRun.isPending
+                ? { kind: "running" }
+                : longRun.isError
+                  ? { kind: "failed", message: errorText(longRun.error) }
+                  : { kind: "idle" }
+            }
+          />
+          <LinkMenu links={links} />
+        </>
       }
       editor={
-        props.view === "builder" ? (
-          <Builder
-            draft={draft}
-            imported={status.nights}
-            lastNight={lastNightKey(Temporal.Now.instant(), zone)}
-            onChange={(next) => {
-              longRun.reset();
-              setDraft(next);
-            }}
-            onRun={run}
-          />
-        ) : null
+        <Builder
+          draft={draft}
+          imported={status.nights}
+          lastNight={lastNightKey(Temporal.Now.instant(), zone)}
+          onChange={(next) => {
+            longRun.reset();
+            setDraft(next);
+          }}
+          onRun={run}
+        />
       }
       onPanelOpenChange={setPanelOpen}
       panel={
@@ -161,6 +151,7 @@ export function ExplorerPage(props: ExplorerPageProps): React.JSX.Element {
           tab={tab}
         />
       }
+      panelLabel="Rows and history"
       panelOpen={panelOpen}
       results={
         spec === null ? (

@@ -2,25 +2,22 @@ import { ShortLinkKind } from "@airway/contract/notes/values";
 import { canonicalJson } from "@airway/contract/query/canonical";
 import { getRouteApi } from "@tanstack/react-router";
 import { ExplorerPage } from "./ExplorerPage.tsx";
-import { SqlStatement } from "./SqlStatement.tsx";
+import { SqlView } from "./SqlView.tsx";
 
 const route = getRouteApi("/s/$code");
 
 /**
- * Renders the query that a short link stores. For a builder query, it renders `ExplorerPage`, which
- * runs the query while the URL stays at the short link. For a SQL statement, it renders the `<h1>`
- * and `SqlStatement`.
+ * Renders the query that a short link stores, while the URL stays at the short link. For a builder
+ * query, it renders `ExplorerPage`, which runs the query. For a SQL statement, it renders
+ * `SqlView`, which runs the statement.
  */
 export function SharedQueryPage(): React.JSX.Element {
   const target = route.useLoaderData();
 
+  // Each key changes with the query, so React remounts the page and resets its draft.
   return target.kind === ShortLinkKind.Spec ? (
-    // The key changes with the query, so React remounts the page and resets the selection.
-    <ExplorerPage key={canonicalJson(target.spec)} spec={target.spec} view="builder" />
+    <ExplorerPage key={canonicalJson(target.spec)} spec={target.spec} />
   ) : (
-    <>
-      <h1>Explore</h1>
-      <SqlStatement text={target.text} />
-    </>
+    <SqlView key={target.text} statement={target.text} />
   );
 }

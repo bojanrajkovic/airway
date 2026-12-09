@@ -1,5 +1,6 @@
 import type { QueryResult } from "@airway/contract/api/query";
 import type { RunLinks } from "@airway/contract/api/procedures";
+import type { SqlResult } from "@airway/contract/api/sql";
 import { canonicalJson } from "@airway/contract/query/canonical";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { infiniteQueryOptions, queryOptions, type UseQueryOptions } from "@tanstack/react-query";
@@ -9,10 +10,14 @@ import type { Api } from "../api/trpc.ts";
 /** Resolves to what `query.run` returns: the result and its links. */
 export type RunResult = QueryResult & RunLinks;
 
-/** Resolves to a cache key: the procedure and the spec's canonical JSON. */
-type SpecKey = readonly [procedure: string, canonical: string];
+/**
+ * Resolves to a cache key: the procedure, then the spec's canonical JSON or the SQL statement's
+ * text.
+ */
+type RunKey = readonly [procedure: string, input: string];
 
-// Each `query.run` call records a history row, so these options turn off refetching and retries.
+// Each `query.run` or `sql.run` call records a history row, so these options turn off refetching
+// and retries.
 const ONCE = {
   staleTime: Infinity,
   refetchOnWindowFocus: false,
@@ -28,8 +33,8 @@ const ONCE = {
 export function runOptions(
   api: Api,
   spec: QuerySpec,
-): UseQueryOptions<RunResult, Error, RunResult, SpecKey> {
-  return queryOptions<RunResult, Error, RunResult, SpecKey>({
+): UseQueryOptions<RunResult, Error, RunResult, RunKey> {
+  return queryOptions<RunResult, Error, RunResult, RunKey>({
     queryKey: ["query.run", canonicalJson(spec)],
     queryFn: async ({ signal }) => {
       const result = await api.client.query.run.mutate(spec, { signal });
@@ -60,16 +65,47 @@ export function allGroupsSpec(spec: QuerySpec): QuerySpec {
 export function allGroupsOptions(
   api: Api,
   spec: QuerySpec,
-): UseQueryOptions<QueryResult, Error, QueryResult, SpecKey> {
+): UseQueryOptions<QueryResult, Error, QueryResult, RunKey> {
   const total = allGroupsSpec(spec);
 
-  return queryOptions<QueryResult, Error, QueryResult, SpecKey>({
+  return queryOptions<QueryResult, Error, QueryResult, RunKey>({
     queryKey: ["query.tile", canonicalJson(total)],
     queryFn: async ({ signal }) => await api.client.query.tile.query(total, { signal }),
     enabled: spec.breakdowns.length > 0,
     ...ONCE,
   });
 }
+
+/** Resolves to what `sql.run` returns: the result and the statement's short link. */
+export type SqlRunResult = SqlResult & Pick<RunLinks, "shortLink">;
+
+/**
+ * Returns the options that run the SQL statement `text` through `sql.run`. The key is the trimmed
+ * text, which the server stores for the short link. The query function passes TanStack Query's
+ * abort signal to `sql.run`.
+ */
+export function sqlRunOptions(
+  api: Api,
+  text: string,
+): UseQueryOptions<SqlRunResult, Error, SqlRunResult, RunKey> {
+  const sql = text.trim();
+
+  return queryOptions<SqlRunResult, Error, SqlRunResult, RunKey>({
+    queryKey: ["sql.run", sql],
+    queryFn: async ({ signal }) => {
+      const result = await api.client.sql.run.mutate({ sql }, { signal });
+      // The run added a history row, so `HistoryPanel` loads its list again.
+      void api.queryClient.invalidateQueries({ queryKey: api.trpc.history.list.pathKey() });
+
+      return result;
+    },
+    ...ONCE,
+  });
+}
+
+/** Returns the code of a short link, such as `k3m9x2pq7a` for `https://host/s/k3m9x2pq7a`. */
+export const linkCode = (shortLink: string): string =>
+  new URL(shortLink).pathname.replace(/^\/s\//v, "");
 
 // The History tab loads this many runs at a time.
 const HISTORY_PAGE = 20;
