@@ -120,6 +120,10 @@ export const Heatmap: Story = {
   },
 };
 
+/**
+ * A dotted line marks the instant when clocks fall back. The line is in the left half of the
+ * axis, so its "Clocks change" text starts at the line.
+ */
 export const FallBackNight: Story = {
   args: {
     "aria-label":
@@ -146,6 +150,32 @@ export const OrdinaryNight: Story = {
         name: "Pressure",
         unit: { unit: "cmH₂O", decimals: 1 },
         data: pressure(ORDINARY),
+      },
+    ],
+  },
+};
+
+// The spring-forward night in New York, from noon EST on Mar 7 to noon EDT on Mar 8.
+const SPRING_FORWARD = {
+  from: Temporal.Instant.from("2026-03-07T17:00Z"),
+  to: Temporal.Instant.from("2026-03-08T16:00Z"),
+};
+
+/**
+ * A dotted line marks the instant when clocks spring forward. The line is in the right half of
+ * the axis, so its "Clocks change" text ends at the line.
+ */
+export const SpringForwardNight: Story = {
+  args: {
+    "aria-label":
+      "Mask pressure between 9 and 11 cmH₂O from noon EST on Mar 7 to noon EDT on Mar 8, on the night that clocks spring forward. Synthetic data.",
+    x: { kind: "instant", ...SPRING_FORWARD },
+    series: [
+      {
+        type: "line",
+        name: "Pressure",
+        unit: { unit: "cmH₂O", decimals: 1 },
+        data: pressure(SPRING_FORWARD),
       },
     ],
   },

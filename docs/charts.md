@@ -93,6 +93,8 @@ When clocks fall back, `instantTicks` places a tick at both instants of the repe
 
 An instant axis labels its ticks and its tooltip title with the plain time, such as `11:00 PM`. When `hasClockChange(from, to, zone)` finds a clock change in the axis's range, every label and the title also show the zone's abbreviation, so readers can tell the two `1:00 AM`s apart.
 
+`Chart` draws a dotted vertical line at each clock change on an instant axis, in the color of a marker's line, with the text "Clocks change" above it. The text starts at the line when the line is in the left half of the axis and ends at the line when the line is in the right half, so the chart's edge doesn't cut the text off. `clockChangeLines(axis, option, zone)` returns the x of each line, and `clockChanges(from, to, zone)` returns the instants when clocks change. An axis has these lines only when one of its ticks is at a time other than midnight. When every tick is at midnight, the axis covers days, so the hour that clocks skip or repeat is too narrow to see.
+
 A time alone is ambiguous on an axis that covers more than one night. `Chart` counts an axis as more than one night when it's longer than 25 hours, because a night runs from noon to noon and the night when clocks fall back has 25 hours. On an axis that long, a tick at midnight shows its date, such as `Nov 24`, and the tooltip title starts with the date, such as `Nov 24, 3:00 AM`.
 
 A date without its year is ambiguous on an axis that covers more than one calendar year. `Chart` reads an instant's year in the home zone. On an `instant`, `wall`, or `date` axis that covers more than one calendar year:
@@ -147,7 +149,7 @@ flowchart LR
   first -->|no| skip["left out"]
 ```
 
-`Chart` draws a dotted vertical line on each bucket that contains a marker, with a shape above the line: a diamond for a settings change and an up-pointing triangle for a note. When a bucket has both kinds of marker, `Chart` draws the two shapes side by side. When a chart has markers, `Chart` sets the grid's `top` to 20 px so the shapes fit above the plot. A `grid` in `option` replaces the 20 px top.
+`Chart` draws a dotted vertical line on each bucket that contains a marker, with a shape above the line: a diamond for a settings change and an up-pointing triangle for a note. When a bucket has both kinds of marker, `Chart` draws the two shapes side by side. When a chart has markers or a clock-change line, `Chart` sets the grid's `top` to 20 px so the shapes and the "Clocks change" text fit above the plot. A `grid` in `option` replaces the 20 px top.
 
 `MARKER_PATHS` in `markers.ts` maps each kind of marker to the SVG path data of its shape, drawn in a 10 by 10 box. The canvas draws each shape as an 8 px ECharts `path://` symbol in a mark point. The tooltip draws the same path in an inline `<svg>`, which `Chart.module.css` sizes and colors. The shapes are SVG paths because text glyphs such as `◆` and `▲` come from different fallback fonts and render at different sizes.
 

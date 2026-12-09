@@ -2,7 +2,7 @@ import type { ColumnUnit } from "@airway/contract/registry/units";
 import ReactEChartsCore from "echarts-for-react/lib/core";
 import { useEffect, useRef } from "react";
 import { useHomeZone } from "../lib/homeZone.tsx";
-import { axisOption, type TimeAxis } from "./axes.ts";
+import { axisOption, clockChangeLines, type TimeAxis } from "./axes.ts";
 import { echarts, type ChartOption, type ChartSeries, type EChartsType } from "./echarts.ts";
 import {
   instantMarkers,
@@ -19,9 +19,10 @@ import { axisTooltip, cellTooltip } from "./tooltip.ts";
 const DASHED = [4, 3];
 // Six labels such as `01:00 EST` fit across a phone.
 const MAX_TICKS = 6;
-// A 20 px top margin fits a marker's shape above its line. `MARKER_Y` centers the shape 10 px from
-// the top.
+// A 20 px top margin fits a marker's shape, or the "Clocks change" text, above its line.
+// `MARKER_Y` centers the shape 10 px from the top.
 const MARKER_GRID = { top: 20 };
+const CLOCK_CHANGE_LABEL = "Clocks change";
 const MARKER_Y = 10;
 const MARKER_SIZE = 8;
 // When a bucket has two shapes, `markPoint` moves each one 5 px to either side of the line.
@@ -31,11 +32,17 @@ const MARKER_KINDS: Marker["kind"][] = ["settings", "note"];
 const SELECTED_SIZE = 9;
 
 /**
- * Returns the `markLine` option that draws a dotted vertical line on each bucket in `buckets`. The
- * lines are `silent` because the axis tooltip lists the markers.
+ * Returns the `markLine` option that draws a dotted vertical line on each bucket in `buckets` and
+ * at each x in `clockChanges`. The lines are `silent` because the axis tooltip lists the markers.
+ *
+ * A line at a clock change has the text "Clocks change" above it. The text starts at the line when
+ * the line is in the left half of the axis and ends at the line when the line is in the right
+ * half, so the chart's edge never cuts the text off. `middle` is the x halfway along the axis.
  */
 function markLine(
   buckets: MarkerBucket[],
+  clockChanges: number[],
+  middle: number,
   theme: ChartTheme,
 ): NonNullable<ChartSeries["markLine"]> {
   return {
@@ -43,7 +50,19 @@ function markLine(
     symbol: "none",
     label: { show: false },
     lineStyle: { color: theme.marker.line, type: "dotted", width: 1 },
-    data: buckets.map(({ x }) => ({ xAxis: x })),
+    data: [
+      ...buckets.map(({ x }) => ({ xAxis: x })),
+      ...clockChanges.map((x) => ({
+        xAxis: x,
+        label: {
+          show: true,
+          position: "end" as const,
+          formatter: CLOCK_CHANGE_LABEL,
+          color: theme.marker.glyph,
+          align: x < middle ? ("left" as const) : ("right" as const),
+        },
+      })),
+    ],
   };
 }
 
@@ -238,13 +257,16 @@ export function Chart({
   );
 
   const markers = axisMarkers(x, series, zone);
+  const xAxis = axisOption(x, zone, MAX_TICKS);
+  const clockChanges = clockChangeLines(x, xAxis, zone);
+  const marked = markers.length > 0 || clockChanges.length > 0;
   const units = series.map(({ unit }) => unit);
   const selectedColor =
     selected === undefined ? undefined : series[selected.seriesIndex]?.itemStyle?.color;
   const chartOption: ChartOption = {
-    ...(markers.length > 0 && { grid: MARKER_GRID }),
+    ...(marked && { grid: MARKER_GRID }),
     ...option,
-    xAxis: axisOption(x, zone, MAX_TICKS),
+    xAxis,
     // The axis tooltip shows one y value per series. A heatmap cell has a count for an x and y
     // pair, so a chart with a heatmap uses an item tooltip, which shows the hovered cell.
     tooltip: series.every(({ type }) => type === "line")
@@ -252,10 +274,15 @@ export function Chart({
       : { trigger: "item", formatter: cellTooltip(x, units, zone) },
     series: [
       ...series.map((item, index): ChartSeries => {
-        if (index === 0 && markers.length > 0) {
+        if (index === 0 && marked) {
           return {
             ...item,
-            markLine: markLine(markers, theme),
+            markLine: markLine(
+              markers,
+              clockChanges,
+              xAxis.type === "time" ? (xAxis.min + xAxis.max) / 2 : 0,
+              theme,
+            ),
             markPoint: markPoint(markers, theme),
           };
         }
