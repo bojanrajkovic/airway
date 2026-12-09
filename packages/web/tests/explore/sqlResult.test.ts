@@ -105,6 +105,20 @@ describe("sqlChart", () => {
     expect(chart?.lines.map(({ data }) => data)).toEqual([[1, null, 3]]);
   });
 
+  it("breaks the line at a NaN or an infinite value", () => {
+    const chart = sqlChart(
+      result({ night: "date", n: "number" }, [
+        [date("2030-01-01"), 1],
+        [date("2030-01-02"), Number.NaN],
+        [date("2030-01-03"), Number.POSITIVE_INFINITY],
+        [date("2030-01-04"), 4],
+      ]),
+      ZONE,
+    );
+
+    expect(chart?.lines.map(({ data }) => data)).toEqual([[1, null, null, 4]]);
+  });
+
   it("charts the first ten number columns", () => {
     const names = Array.from({ length: 12 }, (_, index) => `n${String(index)}`);
     const chart = sqlChart(
@@ -188,6 +202,14 @@ describe("sqlColumns", () => {
       { key: "c1", label: "whole", kind: "number", unit: { unit: "", decimals: 0 } },
       { key: "c2", label: "tenths", kind: "number", unit: { unit: "", decimals: 1 } },
       { key: "c3", label: "long", kind: "number", unit: { unit: "", decimals: 3 } },
+    ]);
+  });
+
+  it("ignores a NaN value when it sets a column's decimals", () => {
+    const columns = sqlColumns(result({ whole: "number" }, [[12], [Number.NaN]]));
+
+    expect(columns).toEqual([
+      { key: "c0", label: "whole", kind: "number", unit: { unit: "", decimals: 0 } },
     ]);
   });
 });

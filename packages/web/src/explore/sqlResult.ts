@@ -30,13 +30,14 @@ function decimalsOf(value: number): number {
 
 /**
  * Returns the unit of the number column at `index`. A SQL result doesn't include units, so `unit`
- * is an empty string. `decimals` is the most that any of the column's values needs, up to three.
+ * is an empty string. `decimals` is the most that any of the column's finite values needs, up to
+ * three.
  */
 function numberUnit({ rows }: SqlResult, index: number): ColumnUnit {
   const decimals = rows.map((row) => {
-    const cell = row[index];
+    const value = numberOrNull(row[index]);
 
-    return typeof cell === "number" ? decimalsOf(cell) : 0;
+    return value === null ? 0 : decimalsOf(value);
   });
 
   return { unit: "", decimals: Math.max(0, ...decimals) };

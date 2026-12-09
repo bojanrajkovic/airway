@@ -62,9 +62,12 @@ export type ResultChart =
   | Pivot<Extract<TimeAxis, { kind: "night" }>, number | null>
   | Pivot<Extract<TimeAxis, { kind: "instant" }>, [number, number | null]>;
 
-/** Returns `cell` when it's a number, and null for any other value. */
+/**
+ * Returns `cell` when it's a finite number, and null for any other value. A chart can't place NaN
+ * or an infinite value, so its line breaks there.
+ */
 export const numberOrNull = (cell: unknown): number | null =>
-  typeof cell === "number" ? cell : null;
+  typeof cell === "number" && Number.isFinite(cell) ? cell : null;
 
 /** Returns the first night of each `step` bucket, from the bucket that holds `from` through `to`. */
 function nightBuckets(
