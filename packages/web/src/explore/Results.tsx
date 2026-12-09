@@ -104,6 +104,7 @@ export function Results({
       }
       count={result.series === undefined ? result.groups.length : result.series.rows.length}
       noun={result.series === undefined ? "group" : "row"}
+      outdated={null}
       ranAt={ranAt}
       summary={`${step} · ${nightsLabel(result.nights)}`}
       titleId={`${tableId}-title`}

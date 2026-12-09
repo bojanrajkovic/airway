@@ -29,7 +29,7 @@
   margin: 0;
 }
 
-.truncated {
+.banner {
   display: flex;
   gap: var(--space-8);
   margin: 0;
@@ -38,6 +38,6 @@
   font-size: var(--font-size-body);
 }
 
-.truncated strong {
+.banner strong {
   flex: none;
 }

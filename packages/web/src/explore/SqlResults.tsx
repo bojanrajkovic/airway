@@ -31,6 +31,7 @@ export function SqlResults({ result, ranAt }: SqlResultsProps): React.JSX.Elemen
       charts={chart === null ? null : <TableCharts chart={chart} tableId={tableId} />}
       count={result.rows.length}
       noun="row"
+      outdated={null}
       ranAt={ranAt}
       summary={null}
       titleId={`${tableId}-title`}

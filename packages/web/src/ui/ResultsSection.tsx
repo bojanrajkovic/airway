@@ -10,8 +10,9 @@ import styles from "./ResultsSection.module.css";
  *   title as "Results".
  * - `ranAt` is when the query or statement ran.
  * - `count` and `noun` are the result's size, such as 12 and "row".
+ * - `outdated` is the message of the "Outdated." banner, or null for a current result.
  * - `truncated` is the message of the "Truncated." banner, or null for a complete result.
- * - `charts` renders between the header and the banner, and `children` is the table.
+ * - `charts` renders between the two banners, and `children` is the table.
  */
 export type ResultsSectionProps = {
   titleId: string;
@@ -19,15 +20,20 @@ export type ResultsSectionProps = {
   ranAt: Temporal.Instant;
   count: number;
   noun: "row" | "group";
+  outdated: string | null;
   truncated: string | null;
   charts: React.ReactNode;
   children: React.ReactNode;
 };
 
 /**
- * Renders a results area from top to bottom: a header line that says when the run happened and
- * how large the result is, the charts, a banner when the server truncated the result, and the
- * table.
+ * Renders a results area from top to bottom:
+ *
+ * - a header line that says when the run happened and how large the result is;
+ * - the "Outdated." banner, when the result is outdated;
+ * - the charts;
+ * - the "Truncated." banner, when the server truncated the result;
+ * - the table.
  */
 export function ResultsSection({
   titleId,
@@ -35,6 +41,7 @@ export function ResultsSection({
   ranAt,
   count,
   noun,
+  outdated,
   truncated,
   charts,
   children,
@@ -54,9 +61,14 @@ export function ResultsSection({
           {count === 1 ? noun : `${noun}s`}
         </p>
       </div>
+      {outdated === null ? null : (
+        <p className={styles.banner}>
+          <strong>Outdated.</strong> <span>{outdated}</span>
+        </p>
+      )}
       {charts}
       {truncated === null ? null : (
-        <p className={styles.truncated}>
+        <p className={styles.banner}>
           <strong>Truncated.</strong> <span>{truncated}</span>
         </p>
       )}
