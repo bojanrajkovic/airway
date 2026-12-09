@@ -4,7 +4,6 @@ import { useId } from "react";
 import { Chart } from "../charts/Chart.tsx";
 import { useChartTheme } from "../charts/theme.ts";
 import { formatNumber } from "../lib/format.ts";
-import { useHomeZone } from "../lib/homeZone.tsx";
 import { ResultTable } from "../ui/ResultTable.tsx";
 import chartStyles from "./ChartPanel.module.css";
 import { CHART_HEIGHT, lineSeries } from "./lineSeries.ts";
@@ -26,10 +25,9 @@ export type SqlResultsProps = { result: SqlResult; ranAt: Temporal.Instant };
  * The charts ignore clicks and keys, and the table is their text alternative.
  */
 export function SqlResults({ result, ranAt }: SqlResultsProps): React.JSX.Element {
-  const zone = useHomeZone();
   const theme = useChartTheme();
   const tableId = useId();
-  const chart = sqlChart(result, zone);
+  const chart = sqlChart(result);
   const limit = formatNumber(WEB_ROW_LIMIT, 0);
 
   return (

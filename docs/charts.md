@@ -34,7 +34,7 @@ ECharts draws on a `<canvas>`, and screen readers can't read the text on a canva
 
 `Chart` emphasizes the series named in `highlight` with ECharts' `highlight` action. A new option clears the emphasis, so `Chart` dispatches the action again after each render.
 
-A click in the plot calls `onSelect` with a `ChartPick`: the x value of a bucket and the index of a series. `Chart` converts the click's pixel to axis units, and `pickPoint` in `src/charts/pick.ts` picks the point. `pickPoint` takes the bucket nearest the pointer that has a value in some line series, then the series whose value in that bucket is nearest the pointer. On a night axis, the x value is the bucket's first night as an ISO date. On an instant axis, it's the bucket's start in epoch milliseconds. `Chart` draws the `selected` pick with a solid vertical line on its bucket and a 9 px point on its series.
+A click in the plot calls `onSelect` with a `ChartPick`: the x value of a bucket and the index of a series. `Chart` converts the click's pixel to axis units, and `pickPoint` in `src/charts/pick.ts` picks the point. `pickPoint` takes the bucket nearest the pointer that has a value in some line series, then the series whose value in that bucket is nearest the pointer. On a night axis, the x value is the bucket's first night as an ISO date. On an instant, wall, or date axis, it's the point's time in epoch milliseconds. `Chart` draws the `selected` pick with a solid vertical line on its bucket and a 9 px point on its series.
 
 `Chart` watches its container with a `ResizeObserver` and resizes the chart to the container's size. It turns off echarts-for-react's own resizing, which ignores the first resize after a chart mounts. echarts-for-react measures the container with a temporary chart before it creates the real one, so `Chart` holds option updates until the real chart exists. The real chart starts with the latest option and the theme.
 
@@ -71,15 +71,21 @@ Oxlint's `no-restricted-imports` rule reports an import of `echarts` or `echarts
 
 ## Time axes
 
-`Chart` shows every time in the home time zone, which it reads with `useHomeZone()`. The `x` prop is a `TimeAxis` from `src/charts/axes.ts`, with one of three kinds:
+`Chart` shows every instant in the home time zone, which it reads with `useHomeZone()`. The `x` prop is a `TimeAxis` from `src/charts/axes.ts`, with one of these kinds:
 
 | Kind | Fields | Labels | Tooltip title |
 |---|---|---|---|
 | `instant` | `from` and `to`, each a `Temporal.Instant`, and optional `markers` ([Markers](#markers)) | `formatTime`, such as `1:00 AM`. With a clock change in the range, `formatInstant`, such as `1:00 AM EST`. On an axis that covers more than one night, a tick at midnight shows its date, such as `Nov 24` | The time, in the same format as the labels. On an axis that covers more than one night, the date and the time, such as `Nov 24, 3:00 AM` |
+| `wall` | `from` and `to`, each a `Temporal.PlainDateTime` | The same as on an `instant` axis, without a zone abbreviation | The date and the time, such as `Mar 8, 2:30 AM` |
+| `date` | `from` and `to`, each a `Temporal.PlainDate` | `shortNightLabel`, such as `Nov 24` | Same as the labels |
 | `night` | `step` (a `SummaryStep`), `buckets` (the first night of each bucket), and optional `markers` ([Markers](#markers)) | `shortNightLabel`, such as `Nov 24` | `nightLabel` for a night. For a week or a month, the first and last nights, such as `Nov 23 – 29` |
 | `hour` | `hours`, each an hour of the night, such as 21 or 3 | `hourLabel`, such as `9:00 PM` | Same as the labels |
 
-The data of a line on an `instant` axis is a list of `[epochMilliseconds, value]` pairs. A `night` or `hour` axis is a category axis, so a line on it has one value per category.
+The data of a line on an `instant`, `wall`, or `date` axis is a list of `[epochMilliseconds, value]` pairs. A `night` or `hour` axis is a category axis, so a line on it has one value per category.
+
+A `wall` axis and a `date` axis ignore the home zone. `zonelessX(value)` returns the x of a `PlainDate` or a `PlainDateTime`. The x is the value's epoch milliseconds when read as UTC. UTC has no clock changes, so a wall time that the home zone's clocks skip has its own position, and every day on the axis has the same width.
+
+A `wall` axis has the ticks that `instantTicks` returns for UTC. A `date` axis has a tick on every nth date, counting from the first. n is the smallest of 1, 2, 3, 4, 7, 14, and 28 that produces at most six ticks. When 28 produces more than six ticks, the ticks are on the first day of every nth month, where n is the smallest of 1, 2, 3, 6, and 12 that produces at most six ticks. When 12 produces more than six too, the ticks are on the first day of the same month every nth year.
 
 ECharts places time-axis ticks on round times in the device's zone or in UTC, so `Chart` computes its own ticks. `instantTicks(from, to, zone, maxTicks)` returns the instants whose wall time in `zone` is a multiple of a step. The steps are 1, 2, 5, 10, 15, and 30 minutes; 1, 2, 3, 6, and 12 hours; and one day. `instantTicks` picks the smallest step that produces at most six ticks. When the range has more than six midnights, it returns every nth midnight, counting from the first. It uses the smallest n in `DAY_STRIDES` that produces at most six ticks. When n is a multiple of seven, every tick falls on the same weekday. `Chart` labels each tick.
 

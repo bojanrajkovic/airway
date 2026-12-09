@@ -1,8 +1,7 @@
 import type { Cell } from "@airway/contract/api/query";
 import type { SqlResult } from "@airway/contract/api/sql";
-import { SummaryStep } from "@airway/contract/api/summary";
 import type { ColumnUnit } from "@airway/contract/registry/units";
-import type { TimeAxis } from "../charts/axes.ts";
+import { zonelessX, type TimeScaleAxis } from "../charts/axes.ts";
 import type { TableColumn } from "../ui/ResultTable.tsx";
 import { numberOrNull } from "./chartSeries.ts";
 
@@ -57,49 +56,57 @@ export function sqlColumns(result: SqlResult): TableColumn[] {
 }
 
 /**
- * Resolves to one number column's line. `column` is the column's name, and `data` has one point
- * per charted row.
+ * Resolves to one number column's line. `column` is the column's name, and `data` has one
+ * `[x, value]` point per charted row, with x in epoch milliseconds.
  */
-export type SqlLine<Point> = { column: string; unit: ColumnUnit; data: Point[] };
+export type SqlLine = { column: string; unit: ColumnUnit; data: [number, number | null][] };
 
 /**
- * Resolves to what the SQL view charts. For a `date` x column, `x` is a night axis with one
- * category per row, and each point is a value. For a `timestamptz` or `timestamp` x column, `x` is
- * a time axis, and each point is `[epochMilliseconds, value]`.
+ * Resolves to what the SQL view charts. `x` is an instant axis for a `timestamptz` x column, a
+ * wall axis for a `timestamp` x column, and a date axis for a `date` x column.
  */
-export type SqlChart =
-  | { x: Extract<TimeAxis, { kind: "night" }>; lines: SqlLine<number | null>[] }
-  | { x: Extract<TimeAxis, { kind: "instant" }>; lines: SqlLine<[number, number | null]>[] };
-
-type Positioned<X> = { x: X; row: Cell[] };
+export type SqlChart = { x: TimeScaleAxis; lines: SqlLine[] };
 
 /**
- * Returns the rows that have an x value, sorted by x. Returns null when fewer than two rows have
- * an x value, or when two rows have the same x value.
+ * Returns the x of a cell of the x column, in epoch milliseconds. ECharts positions a point by its
+ * epoch milliseconds, so two instants in the same millisecond have the same x. A `timestamp` or a
+ * `date` has no zone, so `zonelessX` computes its x. Returns null for a null cell.
  */
-function ordered<X>(
-  rows: Cell[][],
-  xOf: (row: Cell[]) => X | null,
-  compare: (a: X, b: X) => number,
-): Positioned<X>[] | null {
-  const sorted = rows
-    .flatMap((row): Positioned<X>[] => {
-      const x = xOf(row);
+function xOf(cell: Cell | undefined): number | null {
+  if (cell instanceof Temporal.Instant) {
+    return cell.epochMilliseconds;
+  }
 
-      return x === null ? [] : [{ x, row }];
-    })
-    .toSorted((a, b) => compare(a.x, b.x));
-  const repeats = sorted.some(
-    ({ x }, index) => index > 0 && compare(sorted[index - 1]?.x ?? x, x) === 0,
-  );
+  return cell instanceof Temporal.PlainDateTime || cell instanceof Temporal.PlainDate
+    ? zonelessX(cell)
+    : null;
+}
 
-  return sorted.length < 2 || repeats ? null : sorted;
+/** Returns the axis that runs from `from` to `to`, which are cells of the x column. */
+function axisOf(from: Cell | undefined, to: Cell | undefined): TimeScaleAxis | null {
+  if (from instanceof Temporal.Instant && to instanceof Temporal.Instant) {
+    // Truncates each end to whole milliseconds, so the axis starts at the first point's x and ends
+    // at the last point's.
+    return {
+      kind: "instant",
+      from: Temporal.Instant.fromEpochMilliseconds(from.epochMilliseconds),
+      to: Temporal.Instant.fromEpochMilliseconds(to.epochMilliseconds),
+    };
+  }
+
+  if (from instanceof Temporal.PlainDateTime && to instanceof Temporal.PlainDateTime) {
+    return { kind: "wall", from, to };
+  }
+
+  return from instanceof Temporal.PlainDate && to instanceof Temporal.PlainDate
+    ? { kind: "date", from, to }
+    : null;
 }
 
 /**
  * Returns the x axis and one line for each of the first ten number columns, with the rows sorted
- * by x. The x column is the first `timestamptz`, `timestamp`, or `date` column. A `timestamp` has
- * no zone, so the function reads it as wall time in `zone`. A null value breaks its line.
+ * by x. The x column is the first `timestamptz`, `timestamp`, or `date` column. A null value breaks
+ * its line.
  *
  * Returns null for a result that can't be charted as lines over time:
  *
@@ -107,7 +114,7 @@ function ordered<X>(
  * - fewer than two rows have an x value;
  * - two rows have the same x value, such as two rows for one night.
  */
-export function sqlChart(result: SqlResult, zone: string): SqlChart | null {
+export function sqlChart(result: SqlResult): SqlChart | null {
   const xIndex = result.columns.findIndex(
     ({ kind }) => kind === "timestamp" || kind === "datetime" || kind === "date",
   );
@@ -119,63 +126,26 @@ export function sqlChart(result: SqlResult, zone: string): SqlChart | null {
     return null;
   }
 
-  const lines = <X, Point>(
-    rows: Positioned<X>[],
-    point: (x: X, value: number | null) => Point,
-  ): SqlLine<Point>[] =>
-    numbers.map(({ name, index }) => ({
-      column: name,
-      unit: numberUnit(result, index),
-      data: rows.map(({ x, row }) => point(x, numberOrNull(row[index]))),
-    }));
+  const rows = result.rows
+    .flatMap((row) => {
+      const x = xOf(row[xIndex]);
 
-  if (result.columns[xIndex]?.kind === "date") {
-    const rows = ordered(
-      result.rows,
-      (row) => {
-        const cell = row[xIndex];
+      return x === null ? [] : [{ x, row }];
+    })
+    .toSorted((a, b) => a.x - b.x);
+  const repeats = rows.some(({ x }, index) => rows[index - 1]?.x === x);
+  const axis = axisOf(rows.at(0)?.row[xIndex], rows.at(-1)?.row[xIndex]);
 
-        return cell instanceof Temporal.PlainDate ? cell : null;
-      },
-      (a, b) => Temporal.PlainDate.compare(a, b),
-    );
-
-    return rows === null
-      ? null
-      : {
-          x: { kind: "night", step: SummaryStep.Night, buckets: rows.map(({ x }) => x) },
-          lines: lines(rows, (_x, value) => value),
-        };
-  }
-
-  const rows = ordered(
-    result.rows,
-    (row) => {
-      const cell = row[xIndex];
-
-      // ECharts positions a point by its epoch milliseconds, so x is in epoch milliseconds. Two
-      // rows in the same millisecond have the same x.
-      if (cell instanceof Temporal.PlainDateTime) {
-        return cell.toZonedDateTime(zone).epochMilliseconds;
-      }
-
-      return cell instanceof Temporal.Instant ? cell.epochMilliseconds : null;
-    },
-    (a, b) => a - b,
-  );
-  const first = rows?.at(0);
-  const last = rows?.at(-1);
-
-  if (rows === null || first === undefined || last === undefined) {
+  if (rows.length < 2 || repeats || axis === null) {
     return null;
   }
 
   return {
-    x: {
-      kind: "instant",
-      from: Temporal.Instant.fromEpochMilliseconds(first.x),
-      to: Temporal.Instant.fromEpochMilliseconds(last.x),
-    },
-    lines: lines(rows, (x, value): [number, number | null] => [x, value]),
+    x: axis,
+    lines: numbers.map(({ name, index }) => ({
+      column: name,
+      unit: numberUnit(result, index),
+      data: rows.map(({ x, row }): [number, number | null] => [x, numberOrNull(row[index])]),
+    })),
   };
 }

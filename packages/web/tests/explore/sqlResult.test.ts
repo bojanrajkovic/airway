@@ -1,13 +1,16 @@
 import type { Cell } from "@airway/contract/api/query";
 import type { SqlKind, SqlResult } from "@airway/contract/api/sql";
-import { SummaryStep } from "@airway/contract/api/summary";
 import { describe, expect, it } from "vitest";
-import { sqlChart, sqlColumns } from "../../src/explore/sqlResult.ts";
+import { sqlChart, sqlColumns, type SqlChart } from "../../src/explore/sqlResult.ts";
 
-const ZONE = "America/New_York";
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
+const wall = (iso: string): Temporal.PlainDateTime => Temporal.PlainDateTime.from(iso);
 const at = (iso: string): Temporal.Instant => Temporal.Instant.from(iso);
 const ms = (iso: string): number => at(iso).epochMilliseconds;
+
+/** Returns each line's values, in x order, without their x positions. */
+const valuesOf = (chart: SqlChart | null): (number | null)[][] | undefined =>
+  chart?.lines.map(({ data }) => data.map(([, value]) => value));
 
 /** Returns a result whose columns have the given names and kinds. */
 const result = (columns: Record<string, SqlKind>, rows: Cell[][]): SqlResult => ({
@@ -17,26 +20,49 @@ const result = (columns: Record<string, SqlKind>, rows: Cell[][]): SqlResult => 
 });
 
 describe("sqlChart", () => {
-  it("puts a date column on a night axis, with a line for each number column", () => {
+  it("puts a date column on a date axis, with a line for each number column", () => {
     const chart = sqlChart(
       result({ night: "date", ahi: "number", source: "text", leak: "number" }, [
         [date("2030-01-01"), 4.5, "str", 0.12],
         [date("2030-01-02"), 3, "str", 0.3],
       ]),
-      ZONE,
     );
 
     expect(chart).toEqual({
-      x: {
-        kind: "night",
-        step: SummaryStep.Night,
-        buckets: [date("2030-01-01"), date("2030-01-02")],
-      },
+      x: { kind: "date", from: date("2030-01-01"), to: date("2030-01-02") },
       lines: [
-        { column: "ahi", unit: { unit: "", decimals: 1 }, data: [4.5, 3] },
-        { column: "leak", unit: { unit: "", decimals: 2 }, data: [0.12, 0.3] },
+        {
+          column: "ahi",
+          unit: { unit: "", decimals: 1 },
+          data: [
+            [ms("2030-01-01T00:00Z"), 4.5],
+            [ms("2030-01-02T00:00Z"), 3],
+          ],
+        },
+        {
+          column: "leak",
+          unit: { unit: "", decimals: 2 },
+          data: [
+            [ms("2030-01-01T00:00Z"), 0.12],
+            [ms("2030-01-02T00:00Z"), 0.3],
+          ],
+        },
       ],
     });
+  });
+
+  it("spaces rows on a date axis by the number of days between their dates", () => {
+    const chart = sqlChart(
+      result({ night: "date", n: "number" }, [
+        [date("2030-01-01"), 1],
+        [date("2030-01-02"), 2],
+        [date("2030-01-05"), 5],
+      ]),
+    );
+    const day = 24 * 60 * 60 * 1000;
+    const xs = chart?.lines[0]?.data.map(([x]) => x) ?? [];
+
+    expect(xs.map((x) => (x - (xs[0] ?? 0)) / day)).toEqual([0, 1, 4]);
   });
 
   it("puts a timestamptz column on a time axis from the first row's time to the last", () => {
@@ -45,7 +71,6 @@ describe("sqlChart", () => {
         [at("2030-01-02T03:00Z"), 2],
         [at("2030-01-02T04:00Z"), 5],
       ]),
-      ZONE,
     );
 
     expect(chart).toEqual({
@@ -63,20 +88,38 @@ describe("sqlChart", () => {
     });
   });
 
-  it("reads a timestamp without a zone as wall time in the home zone", () => {
+  it("starts a time axis at the first row's time, truncated to the millisecond", () => {
+    const chart = sqlChart(
+      result({ ts: "timestamp", n: "number" }, [
+        [at("2030-01-02T03:00:00.0005Z"), 2],
+        [at("2030-01-02T04:00Z"), 5],
+      ]),
+    );
+
+    expect(chart?.x.kind === "instant" && chart.x.from.equals(at("2030-01-02T03:00Z"))).toBe(true);
+  });
+
+  // Clocks in New York skip 02:00 to 03:00 on 2030-03-10. A wall axis has no zone, so each of
+  // these times has its own position.
+  it("puts a timestamp without a zone on a wall axis, with each time read as UTC", () => {
     const chart = sqlChart(
       result({ hour: "datetime", n: "number" }, [
-        [Temporal.PlainDateTime.from("2030-01-01T22:00"), 2],
-        [Temporal.PlainDateTime.from("2030-01-01T23:00"), 5],
+        [wall("2030-03-10T01:30"), 2],
+        [wall("2030-03-10T02:30"), 5],
+        [wall("2030-03-10T03:30"), 3],
       ]),
-      ZONE,
     );
 
     expect(chart?.x).toEqual({
-      kind: "instant",
-      from: at("2030-01-02T03:00Z"),
-      to: at("2030-01-02T04:00Z"),
+      kind: "wall",
+      from: wall("2030-03-10T01:30"),
+      to: wall("2030-03-10T03:30"),
     });
+    expect(chart?.lines[0]?.data).toEqual([
+      [ms("2030-03-10T01:30Z"), 2],
+      [ms("2030-03-10T02:30Z"), 5],
+      [ms("2030-03-10T03:30Z"), 3],
+    ]);
   });
 
   it("uses the first time column as x", () => {
@@ -85,10 +128,9 @@ describe("sqlChart", () => {
         [date("2030-01-01"), at("2030-01-02T03:00Z"), 2],
         [date("2030-01-02"), at("2030-01-03T03:00Z"), 5],
       ]),
-      ZONE,
     );
 
-    expect(chart?.x.kind).toBe("night");
+    expect(chart?.x.kind).toBe("date");
   });
 
   it("sorts the rows by x and drops a row whose x is null", () => {
@@ -99,10 +141,9 @@ describe("sqlChart", () => {
         [date("2030-01-01"), 1],
         [date("2030-01-02"), null],
       ]),
-      ZONE,
     );
 
-    expect(chart?.lines.map(({ data }) => data)).toEqual([[1, null, 3]]);
+    expect(valuesOf(chart)).toEqual([[1, null, 3]]);
   });
 
   it("breaks the line at a NaN or an infinite value", () => {
@@ -113,10 +154,9 @@ describe("sqlChart", () => {
         [date("2030-01-03"), Number.POSITIVE_INFINITY],
         [date("2030-01-04"), 4],
       ]),
-      ZONE,
     );
 
-    expect(chart?.lines.map(({ data }) => data)).toEqual([[1, null, null, 4]]);
+    expect(valuesOf(chart)).toEqual([[1, null, null, 4]]);
   });
 
   it("charts the first ten number columns", () => {
@@ -126,7 +166,6 @@ describe("sqlChart", () => {
         [date("2030-01-01"), ...names.map(() => 1)],
         [date("2030-01-02"), ...names.map(() => 2)],
       ]),
-      ZONE,
     );
 
     expect(chart?.lines.map(({ column }) => column)).toEqual(names.slice(0, 10));
@@ -182,7 +221,7 @@ describe("sqlChart", () => {
   ] satisfies { name: string; columns: Record<string, SqlKind>; rows: Cell[][] }[])(
     "returns null for a result with $name",
     ({ columns, rows }) => {
-      expect(sqlChart(result(columns, rows), ZONE)).toBeNull();
+      expect(sqlChart(result(columns, rows))).toBeNull();
     },
   );
 });

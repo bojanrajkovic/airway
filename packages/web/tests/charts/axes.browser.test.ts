@@ -5,11 +5,14 @@ import {
   axisTitle,
   hasClockChange,
   instantTicks,
+  zonelessX,
   type TimeAxis,
 } from "../../src/charts/axes.ts";
 import { formatInstant } from "../../src/lib/format.ts";
 
 const at = (iso: string): Temporal.Instant => Temporal.Instant.from(iso);
+const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
+const wall = (iso: string): Temporal.PlainDateTime => Temporal.PlainDateTime.from(iso);
 
 /** Returns the label of each tick that `instantTicks` places between `from` and `to`. */
 function labels(from: string, to: string, zone: string, maxTicks: number): string[] {
@@ -136,6 +139,56 @@ describe("axisOption", () => {
       "12:00 PM",
     ]);
   });
+
+  /** Returns the label of each tick on `axis`, with at most six ticks and New York as the home zone. */
+  function labelsOf(axis: TimeAxis): string[] {
+    const option = axisOption(axis, "America/New_York", 6);
+
+    return option.type === "time"
+      ? option.axisLabel.customValues.map((value) => option.axisLabel.formatter(value))
+      : [];
+  }
+
+  it("labels each date without a time on a date axis that covers two dates", () => {
+    expect(labelsOf({ kind: "date", from: date("2026-11-24"), to: date("2026-11-25") })).toEqual([
+      "Nov 24",
+      "Nov 25",
+    ]);
+  });
+
+  it("labels every third date on a date axis that covers thirteen dates", () => {
+    expect(labelsOf({ kind: "date", from: date("2026-11-01"), to: date("2026-11-13") })).toEqual([
+      "Nov 1",
+      "Nov 4",
+      "Nov 7",
+      "Nov 10",
+      "Nov 13",
+    ]);
+  });
+
+  it("labels the first day of every second month on a date axis that covers a year", () => {
+    expect(labelsOf({ kind: "date", from: date("2026-01-15"), to: date("2026-12-15") })).toEqual([
+      "Feb 1",
+      "Apr 1",
+      "Jun 1",
+      "Aug 1",
+      "Oct 1",
+      "Dec 1",
+    ]);
+  });
+
+  it("labels the same day of the year every few hundred years on a date axis that covers two thousand years", () => {
+    expect(labelsOf({ kind: "date", from: date("0001-01-01"), to: date("2026-01-01") })).toEqual(
+      Array.from({ length: 6 }, () => "Jan 1"),
+    );
+  });
+
+  // Clocks in New York skip 02:00 to 03:00 on 2026-03-08.
+  it("labels every hour on a wall axis with its time and no zone abbreviation, including an hour that the home zone's clocks skip", () => {
+    expect(
+      labelsOf({ kind: "wall", from: wall("2026-03-08T00:00"), to: wall("2026-03-08T04:00") }),
+    ).toEqual(["12:00 AM", "1:00 AM", "2:00 AM", "3:00 AM", "4:00 AM"]);
+  });
 });
 
 describe("hasClockChange", () => {
@@ -187,6 +240,24 @@ describe("axisTitle", () => {
 
     expect(axisTitle(axis, at("2026-11-24T08:00Z").epochMilliseconds, "America/New_York")).toBe(
       "Nov 24, 3:00 AM",
+    );
+  });
+
+  it("shows a point on a date axis as its date", () => {
+    const axis: TimeAxis = { kind: "date", from: date("2026-11-24"), to: date("2026-11-30") };
+
+    expect(axisTitle(axis, zonelessX(date("2026-11-25")), "America/New_York")).toBe("Nov 25");
+  });
+
+  it("shows a point on a wall axis as its date and wall time", () => {
+    const axis: TimeAxis = {
+      kind: "wall",
+      from: wall("2026-03-08T00:00"),
+      to: wall("2026-03-08T04:00"),
+    };
+
+    expect(axisTitle(axis, zonelessX(wall("2026-03-08T02:30")), "America/New_York")).toBe(
+      "Mar 8, 2:30 AM",
     );
   });
 

@@ -72,6 +72,36 @@ export const TimeColumn: Story = {
   },
 };
 
+/**
+ * One row per hour, with a `timestamp` column that has no zone. Clocks in New York skip 2:00 AM on
+ * 2026-03-08, and the wall axis still shows that hour.
+ */
+export const WallTimeColumn: Story = {
+  args: {
+    result: {
+      columns: [
+        { name: "hour", kind: "datetime" },
+        { name: "events", kind: "number" },
+      ],
+      rows: Array.from({ length: 6 }, (_, index) => [
+        Temporal.PlainDateTime.from("2026-03-08T00:00").add({ hours: index }),
+        (index * 3) % 7,
+      ]),
+      truncated: false,
+    },
+  },
+};
+
+/** A week has no rows, so each line crosses a space that's a week wide. */
+export const MissingNights: Story = {
+  args: {
+    result: {
+      ...meta.args.result,
+      rows: meta.args.result.rows.filter((_, index) => index < 10 || index >= 17),
+    },
+  },
+};
+
 /** One row per week, with the `timestamptz` that `date_trunc('week', ...)` returns. */
 export const WeekColumn: Story = {
   args: {
