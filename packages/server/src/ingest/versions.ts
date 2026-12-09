@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { join } from "node:path";
 import { ResultAsync } from "neverthrow";
+import pMap from "p-map";
 import type { FileRow } from "@airway/contract/derived/rows";
 import { FileKind } from "@airway/contract/derived/values";
 import { recordBytes, type EdfFileHeaders } from "@airway/edf/header";
@@ -24,6 +25,15 @@ export type RejectedFile = ScannedFile & { reason: RejectReason };
 export type FileStates = { ready: ReadyFile[]; waiting: ScannedFile[]; rejected: RejectedFile[] };
 
 type HashError = { kind: "hash_failed"; path: string; cause: unknown };
+
+type Checked =
+  | { state: "ready"; file: ReadyFile }
+  | { state: "waiting"; file: ScannedFile }
+  | { state: "rejected"; file: RejectedFile };
+
+// A full rebuild reads every header and hashes every file. Checking 16 files at a time keeps the
+// open file count far below the process limit.
+const CONCURRENT_FILES = 16;
 
 /**
  * Updates `seen` from this poll's scan and sorts the scanned files by readiness.
@@ -72,7 +82,7 @@ async function sort(
     }
   }
 
-  for (const file of scan.files) {
+  const check = async (file: ScannedFile): Promise<Checked> => {
     const previous = seen.get(file.path);
     const current = await update(ctx, previous, file, since);
     seen.set(file.path, current);
@@ -80,34 +90,50 @@ async function sort(
     const readiness = checkReadiness(previous, current, now);
 
     if (readiness.state === "waiting") {
-      states.waiting.push(file);
-    } else if (readiness.state === "rejected") {
-      states.rejected.push({ ...file, reason: readiness.reason });
+      return { state: "waiting", file };
+    }
+
+    if (readiness.state === "rejected") {
       if (!current.rejectionLogged) {
         logRejection(logger, file, readiness.reason, current.header);
         current.rejectionLogged = true;
       }
+
+      return { state: "rejected", file: { ...file, reason: readiness.reason } };
+    }
+
+    // A file that can't be hashed is forgotten, so the next poll starts it over.
+    const hashed =
+      current.sha256 ??
+      (await hash(ctx, file.path).match(
+        (sha256) => sha256,
+        (error) => {
+          logger.warn({ error }, "file not hashed");
+
+          return null;
+        },
+      ));
+
+    if (hashed === null) {
+      seen.delete(file.path);
+
+      return { state: "waiting", file };
+    }
+
+    current.sha256 = hashed;
+    const edf = current.header.kind === "read" ? current.header.file : null;
+
+    return { state: "ready", file: { ...file, sha256: hashed, edf } };
+  };
+
+  // `pMap` returns the results in scan order, whichever file finishes first.
+  for (const checked of await pMap(scan.files, check, { concurrency: CONCURRENT_FILES })) {
+    if (checked.state === "ready") {
+      states.ready.push(checked.file);
+    } else if (checked.state === "rejected") {
+      states.rejected.push(checked.file);
     } else {
-      // A file that can't be hashed is forgotten, so the next poll starts it over.
-      const hashed =
-        current.sha256 ??
-        (await hash(ctx, file.path).match(
-          (sha256) => sha256,
-          (error) => {
-            logger.warn({ error }, "file not hashed");
-
-            return null;
-          },
-        ));
-
-      if (hashed === null) {
-        seen.delete(file.path);
-        states.waiting.push(file);
-      } else {
-        current.sha256 = hashed;
-        const edf = current.header.kind === "read" ? current.header.file : null;
-        states.ready.push({ ...file, sha256: hashed, edf });
-      }
+      states.waiting.push(checked.file);
     }
   }
 
