@@ -47,3 +47,8 @@
   flex: 1 1 20rem;
   overflow-wrap: anywhere;
 }
+
+/* Postgres writes some errors on several lines, and the line breaks carry meaning. */
+.reason {
+  white-space: pre-wrap;
+}

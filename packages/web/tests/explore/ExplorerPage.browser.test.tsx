@@ -197,6 +197,12 @@ it("keeps the results and shows the error above them when running the query agai
   await expect.element(alert.getByText("Couldn’t run the query again.")).toBeVisible();
   await expect.element(alert.getByText("The database is down.", { exact: true })).toBeVisible();
   await expect.element(screen.getByRole("gridcell", { name: "427" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Link" })).toBeEnabled();
+
+  // Selecting a row lists its rows from the result on screen, without another run.
+  await screen.getByRole("row", { name: "Central apnea" }).click();
+  await expect.element(screen.getByText("Central apnea · 3 rows")).toBeVisible();
+  expect(run).toHaveBeenCalledTimes(2);
 
   await screen.getByRole("button", { name: "Try again" }).click();
 
@@ -406,6 +412,41 @@ it("runs a draft over the link limit once and opens its short link", async () =>
   await expect.poll(() => router.state.location.pathname).toBe("/s/abcdefghjk");
   await expect.element(screen.getByRole("button", { name: "sessions Dataset" })).toBeVisible();
   await expect.element(screen.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
+  expect(runs(fetch)).toBe(2);
+});
+
+it("keeps Run disabled until the short link of a draft over the link limit opens", async () => {
+  await page.viewport(1280, 800);
+  const { promise: hold, resolve: release } = Promise.withResolvers<undefined>();
+  const respond = server(ok(RUN), [], {
+    "links.resolve": { kind: ShortLinkKind.Spec, spec: LONG_SESSIONS },
+  });
+
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+    if (urlOf(input).includes("links.resolve")) {
+      await hold;
+    }
+
+    return await respond(input, init);
+  });
+
+  const { screen, router, api } = await openWithRouter(fetch, LONG);
+  await expect.element(screen.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
+
+  await screen.getByRole("button", { name: "events Dataset" }).click();
+  await screen.getByRole("option", { name: "sessions" }).click();
+  await screen.getByRole("button", { name: "Run" }).click();
+  await expect
+    .poll(() => api.queryClient.getQueryState(runOptions(api, LONG_SESSIONS).queryKey)?.status)
+    .toBe("success");
+  // Gives the page time to render after the run returns.
+  await new Promise((resolve) => {
+    setTimeout(resolve, 100);
+  });
+
+  await expect.element(screen.getByRole("button", { name: "Running…" })).toBeDisabled();
+  release(undefined);
+  await expect.poll(() => router.state.location.pathname).toBe("/s/abcdefghjk");
   expect(runs(fetch)).toBe(2);
 });
 

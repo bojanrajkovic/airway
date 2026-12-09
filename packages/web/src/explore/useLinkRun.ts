@@ -6,14 +6,14 @@ import { errorText, linkCode, type RunKey } from "./queries.ts";
 import type { RunStatus } from "./RunActions.tsx";
 
 /**
- * Resolves to a run that opens its short link: the function that starts it, whether it's in
- * progress, its state for `RunActions`, and the function that clears a failed run's error.
+ * Resolves to a run that opens its short link: the function that starts it, its state for
+ * `RunActions`, and the function that clears a failed run's error. The state is `running` from the
+ * start of the run until the linked page opens.
  */
 export type LinkRun<Draft> = {
   run: (draft: Draft) => void;
-  isPending: boolean;
   status: RunStatus;
-  reset: () => void;
+  clearError: () => void;
 };
 
 /**
@@ -46,12 +46,19 @@ export function useLinkRun<Draft, Result extends Pick<RunLinks, "shortLink">>(
         },
       });
     },
-    isPending: mutation.isPending,
-    status: mutation.isPending
-      ? { kind: "running" }
-      : mutation.isError
-        ? { kind: "failed", message: errorText(mutation.error) }
-        : { kind: "idle" },
-    reset: mutation.reset,
+    // After the run succeeds, the page stays mounted while the router loads the linked page, so
+    // the run counts as running until then. Otherwise Run would start a second run in that time.
+    status:
+      mutation.isPending || mutation.isSuccess
+        ? { kind: "running" }
+        : mutation.isError
+          ? { kind: "failed", message: errorText(mutation.error) }
+          : { kind: "idle" },
+    clearError: () => {
+      // Resetting a run in progress would drop its `onSuccess`, and the link would never open.
+      if (mutation.isError) {
+        mutation.reset();
+      }
+    },
   };
 }

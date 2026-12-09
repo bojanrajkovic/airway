@@ -57,7 +57,7 @@ flowchart TD
 - Run always calls `query.run`, so each Run adds a history row. Back, Forward, opening a History entry, and opening a link reuse a cached result.
   - When the draft is unchanged on `/explore`, Run calls `query.run` for the applied query and `query.tile` for the "All groups" row. The old results stay on screen until the new ones arrive. `runOptions` sets `staleTime: Infinity` and turns off refetching on focus and reconnect, so only Run repeats a query.
   - Otherwise, Run removes the draft's cached result before it navigates, so the page runs the draft even if the draft ran earlier in the session.
-- When the draft's link would be longer than the [4,000-character cap](#links), `toExploreUrl` returns `too_long`, and Run calls `query.run` before it navigates. While that run is in progress, the Run button reads "Running…" and is disabled. When the run returns, the page opens the run's short link, `/s/<code>`. The short-link page reads the result from the cache, so the query runs once and adds one history row. `useLinkRun` in `src/explore/useLinkRun.ts` makes the call and opens the link, for this draft and for a statement in the [SQL view](#sql-view). A run that ends after the user leaves the page doesn't open its link. When the run fails, the URL stays as it is, and the server's error shows beside Run until the next Run or edit. On the draft's `/s/<code>` page, Run on an unchanged draft over the cap runs the query again and keeps the old results on screen, as it does on `/explore`.
+- When the draft's link would be longer than the [4,000-character cap](#links), `toExploreUrl` returns `too_long`, and Run calls `query.run` before it navigates. When the run returns, the page opens the run's short link, `/s/<code>`. From the start of the run until the short-link page opens, the Run button reads "Running…" and is disabled. The short-link page reads the result from the cache, so the query runs once and adds one history row. `useLinkRun` makes the call and opens the link, for this draft and for a statement in the [SQL view](#sql-view). A run that ends after the user leaves the page doesn't open its link. When the run fails, the URL stays as it is, and the server's error shows beside Run until the next Run or edit. On the draft's `/s/<code>` page, Run on an unchanged draft over the cap runs the query again and keeps the old results on screen, as it does on `/explore`.
 - While the draft's canonical JSON differs from the applied query's, the page shows "Edited, not run yet" beside Run and draws the results at half opacity. The charts and the table stay clickable. On a page without a query, the results area shows the empty state, and the draft never counts as edited.
 - Below 640 px, the action row hides the "or Shift+Enter" text. The "Edited, not run yet" text and a failed run's error are each on their own line under the row's buttons.
 
@@ -147,17 +147,17 @@ A query can have several clauses of one kind, such as several calculations. `Cla
 When the page has a spec, it runs the spec through `query.run`. `runOptions(api, spec)` in `src/explore/queries.ts` returns the `useQuery` options for the run:
 
 - The cache key is the spec's [canonical JSON](query.md#canonical-form), so two links to the same query share one result.
-- `query.run` is a mutation that records a history row on each call, so the page runs a query only when the reader presses [Run](#draft-and-run) or opens a query that has no cached result. The options set `staleTime` to `Infinity` and turn off `retry`, `refetchOnWindowFocus`, and `refetchOnReconnect`.
+- `query.run` is a mutation that records a history row on each call, so the page runs a query only when the reader presses [Run](#draft-and-run) or opens a query that has no cached result. The options set `staleTime` to `Infinity` and turn off `retry`, `refetchOnMount`, `refetchOnWindowFocus`, and `refetchOnReconnect`. `refetchOnMount` is off because TanStack Query marks a result as invalidated when a later run fails, and it would run the query again for each component that mounts afterwards.
 - `runOptions` passes the query's `AbortSignal` to `client.query.run.mutate`, so leaving the page while the query runs aborts the request.
 
-`RunState` (`src/explore/RunState.tsx`) renders the results area for a run, in the builder view and in the [SQL view](#sql-view):
+`RunState` renders the results area for a run, in the builder view and in the [SQL view](#sql-view):
 
 - Until the first result arrives, it shows "Running the query…".
 - When the first run fails, it shows the server's error and a "Try again" button, which runs the query again.
 - When a later run fails, it keeps the last result on screen. Above the result, it shows "Couldn't run the query again.", the server's error, and "Try again".
 - When the run succeeds, it renders `Results` (see [Results area](#results-area)) and passes the time the run finished as the "Ran" time.
 
-"Try again" is disabled while the query runs. In the SQL view, the messages say "statement" instead of "query".
+"Try again" is disabled while the query runs. In the builder view, it also loads the "All groups" row again. In the SQL view, the messages say "statement" instead of "query". A server error can have several lines, and both places keep its line breaks.
 
 For a query with breakdowns, the page loads the "All groups" row with a second query. `allGroupsSpec(spec)` returns the spec without its breakdowns, havings, orders, and step. The page runs that spec through `query.tile`, which doesn't add a history row. The page fills the row with the totals of the result's one group. When that query fails, the page still shows the group rows and adds a line under the table with the error. A query without breakdowns already has one group, so the page skips the second query and leaves out the row.
 
@@ -359,7 +359,7 @@ flowchart TD
 - "Copy short link" copies the short link that `sql.run` returned, and [`CopyMessage`](#sharing) shows the message from [`useCopyLink`](web.md#components) beside it. The button is disabled:
   - while the draft is edited;
   - while the statement runs;
-  - after the link's statement fails;
+  - while the results area has no result, as after the statement's first run fails;
   - on `/explore/sql`.
 - [`RunState`](#running-the-query) shows the statement's progress and errors in the results area, as it does for a query.
 - The side panel shows the [query history](#history-panel) under a "History" heading.
@@ -419,8 +419,8 @@ The "Link" menu button (`src/explore/LinkMenu.tsx`) in the action row copies the
 
 - "Copy link" copies the full link. For a query over the 4,000-character cap, `query.run` returns a null full link, and the menu leaves the item out.
 - "Copy short link" copies the short link.
-- After a copy, `CopyMessage` (`src/explore/CopyMessage.tsx`) shows the message from [`useCopyLink`](web.md#components), such as "Link copied", beside the button. Below 640 px, the message is on its own line under the action row's buttons.
-- The button is disabled while the draft has edits that haven't run, while the query runs, after the run fails, and before any query has run.
+- After a copy, `CopyMessage` shows the message from [`useCopyLink`](web.md#components), such as "Link copied", beside the button. Below 640 px, the message is on its own line under the action row's buttons.
+- The button is disabled while the draft has edits that haven't run, while the query runs, and while the results area has no result, as before any query has run or after a query's first run fails.
 
 ### Opening a short link
 

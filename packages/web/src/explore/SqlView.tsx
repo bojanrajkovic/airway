@@ -33,7 +33,7 @@ export type SqlViewProps = { statement: string | null };
  * - With an unchanged draft, Run runs `statement` again and keeps the old result on screen until
  *   the new one arrives.
  * - With an edited draft, Run calls `sql.run` and then opens the short link that it returns. The
- *   text area is read-only until the run ends. When the run fails, the view shows the server's
+ *   text area is read-only until the link opens. When the run fails, the view shows the server's
  *   error beside Run and leaves the draft in the editor.
  * - With a blank draft, Run is disabled.
  *
@@ -56,9 +56,11 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
   // `sql.run` returns the statement's short link, so Run calls `sql.run` first and then opens the
   // link. A run that ends after the user leaves the page doesn't open it.
   const next = useLinkRun(sqlRunOptions);
-  const running = next.isPending || applied.isFetching;
+  const opening = next.status.kind === "running";
+  const running = opening || applied.isFetching;
+  // After a failed run, `applied.data` is still the result on screen, so its link still copies.
   const shortLink =
-    !edited && applied.isSuccess && !applied.isFetching ? applied.data.shortLink : null;
+    !edited && applied.data !== undefined && !applied.isFetching ? applied.data.shortLink : null;
   const run = (): void => {
     if (text === "" || running) {
       return;
@@ -105,10 +107,10 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
             description="SQL returns values in stored units, such as leak in L/s. The builder shows leak in L/min."
             // The text area is read-only during a run, because opening the run's short link
             // replaces the draft.
-            isReadOnly={next.isPending}
+            isReadOnly={opening}
             label="SQL statement"
             onChange={(value) => {
-              next.reset();
+              next.clearError();
               setDraft(value);
             }}
             onKeyDown={(event) => {
@@ -138,16 +140,22 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
             table appear here.
           </EmptyState>
         ) : (
-          <RunState noun="statement" run={applied}>
-            {(result) => (
-              <div className={edited ? pageStyles.edited : undefined}>
+          <div className={edited ? pageStyles.edited : undefined}>
+            <RunState
+              noun="statement"
+              onRetry={() => {
+                void applied.refetch();
+              }}
+              run={applied}
+            >
+              {(result) => (
                 <SqlResults
                   ranAt={Temporal.Instant.fromEpochMilliseconds(applied.dataUpdatedAt)}
                   result={result}
                 />
-              </div>
-            )}
-          </RunState>
+              )}
+            </RunState>
+          </div>
         )
       }
     />

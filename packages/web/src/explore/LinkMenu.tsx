@@ -14,8 +14,8 @@ export type LinkMenuProps = { links: RunLinks | null };
 /**
  * Renders the "Link" menu button. "Copy link" copies the full link, and "Copy short link" copies
  * the short link. A query over the link limit has a null `link`, so its menu has only "Copy short
- * link". After a copy, `CopyMessage` shows the message from `useCopyLink` beside the button. The button is
- * disabled when `links` is null.
+ * link". After a copy, `CopyMessage` shows the message from `useCopyLink` beside the button. The
+ * button is disabled when `links` is null.
  */
 export function LinkMenu({ links }: LinkMenuProps): React.JSX.Element {
   const { message, copy } = useCopyLink();

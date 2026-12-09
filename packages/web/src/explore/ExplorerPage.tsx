@@ -52,9 +52,12 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
     { ...runOptions(api, spec ?? draft), enabled: spec !== null },
     api.queryClient,
   );
-  // The Link menu copies the links of the query that ran, once that run has finished.
+  // The Link menu copies the links of the result on screen, once its run has finished. After a
+  // failed run, `applied.data` is still the last result.
   const links =
-    spec !== null && !edited && applied.isSuccess && !applied.isFetching ? applied.data : null;
+    spec !== null && !edited && applied.data !== undefined && !applied.isFetching
+      ? applied.data
+      : null;
   // For a draft over the link limit, Run calls `query.run` first and then opens the short link from
   // the result. A run that ends after the user leaves the page doesn't open the link.
   const longRun = useLinkRun(runOptions);
@@ -64,7 +67,7 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
       () => true,
     );
 
-    if (longRun.isPending) {
+    if (longRun.status.kind === "running") {
       return;
     }
 
@@ -110,7 +113,7 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
           imported={status.nights}
           lastNight={lastNightKey(Temporal.Now.instant(), zone)}
           onChange={(next) => {
-            longRun.reset();
+            longRun.clearError();
             setDraft(next);
           }}
           onRun={run}

@@ -207,6 +207,7 @@ it("keeps the result and shows the error above it when running the statement aga
   await expect.element(alert.getByText("Couldn’t run the statement again.")).toBeVisible();
   await expect.element(alert.getByText('column "broken" does not exist')).toBeVisible();
   await expect.element(screen.getByRole("gridcell", { name: "2.5" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Copy short link" })).toBeEnabled();
 
   await screen.getByRole("button", { name: "Try again" }).click();
 

@@ -34,7 +34,19 @@ export function RunResults({ spec, selection, onSelect }: RunResultsProps): Reac
   const markersError = changes.error ?? notes.error;
 
   return (
-    <RunState noun="query" run={run}>
+    <RunState
+      noun="query"
+      onRetry={() => {
+        void run.refetch();
+        // Loads the "All groups" row again too, as Run does. `refetchQueries` skips the row's query
+        // when it's disabled.
+        void api.queryClient.refetchQueries({
+          queryKey: allGroupsOptions(api, spec).queryKey,
+          exact: true,
+        });
+      }}
+      run={run}
+    >
       {(result) => (
         <>
           <Results

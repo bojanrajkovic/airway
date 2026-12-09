@@ -1,21 +1,21 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import { RunState, type RunStateProps } from "../../src/explore/RunState.tsx";
 
 const ERROR = new Error("canceling statement due to statement timeout");
 
-/** Returns a run with `data` and `error`. Its "Try again" never finishes. */
+/** Returns a run with `data` and `error`. */
 const runOf = (data: string | undefined, error: Error | null): RunStateProps<string>["run"] => ({
   data,
   error,
   isFetching: false,
-  refetch: async () => await new Promise<never>(() => undefined),
 });
 
 const meta = {
   component: RunState<string>,
   args: {
     noun: "query",
+    onRetry: fn(),
     run: runOf(undefined, null),
     children: (result) => <p>{result}</p>,
   },

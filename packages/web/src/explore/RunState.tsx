@@ -4,12 +4,13 @@ import { errorText } from "./queries.ts";
 import styles from "./RunState.module.css";
 
 /**
- * Resolves to the `useQuery` result of a run, the word that the messages use for what ran, and the
- * function that renders the run's result.
+ * Resolves to the `useQuery` result of a run, the word that the messages use for what ran, the
+ * function that "Try again" calls, and the function that renders the run's result.
  */
 export type RunStateProps<Data> = {
-  run: Pick<UseQueryResult<Data>, "data" | "error" | "isFetching" | "refetch">;
+  run: Pick<UseQueryResult<Data>, "data" | "error" | "isFetching">;
   noun: "query" | "statement";
+  onRetry: () => void;
   children: (data: Data) => React.ReactNode;
 };
 
@@ -22,17 +23,16 @@ export type RunStateProps<Data> = {
  *   again.", the server's error, and "Try again" above it.
  * - Otherwise it renders `children` with the result.
  *
- * "Try again" runs the query again, and is disabled during that run.
+ * "Try again" calls `onRetry`, and is disabled while the query runs.
  */
-export function RunState<Data>({ run, noun, children }: RunStateProps<Data>): React.ReactNode {
+export function RunState<Data>({
+  run,
+  noun,
+  onRetry,
+  children,
+}: RunStateProps<Data>): React.ReactNode {
   const again = (
-    <Button
-      isDisabled={run.isFetching}
-      onPress={() => {
-        void run.refetch();
-      }}
-      variant="secondary"
-    >
+    <Button isDisabled={run.isFetching} onPress={onRetry} variant="secondary">
       Try again
     </Button>
   );
@@ -57,7 +57,8 @@ export function RunState<Data>({ run, noun, children }: RunStateProps<Data>): Re
       {run.error === null ? null : (
         <div className={styles.again} role="alert">
           <p className={styles.message}>
-            <strong>Couldn’t run the {noun} again.</strong> <span>{errorText(run.error)}</span>
+            <strong>Couldn’t run the {noun} again.</strong>{" "}
+            <span className={styles.reason}>{errorText(run.error)}</span>
           </p>
           {again}
         </div>
