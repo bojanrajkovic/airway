@@ -37,6 +37,7 @@ const states = (overrides: Partial<FileStates>): FileStates => ({
   ready: [],
   waiting: [],
   rejected: [],
+  unchanged: [],
   ...overrides,
 });
 

@@ -38,7 +38,7 @@ Each `ScannedFile` has its path relative to the folder, its kind, its night, and
 
 ## Readiness
 
-Files in the CPAP data folder can change while airway polls, so a file can be half-written. `checkVersions(ctx, seen, scan, { now, since })` in `ingest/versions.ts` sorts each scanned file into ready, waiting, or rejected. The poller keeps `seen` between polls, with one `SeenFile` per path. A `SeenFile` holds the file's size, its ctime, the time when that size and ctime were first seen, the parsed header, and the hash.
+Files in the CPAP data folder can change while airway polls, so a file can be half-written. `checkVersions(ctx, seen, scan, { now, since, imported })` in `ingest/versions.ts` sorts each scanned file into ready, waiting, rejected, or unchanged. The poller keeps `seen` between polls, with one `SeenFile` per path. A `SeenFile` holds the file's size, its ctime, the time when that size and ctime were first seen, the parsed header, and the hash.
 
 ```mermaid
 stateDiagram-v2
@@ -57,17 +57,30 @@ stateDiagram-v2
 - A rejected file is logged once per version at `warn`, with its path, reason, size, declared records, and records on disk.
 - `checkVersions` hashes a ready file once per version. It reads the whole file and hashes it with SHA-256 on Node's thread pool, inside an `ingest.hash` span. The main thread stays free while a rebuild hashes every file on the card. A file's version is its path, size, and hash.
 - `checkVersions` checks 16 files at a time. `ready`, `waiting`, and `rejected` each list their files in scan order.
-- When nothing in the folder changed, a poll runs the scan and skips the header reads and the hashing. After a restart, `seen` starts empty, so the first poll reads every header and the second hashes every file.
+- When nothing in the folder changed, a poll runs the scan and skips the header reads and the hashing.
 - `checkVersions` drops a path from `seen` when the scan no longer lists it. When a file can't be hashed, `checkVersions` logs the failure and drops the file from `seen`, so the next poll treats it as a new file and it waits again.
 
-The `ingest.readiness` span records how many files are ready, waiting, and rejected.
+The `ingest.readiness` span records how many files are ready, unchanged, waiting, and rejected.
+
+### Files that are already imported
+
+After a restart, `seen` starts empty. Without the `files` rows, the first poll would read every header, every file would wait 2 minutes again, and the second poll would hash every file. `checkVersions` skips that work when it has `imported`, the `files` rows that the poller reads at the start of each poll. Each row has the path, size, ctime, and hash of a file as ingest imported it.
+
+- A scanned file **matches** when `seen` has no entry for it and its size and ctime equal its row's. `files.ctime` has microsecond precision, so the comparison ignores differences below a microsecond. `checkVersions` adds a `seen` entry for a matched file, with the row's hash and an unread header. The file was stable when ingest imported it, so the file skips the 2-minute wait.
+- When every file in a night has an unread header and still has the size and ctime in its `seen` entry, `checkVersions` lists the night's files in `unchanged` and skips the header reads and the hashing for that night.
+- When a night also has a file that doesn't match, such as a new file or a rejected one, `checkVersions` reads the headers of the night's matched files and lists those files in `ready` with their rows' hashes. The new file waits 2 minutes as usual.
+- STR.edf and Identification.tgt are never `unchanged`, because the planner reads STR.edf's header on every poll. A matched root file is ready at once with its row's hash.
+- When the files' ctimes differ from their rows', every file is new to `checkVersions`, and the first two polls read every header and hash every file.
+- A rebuild passes an empty `imported`.
+
+Ingest hasn't read an `unchanged` file's header, and `UnchangedFile` omits the `edf` field, so the planner can't build a night's task from it. The planner plans only nights that have a new or changed ready file, so it never plans an unchanged night.
 
 ## Planning
 
 `planNights(states, imported)` in `ingest/planner.ts` turns the files' readiness into a `NightPlan`. `imported` holds the versions in `derived.files`: path, size, and SHA-256.
 
 - **A whole night waits** while any of its files waits, so ingest never imports a night from only some of its files. The night also waits until STR.edf is ready and has a record for that night. STR.edf's header names the day of its first record, and each whole record after that is the next day.
-- **A night that isn't waiting is imported** when one of its ready files is new or has a different size or hash.
+- **A night that isn't waiting is imported** when one of its ready files is new or has a different size or hash. Ingest skips a night whose files are all [`unchanged`](#files-that-are-already-imported).
 - **A rejected file is left out.** Ingest imports the night without the file, so a truncated file can't block the night indefinitely. Ingest writes `files` rows only for the files it imports. When the complete file arrives later, the planner treats it as a new file, and ingest rebuilds the night's rows with it.
 - **A night keeps its rows when one of its files leaves the CPAP data folder.** The rows stay until the next rebuild, which reads only what's in the folder. A rebuild fails before it drops those nights, unless `allowDroppedNights` is true ([Rebuild](#rebuild)).
 - **`rewriteStrTables`** is true when STR.edf or Identification.tgt has a new ready version. Both feed the STR.edf tables.

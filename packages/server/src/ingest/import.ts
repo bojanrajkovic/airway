@@ -20,7 +20,7 @@ import type { SeenFile } from "./readiness.ts";
 import { scanCpapData, type ScanError, type ScannedFile } from "./scan.ts";
 import type { NightFiles } from "./segments.ts";
 import { readStr, type StrFile } from "./str.ts";
-import { checkVersions, type FileStates, type FileVersion } from "./versions.ts";
+import { checkVersions, type FileStates, type ImportedFile } from "./versions.ts";
 import { checkStrHistory, writeStr } from "./write-str.ts";
 import { writeNight, writePercentiles } from "./write.ts";
 
@@ -279,7 +279,7 @@ export function loadNights(
     seen,
     since,
   }: {
-    imported: readonly FileVersion[];
+    imported: readonly ImportedFile[];
     seen: Map<string, SeenFile>;
     since: (file: ScannedFile) => Temporal.Instant;
   },
@@ -287,7 +287,7 @@ export function loadNights(
   const { ctx } = pass;
 
   return scanCpapData(ctx)
-    .andThen((scan) => checkVersions(ctx, seen, scan, { now: ctx.clock(), since }))
+    .andThen((scan) => checkVersions(ctx, seen, scan, { now: ctx.clock(), since, imported }))
     .andThen((states): ResultAsync<LoadedNights, ImportError> => {
       if (!states.ready.some(({ kind }) => kind === FileKind.Str)) {
         pass.span.setAttribute("airway.ingest.nights_planned", 0);
@@ -361,7 +361,7 @@ export function importFolder(
   ctx: AppContext,
   target: { client: pg.ClientBase; pool: pg.Pool; schema: DerivedSchema },
   state: {
-    imported: readonly FileVersion[];
+    imported: readonly ImportedFile[];
     seen: Map<string, SeenFile>;
     since: (file: ScannedFile) => Temporal.Instant;
   },

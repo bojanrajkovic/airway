@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmod, rm, writeFile } from "node:fs/promises";
+import { chmod, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { FileKind } from "@airway/contract/derived/values";
 import { EdgeCaseName } from "@airway/synthetic/cases";
@@ -7,7 +7,7 @@ import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { SeenFile } from "../../src/ingest/readiness.ts";
 import { scanCpapData, type ScannedFile } from "../../src/ingest/scan.ts";
-import { checkVersions, type FileStates } from "../../src/ingest/versions.ts";
+import { checkVersions, type FileStates, type ImportedFile } from "../../src/ingest/versions.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
 import {
   capturingLogger,
@@ -34,11 +34,17 @@ async function poll(
   ctx: AppContext,
   seen: Map<string, SeenFile>,
   now: Temporal.Instant,
-  since: (file: ScannedFile) => Temporal.Instant = () => now,
+  {
+    since = () => now,
+    imported = [],
+  }: {
+    since?: (file: ScannedFile) => Temporal.Instant;
+    imported?: readonly ImportedFile[];
+  } = {},
 ): Promise<Poll> {
   spans.reset();
   const scan = (await scanCpapData(ctx))._unsafeUnwrap();
-  const states = (await checkVersions(ctx, seen, scan, { now, since }))._unsafeUnwrap();
+  const states = (await checkVersions(ctx, seen, scan, { now, since, imported }))._unsafeUnwrap();
   const count = (name: string): number =>
     spans.getFinishedSpans().filter((span) => span.name === name).length;
 
@@ -146,7 +152,9 @@ describe("checkVersions", () => {
     const ctx = folderContext(await writeFolder(syntheticFolder(1)));
     const byCtime = (file: ScannedFile): Temporal.Instant => file.ctime;
 
-    const later = await poll(ctx, new Map(), Temporal.Now.instant().add({ minutes: 3 }), byCtime);
+    const later = await poll(ctx, new Map(), Temporal.Now.instant().add({ minutes: 3 }), {
+      since: byCtime,
+    });
 
     expect(later).toMatchObject({ waiting: [], rejected: [] });
     expect(later.ready.length).toBeGreaterThan(0);
@@ -157,12 +165,9 @@ describe("checkVersions", () => {
     const scan = (await scanCpapData(ctx))._unsafeUnwrap();
     const byCtime = (file: ScannedFile): Temporal.Instant => file.ctime;
 
-    const { ready } = await poll(
-      ctx,
-      new Map(),
-      Temporal.Now.instant().add({ minutes: 3 }),
-      byCtime,
-    );
+    const { ready } = await poll(ctx, new Map(), Temporal.Now.instant().add({ minutes: 3 }), {
+      since: byCtime,
+    });
 
     expect(scan.files.length).toBeGreaterThan(16);
     expect(ready.map(({ path }) => path)).toEqual(scan.files.map(({ path }) => path));
@@ -172,7 +177,9 @@ describe("checkVersions", () => {
     const ctx = folderContext(await writeFolder(syntheticFolder(1)));
     const byCtime = (file: ScannedFile): Temporal.Instant => file.ctime;
 
-    const soon = await poll(ctx, new Map(), Temporal.Now.instant().add({ seconds: 30 }), byCtime);
+    const soon = await poll(ctx, new Map(), Temporal.Now.instant().add({ seconds: 30 }), {
+      since: byCtime,
+    });
 
     expect(soon.ready).toEqual([]);
     expect(soon.waiting.length).toBeGreaterThan(0);
@@ -189,5 +196,100 @@ describe("checkVersions", () => {
     await poll(ctx, seen, at(2));
 
     expect(seen.has("Identification.tgt")).toBe(false);
+  });
+});
+describe("checkVersions with imported files", () => {
+  // Returns the folder's ready files as `files` rows, as a poll would read them after a restart.
+  async function importedFrom(ctx: AppContext): Promise<ImportedFile[]> {
+    const seen = new Map<string, SeenFile>();
+    await poll(ctx, seen, at(0));
+
+    return (await poll(ctx, seen, at(2))).ready.map(({ path, size, sha256, ctime }) => ({
+      path,
+      size,
+      sha256,
+      // `files.ctime` has microsecond precision.
+      ctime: ctime.round({ smallestUnit: "microsecond", roundingMode: "trunc" }),
+    }));
+  }
+
+  const inNight = ({ path }: { path: string }): boolean => path.startsWith("DATALOG/");
+  const sortedPaths = (files: readonly { path: string }[]): string[] =>
+    files.map(({ path }) => path).toSorted((a, b) => a.localeCompare(b));
+
+  it("reads only STR.edf's header and skips every hash when every file matches its row", async () => {
+    const ctx = folderContext(await writeFolder(syntheticFolder(2)));
+    const imported = await importedFrom(ctx);
+
+    const first = await poll(ctx, new Map(), at(10), { imported });
+
+    expect(first.unchanged).toHaveLength(imported.filter(inNight).length);
+    expect(first.unchanged.map(({ sha256 }) => sha256)).toEqual(
+      imported.filter(inNight).map(({ sha256 }) => sha256),
+    );
+    // STR.edf is the only EDF file outside the night folders.
+    expect(sortedPaths(first.ready)).toEqual(sortedPaths(imported.filter((row) => !inNight(row))));
+    expect(first).toMatchObject({ waiting: [], rejected: [], reads: 1, hashes: 0 });
+  });
+
+  it("lists the same files in `unchanged` on the next poll and skips every header read and hash", async () => {
+    const ctx = folderContext(await writeFolder(syntheticFolder(2)));
+    const imported = await importedFrom(ctx);
+    const seen = new Map<string, SeenFile>();
+    await poll(ctx, seen, at(10), { imported });
+
+    const second = await poll(ctx, seen, at(15), { imported });
+
+    expect(second.unchanged).toHaveLength(imported.filter(inNight).length);
+    expect(sortedPaths(second.ready)).toEqual(sortedPaths(imported.filter((row) => !inNight(row))));
+    expect(second).toMatchObject({ waiting: [], reads: 0, hashes: 0 });
+  });
+
+  it("reads every header of a night when one of its files changed, and hashes only that file", async () => {
+    const root = await writeFolder(syntheticFolder(2));
+    const ctx = folderContext(root);
+    const imported = await importedFrom(ctx);
+    const changed = imported.find(({ path }) => path.endsWith("_BRP.edf"));
+    const night = changed?.path.split("/")[1] ?? "";
+    const others = imported.filter(
+      ({ path }) => path.startsWith(`DATALOG/${night}/`) && path !== changed?.path,
+    );
+    const ready = [...others, ...imported.filter((row) => !inNight(row))];
+    await writeFile(
+      join(root, changed?.path ?? ""),
+      await readFile(join(root, changed?.path ?? "")),
+    );
+    const seen = new Map<string, SeenFile>();
+
+    const first = await poll(ctx, seen, at(10), { imported });
+    const second = await poll(ctx, seen, at(12), { imported });
+
+    // The rewritten file waits 2 minutes. The night's other files are ready at once, with their
+    // headers read and their rows' hashes.
+    expect(first.waiting.map(({ path }) => path)).toContain(changed?.path);
+    expect(sortedPaths(first.ready)).toEqual(sortedPaths(ready));
+    expect(first.ready.map(({ sha256 }) => sha256).toSorted((a, b) => a.localeCompare(b))).toEqual(
+      ready.map(({ sha256 }) => sha256).toSorted((a, b) => a.localeCompare(b)),
+    );
+    expect(first.hashes).toBe(0);
+    expect(first.unchanged).toHaveLength(imported.filter(inNight).length - others.length - 1);
+    // The poll reads the headers of STR.edf, the rewritten file, and the night's other EDF files.
+    expect(first.reads).toBe(2 + others.filter(({ path }) => path.endsWith(".edf")).length);
+    expect(second.ready.map(({ path }) => path)).toContain(changed?.path);
+    expect(second.hashes).toBeGreaterThan(0);
+    expect(second.unchanged).toHaveLength(first.unchanged.length);
+  });
+
+  it("makes every file wait when the rows' ctimes differ from the files'", async () => {
+    const ctx = folderContext(await writeFolder(syntheticFolder(1)));
+    const imported = (await importedFrom(ctx)).map((row) => ({
+      ...row,
+      ctime: row.ctime.subtract({ seconds: 1 }),
+    }));
+
+    const first = await poll(ctx, new Map(), at(10), { imported });
+
+    expect(first).toMatchObject({ unchanged: [], ready: [], hashes: 0 });
+    expect(first.waiting).toHaveLength(imported.length);
   });
 });

@@ -20,13 +20,28 @@ export type ReadyFile = ScannedFile & FileVersion & { edf: EdfFileHeaders | null
 
 export type RejectedFile = ScannedFile & { reason: RejectReason };
 
+/** The path, size, ctime, and hash of a file as ingest imported it, read from its `files` row. */
+export type ImportedFile = FileVersion & Pick<FileRow, "ctime">;
+
+/**
+ * Describes a file in a night where every file matches its `files` row. Ingest hasn't read its
+ * header, so the planner can't build a task from it.
+ */
+export type UnchangedFile = ScannedFile & FileVersion;
+
 /** Groups the scanned files by readiness. */
-export type FileStates = { ready: ReadyFile[]; waiting: ScannedFile[]; rejected: RejectedFile[] };
+export type FileStates = {
+  ready: ReadyFile[];
+  waiting: ScannedFile[];
+  rejected: RejectedFile[];
+  unchanged: UnchangedFile[];
+};
 
 type HashError = { kind: "hash_failed"; path: string; cause: unknown };
 
 type Checked =
   | { state: "ready"; file: ReadyFile }
+  | { state: "unchanged"; file: UnchangedFile }
   | { state: "waiting"; file: ScannedFile }
   | { state: "rejected"; file: RejectedFile };
 
@@ -42,6 +57,13 @@ const CONCURRENT_FILES = 16;
  * - A rejected file is logged once per version.
  * - Paths missing from the scan are removed from `seen`.
  *
+ * `imported` lists the `files` rows. When this process sees a file for the first time and the
+ * file's size and ctime match its row, `checkVersions` reuses the row's hash and skips the 2-minute
+ * wait. When every file in a night matches, `checkVersions` lists the night's files in `unchanged`
+ * and skips their header reads. The planner plans only nights with a new file, so it never reads
+ * those headers. After a restart, a poll of an unchanged folder reads only the headers of STR.edf
+ * and of nights that have a file without a row.
+ *
  * `since(file)` returns the time at which a new size and ctime count as first seen. Polls pass
  * `() => now`, so a file waits 2 minutes. A rebuild passes the file's ctime, so a file whose ctime
  * is more than 2 minutes old is ready on the first check.
@@ -50,12 +72,17 @@ export function checkVersions(
   ctx: AppContext,
   seen: Map<string, SeenFile>,
   scan: Scan,
-  clock: { now: Temporal.Instant; since: (file: ScannedFile) => Temporal.Instant },
+  inputs: {
+    now: Temporal.Instant;
+    since: (file: ScannedFile) => Temporal.Instant;
+    imported: readonly ImportedFile[];
+  },
 ): ResultAsync<FileStates, never> {
   return inSpanAsync("ingest.readiness", (span) =>
-    ResultAsync.fromSafePromise(sort(ctx, seen, scan, clock)).map((states) => {
+    ResultAsync.fromSafePromise(sort(ctx, seen, scan, inputs)).map((states) => {
       span.setAttributes({
         "airway.files.ready": states.ready.length,
+        "airway.files.unchanged": states.unchanged.length,
         "airway.files.waiting": states.waiting.length,
         "airway.files.rejected": states.rejected.length,
       });
@@ -69,10 +96,18 @@ async function sort(
   ctx: AppContext,
   seen: Map<string, SeenFile>,
   scan: Scan,
-  { now, since }: { now: Temporal.Instant; since: (file: ScannedFile) => Temporal.Instant },
+  {
+    now,
+    since,
+    imported,
+  }: {
+    now: Temporal.Instant;
+    since: (file: ScannedFile) => Temporal.Instant;
+    imported: readonly ImportedFile[];
+  },
 ): Promise<FileStates> {
   const logger = ctx.logger.child({ module: "ingest.readiness" });
-  const states: FileStates = { ready: [], waiting: [], rejected: [] };
+  const states: FileStates = { ready: [], waiting: [], rejected: [], unchanged: [] };
   const scanned = new Set(scan.files.map(({ path }) => path));
 
   for (const path of seen.keys()) {
@@ -81,8 +116,17 @@ async function sort(
     }
   }
 
+  rememberImported(seen, scan, imported);
+
+  const unchanged = unchangedNights(seen, scan);
+
   const check = async (file: ScannedFile): Promise<Checked> => {
     const previous = seen.get(file.path);
+
+    if (previous?.sha256 != null && file.night !== null && unchanged.has(file.night.toString())) {
+      return { state: "unchanged", file: { ...file, sha256: previous.sha256 } };
+    }
+
     const current = await update(ctx, previous, file, since);
     seen.set(file.path, current);
 
@@ -129,6 +173,8 @@ async function sort(
   for (const checked of await pMap(scan.files, check, { concurrency: CONCURRENT_FILES })) {
     if (checked.state === "ready") {
       states.ready.push(checked.file);
+    } else if (checked.state === "unchanged") {
+      states.unchanged.push(checked.file);
     } else if (checked.state === "rejected") {
       states.rejected.push(checked.file);
     } else {
@@ -139,10 +185,75 @@ async function sort(
   return states;
 }
 
+const sameVersion = (
+  a: Pick<ScannedFile, "size" | "ctime">,
+  b: Pick<ScannedFile, "size" | "ctime">,
+): boolean =>
+  // `files.ctime` has microsecond precision and the scan's ctime has nanosecond precision, so
+  // ctimes less than a microsecond apart count as equal.
+  a.size === b.size &&
+  Temporal.Duration.compare(a.ctime.since(b.ctime).abs(), { microseconds: 1 }) < 0;
+
+// A file that matches its `files` row was stable when ingest imported it, so its `since` is the
+// epoch and it never waits.
+const IMPORTED_SINCE = Temporal.Instant.fromEpochMilliseconds(0);
+
+/**
+ * Adds an entry to `seen` for each scanned file that is missing from `seen` and matches its `files`
+ * row. The entry has the row's hash and an unread header.
+ */
+function rememberImported(
+  seen: Map<string, SeenFile>,
+  scan: Scan,
+  imported: readonly ImportedFile[],
+): void {
+  const rows = new Map(imported.map((row) => [row.path, row]));
+
+  for (const file of scan.files) {
+    const row = rows.get(file.path);
+
+    if (row !== undefined && !seen.has(file.path) && sameVersion(file, row)) {
+      seen.set(file.path, {
+        size: file.size,
+        ctime: file.ctime,
+        since: IMPORTED_SINCE,
+        header: { kind: "unread" },
+        sha256: row.sha256,
+        rejectionLogged: false,
+      });
+    }
+  }
+}
+
+/**
+ * Returns the nights where every scanned file has an unread header and the same size and ctime as
+ * its `seen` entry.
+ */
+function unchangedNights(seen: ReadonlyMap<string, SeenFile>, scan: Scan): Set<string> {
+  const changed = new Set<string>();
+  const nights = new Set<string>();
+
+  for (const file of scan.files) {
+    const night = file.night?.toString();
+    const entry = seen.get(file.path);
+
+    if (night !== undefined) {
+      nights.add(night);
+
+      if (entry?.header.kind !== "unread" || !sameVersion(file, entry)) {
+        changed.add(night);
+      }
+    }
+  }
+
+  return nights.difference(changed);
+}
+
 /**
  * Returns the previous entry when the file's size and ctime are unchanged, and a new entry
  * otherwise. When an I/O error stopped the header read, every poll reads the header again and
- * keeps the entry's `since`.
+ * keeps the entry's `since`. When an unchanged entry has an unread header, `update` reads the
+ * header and returns the entry with the same hash.
  */
 async function update(
   ctx: AppContext,
@@ -156,6 +267,10 @@ async function update(
       : undefined;
   const ioFailed =
     unchanged?.header.kind === "failed" && unchanged.header.error.kind === "read_failed";
+
+  if (unchanged?.header.kind === "unread") {
+    return { ...unchanged, header: await readHeaderOf(ctx, file) };
+  }
 
   if (unchanged !== undefined && !ioFailed) {
     return unchanged;

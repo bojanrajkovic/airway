@@ -10,7 +10,7 @@ import { importFolder } from "../../src/ingest/import.ts";
 import { ImportMetrics } from "../../src/ingest/metrics.ts";
 import type { SeenFile } from "../../src/ingest/readiness.ts";
 import type { ScannedFile } from "../../src/ingest/scan.ts";
-import type { FileVersion } from "../../src/ingest/versions.ts";
+import type { ImportedFile } from "../../src/ingest/versions.ts";
 import { importContext, syntheticFolder } from "../support/cpap-folder.ts";
 
 // The tests in this file share one database, so each test drops and recreates the `derived` schema.
@@ -29,12 +29,17 @@ function poolFor(databaseUrl: string): pg.Pool {
 const byCtime = (file: ScannedFile): Temporal.Instant => file.ctime;
 const metrics = new ImportMetrics();
 
-const Version = z.object({ path: z.string(), size: z.coerce.number(), sha256: z.string() });
+const Version = z.object({
+  path: z.string(),
+  size: z.coerce.number(),
+  sha256: z.string(),
+  ctime: z.date().transform((date) => Temporal.Instant.fromEpochMilliseconds(date.getTime())),
+});
 
-async function importedVersions(client: pg.ClientBase): Promise<FileVersion[]> {
+async function importedVersions(client: pg.ClientBase): Promise<ImportedFile[]> {
   return z
     .array(Version)
-    .parse((await client.query("select path, size, sha256 from derived.files")).rows);
+    .parse((await client.query("select path, size, sha256, ctime from derived.files")).rows);
 }
 
 async function count(client: pg.ClientBase, table: string): Promise<number> {
