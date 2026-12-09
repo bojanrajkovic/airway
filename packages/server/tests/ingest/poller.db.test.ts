@@ -13,7 +13,7 @@ import {
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../src/db/lock.ts";
 import { DERIVED_SCHEMA_HASH } from "../../src/ingest/meta.ts";
-import { POLL_INTERVAL, startPoller } from "../../src/ingest/poller.ts";
+import { LOCK_RETRY_INTERVAL, POLL_INTERVAL, startPoller } from "../../src/ingest/poller.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
 import { importContext, syntheticFolder } from "../support/cpap-folder.ts";
 
@@ -208,7 +208,7 @@ test("returns `failed` while nights fail to import, and records last_success onc
   expect(await lastSuccess()).toHaveLength(1);
 });
 
-test("returns `skipped`, leaves the span status unset, and records no last_success while another session holds the lock", async ({
+test("returns `skipped`, leaves the span status unset, and records no last_success while another session holds the lock, then polls again 10 seconds later", async ({
   databaseUrl,
 }) => {
   const { ctx } = await polling(databaseUrl, 1);
@@ -226,11 +226,15 @@ test("returns `skipped`, leaves the span status unset, and records no last_succe
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   released.resolve(undefined);
   await holding;
-  await poller[Symbol.asyncDispose]();
 
   expect(lastOutcome()).toBe("skipped");
   expect(pollSpans()[0]?.status.code).not.toBe(SpanStatusCode.ERROR);
   expect(await lastSuccess()).toEqual([]);
+
+  await nextPoll(LOCK_RETRY_INTERVAL);
+  await poller[Symbol.asyncDispose]();
+
+  expect(lastOutcome()).toBe("waiting");
 });
 
 test("returns version_mismatch and leaves files and last_success empty when derived.meta stores another version", async ({

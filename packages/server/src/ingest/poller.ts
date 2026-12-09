@@ -16,6 +16,8 @@ import type { ImportedFile } from "./versions.ts";
 
 /** Defines the wait between the end of one poll and the start of the next. */
 export const POLL_INTERVAL = Temporal.Duration.from({ minutes: 5 });
+/** Defines the wait before the next poll after a poll that ended as `skipped`. */
+export const LOCK_RETRY_INTERVAL = Temporal.Duration.from({ seconds: 10 });
 
 type UnusableDerived = { kind: "version_mismatch"; stored: number } | { kind: "derived_empty" };
 type PollError = ImportError | QueryError | LockFailure | UnusableDerived;
@@ -210,12 +212,14 @@ async function poll(state: PollerState): Promise<PollOutcome["kind"]> {
 }
 
 /**
- * Polls the CPAP data folder immediately, then `POLL_INTERVAL` after each poll ends, so polls
- * never overlap. Disposing the result cancels the next poll and waits for the poll in flight.
+ * Polls the CPAP data folder immediately, then again after each poll ends, so polls never overlap.
+ * The wait is `POLL_INTERVAL`, or `LOCK_RETRY_INTERVAL` after a skipped poll. Disposing the result cancels the next poll and waits for the poll in flight.
  *
- * Each poll takes airway's advisory lock in try mode and ends as `skipped` when another session holds it.
- * Otherwise it runs `importFolder` against derived. After each `ok` poll, it records the poll's
- * start time in the `airway.ingest.last_success` gauge.
+ * Each poll takes airway's advisory lock in try mode. When another session holds the lock, the poll
+ * ends as `skipped`, and the poller polls again after `LOCK_RETRY_INTERVAL`. The retry is short
+ * because the startup notes migration holds the lock for a few milliseconds while the first poll
+ * runs. When the poll takes the lock, it runs `importFolder` against derived. After each `ok` poll,
+ * it records the poll's start time in the `airway.ingest.last_success` gauge.
  *
  * When a poll ends as `derived_empty`, the poller stops and calls `onDerivedEmpty`, so the caller
  * can rebuild derived.
@@ -256,7 +260,9 @@ export function startPoller(
             stopped = true;
             onDerivedEmpty();
           } else if (!stopped) {
-            schedule(POLL_INTERVAL.total("milliseconds"));
+            const delay = kind === "skipped" ? LOCK_RETRY_INTERVAL : POLL_INTERVAL;
+
+            schedule(delay.total("milliseconds"));
           }
         });
     }, delay);
