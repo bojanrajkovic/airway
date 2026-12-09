@@ -37,6 +37,23 @@ describe("readSignals", () => {
     expect(Array.from(signals["Leak.2s"])).toEqual([expect.closeTo(1, 10), Number.NaN]);
   });
 
+  it("returns NaN for samples outside the digital range and scaled values for samples at its ends", () => {
+    const bytes = withSamples(fields(4), [
+      [0, 0, -1, 0],
+      [0, 0, 0, 0],
+      [0, 0, 100, 0],
+      [0, 0, 101, 0],
+    ]);
+    const signals = readSignals(bytes, readable(bytes), ["Leak.2s"])._unsafeUnwrap();
+
+    expect(Array.from(signals["Leak.2s"])).toEqual([
+      Number.NaN,
+      0,
+      expect.closeTo(2, 10),
+      Number.NaN,
+    ]);
+  });
+
   it("reads only the records in the given range", () => {
     const bytes = withSamples(
       fields(6),

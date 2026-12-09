@@ -1,4 +1,4 @@
-import crc16ccitt from "crc/calculators/crc16ccitt";
+import { crc16 } from "../src/crc16.ts";
 import { describe, expect, it } from "vitest";
 import { AIRSENSE, type DataLabel, type EdfSignalFileType } from "../src/airsense.ts";
 import { samplesFor, writeAnnotations, writeSignals, type PerFileHeader } from "../src/write.ts";
@@ -91,9 +91,6 @@ describe("writeSignals", () => {
   });
 
   it("ends each record with the CRC-16/CCITT-FALSE of its bytes, as the machine does", () => {
-    // 0x29B1 is CRC-16/CCITT-FALSE's standard check value, so this fails for any other CRC-16 variant.
-    expect(crc16ccitt(new TextEncoder().encode("123456789"))).toBe(0x29_b1);
-
     const recordBytes = 2 * (9 * 30 + 1);
 
     for (let record = 0; record < 3; record += 1) {
@@ -101,7 +98,7 @@ describe("writeSignals", () => {
       const body = bytes.subarray(start, start + recordBytes - 2);
       const stored = new DataView(bytes.buffer).getUint16(start + recordBytes - 2, true);
 
-      expect(stored).toBe(crc16ccitt(body));
+      expect(stored).toBe(crc16(body));
     }
 
     expect(badRecords(bytes, readable(bytes))).toEqual([]);

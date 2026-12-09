@@ -83,19 +83,42 @@ export function readRecords<L extends string>(
     const physicalMin = Number(signal.physicalMin);
     const scale = step(signal);
     const values = new Float64Array(records * per);
+    const offset = offsets[index] ?? 0;
     let i = 0;
+    // `outside` goes negative when any sample falls outside the digital range. The code checks it
+    // once, after the loop, because V8 runs the loop about 3x slower with a range check on every
+    // sample. The header's digital fields are at most 8 characters, so `digital - digitalMin` and
+    // `digitalMax - digital` fit in an int32, and a negative one keeps `outside` negative after the
+    // bitwise OR.
+    let outside = 0;
 
     for (let record = 0; record < records; record += 1) {
-      const start = record * stride + (offsets[index] ?? 0);
+      const start = record * stride + offset;
 
       for (let sample = 0; sample < per; sample += 1) {
         const digital = view.getInt16(start + 2 * sample, true);
 
-        values[i] =
-          digital < digitalMin || digital > digitalMax
-            ? Number.NaN
-            : physicalMin + (digital - digitalMin) * scale;
+        values[i] = physicalMin + (digital - digitalMin) * scale;
+        outside |= (digital - digitalMin) | (digitalMax - digital);
         i += 1;
+      }
+    }
+
+    if (outside < 0) {
+      i = 0;
+
+      for (let record = 0; record < records; record += 1) {
+        const start = record * stride + offset;
+
+        for (let sample = 0; sample < per; sample += 1) {
+          const digital = view.getInt16(start + 2 * sample, true);
+
+          if (digital < digitalMin || digital > digitalMax) {
+            values[i] = Number.NaN;
+          }
+
+          i += 1;
+        }
       }
     }
 
