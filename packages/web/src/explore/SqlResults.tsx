@@ -1,14 +1,12 @@
 import { WEB_ROW_LIMIT } from "@airway/contract/api/query";
 import type { SqlResult } from "@airway/contract/api/sql";
 import { useId } from "react";
-import { Chart } from "../charts/Chart.tsx";
-import { useChartTheme } from "../charts/theme.ts";
 import { formatNumber } from "../lib/format.ts";
-import { ResultTable } from "../ui/ResultTable.tsx";
-import chartStyles from "./ChartPanel.module.css";
-import { CHART_HEIGHT, lineSeries } from "../ui/lineSeries.ts";
 import { ResultsSection } from "../ui/ResultsSection.tsx";
-import { sqlChart, sqlColumns } from "./sqlResult.ts";
+import { ResultTable } from "../ui/ResultTable.tsx";
+import { tableChart } from "../ui/tableChart.ts";
+import { TableCharts } from "../ui/TableCharts.tsx";
+import { sqlColumns } from "./sqlResult.ts";
 
 /** Resolves to a SQL statement's result and when the statement ran. */
 export type SqlResultsProps = { result: SqlResult; ranAt: Temporal.Instant };
@@ -17,50 +15,20 @@ export type SqlResultsProps = { result: SqlResult; ranAt: Temporal.Instant };
  * Renders a SQL statement's result in a `ResultsSection`:
  *
  * - a header line that says when the statement ran and how many rows it returned;
- * - one line chart for each of the first ten number columns, when `sqlChart` finds a time column
+ * - one line chart for each of the first ten number columns, when `tableChart` finds a time column
  *   to chart them over;
  * - a banner when the server truncated the result;
  * - the table, with values in stored units.
- *
- * The charts ignore clicks and keys, and the table is their text alternative.
  */
 export function SqlResults({ result, ranAt }: SqlResultsProps): React.JSX.Element {
-  const theme = useChartTheme();
   const tableId = useId();
-  const chart = sqlChart(result);
+  const columns = sqlColumns(result);
+  const chart = tableChart(columns, result.rows);
   const limit = formatNumber(WEB_ROW_LIMIT, 0);
 
   return (
     <ResultsSection
-      charts={
-        chart === null ? null : (
-          <div className={chartStyles.panel}>
-            {chart.lines.map(({ column, unit, data }, index) => (
-              // Two columns of a result can have the same name.
-              // oxlint-disable-next-line react/no-array-index-key -- the lines keep their order
-              <section className={chartStyles.chart} key={index}>
-                <h3 className={chartStyles.heading}>{column}</h3>
-                <Chart
-                  aria-describedby={tableId}
-                  aria-label={`Line chart of ${column}`}
-                  height={CHART_HEIGHT}
-                  option={{ yAxis: { type: "value", splitNumber: 2 } }}
-                  series={[
-                    lineSeries({
-                      name: column,
-                      unit,
-                      data,
-                      color: theme.series[0] ?? "",
-                      dashed: false,
-                    }),
-                  ]}
-                  x={chart.x}
-                />
-              </section>
-            ))}
-          </div>
-        )
-      }
+      charts={chart === null ? null : <TableCharts chart={chart} tableId={tableId} />}
       count={result.rows.length}
       noun="row"
       ranAt={ranAt}
@@ -74,7 +42,7 @@ export function SqlResults({ result, ranAt }: SqlResultsProps): React.JSX.Elemen
     >
       <ResultTable
         aria-label="Results"
-        columns={sqlColumns(result)}
+        columns={columns}
         footer={null}
         id={tableId}
         rows={result.rows.map((cells, index) => ({ id: String(index), cells, lead: null }))}
