@@ -52,7 +52,7 @@ catalog:
   hono: 4.13.23
   jose: 6.3.0
   libpg-query: 18.3.0
-  lucide-react: 1.87.0
+  lucide-react: 1.88.0
   neverthrow: 8.2.0
   oxfmt: 0.81.0
   oxlint: 1.96.0
