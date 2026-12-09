@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ResultAsync } from "neverthrow";
 import pMap from "p-map";
@@ -211,21 +210,20 @@ function logRejection(
   logger.warn({ path: file.path, reason, size: file.size, ...counts, ...error }, "file rejected");
 }
 
-/** Streams a file from the CPAP data folder and returns its SHA-256 in hex. */
+/**
+ * Reads a file from the CPAP data folder and returns its SHA-256 in hex.
+ *
+ * `crypto.subtle.digest` hashes on Node's thread pool, so the main thread stays free while a
+ * rebuild hashes every file on the card.
+ */
 function hash(ctx: AppContext, path: string): ResultAsync<string, HashError> {
   return inSpanAsync("ingest.hash", (span) => {
     span.setAttribute("airway.file.path", path);
 
     return ResultAsync.fromPromise(
-      new Promise<string>((resolve, reject) => {
-        const sha = createHash("sha256");
-        createReadStream(join(ctx.config.cpapDataPath, path))
-          .on("data", (chunk) => sha.update(chunk))
-          .on("end", () => {
-            resolve(sha.digest("hex"));
-          })
-          .on("error", reject);
-      }),
+      readFile(join(ctx.config.cpapDataPath, path))
+        .then(async (bytes) => await crypto.subtle.digest("SHA-256", bytes))
+        .then((digest) => Buffer.from(digest).toString("hex")),
       (cause): HashError => ({ kind: "hash_failed", path, cause }),
     );
   });
