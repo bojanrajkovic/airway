@@ -102,6 +102,34 @@ export const MissingNights: Story = {
   },
 };
 
+/**
+ * One row per event across New Year. One start time has a second other than 0, and the start
+ * dates fall in two years, so every cell in the `start` column shows its seconds and its year.
+ */
+export const SecondsAndYears: Story = {
+  args: {
+    result: {
+      columns: [
+        { name: "start", kind: "timestamp" },
+        { name: "duration", kind: "number" },
+      ],
+      rows: [
+        [Temporal.Instant.from("2026-12-31T08:14:07Z"), 12],
+        [Temporal.Instant.from("2027-01-01T09:30:00Z"), 18],
+      ],
+      truncated: false,
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("rowheader", { name: "Dec 31, 2026, 3:14:07 AM EST" }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole("rowheader", { name: "Jan 1, 2027, 4:30:00 AM EST" }),
+    ).toBeVisible();
+  },
+};
+
 /** One row per week, with the `timestamptz` that `date_trunc('week', ...)` returns. */
 export const WeekColumn: Story = {
   args: {

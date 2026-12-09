@@ -9,6 +9,7 @@ import {
   formatWallTime,
   nightLabel,
   rangeLabel,
+  timeFormat,
 } from "../../src/lib/format.ts";
 
 // Node's Intl puts thin spaces around the en dash of a date range.
@@ -204,6 +205,79 @@ describe("formatCell", () => {
     { cell: Temporal.PlainTime.from("21:00"), unit: undefined, text: "9:00 PM" },
   ])("writes $cell as $text", ({ cell, unit, text }) => {
     expect(formatCell(cell, unit, zone)).toBe(text);
+  });
+
+  it.each([
+    { cell: at("2026-12-02T10:14:07Z"), text: "Dec 2, 5:14:07 AM EST" },
+    { cell: at("2026-12-02T10:14Z"), text: "Dec 2, 5:14:00 AM EST" },
+    { cell: Temporal.PlainDateTime.from("2026-12-02T05:14"), text: "Dec 2, 5:14:00 AM" },
+    { cell: Temporal.PlainTime.from("21:00"), text: "9:00:00 PM" },
+    { cell: Temporal.PlainDate.from("2026-12-01"), text: "Dec 1" },
+  ])("writes $cell with seconds as $text", ({ cell, text }) => {
+    expect(formatCell(cell, undefined, zone, { seconds: true, year: false })).toBe(text);
+  });
+
+  it.each([
+    { cell: at("2026-12-02T10:14Z"), text: "Dec 2, 2026, 5:14 AM EST" },
+    { cell: Temporal.PlainDateTime.from("2026-12-02T05:14"), text: "Dec 2, 2026, 5:14 AM" },
+    { cell: Temporal.PlainDate.from("2026-12-01"), text: "Dec 1, 2026" },
+    { cell: Temporal.PlainTime.from("21:00"), text: "9:00 PM" },
+  ])("writes $cell with the year as $text", ({ cell, text }) => {
+    expect(formatCell(cell, undefined, zone, { seconds: false, year: true })).toBe(text);
+  });
+
+  it("with the default format, writes the seconds of a date and time without a zone when the time has a second other than 0", () => {
+    expect(formatCell(Temporal.PlainDateTime.from("2026-12-02T05:14:07"), undefined, zone)).toBe(
+      "Dec 2, 5:14:07 AM",
+    );
+  });
+});
+
+describe("timeFormat", () => {
+  const zone = "America/New_York";
+  const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
+  const wall = (iso: string): Temporal.PlainDateTime => Temporal.PlainDateTime.from(iso);
+
+  it("sets seconds and year to false for values on whole minutes in one year", () => {
+    expect(timeFormat([at("2026-12-02T10:14Z"), null, at("2026-03-02T10:15Z")], zone)).toEqual({
+      seconds: false,
+      year: false,
+    });
+  });
+
+  it.each([
+    { name: "an instant", cells: [at("2026-12-02T10:14Z"), at("2026-12-02T10:14:07Z")] },
+    {
+      name: "a date and time without a zone",
+      cells: [wall("2026-12-02T05:14"), wall("2026-12-02T05:14:07")],
+    },
+    { name: "a time of day", cells: [Temporal.PlainTime.from("05:14:07")] },
+  ])("sets seconds to true when $name has a second other than 0", ({ cells }) => {
+    expect(timeFormat(cells, zone).seconds).toBe(true);
+  });
+
+  it("sets seconds to false for an instant before 1970 on a whole minute", () => {
+    expect(timeFormat([at("1969-12-31T23:59Z")], zone).seconds).toBe(false);
+  });
+
+  it.each([
+    { name: "dates", cells: [date("2025-12-31"), date("2026-01-01")] },
+    {
+      name: "dates and times without a zone",
+      cells: [wall("2026-01-01T00:00"), wall("2025-12-31T23:59")],
+    },
+    { name: "instants", cells: [at("2025-12-31T12:00Z"), at("2026-01-01T12:00Z")] },
+  ])("sets year to true when $name fall in two years", ({ cells }) => {
+    expect(timeFormat(cells, zone).year).toBe(true);
+  });
+
+  // Both instants are on Dec 31, 2025 in New York. In UTC, the later instant is in 2026.
+  it("reads an instant's year in the zone", () => {
+    expect(timeFormat([at("2025-12-31T12:00Z"), at("2026-01-01T03:00Z")], zone).year).toBe(false);
+  });
+
+  it("sets seconds and year to false for a column without dates or times", () => {
+    expect(timeFormat([1, "a", null, true], zone)).toEqual({ seconds: false, year: false });
   });
 });
 

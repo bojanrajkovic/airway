@@ -194,12 +194,94 @@ export function rangeLabel({ step, from, to }: SummaryRange, buckets: number): s
 }
 
 /**
+ * Resolves to the format of the dates and times in one column. When `seconds` is true,
+ * `formatCell` writes every time with its seconds. When `year` is true, it writes every date with
+ * its year.
+ */
+export type TimeFormat = { seconds: boolean; year: boolean };
+
+const NO_SECONDS_OR_YEAR: TimeFormat = { seconds: false, year: false };
+const MILLISECONDS_PER_SECOND = 1000;
+
+/** Returns whether the time in `cell` has a second other than 0. */
+function hasSeconds(cell: Cell): boolean {
+  if (cell instanceof Temporal.Instant) {
+    // shortcut: `hasSeconds` reads the second from the epoch time, and that second is correct only
+    // when the home zone's offset is a whole number of minutes. If a result has instants from
+    // before the zone adopted a whole-minute offset, convert each instant to the zone and read its
+    // second there.
+    return Math.floor(cell.epochMilliseconds / MILLISECONDS_PER_SECOND) % SECONDS_PER_MINUTE !== 0;
+  }
+
+  return (
+    (cell instanceof Temporal.PlainDateTime || cell instanceof Temporal.PlainTime) &&
+    cell.second !== 0
+  );
+}
+
+/** Returns the calendar year in `zone` of the instant at `epochMilliseconds`. */
+const yearIn = (epochMilliseconds: number, zone: string): number =>
+  Temporal.Instant.fromEpochMilliseconds(epochMilliseconds).toZonedDateTimeISO(zone).year;
+
+/**
+ * Returns the format of the column that contains `cells`. `seconds` is true when a time in the
+ * column has a second other than 0. `year` is true when the column's dates fall in more than one
+ * calendar year. `timeFormat` reads an instant's year in `zone`.
+ */
+export function timeFormat(cells: Cell[], zone: string): TimeFormat {
+  const instants = cells.flatMap((cell) =>
+    cell instanceof Temporal.Instant ? [cell.epochMilliseconds] : [],
+  );
+  const years = cells.flatMap((cell) =>
+    cell instanceof Temporal.PlainDate || cell instanceof Temporal.PlainDateTime ? [cell.year] : [],
+  );
+  // A later instant is never in an earlier year, so the column's first and last years are the
+  // years of its earliest and latest instants. `timeFormat` converts only those two instants to
+  // `zone`, because converting every instant in a long column is slow.
+  const ends =
+    instants.length === 0
+      ? []
+      : [instants.reduce((a, b) => Math.min(a, b)), instants.reduce((a, b) => Math.max(a, b))].map(
+          (instant) => yearIn(instant, zone),
+        );
+
+  return {
+    seconds: cells.some(hasSeconds),
+    year: new Set([...years, ...ends]).size > 1,
+  };
+}
+
+/** Returns `date` as text such as `Dec 2`, or `Dec 2, 2026` when `year` is true. */
+const dateLabel = (date: Temporal.PlainDate, year: boolean): string =>
+  date.toLocaleString(navigator.language, {
+    month: "short",
+    day: "numeric",
+    ...(year && { year: "numeric" }),
+  });
+
+/**
  * Returns one value of a query result as text. A number rounds to its unit's decimals. A number
  * without a unit, such as a count, rounds to a whole number. An instant shows its date and time in `zone`,
  * such as `Dec 2, 5:14 AM EST`, and a date shows as `Dec 2`. A date and time without a zone shows
  * as written, such as `Dec 2, 5:14 AM`, and a time of day as `5:14 AM`. A null value is an en dash.
+ *
+ * `format` is the format that `timeFormat` returns for the value's column. When `format.seconds`
+ * is true, a time shows its seconds, such as `5:14:00 AM`. When `format.seconds` is false, an
+ * instant shows hours and minutes only, and a time without a zone shows its seconds only when it
+ * has a second other than 0. When `format.year` is true, a date shows its year, such as
+ * `Dec 2, 2026`.
  */
-export function formatCell(cell: Cell, unit: ColumnUnit | undefined, zone: string): string {
+export function formatCell(
+  cell: Cell,
+  unit: ColumnUnit | undefined,
+  zone: string,
+  format: TimeFormat = NO_SECONDS_OR_YEAR,
+): string {
+  const wallTime = (time: Temporal.PlainTime): string =>
+    format.seconds
+      ? time.toLocaleString(navigator.language, { timeStyle: "medium" })
+      : formatWallTime(time);
+
   if (cell === null) {
     return "–";
   }
@@ -210,20 +292,21 @@ export function formatCell(cell: Cell, unit: ColumnUnit | undefined, zone: strin
 
   if (cell instanceof Temporal.Instant) {
     const date = cell.toZonedDateTimeISO(zone).toPlainDate();
+    const time = clockTime(cell, zone, format.seconds ? "medium" : "short");
 
-    return `${shortNightLabel(date)}, ${formatInstant(cell, zone)}`;
+    return `${dateLabel(date, format.year)}, ${time} ${zoneAbbreviation(cell, zone)}`;
   }
 
   if (cell instanceof Temporal.PlainDate) {
-    return shortNightLabel(cell);
+    return dateLabel(cell, format.year);
   }
 
   if (cell instanceof Temporal.PlainDateTime) {
-    return `${shortNightLabel(cell.toPlainDate())}, ${formatWallTime(cell.toPlainTime())}`;
+    return `${dateLabel(cell.toPlainDate(), format.year)}, ${wallTime(cell.toPlainTime())}`;
   }
 
   if (cell instanceof Temporal.PlainTime) {
-    return formatWallTime(cell);
+    return wallTime(cell);
   }
 
   return String(cell);
