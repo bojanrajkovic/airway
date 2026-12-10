@@ -17,6 +17,7 @@
     "@tsconfig/node": "catalog:",
     "@tsconfig/strictest": "catalog:",
     "@types/node": "catalog:",
+    "fast-check": "catalog:",
     "vitest": "catalog:"
   }
 }

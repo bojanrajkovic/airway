@@ -51,7 +51,7 @@ flowchart TD
 
 1. One transaction reads the night's row, the BRP and PLD files of the segments that overlap the window (`derived.files` joined to `derived.segments`), and the events that overlap the window. A PLD recording that the machine split into two files gives two pieces.
 2. `readEdfRecords` reads each file ([Ingest](ingest.md#scanning)). It reads the header and then only the records that cover the window, so a 1-minute window reads about 6 KB of a BRP file. The window first widens to whole buckets, because a bucket can cross a record.
-3. `downsample` turns each signal's samples into a piece, and the service converts the piece to the display unit. A file's start time comes from its header, on the device's clock.
+3. `downsample` turns each signal's samples into a piece, and the service converts the piece to the display unit. `downsample` reads each bucket's lowest and highest value, or the raw samples, from the signal's `SampleReader`, so the server never allocates an array of every sample in the records. A file's start time comes from its header, on the device's clock.
 
 A window that overlaps no segment returns the four signals with empty lists of pieces. An event overlaps the window when it starts before the window ends and ends at or after the window's start.
 

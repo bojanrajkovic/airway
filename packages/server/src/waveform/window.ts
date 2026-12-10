@@ -144,14 +144,14 @@ export function piecesOf(
 ): SignalPiece[] {
   return SOURCES.filter((one) => one.kind === kind).flatMap(({ signal, header }) => {
     const recorded = signalOf(file, header.label, zone);
-    const values = samples[header.label];
+    const reader = samples[header.label];
 
-    if (recorded === undefined || values === undefined) {
+    if (recorded === undefined || reader === undefined) {
       return [];
     }
 
     const piece = downsample(
-      { ...recorded.clock, first: fromRecord * recorded.perRecord, values },
+      { ...recorded.clock, first: fromRecord * recorded.perRecord, samples: reader },
       window,
     );
 

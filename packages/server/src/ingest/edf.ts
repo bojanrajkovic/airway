@@ -28,7 +28,7 @@ import {
   type EdfReadError,
   type EdfWarning,
 } from "@airway/edf/header";
-import { readRecords, type EdfSamples, type RecordRange } from "@airway/edf/signals";
+import { sampleReaders, type RecordRange, type SampleReader } from "@airway/edf/signals";
 import type { Logger } from "../logger.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
@@ -258,13 +258,13 @@ export type RecordsRequest<L extends string> = {
 };
 
 /**
- * Holds the samples of the records that `readEdfRecords` read. `fromRecord` is the number of the
- * first record read, and `bytesRead` counts the record bytes.
+ * Holds the records that `readEdfRecords` read, with a reader for each signal's samples.
+ * `fromRecord` is the number of the first record read, and `bytesRead` counts the record bytes.
  */
 export type EdfRecords<L extends string> = {
   file: EdfFileHeaders;
   fromRecord: number;
-  samples: EdfSamples<L>;
+  samples: Readonly<Record<L, SampleReader>>;
   bytesRead: number;
 };
 
@@ -274,7 +274,7 @@ export type EdfRecords<L extends string> = {
  * records the path, the number of records read, and their bytes.
  *
  * Returns `file_changed` before it reads any records when the file is gone or its size differs
- * from `request.size`. A file that holds only a header returns empty sample arrays.
+ * from `request.size`. Returns readers with a `length` of 0 for a file that holds only a header.
  */
 export function readEdfRecords<L extends string>(
   ctx: Pick<AppContext, "config">,
@@ -306,7 +306,7 @@ export function readEdfRecords<L extends string>(
           ),
           readFailed(path),
         ).andThen(({ buffer, bytesRead }) =>
-          readRecords(buffer.subarray(0, bytesRead), file, labels)
+          sampleReaders(buffer.subarray(0, bytesRead), file, labels)
             .map((samples) => ({ file, fromRecord, samples, bytesRead }))
             .mapErr(withPath(path)),
         );

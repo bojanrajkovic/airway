@@ -152,8 +152,12 @@ describe("readEdfRecords", () => {
 
     // A BRP record holds 1,500 samples of each signal.
     expect(read.fromRecord).toBe(2);
-    expect(read.samples["Flow.40ms"]).toEqual(whole.samples["Flow.40ms"].subarray(3000, 6000));
-    expect(read.samples["Press.40ms"]).toEqual(whole.samples["Press.40ms"].subarray(3000, 6000));
+    expect(read.samples["Flow.40ms"].values(0, 3000)).toEqual(
+      Array.from(whole.samples["Flow.40ms"].subarray(3000, 6000)),
+    );
+    expect(read.samples["Press.40ms"].values(0, 3000)).toEqual(
+      Array.from(whole.samples["Press.40ms"].subarray(3000, 6000)),
+    );
     expect(read.bytesRead).toBe(2 * recordBytes(read.file));
     expect(read.bytesRead).toBeLessThan(brp.bytes.length / 10);
   });
@@ -164,9 +168,9 @@ describe("readEdfRecords", () => {
     const none = { ...request, range: () => ({ fromRecord: 1_000_000, toRecord: 1_000_001 }) };
     const whole = (await readEdfFile(ctx, brp.path, AIRSENSE.brp))._unsafeUnwrap().file;
 
-    expect((await readEdfRecords(ctx, brp.path, all))._unsafeUnwrap().samples["Flow.40ms"]).toEqual(
-      whole.samples["Flow.40ms"],
-    );
+    const flow = (await readEdfRecords(ctx, brp.path, all))._unsafeUnwrap().samples["Flow.40ms"];
+
+    expect(flow.values(0, flow.length)).toEqual(Array.from(whole.samples["Flow.40ms"]));
     expect((await readEdfRecords(ctx, brp.path, none))._unsafeUnwrap().bytesRead).toBe(0);
   });
 

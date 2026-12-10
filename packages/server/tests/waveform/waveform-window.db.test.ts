@@ -2,6 +2,8 @@ import { appendFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { WaveformSignal, type WaveformData } from "@airway/contract/api/waveform";
 import { FileKind } from "@airway/contract/derived/values";
+import { readHeader } from "@airway/edf/header";
+import { readRecords } from "@airway/edf/signals";
 import { loadDerived } from "@airway/synthetic/load";
 import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
@@ -131,6 +133,32 @@ describe("WaveformService.window", { timeout: 30_000 }, () => {
     expect(stored).toHaveLength(150);
     expect(leak?.kind === "samples" && leak.values).toEqual(
       stored.map((value): unknown => expect.closeTo(value, 6)),
+    );
+  });
+
+  test("returns each bucket's lowest and highest pressure from the BRP file", async ({
+    databaseUrl,
+  }) => {
+    const { window } = await reader(databaseUrl);
+    const from = START.add({ minutes: 10 });
+    const [pressure] = (await window(from, from.add({ minutes: 5 }))).signals.pressure.pieces;
+    const path = pathOf(FileKind.Brp, BEFORE_GAP);
+    const bytes = files.find((file) => file.path === path)?.bytes ?? new Uint8Array();
+    const file = readHeader(bytes)._unsafeUnwrap();
+    const { "Press.40ms": stored } = readRecords(bytes.subarray(file.header.headerBytes), file, [
+      "Press.40ms",
+    ])._unsafeUnwrap();
+    // The window starts 10 minutes, or 15,000 samples, into the file. A bucket holds 75 samples.
+    const buckets = Array.from({ length: 100 }, (_, i) =>
+      Array.from(stored.subarray(15_000 + 75 * i, 15_075 + 75 * i)),
+    );
+
+    expect(pressure).toMatchObject({ kind: "range", start: from, step: 3000 });
+    expect(pressure?.kind === "range" && pressure.min).toEqual(
+      buckets.map((values): unknown => expect.closeTo(Math.min(...values), 6)),
+    );
+    expect(pressure?.kind === "range" && pressure.max).toEqual(
+      buckets.map((values): unknown => expect.closeTo(Math.max(...values), 6)),
     );
   });
 
