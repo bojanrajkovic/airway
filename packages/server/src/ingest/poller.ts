@@ -12,7 +12,7 @@ import { importFolder, type ImportError, type ImportSummary } from "./import.ts"
 import { readMeta, type StoredMeta } from "./meta.ts";
 import { ImportMetrics } from "./metrics.ts";
 import type { SeenFile } from "./readiness.ts";
-import type { FileVersion } from "./versions.ts";
+import type { ImportedFile } from "./versions.ts";
 
 /** Defines the wait between the end of one poll and the start of the next. */
 export const POLL_INTERVAL = Temporal.Duration.from({ minutes: 5 });
@@ -96,10 +96,11 @@ type PollerState = {
 };
 
 // Reads size as float8, because pg returns a bigint column as a string.
-const importedVersions = (client: pg.ClientBase): ResultAsync<FileVersion[], QueryError> =>
-  query<FileVersion>(client, "select path, size::float8 as size, sha256 from derived.files").map(
-    ({ rows }) => rows,
-  );
+const importedVersions = (client: pg.ClientBase): ResultAsync<ImportedFile[], QueryError> =>
+  query<ImportedFile>(
+    client,
+    "select path, size::float8 as size, sha256, ctime from derived.files",
+  ).map(({ rows }) => rows);
 
 function report(
   state: PollerState,

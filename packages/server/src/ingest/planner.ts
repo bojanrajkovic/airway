@@ -64,7 +64,9 @@ export function planNights(states: FileStates, imported: readonly FileVersion[])
 
   const held = nightKeys(states.waiting);
   const changed = nightKeys(states.ready.filter((file) => isNew(file, versions)));
-  const nights = [...nightKeys([...states.ready, ...states.waiting, ...states.rejected])]
+  const nights = [
+    ...nightKeys([...states.ready, ...states.unchanged, ...states.waiting, ...states.rejected]),
+  ]
     .map((night) => Temporal.PlainDate.from(night))
     .toSorted((a, b) => Temporal.PlainDate.compare(a, b));
   const waits = (night: Temporal.PlainDate): boolean =>

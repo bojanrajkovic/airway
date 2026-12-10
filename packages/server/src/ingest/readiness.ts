@@ -7,9 +7,11 @@ export const STABLE_FOR = Temporal.Duration.from({ minutes: 2 });
 /**
  * Records how the last read of a file's header ended. `read` means the header parsed, and `failed`
  * means the read or the parse failed. `not_edf` marks Identification.tgt and .crc files, which
- * aren't EDF files.
+ * aren't EDF files. `unread` marks a file that matches its `files` row and whose header ingest
+ * hasn't read.
  */
 export type HeaderRead =
+  | { kind: "unread" }
   | { kind: "read"; file: EdfFileHeaders }
   | { kind: "failed"; error: EdfFileError }
   | { kind: "not_edf" };

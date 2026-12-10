@@ -65,7 +65,7 @@ export function fileStates(files: readonly CpapFile[]): FileStates {
     return cached;
   }
 
-  const states: FileStates = { ready: [], waiting: [], rejected: [] };
+  const states: FileStates = { ready: [], waiting: [], rejected: [], unchanged: [] };
 
   for (const { path, bytes } of files) {
     const folder = /^DATALOG\/(?<night>\d{8})\//v.exec(path)?.groups?.["night"];
