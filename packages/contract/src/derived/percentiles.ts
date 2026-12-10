@@ -2,13 +2,32 @@ import { valuesOf } from "../enum.ts";
 import type { DerivedSchema } from "./ddl.ts";
 import { PercentileSignal, Period } from "./values.ts";
 
-/** Pairs each percentile signal's name with its `samples` column, as the rows of a SQL `values` list. */
-export const SIGNAL_VALUES = valuesOf(PercentileSignal)
-  .map((signal) => `('${signal}', ${signal})`)
-  .join(", ");
-/** Selects the P50 and P95 of `value`. */
-export const P50_P95 = `percentile_cont(0.5) within group (order by value),
-  percentile_cont(0.95) within group (order by value)`;
+/**
+ * Selects one column per percentile signal, named after the signal. Each column is a two-element
+ * array of the signal's P50 and P95, or null when the group has no value for the signal.
+ *
+ * A query aggregates with this list, then turns the columns into rows with `SIGNAL_ROWS`. If a
+ * query turns each sample into one row per signal before it aggregates, Postgres spends most of the
+ * query's time sorting those rows by signal. Because both fractions are in one array, Postgres
+ * sorts each signal's values once for both percentiles.
+ */
+export const SIGNAL_PERCENTILES = valuesOf(PercentileSignal)
+  .map(
+    (signal) => `percentile_cont(array[0.5, 0.95]) within group (order by ${signal}) as ${signal}`,
+  )
+  .join(",\n  ");
+/**
+ * Turns the columns that `SIGNAL_PERCENTILES` selects into one row per signal, with the columns
+ * `signal`, `p50`, and `p95`. Leaves out a signal whose column is null. Append `SIGNAL_ROWS` after a
+ * subquery in the `from` clause that selects the `SIGNAL_PERCENTILES` columns.
+ */
+export const SIGNAL_ROWS = `cross join lateral (
+  select signal, p[1] as p50, p[2] as p95
+  from (values ${valuesOf(PercentileSignal)
+    .map((signal) => `('${signal}', ${signal})`)
+    .join(", ")}) as signals (signal, p)
+  where p is not null
+) as percentiles`;
 
 /**
  * Returns the SQL that rebuilds all of `period_percentiles` from `samples`. It deletes every row,
@@ -24,12 +43,15 @@ export function rebuildAllPercentiles(schema: DerivedSchema): string {
   return `
 delete from ${schema}.period_percentiles;
 insert into ${schema}.period_percentiles (period, period_start, signal, p50, p95)
-select period, period_start, signal, ${P50_P95}
-from ${schema}.samples
-cross join lateral (values ${periods}) as periods (period, period_start)
-cross join lateral (values ${SIGNAL_VALUES}) as signals (signal, value)
-where value is not null
-group by period, period_start, signal;
+select period, period_start, signal, p50, p95
+from (
+  select period, period_start,
+    ${SIGNAL_PERCENTILES}
+  from ${schema}.samples
+  cross join lateral (values ${periods}) as periods (period, period_start)
+  group by period, period_start
+) as by_period
+${SIGNAL_ROWS};
 `;
 }
 
@@ -59,13 +81,16 @@ delete from ${schema}.period_percentiles
 where (period, period_start) in (select period, period_start from touched);
 ${touched}
 insert into ${schema}.period_percentiles (period, period_start, signal, p50, p95)
-select touched.period, touched.period_start, signal, ${P50_P95}
-from touched
-join ${schema}.samples
-  on samples.night >= touched.period_start
-  and samples.night < touched.period_start + ('1 ' || touched.period)::interval
-cross join lateral (values ${SIGNAL_VALUES}) as signals (signal, value)
-where value is not null
-group by touched.period, touched.period_start, signal;
+select period, period_start, signal, p50, p95
+from (
+  select touched.period, touched.period_start,
+    ${SIGNAL_PERCENTILES}
+  from touched
+  join ${schema}.samples
+    on samples.night >= touched.period_start
+    and samples.night < touched.period_start + ('1 ' || touched.period)::interval
+  group by touched.period, touched.period_start
+) as by_period
+${SIGNAL_ROWS};
 `;
 }
