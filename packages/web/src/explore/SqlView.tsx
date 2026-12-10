@@ -5,7 +5,7 @@ import { Button } from "../ui/aria/Button.tsx";
 import { TextArea } from "../ui/aria/TextField.tsx";
 import { EmptyState } from "../ui/EmptyState.tsx";
 import { useCopyLink } from "../ui/useCopyLink.ts";
-import { CopyMessage } from "./CopyMessage.tsx";
+import { CopyMessage } from "../ui/CopyMessage.tsx";
 import pageStyles from "./ExplorerPage.module.css";
 import { ExplorerLayout } from "./ExplorerLayout.tsx";
 import { HistoryPanel } from "./HistoryPanel.tsx";

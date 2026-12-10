@@ -1,14 +1,33 @@
 import type { ColumnUnit } from "@airway/contract/registry/units";
 import type { Series } from "../charts/Chart.tsx";
-import { lonePoints } from "./chartSeries.ts";
 
-/** The height in pixels of each of the explorer's charts. */
+/** The height in pixels of each chart of a query's result. */
 export const CHART_HEIGHT = 160;
 // The diameter of the dot that marks a lone point.
 const DOT_SIZE = 5;
 
 /**
- * Resolves to one line of an explorer chart. `data` has a value per category on a night axis, or
+ * Returns `cell` when it's a finite number, and null for any other value. A chart can't place NaN
+ * or an infinite value, so its line breaks there.
+ */
+export const numberOrNull = (cell: unknown): number | null =>
+  typeof cell === "number" && Number.isFinite(cell) ? cell : null;
+
+/**
+ * Returns, for each value, whether it's present and both of its neighbors are null or missing. A
+ * line needs two points, so `lineSeries` draws each of these values as a dot.
+ */
+export function lonePoints(values: (number | null)[]): boolean[] {
+  return values.map(
+    (value, index) =>
+      value !== null &&
+      (values[index - 1] ?? null) === null &&
+      (values[index + 1] ?? null) === null,
+  );
+}
+
+/**
+ * Resolves to one line of a result's chart. `data` has a value per category on a night axis, or
  * `[epochMilliseconds, value]` pairs on a time axis. `unit` is the unit that the tooltip shows.
  */
 export type Line = {

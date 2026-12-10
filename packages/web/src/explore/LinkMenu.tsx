@@ -3,7 +3,7 @@ import { ChevronDown } from "lucide-react";
 import { Button } from "../ui/aria/Button.tsx";
 import { Menu, MenuItem, MenuTrigger } from "../ui/aria/Menu.tsx";
 import { useCopyLink } from "../ui/useCopyLink.ts";
-import { CopyMessage } from "./CopyMessage.tsx";
+import { CopyMessage } from "../ui/CopyMessage.tsx";
 
 /**
  * Resolves to the links of the query that ran, as `query.run` returned them. Null disables the
