@@ -363,7 +363,11 @@ export function axisOption(axis: TimeAxis, zone: string, maxTicks: number): Time
  * Returns the ECharts time axis that covers `range`, with a tick at each instant that
  * `instantTicks` returns for `zone` and a label from `instantLabel`.
  */
-function instantOption(range: InstantRange, zone: string, maxTicks: number): TimeAxisOption {
+export function instantOption(
+  range: InstantRange,
+  zone: string,
+  maxTicks: number,
+): TimeScaleOption {
   return timeOption(
     { min: range.from.epochMilliseconds, max: range.to.epochMilliseconds },
     instantTicks(range.from, range.to, zone, maxTicks).map((tick) => tick.epochMilliseconds),
@@ -385,7 +389,7 @@ function timeOption(
   ticks: number[],
   zone: string,
   label: (x: number) => string,
-): TimeAxisOption {
+): TimeScaleOption {
   const years = new Map(
     spansYears(min, max, zone)
       ? ticks
@@ -431,6 +435,12 @@ export type TimeAxisOption =
       data: string[];
       axisLabel: { formatter: (value: string) => string; hideOverlap: boolean };
     };
+
+/**
+ * Resolves to the option that `axisOption` returns for an instant, wall, or date axis, which is an
+ * ECharts time axis.
+ */
+export type TimeScaleOption = Extract<TimeAxisOption, { type: "time" }>;
 
 /**
  * Returns the x of each line that `Chart` draws at a clock change on `axis`. `option` is the

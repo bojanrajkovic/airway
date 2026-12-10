@@ -1,0 +1,111 @@
+import type { WaveformData } from "@airway/contract/api/waveform";
+import { instantOption } from "../charts/axes.ts";
+import type { ChartOption } from "../charts/echarts.ts";
+import type { TimeRange } from "./extent.ts";
+import { laneLabel, laneRange, LANES } from "./lanes.ts";
+import { lanePoints } from "./points.ts";
+
+const MAX_TICKS = 6;
+// Every size is in pixels. A lane's label is above its plot, and the time labels are below the
+// last plot.
+const LABEL_HEIGHT = 24;
+const LABEL_GAP = 6;
+const PLOT_HEIGHT = 80;
+const TIME_LABELS_HEIGHT = 24;
+
+/** Returns the distance from the chart's top to the top of each lane's plot, in lane order. */
+function plotTops(): number[] {
+  let top = 0;
+
+  return LANES.map(({ weight }) => {
+    const plot = top + LABEL_HEIGHT;
+
+    top = plot + weight * PLOT_HEIGHT;
+
+    return plot;
+  });
+}
+
+/** The height of the chart that `waveformOption` describes, in pixels. */
+export const WAVEFORM_HEIGHT =
+  LANES.reduce((height, { weight }) => height + LABEL_HEIGHT + weight * PLOT_HEIGHT, 0) +
+  TIME_LABELS_HEIGHT;
+
+/**
+ * Returns the ECharts option that draws `data` as one lane per signal, stacked from top to
+ * bottom:
+ *
+ * - Every lane has the same time axis, from `range.from` to `range.to`, with its ticks on round
+ *   times in `zone`. Only the last lane shows the time labels.
+ * - Each y axis has the lane's label as its name, which ECharts draws above the plot.
+ * - A lane's y axis covers the range that `laneRange` returns, and it labels only that range's
+ *   two ends. The flow lane also has a dotted line at zero.
+ * - ECharts draws a lane's line in `color` through the points that `lanePoints` returns.
+ */
+export function waveformOption(
+  data: WaveformData,
+  range: TimeRange,
+  zone: string,
+  color: string,
+): ChartOption {
+  const time = instantOption(range, zone, MAX_TICKS);
+  const tops = plotTops();
+  const last = LANES.length - 1;
+
+  return {
+    grid: LANES.map(({ weight }, index) => ({
+      left: 0,
+      right: 0,
+      top: tops[index] ?? 0,
+      height: weight * PLOT_HEIGHT,
+      // By default, ECharts narrows the last plot to fit its time labels, and its time axis is
+      // then shorter than the other lanes' axes.
+      outerBoundsMode: "none",
+    })),
+    xAxis: LANES.map((_, index) => ({
+      ...time,
+      gridIndex: index,
+      axisLabel: {
+        ...time.axisLabel,
+        show: index === last,
+        // Keeps the first and last time labels inside the plot's width.
+        alignMinLabel: "left",
+        alignMaxLabel: "right",
+      },
+    })),
+    yAxis: LANES.map((lane, index) => {
+      const { unit, pieces } = data.signals[lane.signal];
+      const { min, max } = laneRange(lane, pieces);
+
+      return {
+        type: "value",
+        gridIndex: index,
+        min,
+        max,
+        // A symmetric lane has a third grid line at zero.
+        interval: lane.symmetric ? max : max - min,
+        name: laneLabel(lane, unit),
+        nameLocation: "end",
+        nameGap: LABEL_GAP,
+        nameTextStyle: { align: "left" },
+        axisLabel: {
+          customValues: [min, max],
+          inside: true,
+          margin: 0,
+          verticalAlignMinLabel: "bottom",
+          verticalAlignMaxLabel: "top",
+        },
+      };
+    }),
+    series: LANES.map(({ name, signal }, index) => ({
+      type: "line",
+      name,
+      xAxisIndex: index,
+      yAxisIndex: index,
+      data: lanePoints(data.signals[signal].pieces),
+      lineStyle: { color, width: 1 },
+      itemStyle: { color },
+      emphasis: { disabled: true },
+    })),
+  };
+}
