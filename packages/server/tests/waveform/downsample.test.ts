@@ -1,5 +1,5 @@
 import type { WaveformPiece } from "@airway/contract/api/waveform";
-import { sampleReaders } from "@airway/edf/signals";
+import { signalView } from "@airway/edf/signals";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { downsample, sampleSpan, type Buckets, type Run } from "../../src/waveform/downsample.ts";
@@ -20,7 +20,7 @@ const SIGNAL = {
   digitalMax: 1500,
   samplesPerRecord: 1,
 };
-// A digital value outside the signal's range, which the reader returns as NaN.
+// A digital value outside the signal's range, which the view returns as NaN.
 const MISSING = 2000;
 
 /** Returns a run that reads `values` from record bytes. `first` is the position of `values[0]` in the file. */
@@ -32,9 +32,7 @@ function file(values: number[], first = 0): Run {
     view.setInt16(2 * i, Number.isNaN(value) ? MISSING : value, true);
   });
 
-  const { "Flow.40ms": samples } = sampleReaders(bytes, { signals: [SIGNAL] }, [
-    "Flow.40ms",
-  ])._unsafeUnwrap();
+  const samples = signalView(bytes, { signals: [SIGNAL] }, "Flow.40ms")._unsafeUnwrap();
 
   return { start: START, step: STEP, first, samples };
 }

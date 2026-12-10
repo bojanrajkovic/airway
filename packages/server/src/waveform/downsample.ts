@@ -1,7 +1,7 @@
 // Reduces one file's samples to the points that the waveform viewer plots. docs/waveforms.md
 // describes the buckets.
 import type { WaveformPiece, WaveformWindow } from "@airway/contract/api/waveform";
-import type { SampleReader } from "@airway/edf/signals";
+import type { SignalView } from "@airway/edf/signals";
 
 /** Describes when a file's samples were recorded: the first sample's instant and the spacing. */
 export type SampleClock = {
@@ -13,11 +13,11 @@ export type SampleClock = {
 /** Holds the samples that were read from one file for one signal. */
 export type Run = SampleClock & {
   /**
-   * `first` is the position of the reader's first sample in the file, counted from the file's
+   * `first` is the position of the view's first sample in the file, counted from the file's
    * first sample.
    */
   first: number;
-  samples: SampleReader;
+  samples: SignalView;
 };
 
 /** Describes the stretch of time to plot and the number of buckets to split it into. */
@@ -68,7 +68,7 @@ export function downsample(run: Run, window: Buckets): WaveformPiece | undefined
 
   const at = (position: number): Temporal.Instant =>
     run.start.add({ milliseconds: position * run.step });
-  // The reader counts positions from its own first sample.
+  // The view counts positions from its own first sample.
   const read = (position: number): number => position - run.first;
 
   if (perBucket === 1) {

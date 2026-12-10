@@ -4,9 +4,9 @@ import { isReadable, readHeader, recordBytes } from "../src/header.ts";
 import {
   readRecords,
   readSignals,
-  sampleReaders,
+  signalView,
   type RecordRange,
-  type SampleReader,
+  type SignalView,
 } from "../src/signals.ts";
 import { readable } from "./readable.ts";
 import { crc16, flow, plain, withSamples, type HeaderFields, type SignalFields } from "./bytes.ts";
@@ -151,7 +151,7 @@ describe("readSignals", () => {
   });
 });
 
-describe("sampleReaders", () => {
+describe("signalView", () => {
   // Pressure's digital range is 0 to 2000, so the generated values include some outside it.
   const press: SignalFields = {
     label: "Press.40ms",
@@ -181,9 +181,9 @@ describe("sampleReaders", () => {
     }),
   );
 
-  type Read = { decoded: Float64Array; reader: SampleReader };
+  type Read = { decoded: Float64Array; view: SignalView };
 
-  /** Reads the pressure samples of `records` with `readRecords` and with a reader. */
+  /** Reads the pressure samples of `records` with `readRecords` and with a view. */
   function read(records: number[][]): Read {
     const bytes = withSamples(
       plain({ records: records.length.toString(), signals: [flow, press, leak, crc16] }),
@@ -191,21 +191,20 @@ describe("sampleReaders", () => {
     );
     const file = readable(bytes);
     const body = bytes.subarray(file.header.headerBytes);
-    const labels = ["Press.40ms"] as const;
 
     return {
-      decoded: readRecords(body, file, labels)._unsafeUnwrap()["Press.40ms"],
-      reader: sampleReaders(body, file, labels)._unsafeUnwrap()["Press.40ms"],
+      decoded: readRecords(body, file, ["Press.40ms"])._unsafeUnwrap()["Press.40ms"],
+      view: signalView(body, file, "Press.40ms")._unsafeUnwrap(),
     };
   }
 
   it("returns the values that readRecords returns for any stretch of samples", () => {
     fc.assert(
       fc.property(anyRead, ({ records, stretch: [from, to] }) => {
-        const { decoded, reader } = read(records);
+        const { decoded, view } = read(records);
 
-        expect(reader.length).toBe(decoded.length);
-        expect(reader.values(from, to)).toEqual(Array.from(decoded.subarray(from, to)));
+        expect(view.length).toBe(decoded.length);
+        expect(view.values(from, to)).toEqual(Array.from(decoded.subarray(from, to)));
       }),
     );
   });
@@ -213,14 +212,14 @@ describe("sampleReaders", () => {
   it("returns the lowest and highest in-range value of each bucket, and NaN for a bucket whose values are all out of range", () => {
     fc.assert(
       fc.property(anyRead, ({ records, stretch: [from, to], perBucket }) => {
-        const { decoded, reader } = read(records);
+        const { decoded, view } = read(records);
         const buckets = Array.from({ length: Math.ceil((to - from) / perBucket) }, (_, i) =>
           Array.from(
             decoded.subarray(from + i * perBucket, Math.min(from + (i + 1) * perBucket, to)),
           ).filter((value) => !Number.isNaN(value)),
         );
 
-        expect(reader.extents(from, to, perBucket)).toEqual({
+        expect(view.extents(from, to, perBucket)).toEqual({
           min: buckets.map((values) => (values.length === 0 ? Number.NaN : Math.min(...values))),
           max: buckets.map((values) => (values.length === 0 ? Number.NaN : Math.max(...values))),
         });
@@ -235,9 +234,9 @@ describe("sampleReaders", () => {
     });
     const bytes = withSamples(inverted, [[0, 500, 0]]);
     const file = readable(bytes);
-    const readers = sampleReaders(bytes.subarray(file.header.headerBytes), file, ["Press.40ms"]);
+    const view = signalView(bytes.subarray(file.header.headerBytes), file, "Press.40ms");
 
-    expect(readers._unsafeUnwrap()["Press.40ms"].extents(0, 2, 2)).toEqual({
+    expect(view._unsafeUnwrap().extents(0, 2, 2)).toEqual({
       min: [expect.closeTo(30, 10)],
       max: [expect.closeTo(40, 10)],
     });
@@ -248,9 +247,7 @@ describe("sampleReaders", () => {
     const file = readable(bytes);
 
     expect(
-      sampleReaders(bytes.subarray(file.header.headerBytes), file, [
-        "Press.40ms",
-      ])._unsafeUnwrapErr(),
+      signalView(bytes.subarray(file.header.headerBytes), file, "Press.40ms")._unsafeUnwrapErr(),
     ).toEqual({ kind: "missing_signal", label: "Press.40ms" });
   });
 });

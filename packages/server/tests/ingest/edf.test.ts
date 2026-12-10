@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { FileChecksum } from "@airway/contract/derived/values";
 import { AIRSENSE } from "@airway/edf/airsense";
 import type { CpapFile } from "@airway/synthetic/cpap-data";
-import { recordBytes } from "@airway/edf/header";
+import { recordBytes, type EdfFileHeaders } from "@airway/edf/header";
 import { readEdfFile, readEdfHeader, readEdfRecords } from "../../src/ingest/edf.ts";
 import {
   capturingLogger,
@@ -139,39 +139,35 @@ describe("readEdfFile", () => {
 
 describe("readEdfRecords", () => {
   const brp = synthetic("_BRP.edf");
-  const request = {
-    size: brp.bytes.length,
-    labels: ["Flow.40ms", "Press.40ms"] as const,
-    range: () => ({ fromRecord: 2, toRecord: 4 }),
-  };
+  const request = { size: brp.bytes.length, range: () => ({ fromRecord: 2, toRecord: 4 }) };
+  // Returns the file's bytes from the start of record `from` to the start of record `to`.
+  const records = (file: EdfFileHeaders, from: number, to?: number): Buffer =>
+    Buffer.from(
+      brp.bytes.subarray(
+        file.header.headerBytes + from * recordBytes(file),
+        to === undefined ? undefined : file.header.headerBytes + to * recordBytes(file),
+      ),
+    );
 
-  it("reads only the bytes of the selected records and returns their samples", async () => {
+  it("reads only the bytes of the selected records", async () => {
     const ctx = folderContext(await writeFolder([brp]));
-    const whole = (await readEdfFile(ctx, brp.path, AIRSENSE.brp))._unsafeUnwrap().file;
     const read = (await readEdfRecords(ctx, brp.path, request))._unsafeUnwrap();
 
-    // A BRP record holds 1,500 samples of each signal.
     expect(read.fromRecord).toBe(2);
-    expect(read.samples["Flow.40ms"].values(0, 3000)).toEqual(
-      Array.from(whole.samples["Flow.40ms"].subarray(3000, 6000)),
-    );
-    expect(read.samples["Press.40ms"].values(0, 3000)).toEqual(
-      Array.from(whole.samples["Press.40ms"].subarray(3000, 6000)),
-    );
-    expect(read.bytesRead).toBe(2 * recordBytes(read.file));
-    expect(read.bytesRead).toBeLessThan(brp.bytes.length / 10);
+    expect(Buffer.from(read.bytes)).toEqual(records(read.file, 2, 4));
+    expect(read.bytes.byteLength).toBeLessThan(brp.bytes.length / 10);
   });
 
   it("cuts the range to the records that the file has", async () => {
     const ctx = folderContext(await writeFolder([brp]));
     const all = { ...request, range: () => ({ fromRecord: -5, toRecord: 1_000_000 }) };
     const none = { ...request, range: () => ({ fromRecord: 1_000_000, toRecord: 1_000_001 }) };
-    const whole = (await readEdfFile(ctx, brp.path, AIRSENSE.brp))._unsafeUnwrap().file;
 
-    const flow = (await readEdfRecords(ctx, brp.path, all))._unsafeUnwrap().samples["Flow.40ms"];
+    const read = (await readEdfRecords(ctx, brp.path, all))._unsafeUnwrap();
 
-    expect(flow.values(0, flow.length)).toEqual(Array.from(whole.samples["Flow.40ms"]));
-    expect((await readEdfRecords(ctx, brp.path, none))._unsafeUnwrap().bytesRead).toBe(0);
+    expect(read.fromRecord).toBe(0);
+    expect(Buffer.from(read.bytes)).toEqual(records(read.file, 0));
+    expect((await readEdfRecords(ctx, brp.path, none))._unsafeUnwrap().bytes.byteLength).toBe(0);
   });
 
   it("returns file_changed for a file whose size differs from its size at import", async () => {

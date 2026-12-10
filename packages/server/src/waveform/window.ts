@@ -14,8 +14,9 @@ import {
   type ColumnUnit,
 } from "@airway/contract/registry/units";
 import { AIRSENSE, step } from "@airway/edf/airsense";
-import type { EdfFileHeaders, EdfSignalHeader } from "@airway/edf/header";
-import type { RecordRange } from "@airway/edf/signals";
+import type { EdfFileHeaders, EdfReadError, EdfSignalHeader } from "@airway/edf/header";
+import { signalView, type RecordRange } from "@airway/edf/signals";
+import { Result } from "neverthrow";
 import type { EdfRecords } from "../ingest/edf.ts";
 import { downsample, sampleSpan, type Buckets, type SampleClock } from "./downsample.ts";
 
@@ -47,8 +48,8 @@ const storedUnit = (header: EdfSignalHeader): ColumnUnit => ({
   decimals: decimalsForStep(step(header)),
 });
 
-/** Returns the labels of the viewer's signals in a file of `kind`. */
-export const labelsOf = (kind: WaveformFileKind): string[] =>
+// Returns the labels of the viewer's signals in a file of `kind`.
+const labelsOf = (kind: WaveformFileKind): string[] =>
   SOURCES.filter((one) => one.kind === kind).map(({ header }) => header.label);
 
 function seriesOf(signal: WaveformSignal): WaveformSeries {
@@ -135,26 +136,30 @@ export type SignalPiece = { signal: WaveformSignal; piece: WaveformPiece };
 
 /**
  * Downsamples the records read from a `kind` file into one piece per signal, in display units. A
- * signal has no piece when none of the file's samples are in the window.
+ * signal has no piece when none of the file's samples are in the window. Returns `missing_signal`
+ * when the file lacks one of the signals that the viewer reads from a `kind` file.
  */
 export function piecesOf(
   kind: WaveformFileKind,
-  { file, fromRecord, samples }: EdfRecords<string>,
+  { file, fromRecord, bytes }: EdfRecords,
   { window, zone }: { window: Buckets; zone: string },
-): SignalPiece[] {
-  return SOURCES.filter((one) => one.kind === kind).flatMap(({ signal, header }) => {
-    const recorded = signalOf(file, header.label, zone);
-    const reader = samples[header.label];
+): Result<SignalPiece[], EdfReadError> {
+  return Result.combine(
+    SOURCES.filter((one) => one.kind === kind).map(({ signal, header }) =>
+      signalView(bytes, file, header.label).map((samples) => {
+        const recorded = signalOf(file, header.label, zone);
+        const piece =
+          recorded === undefined
+            ? undefined
+            : downsample(
+                { ...recorded.clock, first: fromRecord * recorded.perRecord, samples },
+                window,
+              );
 
-    if (recorded === undefined || reader === undefined) {
-      return [];
-    }
-
-    const piece = downsample(
-      { ...recorded.clock, first: fromRecord * recorded.perRecord, samples: reader },
-      window,
-    );
-
-    return piece === undefined ? [] : [{ signal, piece: inDisplayUnit(piece, storedUnit(header)) }];
-  });
+        return piece === undefined
+          ? []
+          : [{ signal, piece: inDisplayUnit(piece, storedUnit(header)) }];
+      }),
+    ),
+  ).map((pieces) => pieces.flat());
 }

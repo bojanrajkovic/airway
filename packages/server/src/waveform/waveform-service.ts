@@ -12,12 +12,12 @@ import {
 import { EventType, FileKind } from "@airway/contract/derived/values";
 import { isOneOf, valuesOf } from "@airway/contract/enum";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
-import { readEdfRecords, type EdfFileError, type FileChanged } from "../ingest/edf.ts";
+import { readEdfRecords, withPath, type EdfFileError, type FileChanged } from "../ingest/edf.ts";
 import type { Logger } from "../logger.ts";
 import type { QueryRunner, RunError } from "../query/run.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
-import { emptySeries, labelsOf, piecesOf, recordsFor, type SignalPiece } from "./window.ts";
+import { emptySeries, piecesOf, recordsFor, type SignalPiece } from "./window.ts";
 
 const NIGHT = `select 1 from derived.nights where night = $1::date`;
 
@@ -169,15 +169,12 @@ export class WaveformService {
       });
 
       const read = ({ path, kind, size }: WindowFile): ResultAsync<FileRead, WaveformError> =>
-        readEdfRecords(this.#ctx, path, {
-          size,
-          labels: labelsOf(kind),
-          range: recordsFor(kind, window, zone),
-        })
-          .map((records) => ({
-            bytesRead: records.bytesRead,
-            pieces: piecesOf(kind, records, { window, zone }),
-          }))
+        readEdfRecords(this.#ctx, path, { size, range: recordsFor(kind, window, zone) })
+          .andThen((records) =>
+            piecesOf(kind, records, { window, zone })
+              .map((pieces) => ({ bytesRead: records.bytes.byteLength, pieces }))
+              .mapErr(withPath(path)),
+          )
           .mapErr((error): WaveformError => {
             if (error.kind === "file_changed") {
               return error;

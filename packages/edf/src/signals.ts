@@ -133,21 +133,6 @@ function decode(view: DataView, stride: number, records: number, layout: Layout)
   return values;
 }
 
-// Calls `read` with each label's layout and returns the results keyed by label.
-function forLabels<L extends string, T>(
-  signals: readonly EdfSignalHeader[],
-  labels: readonly L[],
-  read: (layout: Layout) => T,
-): Result<Readonly<Record<L, T>>, EdfReadError> {
-  return Result.combine(
-    labels.map((label) => layoutOf(signals, label).map((layout) => [label, read(layout)] as const)),
-  ).map(
-    (entries) =>
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `entries` has one entry for every label
-      Object.fromEntries(entries) as Record<L, T>,
-  );
-}
-
 /**
  * Reads the samples of the signals named in `labels` from `bytes`, which holds only records and
  * starts at the first byte of a record. The function decodes every whole record in `bytes`, as
@@ -162,18 +147,28 @@ export function readRecords<L extends string>(
   const records = Math.floor(bytes.length / stride);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
-  return forLabels(signals, labels, (layout) => decode(view, stride, records, layout));
+  return Result.combine(
+    labels.map((label) =>
+      layoutOf(signals, label).map(
+        (layout) => [label, decode(view, stride, records, layout)] as const,
+      ),
+    ),
+  ).map(
+    (entries) =>
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `entries` has one entry for every label
+      Object.fromEntries(entries) as EdfSamples<L>,
+  );
 }
 
 /** Holds the lowest and highest value of each bucket, in physical units. */
 export type SampleExtents = { min: number[]; max: number[] };
 
 /**
- * Reads one signal's samples from record bytes on request, so a caller that needs a few values
- * doesn't decode every sample. A position is a sample's index among the signal's samples in the
- * bytes, starting at 0. Both methods require `0 <= from <= to <= length`, and `to` is exclusive.
+ * Reads one signal's samples from record bytes. A view decodes only the samples that a caller asks
+ * for. A position is a sample's index among the signal's samples in the bytes, starting at 0. Both
+ * methods require `0 <= from <= to <= length`, and `to` is exclusive.
  */
-export type SampleReader = {
+export type SignalView = {
   /** `length` is the number of the signal's samples in the bytes. */
   length: number;
   /**
@@ -190,7 +185,7 @@ export type SampleReader = {
   extents: (from: number, to: number, perBucket: number) => SampleExtents;
 };
 
-function readerOf(view: DataView, stride: number, records: number, layout: Layout): SampleReader {
+function viewOf(view: DataView, stride: number, records: number, layout: Layout): SignalView {
   const { offset, perRecord: per, digitalMin, digitalMax, physicalMin, scale } = layout;
   const physical = (digital: number): number => physicalMin + (digital - digitalMin) * scale;
 
@@ -250,18 +245,18 @@ function readerOf(view: DataView, stride: number, records: number, layout: Layou
 }
 
 /**
- * Returns a reader for each signal named in `labels`. `bytes` holds only records and starts at the
- * first byte of a record, as in `readRecords`. A reader returns the same values that `readRecords`
- * returns for its signal.
+ * Returns a view of the samples of the signal named `label`. `bytes` holds only records and starts
+ * at the first byte of a record, as in `readRecords`. The view returns the same values that
+ * `readRecords` returns for the signal.
  */
-export function sampleReaders<L extends string>(
+export function signalView(
   bytes: Uint8Array,
   { signals }: Pick<EdfFileHeaders, "signals">,
-  labels: readonly L[],
-): Result<Readonly<Record<L, SampleReader>>, EdfReadError> {
+  label: string,
+): Result<SignalView, EdfReadError> {
   const stride = recordBytes({ signals });
   const records = Math.floor(bytes.length / stride);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
-  return forLabels(signals, labels, (layout) => readerOf(view, stride, records, layout));
+  return layoutOf(signals, label).map((layout) => viewOf(view, stride, records, layout));
 }
