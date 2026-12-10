@@ -1,0 +1,19 @@
+.error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+  max-width: 720px;
+  padding: var(--space-12) 0;
+}
+
+.title,
+.message {
+  margin: 0;
+}
+
+/* Keeps the line breaks of an error that the server writes on several lines. */
+.message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

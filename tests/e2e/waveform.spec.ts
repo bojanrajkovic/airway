@@ -26,10 +26,18 @@ test("a noon-to-noon link opens at the stretch from the night's first recording 
   }
 
   const wholeDay = noonToNoon(night);
+  const loaded = page.waitForResponse(
+    (response) => response.url().includes("waveform.window") && response.ok(),
+  );
   await page.goto(wholeDay);
 
   await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Signals" })).toBeAttached();
+  await loaded;
+  await expect(
+    page
+      .getByRole("region", { name: "Signals" })
+      .getByRole("img", { name: /^Flow, pressure, leak, and flow limitation, /v }),
+  ).toBeVisible();
   // Both of the address's times moved inside the night, and they're whole seconds.
   await expect(page).not.toHaveURL(wholeDay);
   await expect(page).toHaveURL(
@@ -59,6 +67,9 @@ test("the viewer lists the time without a recording for a stretch across two rec
   await page.goto(link(night, before.subtract({ minutes: 5 }), after.add({ minutes: 5 })));
 
   await expect(page.getByText(/^No recording \d/v)).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: /^Flow, pressure, leak, and flow limitation, /v }),
+  ).toBeVisible();
 });
 
 test("a night that airway hasn't imported shows the not-found panel", async ({ page }) => {

@@ -1,14 +1,23 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { AppShell } from "../../src/layout/AppShell.tsx";
 import { WaveformView } from "../../src/waveform/WaveformView.tsx";
-import { OVERVIEW, stretch } from "../../tests/support/waveform.ts";
+import { responseError } from "../../tests/support/errors.ts";
+import { OVERVIEW, stretch, windowData } from "../../tests/support/waveform.ts";
 import { withRouter } from "../support/router.tsx";
+
+const RANGE = stretch("03:12:00", "03:17:00");
+const GAP_RANGE = stretch("03:40:00", "04:10:00");
 
 const meta = {
   component: WaveformView,
   decorators: [withRouter],
   parameters: { gutter: false },
-  args: { overview: OVERVIEW, range: stretch("03:12:00", "03:17:00") },
+  args: {
+    overview: OVERVIEW,
+    range: RANGE,
+    windowQuery: { data: windowData(RANGE), error: null, isFetching: false },
+    onRetry: () => undefined,
+  },
   render: (args) => (
     <AppShell
       status={{ deviceModel: "AirSense 10", displayName: "Robin", timeZone: "America/New_York" }}
@@ -26,7 +35,22 @@ type Story = StoryObj<typeof meta>;
 export const Window: Story = {};
 
 /** Shows a stretch that crosses the gap between two recordings. */
-export const AcrossGap: Story = { args: { range: stretch("03:40:00", "04:10:00") } };
+export const AcrossGap: Story = {
+  args: {
+    range: GAP_RANGE,
+    windowQuery: { data: windowData(GAP_RANGE), error: null, isFetching: false },
+  },
+};
+
+/** Shows the viewer before the first window arrives. */
+export const Loading: Story = {
+  args: { windowQuery: { data: undefined, error: null, isFetching: true } },
+};
+
+/** Shows a window that failed because a recording file changed after the import. */
+export const FileChanged: Story = {
+  args: { windowQuery: { data: undefined, error: responseError(412), isFetching: false } },
+};
 
 /** Shows a night without sessions or recordings. */
 export const NoRecordings: Story = {

@@ -3,7 +3,12 @@ import { render, type RenderResult } from "vitest-browser-react";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import { WaveformView, type WaveformViewProps } from "../../src/waveform/WaveformView.tsx";
 import "../../src/styles/base.css";
-import { OVERVIEW, stretch } from "../support/waveform.ts";
+import { responseError } from "../support/errors.ts";
+import { OVERVIEW, stretch, windowData } from "../support/waveform.ts";
+
+const RANGE = stretch("03:12:00", "03:17:00");
+// Matches the chart for any stretch.
+const CHART = { name: "Flow, pressure, leak, and flow limitation", exact: false };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -12,10 +17,23 @@ afterEach(() => {
 async function renderView(props: Partial<WaveformViewProps> = {}): Promise<RenderResult> {
   return await render(
     <HomeZoneProvider value="America/New_York">
-      <WaveformView overview={OVERVIEW} range={stretch("03:12:00", "03:17:00")} {...props} />
+      <WaveformView
+        overview={OVERVIEW}
+        range={RANGE}
+        windowQuery={{ data: windowData(RANGE), error: null, isFetching: false }}
+        onRetry={() => undefined}
+        {...props}
+      />
     </HomeZoneProvider>,
   );
 }
+
+/** Returns the `windowQuery` prop for a window that failed with HTTP status `status`. */
+const failed = (status: number): WaveformViewProps["windowQuery"] => ({
+  data: undefined,
+  error: responseError(status),
+  isFetching: false,
+});
 
 it("shows the night, the session, and the stretch's times in the home zone", async () => {
   const screen = await renderView();
@@ -44,6 +62,58 @@ it("lists the part of the stretch that no recording covers", async () => {
   const screen = await renderView({ range: stretch("03:40:00", "04:10:00") });
 
   await expect.element(screen.getByText("No recording 3:50:00 AM – 3:58:00 AM EST")).toBeVisible();
+});
+
+it("draws the window's lanes for the stretch", async () => {
+  const screen = await renderView();
+
+  await expect
+    .element(
+      screen.getByRole("img", {
+        name: "Flow, pressure, leak, and flow limitation, 3:12:00 AM – 3:17:00 AM EST",
+      }),
+    )
+    .toBeVisible();
+});
+
+it("shows a busy region in place of the lanes until the first window arrives", async () => {
+  const screen = await renderView({
+    windowQuery: { data: undefined, error: null, isFetching: true },
+  });
+  const signals = screen.getByRole("region", { name: "Signals" });
+
+  await expect.element(signals).toBeInTheDocument();
+  expect(signals.element().querySelector("[aria-busy='true']")).not.toBeNull();
+  await expect.element(screen.getByRole("img", CHART)).not.toBeInTheDocument();
+});
+
+it("shows a failed window's error in place of the lanes, and Retry loads the window again", async () => {
+  const onRetry = vi.fn<() => void>();
+  const screen = await renderView({ windowQuery: failed(500), onRetry });
+
+  await expect
+    .element(screen.getByRole("heading", { name: "Couldn’t load the signals" }))
+    .toBeVisible();
+  await expect.element(screen.getByRole("alert").getByText("HTTP 500")).toBeVisible();
+  await expect.element(screen.getByRole("img", CHART)).not.toBeInTheDocument();
+
+  await screen.getByRole("button", { name: "Retry" }).click();
+
+  expect(onRetry).toHaveBeenCalledOnce();
+});
+
+it("says that the next import reads a changed recording file again", async () => {
+  const screen = await renderView({ windowQuery: failed(412) });
+
+  await expect
+    .element(
+      screen
+        .getByRole("alert")
+        .getByText(
+          "A recording file changed after airway imported it. The next import reads it again.",
+        ),
+    )
+    .toBeVisible();
 });
 
 it('shows "No recordings for this night" for a night without sessions or recordings', async () => {

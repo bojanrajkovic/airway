@@ -26,7 +26,7 @@ The night's extent runs from its first session or recording to its last (`nightE
 - "2 sessions" when the stretch overlaps two sessions
 - null when the stretch overlaps no session, so the line shows only the times
 
-"Copy link" copies the address of the night and stretch. One line lists each part of the stretch that no recording covers (`gapsIn`). For a night without sessions or recordings, the viewer shows "No recordings for this night".
+"Copy link" copies the address of the night and stretch. One line lists each part of the stretch that no recording covers (`gapsIn`). Under that line, `WaveformLanes` draws the stretch's [lanes](#lanes) once the page has [loaded the window](#loading-a-window). For a night without sessions or recordings, the viewer shows "No recordings for this night".
 
 ## Procedures
 
@@ -37,7 +37,7 @@ The night's extent runs from its first session or recording to its last (`nightE
 | `waveform.window` | `{night, from, to, buckets}` | `WaveformData`: each signal's values over the window, and the events that overlap it |
 | `waveform.night` | `{night}` | `WaveformOverview`: the whole-night strip, with sessions, the time ranges that have recordings, and events |
 
-The viewer sets `buckets` to the plot's width in pixels, up to 4,000. It calls `waveform.window` again on each zoom or pan.
+The viewer sets `buckets` to the page's width in pixels, up to 4,000. It calls `waveform.window` again when the stretch or the width changes ([Loading a window](#loading-a-window)).
 
 ## Links
 
@@ -97,6 +97,23 @@ The square for an event type without a color token is in the text color.
 `eventsAt` finds the events. It returns an event with a duration when the time is between the event's start and end. It returns an event without a duration when the time is no more than 0.4% of the window's length from the event's time. On a plot 1,000 pixels wide, 0.4% is 4 pixels.
 
 `valueAt` reads a lane's value. In a piece of raw samples, the value is the sample nearest to that time.
+
+## Loading a window
+
+`WaveformPage` fetches the stretch's window with `waveform.window`. The lanes fill the page's width, so the page measures its width with `useElementWidth` from `src/lib/useElementWidth.ts` and asks for one bucket per pixel. It fetches the window again when the stretch or the width changes. `useElementWidth` returns a new width after the width has stopped changing for 200 ms, so the page sends one request when the reader resizes the browser. For a night without sessions or recordings, the page skips the request.
+
+`WaveformLanes` shows the request's state in the Signals section:
+
+| The request | The section shows |
+|---|---|
+| The first window is loading | An empty box as tall as the lanes, with "Loading…" after half a second |
+| A window has arrived | The lanes |
+| A later window is loading | The previous window's signals, on the new stretch's time axis |
+| The window failed | "Couldn’t load the signals", the error's message, and a Retry button |
+
+For a `PRECONDITION_FAILED` error, `windowErrorText` returns "A recording file changed after airway imported it. The next import reads it again." in place of the error's message.
+
+The query cancels a request when the stretch or the width changes, or when the reader leaves the page.
 
 ## Reading a window
 
