@@ -9,7 +9,14 @@ const meta = {
   component: NoteView,
   decorators: [withRouter],
   parameters: { gutter: false },
-  args: { note: ILLNESS, busy: false, onDelete: fn(), onRestore: fn() },
+  args: {
+    note: ILLNESS,
+    busy: false,
+    onDelete: fn(),
+    onRestore: fn(),
+    actions: null,
+    children: null,
+  },
   render: (args) => (
     <AppShell
       status={{ deviceModel: "AirSense 10", displayName: "Robin", timeZone: "America/New_York" }}

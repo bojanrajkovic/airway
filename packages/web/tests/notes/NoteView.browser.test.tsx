@@ -21,7 +21,9 @@ it("shows a deleted note's deletion day and a Restore button in place of Edit an
     routeTree: createRootRoute({
       component: () => (
         <HomeZoneProvider value="America/New_York">
-          <NoteView note={note} busy={false} onDelete={vi.fn()} onRestore={vi.fn()} />
+          <NoteView note={note} busy={false} onDelete={vi.fn()} onRestore={vi.fn()} actions={null}>
+            {null}
+          </NoteView>
         </HomeZoneProvider>
       ),
     }),

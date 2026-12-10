@@ -46,13 +46,20 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-8);
   padding-top: var(--space-12);
   border-top: var(--rule-width) solid var(--color-rule);
 }
 
-/* The Edit link looks like the buttons beside it. */
-.edit {
+/* Adds space between the row of buttons and a finding's snapshot. */
+.snapshot {
+  padding-top: var(--space-16);
+}
+
+/* A link in the row of buttons looks like the buttons beside it. */
+.linkButton {
   display: inline-flex;
   align-items: center;
   min-height: var(--control-height);

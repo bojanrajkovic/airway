@@ -1,5 +1,7 @@
+import { NoteCategory } from "@airway/contract/notes/values";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
+import { FindingPage } from "./FindingPage.tsx";
 import { useDeleteNote, useRestoreNote } from "./mutations.ts";
 import { NoteView } from "./NoteView.tsx";
 import { notesQueries } from "./queries.ts";
@@ -7,9 +9,10 @@ import { notesQueries } from "./queries.ts";
 const route = getRouteApi("/notes/$id");
 
 /**
- * Renders the note that the route's loader fetched. Deleting the note opens the list and shows the
- * "Note deleted" toast. Its Undo button restores the note and opens it again. The Restore button
- * on a deleted note restores it in place.
+ * Renders the note that the route's loader fetched, in `FindingPage` for a finding and in
+ * `NoteView` for any other note. Deleting the note opens the list and shows the "Note deleted"
+ * toast. Its Undo button restores the note and opens it again. The Restore button on a deleted
+ * note restores it in place.
  */
 export function NotePage(): React.JSX.Element {
   const { api, noteId } = route.useRouteContext();
@@ -31,17 +34,22 @@ export function NotePage(): React.JSX.Element {
       );
     },
   });
+  const props = {
+    note,
+    busy: remove.isPending || restore.isPending,
+    onDelete: () => {
+      remove.mutate({ id: noteId });
+    },
+    onRestore: () => {
+      restore.mutate({ id: noteId });
+    },
+  };
 
-  return (
-    <NoteView
-      note={note}
-      busy={remove.isPending || restore.isPending}
-      onDelete={() => {
-        remove.mutate({ id: noteId });
-      }}
-      onRestore={() => {
-        restore.mutate({ id: noteId });
-      }}
-    />
+  return note.category === NoteCategory.Finding ? (
+    <FindingPage {...props} />
+  ) : (
+    <NoteView {...props} actions={null}>
+      {null}
+    </NoteView>
   );
 }
