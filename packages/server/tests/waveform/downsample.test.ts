@@ -1,4 +1,5 @@
 import type { WaveformPiece } from "@airway/contract/api/waveform";
+import { signalView } from "@airway/edf/signals";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { downsample, sampleSpan, type Buckets, type Run } from "../../src/waveform/downsample.ts";
@@ -8,16 +9,37 @@ const STEP = 40;
 const at = (ms: number): Temporal.Instant => START.add({ milliseconds: ms });
 const offset = (instant: Temporal.Instant): number =>
   instant.epochMilliseconds - START.epochMilliseconds;
-const file = (values: number[]): Run => ({
-  start: START,
-  step: STEP,
-  first: 0,
-  values: Float64Array.from(values),
-});
+// Each record holds one sample. The physical range equals the digital range, so a sample's
+// physical value equals its digital value.
+const SIGNAL = {
+  label: "Flow.40ms",
+  unit: "",
+  physicalMin: "-1000",
+  physicalMax: "1500",
+  digitalMin: -1000,
+  digitalMax: 1500,
+  samplesPerRecord: 1,
+};
+// A digital value outside the signal's range, which the view returns as NaN.
+const MISSING = 2000;
+
+/** Returns a run that reads `values` from record bytes. `first` is the position of `values[0]` in the file. */
+function file(values: number[], first = 0): Run {
+  const bytes = new Uint8Array(2 * values.length);
+  const view = new DataView(bytes.buffer);
+
+  values.forEach((value, i) => {
+    view.setInt16(2 * i, Number.isNaN(value) ? MISSING : value, true);
+  });
+
+  const samples = signalView(bytes, { signals: [SIGNAL] }, "Flow.40ms")._unsafeUnwrap();
+
+  return { start: START, step: STEP, first, samples };
+}
 
 // A file of up to 2,000 samples, and a window that starts up to 10 s before the file and can end
 // after it.
-const anyFile = fc.array(fc.double({ min: -2, max: 3, noNaN: true }), {
+const anyFile = fc.array(fc.integer({ min: -1000, max: 1500 }), {
   minLength: 1,
   maxLength: 2000,
 });
@@ -126,9 +148,10 @@ describe("downsample", () => {
       fc.property(anyFile, anyWindow, (values, window) => {
         const whole = file(values);
         const { from, to } = sampleSpan(window, whole);
-        const read = { ...whole, first: from, values: whole.values.slice(from, to) };
 
-        expect(downsample(read, window)).toEqual(downsample(whole, window));
+        expect(downsample(file(values.slice(from, to), from), window)).toEqual(
+          downsample(whole, window),
+        );
       }),
     );
   });
@@ -152,6 +175,23 @@ describe("downsample", () => {
     expect(piece).toMatchObject({ kind: "range", step: 10 * STEP });
     expect(piece?.start).toEqual(at(20 * STEP));
     expect(piece?.kind === "range" && piece.min).toEqual([20, 30, 40, 50, 60, 70, 80]);
+  });
+
+  it("ends the first bucket on a bucket edge when the samples start inside a bucket", () => {
+    // The samples start at position 25, inside the bucket of positions 20 to 29.
+    const values = Array.from({ length: 75 }, (_, i) => i + 25);
+    const piece = downsample(file(values, 25), {
+      from: at(25 * STEP),
+      to: at(85 * STEP),
+      buckets: 6,
+    });
+
+    expect(piece?.start).toEqual(at(20 * STEP));
+    expect(piece).toMatchObject({
+      kind: "range",
+      min: [25, 30, 40, 50, 60, 70, 80],
+      max: [29, 39, 49, 59, 69, 79, 89],
+    });
   });
 
   it("returns undefined when the window ends before the file or starts after it", () => {
