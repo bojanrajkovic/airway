@@ -56,6 +56,8 @@ export function readSignals<L extends string>(
 // Describes where one signal's samples are in a record and how a digital value scales to a
 // physical one.
 type Layout = {
+  /** `stride` is the number of bytes in one record. */
+  stride: number;
   /** `offset` is the byte position of the signal's first sample in a record. */
   offset: number;
   perRecord: number;
@@ -75,6 +77,7 @@ function layoutOf(
   return signal === undefined
     ? err({ kind: "missing_signal", label })
     : ok({
+        stride: recordBytes({ signals }),
         // A record stores the signals' samples back to back, in header order.
         offset: signals
           .slice(0, index)
@@ -87,10 +90,17 @@ function layoutOf(
       });
 }
 
-// Returns every sample of one signal in `view`, which holds `records` whole records.
-function decode(view: DataView, stride: number, records: number, layout: Layout): Float64Array {
-  const { offset, perRecord: per, digitalMin, digitalMax, physicalMin, scale } = layout;
-  const values = new Float64Array(records * per);
+// Returns one signal's samples in the records from `fromRecord` up to `toRecord` of `view`, in
+// physical units, with NaN for a value outside the signal's digital range. `readRecords` and
+// `SignalView.values` both decode with this function.
+function decode(
+  view: DataView,
+  layout: Layout,
+  fromRecord: number,
+  toRecord: number,
+): Float64Array {
+  const { stride, offset, perRecord: per, digitalMin, digitalMax, physicalMin, scale } = layout;
+  const values = new Float64Array((toRecord - fromRecord) * per);
   let i = 0;
   // `outside` goes negative when any sample falls outside the digital range. The code checks it
   // once, after the loop, because a range check on every sample can slow the loop: V8 runs it
@@ -100,7 +110,7 @@ function decode(view: DataView, stride: number, records: number, layout: Layout)
   // bitwise OR.
   let outside = 0;
 
-  for (let record = 0; record < records; record += 1) {
+  for (let record = fromRecord; record < toRecord; record += 1) {
     const start = record * stride + offset;
 
     for (let sample = 0; sample < per; sample += 1) {
@@ -115,7 +125,7 @@ function decode(view: DataView, stride: number, records: number, layout: Layout)
   if (outside < 0) {
     i = 0;
 
-    for (let record = 0; record < records; record += 1) {
+    for (let record = fromRecord; record < toRecord; record += 1) {
       const start = record * stride + offset;
 
       for (let sample = 0; sample < per; sample += 1) {
@@ -143,15 +153,12 @@ export function readRecords<L extends string>(
   { signals }: Pick<EdfFileHeaders, "signals">,
   labels: readonly L[],
 ): Result<EdfSamples<L>, EdfReadError> {
-  const stride = recordBytes({ signals });
-  const records = Math.floor(bytes.length / stride);
+  const records = Math.floor(bytes.length / recordBytes({ signals }));
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
   return Result.combine(
     labels.map((label) =>
-      layoutOf(signals, label).map(
-        (layout) => [label, decode(view, stride, records, layout)] as const,
-      ),
+      layoutOf(signals, label).map((layout) => [label, decode(view, layout, 0, records)] as const),
     ),
   ).map(
     (entries) =>
@@ -185,22 +192,23 @@ export type SignalView = {
   extents: (from: number, to: number, perBucket: number) => SampleExtents;
 };
 
-function viewOf(view: DataView, stride: number, records: number, layout: Layout): SignalView {
-  const { offset, perRecord: per, digitalMin, digitalMax, physicalMin, scale } = layout;
+function viewOf(view: DataView, layout: Layout): SignalView {
+  const { stride, offset, perRecord: per, digitalMin, digitalMax, physicalMin, scale } = layout;
   const physical = (digital: number): number => physicalMin + (digital - digitalMin) * scale;
 
   return {
-    length: records * per,
-    values: (from, to) =>
-      Array.from({ length: to - from }, (_, i) => {
-        const record = Math.floor((from + i) / per);
-        const digital = view.getInt16(
-          record * stride + offset + 2 * (from + i - record * per),
-          true,
-        );
+    length: Math.floor(view.byteLength / stride) * per,
+    values: (from, to) => {
+      // `decode` reads whole records, so this decodes the records that hold the stretch and cuts
+      // the result to the stretch.
+      const fromRecord = Math.floor(from / per);
+      const decoded = decode(view, layout, fromRecord, Math.ceil(to / per));
 
-        return digital < digitalMin || digital > digitalMax ? Number.NaN : physical(digital);
-      }),
+      return Array.from(decoded.subarray(from - fromRecord * per, to - fromRecord * per));
+    },
+    // `extents` has its own loop, because it returns two values per bucket and `decode` would
+    // convert every sample. The loop compares the stored values, skips a value outside the digital
+    // range, and converts only each bucket's lowest and highest.
     extents: (from, to, perBucket) => {
       const min: number[] = [];
       const max: number[] = [];
@@ -254,9 +262,7 @@ export function signalView(
   { signals }: Pick<EdfFileHeaders, "signals">,
   label: string,
 ): Result<SignalView, EdfReadError> {
-  const stride = recordBytes({ signals });
-  const records = Math.floor(bytes.length / stride);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
-  return layoutOf(signals, label).map((layout) => viewOf(view, stride, records, layout));
+  return layoutOf(signals, label).map((layout) => viewOf(view, layout));
 }
