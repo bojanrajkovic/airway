@@ -240,7 +240,11 @@ describe("constraints", () => {
         noteId: finding,
         derivedVersion: 1,
         ranAt: Temporal.Now.instant(),
-        result: { columns: ["n"], rows: [[1]], truncated: false },
+        result: {
+          columns: [{ key: "c0", label: "COUNT", kind: "integer" }],
+          rows: [[1]],
+          truncated: false,
+        },
       });
 
       expect(

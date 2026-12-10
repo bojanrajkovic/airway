@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { valuesOf } from "../enum.ts";
 import type { AgentResult } from "../api/agent.ts";
+import type { ResultColumn } from "../api/query.ts";
 import { Channel } from "../author.ts";
 import type { QuerySpecInput } from "../query/spec.ts";
 import { instant, plainDate } from "./columns.ts";
@@ -148,8 +149,14 @@ export const findings = notesSchema.table(
   ],
 );
 
-/** A snapshot stores a finding's result rows, truncated at the same limit as an agent result. */
-export type SnapshotResult = Pick<AgentResult, "columns" | "rows" | "truncated">;
+/**
+ * Resolves to the table that a snapshot stores. `columns` has the key, label, kind, and unit of
+ * each column, the same fields as a column of a builder result, so a page can format a snapshot's
+ * values the way it formats a builder result's values. For a query with a step, the first column
+ * has the key `bucket`. The rows are cut at the limits of an agent result. A date or a time in a
+ * row is ISO 8601 text.
+ */
+export type SnapshotResult = Pick<AgentResult, "rows" | "truncated"> & { columns: ResultColumn[] };
 
 /**
  * Each row stores a finding's result under one `derived_version`. A finding keeps one row

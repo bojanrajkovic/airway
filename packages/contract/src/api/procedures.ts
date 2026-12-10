@@ -114,9 +114,10 @@ export type Snapshot = { derivedVersion: number; ranAt: Temporal.Instant; result
 
 /**
  * `findings.get` returns a note, its short code, and its snapshots, sorted from the newest
- * `derived_version` to the oldest.
+ * `derived_version` to the oldest. `save` writes a finding with its first snapshot, so `snapshots`
+ * is never empty.
  */
-export type Finding = { note: Note; shortCode: string; snapshots: Snapshot[] };
+export type Finding = { note: Note; shortCode: string; snapshots: [Snapshot, ...Snapshot[]] };
 
 /** Describes one run in the history and the query that the run executed. */
 export type HistoryEntryView = {
