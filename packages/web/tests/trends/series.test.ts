@@ -88,7 +88,7 @@ describe("measure", () => {
     { name: "longest_stretch", value: 271.4, text: "4h 31m" },
     { name: "ahi", value: 2.44, text: "2.4" },
     { name: "leak_p95", value: 14.2, text: "14.2 L/min" },
-    { name: "mask_pressure_p95", value: 10.8, text: "10.80 cmH2O" },
+    { name: "mask_pressure_p95", value: 10.8, text: "10.80 cmH₂O" },
   ])("formats $name in its display unit as $text", ({ name, value, text }) => {
     expect(measure(value, nightsUnit(metric(name), SummaryStep.Week))).toBe(text);
   });

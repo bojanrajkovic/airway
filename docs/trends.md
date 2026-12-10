@@ -119,7 +119,7 @@ At the week and month steps, the top row shows a label after the title that says
 
 At the night step, a percentile tile draws the machine's nightly P95. At the week and month steps, the solid line plots each bucket's value, which `summary.range` computes as the median of the nightly P95s. A dashed line plots the P95 that airway recomputes from each bucket's 2 s samples (`samplePercentiles`). The top row shows both latest values, the recomputed one in the dashed line's color. A legend under the chart labels the lines "machine" and "recomputed from 2 s samples".
 
-A tile's y axis starts at 0 unless the caller sets `fitAxis`. The pressure tile sets it, because pressure changes by a few tenths around 10 cmH2O, and an axis from 0 would draw those changes as a flat line. The pressure tile's axis covers only the values in the range.
+A tile's y axis starts at 0 unless the caller sets `fitAxis`. The pressure tile sets it, because pressure changes by a few tenths around 10 cmH₂O, and an axis from 0 would draw those changes as a flat line. The pressure tile's axis covers only the values in the range.
 
 ### Accessible name
 

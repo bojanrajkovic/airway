@@ -43,7 +43,7 @@ test("reads a sample metric from the bucket's sample percentiles", () => {
 
   expect(columns.slice(4)).toEqual([
     "leak_samples_p95 (L/min)",
-    "mask_pressure_samples_p95 (cmH2O)",
+    "mask_pressure_samples_p95 (cmH₂O)",
   ]);
   expect(rows[0]?.slice(4)).toEqual([18, null]);
 });

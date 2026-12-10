@@ -120,7 +120,7 @@ describe("WaveformService.window", { timeout: 30_000 }, () => {
     ]);
     expect(Object.values(WaveformSignal).map((name) => signals[name].unit)).toEqual([
       "L/min",
-      "cmH2O",
+      "cmH₂O",
       "L/min",
       "",
     ]);

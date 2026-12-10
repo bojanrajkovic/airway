@@ -60,7 +60,7 @@ render(hour, { homeZone: 3 });
 
 ## Units
 
-A stored value keeps the machine's unit. The app converts some units for display: L/s becomes L/min, and L becomes mL.
+A stored value keeps the machine's unit. The app converts some units for display: L/s becomes L/min, and L becomes mL. It writes cmH2O as cmH₂O and leaves the value unchanged.
 
 A machine signal's unit and decimals come from `@airway/edf`'s AirSense table, which copies each signal's unit and its physical and digital ranges from the real headers. The ranges give the step between two values, and `decimalsForStep(step)` turns the step into the decimals needed to write every value. For example, leak is in L/s with a step of 0.02, so it has 2 decimals. airway computes a breath's amplitude (L/s) and inspiratory volume (L) from the 25 Hz flow signal, so both use the flow signal's decimals. `@airway/edf`'s `COLUMN_UNITS` lists the unit and decimals of every machine signal column and of the two breath columns.
 
