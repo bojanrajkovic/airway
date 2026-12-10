@@ -2,9 +2,35 @@
 
 The waveform viewer and how it reads windows of signal data.
 
-The viewer isn't built yet. `@airway/contract/api/waveform` defines what the two waveform procedures take and return.
+## The viewer's route
+
+`/waveform/$night/$from/$to` opens the viewer at a stretch of one night. `night` is a date, and `from` and `to` are instants with `Z` or an offset. The code lives in `packages/web/src/waveform/`.
+
+```mermaid
+flowchart TD
+  url["/waveform/$night/$from/$to"] --> parse{"parseWaveformParams:<br/>a date, two instants, from before to?"}
+  parse -- no --> missing["Page not found"]
+  parse -- yes --> night["waveform.night"]
+  night -- NOT_FOUND --> missing
+  night --> clamp{"clampRange: is the stretch<br/>inside the night, on whole seconds?"}
+  clamp -- no --> redirect["replace the address with the clamped stretch"]
+  redirect --> url
+  clamp -- yes --> view["WaveformView"]
+```
+
+The night's extent runs from its first session or recording to its last (`nightExtent`). `clampRange` rounds the stretch's start down and its end up to whole seconds, and then cuts the stretch to the extent, so a link from noon to noon opens the whole night. When no part of the stretch is inside the extent, `clampRange` returns the whole extent. The route replaces the address instead of adding a history entry, so Back leaves the viewer.
+
+`WaveformView` shows the night as the heading, and beside it the session and the stretch's times in the home zone. `sessionLabel` returns the session part of that line:
+
+- "Session 2" when the stretch overlaps only the night's second session
+- "2 sessions" when the stretch overlaps two sessions
+- null when the stretch overlaps no session, so the line shows only the times
+
+"Copy link" copies the address of the night and stretch. One line lists each part of the stretch that no recording covers (`gapsIn`). For a night without sessions or recordings, the viewer shows "No recordings for this night".
 
 ## Procedures
+
+`@airway/contract/api/waveform` defines what the two waveform procedures take and return.
 
 | Procedure | Takes | Returns |
 |---|---|---|

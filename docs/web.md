@@ -20,14 +20,14 @@ flowchart LR
   root --> explore["/explore (lazy)"]
   root --> sql["/explore/sql (lazy)"]
   root --> share["/s/$code (lazy)"]
-  root --> waveform["/waveform"]
+  root --> waveform["/waveform/$night/$from/$to"]
   root --> notes["/notes (lazy)"]
   notes --> newNote["/notes/new (lazy)"]
   notes --> note["/notes/$id (lazy)"]
   notes --> edit["/notes/$id/edit (lazy)"]
 ```
 
-The root route renders `AppShell`, and each page renders inside it. `/` redirects to `/trends`, the home page. `/trends` redirects to the default range on `/trends/$step/$from/$to`, as [Trends](trends.md#the-trends-route) describes. The range route fetches the trends page's data before it renders the page ([Loading](trends.md#loading)). `/explore` reads its query from `?q=`, as [Explorer](explorer.md#url-state) describes. `/s/$code` opens a [short link](explorer.md#opening-a-short-link). `/notes` fetches the list of notes and renders it beside its child page, `/notes/new` or `/notes/$id` ([Notes](notes.md#web-pages)). `/notes/$id` fetches one note. For a finding, it also fetches the finding's short code and snapshots ([Finding page](notes.md#finding-page)). `/notes/$id/edit` fetches the note for the edit form, and `/notes/new` shows the form that adds a note. Every other route renders only an `<h1>` with the page title.
+The root route renders `AppShell`, and each page renders inside it. `/` redirects to `/trends`, the home page. `/trends` redirects to the default range on `/trends/$step/$from/$to`, as [Trends](trends.md#the-trends-route) describes. The range route fetches the trends page's data before it renders the page ([Loading](trends.md#loading)). `/explore` reads its query from `?q=`, as [Explorer](explorer.md#url-state) describes. `/s/$code` opens a [short link](explorer.md#opening-a-short-link). `/notes` fetches the list of notes and renders it beside its child page, `/notes/new` or `/notes/$id` ([Notes](notes.md#web-pages)). `/notes/$id` fetches one note. For a finding, it also fetches the finding's short code and snapshots ([Finding page](notes.md#finding-page)). `/notes/$id/edit` fetches the note for the edit form, and `/notes/new` shows the form that adds a note. `/waveform/$night/$from/$to` opens the waveform viewer at a stretch of one night ([Waveforms](waveforms.md#the-viewers-route)).
 
 The explorer's three routes (`/explore`, `/explore/sql`, and `/s/$code`) load their components from `src/routes/explore.lazy.tsx` with `.lazy()`. The build puts that module in its own chunk, so the other pages don't download the query builder. A lazy route file exports only the component, so `src/router.tsx` defines `/explore`'s `validateSearch` and `beforeLoad` and `/s/$code`'s loader. The four notes routes load their components from `src/routes/notes.lazy.tsx` the same way, so the other pages don't download the Markdown renderer.
 
