@@ -152,6 +152,22 @@ describe("checkVersions", () => {
     expect(later.ready.length).toBeGreaterThan(0);
   });
 
+  it("lists the ready files in scan order when it checks more files than it reads at once", async () => {
+    const ctx = folderContext(await writeFolder(syntheticFolder(4)));
+    const scan = (await scanCpapData(ctx))._unsafeUnwrap();
+    const byCtime = (file: ScannedFile): Temporal.Instant => file.ctime;
+
+    const { ready } = await poll(
+      ctx,
+      new Map(),
+      Temporal.Now.instant().add({ minutes: 3 }),
+      byCtime,
+    );
+
+    expect(scan.files.length).toBeGreaterThan(16);
+    expect(ready.map(({ path }) => path)).toEqual(scan.files.map(({ path }) => path));
+  });
+
   it("makes a file wait when `since` returns a ctime from the last 2 minutes", async () => {
     const ctx = folderContext(await writeFolder(syntheticFolder(1)));
     const byCtime = (file: ScannedFile): Temporal.Instant => file.ctime;
