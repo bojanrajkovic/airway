@@ -1,0 +1,21 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.chart + .chart {
+  padding-top: var(--space-8);
+  border-top: var(--rule-width) dotted var(--color-rule-dotted);
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--font-size-body);
+}

@@ -224,12 +224,12 @@ The table is `ResultTable` (`src/ui/ResultTable.tsx`). It takes rows of values a
 3. A "Truncated." banner when the statement returned more than 10,000 rows.
 4. The table, in `ResultTable`, with one row per result row and no "All groups" row.
 
-A SQL result has columns and rows, with no groups, steps, or units. `sqlChart(result)` in `src/explore/sqlResult.ts` decides what to chart:
+A SQL result has columns and rows, with no groups, steps, or units. `tableChart(columns, rows)` decides what to chart, and `TableCharts` draws what `tableChart` returns. `tableChart` reads only the table's columns and rows, so other pages can chart a table the same way:
 
-- **x axis.** The x column is the first `timestamptz`, `timestamp`, or `date` column, and the [axis](charts.md#time-axes) runs from the first row's x value to the last row's. `sqlChart` returns an `instant` axis for a `timestamptz` column, a `wall` axis for a `timestamp` column, and a `date` axis for a `date` column. An `instant` axis shows each time in the home zone. A `timestamp` has no zone, so a `wall` axis shows each time as written. On a `date` axis, every day has the same width, including a day that has no row, and the line runs across that day.
-- **Lines.** `SqlResults` draws each of the first ten number columns as one line in its own chart. Each chart has its own y axis because the columns can differ in scale, such as a count beside a leak rate. A null, NaN, or infinite value breaks the line.
-- **Rows.** `sqlChart` drops a row whose x value is null and sorts the rest by x, because a statement without `ORDER BY` returns its rows in any order.
-- **No chart.** When the result has any of the following, `sqlChart` returns null and `SqlResults` renders only the table:
+- **x axis.** The x column is the first `timestamptz`, `timestamp`, or `date` column, and the [axis](charts.md#time-axes) runs from the first row's x value to the last row's. `tableChart` returns an `instant` axis for a `timestamptz` column, a `wall` axis for a `timestamp` column, and a `date` axis for a `date` column. An `instant` axis shows each time in the home zone. A `timestamp` has no zone, so a `wall` axis shows each time as written. On a `date` axis, every day has the same width, including a day that has no row, and the line runs across that day.
+- **Lines.** `TableCharts` draws each of the first ten number columns as one line in its own chart. Each chart has its own y axis because the columns can differ in scale, such as a count beside a leak rate. A null, NaN, or infinite value breaks the line.
+- **Rows.** `tableChart` drops a row whose x value is null and sorts the rest by x, because a statement without `ORDER BY` returns its rows in any order.
+- **No chart.** When the result has any of the following, `tableChart` returns null and `SqlResults` renders only the table:
   - no time column or no number column;
   - fewer than two rows with an x value;
   - two rows with the same x value, as in a result with one row per night and event type. A line through those rows would join values that belong to different series.
