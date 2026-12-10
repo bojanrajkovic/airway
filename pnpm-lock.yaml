@@ -126,9 +126,6 @@ catalogs:
     colorjs.io:
       specifier: 0.7.1
       version: 0.7.1
-    crc:
-      specifier: 4.3.2
-      version: 4.3.2
     d3-random:
       specifier: 3.0.2
       version: 3.0.2
@@ -365,9 +362,6 @@ importers:
 
   packages/edf:
     dependencies:
-      crc:
-        specifier: 'catalog:'
-        version: 4.3.2(buffer@6.0.3)
       neverthrow:
         specifier: 'catalog:'
         version: 8.2.0
@@ -3309,15 +3303,6 @@ packages:
   crc32-stream@6.0.0:
     resolution: {integrity: sha512-piICUB6ei4IlTv1+653yq5+KoqfBYmj9bw6LqXoOneTMDXk5nM1qt12mFW1caG3LlJXEKW1Bp0WggEmIfQB34g==}
     engines: {node: '>= 14'}
-
-  crc@4.3.2:
-    resolution: {integrity: sha512-uGDHf4KLLh2zsHa8D8hIQ1H/HtFQhyHrc0uhHBcoKGol/Xnb+MPYfUMw7cvON6ze/GUESTudKayDcJC5HnJv1A==}
-    engines: {node: '>=12'}
-    peerDependencies:
-      buffer: '>=6.0.3'
-    peerDependenciesMeta:
-      buffer:
-        optional: true
 
   cross-spawn@7.1.2:
     resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
@@ -7282,10 +7267,6 @@ snapshots:
     dependencies:
       crc-32: 1.2.2
       readable-stream: 4.8.0
-
-  crc@4.3.2(buffer@6.0.3):
-    optionalDependencies:
-      buffer: 6.0.3
 
   cross-spawn@7.1.2:
     dependencies:

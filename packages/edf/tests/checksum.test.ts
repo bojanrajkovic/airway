@@ -1,5 +1,5 @@
 import { crc32 } from "node:zlib";
-import crc16ccitt from "crc/calculators/crc16ccitt";
+import { crc16 } from "../src/crc16.ts";
 import { describe, expect, it } from "vitest";
 import { FileChecksum } from "@airway/contract/derived/values";
 import { badRecords, checkCompanion } from "../src/checksum.ts";
@@ -16,7 +16,7 @@ function signed(records: number[][]): Uint8Array {
   const first = bytes.length - RECORD_BYTES * records.length;
 
   for (let start = first; start < bytes.length; start += RECORD_BYTES) {
-    view.setUint16(start + 4, crc16ccitt(bytes.subarray(start, start + 4)), true);
+    view.setUint16(start + 4, crc16(bytes.subarray(start, start + 4)), true);
   }
 
   return bytes;

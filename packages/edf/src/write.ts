@@ -1,4 +1,4 @@
-import crc16ccitt from "crc/calculators/crc16ccitt";
+import { crc16 } from "./crc16.ts";
 import { err, ok, Result } from "neverthrow";
 import {
   dataSignals,
@@ -150,7 +150,7 @@ function signRecords(bytes: Uint8Array, first: number, size: number): Uint8Array
   for (let start = first; start < bytes.length; start += size) {
     const end = start + size - 2;
 
-    view.setUint16(end, crc16ccitt(bytes.subarray(start, end)), true);
+    view.setUint16(end, crc16(bytes.subarray(start, end)), true);
   }
 
   return bytes;

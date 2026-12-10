@@ -1,7 +1,7 @@
 // Checks the card's two kinds of checksum: the Crc16 that ends each data record, and the .crc file
 // beside Identification.tgt and some night files.
 import { crc32 } from "node:zlib";
-import crc16ccitt from "crc/calculators/crc16ccitt";
+import { crc16 } from "./crc16.ts";
 import { FileChecksum } from "@airway/contract/derived/values";
 import { FIXED_BYTES, isReadable, recordBytes, type EdfFileHeaders } from "./header.ts";
 
@@ -23,7 +23,7 @@ export function badRecords(bytes: Uint8Array, headers: EdfFileHeaders): number[]
     const start = headers.header.headerBytes + record * size;
     const end = start + size - 2;
 
-    if (crc16ccitt(bytes.subarray(start, end)) !== view.getUint16(end, true)) {
+    if (crc16(bytes.subarray(start, end)) !== view.getUint16(end, true)) {
       bad.push(record);
     }
   }

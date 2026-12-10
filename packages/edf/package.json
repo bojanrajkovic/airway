@@ -10,7 +10,6 @@
     "typecheck": "tsc --project . && tsc --project tests"
   },
   "dependencies": {
-    "crc": "catalog:",
     "neverthrow": "catalog:"
   },
   "devDependencies": {
