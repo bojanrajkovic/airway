@@ -20,9 +20,13 @@ export type ResultRow = { id: string; cells: Value[]; lead: React.ReactNode; hre
 
 /**
  * Resolves to one of the table's columns. A builder result's column has a registry kind, and a SQL
- * result's column has a SQL kind.
+ * result's column has a SQL kind. With `barMax`, each body cell of the column draws a bar before its
+ * number, and a value equal to `barMax` fills the bar's track.
  */
-export type TableColumn = Omit<ResultColumn, "kind"> & { kind: ResultColumn["kind"] | SqlKind };
+export type TableColumn = Omit<ResultColumn, "kind"> & {
+  kind: ResultColumn["kind"] | SqlKind;
+  barMax?: number;
+};
 
 /**
  * Resolves to the table's inputs. `columns` lists each column's label, kind, and unit. `footer` is
@@ -51,11 +55,25 @@ const heading = ({ label, unit }: TableColumn): string =>
   unit === undefined || unit.unit === "" ? label : `${label} · ${unit.unit}`;
 
 /**
+ * Returns the width of a value's bar as a percentage of the track. Returns null for a value that
+ * the table draws without a bar: a null, a negative number, or a number that isn't finite.
+ */
+function barShare(value: Value, barMax: number): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && barMax > 0
+    ? Math.min(100, (value / barMax) * 100)
+    : null;
+}
+
+/**
  * Renders a query result as a table. Each cell shows its value in the column's unit, with times in
  * the home zone. When a time in a column has a second other than 0, every time in the column shows
  * its seconds. When a column's dates fall in more than one calendar year, every date in the column
  * shows its year. Numbers align right, except in the first column. The table shows the first 200
  * rows, and a button under it shows 200 more.
+ *
+ * In a column with `barMax`, each body cell draws a bar before its number, and the footer cell
+ * shows only its number. The table hides the bar from screen readers, which read the number from
+ * the cell's text.
  */
 export function ResultTable({
   columns,
@@ -75,15 +93,46 @@ export function ResultTable({
   const formats = columns.map((_, index) =>
     timeFormat([...rows.map((row) => row.cells[index] ?? null), footer?.[index] ?? null], zone),
   );
-  const cells = (values: Value[], lead: React.ReactNode): React.JSX.Element[] =>
-    columns.map((column, index) => (
-      <Cell className={cellClass(column, index)} key={column.key}>
-        <span className={styles.content}>
-          {index === 0 ? lead : null}
-          {formatCell(values[index] ?? null, column.unit, zone, formats[index])}
-        </span>
-      </Cell>
-    ));
+  const textOf = (values: Value[], index: number): string =>
+    formatCell(values[index] ?? null, columns[index]?.unit, zone, formats[index]);
+  // The width of the longest number in each column with `barMax`, in characters. Every number in
+  // the column renders at this width, so every row's track has the same width and a reader can
+  // compare the bars.
+  const numberWidths = columns.map(({ barMax }, index) =>
+    barMax === undefined ? 0 : Math.max(0, ...rows.map((row) => textOf(row.cells, index).length)),
+  );
+  const cells = (
+    values: Value[],
+    lead: React.ReactNode,
+    bars: "bars" | "no bars",
+  ): React.JSX.Element[] =>
+    columns.map((column, index) => {
+      const barMax = bars === "bars" ? column.barMax : undefined;
+      const share = barMax === undefined ? null : barShare(values[index] ?? null, barMax);
+
+      return (
+        <Cell className={cellClass(column, index)} key={column.key}>
+          {barMax === undefined ? (
+            <span className={styles.content}>
+              {index === 0 ? lead : null}
+              {textOf(values, index)}
+            </span>
+          ) : (
+            <span className={styles.barred}>
+              {index === 0 ? lead : null}
+              <span aria-hidden="true" className={styles.track}>
+                {share === null ? null : (
+                  <span className={styles.bar} style={{ inlineSize: `${String(share)}%` }} />
+                )}
+              </span>
+              <span style={{ minInlineSize: `${String(numberWidths[index] ?? 0)}ch` }}>
+                {textOf(values, index)}
+              </span>
+            </span>
+          )}
+        </Cell>
+      );
+    });
 
   return (
     <div className={styles.wrapper}>
@@ -134,14 +183,14 @@ export function ResultTable({
                   onChange(false);
                 }}
               >
-                {cells(values, lead)}
+                {cells(values, lead, "bars")}
               </Row>
             );
           }}
         </TableBody>
         {footer === null ? null : (
           <TableFooter>
-            <Row>{cells(footer, null)}</Row>
+            <Row>{cells(footer, null, "no bars")}</Row>
           </TableFooter>
         )}
       </Table>
