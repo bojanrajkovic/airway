@@ -36,7 +36,9 @@ ECharts draws on a `<canvas>`, and screen readers can't read the text on a canva
 
 A click in the plot calls `onSelect` with a `ChartPick`: the x value of a bucket and the index of a series. `Chart` converts the click's pixel to axis units, and `pickPoint` in `src/charts/pick.ts` picks the point. `pickPoint` takes the bucket nearest the pointer that has a value in some line series, then the series whose value in that bucket is nearest the pointer. On a night axis, the x value is the bucket's first night as an ISO date. On an instant, wall, or date axis, it's the point's time in epoch milliseconds. `Chart` draws the `selected` pick with a solid vertical line on its bucket and a 9 px point on its series.
 
-`Chart` watches its container with a `ResizeObserver` and resizes the chart to the container's size. It turns off echarts-for-react's own resizing, which ignores the first resize after a chart mounts. echarts-for-react measures the container with a temporary chart before it creates the real one, so `Chart` holds option updates until the real chart exists. The real chart starts with the latest option and the theme.
+`Chart` renders `EChart` from `src/charts/EChart.tsx`, which takes a whole ECharts option and owns the ECharts instance. `EChart` sets the role and the ARIA attributes, applies the theme, and passes the instance to `onReady` once. A chart whose option `Chart` can't build, such as one with several grids, renders `EChart` itself.
+
+`EChart` watches its container with a `ResizeObserver` and resizes the chart to the container's size. It turns off echarts-for-react's own resizing, which ignores the first resize after a chart mounts. echarts-for-react measures the container with a temporary chart before it creates the real one, so `EChart` holds option updates until the real chart exists. The real chart starts with the latest option and the theme.
 
 ## Allowed imports
 
@@ -48,7 +50,7 @@ A click in the plot calls `onSelect` with a `ChartPick`: the x value of a bucket
 
 The build leaves the rest of ECharts out. `echarts.ts` exports the ECharts core as `echarts`, along with the `ChartOption` and `ChartSeries` types, which accept only the registered parts.
 
-Oxlint's `no-restricted-imports` rule reports an import of `echarts` or `echarts/*` in any other file under `packages/web`. It also reports an import of the root `echarts-for-react` entry, which loads all of ECharts. `Chart.tsx` imports `echarts-for-react/lib/core` instead and passes it the registered ECharts core in its `echarts` prop. To use another chart type or component, register it in `echarts.ts` and add its option type to `ChartOption`.
+Oxlint's `no-restricted-imports` rule reports an import of `echarts` or `echarts/*` in any other file under `packages/web`. It also reports an import of the root `echarts-for-react` entry, which loads all of ECharts. `EChart.tsx` imports `echarts-for-react/lib/core` instead and passes it the registered ECharts core in its `echarts` prop. To use another chart type or component, register it in `echarts.ts` and add its option type to `ChartOption`.
 
 ## Theme
 
@@ -67,7 +69,7 @@ Oxlint's `no-restricted-imports` rule reports an import of `echarts` or `echarts
 
 `useChartTheme()` returns that theme, the text color, the ten series colors, the four event colors (`--color-event-*`), and the five heatmap ramps (`--heatmap-*`). A chart that sets a series' color itself, for example to color each line by event type, reads the color from `useChartTheme()`. The theme turns off animation.
 
-`useChartTheme()` reads the tokens again when the device switches between light and dark mode. Each `Chart` passes the new theme to ECharts' `setTheme`, which redraws the chart before the next paint and closes an open tooltip.
+`useChartTheme()` reads the tokens again when the device switches between light and dark mode. Each `EChart` passes the new theme to ECharts' `setTheme`, which redraws the chart before the next paint and closes an open tooltip.
 
 ## Time axes
 
