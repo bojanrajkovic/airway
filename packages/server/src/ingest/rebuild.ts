@@ -1,10 +1,11 @@
 // Rebuilds every derived table into derived_next while queries keep reading derived, then swaps
 // the schemas.
-import { err, errAsync, ok, okAsync, ResultAsync, type Result } from "neverthrow";
+import { err, errAsync, ok, okAsync, Result, ResultAsync } from "neverthrow";
+import pMap from "p-map";
 import type pg from "pg";
 import {
   DERIVED_VERSION,
-  derivedIndexes,
+  derivedIndexStatements,
   derivedKeys,
   derivedTables,
 } from "@airway/contract/derived/ddl";
@@ -13,7 +14,13 @@ import { query, type QueryError } from "../db/query.ts";
 import type { Logger } from "../logger.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
-import { importFolder, type ImportError, type ImportSummary } from "./import.ts";
+import {
+  finishImport,
+  importPass,
+  loadNights,
+  type ImportError,
+  type ImportSummary,
+} from "./import.ts";
 import { DERIVED_SCHEMA_HASH } from "./meta.ts";
 import { ImportMetrics } from "./metrics.ts";
 import { scanCpapData, type Scan, type ScannedFile, type ScanError } from "./scan.ts";
@@ -74,7 +81,7 @@ function droppedNights(client: pg.ClientBase, scan: Scan): ResultAsync<number, Q
 
 /**
  * Fails with `nights_dropped` when the rebuild would delete nights. Otherwise drops any derived_old
- * or derived_next that a crashed rebuild left behind, and creates derived_next with its indexes.
+ * or derived_next that a crashed rebuild left behind, and creates derived_next's tables.
  */
 function prepare(
   ctx: AppContext,
@@ -89,8 +96,7 @@ function prepare(
         client,
         `drop schema if exists derived_old cascade;
          drop schema if exists derived_next cascade;
-         ${derivedTables("derived_next")}
-         ${derivedIndexes("derived_next")}`,
+         ${derivedTables("derived_next")}`,
       ),
     )
     .map(() => undefined);
@@ -108,31 +114,62 @@ export const lastChanged = ({
 }: Pick<ScannedFile, "ctime" | "mtime">): Temporal.Instant =>
   Temporal.Instant.compare(mtime, ctime) < 0 ? mtime : ctime;
 
+// A rebuild builds 4 indexes at a time, so the rest of the write pool's connections stay free for
+// other writes.
+const INDEX_BUILDS = 4;
+
+/** Creates derived_next's indexes on pooled connections, `INDEX_BUILDS` at a time. */
+function buildIndexes(pool: pg.Pool): ResultAsync<void, QueryError> {
+  return inSpanAsync("ingest.build_indexes", () =>
+    ResultAsync.fromSafePromise(
+      pMap(
+        derivedIndexStatements("derived_next"),
+        async (statement) => await query(pool, statement),
+        {
+          concurrency: INDEX_BUILDS,
+        },
+      ),
+    )
+      .andThen((results) => Result.combine(results))
+      .map(() => undefined),
+  );
+}
+
+const addKeys = (pool: pg.Pool): ResultAsync<void, QueryError> =>
+  inSpanAsync("ingest.add_keys", () =>
+    query(pool, derivedKeys("derived_next")).map(() => undefined),
+  );
+
 /**
- * Imports the folder into derived_next, rejects an import that would empty the tables, and adds
- * the foreign keys and meta row.
+ * Loads the folder's nights into derived_next, builds the indexes, and then finishes the import
+ * while it adds the foreign keys. Fails when the import would empty the tables. Otherwise
+ * writes the meta row.
+ *
+ * `load` builds the indexes and adds the foreign keys on pooled connections, outside the session
+ * that holds the advisory lock. It waits for both to finish, so the rebuild still holds the lock
+ * while they run.
  */
 function load(
   ctx: AppContext,
   { client, pool }: { client: pg.ClientBase; pool: pg.Pool },
 ): ResultAsync<ImportSummary, ImportError | RefusedRebuild | QueryError> {
-  return importFolder(
+  return importPass(
     ctx,
     { client, pool, schema: "derived_next" },
-    { imported: [], seen: new Map(), since: lastChanged },
     new ImportMetrics(),
+    (pass): ResultAsync<ImportSummary, ImportError> =>
+      loadNights(pass, { imported: [], seen: new Map(), since: lastChanged })
+        .andThen((loaded) => buildIndexes(pool).map(() => loaded))
+        .andThen((loaded) => ResultAsync.combine([finishImport(pass, loaded), addKeys(pool)]))
+        .map(([summary]) => summary),
   )
     .andThen((summary): Result<ImportSummary, RefusedRebuild> => checkImport(summary))
     .andThen((summary) =>
-      query(client, derivedKeys("derived_next"))
-        .andThen(() =>
-          query(
-            client,
-            "insert into derived_next.meta (derived_version, schema_hash, built_at) values ($1, $2, $3)",
-            [DERIVED_VERSION, DERIVED_SCHEMA_HASH, ctx.clock().toString()],
-          ),
-        )
-        .map(() => summary),
+      query(
+        client,
+        "insert into derived_next.meta (derived_version, schema_hash, built_at) values ($1, $2, $3)",
+        [DERIVED_VERSION, DERIVED_SCHEMA_HASH, ctx.clock().toString()],
+      ).map(() => summary),
     );
 }
 
@@ -171,11 +208,12 @@ function swap(client: pg.ClientBase, logger: Logger): ResultAsync<void, QueryErr
  * 1. Fails with `nights_dropped` when derived has nights whose folders are missing from the scan,
  *    unless `allowDroppedNights` is true.
  * 2. Drops any derived_old or derived_next that a crashed rebuild left behind, and creates
- *    derived_next with its indexes.
- * 3. Imports the whole folder into derived_next. A file whose `lastChanged` time is more than 2
+ *    derived_next's tables.
+ * 3. Loads the folder's nights into derived_next. A file whose `lastChanged` time is more than 2
  *    minutes old is ready at once.
- * 4. Fails with `str_not_ready` or `nothing_imported` when the import would empty the tables.
- * 5. Adds the foreign keys and writes the meta row.
+ * 4. Builds the indexes, then finishes the import while it adds the foreign keys.
+ * 5. Fails with `str_not_ready` or `nothing_imported` when the import would empty the tables.
+ *    Otherwise writes the meta row.
  * 6. Renames derived to derived_old and derived_next to derived in one statement, then drops
  *    derived_old. The drop waits until queries on the old tables finish.
  *

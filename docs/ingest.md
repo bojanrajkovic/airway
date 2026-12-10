@@ -389,17 +389,19 @@ If a statement fails, the transaction rolls back and the night keeps its previou
 
 ## Import pass
 
-`importFolder(ctx, { client, pool, schema }, { imported, seen, since }, metrics)` in `ingest/import.ts` runs one import pass into `schema`. Polls run it against `derived`, with `imported` read from the `files` table. A rebuild runs it against `derived_next`, with an empty `imported`.
+`importFolder(ctx, { client, pool, schema }, { imported, seen, since }, metrics)` in `ingest/import.ts` runs one import pass into `schema`. Polls run it against `derived`, with `imported` read from the `files` table.
+
+A pass has two halves. `loadNights(pass, { imported, seen, since })` runs the steps up to and including the night writes, and `finishImport(pass, loaded)` runs the steps after the night writes. `importFolder` runs `loadNights` and then `finishImport` inside `importPass`, which opens the pass's span and records the pass's duration. A [rebuild](#rebuild) calls `importPass` and runs `loadNights` and `finishImport` itself, because it builds the indexes between them. It runs them against `derived_next`, with an empty `imported`.
 
 ```mermaid
 flowchart TD
   scan[scanCpapData] --> versions["checkVersions(seen, since)"]
   versions --> plan["planNights(imported)"]
   plan --> strReady{STR.edf ready?}
-  strReady -- no --> done[return summary, nightsBeforeStr null]
+  strReady -- no --> done[finishImport returns a summary, nightsBeforeStr null]
   strReady -- yes --> str[read STR.edf] --> tasks[planTasks]
   tasks --> nights["night pool computes each task; writeNight writes on 4 connections"]
-  nights --> pct[writePercentiles for committed nights]
+  nights -- "loadNights ends, finishImport starts" --> pct[writePercentiles for committed nights]
   pct --> strTables{"rewriteStrTables and Identification.tgt ready?"}
   strTables -- yes --> writeStr[readIdentification, writeStr] --> history
   strTables -- no --> history[checkStrHistory]
@@ -453,7 +455,7 @@ flowchart TD
 
 `rebuild(ctx, pool, { allowDroppedNights, lockTimeout })` in `ingest/rebuild.ts` builds every derived table again from the CPAP data folder. It runs when `DERIVED_VERSION` changes, or when a crash has emptied the UNLOGGED tables. Queries keep reading `derived` while the rebuild loads `derived_next`, and the rebuild swaps the two schemas when the load finishes.
 
-The rebuild holds airway's advisory lock for its whole run. `withAdvisoryLock(pool, mode, fn)` in `db/lock.ts` takes the lock on one pooled client and runs `fn` with that client, so every statement of the rebuild runs in the session that holds the lock. A poll uses try mode and skips when another session holds the lock. A rebuild uses wait mode and gives up after `lockTimeout`. Notes migrations take the same lock.
+The rebuild holds airway's advisory lock for its whole run. `withAdvisoryLock(pool, mode, fn)` in `db/lock.ts` takes the lock on one pooled client and runs `fn` with that client, and the rebuild holds that client until it finishes. The rebuild also writes nights, builds indexes, and adds foreign keys on other pooled connections. It releases the lock after all of those statements finish. A poll uses try mode and skips when another session holds the lock. A rebuild uses wait mode and gives up after `lockTimeout`. Notes migrations take the same lock.
 
 ```mermaid
 sequenceDiagram
@@ -462,7 +464,8 @@ sequenceDiagram
   participant Q as API query
   R->>P: advisory lock (wait)
   R->>P: scan, count dropped nights
-  R->>P: create derived_next with its indexes, import, meta
+  R->>P: create derived_next, load nights, build indexes
+  R->>P: finish the import, add foreign keys, write meta
   Q->>P: select from derived (old tables)
   R->>P: rename derived to derived_old, derived_next to derived
   Q-->>P: finishes on the old tables
@@ -471,10 +474,11 @@ sequenceDiagram
 ```
 
 1. It scans the folder and counts the nights in `derived` whose DATALOG folder is missing. When the count is above 0 and `allowDroppedNights` is false, it fails with `nights_dropped`. Ingest keeps a night's rows after its files leave the folder ([Planning](#planning)), so without this check a rebuild would delete every night whose folder is gone. The check runs first, so a rebuild with dropped nights fails within seconds.
-2. It drops any `derived_old` or `derived_next` that a crashed rebuild left behind, and creates `derived_next` with `derivedTables` and `derivedIndexes`. The indexes exist during the load because the percentile recompute at its end uses them to scan `samples`. Without them, the recompute reads all of `samples`, which costs more than updating the indexes on every insert. The rebuild adds the foreign keys after the load, because checking every row in one pass costs less than checking each row's key as it's inserted. `writeNight`'s delete relies on these keys to cascade to `samples` and `breaths`. During a rebuild, that delete runs against empty tables, because a rebuild writes each night once.
-3. It runs `importFolder` into `derived_next` with an empty `imported` and a new `seen` map, and passes `lastChanged` as `since`. A file whose `lastChanged` time is more than 2 minutes old is ready at once. The rebuild leaves out a night with a newer file, and the next poll imports it.
-4. `checkImport(summary)` fails the rebuild with `str_not_ready` when STR.edf wasn't ready, and with `nothing_imported` when it planned nights but none committed. Swapping in either import would leave the tables empty. The machine rewrites STR.edf around noon, so a rebuild that starts around noon fails, and the next rebuild succeeds.
-5. It adds the foreign keys with `derivedKeys` and writes the `meta` row with `DERIVED_VERSION`, `DERIVED_SCHEMA_HASH`, and the build time.
+2. It drops any `derived_old` or `derived_next` that a crashed rebuild left behind, and creates `derived_next`'s tables with `derivedTables`. The rebuild adds the indexes and the foreign keys after the load. Building an index over the loaded rows costs less than updating it on every insert, and checking every row's key in one pass costs less than checking each row as it's inserted. `writeNight`'s delete relies on the keys to cascade to `samples` and `breaths`. During a rebuild, that delete runs against empty tables, because a rebuild writes each night once.
+3. It runs `loadNights` into `derived_next` with an empty `imported` and a new `seen` map, and passes `lastChanged` as `since`. A file whose `lastChanged` time is more than 2 minutes old is ready at once. The rebuild leaves out a night with a newer file, and the next poll imports it.
+4. It runs the statements from `derivedIndexStatements` on pooled connections, 4 at a time, in an `ingest.build_indexes` span. Then it runs `finishImport`. At the same time, on another pooled connection, it adds the foreign keys with `derivedKeys` in an `ingest.add_keys` span. The percentile recompute in `finishImport` scans `samples` by night, so the rebuild builds the indexes before it runs `finishImport`.
+5. `checkImport(summary)` fails the rebuild with `str_not_ready` when STR.edf wasn't ready, and with `nothing_imported` when it planned nights but none committed. Swapping in either import would leave the tables empty. The machine rewrites STR.edf around noon, so a rebuild that starts around noon fails, and the next rebuild succeeds.
+   When the check passes, the rebuild writes the `meta` row with `DERIVED_VERSION`, `DERIVED_SCHEMA_HASH`, and the build time.
 6. One statement renames `derived` to `derived_old` and `derived_next` to `derived`. A query that's already running keeps its locks on the old tables and finishes there. A query that starts after the swap reads the new tables, because the API and agent pools look tables up through `search_path=derived`.
 7. It drops `derived_old`. The drop waits until every query on the old tables finishes. The API pool's statement timeout ends its queries within 10 s, and the agent pool's ends its queries within 15 s. A session without a timeout, such as psql, can delay the drop and keep the lock held longer. When the drop fails, the rebuild logs a warning and still succeeds. The next rebuild drops `derived_old`.
 
