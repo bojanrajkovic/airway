@@ -6,7 +6,7 @@ The importer isn't finished. This page describes the parts that are built, and t
 
 ## Scanning
 
-Each poll starts with `scanCpapData(ctx)` in `packages/server/src/ingest/scan.ts`. It lists the files that ingest reads from the CPAP data folder (`AIRWAY_CPAP_DATA_PATH`) without opening any of them:
+Each poll starts with `scanCpapData(ctx)` in `packages/server/src/ingest/scan.ts`. It reads 16 night folders at a time. It lists the files that ingest reads from the CPAP data folder (`AIRWAY_CPAP_DATA_PATH`) in the order that `readdir` returns them, without opening any of them:
 
 ```
 STR.edf, Identification.tgt,         night = null
@@ -408,7 +408,7 @@ flowchart TD
   history --> summary[return ImportSummary]
 ```
 
-- `importFolder` writes nights on 4 connections from `pool` at once, and each connection takes the next night when its previous write finishes. Every other statement runs on `client`, the session that holds the advisory lock. Each night commits in its own transaction, so the order of the writes doesn't matter. `importFolder` keeps at most twice `AIRWAY_INGEST_WORKERS` nights computing or waiting for their write, and starts the next night's compute when a connection claims a night. Computes finish faster than writes. Without the cap, every result reaches the main thread early, and the main thread spends its time decoding results and collecting garbage instead of driving the writes.
+- `importFolder` opens one connection from `pool` per night, up to 4, and writes the nights on them at once. Each connection takes the next night when its previous write finishes. Every other statement runs on `client`, the session that holds the advisory lock. Each night commits in its own transaction, so the order of the writes doesn't matter. `importFolder` keeps at most twice `AIRWAY_INGEST_WORKERS` nights computing or waiting for their write, and starts the next night's compute when a connection claims a night. Computes finish faster than writes. Without the cap, every result reaches the main thread early, and the main thread spends its time decoding results and collecting garbage instead of driving the writes.
 - When a night's compute or write fails, `importFolder` logs the error at `warn`, lists the night in `failed`, and continues with the other nights. Ingest writes `files` rows only for nights that commit, so the next poll plans the failed night again.
 - `importFolder` skips `writePercentiles` when no night committed.
 - When `writePercentiles` fails, `importFolder` deletes the committed nights' `files` rows before it returns the error. The next poll then imports those nights again and retries the recompute.
