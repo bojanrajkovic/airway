@@ -72,7 +72,7 @@ Disposing the startup work waits for a migration, poll, or rebuild in flight. A 
 
 | Pool | Size | `statement_timeout` | `search_path` | Used for |
 |---|---|---|---|---|
-| `write` | 5 | none | Postgres's default | every write, through Drizzle (`ctx.db.write.db`), and [cancelling a query](query.md#cancellation) on the other two pools |
+| `write` | 7 | none | Postgres's default | every write, through Drizzle (`ctx.db.write.db`), and [cancelling a query](query.md#cancellation) on the other two pools |
 | `api` | 5 | 10 s | `derived` | the web API's queries |
 | `agent` | 3 | 15 s | `derived` | agents' queries over MCP |
 

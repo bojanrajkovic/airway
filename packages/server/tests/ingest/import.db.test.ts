@@ -227,7 +227,7 @@ test("skips the STR.edf tables while Identification.tgt is missing, and writes t
   expect(after).toBeGreaterThan(0);
 });
 
-test("writes the nights on two connections from the pool", async ({ databaseUrl }) => {
+test("writes the nights on four connections from the pool", async ({ databaseUrl }) => {
   const ctx = await importContext(syntheticFolder(4));
   const pool = poolFor(databaseUrl);
   let acquired = 0;
@@ -249,13 +249,13 @@ test("writes the nights on two connections from the pool", async ({ databaseUrl 
   });
 
   expect(summary).toMatchObject({ planned: 4, committed: 4, failed: [] });
-  expect(acquired).toBe(2);
+  expect(acquired).toBe(4);
 });
 
 test("keeps at most two nights per worker computing or waiting for a write", async ({
   databaseUrl,
 }) => {
-  const base = await importContext(syntheticFolder(5));
+  const base = await importContext(syntheticFolder(9));
   // testContext sets one worker, so the window is 2 nights.
   const window = base.config.ingestWorkers * 2;
   const counter = new pg.Client(databaseUrl);
@@ -293,9 +293,9 @@ test("keeps at most two nights per worker computing or waiting for a write", asy
     )._unsafeUnwrap();
   });
 
-  expect(committedAtStart).toHaveLength(5);
-  // When night k starts, the other write connection may still be writing one more night.
+  expect(committedAtStart).toHaveLength(9);
+  // When night k starts, each of the other 3 write connections may still be writing a night.
   committedAtStart.forEach((committed, k) => {
-    expect(committed, `night ${String(k)}`).toBeGreaterThanOrEqual(k - window - 1);
+    expect(committed, `night ${String(k)}`).toBeGreaterThanOrEqual(k - window - 3);
   });
 });
