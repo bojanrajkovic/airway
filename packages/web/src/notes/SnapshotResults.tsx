@@ -1,0 +1,61 @@
+import type { Snapshot } from "@airway/contract/api/procedures";
+import { useId } from "react";
+import { formatNumber } from "../lib/format.ts";
+import { ResultsSection } from "../ui/ResultsSection.tsx";
+import { ResultTable } from "../ui/ResultTable.tsx";
+import { TableCharts } from "../ui/TableCharts.tsx";
+import { snapshotTable } from "./snapshot.ts";
+
+/**
+ * Resolves to one of a finding's snapshots, as `findings.get` returns it, and whether that
+ * snapshot is outdated. `outdated` is true when the version of the derived tables has changed
+ * since the snapshot ran.
+ */
+export type SnapshotResultsProps = { snapshot: Snapshot; outdated: boolean };
+
+/**
+ * Renders a finding's snapshot in a `ResultsSection`:
+ *
+ * - a header line that says when the snapshot's query ran and how many rows the snapshot has;
+ * - the "Outdated." banner for an outdated snapshot;
+ * - one line chart per calculation, when `snapshotTable` returns a chart;
+ * - the "Truncated." banner when the snapshot stores only the first rows of the query's result;
+ * - the table, with a bar in each cell of a column on which `snapshotTable` set `barMax`.
+ */
+export function SnapshotResults({
+  snapshot: { ranAt, result },
+  outdated,
+}: SnapshotResultsProps): React.JSX.Element {
+  const tableId = useId();
+  const { columns, rows, chart } = snapshotTable(result);
+  const shown = `${chart === null ? "the table shows" : "the table and the charts show"} only the first ${formatNumber(rows.length, 0)}`;
+
+  return (
+    <ResultsSection
+      charts={chart === null ? null : <TableCharts chart={chart} tableId={tableId} />}
+      count={rows.length}
+      noun="row"
+      outdated={
+        outdated
+          ? "airway's calculations have changed since this finding was saved. Open the query in the explorer to see its current result."
+          : null
+      }
+      ranAt={ranAt}
+      summary={null}
+      titleId={`${tableId}-title`}
+      truncated={
+        result.truncated
+          ? `The query returned more rows than a snapshot stores, so ${shown}. Open the query in the explorer to see every row.`
+          : null
+      }
+    >
+      <ResultTable
+        aria-label="Snapshot"
+        columns={columns}
+        footer={null}
+        id={tableId}
+        rows={rows.map((cells, index) => ({ id: String(index), cells, lead: null }))}
+      />
+    </ResultsSection>
+  );
+}

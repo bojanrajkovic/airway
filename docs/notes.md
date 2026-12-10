@@ -199,6 +199,35 @@ Below 1024 px, a "← Notes" link above the dates returns to the list with the s
 
 A note has an Edit link and a Delete button. Delete opens a dialog that asks "Delete this note?" and says "The note from Nov 12, 2026 disappears from airway and from agents." The dialog's Delete note button calls `notes.delete`, opens the list, and shows the toast "Note deleted" with an Undo button. The toast closes after 8 seconds or when the person closes it. Undo calls `notes.restore` and opens the note again. A deleted note has a Restore button in place of Edit and Delete. Restore also calls `notes.restore`. When a delete or restore fails, an error toast shows the server's message.
 
+### Snapshot
+
+`SnapshotResults` renders one [snapshot](#saving) of a finding in a [`ResultsSection`](explorer.md#results-area), the component that also lays out the explorer's results:
+
+1. A header line that says when the snapshot's query ran and how many rows the snapshot has, such as "Ran Dec 2 at 9:14 AM EST · 4 rows".
+2. An "Outdated." banner for an outdated snapshot. It says that airway's calculations have changed since the finding was saved, and that the explorer shows the query's current result.
+3. Line charts, when `snapshotTable` returns a chart.
+4. A "Truncated." banner when the snapshot stores only the first rows of the query's result. It says how many rows the table shows.
+5. The table, in `ResultTable`, with each value in the unit that the snapshot stores for its column.
+
+`isOutdated(snapshot, currentVersion)` returns true when the snapshot's `derived_version` differs from the current version of the derived tables. The page leaves the snapshot's `derived_version` number out and shows the banner, because a reader needs to know only whether the result is still current.
+
+`snapshotTable(result)` converts the stored table to the table and the charts that the page draws. It parses each cell of a `date` or `timestamp` column from its ISO 8601 text into a Temporal value, and it decides what to chart:
+
+```mermaid
+flowchart TD
+  s[Snapshot] --> x{"Does the bucket column or a breakdown contain dates or times?"}
+  x -->|yes| r{"One row per date or time?"}
+  r -->|yes| lines["A line chart per calculation, then the table"]
+  r -->|no| table[The table only]
+  x -->|no| n{"At least two rows?"}
+  n -->|yes| bars["The table, with a bar in each calculation's cells"]
+  n -->|no| table
+```
+
+- **Lines.** [`tableChart`](explorer.md#sql-results) charts each number calculation over the bucket column, or over the first breakdown that contains dates or times. A calculation that returns a time, such as `MIN(ts)`, is never the x axis. A breakdown of numbers, such as a session number, is never a line.
+- **Table only.** A snapshot with a step and a breakdown has several rows per bucket. A line through them would join values of different groups, so the page shows only the table.
+- **Bars.** A snapshot without a date or time to chart over is a list of groups. `snapshotTable` sets `barMax` on each number calculation to the column's largest value, and [`ResultTable`](explorer.md#results-area) draws a bar in each of the column's cells. `snapshotTable` leaves `barMax` unset on a column with a negative value, because a bar's length can't show a value below zero. It also leaves `barMax` unset on a column whose values are all 0 or null.
+
 ### Add form
 
 `/notes/new` renders `NewNotePage`, which wraps `NoteForm`. The form has these fields:
