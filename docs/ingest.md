@@ -438,7 +438,7 @@ The pass runs in an `ingest.import` span with `airway.ingest.nights_planned`, `a
 
 ## Polling
 
-`startPoller(ctx)` in `ingest/poller.ts` runs a poll immediately, then starts each later poll 5 minutes after the previous one ends, so polls never overlap. It returns an `AsyncDisposable`. Disposing it cancels the next poll and waits for the poll in flight.
+`startPoller(ctx)` in `ingest/poller.ts` runs a poll immediately, then starts each later poll 5 minutes after the previous one ends, or 10 seconds after a skipped one, so polls never overlap. It returns an `AsyncDisposable`. Disposing it cancels the next poll and waits for the poll in flight.
 
 ```mermaid
 flowchart TD
@@ -453,10 +453,11 @@ flowchart TD
   pass -- STR.edf not ready --> waiting[waiting: log at debug]
   pass -- a night failed --> failed
   pass -- every night committed --> ok[ok: record last_success]
-  skipped & mismatch & empty & failed & waiting & ok --> next[schedule the next poll in 5 minutes]
+  skipped --> retry[schedule the next poll in 10 seconds]
+  mismatch & empty & failed & waiting & ok --> next[schedule the next poll in 5 minutes]
 ```
 
-- Each poll takes the lock with `withAdvisoryLock` in try mode, on a client from the write pool. When a rebuild or a notes migration holds the lock, the poll ends with the outcome `skipped`.
+- Each poll takes the lock with `withAdvisoryLock` in try mode, on a client from the write pool. When a rebuild or a notes migration holds the lock, the poll ends with the outcome `skipped`, and the poller polls again 10 seconds later. The startup notes migration holds the lock for a few milliseconds while the first poll runs, so without the 10-second retry, a restart would delay the first import by 5 minutes.
 - With the lock held, the poll reads `derived.meta` with `readMeta` from `ingest/meta.ts`. When `derived.meta` stores a different `derived_version`, the poll ends as `version_mismatch` and skips the import. The check matters during a rolling update. The old pod keeps polling for a few seconds after the new pod swaps in its rebuild. Without the check, the old pod would write rows scored by the old code. When `meta` is missing or has no row, the poll ends as `derived_empty`. A Postgres crash or failover empties `meta`, along with every other UNLOGGED table, while airway keeps running. Both outcomes leave `last_success` unchanged.
 - The poll reads `imported` from the `files` table on the client that holds the lock. It passes `since: () => now`, so the 2-minute readiness wait for a new file version starts at the poll that first scans it. The poller creates one `seen` map and one `ImportMetrics` when it starts, and every poll reuses them.
 - A poll succeeds when STR.edf is ready and `importFolder` returns a summary with an empty `failed` list. An idle poll, where every ready file is already imported, also succeeds. A poll that finds STR.edf not ready ends as `waiting`, because the planner defers every night until STR.edf is ready. After a successful poll, the poller records the poll's start time in the `airway.ingest.last_success` gauge. While STR.edf stays unreadable, the gauge's value falls further behind the current time.
