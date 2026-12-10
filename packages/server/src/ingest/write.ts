@@ -12,7 +12,7 @@ import type { FileRow } from "@airway/contract/derived/rows";
 import { FileChecksum } from "@airway/contract/derived/values";
 import { inTransaction, type WriteError } from "../db/transaction.ts";
 import { inSpanAsync } from "../telemetry.ts";
-import { BREATH_COLUMNS, breathLines, SAMPLE_COLUMNS, sampleLines } from "./copy.ts";
+import { binaryCopy, BREATH_COLUMNS, breathRows, SAMPLE_COLUMNS, sampleRows } from "./copy.ts";
 import type { NightResult } from "./night.ts";
 import type { NightFiles } from "./segments.ts";
 
@@ -87,47 +87,16 @@ async function insertRows(
 
 const text = (value: Temporal.Instant | Temporal.PlainDate): string => value.toString();
 
-const BATCH_LINES = 5000;
-
-// Yields every block's lines in order, without holding them all in memory.
-function* linesOf<B>(
-  blocks: readonly B[],
-  lines: (block: B) => Iterable<string>,
-): Generator<string> {
-  for (const block of blocks) {
-    yield* lines(block);
-  }
-}
-
-// Joins every BATCH_LINES lines into one string, because the stream writes a few large chunks
-// faster than one chunk per row.
-function* batched(lines: Iterable<string>): Generator<string> {
-  let batch: string[] = [];
-
-  for (const line of lines) {
-    batch.push(line);
-
-    if (batch.length === BATCH_LINES) {
-      yield batch.join("");
-      batch = [];
-    }
-  }
-
-  if (batch.length > 0) {
-    yield batch.join("");
-  }
-}
-
-// COPYs `lines` into `table`'s `columns`.
+// COPYs `rows` into `table`'s `columns`. Each buffer in `rows` contains binary COPY tuples.
 async function copyRows(
   client: pg.ClientBase,
   table: string,
   columns: readonly string[],
-  lines: Iterable<string>,
+  rows: readonly Buffer[],
 ): Promise<void> {
   await pipeline(
-    Readable.from(batched(lines)),
-    client.query(copyFrom(`copy ${table} (${columns.join(", ")}) from stdin`)),
+    Readable.from(binaryCopy(rows)),
+    client.query(copyFrom(`copy ${table} (${columns.join(", ")}) from stdin (format binary)`)),
   );
 }
 
@@ -275,13 +244,13 @@ export function writeNight(
         client,
         "samples",
         SAMPLE_COLUMNS,
-        linesOf(result.samples, (block) => sampleLines(task.night, block)),
+        result.samples.map((block) => sampleRows(task.night, block)),
       );
       await copyRows(
         client,
         "breaths",
         BREATH_COLUMNS,
-        linesOf(result.breaths, (block) => breathLines(task.night, block)),
+        result.breaths.map((block) => breathRows(task.night, block)),
       );
 
       return counts;

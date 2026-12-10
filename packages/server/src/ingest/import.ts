@@ -61,7 +61,7 @@ type NightOutcomes = { committed: Temporal.PlainDate[]; failed: Temporal.PlainDa
 type ComputingNight = { task: NightFiles; result: ResultAsync<NightResult, NightPoolError> };
 
 // A full rebuild loads its nights about 5 s faster on 4 write connections than on 2. Writing on 6
-// takes as long as on 4, because encoding COPY text on the main thread then limits the load.
+// takes as long as on 4, because the main thread, which encodes the rows, is then the bottleneck.
 const WRITERS = 4;
 
 const readStrFile = (ctx: Pick<AppContext, "config">): ResultAsync<StrFile, EdfFileError> =>
