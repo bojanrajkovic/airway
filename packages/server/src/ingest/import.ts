@@ -176,13 +176,15 @@ async function importNights(
 }
 
 /**
- * Recomputes the period percentiles of `committed`. If that fails, deletes those nights' `files`
- * rows so the next poll imports them again and retries.
+ * Runs step 4 of an import pass: recomputes the period percentiles of the committed nights
+ * in `loaded`. If that fails, deletes those nights' `files` rows so the next poll imports them again
+ * and retries.
  */
-function recomputePercentiles(
+export function recomputePercentiles(
   pass: ImportPass,
-  committed: readonly Temporal.PlainDate[],
+  loaded: LoadedNights,
 ): ResultAsync<void, WriteError> {
+  const committed = loaded.kind === "loaded" ? loaded.outcomes.committed : [];
   const [first, ...rest] = committed;
 
   if (first === undefined) {
@@ -260,7 +262,7 @@ function loadPlanned(pass: ImportPass, planned: Planned): ResultAsync<LoadedNigh
 }
 
 /**
- * Runs the first half of an import pass:
+ * Runs the first steps of an import pass:
  *
  * 1. Scans the CPAP data folder and checks each file's version against `seen`. `since` returns the
  *    time at which a new version counts as first seen.
@@ -300,9 +302,8 @@ export function loadNights(
 }
 
 /**
- * Runs the second half of an import pass, after `loadNights`:
+ * Runs the last steps of an import pass, after the percentiles are recomputed:
  *
- * 4. Recomputes the period percentiles of the nights that committed.
  * 5. Rewrites the STR.edf tables when STR.edf or Identification.tgt changed.
  * 6. Counts the nights older than STR.edf's first used day.
  *
@@ -319,8 +320,7 @@ export function finishImport(
   const { planned, tasks, outcomes } = loaded;
   const { committed, failed } = outcomes;
 
-  return recomputePercentiles(pass, committed)
-    .andThen(() => rewriteStrTables(pass, planned))
+  return rewriteStrTables(pass, planned)
     .andThen(() => checkStrHistory(pass.ctx, pass.client, pass.schema, planned.str))
     .map((nightsBeforeStr) => {
       pass.span.setAttributes({
@@ -353,9 +353,9 @@ export function importPass<E extends Tagged>(
 }
 
 /**
- * Runs one import pass into `target.schema` by calling `loadNights` and then `finishImport`. A poll
- * calls it. A rebuild calls `loadNights` and `finishImport` itself, because it builds the indexes
- * between them.
+ * Runs one import pass into `target.schema` by calling `loadNights`, `recomputePercentiles`, and
+ * `finishImport`. A poll calls it. A rebuild calls `loadNights` and `finishImport` itself, because
+ * between them it builds the indexes and fills the percentiles on several connections.
  */
 export function importFolder(
   ctx: AppContext,
@@ -368,6 +368,8 @@ export function importFolder(
   metrics: ImportMetrics,
 ): ResultAsync<ImportSummary, ImportError> {
   return importPass(ctx, target, metrics, (pass) =>
-    loadNights(pass, state).andThen((loaded) => finishImport(pass, loaded)),
+    loadNights(pass, state)
+      .andThen((loaded) => recomputePercentiles(pass, loaded).map(() => loaded))
+      .andThen((loaded) => finishImport(pass, loaded)),
   );
 }

@@ -174,45 +174,64 @@ create unlogged table ${schema}.breaths (
 `;
 }
 
+/** Pairs one DDL statement with the table that it locks while it runs. */
+export type TableStatement = { table: "events" | "files" | "samples" | "breaths"; sql: string };
+
 /**
- * Returns the statements that add the foreign keys from `files`, `samples`, and `breaths` to their
- * segment. A rebuild adds them after it loads every row, because checking every row in one pass
- * costs less than checking each row's key as it's inserted.
+ * Lists the statements that add the foreign keys from `files`, `samples`, and `breaths` to their
+ * segment, one per key. A rebuild adds them after it loads every row, because checking every row in
+ * one pass costs less than checking each row's key as it's inserted.
  */
+export function derivedKeyStatements(schema: DerivedSchema): TableStatement[] {
+  return [
+    {
+      table: "files",
+      sql: `alter table ${schema}.files add foreign key (night, segment)\n  references ${schema}.segments (night, segment)`,
+    },
+    ...(["samples", "breaths"] as const).map((table) => ({
+      table,
+      sql: `alter table ${schema}.${table} add foreign key (night, segment, session)\n  references ${schema}.segments (night, segment, session) on delete cascade`,
+    })),
+  ];
+}
+
+const joined = (statements: readonly TableStatement[]): string =>
+  `\n${statements.map(({ sql }) => `${sql};`).join("\n")}\n`;
+
+/** Joins the statements from `derivedKeyStatements` into one string. */
 export function derivedKeys(schema: DerivedSchema): string {
-  return `
-alter table ${schema}.files add foreign key (night, segment)
-  references ${schema}.segments (night, segment);
-${["samples", "breaths"].map((table) => `alter table ${schema}.${table} add foreign key (night, segment, session)\n  references ${schema}.segments (night, segment, session) on delete cascade;`).join("\n")}
-`;
+  return joined(derivedKeyStatements(schema));
 }
 
 /**
  * Lists the statements that create the derived tables' indexes, one per index. A rebuild runs them
- * after it loads the nights and before it recomputes the percentiles, because
- * the recompute scans `samples` by night.
+ * after it loads the nights. It builds the `samples` indexes before it fills the percentiles,
+ * because the percentile statements scan `samples` by night.
  */
-export function derivedIndexStatements(schema: DerivedSchema): string[] {
+export function derivedIndexStatements(schema: DerivedSchema): TableStatement[] {
   const percentiles = valuesOf(PercentileSignal).map(
     (signal) => `create index samples_night_${signal} on ${schema}.samples (night, ${signal})`,
   );
 
   return [
-    `create index events_night_ts on ${schema}.events (night, ts)`,
-    `create index samples_night_ts on ${schema}.samples (night, ts)`,
-    `-- "Latest samples" queries would otherwise scan the table.\ncreate index samples_ts on ${schema}.samples (ts)`,
-    ...percentiles.map((statement, i) =>
-      i === 0
-        ? `-- Feeds percentile_cont sorted values, one night at a time.\n${statement}`
-        : statement,
-    ),
-    `create index breaths_night_ts on ${schema}.breaths (night, ts)`,
+    { table: "events", sql: `create index events_night_ts on ${schema}.events (night, ts)` },
+    { table: "samples", sql: `create index samples_night_ts on ${schema}.samples (night, ts)` },
+    {
+      table: "samples",
+      sql: `-- "Latest samples" queries would otherwise scan the table.\ncreate index samples_ts on ${schema}.samples (ts)`,
+    },
+    ...percentiles.map((statement, i): TableStatement => ({
+      table: "samples",
+      sql:
+        i === 0
+          ? `-- Feeds percentile_cont sorted values, one night at a time.\n${statement}`
+          : statement,
+    })),
+    { table: "breaths", sql: `create index breaths_night_ts on ${schema}.breaths (night, ts)` },
   ];
 }
 
 /** Joins the statements from `derivedIndexStatements` into one string. */
 export function derivedIndexes(schema: DerivedSchema): string {
-  return `\n${derivedIndexStatements(schema)
-    .map((statement) => `${statement};`)
-    .join("\n")}\n`;
+  return joined(derivedIndexStatements(schema));
 }

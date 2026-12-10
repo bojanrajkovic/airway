@@ -12,7 +12,7 @@ import { importContext, synthesizedNights, syntheticFolder } from "../support/cp
 
 const lockTimeout = Temporal.Duration.from({ seconds: 1 });
 const INDEX_NAMES = derivedIndexStatements("derived").map(
-  (statement) => /create index (\w+)/v.exec(statement)?.[1],
+  ({ sql }) => /create index (\w+)/v.exec(sql)?.[1],
 );
 
 /** Returns a pool for the test's database with no derived schemas left from an earlier test. */

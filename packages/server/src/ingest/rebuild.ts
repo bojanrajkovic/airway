@@ -1,12 +1,12 @@
 // Rebuilds every derived table into derived_next while queries keep reading derived, then swaps
 // the schemas.
-import { err, errAsync, ok, okAsync, Result, ResultAsync } from "neverthrow";
-import pMap from "p-map";
+import { err, errAsync, ok, okAsync, ResultAsync, type Result } from "neverthrow";
 import type pg from "pg";
 import {
   DERIVED_VERSION,
   derivedIndexStatements,
-  derivedKeys,
+  derivedKeyStatements,
+  type TableStatement,
   derivedTables,
 } from "@airway/contract/derived/ddl";
 import { withAdvisoryLock, type LockFailure } from "../db/lock.ts";
@@ -17,12 +17,14 @@ import { inSpanAsync } from "../telemetry.ts";
 import {
   finishImport,
   importPass,
+  type ImportPass,
   loadNights,
   type ImportError,
   type ImportSummary,
 } from "./import.ts";
+import { rebuildPercentilesPart } from "@airway/contract/derived/percentiles";
 import { DERIVED_SCHEMA_HASH } from "./meta.ts";
-import { ImportMetrics } from "./metrics.ts";
+import { ImportMetrics, timed, type Outcome } from "./metrics.ts";
 import { scanCpapData, type Scan, type ScannedFile, type ScanError } from "./scan.ts";
 
 type NightsDropped = { kind: "nights_dropped"; count: number };
@@ -114,40 +116,71 @@ export const lastChanged = ({
 }: Pick<ScannedFile, "ctime" | "mtime">): Temporal.Instant =>
   Temporal.Instant.compare(mtime, ctime) < 0 ? mtime : ctime;
 
-// A rebuild builds 4 indexes at a time, so the rest of the write pool's connections stay free for
-// other writes.
-const INDEX_BUILDS = 4;
+// A rebuild fills the percentiles with 3 statements at the same time. The `samples` key uses a
+// fourth connection and the other tables' statements use a fifth, which matches the 5 connections
+// that the night writes use.
+const PERCENTILE_PARTS = 3;
 
-/** Creates derived_next's indexes on pooled connections, `INDEX_BUILDS` at a time. */
-function buildIndexes(pool: pg.Pool): ResultAsync<void, QueryError> {
-  return inSpanAsync("ingest.build_indexes", () =>
-    ResultAsync.fromSafePromise(
-      pMap(
-        derivedIndexStatements("derived_next"),
-        async (statement) => await query(pool, statement),
-        {
-          concurrency: INDEX_BUILDS,
-        },
-      ),
-    )
-      .andThen((results) => Result.combine(results))
-      .map(() => undefined),
-  );
-}
+const NEXT = "derived_next";
 
-const addKeys = (pool: pg.Pool): ResultAsync<void, QueryError> =>
-  inSpanAsync("ingest.add_keys", () =>
-    query(pool, derivedKeys("derived_next")).map(() => undefined),
+/** Runs each statement on its own pooled connection, all at the same time. */
+const together = (pool: pg.Pool, statements: readonly string[]): ResultAsync<void, QueryError> =>
+  ResultAsync.combine(statements.map((sql) => query(pool, sql))).map(() => undefined);
+
+/** Runs the statements one after another, and stops at the first that fails. */
+const inOrder = (pool: pg.Pool, statements: readonly string[]): ResultAsync<void, QueryError> =>
+  statements.reduce<ResultAsync<void, QueryError>>(
+    (done, sql) => done.andThen(() => query(pool, sql)).map(() => undefined),
+    okAsync(undefined),
   );
 
 /**
- * Loads the folder's nights into derived_next, builds the indexes, and then finishes the import
- * while it adds the foreign keys. Fails when the import would empty the tables. Otherwise
- * writes the meta row.
+ * Builds derived_next's indexes, adds its foreign keys, and fills `period_percentiles`, after the
+ * nights are loaded. Two sequences run at the same time on pooled connections:
  *
- * `load` builds the indexes and adds the foreign keys on pooled connections, outside the session
- * that holds the advisory lock. It waits for both to finish, so the rebuild still holds the lock
- * while they run.
+ * - `samples`: builds its indexes at the same time, and then adds its key while the percentile statements
+ *   run.
+ * - The other tables: adds the `files` key and the `breaths` key, and then builds the `breaths` and
+ *   `events` indexes.
+ *
+ * Postgres's locks set the order within a sequence. An index build and a foreign key on one table
+ * can't run at the same time, and neither can two foreign keys that reference `segments`. The
+ * percentile statements scan `samples` by night, so they run after its indexes exist.
+ */
+function finishTables(pass: ImportPass): ResultAsync<void, QueryError> {
+  const { pool, metrics } = pass;
+  const sqlOf = (statements: readonly TableStatement[], samples: boolean): string[] =>
+    statements.filter(({ table }) => (table === "samples") === samples).map(({ sql }) => sql);
+  const indexes = derivedIndexStatements(NEXT);
+  const keys = derivedKeyStatements(NEXT);
+  const percentiles = Array.from({ length: PERCENTILE_PARTS }, (_, part) =>
+    rebuildPercentilesPart(NEXT, part, PERCENTILE_PARTS),
+  );
+  const record = (outcome: Outcome, seconds: number): void => {
+    metrics.recomputedPercentiles(outcome, seconds);
+  };
+
+  return inSpanAsync("ingest.finish_tables", () =>
+    ResultAsync.combine([
+      together(pool, sqlOf(indexes, true)).andThen(() =>
+        ResultAsync.combine([
+          inOrder(pool, sqlOf(keys, true)),
+          timed(record, () =>
+            inSpanAsync("ingest.write_percentiles", () => together(pool, percentiles)),
+          ),
+        ]),
+      ),
+      inOrder(pool, [...sqlOf(keys, false), ...sqlOf(indexes, false)]),
+    ]).map(() => undefined),
+  );
+}
+
+/**
+ * Loads the folder's nights into derived_next, runs `finishTables`, and finishes the import. Fails
+ * when the import would empty the tables. Otherwise writes the meta row.
+ *
+ * `finishTables` runs on pooled connections, outside the session that holds the advisory lock.
+ * `load` waits for `finishTables`, so the rebuild still holds the lock while those statements run.
  */
 function load(
   ctx: AppContext,
@@ -155,13 +188,12 @@ function load(
 ): ResultAsync<ImportSummary, ImportError | RefusedRebuild | QueryError> {
   return importPass(
     ctx,
-    { client, pool, schema: "derived_next" },
+    { client, pool, schema: NEXT },
     new ImportMetrics(),
     (pass): ResultAsync<ImportSummary, ImportError> =>
       loadNights(pass, { imported: [], seen: new Map(), since: lastChanged })
-        .andThen((loaded) => buildIndexes(pool).map(() => loaded))
-        .andThen((loaded) => ResultAsync.combine([finishImport(pass, loaded), addKeys(pool)]))
-        .map(([summary]) => summary),
+        .andThen((loaded) => finishTables(pass).map(() => loaded))
+        .andThen((loaded) => finishImport(pass, loaded)),
   )
     .andThen((summary): Result<ImportSummary, RefusedRebuild> => checkImport(summary))
     .andThen((summary) =>
@@ -211,7 +243,8 @@ function swap(client: pg.ClientBase, logger: Logger): ResultAsync<void, QueryErr
  *    derived_next's tables.
  * 3. Loads the folder's nights into derived_next. A file whose `lastChanged` time is more than 2
  *    minutes old is ready at once.
- * 4. Builds the indexes, then finishes the import while it adds the foreign keys.
+ * 4. Builds the indexes, adds the foreign keys, and fills the percentiles on pooled connections,
+ *    then rewrites the STR.edf tables.
  * 5. Fails with `str_not_ready` or `nothing_imported` when the import would empty the tables.
  *    Otherwise writes the meta row.
  * 6. Renames derived to derived_old and derived_next to derived in one statement, then drops

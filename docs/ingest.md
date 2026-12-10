@@ -391,7 +391,7 @@ If a statement fails, the transaction rolls back and the night keeps its previou
 
 `importFolder(ctx, { client, pool, schema }, { imported, seen, since }, metrics)` in `ingest/import.ts` runs one import pass into `schema`. Polls run it against `derived`, with `imported` read from the `files` table.
 
-A pass has two halves. `loadNights(pass, { imported, seen, since })` runs the steps up to and including the night writes, and `finishImport(pass, loaded)` runs the steps after the night writes. `importFolder` runs `loadNights` and then `finishImport` inside `importPass`, which opens the pass's span and records the pass's duration. A [rebuild](#rebuild) calls `importPass` and runs `loadNights` and `finishImport` itself, because it builds the indexes between them. It runs them against `derived_next`, with an empty `imported`.
+A pass runs three functions in order. `loadNights(pass, { imported, seen, since })` runs the steps up to and including the night writes. `recomputePercentiles(pass, loaded)` recomputes the percentiles of the nights that committed. `finishImport(pass, loaded)` runs the steps after the percentiles. `importFolder` runs the three in order inside `importPass`, which opens the pass's span and records the pass's duration. A [rebuild](#rebuild) calls `importPass` and runs `loadNights` and `finishImport` itself. Between them it builds the indexes, adds the foreign keys, and fills the percentiles on several connections. The rebuild's pass writes to `derived_next` and starts with an empty `imported`.
 
 ```mermaid
 flowchart TD
@@ -401,8 +401,8 @@ flowchart TD
   strReady -- no --> done[finishImport returns a summary, nightsBeforeStr null]
   strReady -- yes --> str[read STR.edf] --> tasks[planTasks]
   tasks --> nights["night pool computes each task; writeNight writes on 4 connections"]
-  nights -- "loadNights ends, finishImport starts" --> pct[writePercentiles for committed nights]
-  pct --> strTables{"rewriteStrTables and Identification.tgt ready?"}
+  nights -- "loadNights ends" --> pct[recomputePercentiles: writePercentiles for committed nights]
+  pct -- "finishImport starts" --> strTables{"rewriteStrTables and Identification.tgt ready?"}
   strTables -- yes --> writeStr[readIdentification, writeStr] --> history
   strTables -- no --> history[checkStrHistory]
   history --> summary[return ImportSummary]
@@ -455,7 +455,7 @@ flowchart TD
 
 `rebuild(ctx, pool, { allowDroppedNights, lockTimeout })` in `ingest/rebuild.ts` builds every derived table again from the CPAP data folder. It runs when `DERIVED_VERSION` changes, or when a crash has emptied the UNLOGGED tables. Queries keep reading `derived` while the rebuild loads `derived_next`, and the rebuild swaps the two schemas when the load finishes.
 
-The rebuild holds airway's advisory lock for its whole run. `withAdvisoryLock(pool, mode, fn)` in `db/lock.ts` takes the lock on one pooled client and runs `fn` with that client, and the rebuild holds that client until it finishes. The rebuild also writes nights, builds indexes, and adds foreign keys on other pooled connections. It releases the lock after all of those statements finish. A poll uses try mode and skips when another session holds the lock. A rebuild uses wait mode and gives up after `lockTimeout`. Notes migrations take the same lock.
+The rebuild holds airway's advisory lock for its whole run. `withAdvisoryLock(pool, mode, fn)` in `db/lock.ts` takes the lock on one pooled client and runs `fn` with that client, and the rebuild holds that client until it finishes. The rebuild also writes nights, builds indexes, adds foreign keys, and fills the percentiles on other pooled connections. It releases the lock after all of those statements finish. A poll uses try mode and skips when another session holds the lock. A rebuild uses wait mode and gives up after `lockTimeout`. Notes migrations take the same lock.
 
 ```mermaid
 sequenceDiagram
@@ -465,7 +465,7 @@ sequenceDiagram
   R->>P: advisory lock (wait)
   R->>P: scan, count dropped nights
   R->>P: create derived_next, load nights, build indexes
-  R->>P: finish the import, add foreign keys, write meta
+  R->>P: add foreign keys, fill percentiles, finish the import, write meta
   Q->>P: select from derived (old tables)
   R->>P: rename derived to derived_old, derived_next to derived
   Q-->>P: finishes on the old tables
@@ -476,7 +476,11 @@ sequenceDiagram
 1. It scans the folder and counts the nights in `derived` whose DATALOG folder is missing. When the count is above 0 and `allowDroppedNights` is false, it fails with `nights_dropped`. Ingest keeps a night's rows after its files leave the folder ([Planning](#planning)), so without this check a rebuild would delete every night whose folder is gone. The check runs first, so a rebuild with dropped nights fails within seconds.
 2. It drops any `derived_old` or `derived_next` that a crashed rebuild left behind, and creates `derived_next`'s tables with `derivedTables`. The rebuild adds the indexes and the foreign keys after the load. Building an index over the loaded rows costs less than updating it on every insert, and checking every row's key in one pass costs less than checking each row as it's inserted. `writeNight`'s delete relies on the keys to cascade to `samples` and `breaths`. During a rebuild, that delete runs against empty tables, because a rebuild writes each night once.
 3. It runs `loadNights` into `derived_next` with an empty `imported` and a new `seen` map, and passes `lastChanged` as `since`. A file whose `lastChanged` time is more than 2 minutes old is ready at once. The rebuild leaves out a night with a newer file, and the next poll imports it.
-4. It runs the statements from `derivedIndexStatements` on pooled connections, 4 at a time, in an `ingest.build_indexes` span. Then it runs `finishImport`. At the same time, on another pooled connection, it adds the foreign keys with `derivedKeys` in an `ingest.add_keys` span. The percentile recompute in `finishImport` scans `samples` by night, so the rebuild builds the indexes before it runs `finishImport`.
+4. It builds the indexes, adds the foreign keys, and fills `period_percentiles` on pooled connections, in an `ingest.finish_tables` span. Two sequences run at the same time:
+   - **`samples`**: it builds the table's 4 indexes at the same time. Then it adds the table's foreign key while 3 `rebuildPercentilesPart` statements fill the percentiles.
+   - **The other tables**: it adds the `files` key and the `breaths` key, and then builds the `breaths` and `events` indexes, one statement at a time.
+
+   Postgres's locks set this order. An index build and a foreign key on the same table can't run at the same time, and neither can two foreign keys that reference `segments`. The percentile statements scan `samples` by night, so they start after the `samples` indexes exist. The step uses up to 5 pooled connections, as the night writes do. Then the rebuild runs `finishImport`.
 5. `checkImport(summary)` fails the rebuild with `str_not_ready` when STR.edf wasn't ready, and with `nothing_imported` when it planned nights but none committed. Swapping in either import would leave the tables empty. The machine rewrites STR.edf around noon, so a rebuild that starts around noon fails, and the next rebuild succeeds.
    When the check passes, the rebuild writes the `meta` row with `DERIVED_VERSION`, `DERIVED_SCHEMA_HASH`, and the build time.
 6. One statement renames `derived` to `derived_old` and `derived_next` to `derived`. A query that's already running keeps its locks on the old tables and finishes there. A query that starts after the swap reads the new tables, because the API and agent pools look tables up through `search_path=derived`.
