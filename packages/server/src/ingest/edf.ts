@@ -6,7 +6,12 @@ import type { Attributes, Span } from "@opentelemetry/api";
 import { errAsync, okAsync, ResultAsync, type Result } from "neverthrow";
 import type { FileRow } from "@airway/contract/derived/rows";
 import { FileChecksum } from "@airway/contract/derived/values";
-import type { EdfAnnotationFileType, EdfFileType, EdfSignalFileType } from "@airway/edf/airsense";
+import type {
+  DataLabel,
+  EdfAnnotationFileType,
+  EdfFileType,
+  EdfSignalFileType,
+} from "@airway/edf/airsense";
 import { checkCompanion } from "@airway/edf/checksum";
 import {
   readEdf,
@@ -161,9 +166,10 @@ function readCompanion(
 
 /**
  * Reads the whole EDF file at `path` and parses it with `readEdf` as `type`, in an
- * `edf.read_file` span. `path` is relative to the CPAP data folder. It also compares the file with
- * the `.crc` beside it, and sets the checksum to `unchecked` when the file has no `.crc`. The span
- * records the path, the format, the number of whole records on disk, the warning count, the
+ * `edf.read_file` span. It decodes the data signals in `labels`, or every data signal of `type`
+ * when `labels` is left out. `path` is relative to the CPAP data folder. It also compares the file
+ * with the `.crc` beside it, and sets the checksum to `unchecked` when the file has no `.crc`. The
+ * span records the path, the format, the number of whole records on disk, the warning count, the
  * checksum result, and the number of bad records. This function only counts the header's warnings,
  * because `readEdfHeader` logged them when the readiness check read the header. It logs a `.crc`
  * mismatch and the bad records at `warn`.
@@ -171,11 +177,12 @@ function readCompanion(
  * Returns `read_failed`, with the path of the file that failed, when it can't read the file or its
  * `.crc`. Returns `readEdf`'s error for a file that doesn't match `type`.
  */
-export function readEdfFile<F extends EdfSignalFileType>(
+export function readEdfFile<F extends EdfSignalFileType, L extends DataLabel<F> = DataLabel<F>>(
   ctx: Pick<AppContext, "config" | "logger">,
   path: string,
   type: F,
-): ResultAsync<CheckedFile<EdfFile<F>>, EdfFileError>;
+  labels?: readonly L[],
+): ResultAsync<CheckedFile<EdfSignalFile<L>>, EdfFileError>;
 export function readEdfFile<F extends EdfAnnotationFileType>(
   ctx: Pick<AppContext, "config" | "logger">,
   path: string,
@@ -185,6 +192,7 @@ export function readEdfFile(
   ctx: Pick<AppContext, "config" | "logger">,
   path: string,
   type: EdfFileType,
+  labels?: readonly string[],
 ): ResultAsync<CheckedFile<EdfSignalFile<string> | EdfAnnotationFile>, EdfFileError> {
   const logger = ctx.logger.child({ module: "ingest.edf", path });
 
@@ -193,7 +201,7 @@ export function readEdfFile(
 
     return readCpapFile(ctx, path)
       .andThen((bytes) =>
-        readEdf(bytes, type)
+        readEdf(bytes, type, labels)
           .map((file) => ({ bytes, file }))
           .mapErr(withPath(path)),
       )

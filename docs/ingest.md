@@ -24,7 +24,7 @@ Each `ScannedFile` has its path relative to the folder, its kind, its night, and
 `ingest/edf.ts` reads EDF files from disk and runs each read in its own span. `@airway/edf` only parses bytes. Each reader takes a path relative to the CPAP data folder, and every error they return includes that path. When the file system can't read a file, the error is `read_failed`, with the file system's error in `cause`.
 
 - `readEdfHeader(ctx, path)` reads only a file's header and checks the file's size against it, in an `edf.read_header` span. A header's length depends on its signal count: a BRP header is 1,024 bytes, and `STR.edf`'s is about 21 KB. `readEdfHeader` reads the first 256 bytes, which include the header's length, and then reads the rest of the header. It skips the records because the readiness check reads every file's header. The span records the path, the format, the size verdict, the number of whole records on disk, and the warning count.
-- `readEdfFile(ctx, path, type)` reads a whole file and parses it with `readEdf`, in an `edf.read_file` span. It also runs both [checksum checks](#checksums) and returns their results with the file. The EVE, PLD, and BRP readers use it. The span records:
+- `readEdfFile(ctx, path, type, labels?)` reads a whole file and parses it with `readEdf`, in an `edf.read_file` span. It passes `labels` to `readEdf`. It also runs both [checksum checks](#checksums) and returns their results with the file. The EVE, PLD, and BRP readers use it. The BRP reader asks for `Flow.40ms` only, because breath detection reads only flow and decoding `Press.40ms` too would double the time spent decoding samples. The span records:
 
   - the path
   - the format
@@ -81,7 +81,7 @@ Import starts at the first DATALOG folder, because every night comes from a DATA
 
 ### Whole files
 
-`readEdf(bytes, type)` in `@airway/edf/file` reads one whole file. `type` is the `EdfFileType` that the caller expects, such as `AIRSENSE.str`:
+`readEdf(bytes, type, labels?)` in `@airway/edf/file` reads one whole file. `type` is the `EdfFileType` that the caller expects, such as `AIRSENSE.str`:
 
 ```ts
 // The error is format_mismatch, record_length_mismatch, missing_signal, size_rejected, or a
@@ -92,7 +92,7 @@ readEdf(bytes, AIRSENSE.brp).map(({ header, signals, records, samples }) => {
 ```
 
 - The result has the main header, the signal headers as the file declares them, the number of whole records on disk, and any warnings.
-- For a signal file type, the result has `samples`: one `Float64Array` for each of the type's data labels. For an annotation file type, the result has `annotations`.
+- For a signal file type, the result has `samples`: one `Float64Array` for each label in `labels`, or for each of the type's data labels when `labels` is left out. `readEdf` checks every signal of the type, whatever `labels` holds. For an annotation file type, the result has `annotations`.
 - `readEdf` returns `format_mismatch` when the file's format differs from the type's, `record_length_mismatch` when the record length differs, and `missing_signal` when the file lacks one of the type's signals. A file may declare signals that the type doesn't list.
 - `readEdf` returns `size_rejected` for a file that `checkFileSize` rejects. `readEdf` reads a file that holds only a header as a file with no records.
 

@@ -188,6 +188,14 @@ const signal = <const L extends string>(
   digitalMax: 1,
   samplesPerRecord,
 });
+/**
+ * Declares a file type for the files that plain() writes, with two data signals: Flow.40ms and
+ * Press.40ms.
+ */
+export const flowPressFile = {
+  header: { format: EdfFormat.Edf, recordSeconds: 60 },
+  signals: [signal("Flow.40ms", 2), signal("Press.40ms", 2), signal("Crc16", 1)],
+} satisfies EdfSignalFileType;
 /** Declares the file type of the files that plain() writes. */
 export const flowFile = {
   header: { format: EdfFormat.Edf, recordSeconds: 60 },
