@@ -4,6 +4,7 @@ import type { ChartOption } from "../charts/echarts.ts";
 import type { TimeRange } from "./extent.ts";
 import { laneLabel, laneRange, LANES } from "./lanes.ts";
 import { lanePoints } from "./points.ts";
+import { waveformTooltip } from "./tooltip.ts";
 
 const MAX_TICKS = 6;
 // Every size is in pixels. A lane's label is above its plot, and the time labels are below the
@@ -53,6 +54,11 @@ export function waveformOption(
   const last = LANES.length - 1;
 
   return {
+    // Links the lanes' x axes, so ECharts draws the axis pointer's line across every lane. The line
+    // is at the time of the point in the hovered lane that is nearest to the mouse pointer. The
+    // tooltip shows every lane's value at that time.
+    axisPointer: { link: [{ xAxisIndex: "all" }] },
+    tooltip: { trigger: "axis", formatter: waveformTooltip(data, range, zone) },
     grid: LANES.map(({ weight }, index) => ({
       left: 0,
       right: 0,
@@ -104,7 +110,9 @@ export function waveformOption(
       yAxisIndex: index,
       data: lanePoints(data.signals[signal].pieces),
       lineStyle: { color, width: 1 },
-      itemStyle: { color },
+      // Hides the symbol on each point of the line, because the tooltip reads each value at the
+      // hovered time.
+      symbol: "none",
       emphasis: { disabled: true },
     })),
   };

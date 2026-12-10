@@ -1,0 +1,135 @@
+import {
+  WaveformSignal,
+  type WaveformData,
+  type WaveformEvent,
+  type WaveformPiece,
+} from "@airway/contract/api/waveform";
+import { EVENT_COLORS } from "../charts/theme.ts";
+import { hoveredX, tooltipHtml, type Row } from "../charts/tooltip.ts";
+import { formatNumber, formatSeconds } from "../lib/format.ts";
+import { valueLabel } from "../lib/valueLabels.ts";
+import type { TimeRange } from "./extent.ts";
+import { LANES, type Lane } from "./lanes.ts";
+
+const MS_PER_SECOND = 1000;
+// The tooltip shows an event without a duration when the hovered time is within this share of the
+// window's length from the event's time. On a plot 1,000 pixels wide, that's 4 pixels.
+const NEAR_SHARE = 0.004;
+
+/**
+ * Returns a signal's lowest and highest values at `ms`, which is a time in epoch milliseconds.
+ * Returns null when `ms` is outside every piece. In a piece of raw samples, both values are the
+ * sample nearest to `ms`. In a piece with a range per bucket, they're the lowest and highest values
+ * of the bucket that contains `ms`.
+ */
+export function valueAt(
+  pieces: readonly WaveformPiece[],
+  ms: number,
+): [low: number, high: number] | null {
+  for (const piece of pieces) {
+    const offset = (ms - piece.start.epochMilliseconds) / piece.step;
+
+    if (piece.kind === "samples") {
+      const value = piece.values[Math.round(offset)];
+
+      if (value !== undefined) {
+        return [value, value];
+      }
+    } else {
+      const low = piece.min[Math.floor(offset)];
+      const high = piece.max[Math.floor(offset)];
+
+      if (low !== undefined && high !== undefined) {
+        return [low, high];
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Returns the events at `ms`, which is a time in epoch milliseconds. The result includes an event
+ * with a duration when `ms` is between the event's start and end, inclusive. It includes an event
+ * without a duration when `ms` is within `near` milliseconds of the event's time.
+ */
+export function eventsAt(
+  events: readonly WaveformEvent[],
+  ms: number,
+  near: number,
+): WaveformEvent[] {
+  return events.filter(({ ts, duration }) => {
+    const at = ts.epochMilliseconds;
+
+    return duration === null
+      ? Math.abs(ms - at) <= near
+      : ms >= at && ms <= at + duration * MS_PER_SECOND;
+  });
+}
+
+/**
+ * Returns an event's tooltip row, which shows a square in the type's color, the type's name, and
+ * the event's duration.
+ */
+function eventRow({ type, duration, outsideMaskOn }: WaveformEvent): Row {
+  const seconds = duration === null ? [] : [`${formatNumber(duration, 0)} s`];
+
+  return {
+    label: valueLabel(type),
+    value: [...seconds, ...(outsideMaskOn ? ["mask off"] : [])].join(" · "),
+    marker: null,
+    swatch: EVENT_COLORS[type] ?? "plain",
+  };
+}
+
+/**
+ * Returns a lane's tooltip row. The row shows one number when the lowest and highest values format
+ * to the same text, and both numbers when they differ. It shows an en dash when `value` is null.
+ */
+function laneRow({ name, decimals }: Lane, unit: string, value: [number, number] | null): Row {
+  if (value === null) {
+    return { label: name, value: "–", marker: null };
+  }
+
+  const [low, high] = value.map((bound) => formatNumber(bound, decimals));
+  const numbers = low === high ? low : `${low ?? ""} – ${high ?? ""}`;
+
+  return { label: name, value: [numbers, unit].filter(Boolean).join(" "), marker: null };
+}
+
+/**
+ * Returns the formatter for the waveform chart's tooltip. The tooltip shows:
+ *
+ * - the hovered time in `zone` with seconds, and with hundredths of a second when flow has a piece
+ *   of raw samples
+ * - a row for each event that `eventsAt` returns for that time
+ * - a row for each lane, with the signal's value at that time
+ */
+export function waveformTooltip(
+  { signals, events }: WaveformData,
+  range: TimeRange,
+  zone: string,
+): (params: unknown) => string {
+  const near = (range.to.epochMilliseconds - range.from.epochMilliseconds) * NEAR_SHARE;
+  const hundredths = signals[WaveformSignal.Flow].pieces.some(({ kind }) => kind === "samples");
+
+  return (params) => {
+    const ms = hoveredX(params);
+
+    if (typeof ms !== "number") {
+      return "";
+    }
+
+    return tooltipHtml(
+      formatSeconds(Temporal.Instant.fromEpochMilliseconds(Math.round(ms)), zone, hundredths),
+      [
+        ...eventsAt(events, ms, near).map(eventRow),
+        ...LANES.map((lane) => {
+          const { unit, pieces } = signals[lane.signal];
+
+          return laneRow(lane, unit, valueAt(pieces, ms));
+        }),
+      ],
+    );
+  };
+}

@@ -18,8 +18,6 @@ import {
   type Order,
   type QuerySpec,
 } from "@airway/contract/query/spec";
-import { AhiOutcome, EventSource, EventType, SessionSource } from "@airway/contract/derived/values";
-import { RuleSet } from "@airway/contract/profile";
 import {
   Comparison,
   Granularity,
@@ -32,41 +30,10 @@ import { displayUnit } from "@airway/contract/registry/units";
 import { storedUnit } from "@airway/edf/columns";
 import { axisTitle } from "../charts/axes.ts";
 import { formatCell, formatDateRange, formatDayTime, formatNumber } from "../lib/format.ts";
+import { valueLabel } from "../lib/valueLabels.ts";
 import { resultAxis } from "./chartSeries.ts";
 import { datasetOf, type OrderTarget, type RemovedClause } from "./draft.ts";
 import { bucketX, type Bucket } from "./selection.ts";
-
-type NamedValue = EventType | EventSource | SessionSource | AhiOutcome | RuleSet;
-
-// Maps each value of a fixed-value column to the name that the explorer shows for it. Each value
-// belongs to one column, so one map covers every column.
-const VALUE_LABELS: Record<NamedValue, string> = {
-  [EventType.ObstructiveApnea]: "Obstructive apnea",
-  [EventType.CentralApnea]: "Central apnea",
-  [EventType.UnclassifiedApnea]: "Unclassified apnea",
-  [EventType.Hypopnea]: "Hypopnea",
-  [EventType.Arousal]: "Arousal",
-  [EventType.Other]: "Other",
-  [EventSource.Resmed]: "Machine",
-  [EventSource.AirwayCandidate]: "Airway candidate",
-  [SessionSource.Str]: "Machine",
-  [SessionSource.Derived]: "Recording files",
-  [AhiOutcome.Match]: "Match",
-  [AhiOutcome.Mismatch]: "Mismatch",
-  [AhiOutcome.NoUsage]: "No usage",
-  [RuleSet.Pediatric]: "Pediatric",
-  [RuleSet.Adult]: "Adult",
-};
-
-const isNamed = (value: string): value is NamedValue => Object.hasOwn(VALUE_LABELS, value);
-
-/**
- * Returns the name that the explorer shows for a value of a fixed-value column, such as
- * `Obstructive apnea` for `obstructive_apnea`. Returns a value that has no name unchanged.
- */
-export function valueLabel(value: string): string {
-  return isNamed(value) ? VALUE_LABELS[value] : value;
-}
 
 /** Returns a count of nights as text, such as `1 night` or `30 nights`. */
 export const nightsText = (count: number): string =>

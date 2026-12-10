@@ -45,7 +45,7 @@ A click in the plot calls `onSelect` with a `ChartPick`: the x value of a bucket
 `src/charts/echarts.ts` is the only file that imports ECharts. It registers the parts of ECharts that airway uses:
 
 - the line and heatmap charts
-- the grid, data zoom, visual map, tooltip, mark line, mark point, mark area, and brush components
+- the grid, data zoom, visual map, tooltip, axis pointer, mark line, mark point, mark area, and brush components
 - the canvas renderer
 
 The build leaves the rest of ECharts out. `echarts.ts` exports the ECharts core as `echarts`, along with the `ChartOption` and `ChartSeries` types, which accept only the registered parts.
@@ -125,6 +125,8 @@ A chart with a heatmap shows the tooltip of the hovered cell instead. Each cell'
 ECharts sets the tooltip's HTML with `innerHTML`, so a series name such as `<img src=x onerror=alert(1)>` would add an element to the page. `tooltip.ts` escapes every string with `echarts.format.encodeHTML` before it interpolates the string. `encodeHTML` replaces `<`, `>`, `&`, and quotes with HTML entities, so a series name such as `<img src=x>` shows as text.
 
 The page's Content-Security-Policy sets `style-src 'self'`, which blocks `style="…"` attributes in HTML strings. So the tooltip's markup uses classes from `Chart.module.css`. ECharts styles the tooltip's box through the DOM's `style` property, which the policy allows.
+
+`tooltip.ts` exports `tooltipHtml` for a chart that builds its own tooltip, such as the [waveform chart](waveforms.md#tooltip). A row with a `swatch` has a small square before its label, in an event type's color or in the text color. `hoveredX` returns the hovered x value that ECharts passes to an axis tooltip's formatter.
 
 ## Markers
 

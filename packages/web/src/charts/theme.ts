@@ -1,3 +1,4 @@
+import { EventType } from "@airway/contract/derived/values";
 import { useSyncExternalStore } from "react";
 
 const SERIES_COUNT = 10;
@@ -7,6 +8,15 @@ const DOTTED = [1, 3];
 
 /** Resolves to an event type that has its own color token. */
 export type EventColor = "obstructive" | "central" | "hypopnea" | "unclassified";
+
+/** Maps each event type that has its own color token to the color's name. */
+export const EVENT_COLORS: Partial<Record<string, EventColor>> = {
+  [EventType.ObstructiveApnea]: "obstructive",
+  [EventType.CentralApnea]: "central",
+  [EventType.Hypopnea]: "hypopnea",
+  [EventType.UnclassifiedApnea]: "unclassified",
+};
+
 /** Resolves to the name of a heatmap ramp in tokens.css. */
 export type HeatmapRamp = "all" | EventColor;
 

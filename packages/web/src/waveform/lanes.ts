@@ -5,6 +5,7 @@ import { WaveformSignal, type WaveformPiece } from "@airway/contract/api/wavefor
  *
  * - `name` is the signal's name in the lane's label and the tooltip.
  * - `rate` is how often the machine records the signal, such as `25 Hz`.
+ * - `decimals` is how many decimal places the tooltip shows for a value.
  * - `min` and `max` are the range of the lane's y axis when every value is between them.
  * - `step` and `symmetric` set how `laneRange` widens that range for a value outside it.
  * - `weight` is the lane's height relative to the other lanes.
@@ -13,6 +14,7 @@ export type Lane = {
   signal: WaveformSignal;
   name: string;
   rate: string;
+  decimals: number;
   min: number;
   max: number;
   step: number;
@@ -26,6 +28,7 @@ export const LANES: readonly Lane[] = [
     signal: WaveformSignal.Flow,
     name: "Flow",
     rate: "25 Hz",
+    decimals: 0,
     min: -60,
     max: 60,
     step: 20,
@@ -36,6 +39,7 @@ export const LANES: readonly Lane[] = [
     signal: WaveformSignal.Pressure,
     name: "Pressure",
     rate: "25 Hz",
+    decimals: 1,
     min: 4,
     max: 20,
     step: 4,
@@ -46,6 +50,7 @@ export const LANES: readonly Lane[] = [
     signal: WaveformSignal.Leak,
     name: "Leak",
     rate: "every 2 s",
+    decimals: 0,
     min: 0,
     max: 40,
     step: 20,
@@ -56,6 +61,7 @@ export const LANES: readonly Lane[] = [
     signal: WaveformSignal.FlowLimitation,
     name: "Flow limitation",
     rate: "every 2 s",
+    decimals: 2,
     min: 0,
     max: 1,
     step: 0.5,

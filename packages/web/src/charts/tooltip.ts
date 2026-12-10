@@ -5,11 +5,29 @@ import { axisTitle, type TimeAxis } from "./axes.ts";
 import styles from "./Chart.module.css";
 import { echarts, type TooltipParams } from "./echarts.ts";
 import { MARKER_PATHS, type Marker, type MarkerBucket } from "./markers.ts";
+import type { EventColor } from "./theme.ts";
 
 const { encodeHTML } = echarts.format;
 
-/** Resolves to a tooltip row: a label, a value, and the marker shape that goes before the value. */
-type Row = { label: string; value: string; marker: Marker["kind"] | null };
+/**
+ * Resolves to the color of the square before a row's label, which is an event type's color or,
+ * for `plain`, the text color.
+ */
+export type Swatch = EventColor | "plain";
+
+/**
+ * Resolves to a tooltip row: a label, a value, and the marker shape that goes before the value.
+ * A row with a `swatch` has a square in that color before its label.
+ */
+export type Row = { label: string; value: string; marker: Marker["kind"] | null; swatch?: Swatch };
+
+const SWATCH_CLASSES: Record<Swatch, string> = {
+  plain: styles.swatch,
+  obstructive: `${styles.swatch} ${styles.obstructive}`,
+  central: `${styles.swatch} ${styles.central}`,
+  hypopnea: `${styles.swatch} ${styles.hypopnea}`,
+  unclassified: `${styles.swatch} ${styles.unclassified}`,
+};
 
 /** Returns the inline SVG of a marker's shape. */
 function markerSvg(kind: Marker["kind"]): string {
@@ -22,9 +40,10 @@ function markerSvg(kind: Marker["kind"]): string {
  * Returns a tooltip's markup: an escaped `title`, then `rows`, each with an escaped label and
  * value.
  */
-function tooltipHtml(title: string, rows: Row[]): string {
-  const lines = rows.map(({ label, value, marker }) => {
-    const labelHtml = `<span class="${styles.label}">${encodeHTML(label)}</span>`;
+export function tooltipHtml(title: string, rows: Row[]): string {
+  const lines = rows.map(({ label, value, marker, swatch }) => {
+    const square = swatch === undefined ? "" : `<span class="${SWATCH_CLASSES[swatch]}"></span>`;
+    const labelHtml = `<span class="${styles.label}">${square}${encodeHTML(label)}</span>`;
     const shape = marker === null ? "" : markerSvg(marker);
 
     return `<div class="${styles.row}">${labelHtml}<span>${shape}${encodeHTML(value)}</span></div>`;
@@ -33,6 +52,20 @@ function tooltipHtml(title: string, rows: Row[]): string {
   const titleHtml = `<div class="${styles.title}">${encodeHTML(title)}</div>`;
 
   return `<div class="${styles.tooltip}">${titleHtml}${lines.join("")}</div>`;
+}
+
+/**
+ * Returns the hovered x value from `params`, the argument that ECharts passes to an axis tooltip's
+ * formatter. ECharts sets the value as `axisValue` on each point of an axis tooltip, but the
+ * ECharts types don't declare the property. Returns null when the first point's `axisValue` is
+ * missing.
+ */
+export function hoveredX(params: unknown): string | number | null {
+  const first: unknown = Array.isArray(params) ? params[0] : params;
+  const axisValue: unknown =
+    typeof first === "object" && first !== null && "axisValue" in first ? first.axisValue : null;
+
+  return typeof axisValue === "string" || typeof axisValue === "number" ? axisValue : null;
 }
 
 /** Returns the point's y value. A point on a time axis is an `[x, y]` pair. */
@@ -58,11 +91,9 @@ export function axisTooltip(
 ): (params: TooltipParams) => string {
   return (params) => {
     const points = Array.isArray(params) ? params : [params];
-    // ECharts sets `axisValue` on each point of an axis tooltip, but its types don't declare it.
-    const first = points[0];
-    const axisValue: unknown = first !== undefined && "axisValue" in first ? first.axisValue : null;
+    const axisValue = hoveredX(params);
 
-    if (typeof axisValue !== "string" && typeof axisValue !== "number") {
+    if (axisValue === null) {
       return "";
     }
 

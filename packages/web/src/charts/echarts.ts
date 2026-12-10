@@ -3,6 +3,7 @@
 import { HeatmapChart, LineChart } from "echarts/charts";
 import type { HeatmapSeriesOption, LineSeriesOption } from "echarts/charts";
 import {
+  AxisPointerComponent,
   BrushComponent,
   DataZoomComponent,
   GridComponent,
@@ -13,6 +14,7 @@ import {
   VisualMapComponent,
 } from "echarts/components";
 import type {
+  AxisPointerComponentOption,
   BrushComponentOption,
   DataZoomComponentOption,
   GridComponentOption,
@@ -34,6 +36,7 @@ echarts.use([
   DataZoomComponent,
   VisualMapComponent,
   TooltipComponent,
+  AxisPointerComponent,
   MarkLineComponent,
   MarkPointComponent,
   MarkAreaComponent,
@@ -60,6 +63,7 @@ export type ChartOption = echarts.ComposeOption<
   | DataZoomComponentOption
   | VisualMapComponentOption
   | TooltipComponentOption
+  | AxisPointerComponentOption
   | MarkLineComponentOption
   | MarkPointComponentOption
   | MarkAreaComponentOption

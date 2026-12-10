@@ -2,8 +2,9 @@ import { valuesOf } from "@airway/contract/enum";
 import { Membership, type Column, type FilterOperation } from "@airway/contract/registry/define";
 import { Select, SelectItem } from "../ui/aria/Select.tsx";
 import { Switch } from "../ui/aria/Switch.tsx";
+import { valueLabel } from "../lib/valueLabels.ts";
 import type { FilterFields } from "./draft.ts";
-import { columnUnit, valueLabel } from "./labels.ts";
+import { columnUnit } from "./labels.ts";
 import { NumberChips } from "./NumberChips.tsx";
 import { ValueField } from "./ValueField.tsx";
 
