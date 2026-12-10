@@ -168,7 +168,7 @@ describe("signalView", () => {
     fc.tuple(digital, digital, digital, digital, digital, digital, digital),
     { minLength: 1, maxLength: 40 },
   );
-  // Generates two positions from 0 to `length`, lower one first.
+  // Generates two positions from 0 to `length`, with the lower one first.
   const anyStretch = (length: number): fc.Arbitrary<[from: number, to: number]> =>
     fc
       .tuple(fc.nat({ max: length }), fc.nat({ max: length }))
