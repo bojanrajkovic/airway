@@ -41,7 +41,7 @@ describe("LastNightCard", () => {
     await expect.element(screen.getByText("2.4")).toBeVisible();
     await expect.element(screen.getByText("Obstructive")).toBeVisible();
     await expect.element(screen.getByText("14.2 L/min")).toBeVisible();
-    await expect.element(screen.getByText("10.80 cmH2O")).toBeVisible();
+    await expect.element(screen.getByText("10.80 cmH₂O")).toBeVisible();
     await expect.element(screen.getByText("Pressure P95 · median 9.40")).toBeVisible();
     await expect.element(screen.getByText("4h 31m")).toBeVisible();
     await expect.element(screen.getByText("Unclassified")).not.toBeInTheDocument();

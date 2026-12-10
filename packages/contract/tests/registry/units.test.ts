@@ -34,7 +34,7 @@ describe("displayUnit", () => {
       { unit: "L", decimals: 4 },
       { unit: "mL", decimals: 1 },
     ],
-    [pressure, pressure],
+    [pressure, { unit: "cmH₂O", decimals: 2 }],
     [
       { unit: "furlongs", decimals: 3 },
       { unit: "furlongs", decimals: 3 },

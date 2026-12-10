@@ -6,11 +6,12 @@ export type ColumnUnit = { unit: string; decimals: number };
 
 type Conversion = { unit: string; factor: number };
 
-// Maps each stored unit that the app converts to its display unit. The app shows any other unit
-// as stored.
+// Maps each stored unit listed here to its display unit. The app shows any other unit as stored.
 const DISPLAY: Record<string, Conversion> = {
   "L/s": { unit: "L/min", factor: 60 },
   L: { unit: "mL", factor: 1000 },
+  // An EDF header is ASCII, so it stores this unit as cmH2O.
+  cmH2O: { unit: "cmH₂O", factor: 1 },
 };
 // A header step such as 1/3 has no exact decimal form, so it gets this many.
 const MAX_DECIMALS = 6;
@@ -43,8 +44,7 @@ export function decimalsForStep(step: number): number {
 }
 
 /**
- * Returns the unit that the app shows for a stored unit: L/s as L/min, L as mL, and anything else
- * as itself.
+ * Returns the unit that the app shows for a stored unit. `DISPLAY` lists the units that change.
  */
 export function displayUnit(stored: ColumnUnit): ColumnUnit {
   const { unit, factor } = conversionFor(stored.unit);

@@ -79,7 +79,7 @@ An agent calls `describe_datasets` before it queries. The result is JSON text bu
 {"derived_version":1,"nights":{"from":"2030-01-01","to":"2030-01-31"},"filter_operations":{"number":["=","!=",">"]},"datasets":[{"name":"events","description":"…","grain":"2s","columns":[{"name":"duration","kind":"number","role":"metric","stored_unit":"s","display_unit":"s","description":"…"}]}]}
 ```
 
-- A metric has a `stored_unit`, which `run_sql` reads, and a `display_unit`, which the app shows. They differ for flow (L/s and L/min) and volume (L and mL).
+- A metric has a `stored_unit`, which `run_sql` reads, and a `display_unit`, which the app shows. They differ for flow (L/s and L/min), volume (L and mL), and pressure (cmH2O and cmH₂O).
 - An enum column lists its `values`.
 - `filter_operations` lists the filter operations once for each kind of column, so the result stays under the 25,000-character cap.
 - `nights` and `derived_version` come from `ImportedData` in `src/query/imported.ts`, which reads them in one statement on the `agent` pool. Both are null before the first import.
