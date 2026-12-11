@@ -69,6 +69,27 @@ export function formatInstant(instant: Temporal.Instant, zone: string): string {
 }
 
 /**
+ * Returns the wall time of `instant` in `zone`, with seconds and the zone's abbreviation, such as
+ * `3:15:30 AM EST`. When `hundredths` is true, the seconds have two decimals, as in
+ * `3:15:30.48 AM EST`.
+ */
+export function formatSeconds(
+  instant: Temporal.Instant,
+  zone: string,
+  hundredths: boolean,
+): string {
+  const time = new Intl.DateTimeFormat(navigator.language, {
+    timeZone: zone,
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+    ...(hundredths && { fractionalSecondDigits: 2 }),
+  }).format(instant.epochMilliseconds);
+
+  return `${time} ${zoneAbbreviation(instant, zone)}`;
+}
+
+/**
  * Returns the wall times of `start` and `end` in `zone`, with seconds, such as
  * `3:13:30 AM – 3:14:10 AM EST`. When the abbreviation changes between `start` and `end`, as it
  * does across a clock change, the range includes an abbreviation after each time, such as
@@ -177,11 +198,15 @@ export function formatDuration(seconds: number): string {
   });
 }
 
-/** Returns `value` rounded to `decimals` places, with the locale's separators, such as `1,204.5`. */
+/**
+ * Returns `value` rounded to `decimals` places, with the locale's separators, such as `1,204.5`.
+ * Returns `0`, not `-0`, for a negative value that rounds to zero.
+ */
 export function formatNumber(value: number, decimals: number): string {
   return new Intl.NumberFormat(navigator.language, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
+    signDisplay: "negative",
   }).format(value);
 }
 

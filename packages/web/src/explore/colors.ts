@@ -1,6 +1,5 @@
 import type { Group, ResultColumn } from "@airway/contract/api/query";
-import { EventType } from "@airway/contract/derived/values";
-import type { ChartTheme, EventColor } from "../charts/theme.ts";
+import { EVENT_COLORS, type ChartTheme, type EventColor } from "../charts/theme.ts";
 
 /**
  * Resolves to a group's line color, which is an event type's color or one of the ten series
@@ -10,13 +9,6 @@ export type LineColor = { kind: "event"; event: EventColor } | { kind: "series";
 
 // tokens.css defines ten series colors.
 const SERIES_COUNT = 10;
-
-const EVENT_COLORS: Partial<Record<string, EventColor>> = {
-  [EventType.ObstructiveApnea]: "obstructive",
-  [EventType.CentralApnea]: "central",
-  [EventType.Hypopnea]: "hypopnea",
-  [EventType.UnclassifiedApnea]: "unclassified",
-};
 
 /**
  * Returns a group's line color. When the only breakdown is the events dataset's `type` and the

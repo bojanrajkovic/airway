@@ -82,6 +82,22 @@ A lane's y axis has the same range in every window, so a line's height always me
 - A piece with a range per bucket has two points per bucket: the lowest value and then the highest. When a bucket is one pixel wide, the line from the lowest value to the highest covers every value in the bucket.
 - Each piece after the first starts with a point whose value is null, so the line breaks at the gap between two pieces.
 
+### Tooltip
+
+A vertical line crosses every lane at the time of the point in the hovered lane that is nearest to the pointer. The tooltip shows that time, the events at that time, and each lane's value. `waveformTooltip` in `tooltip.ts` builds it:
+
+| Row | Shows |
+|---|---|
+| Title | The time in the home zone, with seconds, such as "3:15:30 AM EST". When the window has raw samples for flow, the seconds have two decimals. |
+| One per event at that time | A square in the event type's color, the type's name, the event's duration in seconds, and "mask off" for an event outside every mask-on period |
+| One per lane | The signal's value with its unit. For a piece with a range per bucket, the row shows the bucket's lowest and highest values, such as "-10 – 14 L/min". For a lane without a value at that time, it shows an en dash. |
+
+The square for an event type without a color token is in the text color.
+
+`eventsAt` finds the events. It returns an event with a duration when the time is between the event's start and end. It returns an event without a duration when the time is no more than 0.4% of the window's length from the event's time. On a plot 1,000 pixels wide, 0.4% is 4 pixels.
+
+`valueAt` reads a lane's value. In a piece of raw samples, the value is the sample nearest to that time.
+
 ## Reading a window
 
 `WaveformService.window` reads a window in three steps.

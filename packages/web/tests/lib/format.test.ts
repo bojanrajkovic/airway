@@ -5,6 +5,7 @@ import {
   formatDuration,
   formatInstant,
   formatMeasure,
+  formatSeconds,
   formatTimeRange,
   formatWallTime,
   nightLabel,
@@ -88,6 +89,18 @@ describe("formatTimeRange", () => {
   });
 });
 
+describe("formatSeconds", () => {
+  const zone = "America/New_York";
+
+  it("shows the seconds and the zone's abbreviation", () => {
+    expect(formatSeconds(at("2026-11-25T08:15:30.48Z"), zone, false)).toBe("3:15:30 AM EST");
+  });
+
+  it("shows the seconds with two decimals when `hundredths` is true", () => {
+    expect(formatSeconds(at("2026-11-25T08:15:30.48Z"), zone, true)).toBe("3:15:30.48 AM EST");
+  });
+});
+
 describe("nightLabel", () => {
   it.each([
     ["2026-11-24", "Tue, Nov 24 → Wed, Nov 25"],
@@ -131,6 +144,11 @@ describe("formatMeasure", () => {
 
   it("writes null as an en dash", () => {
     expect(formatMeasure(null, { unit: "min", decimals: 1 })).toBe("–");
+  });
+
+  it("writes a negative value that rounds to zero as 0", () => {
+    expect(formatMeasure(-0.2, { unit: "L/min", decimals: 0 })).toBe("0 L/min");
+    expect(formatMeasure(-10.2, { unit: "L/min", decimals: 0 })).toBe("-10 L/min");
   });
 });
 
