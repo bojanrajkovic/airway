@@ -148,8 +148,8 @@ catalogs:
       specifier: 4.11.0
       version: 4.11.0
     hono:
-      specifier: 4.13.23
-      version: 4.13.23
+      specifier: 4.13.24
+      version: 4.13.24
     jose:
       specifier: 6.3.0
       version: 6.3.0
@@ -398,10 +398,10 @@ importers:
         version: link:../edf
       '@hono/node-server':
         specifier: 'catalog:'
-        version: 2.1.11(hono@4.13.23)
+        version: 2.1.11(hono@4.13.24)
       '@hono/trpc-server':
         specifier: 'catalog:'
-        version: 0.4.2(@trpc/server@11.36.7(typescript@7.0.2))(hono@4.13.23)
+        version: 0.4.2(@trpc/server@11.36.7(typescript@7.0.2))(hono@4.13.24)
       '@modelcontextprotocol/server':
         specifier: 'catalog:'
         version: 2.4.0
@@ -443,7 +443,7 @@ importers:
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
       hono:
         specifier: 'catalog:'
-        version: 4.13.23
+        version: 4.13.24
       jose:
         specifier: 'catalog:'
         version: 6.3.0
@@ -3840,8 +3840,8 @@ packages:
   help-me@5.0.0:
     resolution: {integrity: sha512-7xgomUX6ADmcYzFik0HzAxh/73YlKR9bmFzf51CZwR+b6YtzU2m0u49hQCqV6SvlqIqsaxovfwdvbnsw3b/zpg==}
 
-  hono@4.13.23:
-    resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
+  hono@4.13.24:
+    resolution: {integrity: sha512-p981GJXImXdtToFBi2P9SiopUeDDqGiFYj/J29F0bNw9QiiTS/pyU5MwA2VhJCOdg0BD9rCamVrxVSv23PxPeg==}
     engines: {node: '>=16.9.0'}
 
   hookified@1.15.1:
@@ -5772,14 +5772,14 @@ snapshots:
       protobufjs: 7.6.6
       yargs: 17.7.3
 
-  '@hono/node-server@2.1.11(hono@4.13.23)':
+  '@hono/node-server@2.1.11(hono@4.13.24)':
     dependencies:
-      hono: 4.13.23
+      hono: 4.13.24
 
-  '@hono/trpc-server@0.4.2(@trpc/server@11.36.7(typescript@7.0.2))(hono@4.13.23)':
+  '@hono/trpc-server@0.4.2(@trpc/server@11.36.7(typescript@7.0.2))(hono@4.13.24)':
     dependencies:
       '@trpc/server': 11.36.7(typescript@7.0.2)
-      hono: 4.13.23
+      hono: 4.13.24
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -7885,7 +7885,7 @@ snapshots:
 
   help-me@5.0.0: {}
 
-  hono@4.13.23: {}
+  hono@4.13.24: {}
 
   hookified@1.15.1: {}
 
