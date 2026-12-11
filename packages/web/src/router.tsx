@@ -27,6 +27,10 @@ import { trendsQueries } from "./trends/queries.ts";
 import { TrendsPage } from "./trends/TrendsPage.tsx";
 import { EmptyState } from "./ui/EmptyState.tsx";
 import { Pending } from "./ui/Pending.tsx";
+import { clampRange, nightExtent } from "./waveform/extent.ts";
+import { parseWaveformParams } from "./waveform/params.ts";
+import { waveformQueries } from "./waveform/queries.ts";
+import { WaveformPage } from "./waveform/WaveformPage.tsx";
 
 // A navigation fetches app.status again once the cached copy is a minute old.
 const STATUS_STALE_MS = 60_000;
@@ -186,10 +190,41 @@ const sharedQueryRoute = createRoute({
       }),
 }).lazy(async () => (await import("./routes/explore.lazy.tsx")).SharedQueryRoute);
 
+// The path matches `waveformLink` in the contract. The loader shows the not-found panel when
+// `waveform.night` returns `NOT_FOUND`. When the stretch isn't inside the night's extent
+// (`nightExtent`) or isn't in whole seconds, the loader redirects to the stretch that `clampRange`
+// returns, so the address always matches what the page shows.
 const waveformRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "waveform",
-  component: () => <h1>Waveform</h1>,
+  path: "waveform/$night/$from/$to",
+  beforeLoad: ({ params }) =>
+    parseWaveformParams(params).match(
+      (range) => ({ range }),
+      (): never => {
+        // oxlint-disable-next-line typescript/only-throw-error -- the router catches this object
+        throw notFound();
+      },
+    ),
+  loader: async ({ context: { api, range }, params }): Promise<void> => {
+    const overview = await api.queryClient
+      .query(waveformQueries(api.trpc).night(range.night))
+      .catch((error: unknown) => {
+        throw httpStatus(error) === 404 ? notFound() : error;
+      });
+    const extent = nightExtent(overview);
+    const shown = extent === null ? range : clampRange(range, extent);
+    const [from, to] = [shown.from.toString(), shown.to.toString()];
+
+    if (from !== params.from || to !== params.to) {
+      redirect({
+        to: "/waveform/$night/$from/$to",
+        params: { night: params.night, from, to },
+        replace: true,
+        throw: true,
+      });
+    }
+  },
+  component: WaveformPage,
 });
 
 // /notes renders the list beside its child page. Its component loads on first visit, so other pages
@@ -281,6 +316,9 @@ export function createAppRouter({ context, history }: AppRouterOptions): AppRout
     context,
     parseSearch,
     stringifySearch,
+    // Leaves `:` unencoded in path params, so a waveform address shows a time as `08:12:00Z`
+    // instead of `08%3A12%3A00Z`.
+    pathParamsAllowedCharacters: [":"],
     ...(history === undefined ? {} : { history }),
     defaultErrorComponent: RouteError,
     defaultNotFoundComponent: RouteNotFound,

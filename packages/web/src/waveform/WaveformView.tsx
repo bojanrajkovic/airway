@@ -1,0 +1,67 @@
+import { waveformLink, type WaveformOverview } from "@airway/contract/api/waveform";
+import { formatTimeRange, nightLabel } from "../lib/format.ts";
+import { useHomeZone } from "../lib/homeZone.tsx";
+import { Button } from "../ui/aria/Button.tsx";
+import { CopyMessage } from "../ui/CopyMessage.tsx";
+import { EmptyState } from "../ui/EmptyState.tsx";
+import { useCopyLink } from "../ui/useCopyLink.ts";
+import { gapsIn, nightExtent, type TimeRange } from "./extent.ts";
+import { sessionLabel } from "./sessions.ts";
+import styles from "./WaveformView.module.css";
+
+/** Resolves to a night's overview and the stretch of the night that the viewer shows. */
+export type WaveformViewProps = { overview: WaveformOverview; range: TimeRange };
+
+/**
+ * Renders the waveform viewer for a stretch of one night:
+ *
+ * - The heading shows the night, and the line beside it shows the session and the stretch's times
+ *   in the home time zone.
+ * - "Copy link" copies the address of this night and stretch.
+ * - One line lists each part of the stretch that no recording covers.
+ *
+ * For a night without sessions or recordings, the viewer shows "No recordings for this night" in
+ * place of the signals.
+ */
+export function WaveformView({ overview, range }: WaveformViewProps): React.JSX.Element {
+  const zone = useHomeZone();
+  const { message, copy } = useCopyLink();
+  const { night, sessions, segments } = overview;
+  const session = sessionLabel(sessions, range);
+  const times = formatTimeRange(range.from, range.to, zone);
+  const gaps = gapsIn(range, segments);
+
+  return (
+    <>
+      <div className={styles.head}>
+        <div className={styles.heading}>
+          <h1 className={styles.title}>{nightLabel(night)}</h1>
+          <p className={styles.range}>{session === null ? times : `${session} · ${times}`}</p>
+        </div>
+        <CopyMessage message={message}>
+          <Button
+            variant="secondary"
+            onPress={() => {
+              copy(`${window.location.origin}${waveformLink({ night, ...range })}`);
+            }}
+          >
+            Copy link
+          </Button>
+        </CopyMessage>
+      </div>
+      {nightExtent(overview) === null ? (
+        <EmptyState title="No recordings for this night">
+          airway imported this night without any sessions or recordings.
+        </EmptyState>
+      ) : (
+        <section aria-label="Signals" className={styles.signals}>
+          {gaps.length > 0 && (
+            <p className={styles.gaps}>
+              No recording {gaps.map(({ from, to }) => formatTimeRange(from, to, zone)).join(", ")}
+            </p>
+          )}
+        </section>
+      )}
+    </>
+  );
+}

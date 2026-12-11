@@ -6,7 +6,6 @@ const PATHS = [
   "/explore",
   "/explore/sql",
   "/s/abc123",
-  "/waveform",
   "/notes",
   "/notes/new",
   "/notes/1",
