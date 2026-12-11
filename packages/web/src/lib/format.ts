@@ -9,10 +9,26 @@ const SECONDS_PER_MINUTE = 60;
 // React Aria's date and time fields also read. The examples in the functions' comments show US
 // English.
 
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Returns the `Intl.DateTimeFormat` for `locale` and `options`. It builds each formatter once and
+ * reuses it. Building a formatter takes much longer than formatting with it, and a chart formats
+ * several clock times on every frame of a zoom or pan.
+ */
+function dateTimeFormat(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale} ${JSON.stringify(options)}`;
+  const formatter = formatters.get(key) ?? new Intl.DateTimeFormat(locale, options);
+
+  formatters.set(key, formatter);
+
+  return formatter;
+}
+
 /** Returns the abbreviation that `locale` uses for `zone` at `instant`, such as `EST`. */
 function zoneName(instant: Temporal.Instant, zone: string, locale: string): string {
   return (
-    new Intl.DateTimeFormat(locale, { timeZone: zone, timeZoneName: "short" })
+    dateTimeFormat(locale, { timeZone: zone, timeZoneName: "short" })
       .formatToParts(instant.epochMilliseconds)
       .find((part) => part.type === "timeZoneName")?.value ?? zone
   );
@@ -36,7 +52,7 @@ export function zoneAbbreviation(instant: Temporal.Instant, zone: string): strin
  * minutes, such as `7:42 AM`, and the `medium` style adds seconds, such as `7:42:10 AM`.
  */
 function clockTime(instant: Temporal.Instant, zone: string, timeStyle: "short" | "medium"): string {
-  return new Intl.DateTimeFormat(navigator.language, { timeZone: zone, timeStyle }).format(
+  return dateTimeFormat(navigator.language, { timeZone: zone, timeStyle }).format(
     instant.epochMilliseconds,
   );
 }
@@ -78,7 +94,7 @@ export function formatSeconds(
   zone: string,
   hundredths: boolean,
 ): string {
-  const time = new Intl.DateTimeFormat(navigator.language, {
+  const time = dateTimeFormat(navigator.language, {
     timeZone: zone,
     hour: "numeric",
     minute: "2-digit",
@@ -178,7 +194,7 @@ export function formatDateRange(
   // day.
   const utc = (date: Temporal.PlainDate): number => date.toZonedDateTime("UTC").epochMilliseconds;
 
-  return new Intl.DateTimeFormat(navigator.language, { ...fields, timeZone: "UTC" }).formatRange(
+  return dateTimeFormat(navigator.language, { ...fields, timeZone: "UTC" }).formatRange(
     utc(from),
     utc(to),
   );
