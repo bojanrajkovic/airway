@@ -5,12 +5,13 @@ import { Button } from "../ui/aria/Button.tsx";
 import { CopyMessage } from "../ui/CopyMessage.tsx";
 import { EmptyState } from "../ui/EmptyState.tsx";
 import { useCopyLink } from "../ui/useCopyLink.ts";
-import { gapsIn, nightExtent, type TimeRange } from "./extent.ts";
+import { gapsIn, nightExtent } from "./extent.ts";
 import { sessionLabel } from "./sessions.ts";
+import { WaveformLanes, type WaveformLanesProps } from "./WaveformLanes.tsx";
 import styles from "./WaveformView.module.css";
 
-/** Resolves to a night's overview and the stretch of the night that the viewer shows. */
-export type WaveformViewProps = { overview: WaveformOverview; range: TimeRange };
+/** Resolves to a night's overview and the props that `WaveformLanes` takes. */
+export type WaveformViewProps = { overview: WaveformOverview } & WaveformLanesProps;
 
 /**
  * Renders the waveform viewer for a stretch of one night:
@@ -19,11 +20,17 @@ export type WaveformViewProps = { overview: WaveformOverview; range: TimeRange }
  *   in the home time zone.
  * - "Copy link" copies the address of this night and stretch.
  * - One line lists each part of the stretch that no recording covers.
+ * - `WaveformLanes` draws the stretch's signals.
  *
  * For a night without sessions or recordings, the viewer shows "No recordings for this night" in
  * place of the signals.
  */
-export function WaveformView({ overview, range }: WaveformViewProps): React.JSX.Element {
+export function WaveformView({
+  overview,
+  range,
+  windowQuery,
+  onRetry,
+}: WaveformViewProps): React.JSX.Element {
   const zone = useHomeZone();
   const { message, copy } = useCopyLink();
   const { night, sessions, segments } = overview;
@@ -60,6 +67,7 @@ export function WaveformView({ overview, range }: WaveformViewProps): React.JSX.
               No recording {gaps.map(({ from, to }) => formatTimeRange(from, to, zone)).join(", ")}
             </p>
           )}
+          <WaveformLanes onRetry={onRetry} range={range} windowQuery={windowQuery} />
         </section>
       )}
     </>
