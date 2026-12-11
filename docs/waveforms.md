@@ -98,6 +98,45 @@ The square for an event type without a color token is in the text color.
 
 `valueAt` reads a lane's value. In a piece of raw samples, the value is the sample nearest to that time.
 
+## Zoom and pan
+
+The reader moves the window with gestures on the lanes:
+
+| Gesture | Effect |
+|---|---|
+| Wheel up | Zooms in around the time under the pointer |
+| Wheel down | Zooms out around the time under the pointer |
+| Pinch on a trackpad | Zooms around the time under the pointer |
+| Pinch on a touch screen | Zooms around the time between the fingers |
+| Horizontal scroll, or the wheel with Shift | Pans |
+| Horizontal drag with one finger | Pans |
+
+A scroll in both directions pans when its horizontal distance is longer, and zooms otherwise, so a two-finger pan that drifts up or down doesn't zoom. A vertical drag with one finger scrolls the page, and the lanes ignore a mouse drag. While the pointer is over the lanes, the wheel doesn't scroll the page.
+
+A zoom in stops at 10 seconds, which is long enough for two or three breaths. A zoom out stops at the night's extent, and a pan stops at the extent's ends. `useWindowGestures` reads the gestures with `@use-gesture/react` and calls the functions in `moveWindow.ts`, which return the window after each gesture event.
+
+```mermaid
+sequenceDiagram
+  participant G as Gesture on the lanes
+  participant L as useLiveWindow
+  participant C as WaveformChart
+  participant A as Address
+  participant W as waveform.window
+  loop each gesture event
+    G->>L: the next window
+    L->>C: draw the signals it has on the new time axis
+  end
+  Note over L: 200 ms without an event
+  L->>C: the window in whole seconds
+  L->>A: replace the stretch
+  A->>W: fetch the new stretch
+  W->>C: draw the new signals
+```
+
+`useLiveWindow` stores the window while the reader moves it, so the chart redraws on every gesture event without a request. After 200 ms without an event, `settleWindow` rounds the window's start and length to whole seconds, and the page replaces the stretch in the address with the result. The page then [loads the window](#loading-a-window) for the address's stretch. The address changes without a history entry, so Back leaves the viewer.
+
+While the window moves, the hook ignores changes to the address. If the address changes to an earlier settled window after the next move has started, the lanes stay on the moving window.
+
 ## Loading a window
 
 `WaveformPage` fetches the stretch's window with `waveform.window`. The lanes fill the page's width, so the page measures its width with `useElementWidth` from `src/lib/useElementWidth.ts` and asks for one bucket per pixel. It fetches the window again when the stretch or the width changes. `useElementWidth` returns a new width after the width has stopped changing for 200 ms, so the page sends one request when the reader resizes the browser. For a night without sessions or recordings, the page skips the request.
@@ -108,7 +147,7 @@ The square for an event type without a color token is in the text color.
 |---|---|
 | The first window is loading | An empty box as tall as the lanes, with "Loading…" after half a second |
 | A window has arrived | The lanes |
-| A later window is loading | The previous window's signals, on the new stretch's time axis |
+| The reader is zooming or panning, or a later window is loading | The previous window's signals, on the new stretch's time axis |
 | The window failed | "Couldn’t load the signals", the error's message, and a Retry button |
 
 For a `PRECONDITION_FAILED` error, `windowErrorText` returns "A recording file changed after airway imported it. The next import reads it again." in place of the error's message.

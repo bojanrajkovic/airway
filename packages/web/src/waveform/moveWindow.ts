@@ -61,6 +61,54 @@ export function zoomWindow(
 }
 
 /**
+ * Returns the instant at `share` of the window's length after its start: 0 is the start, and 1 is
+ * the end.
+ */
+export function instantAt({ from, to }: TimeRange, share: number): Temporal.Instant {
+  return fromMs(from.epochMilliseconds + share * (to.epochMilliseconds - from.epochMilliseconds));
+}
+
+/**
+ * Describes one turn of the wheel over the lanes. `dx` and `dy` are the scrolled distances in
+ * pixels, and `share` is the pointer's distance from the lanes' left edge as a share of their
+ * width.
+ */
+export type Wheel = { dx: number; dy: number; shiftKey: boolean; ctrlKey: boolean; share: number };
+
+// A zoom multiplies the window's length by e^(pixels × rate). A mouse wheel's notch is about 100
+// pixels, which changes the length by a fifth. The browser reports a trackpad pinch as wheel
+// events with `ctrlKey` set and a few pixels each, so a pinch uses the higher rate.
+const WHEEL_ZOOM_RATE = 0.002;
+const PINCH_ZOOM_RATE = 0.01;
+
+/**
+ * Returns `window` after one turn of the wheel over lanes that are `width` pixels wide:
+ *
+ * - A horizontal scroll, or a vertical scroll with Shift, pans by the scrolled share of the width.
+ * - A vertical scroll zooms around the time under the pointer: down zooms out, and up zooms in.
+ * - A scroll in both directions pans when its horizontal distance is longer, and zooms otherwise,
+ *   so a two-finger pan that drifts up or down doesn't zoom.
+ */
+export function wheelWindow(
+  window: TimeRange,
+  { dx, dy, shiftKey, ctrlKey, share }: Wheel,
+  width: number,
+  extent: TimeRange,
+): TimeRange {
+  const [across, along] = shiftKey && dx === 0 ? [dy, 0] : [dx, dy];
+
+  if (Math.abs(across) > Math.abs(along)) {
+    const length = window.to.epochMilliseconds - window.from.epochMilliseconds;
+
+    return panWindow(window, (across / width) * length, extent);
+  }
+
+  const rate = ctrlKey ? PINCH_ZOOM_RATE : WHEEL_ZOOM_RATE;
+
+  return zoomWindow(window, instantAt(window, share), Math.exp(along * rate), extent);
+}
+
+/**
  * Returns `window` rounded to whole seconds, for the page's address:
  *
  * - It rounds the start and the length to the nearest second, so a pan keeps the window's length.
