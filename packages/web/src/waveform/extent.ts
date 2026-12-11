@@ -11,6 +11,10 @@ const earlier = (a: Temporal.Instant, b: Temporal.Instant): Temporal.Instant =>
 const later = (a: Temporal.Instant, b: Temporal.Instant): Temporal.Instant =>
   compare(a, b) >= 0 ? a : b;
 
+/** Returns whether two stretches start at the same instant and end at the same instant. */
+export const sameRange = (a: TimeRange, b: TimeRange): boolean =>
+  a.from.equals(b.from) && a.to.equals(b.to);
+
 /**
  * Returns the stretch from the night's first session or recording to its last, or null for a
  * night that has neither. The viewer shows only the time inside this stretch.
