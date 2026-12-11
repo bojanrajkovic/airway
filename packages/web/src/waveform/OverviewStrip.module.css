@@ -1,0 +1,85 @@
+.strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-6);
+  border-top: var(--rule-width) solid var(--color-rule);
+}
+
+.labels {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-12);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The event ticks fill the top 9 px, and the session bars run from 13 px to 21 px. */
+.track {
+  position: relative;
+  height: 26px;
+  cursor: pointer;
+}
+
+.night {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tick {
+  stroke: var(--color-text);
+  stroke-width: 1.5px;
+
+  &[data-color="obstructive"] {
+    stroke: var(--color-event-obstructive);
+  }
+
+  &[data-color="central"] {
+    stroke: var(--color-event-central);
+  }
+
+  &[data-color="hypopnea"] {
+    stroke: var(--color-event-hypopnea);
+  }
+
+  &[data-color="unclassified"] {
+    stroke: var(--color-event-unclassified);
+  }
+}
+
+.session {
+  fill: var(--color-rule-dotted);
+}
+
+/* The box around the stretch that the viewer shows. The slider sets the box's `left` to the
+   stretch's middle and shifts the box left by half of the box's width. */
+.window {
+  top: 10px;
+  box-sizing: border-box;
+  min-width: 6px;
+  height: 14px;
+  border: 2px solid var(--color-text);
+  cursor: grab;
+
+  &[data-dragging] {
+    cursor: grabbing;
+  }
+
+  &[data-focus-visible] {
+    outline: var(--focus-ring-width) solid var(--color-focus-ring);
+    outline-offset: 1px;
+  }
+}
+
+.times {
+  display: block;
+  width: 100%;
+  height: 12px;
+  fill: var(--color-text-muted);
+  font-size: var(--font-size-axis);
+  font-variant-numeric: tabular-nums;
+}

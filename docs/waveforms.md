@@ -47,7 +47,7 @@ The viewer sets `buckets` to the page's width in pixels, up to 4,000. It calls `
 
 ## Night overview
 
-`waveform.night` returns what the strip above the plots shows for one night, read by `WaveformService.night` in `packages/server/src/waveform/waveform-service.ts`:
+`waveform.night` returns what the [whole-night strip](#whole-night-strip) shows for one night, read by `WaveformService.night` in `packages/server/src/waveform/waveform-service.ts`:
 
 - `sessions`: each session's start and end, from `derived.sessions`.
 - `segments`: the time ranges that the night's BRP files cover, from `derived.segments`. A session can include time that no file recorded, so the viewer can show waveforms only inside these ranges.
@@ -100,7 +100,9 @@ The square for an event type without a color token is in the text color.
 
 ## Zoom and pan
 
-The reader moves the window with gestures on the lanes:
+The reader moves the window with gestures on the lanes, with the preset buttons above them, and with the [whole-night strip](#whole-night-strip) under them. Each of them passes the next window to `useLiveWindow`, which [The moving window](#the-moving-window) describes.
+
+### Gestures
 
 | Gesture | Effect |
 |---|---|
@@ -113,6 +115,10 @@ The reader moves the window with gestures on the lanes:
 
 A scroll in both directions pans when its horizontal distance is longer, and zooms otherwise, so a two-finger pan that drifts up or down doesn't zoom. A vertical drag with one finger scrolls the page, and the lanes ignore a mouse drag. While the pointer is over the lanes, the wheel doesn't scroll the page.
 
+A zoom in stops at 10 seconds, which is long enough for two or three breaths. A zoom out stops at the night's extent, and a pan stops at the extent's ends. `useWindowGestures` reads the gestures with `@use-gesture/react` and calls the functions in `moveWindow.ts`, which return the window after each gesture event.
+
+### Presets
+
 Above the lanes, `WindowPresets` has a button for each preset stretch. `presetWindow` returns the stretch that a button shows:
 
 | Button | Shows |
@@ -123,27 +129,38 @@ Above the lanes, `WindowPresets` has a button for each preset stretch. `presetWi
 
 `selectedPreset` returns the button that shows as selected: Night when the stretch is the whole night, Session when the stretch is one of the sessions, and a length button when the stretch has that button's length.
 
-A zoom in stops at 10 seconds, which is long enough for two or three breaths. A zoom out stops at the night's extent, and a pan stops at the extent's ends. `useWindowGestures` reads the gestures with `@use-gesture/react` and calls the functions in `moveWindow.ts`, which return the window after each gesture event.
+### Whole-night strip
+
+Under the lanes, `OverviewStrip` draws the whole night, from the start of the night's extent to its end:
+
+- A grey bar marks each session.
+- A tick above the bars marks each event, in its type's color. The tick for an event type without a color token is in the text color.
+- An outlined box marks the stretch that the viewer shows. The box is at least 6 pixels wide, so a 10-second stretch stays visible.
+- The line above the strip shows the number of sessions and the stretch's times. The line below it shows round times in the home zone: up to five on a page narrower than 640 pixels, and up to nine on a wider one.
+
+The box is the thumb of a React Aria slider whose value is the middle of the stretch. Dragging the box, clicking the strip, and pressing an arrow key each move the stretch and keep its length. A click puts the stretch's middle at the clicked time. The slider's step is a thousandth of the night or a tenth of the stretch, whichever is shorter, so the box follows the pointer during a drag, and an arrow key moves a short stretch by a tenth of its length.
+
+### The moving window
 
 ```mermaid
 sequenceDiagram
-  participant G as Gesture on the lanes
+  participant G as Gesture, preset, or strip
   participant L as useLiveWindow
   participant C as WaveformChart
   participant A as Address
   participant W as waveform.window
-  loop each gesture event
+  loop each move
     G->>L: the next window
     L->>C: draw the signals it has on the new time axis
   end
-  Note over L: 200 ms without an event
+  Note over L: 200 ms without a move
   L->>C: the window in whole seconds
   L->>A: replace the stretch
   A->>W: fetch the new stretch
   W->>C: draw the new signals
 ```
 
-`useLiveWindow` stores the window while the reader moves it, so the chart redraws on every gesture event without a request. After 200 ms without an event, `settleWindow` rounds the window's start and length to whole seconds, and the page replaces the stretch in the address with the result. The page then [loads the window](#loading-a-window) for the address's stretch. The address changes without a history entry, so Back leaves the viewer.
+`useLiveWindow` stores the window while the reader moves it, so the chart redraws on every move without a request. Until the new stretch's signals arrive, the lanes are empty for any time that the loaded signals don't cover. After 200 ms without a move, `settleWindow` rounds the window's start and length to whole seconds, and the page replaces the stretch in the address with the result. The page then [loads the window](#loading-a-window) for the address's stretch. The address changes without a history entry, so Back leaves the viewer.
 
 While the window moves, the hook ignores changes to the address. If the address changes to an earlier settled window after the next move has started, the lanes stay on the moving window.
 
