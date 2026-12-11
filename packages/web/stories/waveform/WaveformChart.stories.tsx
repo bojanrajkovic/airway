@@ -1,0 +1,41 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
+import { WaveformChart } from "../../src/waveform/WaveformChart.tsx";
+import { stretch, windowData } from "../../tests/support/waveform.ts";
+
+const FIVE_MINUTES = stretch("03:12:00", "03:17:00");
+const ACROSS_GAP = stretch("03:40:00", "04:10:00");
+const WHOLE_NIGHT = stretch("00:40:00", "06:50:00");
+
+const meta = {
+  component: WaveformChart,
+  decorators: [
+    (Story) => (
+      <HomeZoneProvider value="America/New_York">
+        <Story />
+      </HomeZoneProvider>
+    ),
+  ],
+  args: { data: windowData(FIVE_MINUTES), range: FIVE_MINUTES },
+} satisfies Meta<typeof WaveformChart>;
+
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+/** Shows five minutes with an apnea and a hypopnea. Flow and pressure have a range per bucket. */
+export const Window: Story = {};
+
+/** Shows a stretch across the gap between two recordings, where every line breaks. */
+export const AcrossGap: Story = { args: { data: windowData(ACROSS_GAP), range: ACROSS_GAP } };
+
+/** Shows the whole night. Every signal has a range per bucket. */
+export const WholeNight: Story = { args: { data: windowData(WHOLE_NIGHT), range: WHOLE_NIGHT } };
+
+/** Shows ten seconds. Every signal has its raw samples. */
+export const TenSeconds: Story = {
+  args: {
+    data: windowData(stretch("03:13:05", "03:13:15")),
+    range: stretch("03:13:05", "03:13:15"),
+  },
+};

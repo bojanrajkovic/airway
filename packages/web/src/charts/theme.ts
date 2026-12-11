@@ -55,6 +55,7 @@ function readTheme(): ChartTheme {
     axisLine: { show: false },
     axisTick: { show: false },
     axisLabel: { color: muted, fontSize, fontFamily },
+    nameTextStyle: { color: muted, fontSize, fontFamily },
     splitLine: { lineStyle: { color: token("color-grid"), width: 1, type: DOTTED } },
   };
 

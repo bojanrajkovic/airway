@@ -61,6 +61,27 @@ A night with no row in `derived.nights` returns `NOT_FOUND`. A night that has a 
 
 The viewer plots the four signals in `WaveformData.signals`. Flow and pressure come from BRP files, sampled at 25 Hz. Leak and flow limitation come from PLD files, sampled every 2 s. The server returns each signal in its display unit, so leak and flow are in L/min, and `unit` names that unit. The server splits each signal into one piece per recording file. A gap between files separates two pieces, so the plotted line breaks at the gap.
 
+## Lanes
+
+`WaveformChart` in `packages/web/src/waveform/` draws a window as four lanes, one per signal, stacked over one time axis in the home zone. It renders [`EChart`](charts.md) with the option that `waveformOption` returns. For each lane, the option has a grid, a time axis, a y axis, and a line. The four time axes cover the same stretch, and only the last lane shows the time labels.
+
+`lanes.ts` lists the lanes. A lane's label has its name, the signal's unit, and how often the machine records the signal, as in "Flow · L/min · 25 Hz".
+
+| Lane | Y axis | Widens by |
+|---|---|---|
+| Flow | −60 to 60 | 20 |
+| Pressure | 4 to 20 | 4 |
+| Leak | 0 to 40 | 20 |
+| Flow limitation | 0 to 1 | 0.5 |
+
+A lane's y axis has the same range in every window, so a line's height always means the same value. When a value is outside the range, `laneRange` widens the range on that value's side to the next multiple of the lane's step. The flow lane widens both sides by the same amount, so zero stays in the middle. Each y axis labels only its two ends. The flow lane is twice as tall as the others and has a dotted line at zero.
+
+`lanePoints` turns a signal's pieces into the points of its line:
+
+- A piece of raw samples has one point per sample.
+- A piece with a range per bucket has two points per bucket: the lowest value and then the highest. When a bucket is one pixel wide, the line from the lowest value to the highest covers every value in the bucket.
+- Each piece after the first starts with a point whose value is null, so the line breaks at the gap between two pieces.
+
 ## Reading a window
 
 `WaveformService.window` reads a window in three steps.

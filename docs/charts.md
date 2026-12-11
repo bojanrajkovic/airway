@@ -60,7 +60,7 @@ Oxlint's `no-restricted-imports` rule reports an import of `echarts` or `echarts
 |---|---|
 | Series colors, in order | `--color-series-1` to `-10` |
 | Text | `--color-text`, `--font-sans` |
-| Axis labels | `--color-text-muted`, `--font-size-axis` |
+| Axis labels and axis names | `--color-text-muted`, `--font-size-axis` |
 | Grid lines, dotted | `--color-grid` |
 | Line width | `--chart-line-width` |
 | Visual map | The `--heatmap-all-*` ramp |
