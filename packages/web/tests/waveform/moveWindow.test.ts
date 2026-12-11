@@ -1,0 +1,149 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import type { TimeRange } from "../../src/waveform/extent.ts";
+import { panWindow, settleWindow, shiftInside, zoomWindow } from "../../src/waveform/moveWindow.ts";
+
+// Times are on the morning of 2030-01-08, in UTC.
+const at = (time: string): Temporal.Instant => Temporal.Instant.from(`2030-01-08T${time}Z`);
+const range = (from: string, to: string): TimeRange => ({ from: at(from), to: at(to) });
+const EXTENT = range("03:00:00", "09:00:00");
+
+describe("shiftInside", () => {
+  it("returns a window unchanged when it's inside the extent", () => {
+    expect(shiftInside(range("03:12:00", "03:17:00"), EXTENT)).toEqual(
+      range("03:12:00", "03:17:00"),
+    );
+  });
+
+  it("moves a window that starts before the extent to the extent's start and keeps its length", () => {
+    expect(shiftInside(range("02:50:00", "03:20:00"), EXTENT)).toEqual(
+      range("03:00:00", "03:30:00"),
+    );
+  });
+
+  it("moves a window that ends after the extent to the extent's end and keeps its length", () => {
+    expect(shiftInside(range("08:45:00", "09:15:00"), EXTENT)).toEqual(
+      range("08:30:00", "09:00:00"),
+    );
+  });
+
+  it("returns the extent for a window that is longer than the extent", () => {
+    expect(shiftInside(range("02:00:00", "10:00:00"), EXTENT)).toEqual(EXTENT);
+  });
+});
+
+describe("panWindow", () => {
+  it("moves the window later by the given time", () => {
+    expect(panWindow(range("03:12:00", "03:17:00"), 90_000, EXTENT)).toEqual(
+      range("03:13:30", "03:18:30"),
+    );
+  });
+
+  it("stops at the extent's start", () => {
+    expect(panWindow(range("03:02:00", "03:07:00"), -600_000, EXTENT)).toEqual(
+      range("03:00:00", "03:05:00"),
+    );
+  });
+});
+
+describe("zoomWindow", () => {
+  it("halves the window around its middle", () => {
+    expect(zoomWindow(range("03:10:00", "03:20:00"), at("03:15:00"), 0.5, EXTENT)).toEqual(
+      range("03:12:30", "03:17:30"),
+    );
+  });
+
+  it("keeps the anchor at the same share of the window", () => {
+    // The anchor is a quarter of the way through the window before and after.
+    expect(zoomWindow(range("03:10:00", "03:20:00"), at("03:12:30"), 2, EXTENT)).toEqual(
+      range("03:07:30", "03:27:30"),
+    );
+  });
+
+  it("stops zooming in at 10 seconds", () => {
+    expect(zoomWindow(range("03:12:00", "03:12:12"), at("03:12:06"), 0.5, EXTENT)).toEqual(
+      range("03:12:01", "03:12:11"),
+    );
+  });
+
+  it("leaves a window shorter than 10 seconds unchanged when zooming in", () => {
+    expect(zoomWindow(range("03:12:00", "03:12:05"), at("03:12:02"), 0.5, EXTENT)).toEqual(
+      range("03:12:00", "03:12:05"),
+    );
+  });
+
+  it("stops zooming out at the extent", () => {
+    expect(zoomWindow(range("04:00:00", "08:00:00"), at("06:00:00"), 2, EXTENT)).toEqual(EXTENT);
+  });
+
+  it("moves a zoomed window back inside when it crosses the extent's start", () => {
+    expect(zoomWindow(range("03:02:00", "03:07:00"), at("03:04:30"), 4, EXTENT)).toEqual(
+      range("03:00:00", "03:20:00"),
+    );
+  });
+
+  it("returns a window that is inside the extent and at least 10 seconds long", () => {
+    const [start, end] = [EXTENT.from.epochMilliseconds, EXTENT.to.epochMilliseconds];
+
+    fc.assert(
+      fc.property(
+        fc.integer({ min: start, max: end - 10_000 }),
+        fc.integer({ min: 10_000, max: end - start }),
+        fc.double({ min: 0, max: 1, noNaN: true }),
+        fc.double({ min: 0.05, max: 20, noNaN: true }),
+        (from, length, share, factor) => {
+          const to = Math.min(from + length, end);
+          const window = {
+            from: Temporal.Instant.fromEpochMilliseconds(from),
+            to: Temporal.Instant.fromEpochMilliseconds(to),
+          };
+          const anchor = Temporal.Instant.fromEpochMilliseconds(
+            Math.round(from + share * (to - from)),
+          );
+          const zoomed = zoomWindow(window, anchor, factor, EXTENT);
+
+          expect(zoomed.from.epochMilliseconds).toBeGreaterThanOrEqual(start);
+          expect(zoomed.to.epochMilliseconds).toBeLessThanOrEqual(end);
+          expect(
+            zoomed.to.epochMilliseconds - zoomed.from.epochMilliseconds,
+          ).toBeGreaterThanOrEqual(10_000);
+        },
+      ),
+    );
+  });
+});
+
+describe("settleWindow", () => {
+  it("returns a window in whole seconds unchanged", () => {
+    expect(settleWindow(range("03:12:00", "03:17:00"), EXTENT)).toEqual(
+      range("03:12:00", "03:17:00"),
+    );
+  });
+
+  it("rounds the start to the nearest second and keeps the length", () => {
+    expect(settleWindow(range("03:12:00.4", "03:17:00.4"), EXTENT)).toEqual(
+      range("03:12:00", "03:17:00"),
+    );
+    expect(settleWindow(range("03:12:00.6", "03:17:00.6"), EXTENT)).toEqual(
+      range("03:12:01", "03:17:01"),
+    );
+  });
+
+  it("rounds the length to the nearest second", () => {
+    expect(settleWindow(range("03:12:00", "03:12:10.4"), EXTENT)).toEqual(
+      range("03:12:00", "03:12:10"),
+    );
+  });
+
+  it("returns a window of one second for a shorter window", () => {
+    expect(settleWindow(range("03:12:00", "03:12:00.2"), EXTENT)).toEqual(
+      range("03:12:00", "03:12:01"),
+    );
+  });
+
+  it("moves a rounded window back inside when it crosses the extent's end", () => {
+    expect(settleWindow(range("08:59:50.6", "09:00:00"), EXTENT)).toEqual(
+      range("08:59:51", "09:00:00"),
+    );
+  });
+});
