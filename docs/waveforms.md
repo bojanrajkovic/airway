@@ -63,7 +63,7 @@ The viewer plots the four signals in `WaveformData.signals`. Flow and pressure c
 
 ## Lanes
 
-`WaveformChart` in `packages/web/src/waveform/` draws a window as four lanes, one per signal, stacked over one time axis in the home zone. It renders [`EChart`](charts.md) with the option that `waveformOption` returns. For each lane, the option has a grid, a time axis, a y axis, and a line. The four time axes cover the same stretch, and only the last lane shows the time labels.
+`WaveformChart` in `packages/web/src/waveform/` draws a window as four lanes, one per signal, stacked over one time axis in the home zone. It renders [`EChart`](charts.md) with two options. `lanesOption` returns the option that draws a window's signals: for each lane, a grid, a time axis, a y axis, and a line. `timeOption` returns the option that sets the stretch that the chart shows: the range, ticks, and labels of the four time axes, and the tooltip's formatter. `EChart` merges the option from `timeOption` into the option from `lanesOption`. The four time axes cover the same stretch, and only the last lane shows the time labels.
 
 `lanes.ts` lists the lanes. A lane's label has its name, the signal's unit, and how often the machine records the signal, as in "Flow · L/min · 25 Hz".
 
@@ -160,7 +160,7 @@ sequenceDiagram
   W->>C: draw the new signals
 ```
 
-`useLiveWindow` stores the window while the reader moves it, so the chart redraws on every move without a request. Until the new stretch's signals arrive, the lanes are empty for any time that the loaded signals don't cover. After 200 ms without a move, `settleWindow` rounds the window's start and length to whole seconds, and the page replaces the stretch in the address with the result. The page then [loads the window](#loading-a-window) for the address's stretch. The address changes without a history entry, so Back leaves the viewer.
+`useLiveWindow` stores the window while the reader moves it, so the chart redraws on every move without a request. On a move, the chart merges only the option from `timeOption`, so ECharts moves the time axes and keeps each lane's points. The chart sets the points again when a window's signals arrive. Until the new stretch's signals arrive, the lanes are empty for any time that the loaded signals don't cover. After 200 ms without a move, `settleWindow` rounds the window's start and length to whole seconds, and the page replaces the stretch in the address with the result. The page then [loads the window](#loading-a-window) for the address's stretch. The address changes without a history entry, so Back leaves the viewer.
 
 While the window moves, the hook ignores changes to the address. If the address changes to an earlier settled window after the next move has started, the lanes stay on the moving window.
 

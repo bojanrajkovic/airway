@@ -38,6 +38,8 @@ A click in the plot calls `onSelect` with a `ChartPick`: the x value of a bucket
 
 `Chart` renders `EChart` from `src/charts/EChart.tsx`, which takes a whole ECharts option and owns the ECharts instance. `EChart` sets the role and the ARIA attributes, applies the theme, and passes the instance to `onReady` once. A chart whose option `Chart` can't build, such as one with several grids, renders `EChart` itself.
 
+Each new `option` replaces the chart's option, and ECharts builds every axis and series again. A chart that changes many times a second, such as a chart that the reader zooms, passes the part of its option that changes as `merge` instead. ECharts merges that option into the chart. A merge changes only the properties that the option sets. `EChart` merges `merge` when the chart becomes ready and whenever a render passes a different `merge` object. A new `option` or a new theme undoes the last merge, so `EChart` merges `merge` again after either one. `option` must be a complete option by itself, because `EChart` sets `option` on the chart before it merges `merge`.
+
 `EChart` watches its container with a `ResizeObserver` and resizes the chart to the container's size. It turns off echarts-for-react's own resizing, which ignores the first resize after a chart mounts. echarts-for-react measures the container with a temporary chart before it creates the real one, so `EChart` holds option updates until the real chart exists. The real chart starts with the latest option and the theme.
 
 ## Allowed imports

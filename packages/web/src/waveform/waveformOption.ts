@@ -27,7 +27,7 @@ function plotTops(): number[] {
   });
 }
 
-/** The height of the chart that `waveformOption` describes, in pixels. */
+/** The height of the chart that `lanesOption` describes, in pixels. */
 export const WAVEFORM_HEIGHT =
   LANES.reduce((height, { weight }) => height + LABEL_HEIGHT + weight * PLOT_HEIGHT, 0) +
   TIME_LABELS_HEIGHT;
@@ -36,20 +36,16 @@ export const WAVEFORM_HEIGHT =
  * Returns the ECharts option that draws `data` as one lane per signal, stacked from top to
  * bottom:
  *
- * - Every lane has the same time axis, from `range.from` to `range.to`, with its ticks on round
- *   times in `zone`. Only the last lane shows the time labels.
+ * - Each lane has a time axis, and only the last lane shows the time labels. `timeOption` sets
+ *   the axes' range in a separate option, which the chart merges into this option.
  * - Each y axis has the lane's label as its name, which ECharts draws above the plot.
  * - A lane's y axis covers the range that `laneRange` returns, and it labels only that range's
  *   two ends. The flow lane also has a dotted line at zero.
  * - ECharts draws a lane's line in `color` through the points that `lanePoints` returns.
+ *
+ * The option depends only on the signals, so the chart reuses it while the reader zooms or pans.
  */
-export function waveformOption(
-  data: WaveformData,
-  range: TimeRange,
-  zone: string,
-  color: string,
-): ChartOption {
-  const time = instantOption(range, zone, MAX_TICKS);
+export function lanesOption(data: WaveformData, color: string): ChartOption {
   const tops = plotTops();
   const last = LANES.length - 1;
 
@@ -58,7 +54,7 @@ export function waveformOption(
     // is at the time of the point in the hovered lane that is nearest to the mouse pointer. The
     // tooltip shows every lane's value at that time.
     axisPointer: { link: [{ xAxisIndex: "all" }] },
-    tooltip: { trigger: "axis", formatter: waveformTooltip(data, range, zone) },
+    tooltip: { trigger: "axis" },
     grid: LANES.map(({ weight }, index) => ({
       left: 0,
       right: 0,
@@ -69,10 +65,9 @@ export function waveformOption(
       outerBoundsMode: "none",
     })),
     xAxis: LANES.map((_, index) => ({
-      ...time,
+      type: "time",
       gridIndex: index,
       axisLabel: {
-        ...time.axisLabel,
         show: index === last,
         // Keeps the first and last time labels inside the plot's width.
         alignMinLabel: "left",
@@ -115,5 +110,23 @@ export function waveformOption(
       symbol: "none",
       emphasis: { disabled: true },
     })),
+  };
+}
+
+/**
+ * Returns the part of the chart's option that depends on the stretch that the chart shows:
+ *
+ * - Every lane's time axis runs from `range.from` to `range.to`, with its ticks on round times in
+ *   `zone`.
+ * - The tooltip uses the formatter that `waveformTooltip` returns for `range`.
+ *
+ * The chart merges this part into the option from `lanesOption` each time the stretch changes.
+ */
+export function timeOption(data: WaveformData, range: TimeRange, zone: string): ChartOption {
+  const time = instantOption(range, zone, MAX_TICKS);
+
+  return {
+    tooltip: { formatter: waveformTooltip(data, range, zone) },
+    xAxis: LANES.map(() => time),
   };
 }
