@@ -13,6 +13,7 @@ import { createServices } from "../runtime/services.ts";
 import type { Readiness } from "../runtime/startup.ts";
 import { createContext } from "../trpc/context.ts";
 import { appRouter } from "../trpc/router.ts";
+import { zstd } from "./zstd.ts";
 
 export type AppOptions = {
   /**
@@ -65,6 +66,8 @@ export function createApp(ctx: AppContext, { webRoot, readiness }: AppOptions): 
   app.use("/trpc/*", requireAuthor(ctx, Channel.Web));
   app.use("/mcp", requireAuthor(ctx, Channel.Mcp));
 
+  // zstd runs only on /trpc/*, so /mcp responses stay uncompressed.
+  app.use("/trpc/*", zstd);
   app.use(
     "/trpc/*",
     trpcServer({

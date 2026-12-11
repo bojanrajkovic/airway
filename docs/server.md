@@ -119,6 +119,8 @@ The web app calls the server through tRPC, which `createApp` mounts at `/trpc` b
 
 tRPC serializes values with `transformer` from `@airway/contract/transformer`, which is superjson with `Temporal.Instant` and `Temporal.PlainDate` registered. A procedure can return a `Temporal.Instant` or a `Temporal.PlainDate`, and the client receives the same type. The client may send a query as a POST, because explorer queries can be too long for a URL.
 
+The `zstd` middleware in `src/http/zstd.ts` compresses tRPC responses with zstd from `node:zlib`. When the request's `Accept-Encoding` lists zstd, it compresses a JSON response of 1 KB or more and sets `Content-Encoding: zstd` on the compressed response. It leaves every other response uncompressed. It adds `Vary: Accept-Encoding` to every JSON response, so a cache stores the compressed and the uncompressed response separately. For a request that accepts zstd, the request's span records the body's size as `http.response.body.size` and its size before compression as `airway.http.response.uncompressed_size`. `createApp` mounts the middleware only on `/trpc/*`, so `/mcp` responses stay uncompressed.
+
 Every procedure builds on `procedure` from `src/trpc/init.ts`. Its `ctx` has:
 
 - `app`: the `AppContext`
