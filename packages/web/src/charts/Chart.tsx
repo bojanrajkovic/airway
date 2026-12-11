@@ -1,9 +1,9 @@
 import type { ColumnUnit } from "@airway/contract/registry/units";
-import ReactEChartsCore from "echarts-for-react/lib/core";
 import { useEffect, useRef } from "react";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { axisOption, clockChangeLines, type TimeAxis } from "./axes.ts";
-import { echarts, type ChartOption, type ChartSeries, type EChartsType } from "./echarts.ts";
+import { EChart } from "./EChart.tsx";
+import type { ChartOption, ChartSeries, EChartsType } from "./echarts.ts";
 import {
   instantMarkers,
   MARKER_PATHS,
@@ -203,7 +203,6 @@ export function Chart({
   const theme = useChartTheme();
   const zone = useHomeZone();
   const chart = useRef<EChartsType | null>(null);
-  const resizes = useRef<ResizeObserver | null>(null);
   const select = useRef<(pixel: [number, number]) => void>(() => undefined);
   const emphasize = (instance: EChartsType): void => {
     instance.dispatchAction({ type: "downplay", seriesIndex: series.map((_, index) => index) });
@@ -242,19 +241,6 @@ export function Chart({
       }
     };
   });
-
-  // setTheme redraws the chart before the next paint. A theme prop would make echarts-for-react
-  // dispose the chart and build a new one a few frames later.
-  useEffect(() => {
-    chart.current?.setTheme(theme.echarts);
-  }, [theme]);
-
-  useEffect(
-    () => () => {
-      resizes.current?.disconnect();
-    },
-    [],
-  );
 
   const markers = axisMarkers(x, series, zone);
   const xAxis = axisOption(x, zone, MAX_TICKS);
@@ -305,40 +291,17 @@ export function Chart({
   };
 
   return (
-    <ReactEChartsCore
-      // echarts-for-react's resizing ignores the first resize it sees, so a chart keeps its old
-      // width when its container resizes right after it mounts. The observer below resizes the
-      // chart instead.
-      autoResize={false}
-      echarts={echarts}
-      onChartReady={(instance) => {
+    <EChart
+      height={height}
+      option={chartOption}
+      onReady={(instance) => {
         chart.current = instance;
-        instance.setTheme(theme.echarts);
         emphasize(instance);
         instance.getZr().on("click", ({ offsetX, offsetY }) => {
           select.current([offsetX, offsetY]);
         });
-
-        resizes.current?.disconnect();
-        resizes.current = new ResizeObserver(() => {
-          // echarts-for-react creates the chart with a fixed size, and `auto` replaces that size
-          // with the container's size.
-          instance.resize({ width: "auto", height: "auto" });
-        });
-        resizes.current.observe(instance.getDom());
       }}
-      option={chartOption}
-      notMerge
-      // echarts-for-react measures the container with a temporary chart before it creates the real
-      // one. An option set on the temporary chart would draw without the theme, so updates wait
-      // until the real chart is ready. The real chart starts with the latest option.
-      shouldSetOption={() => chart.current !== null}
-      style={{ height }}
-      // An <img> can't contain a canvas, so the container sets role="img" and screen readers
-      // announce its aria-label. A chart with onKeyDown sets role="application" so screen readers
-      // pass it the arrow keys.
-      role={onKeyDown === undefined ? "img" : "application"}
-      {...(onKeyDown === undefined ? {} : { tabIndex: 0, onKeyDown })}
+      {...(onKeyDown === undefined ? {} : { onKeyDown })}
       {...(onBlur === undefined ? {} : { onBlur })}
       {...aria}
     />
