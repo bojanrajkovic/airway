@@ -37,7 +37,7 @@ The night's extent runs from its first session or recording to its last (`nightE
 | `waveform.window` | `{night, from, to, buckets}` | `WaveformData`: each signal's values over the window, and the events that overlap it |
 | `waveform.night` | `{night}` | `WaveformOverview`: the whole-night strip, with sessions, the time ranges that have recordings, and events |
 
-The viewer sets `buckets` to the page's width in pixels, up to 4,000. It calls `waveform.window` again when the stretch or the width changes ([Loading a window](#loading-a-window)).
+The viewer sets `buckets` to the page's width in pixels, up to 4,000. It calls `waveform.window` again when it shows a different window or the width changes ([Loading a window](#loading-a-window)).
 
 ## Links
 
@@ -147,26 +147,40 @@ sequenceDiagram
   participant G as Gesture, preset, or strip
   participant L as useLiveWindow
   participant C as WaveformChart
-  participant A as Address
+  participant Q as useWindowQuery
   participant W as waveform.window
+  participant A as Address
   loop each move
     G->>L: the next window
     L->>C: draw the signals it has on the new time axis
+    L->>Q: the next window
+  end
+  loop about every 100 ms while the window moves
+    Q->>W: fetch the window, rounded to whole seconds
+    W->>C: draw the new signals
   end
   Note over L: 200 ms without a move
   L->>C: the window in whole seconds
   L->>A: replace the stretch
-  A->>W: fetch the new stretch
-  W->>C: draw the new signals
 ```
 
-`useLiveWindow` stores the window while the reader moves it, so the chart redraws on every move without a request. On a move, the chart merges only the option from `timeOption`, so ECharts moves the time axes and keeps each lane's points. The chart sets the points again when a window's signals arrive. Until the new stretch's signals arrive, the lanes are empty for any time that the loaded signals don't cover. After 200 ms without a move, `settleWindow` rounds the window's start and length to whole seconds, and the page replaces the stretch in the address with the result. The page then [loads the window](#loading-a-window) for the address's stretch. The address changes without a history entry, so Back leaves the viewer.
+`useLiveWindow` stores the window while the reader moves it, so the chart redraws on every move without a request. On a move, the chart merges only the option from `timeOption`, so ECharts moves the time axes and keeps each lane's points. The chart sets the points again when a window's signals arrive. Until then, the lanes are empty for any time that the loaded signals don't cover.
 
-While the window moves, the hook ignores changes to the address. If the address changes to an earlier settled window after the next move has started, the lanes stay on the moving window.
+`useWindowQuery` [loads the window](#loading-a-window) while the reader is still moving it, so new signals arrive during a zoom or a pan.
+
+After 200 ms without a move, `settleWindow` rounds the window's start and length to whole seconds, and the page replaces the stretch in the address with the result. The address changes without a history entry, so Back leaves the viewer.
+
+While the window moves, `useLiveWindow` ignores changes to the address. If the address changes to an earlier settled window after the next move has started, the lanes stay on the moving window.
 
 ## Loading a window
 
-`WaveformPage` fetches the stretch's window with `waveform.window`. The lanes fill the page's width, so the page measures its width with `useElementWidth` from `src/lib/useElementWidth.ts` and asks for one bucket per pixel. It fetches the window again when the stretch or the width changes. `useElementWidth` returns a new width after the width has stopped changing for 200 ms, so the page sends one request when the reader resizes the browser. For a night without sessions or recordings, the page skips the request.
+`useWindowQuery` calls `waveform.window` to fetch the window that the viewer shows. The lanes fill the page's width, so the page measures its width with `useElementWidth` from `src/lib/useElementWidth.ts` and asks for one bucket per pixel. `useElementWidth` returns a new width after the width has stopped changing for 200 ms, so the page sends one request when the reader resizes the browser. For a night without sessions or recordings, the page skips the request.
+
+A zoom or a pan changes the window on every event, so `useWindowQuery` limits how often it sends requests:
+
+- It sends the next request when the response to the previous request has arrived and 100 ms have passed since it sent that request. Drawing new signals takes about twice as long as moving the time axes, so a response for every frame would slow the gesture.
+- That request is for the window that the viewer shows at that time. The hook skips the windows in between.
+- Each request is for the window as `settleWindow` rounds it. The page writes the same rounded window to the address when the gesture ends, so that window is already loaded.
 
 `WaveformLanes` shows the request's state in the Signals section:
 
@@ -174,12 +188,12 @@ While the window moves, the hook ignores changes to the address. If the address 
 |---|---|
 | The first window is loading | An empty box as tall as the lanes, with "Loading…" after half a second |
 | A window has arrived | The lanes |
-| The reader is zooming or panning, or a later window is loading | The previous window's signals, on the new stretch's time axis |
+| A later window is loading | The last loaded window's signals, on the later window's time axis |
 | The window failed | "Couldn’t load the signals", the error's message, and a Retry button |
 
 For a `PRECONDITION_FAILED` error, `windowErrorText` returns "A recording file changed after airway imported it. The next import reads it again." in place of the error's message.
 
-The query cancels a request when the stretch or the width changes, or when the reader leaves the page.
+The query cancels a request when the width changes, or when the reader leaves the page.
 
 ## Reading a window
 
