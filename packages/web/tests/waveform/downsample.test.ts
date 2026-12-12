@@ -2,7 +2,7 @@ import type { WaveformPiece } from "@airway/contract/api/waveform";
 import { signalView } from "@airway/edf/signals";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { downsample, sampleSpan, type Buckets, type Run } from "../../src/waveform/downsample.ts";
+import { downsample, type Buckets, type Run } from "../../src/waveform/downsample.ts";
 
 const START = Temporal.Instant.from("2030-01-10T03:00:00Z");
 const STEP = 40;
@@ -23,8 +23,8 @@ const SIGNAL = {
 // A digital value outside the signal's range, which the view returns as NaN.
 const MISSING = 2000;
 
-/** Returns a run that reads `values` from record bytes. `first` is the position of `values[0]` in the file. */
-function file(values: number[], first = 0): Run {
+/** Returns a run that reads `values` from record bytes. */
+function file(values: number[]): Run {
   const bytes = new Uint8Array(2 * values.length);
   const view = new DataView(bytes.buffer);
 
@@ -34,7 +34,7 @@ function file(values: number[], first = 0): Run {
 
   const samples = signalView(bytes, { signals: [SIGNAL] }, "Flow.40ms")._unsafeUnwrap();
 
-  return { start: START, step: STEP, first, samples };
+  return { start: START, step: STEP, samples };
 }
 
 // A file of up to 2,000 samples, and a window that starts up to 10 s before the file and can end
@@ -143,19 +143,6 @@ describe("downsample", () => {
     );
   });
 
-  it("returns the same piece from the span's samples as from the whole file", () => {
-    fc.assert(
-      fc.property(anyFile, anyWindow, (values, window) => {
-        const whole = file(values);
-        const { from, to } = sampleSpan(window, whole);
-
-        expect(downsample(file(values.slice(from, to), from), window)).toEqual(
-          downsample(whole, window),
-        );
-      }),
-    );
-  });
-
   it("ignores NaN in a bucket and returns NaN for a bucket whose samples are all NaN", () => {
     const { NaN: bad } = Number;
     const piece = downsample(file([1, bad, 3, bad, bad, bad, 5, 6, 7]), {
@@ -175,23 +162,6 @@ describe("downsample", () => {
     expect(piece).toMatchObject({ kind: "range", step: 10 * STEP });
     expect(piece?.start).toEqual(at(20 * STEP));
     expect(piece?.kind === "range" && piece.min).toEqual([20, 30, 40, 50, 60, 70, 80]);
-  });
-
-  it("ends the first bucket on a bucket edge when the samples start inside a bucket", () => {
-    // The samples start at position 25, inside the bucket of positions 20 to 29.
-    const values = Array.from({ length: 75 }, (_, i) => i + 25);
-    const piece = downsample(file(values, 25), {
-      from: at(25 * STEP),
-      to: at(85 * STEP),
-      buckets: 6,
-    });
-
-    expect(piece?.start).toEqual(at(20 * STEP));
-    expect(piece).toMatchObject({
-      kind: "range",
-      min: [25, 30, 40, 50, 60, 70, 80],
-      max: [29, 39, 49, 59, 69, 79, 89],
-    });
   });
 
   it("returns undefined when the window ends before the file or starts after it", () => {

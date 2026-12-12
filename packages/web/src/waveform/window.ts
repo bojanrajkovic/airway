@@ -108,7 +108,7 @@ export function signalRuns(
 
         return clock === undefined
           ? []
-          : [{ signal, stored: storedUnit(header), run: { ...clock, first: 0, samples } }];
+          : [{ signal, stored: storedUnit(header), run: { ...clock, samples } }];
       }),
     ),
   ).map((runs) => runs.flat());
