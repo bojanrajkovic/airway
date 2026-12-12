@@ -3,7 +3,8 @@ import type { CpapFile } from "@airway/synthetic/cpap-data";
 import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
-import type { WaveformFileKind } from "../../src/waveform/recordings.ts";
+import { readRecording, type WaveformFileKind } from "../../src/waveform/recordings.ts";
+import { signalRuns, type SignalRun } from "../../src/waveform/window.ts";
 
 /** The zone of the synthetic night's device clock. */
 export const ZONE = "America/Chicago";
@@ -36,6 +37,13 @@ export const RECORDING_FILES: RecordingFile[] = ROWS.files
       ? [{ path, kind, bytes }]
       : [];
   });
+
+/** The runs of every signal in `RECORDING_FILES`, as `loadRecordings` returns them. */
+export const RUNS: SignalRun[] = RECORDING_FILES.flatMap(({ path, kind, bytes }) =>
+  readRecording(kind, path, bytes)
+    .andThen((recording) => signalRuns(recording, ZONE))
+    ._unsafeUnwrap(),
+);
 
 /** Returns the multipart form that `/recordings` sends for `files`. */
 export function recordingsForm(files: readonly RecordingFile[]): FormData {

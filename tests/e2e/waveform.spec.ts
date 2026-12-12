@@ -27,7 +27,7 @@ test("a noon-to-noon link opens at the stretch from the night's first recording 
 
   const wholeDay = noonToNoon(night);
   const loaded = page.waitForResponse(
-    (response) => response.url().includes("waveform.window") && response.ok(),
+    (response) => response.url().includes("/recordings/") && response.ok(),
   );
   await page.goto(wholeDay);
 
@@ -92,22 +92,16 @@ function fiveMinuteLink(): string {
   return link(night, start.add({ minutes: 2 }), start.add({ minutes: 7 }));
 }
 
-test("turning the wheel over the lanes zooms in, changes the address, and fetches the new stretch's window", async ({
-  page,
-}) => {
+test("turning the wheel over the lanes zooms in and changes the address", async ({ page }) => {
   const fiveMinutes = fiveMinuteLink();
   const chart = page.getByRole("img", { name: /^Flow, pressure, leak, and flow limitation, /v });
   await page.goto(fiveMinutes);
   await expect(chart).toBeVisible();
 
-  const zoomed = page.waitForResponse(
-    (response) => response.url().includes("waveform.window") && response.ok(),
-  );
   await chart.hover();
   await page.mouse.wheel(0, -300);
 
   await expect(page).not.toHaveURL(fiveMinutes);
-  await zoomed;
 
   const [from, to] = new URL(page.url()).pathname.split("/").slice(-2);
   const length = seconds(Temporal.Instant.from(from ?? ""), Temporal.Instant.from(to ?? ""));
@@ -117,19 +111,16 @@ test("turning the wheel over the lanes zooms in, changes the address, and fetche
   await expect(chart).toBeVisible();
 });
 
-test("a pan that keeps going fetches the moved window before the address changes", async ({
-  page,
-}) => {
+test("a pan requests no recordings once the night has loaded", async ({ page }) => {
   const fiveMinutes = fiveMinuteLink();
   const chart = page.getByRole("img", { name: /^Flow, pressure, leak, and flow limitation, /v });
   await page.goto(fiveMinutes);
   await expect(chart).toBeVisible();
 
-  // Records the page's path at the moment each later window arrives.
-  const paths: string[] = [];
-  page.on("response", (response) => {
-    if (response.url().includes("waveform.window")) {
-      paths.push(new URL(page.url()).pathname);
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/recordings/")) {
+      requests.push(request.url());
     }
   });
 
@@ -140,7 +131,9 @@ test("a pan that keeps going fetches the moved window before the address changes
     await page.waitForTimeout(50);
   }
 
-  await expect.poll(() => paths[0]).toBe(fiveMinutes);
+  await expect(page).not.toHaveURL(fiveMinutes);
+  await expect(chart).toBeVisible();
+  expect(requests).toEqual([]);
 });
 
 test("a night that airway hasn't imported shows the not-found panel", async ({ page }) => {

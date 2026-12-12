@@ -30,6 +30,7 @@ import { Pending } from "./ui/Pending.tsx";
 import { clampRange, nightExtent } from "./waveform/extent.ts";
 import { parseWaveformParams } from "./waveform/params.ts";
 import { waveformQueries } from "./waveform/queries.ts";
+import { recordingsQuery } from "./waveform/recordings.ts";
 import { WaveformPage } from "./waveform/WaveformPage.tsx";
 
 // A navigation fetches app.status again once the cached copy is a minute old.
@@ -193,7 +194,8 @@ const sharedQueryRoute = createRoute({
 // The path matches `waveformLink` in the contract. The loader shows the not-found panel when
 // `waveform.night` returns `NOT_FOUND`. When the stretch isn't inside the night's extent
 // (`nightExtent`) or isn't in whole seconds, the loader redirects to the stretch that `clampRange`
-// returns, so the address always matches what the page shows.
+// returns, so the address always matches what the page shows. The loader starts the request for the
+// night's recording files before it awaits the overview, so both load at the same time.
 const waveformRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "waveform/$night/$from/$to",
@@ -205,7 +207,17 @@ const waveformRoute = createRoute({
         throw notFound();
       },
     ),
-  loader: async ({ context: { api, range }, params }): Promise<void> => {
+  loader: async ({ cause, context: { api, range, status }, params }): Promise<void> => {
+    const recordings = recordingsQuery(api.fetch, range.night, status.timeZone);
+
+    // When the viewer opens (cause "enter"), the loader fetches the files again, and the browser
+    // revalidates its stored response. A zoom or a pan runs the loader again with the cause "stay",
+    // and the loader then reuses the loaded files. The page reads the same query and shows its
+    // error, so the loader ignores a failure here.
+    void api.queryClient
+      .query(cause === "enter" ? { ...recordings, staleTime: 0 } : recordings)
+      .catch(() => undefined);
+
     const overview = await api.queryClient
       .query(waveformQueries(api.trpc).night(range.night))
       .catch((error: unknown) => {

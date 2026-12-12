@@ -3,7 +3,7 @@ import { render, type RenderResult } from "vitest-browser-react";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import { WaveformView, type WaveformViewProps } from "../../src/waveform/WaveformView.tsx";
 import "../../src/styles/base.css";
-import { responseError } from "../support/errors.ts";
+import { HttpError } from "../../src/api/errors.ts";
 import { OVERVIEW, stretch, windowData } from "../support/waveform.ts";
 
 const RANGE = stretch("03:12:00", "03:17:00");
@@ -20,7 +20,7 @@ async function renderView(props: Partial<WaveformViewProps> = {}): Promise<Rende
       <WaveformView
         overview={OVERVIEW}
         range={RANGE}
-        windowQuery={{ data: windowData(RANGE), error: null, isFetching: false }}
+        signals={{ data: windowData(RANGE), error: null, isFetching: false }}
         onRetry={() => undefined}
         onMove={() => undefined}
         {...props}
@@ -29,10 +29,10 @@ async function renderView(props: Partial<WaveformViewProps> = {}): Promise<Rende
   );
 }
 
-/** Returns the `windowQuery` prop for a window that failed with HTTP status `status`. */
-const failed = (status: number): WaveformViewProps["windowQuery"] => ({
+/** Returns the `signals` prop for a night whose recordings failed to load with HTTP status `status`. */
+const failed = (status: number): WaveformViewProps["signals"] => ({
   data: undefined,
-  error: responseError(status),
+  error: new HttpError(status, `HTTP ${status.toString()}`),
   isFetching: false,
 });
 
@@ -77,9 +77,9 @@ it("draws the window's lanes for the stretch", async () => {
     .toBeVisible();
 });
 
-it("shows a busy region in place of the lanes until the first window arrives", async () => {
+it("shows a busy region in place of the lanes until the night's recordings arrive", async () => {
   const screen = await renderView({
-    windowQuery: { data: undefined, error: null, isFetching: true },
+    signals: { data: undefined, error: null, isFetching: true },
   });
   const signals = screen.getByRole("region", { name: "Signals" });
 
@@ -88,9 +88,9 @@ it("shows a busy region in place of the lanes until the first window arrives", a
   await expect.element(screen.getByRole("img", CHART)).not.toBeInTheDocument();
 });
 
-it("shows a failed window's error in place of the lanes, and Retry loads the window again", async () => {
+it("shows a failed load's error in place of the lanes, and Retry loads the recordings again", async () => {
   const onRetry = vi.fn<() => void>();
-  const screen = await renderView({ windowQuery: failed(500), onRetry });
+  const screen = await renderView({ signals: failed(500), onRetry });
 
   await expect
     .element(screen.getByRole("heading", { name: "Couldn’t load the signals" }))
@@ -103,8 +103,17 @@ it("shows a failed window's error in place of the lanes, and Retry loads the win
   expect(onRetry).toHaveBeenCalledOnce();
 });
 
+it("still renders the lanes when a load fails after the recordings have arrived", async () => {
+  const screen = await renderView({
+    signals: { data: windowData(RANGE), error: new HttpError(500, "HTTP 500"), isFetching: false },
+  });
+
+  await expect.element(screen.getByRole("img", CHART)).toBeVisible();
+  await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
+});
+
 it("says that the next import reads a changed recording file again", async () => {
-  const screen = await renderView({ windowQuery: failed(412) });
+  const screen = await renderView({ signals: failed(412) });
 
   await expect
     .element(

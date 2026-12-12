@@ -36,7 +36,7 @@ export type WaveformViewProps = { overview: WaveformOverview } & Omit<WaveformLa
 export function WaveformView({
   overview,
   range,
-  windowQuery,
+  signals,
   onRetry,
   onMove,
 }: WaveformViewProps): React.JSX.Element {
@@ -85,7 +85,7 @@ export function WaveformView({
               onMove={onMove}
               onRetry={onRetry}
               range={range}
-              windowQuery={windowQuery}
+              signals={signals}
             />
           </section>
           <OverviewStrip extent={extent} onMove={onMove} overview={overview} range={range} />

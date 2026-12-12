@@ -1,7 +1,6 @@
 import type { BucketRows, Finding, Note, Snapshot } from "@airway/contract/api/procedures";
 import type { QueryResult } from "@airway/contract/api/query";
 import type { SqlResult } from "@airway/contract/api/sql";
-import type { WaveformData } from "@airway/contract/api/waveform";
 import { Channel } from "@airway/contract/author";
 import { DatePrecision, NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import { TRPCError } from "@trpc/server";
@@ -10,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { FindingError } from "../../src/findings/findings-service.ts";
 import type { RunsError } from "../../src/history/runs.ts";
 import type { NoteError } from "../../src/notes/notes-service.ts";
-import type { WaveformError } from "../../src/waveform/waveform-service.ts";
+import type { NightError } from "../../src/waveform/waveform-service.ts";
 import type { ApiServices } from "../../src/trpc/context.ts";
 import { appRouter } from "../../src/trpc/router.ts";
 import { testContext } from "../support/context.ts";
@@ -70,20 +69,10 @@ const IMPORTED = {
   derivedVersion: 1,
 };
 
-const WINDOW: WaveformData = {
-  signals: {
-    flow: { unit: "L/min", pieces: [] },
-    pressure: { unit: "cmH2O", pieces: [] },
-    leak: { unit: "L/min", pieces: [] },
-    flow_limitation: { unit: "", pieces: [] },
-  },
-  events: [],
-};
-
 type Harness = { caller: ReturnType<typeof appRouter.createCaller>; calls: string[] };
 
 /** Calls the router with services that record each call. When `fail` is set, every service returns `fail` as its error. */
-function harness(fail?: RunsError | NoteError | FindingError | WaveformError): Harness {
+function harness(fail?: RunsError | NoteError | FindingError | NightError): Harness {
   const calls: string[] = [];
   const answer = <T>(name: string, value: T): ResultAsync<T, never> => {
     calls.push(name);
@@ -112,7 +101,6 @@ function harness(fail?: RunsError | NoteError | FindingError | WaveformError): H
   const waveform: ApiServices["waveform"][Channel] = {
     night: ({ night }) =>
       answer("waveform.night", { night, sessions: [], segments: [], events: [] }),
-    window: () => answer("waveform.window", WINDOW),
   };
   const services: ApiServices = {
     waveform: { [Channel.Web]: waveform, [Channel.Mcp]: waveform },
@@ -335,14 +323,8 @@ describe("app.status", () => {
 
 describe("the waveform router", () => {
   const night = Temporal.PlainDate.from("2030-01-25");
-  const window = {
-    night,
-    from: Temporal.Instant.from("2030-01-26T04:00:00Z"),
-    to: Temporal.Instant.from("2030-01-26T04:05:00Z"),
-    buckets: 800,
-  };
 
-  it("returns the night's overview and a window's data", async () => {
+  it("returns the night's overview", async () => {
     const { caller, calls } = harness();
 
     expect(await caller.waveform.night({ night })).toEqual({
@@ -351,35 +333,17 @@ describe("the waveform router", () => {
       segments: [],
       events: [],
     });
-    expect(await caller.waveform.window(window)).toEqual(WINDOW);
-    expect(calls).toEqual(["waveform.night", "waveform.window"]);
+    expect(calls).toEqual(["waveform.night"]);
   });
 
-  it("responds with BAD_REQUEST for a window that ends before it starts", async () => {
-    const { caller, calls } = harness();
-    const backwards = { ...window, from: window.to, to: window.from };
-
-    expect((await failure(caller.waveform.window(backwards))).code).toBe("BAD_REQUEST");
-    expect(calls).toEqual([]);
-  });
-
-  it.each<[WaveformError, string]>([
+  it.each<[NightError, string]>([
     [{ kind: "not_found" }, "NOT_FOUND"],
-    [
-      { kind: "file_changed", path: "DATALOG/20300125/20300125_220000_BRP.edf" },
-      "PRECONDITION_FAILED",
-    ],
-    [
-      { kind: "unreadable", cause: { kind: "size_rejected", reason: "truncated", path: "a.edf" } },
-      "INTERNAL_SERVER_ERROR",
-    ],
     [{ kind: "sql_error", message: "column gone" }, "INTERNAL_SERVER_ERROR"],
     [{ kind: "timeout" }, "TIMEOUT"],
   ])("maps %j to %s", async (error, code) => {
     const { caller } = harness(error);
 
     expect((await failure(caller.waveform.night({ night }))).code).toBe(code);
-    expect((await failure(caller.waveform.window(window))).code).toBe(code);
   });
 });
 

@@ -179,13 +179,7 @@ The findings procedures map the findings service's errors ([Notes](notes.md#find
 | `invalid`, with the service's message | `BAD_REQUEST` |
 | `not_found` | `NOT_FOUND` |
 
-The waveform procedures map the waveform service's errors ([Waveforms](waveforms.md#reading-a-window)). Query errors map as in the first table, with `INTERNAL_SERVER_ERROR` for `sql_error`:
-
-| Error | Code |
-|---|---|
-| `not_found` | `NOT_FOUND` |
-| `file_changed` | `PRECONDITION_FAILED` |
-| `unreadable` | `INTERNAL_SERVER_ERROR` |
+`waveform.night` maps the waveform service's `not_found` to `NOT_FOUND` ([Waveforms](waveforms.md#night-overview)). Query errors map as in the first table, with `INTERNAL_SERVER_ERROR` for `sql_error`.
 
 If a spec fails `querySpec`, the procedure responds with `BAD_REQUEST` before it calls a service. The message includes the field's name and, for an unknown column, the dataset's columns.
 
@@ -222,7 +216,6 @@ A zod schema validates each procedure's input. The server sends each output with
 | `summary.lastNight` | query | none | `LastNightSummary` |
 | `summary.range` | query | `SummaryRange` | `RangeSummary` |
 | `summary.settingsChanges` | query | `NightRange` | `SettingChange[]` |
-| `waveform.window` | query | `WaveformWindow` | `WaveformData` |
 | `waveform.night` | query | `WaveformNight` | `WaveformOverview` |
 | `app.status` | query | none | `AppStatus` |
 

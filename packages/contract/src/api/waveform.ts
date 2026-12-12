@@ -1,31 +1,13 @@
 import { z } from "zod";
-import { Instant, PlainDate } from "../dates.ts";
+import { PlainDate } from "../dates.ts";
 import type { EventType } from "../derived/values.ts";
 
-/**
- * Caps the buckets that one `waveform.window` request can ask for. The viewer asks for one bucket
- * per pixel of the plot's width.
- */
-export const MAX_WAVEFORM_BUCKETS = 4000;
-
-/**
- * `waveform.window` takes a stretch of one night and the number of buckets to split that stretch
- * into. The viewer sets `buckets` to the plot's width in pixels.
- */
-export const WaveformWindow = z
-  .strictObject({
-    night: PlainDate,
-    from: Instant,
-    to: Instant,
-    buckets: z.number().int().min(1).max(MAX_WAVEFORM_BUCKETS),
-  })
-  .refine(({ from, to }) => Temporal.Instant.compare(from, to) < 0, {
-    error: "`from` must be before `to`",
-  });
-export type WaveformWindow = z.infer<typeof WaveformWindow>;
-
 /** Names a stretch of one night for the waveform viewer to show. */
-export type WaveformRange = Omit<WaveformWindow, "buckets">;
+export type WaveformRange = {
+  night: Temporal.PlainDate;
+  from: Temporal.Instant;
+  to: Temporal.Instant;
+};
 
 /**
  * Returns the path of the waveform viewer at a stretch of one night. The server and the web app
@@ -76,7 +58,10 @@ export type WaveformEvent = {
   outsideMaskOn: boolean;
 };
 
-/** `waveform.window` returns each signal's values over the window, keyed by signal name. */
+/**
+ * Holds the signals and events that the viewer plots for one window. `signals` has each signal's
+ * values, keyed by signal name.
+ */
 export type WaveformData = {
   signals: Record<WaveformSignal, WaveformSeries>;
   /** `events` contains every event that overlaps the window. */
