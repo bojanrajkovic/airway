@@ -27,7 +27,7 @@ export type ApiServices = {
   findings: Pick<FindingsService, "get" | "runNow">;
   imported: Record<Channel, Pick<ImportedData, "read">>;
   summary: Record<Channel, Pick<SummaryService, "range" | "lastNight" | "settingsChanges">>;
-  waveform: Record<Channel, Pick<WaveformService, "night" | "window">>;
+  waveform: Record<Channel, Pick<WaveformService, "night">>;
 };
 
 /** tRPC passes this to every procedure as `ctx`. */

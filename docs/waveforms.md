@@ -26,18 +26,18 @@ The night's extent runs from its first session or recording to its last (`nightE
 - "2 sessions" when the stretch overlaps two sessions
 - null when the stretch overlaps no session, so the line shows only the times
 
-"Copy link" copies the address of the night and stretch. One line lists each part of the stretch that no recording covers (`gapsIn`). Under that line, `WaveformLanes` draws the stretch's [lanes](#lanes) once the page has [loaded the window](#loading-a-window). For a night without sessions or recordings, the viewer shows "No recordings for this night".
+"Copy link" copies the address of the night and stretch. One line lists each part of the stretch that no recording covers (`gapsIn`). Under that line, `WaveformLanes` draws the stretch's [lanes](#lanes) once the page has [loaded the night's recordings](#loading-a-night). For a night without sessions or recordings, the viewer shows "No recordings for this night".
 
-## Procedures
+## What the viewer requests
 
-`@airway/contract/api/waveform` defines what the two waveform procedures take and return.
+The viewer sends two requests for a night, and it draws every zoom and pan from their responses.
 
-| Procedure | Takes | Returns |
-|---|---|---|
-| `waveform.window` | `{night, from, to, buckets}` | `WaveformData`: each signal's values over the window, and the events that overlap it |
-| `waveform.night` | `{night}` | `WaveformOverview`: the whole-night strip, with sessions, the time ranges that have recordings, and events |
+| Request | Returns |
+|---|---|
+| `waveform.night` with `{night}` | `WaveformOverview`: the [whole-night strip](#night-overview), with sessions, the time ranges that have recordings, and events |
+| `GET /recordings/<night>` | The night's [recording files](#recording-files), which the browser decodes and [downsamples](#downsampling) |
 
-The viewer sets `buckets` to the page's width in pixels, up to 4,000. It calls `waveform.window` again when it shows a different window or the width changes ([Loading a window](#loading-a-window)).
+`@airway/contract/api/waveform` defines what `waveform.night` takes and returns. It also defines `WaveformData`, the signals and events that the viewer plots for one window.
 
 ## Links
 
@@ -59,7 +59,7 @@ A night with no row in `derived.nights` returns `NOT_FOUND`. A night that has a 
 
 ## Signals
 
-The viewer plots the four signals in `WaveformData.signals`. Flow and pressure come from BRP files, sampled at 25 Hz. Leak and flow limitation come from PLD files, sampled every 2 s. The server returns each signal in its display unit, so leak and flow are in L/min, and `unit` names that unit. The server splits each signal into one piece per recording file. A gap between files separates two pieces, so the plotted line breaks at the gap.
+The viewer plots the four signals in `WaveformData.signals`. Flow and pressure come from BRP files, sampled at 25 Hz. Leak and flow limitation come from PLD files, sampled every 2 s. `windowData` returns each signal in its display unit, so leak and flow are in L/min, and `unit` names that unit. It splits each signal into one piece per recording file. A gap between files separates two pieces, so the plotted line breaks at the gap.
 
 ## Lanes
 
@@ -152,82 +152,59 @@ The box is the thumb of a React Aria slider whose value is the middle of the str
 sequenceDiagram
   participant G as Gesture, preset, or strip
   participant L as useLiveWindow
+  participant D as windowData
   participant C as WaveformChart
-  participant Q as useWindowQuery
-  participant W as waveform.window
   participant A as Address
   loop each move
     G->>L: the next window
-    L->>C: draw the signals it has on the new time axis
-    L->>Q: the next window
-  end
-  loop about every 100 ms while the window moves
-    Q->>W: fetch the window, rounded to whole seconds
-    W->>C: draw the new signals
+    L->>D: the next window
+    D->>C: the window's signals, from the loaded night
   end
   Note over L: 200 ms without a move
   L->>C: the window in whole seconds
   L->>A: replace the stretch
 ```
 
-`useLiveWindow` stores the window while the reader moves it, so the chart redraws on every move without a request. On a move, the chart merges only the option from `timeOption`, so ECharts moves the time axes and keeps each lane's points. When a window's signals arrive, the chart merges the option from `signalsOption`, so ECharts sets the points and the y axes' ranges without building the lanes again. Until then, the lanes are empty for any time that the loaded signals don't cover.
-
-`useWindowQuery` [loads the window](#loading-a-window) while the reader is still moving it, so new signals arrive during a zoom or a pan.
+`useLiveWindow` stores the window while the reader moves it. On every move, the page calls [`windowData`](#loading-a-night) for the new window, and the chart draws the result. The chart merges the options from `timeOption` and `signalsOption`, so ECharts moves the time axes and sets each lane's points and y-axis range without building the lanes again.
 
 After 200 ms without a move, `settleWindow` rounds the window's start and length to whole seconds, and the page replaces the stretch in the address with the result. The address changes without a history entry, so Back leaves the viewer.
 
 While the window moves, `useLiveWindow` ignores changes to the address. If the address changes to an earlier settled window after the next move has started, the lanes stay on the moving window.
 
-## Loading a window
+## Loading a night
 
-`useWindowQuery` calls `waveform.window` to fetch the window that the viewer shows. The lanes fill the page's width, so the page measures its width with `useElementWidth` from `src/lib/useElementWidth.ts` and asks for one bucket per pixel. `useElementWidth` returns a new width after the width has stopped changing for 200 ms, so the page sends one request when the reader resizes the browser. For a night without sessions or recordings, the page skips the request.
-
-A zoom or a pan changes the window on every event, so `useWindowQuery` limits how often it sends requests:
-
-- It sends the next request when the response to the previous request has arrived and 100 ms have passed since it sent that request. Drawing new signals takes about twice as long as moving the time axes, so a response for every frame would slow the gesture.
-- That request is for the window that the viewer shows at that time. The hook skips the windows in between.
-- Each request is for the window as `settleWindow` rounds it. The page writes the same rounded window to the address when the gesture ends, so that window is already loaded.
-
-`WaveformLanes` shows the request's state in the Signals section:
-
-| The request | The section shows |
-|---|---|
-| The first window is loading | An empty box as tall as the lanes, with "Loading…" after half a second |
-| A window has arrived | The lanes |
-| A later window is loading | The last loaded window's signals, on the later window's time axis |
-| The window failed | "Couldn’t load the signals", the error's message, and a Retry button |
-
-For a `PRECONDITION_FAILED` error, `windowErrorText` returns "A recording file changed after airway imported it. The next import reads it again." in place of the error's message.
-
-The query cancels a request when the width changes, or when the reader leaves the page.
-
-## Reading a window
-
-`WaveformService.window` reads a window in three steps.
+The browser loads a night's recording files once and builds every window from them.
 
 ```mermaid
 flowchart TD
-  q["One transaction: the night's row,<br>the files of the segments that overlap the window,<br>and the events that overlap it"]
-  q -->|no nights row| nf[not_found]
-  q --> f["Per file: compare the size with the size at import"]
-  f -->|differs, or the file is gone| fc[file_changed]
-  f --> r["Read the header and the records that cover the window"]
-  r --> d["Downsample each signal and convert it to its display unit"]
+  l["Route loader: start GET /recordings/&lt;night&gt;<br>and fetch waveform.night"]
+  l --> f["loadRecordings: read each file of the response"]
+  f --> h["readRecording: parse the header,<br>return it with the bytes of the records"]
+  h -->|"the header can't be parsed,<br>or the file ends inside a record"| e[The load fails]
+  h --> r["signalRuns: make a run for each signal that the viewer plots"]
+  r -->|the file lacks a signal| e
+  r --> w["windowData, for every window:<br>downsample each run and convert it to its display unit"]
 ```
 
-1. One transaction reads the night's row, the BRP and PLD files of the segments that overlap the window (`derived.files` joined to `derived.segments`), and the events that overlap the window. A PLD recording that the machine split into two files gives two pieces.
-2. `readEdfRecords` reads each file ([Ingest](ingest.md#scanning)). It reads the header and then only the records that cover the window, so a 1-minute window reads about 6 KB of a BRP file. The window first widens to whole buckets, because a bucket can cross a record.
-3. `piecesOf` makes a `SignalView` of each signal from the bytes that `readEdfRecords` returned ([Ingest](ingest.md#data-records)). `downsample` turns each view into a piece. For a window that plots buckets, the view decodes only the lowest and highest value of each bucket. For a window that plots raw samples, the view decodes the records that contain them. `piecesOf` then converts the piece to the display unit. A file's start time comes from its header, on the device's clock. When a file lacks one of the signals that the viewer reads from files of its kind, the window fails with `unreadable`.
+1. The route's loader starts the request for the [recording files](#recording-files) and then awaits `waveform.night`, so both requests run at the same time. The page calls `useQuery` with the same query options, so it shares the loader's request. For a night without sessions or recordings, the server returns an empty `multipart/form-data` body.
+2. `loadRecordings` requests `/recordings/<night>` through the API client's `fetch` ([Web](web.md#api-client)). For a failed response, it throws an `HttpError` with the response's status.
+3. `readRecording` parses each file's header with `readHeader` and returns the header with the bytes of the file's records. `signalRuns` returns one run for each signal that the viewer reads from that kind of file. A run is a `SignalView` of the signal's samples ([Ingest](ingest.md#data-records)) with the file's start time and the time between samples. A view decodes samples only when a window reads them. A file's start time comes from its header, on the device's clock. For a file that it can't read, or that lacks one of those signals, `loadRecordings` throws an error whose message includes the file's name.
+4. `windowData` builds the signals of one window. It [downsamples](#downsampling) each run into one piece, at one bucket per pixel of the page's width, and converts the piece to the signal's display unit. A run holds one file's samples, so a PLD recording that spans two files becomes two pieces. For a window outside every recording, it returns the four signals with empty lists of pieces. It also returns the events from `waveform.night` that overlap the window. An event overlaps the window when it starts before the window ends and ends at or after the window's start.
 
-A window that overlaps no segment returns the four signals with empty lists of pieces. An event overlaps the window when it starts before the window ends and ends at or after the window's start.
+The lanes fill the page's width, so the page measures its width with `useElementWidth` from `src/lib/useElementWidth.ts`. `useElementWidth` returns a new width after the width has stopped changing for 200 ms.
 
-| Error | tRPC code | Meaning |
-|---|---|---|
-| `not_found` | `NOT_FOUND` | The night is missing from `derived.nights` |
-| `file_changed` | `PRECONDITION_FAILED` | A file is gone, or its size differs from its size at import. The server skips the file, and the next import reads it again. |
-| `unreadable` | `INTERNAL_SERVER_ERROR` | The server can't read or parse a file's header or records. The service logs the cause. |
+`WaveformLanes` shows the load's state in the Signals section:
 
-The `waveform.window` span records the night, the pool, the bucket count, the number of files read, and the bytes read.
+| The load | The section shows |
+|---|---|
+| The recording files are loading | An empty box as tall as the lanes, with "Loading…" after half a second |
+| The recording files have arrived | The lanes |
+| The load failed | "Couldn’t load the signals", the error's message, and a Retry button |
+| A load failed after the recording files arrived | The lanes, from the files that arrived |
+
+For a 412 response, `signalsErrorText` returns "A recording file changed after airway imported it. The next import reads it again." in place of the error's message.
+
+The loader requests the night's files each time the viewer opens. The browser sends the stored response's `ETag`, and for an unchanged night the server responds with `304` before it reads any file. When a zoom or a pan changes the address, the loader runs again and reuses the loaded files.
 
 ## Recording files
 
@@ -270,13 +247,11 @@ For a failed request, the server returns `{ "error": "<kind>" }` with the status
 
 The `waveform.recordings` span records the night, the pool, the number of files, whether the request's `If-None-Match` matched the version, and the bytes read.
 
-In the web app, `loadRecordings` requests the route through the API client's `fetch` ([Web](web.md#api-client)). `readRecording` parses each file's header with `readHeader` and keeps the header beside the bytes of the file's records. A failed response throws an `HttpError` with the response's status. A file whose header can't be parsed, or that ends inside a record, throws an error that names the file.
-
 ## Downsampling
 
-`downsample` in `packages/server/src/waveform/downsample.ts` turns one file's samples for one signal into one piece. A piece's values are evenly spaced from its start time.
+`downsample` in `packages/web/src/waveform/` turns one file's samples for one signal into one piece. A piece's values are evenly spaced from its start time.
 
-The window's length, the signal's sample rate, and `buckets` set how many samples a bucket holds. When a bucket would hold more than two samples, each point is the bucket's lowest and highest value (`kind: "range"`). When it would hold two or fewer, the points are the raw samples (`kind: "samples"`), so zooming in far enough shows single breaths. Each signal switches at its own zoom level. A 5-minute window at 1,000 buckets returns ranges for flow and raw samples for leak.
+The window's length, the signal's sample rate, and the number of buckets set how many samples a bucket holds. The page calls `windowData` with one bucket per pixel of its width. When a bucket would hold more than two samples, each point is the bucket's lowest and highest value (`kind: "range"`). When it would hold two or fewer, the points are the raw samples (`kind: "samples"`), so zooming in far enough shows single breaths. Each signal switches at its own zoom level. A 5-minute window at 1,000 buckets returns ranges for flow and raw samples for leak.
 
 ```
 samples in the file:  0 1 2 3 4 5 6 7 8 9 10 11 ...     4 samples per bucket
@@ -285,6 +260,8 @@ window:                     [from ......... to]
 returned buckets:     |   0   |   1   |    2    |
 ```
 
-Buckets are counted from the file's first sample, and the piece includes the whole of each bucket that the window touches. Two windows at the same zoom level therefore return the same values for the buckets they share, and the plotted band holds still while the reader pans. A range piece can have up to two buckets more than `buckets`.
+Buckets are counted from the file's first sample, and the piece includes the whole of each bucket that the window touches. Two windows at the same zoom level therefore return the same values for the buckets they share, and the plotted band holds still while the reader pans. A range piece can have up to two buckets more than the window asks for.
+
+For a range piece, the run's `SignalView` decodes only the lowest and highest value of each bucket.
 
 A sample that the file marks as out of range is NaN. A bucket's lowest and highest value ignore NaN samples. Both are NaN when every sample in the bucket is NaN.

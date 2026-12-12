@@ -1,7 +1,8 @@
 // Reduces one file's samples to the points that the waveform viewer plots. docs/waveforms.md
 // describes the buckets.
-import type { WaveformPiece, WaveformWindow } from "@airway/contract/api/waveform";
+import type { WaveformPiece } from "@airway/contract/api/waveform";
 import type { SignalView } from "@airway/edf/signals";
+import type { TimeRange } from "./extent.ts";
 
 /** Describes when a file's samples were recorded: the first sample's instant and the spacing. */
 export type SampleClock = {
@@ -21,7 +22,7 @@ export type Run = SampleClock & {
 };
 
 /** Describes the stretch of time to plot and the number of buckets to split it into. */
-export type Buckets = Pick<WaveformWindow, "from" | "to" | "buckets">;
+export type Buckets = TimeRange & { buckets: number };
 
 /**
  * Describes the samples that a window needs from one file. `from` and `to` are positions in the

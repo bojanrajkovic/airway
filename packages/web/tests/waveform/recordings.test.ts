@@ -2,7 +2,8 @@ import { FileKind } from "@airway/contract/derived/values";
 import { describe, expect, it, vi } from "vitest";
 import { HttpError, httpStatus } from "../../src/api/errors.ts";
 import { loadRecordings, readRecording } from "../../src/waveform/recordings.ts";
-import { RECORDING_FILES, recordingsForm } from "../support/recordings.ts";
+import type { SignalRun } from "../../src/waveform/window.ts";
+import { RECORDING_FILES, recordingsForm, RUNS, ZONE } from "../support/recordings.ts";
 
 const NIGHT = Temporal.PlainDate.from("2030-01-07");
 const BRP = RECORDING_FILES.find(({ kind }) => kind === FileKind.Brp)?.bytes ?? new Uint8Array();
@@ -38,28 +39,29 @@ describe("readRecording", () => {
 });
 
 describe("loadRecordings", () => {
-  it("requests the night and returns each file of the response, in the response's order", async () => {
+  it("requests the night and returns each file's signal runs, in the response's order", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(
       async () => await Promise.resolve(new Response(recordingsForm(RECORDING_FILES))),
     );
+    const summary = (runs: readonly SignalRun[]): unknown[] =>
+      runs.map(({ signal: name, stored, run }) => [name, stored, run.start, run.samples.length]);
 
-    const recordings = await loadRecordings(fetch, NIGHT, signal);
+    const runs = await loadRecordings(fetch, NIGHT, ZONE, signal);
 
     expect(fetch).toHaveBeenCalledExactlyOnceWith("/recordings/2030-01-07", {
       headers: { accept: "application/json" },
       signal,
     });
-    expect(RECORDING_FILES.length).toBeGreaterThanOrEqual(2);
-    expect(
-      recordings.map(({ kind, file, records }) => [kind, file.header.headerBytes + records.length]),
-    ).toEqual(RECORDING_FILES.map(({ kind, bytes }) => [kind, bytes.length]));
+    // Each BRP file and each PLD file holds two of the viewer's signals.
+    expect(runs).toHaveLength(RECORDING_FILES.length * 2);
+    expect(summary(runs)).toEqual(summary(RUNS));
   });
 
   it("throws an error with the response's status for a failed response", async () => {
     const fetch: typeof globalThis.fetch = async () =>
       await Promise.resolve(Response.json({ error: "file_changed" }, { status: 412 }));
 
-    const error: unknown = await loadRecordings(fetch, NIGHT, signal).catch(
+    const error: unknown = await loadRecordings(fetch, NIGHT, ZONE, signal).catch(
       (thrown: unknown) => thrown,
     );
 
@@ -73,7 +75,7 @@ describe("loadRecordings", () => {
     const fetch: typeof globalThis.fetch = async () =>
       await Promise.resolve(new Response(recordingsForm(cut)));
 
-    await expect(loadRecordings(fetch, NIGHT, signal)).rejects.toThrow(
+    await expect(loadRecordings(fetch, NIGHT, ZONE, signal)).rejects.toThrow(
       `airway can't read ${first?.path.split("/").at(-1) ?? ""}: header_too_short`,
     );
   });

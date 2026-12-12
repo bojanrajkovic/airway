@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { AppShell } from "../../src/layout/AppShell.tsx";
 import { WaveformView } from "../../src/waveform/WaveformView.tsx";
-import { responseError } from "../../tests/support/errors.ts";
+import { HttpError } from "../../src/api/errors.ts";
 import { OVERVIEW, stretch, windowData } from "../../tests/support/waveform.ts";
 import { withRouter } from "../support/router.tsx";
 
@@ -15,7 +15,7 @@ const meta = {
   args: {
     overview: OVERVIEW,
     range: RANGE,
-    windowQuery: { data: windowData(RANGE), error: null, isFetching: false },
+    signals: { data: windowData(RANGE), error: null, isFetching: false },
     onRetry: () => undefined,
     onMove: () => undefined,
   },
@@ -39,18 +39,20 @@ export const Window: Story = {};
 export const AcrossGap: Story = {
   args: {
     range: GAP_RANGE,
-    windowQuery: { data: windowData(GAP_RANGE), error: null, isFetching: false },
+    signals: { data: windowData(GAP_RANGE), error: null, isFetching: false },
   },
 };
 
-/** Shows the viewer before the first window arrives. */
+/** Shows the viewer before the night's recordings arrive. */
 export const Loading: Story = {
-  args: { windowQuery: { data: undefined, error: null, isFetching: true } },
+  args: { signals: { data: undefined, error: null, isFetching: true } },
 };
 
-/** Shows a window that failed because a recording file changed after the import. */
+/** Shows a load that failed because a recording file changed after the import. */
 export const FileChanged: Story = {
-  args: { windowQuery: { data: undefined, error: responseError(412), isFetching: false } },
+  args: {
+    signals: { data: undefined, error: new HttpError(412, "HTTP 412"), isFetching: false },
+  },
 };
 
 /** Shows a night without sessions or recordings. */
