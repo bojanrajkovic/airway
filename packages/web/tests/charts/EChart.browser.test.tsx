@@ -10,7 +10,8 @@ afterEach(async () => {
   await commands.setColorScheme("light");
 });
 
-type Drawn = { xAxis: { min?: number; max?: number }[]; series: { data: unknown[] }[] };
+type Range = { min?: number; max?: number };
+type Drawn = { xAxis: Range[]; yAxis: Range[]; series: { data: unknown[] }[] };
 
 const line = (points: [number, number][]): ChartOption => ({
   xAxis: { type: "value" },
@@ -29,10 +30,14 @@ const TWO_POINTS = line([
 ]);
 const FROM_2_TO_8: ChartOption = { xAxis: { min: 2, max: 8 } };
 const FROM_4_TO_6: ChartOption = { xAxis: { min: 4, max: 6 } };
+const UP_TO_5: ChartOption = { yAxis: { min: 0, max: 5 } };
+const UP_TO_9: ChartOption = { yAxis: { min: 0, max: 9 } };
 
-const chartOf = (option: ChartOption, merge: ChartOption): React.JSX.Element => (
+const chartOf = (option: ChartOption, ...merge: ChartOption[]): React.JSX.Element => (
   <EChart aria-label="A line" height={200} merge={merge} option={option} />
 );
+
+const ranges = (axes: Range[]): (number | undefined)[][] => axes.map(({ min, max }) => [min, max]);
 
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ECharts types its drawn option loosely
 const drawn = (chart: EChartsType): Drawn => chart.getOption() as unknown as Drawn;
@@ -56,51 +61,72 @@ async function readyChart(screen: Awaited<ReturnType<typeof render>>): Promise<E
   return chart;
 }
 
-it("merges `merge` into the chart when the chart becomes ready", async () => {
-  const chart = await readyChart(await render(chartOf(THREE_POINTS, FROM_2_TO_8)));
+it("merges every option in `merge` into the chart when the chart becomes ready", async () => {
+  const chart = await readyChart(await render(chartOf(THREE_POINTS, FROM_2_TO_8, UP_TO_5)));
 
-  expect(drawn(chart).xAxis.map(({ min, max }) => [min, max])).toStrictEqual([[2, 8]]);
+  expect(ranges(drawn(chart).xAxis)).toStrictEqual([[2, 8]]);
+  expect(ranges(drawn(chart).yAxis)).toStrictEqual([[0, 5]]);
   expect(drawn(chart).series[0]?.data).toHaveLength(3);
 });
 
-it("merges a new `merge` object without replacing the chart's option", async () => {
-  const screen = await render(chartOf(THREE_POINTS, FROM_2_TO_8));
+it("merges only the option in `merge` that is a new object, without replacing the chart's option", async () => {
+  const screen = await render(chartOf(THREE_POINTS, FROM_2_TO_8, UP_TO_5));
   const chart = await readyChart(screen);
   const setOption = vi.spyOn(chart, "setOption");
 
-  await screen.rerender(chartOf(THREE_POINTS, FROM_4_TO_6));
+  await screen.rerender(chartOf(THREE_POINTS, FROM_4_TO_6, UP_TO_5));
 
-  expect(setOption).toHaveBeenCalledExactlyOnceWith(FROM_4_TO_6);
-  expect(drawn(chart).xAxis.map(({ min, max }) => [min, max])).toStrictEqual([[4, 6]]);
+  expect(setOption).toHaveBeenCalledExactlyOnceWith(FROM_4_TO_6, { lazyUpdate: false });
+  expect(ranges(drawn(chart).xAxis)).toStrictEqual([[4, 6]]);
+  expect(ranges(drawn(chart).yAxis)).toStrictEqual([[0, 5]]);
   expect(drawn(chart).series[0]?.data).toHaveLength(3);
 });
 
-it("merges `merge` again after a new `option` replaces the chart's option", async () => {
-  const screen = await render(chartOf(THREE_POINTS, FROM_2_TO_8));
+it("redraws the chart once when a render changes two options in `merge`", async () => {
+  const screen = await render(chartOf(THREE_POINTS, FROM_2_TO_8, UP_TO_5));
   const chart = await readyChart(screen);
+  const setOption = vi.spyOn(chart, "setOption");
 
-  await screen.rerender(chartOf(TWO_POINTS, FROM_2_TO_8));
+  await screen.rerender(chartOf(THREE_POINTS, FROM_4_TO_6, UP_TO_9));
 
-  expect(drawn(chart).series[0]?.data).toHaveLength(2);
-  expect(drawn(chart).xAxis.map(({ min, max }) => [min, max])).toStrictEqual([[2, 8]]);
+  // ECharts redraws during the call with `lazyUpdate: false`, and that redraw includes the options
+  // from the lazy calls before it.
+  expect(setOption.mock.calls).toStrictEqual([
+    [FROM_4_TO_6, { lazyUpdate: true }],
+    [UP_TO_9, { lazyUpdate: false }],
+  ]);
+  expect(ranges(drawn(chart).xAxis)).toStrictEqual([[4, 6]]);
+  expect(ranges(drawn(chart).yAxis)).toStrictEqual([[0, 9]]);
 });
 
-it("keeps the range from `merge` when the color scheme changes", async () => {
-  const chart = await readyChart(await render(chartOf(THREE_POINTS, FROM_2_TO_8)));
+it("merges every option in `merge` again after a new `option` replaces the chart's option", async () => {
+  const screen = await render(chartOf(THREE_POINTS, FROM_2_TO_8, UP_TO_5));
+  const chart = await readyChart(screen);
+
+  await screen.rerender(chartOf(TWO_POINTS, FROM_2_TO_8, UP_TO_5));
+
+  expect(drawn(chart).series[0]?.data).toHaveLength(2);
+  expect(ranges(drawn(chart).xAxis)).toStrictEqual([[2, 8]]);
+  expect(ranges(drawn(chart).yAxis)).toStrictEqual([[0, 5]]);
+});
+
+it("keeps the ranges from `merge` when the color scheme changes", async () => {
+  const chart = await readyChart(await render(chartOf(THREE_POINTS, FROM_2_TO_8, UP_TO_5)));
   const setTheme = vi.spyOn(chart, "setTheme");
 
   await commands.setColorScheme("dark");
   await expect.poll(() => setTheme.mock.calls).toHaveLength(1);
 
-  expect(drawn(chart).xAxis.map(({ min, max }) => [min, max])).toStrictEqual([[2, 8]]);
+  expect(ranges(drawn(chart).xAxis)).toStrictEqual([[2, 8]]);
+  expect(ranges(drawn(chart).yAxis)).toStrictEqual([[0, 5]]);
 });
 
-it("skips `setOption` when a render passes the same `option` and `merge`", async () => {
-  const screen = await render(chartOf(THREE_POINTS, FROM_2_TO_8));
+it("skips `setOption` when a render passes the same `option` and the same options in `merge`", async () => {
+  const screen = await render(chartOf(THREE_POINTS, FROM_2_TO_8, UP_TO_5));
   const chart = await readyChart(screen);
   const setOption = vi.spyOn(chart, "setOption");
 
-  await screen.rerender(chartOf(THREE_POINTS, FROM_2_TO_8));
+  await screen.rerender(chartOf(THREE_POINTS, FROM_2_TO_8, UP_TO_5));
 
   expect(setOption).not.toHaveBeenCalled();
 });

@@ -13,17 +13,18 @@ type EChartProps = {
   /** The whole ECharts option. Each new option replaces the one before it. */
   option: ChartOption;
   /**
-   * An option that ECharts merges into the chart, such as a new range for an axis. A merge changes
-   * only the properties that the option sets, so it costs less than a new `option`. `EChart`
-   * merges it:
+   * Options that ECharts merges into the chart in order. Each option sets part of the chart, such
+   * as an axis's range. A merge changes only the properties that the option sets, so it costs less
+   * than a new `option`. `EChart` merges:
    *
-   * - when the chart becomes ready;
-   * - after each new `option` or theme;
-   * - whenever a render passes a different `merge` object.
+   * - every option in the list when the chart becomes ready;
+   * - every option in the list after each new `option` or theme;
+   * - an option when a render passes a different object at that option's place in the list.
    *
-   * Pass the same object until its content changes.
+   * Pass the same object until its content changes. ECharts redraws the chart once for all the
+   * options that one render changes.
    */
-  merge?: ChartOption;
+  merge?: readonly ChartOption[];
   /** Receives the ECharts instance once, when the chart exists. */
   onReady?: (instance: EChartsType) => void;
   /**
@@ -35,6 +36,33 @@ type EChartProps = {
   onBlur?: () => void;
 };
 
+const NO_OPTIONS: readonly ChartOption[] = [];
+
+/**
+ * Merges into the chart the options in `merge` that changed. An option changed when it's a
+ * different object from the option at the same place in `merged`. Only the last merge redraws the
+ * chart, so several options cost one redraw.
+ */
+function mergeChanged(
+  instance: EChartsType,
+  merge: readonly ChartOption[],
+  merged: readonly ChartOption[],
+): void {
+  const changed = merge.filter((option, index) => option !== merged[index]);
+
+  for (const [index, option] of changed.entries()) {
+    instance.setOption(option, { lazyUpdate: index < changed.length - 1 });
+  }
+}
+
+// The `merge` options that `EChart` last merged into the chart, with the `option` and theme that
+// the chart had then.
+type Held = {
+  option: ChartOption;
+  theme: ReturnType<typeof useChartTheme>;
+  merged: readonly ChartOption[];
+};
+
 /**
  * Draws an ECharts option in the theme from tokens.css. The chart redraws when the color scheme
  * changes, and it resizes with its container.
@@ -42,7 +70,7 @@ type EChartProps = {
 export function EChart({
   height,
   option,
-  merge,
+  merge = NO_OPTIONS,
   onReady,
   onKeyDown,
   onBlur,
@@ -50,6 +78,7 @@ export function EChart({
 }: EChartProps): React.JSX.Element {
   const theme = useChartTheme();
   const chart = useRef<EChartsType | null>(null);
+  const held = useRef<Held | null>(null);
   const resizes = useRef<ResizeObserver | null>(null);
 
   // setTheme redraws the chart before the next paint. A theme prop would make echarts-for-react
@@ -60,15 +89,17 @@ export function EChart({
 
   // This layout effect runs after echarts-for-react has set a new `option` and after the effect
   // above has set a new theme, and before the browser paints.
-  useLayoutEffect(
-    () => {
-      if (merge !== undefined) {
-        chart.current?.setOption(merge);
-      }
-    },
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a new `option` or theme undoes the last merge, so the effect merges again
-    [merge, option, theme],
-  );
+  useLayoutEffect(() => {
+    if (chart.current === null) {
+      return;
+    }
+
+    // A new `option` or theme undoes every earlier merge.
+    const kept = held.current?.option === option && held.current.theme === theme;
+
+    mergeChanged(chart.current, merge, kept ? (held.current?.merged ?? NO_OPTIONS) : NO_OPTIONS);
+    held.current = { option, theme, merged: merge };
+  }, [merge, option, theme]);
 
   useEffect(
     () => () => {
@@ -88,9 +119,8 @@ export function EChart({
         chart.current = instance;
         instance.setTheme(theme.echarts);
 
-        if (merge !== undefined) {
-          instance.setOption(merge);
-        }
+        mergeChanged(instance, merge, NO_OPTIONS);
+        held.current = { option, theme, merged: merge };
 
         onReady?.(instance);
 

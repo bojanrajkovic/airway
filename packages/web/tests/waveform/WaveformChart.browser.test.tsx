@@ -1,3 +1,4 @@
+import type { WaveformData } from "@airway/contract/api/waveform";
 import { expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { echarts, type EChartsType } from "../../src/charts/echarts.ts";
@@ -13,7 +14,7 @@ type Rendered = {
   container: HTMLElement;
   chart: EChartsType;
   onMove: ReturnType<typeof vi.fn<(range: TimeRange) => void>>;
-  show: (range: TimeRange) => Promise<void>;
+  show: (range: TimeRange, data?: WaveformData) => Promise<void>;
 };
 
 const RANGE = stretch("03:12:00", "03:17:00");
@@ -22,14 +23,14 @@ const DATA = windowData(RANGE);
 
 /**
  * Renders the chart for `RANGE` and waits for ECharts to draw it. Returns the chart's container,
- * its ECharts instance, the `onMove` mock, and `show`, which renders the chart again with the same
- * signals and another stretch.
+ * its ECharts instance, the `onMove` mock, and `show`, which renders the chart again with another
+ * stretch. `show` passes the signals for `RANGE` unless the caller passes other signals.
  */
 async function renderChart(): Promise<Rendered> {
   const onMove = vi.fn<(range: TimeRange) => void>();
-  const chartOn = (range: TimeRange): React.JSX.Element => (
+  const chartOn = (range: TimeRange, data = DATA): React.JSX.Element => (
     <HomeZoneProvider value="America/New_York">
-      <WaveformChart data={DATA} extent={EXTENT} onMove={onMove} range={range} />
+      <WaveformChart data={data} extent={EXTENT} onMove={onMove} range={range} />
     </HomeZoneProvider>
   );
   const screen = await render(chartOn(RANGE));
@@ -55,8 +56,8 @@ async function renderChart(): Promise<Rendered> {
     container,
     chart,
     onMove,
-    show: async (range) => {
-      await screen.rerender(chartOn(range));
+    show: async (range, data) => {
+      await screen.rerender(chartOn(range, data));
     },
   };
 }
@@ -120,6 +121,41 @@ it("moves the time axes to another stretch without setting the lanes' points aga
   expect(container.getAttribute("aria-label")).toBe(
     "Flow, pressure, leak, and flow limitation, 3:13:00 AM – 3:16:00 AM EST",
   );
+});
+
+it("sets the points for another window's signals without building the lanes again", async () => {
+  const { chart, show } = await renderChart();
+  const setOption = vi.spyOn(chart, "setOption");
+  const tenMinutes = stretch("03:10:00", "03:20:00");
+
+  await show(tenMinutes, windowData(tenMinutes));
+
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ECharts types its drawn option loosely
+  const { grid, xAxis, yAxis, series } = chart.getOption() as unknown as Drawn;
+
+  // Leak and flow limitation have a point every 2 s, so ten minutes have twice the points of five.
+  expect(series.slice(2).map(({ data }) => data.length)).toStrictEqual([300, 300]);
+  expect(xAxis.map(({ min, max }) => [min, max])).toStrictEqual(
+    Array.from({ length: 4 }, () => [
+      tenMinutes.from.epochMilliseconds,
+      tenMinutes.to.epochMilliseconds,
+    ]),
+  );
+  expect(yAxis.map(({ name }) => name)).toStrictEqual([
+    "Flow · L/min · 25 Hz",
+    "Pressure · cmH2O · 25 Hz",
+    "Leak · L/min · every 2 s",
+    "Flow limitation · every 2 s",
+  ]);
+  expect(grid).toHaveLength(4);
+  // The chart merges the option from `signalsOption` and then the option from `timeOption`.
+  // ECharts redraws once, during the last call.
+  expect(
+    setOption.mock.calls.map(([option, settings]) => [Object.keys(option), settings]),
+  ).toStrictEqual([
+    [["yAxis", "series"], { lazyUpdate: true }],
+    [["tooltip", "xAxis"], { lazyUpdate: false }],
+  ]);
 });
 
 it("shows the tooltip for an event after the chart moves to another stretch", async () => {

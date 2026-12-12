@@ -33,19 +33,18 @@ export const WAVEFORM_HEIGHT =
   TIME_LABELS_HEIGHT;
 
 /**
- * Returns the ECharts option that draws `data` as one lane per signal, stacked from top to
- * bottom:
+ * Returns the ECharts option for one empty lane per signal, stacked from top to bottom:
  *
- * - Each lane has a time axis, and only the last lane shows the time labels. `timeOption` sets
- *   the axes' range in a separate option, which the chart merges into this option.
- * - Each y axis has the lane's label as its name, which ECharts draws above the plot.
- * - A lane's y axis covers the range that `laneRange` returns, and it labels only that range's
- *   two ends. The flow lane also has a dotted line at zero.
- * - ECharts draws a lane's line in `color` through the points that `lanePoints` returns.
+ * - Each lane has a time axis, and only the last lane shows the time labels.
+ * - Each lane has a y axis. The axis labels only its two ends, and ECharts draws the axis's name
+ *   above the plot.
+ * - Each lane has an empty line in `color`.
  *
- * The option depends only on the signals, so the chart reuses it while the reader zooms or pans.
+ * The chart merges two options into this option. The option from `signalsOption` sets the y axes'
+ * ranges and names and the lines' points, and the option from `timeOption` sets the time axes'
+ * range.
  */
-export function lanesOption(data: WaveformData, color: string): ChartOption {
+export function lanesOption(color: string): ChartOption {
   const tops = plotTops();
   const last = LANES.length - 1;
 
@@ -74,42 +73,60 @@ export function lanesOption(data: WaveformData, color: string): ChartOption {
         alignMaxLabel: "right",
       },
     })),
-    yAxis: LANES.map((lane, index) => {
-      const { unit, pieces } = data.signals[lane.signal];
-      const { min, max } = laneRange(lane, pieces);
-
-      return {
-        type: "value",
-        gridIndex: index,
-        min,
-        max,
-        // A symmetric lane has a third grid line at zero.
-        interval: lane.symmetric ? max : max - min,
-        name: laneLabel(lane, unit),
-        nameLocation: "end",
-        nameGap: LABEL_GAP,
-        nameTextStyle: { align: "left" },
-        axisLabel: {
-          customValues: [min, max],
-          inside: true,
-          margin: 0,
-          verticalAlignMinLabel: "bottom",
-          verticalAlignMaxLabel: "top",
-        },
-      };
-    }),
-    series: LANES.map(({ name, signal }, index) => ({
+    yAxis: LANES.map((_, index) => ({
+      type: "value",
+      gridIndex: index,
+      nameLocation: "end",
+      nameGap: LABEL_GAP,
+      nameTextStyle: { align: "left" },
+      axisLabel: {
+        inside: true,
+        margin: 0,
+        verticalAlignMinLabel: "bottom",
+        verticalAlignMaxLabel: "top",
+      },
+    })),
+    series: LANES.map(({ name }, index) => ({
       type: "line",
       name,
       xAxisIndex: index,
       yAxisIndex: index,
-      data: lanePoints(data.signals[signal].pieces),
       lineStyle: { color, width: 1 },
       // Hides the symbol on each point of the line, because the tooltip reads each value at the
       // hovered time.
       symbol: "none",
       emphasis: { disabled: true },
     })),
+  };
+}
+
+/**
+ * Returns the part of the chart's option that depends on a window's signals:
+ *
+ * - A lane's y axis covers the range that `laneRange` returns, and it labels that range's two
+ *   ends. The flow lane also has a dotted line at zero.
+ * - Each y axis's name is the lane's label, which includes the signal's unit.
+ * - ECharts draws a lane's line through the points that `lanePoints` returns.
+ *
+ * The chart merges this part into the option from `lanesOption` when a window's signals arrive.
+ * This part depends only on the signals, so the chart reuses it while the reader zooms or pans.
+ */
+export function signalsOption(data: WaveformData): ChartOption {
+  return {
+    yAxis: LANES.map((lane) => {
+      const { unit, pieces } = data.signals[lane.signal];
+      const { min, max } = laneRange(lane, pieces);
+
+      return {
+        min,
+        max,
+        // A symmetric lane has a third grid line at zero.
+        interval: lane.symmetric ? max : max - min,
+        name: laneLabel(lane, unit),
+        axisLabel: { customValues: [min, max] },
+      };
+    }),
+    series: LANES.map(({ signal }) => ({ data: lanePoints(data.signals[signal].pieces) })),
   };
 }
 
