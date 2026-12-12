@@ -181,6 +181,20 @@ After 200 ms without a move, `settleWindow` rounds the window's start and length
 
 While the window moves, `useLiveWindow` ignores changes to the address. If the address changes to an earlier settled window after the next move has started, the lanes stay on the moving window.
 
+## Events in view
+
+Under the whole-night strip, `EventsInView` shows a table of the events that overlap the stretch in the address, in time order. The table lists the same events as the [event band](#event-band), as text. The table reads the stretch from the address, so its rows change only after a zoom or a pan settles.
+
+| Column | Shows |
+|---|---|
+| Time | The event's start in the home zone, with seconds. For an event without a duration, the machine records the end, so the column shows the end. |
+| Event | A square in the event type's color, the type's name, and "mask off" for an event outside every mask-on period |
+| Length | The event's duration in seconds, or an en dash for an event without a duration |
+
+`eventsIn` finds the events, and `windowData` calls it for the event band's events too. An event overlaps the stretch when it starts before the stretch ends and ends at or after the stretch's start.
+
+When no event overlaps the stretch, `EventsInView` shows "No events in view." in place of the table.
+
 ## Loading a night
 
 The browser loads a night's recording files once and builds every window from them.
