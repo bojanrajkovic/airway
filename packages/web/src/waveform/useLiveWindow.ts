@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import type { TimeRange } from "./extent.ts";
+import { sameRange, type TimeRange } from "./extent.ts";
 import { settleWindow } from "./moveWindow.ts";
 
 // The hook reports a moved window after the window has stopped changing for this long. A zoom or
 // a pan produces one report, at its end.
 const SETTLE_MS = 200;
-
-const sameRange = (a: TimeRange, b: TimeRange): boolean =>
-  a.from.equals(b.from) && a.to.equals(b.to);
 
 // `base` is null while the window is moving. After the window settles, `base` is the `range` that
 // the hook had at that moment.

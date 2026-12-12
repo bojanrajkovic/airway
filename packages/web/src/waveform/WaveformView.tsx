@@ -9,6 +9,7 @@ import { gapsIn, nightExtent } from "./extent.ts";
 import { sessionLabel } from "./sessions.ts";
 import { WaveformLanes, type WaveformLanesProps } from "./WaveformLanes.tsx";
 import styles from "./WaveformView.module.css";
+import { WindowPresets } from "./WindowPresets.tsx";
 
 /**
  * Resolves to a night's overview and the props that `WaveformLanes` takes. The view works out the
@@ -22,6 +23,7 @@ export type WaveformViewProps = { overview: WaveformOverview } & Omit<WaveformLa
  * - The heading shows the night, and the line beside it shows the session and the stretch's times
  *   in the home time zone.
  * - "Copy link" copies the address of this night and stretch.
+ * - `WindowPresets` has a button for each preset stretch, and pressing a button calls `onMove`.
  * - One line lists each part of the stretch that no recording covers.
  * - `WaveformLanes` draws the stretch's signals. A zoom or a pan on the lanes calls `onMove`.
  *
@@ -67,6 +69,7 @@ export function WaveformView({
         </EmptyState>
       ) : (
         <section aria-label="Signals" className={styles.signals}>
+          <WindowPresets extent={extent} onMove={onMove} range={range} sessions={sessions} />
           {gaps.length > 0 && (
             <p className={styles.gaps}>
               No recording {gaps.map(({ from, to }) => formatTimeRange(from, to, zone)).join(", ")}

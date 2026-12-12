@@ -113,6 +113,16 @@ The reader moves the window with gestures on the lanes:
 
 A scroll in both directions pans when its horizontal distance is longer, and zooms otherwise, so a two-finger pan that drifts up or down doesn't zoom. A vertical drag with one finger scrolls the page, and the lanes ignore a mouse drag. While the pointer is over the lanes, the wheel doesn't scroll the page.
 
+Above the lanes, `WindowPresets` has a button for each preset stretch. `presetWindow` returns the stretch that a button shows:
+
+| Button | Shows |
+|---|---|
+| 1 min, 5 min, 30 min | A stretch of that length around the middle of the current stretch. Near the night's start or end, the stretch shifts to stay inside the night and keeps its length. On a night shorter than that length, the stretch is the whole night. |
+| Session | The session that contains the middle of the current stretch. When the middle is between two sessions, the button shows the nearer session, or the earlier session when both are equally near. The button is disabled on a night without sessions. |
+| Night | The night's extent |
+
+`selectedPreset` returns the button that shows as selected: Night when the stretch is the whole night, Session when the stretch is one of the sessions, and a length button when the stretch has that button's length.
+
 A zoom in stops at 10 seconds, which is long enough for two or three breaths. A zoom out stops at the night's extent, and a pan stops at the extent's ends. `useWindowGestures` reads the gestures with `@use-gesture/react` and calls the functions in `moveWindow.ts`, which return the window after each gesture event.
 
 ```mermaid
