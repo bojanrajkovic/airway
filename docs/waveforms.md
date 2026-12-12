@@ -270,6 +270,8 @@ For a failed request, the server returns `{ "error": "<kind>" }` with the status
 
 The `waveform.recordings` span records the night, the pool, the number of files, whether the request's `If-None-Match` matched the version, and the bytes read.
 
+In the web app, `loadRecordings` requests the route through the API client's `fetch` ([Web](web.md#api-client)). `readRecording` parses each file's header with `readHeader` and keeps the header beside the bytes of the file's records. A failed response throws an `HttpError` with the response's status. A file whose header can't be parsed, or that ends inside a record, throws an error that names the file.
+
 ## Downsampling
 
 `downsample` in `packages/server/src/waveform/downsample.ts` turns one file's samples for one signal into one piece. A piece's values are evenly spaced from its start time.

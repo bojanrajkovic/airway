@@ -661,6 +661,9 @@ importers:
       '@airway/server':
         specifier: workspace:*
         version: link:../server
+      '@airway/synthetic':
+        specifier: workspace:*
+        version: link:../synthetic
       '@babel/core':
         specifier: 'catalog:'
         version: 8.1.5

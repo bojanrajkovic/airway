@@ -1,12 +1,26 @@
 import { TRPCClientError } from "@trpc/client";
 
+/** Reports a failed response from a route that isn't a tRPC procedure, such as `/recordings`. */
+export class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 /**
- * Returns the HTTP status of the response that caused a tRPC client error. Returns `undefined`
- * when the value isn't a tRPC client error or the request received no response. The status comes
- * from the procedure's own error when the server sent one, because a batched response has one
- * status for several calls.
+ * Returns the HTTP status of the response that caused an `HttpError` or a tRPC client error.
+ * Returns `undefined` for any other value, and when the request received no response. For a tRPC
+ * error, the status comes from the procedure's own error when the server sent one, because a
+ * batched response has one status for several calls.
  */
 export function httpStatus(error: unknown): number | undefined {
+  if (error instanceof HttpError) {
+    return error.status;
+  }
+
   if (!(error instanceof TRPCClientError)) {
     return undefined;
   }
