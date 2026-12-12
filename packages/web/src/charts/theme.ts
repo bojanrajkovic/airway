@@ -25,11 +25,13 @@ export type HeatmapRamp = "all" | EventColor;
  * passes to ECharts. `series` lists the ten series colors, from `--color-series-1` to
  * `--color-series-10`. `events` and `heatmap` are the colors that a chart sets on its own series
  * and visual map. Each heatmap ramp lists the colors for 0, 1, 2, 3, and 4 or more events per
- * hour. `marker` contains the colors of a marker's line and shape. `text` is `--color-text`.
+ * hour. `marker` contains the colors of a marker's line and shape. `text` is `--color-text`, and
+ * `page` is `--color-page`.
  */
 export type ChartTheme = {
   echarts: Record<string, unknown>;
   text: string;
+  page: string;
   series: string[];
   events: Record<EventColor, string>;
   heatmap: Record<HeatmapRamp, string[]>;
@@ -94,6 +96,7 @@ function readTheme(): ChartTheme {
       },
     },
     text,
+    page,
     series,
     events: {
       obstructive: token("color-event-obstructive"),
