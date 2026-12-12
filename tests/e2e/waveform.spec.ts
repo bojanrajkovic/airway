@@ -72,22 +72,30 @@ test("the viewer lists the time without a recording for a stretch across two rec
   ).toBeVisible();
 });
 
+/**
+ * Returns the link for a five-minute stretch that starts two minutes into the first recording
+ * that is longer than ten minutes.
+ */
+function fiveMinuteLink(): string {
+  const [recording] = nights.flatMap(({ night, segments }) =>
+    segments.flatMap((segment) =>
+      seconds(segment.start, segment.end) > 600 ? [{ night, start: segment.start }] : [],
+    ),
+  );
+
+  if (recording === undefined) {
+    throw new Error("The synthetic nights have no recording that is longer than ten minutes.");
+  }
+
+  const { night, start } = recording;
+
+  return link(night, start.add({ minutes: 2 }), start.add({ minutes: 7 }));
+}
+
 test("turning the wheel over the lanes zooms in, changes the address, and fetches the new stretch's window", async ({
   page,
 }) => {
-  // Finds a recording that is at least ten minutes long.
-  const [night, start] = nights.flatMap(({ night: date, segments }) =>
-    segments.flatMap((segment): [Temporal.PlainDate, Temporal.Instant][] =>
-      seconds(segment.start, segment.end) > 600 ? [[date, segment.start]] : [],
-    ),
-  )[0] ?? [undefined, undefined];
-  expect(night).toBeDefined();
-
-  if (night === undefined) {
-    return;
-  }
-
-  const fiveMinutes = link(night, start.add({ minutes: 2 }), start.add({ minutes: 7 }));
+  const fiveMinutes = fiveMinuteLink();
   const chart = page.getByRole("img", { name: /^Flow, pressure, leak, and flow limitation, /v });
   await page.goto(fiveMinutes);
   await expect(chart).toBeVisible();
@@ -107,6 +115,32 @@ test("turning the wheel over the lanes zooms in, changes the address, and fetche
   // Three notches of the wheel multiply the window's length by e^-0.6.
   expect(length).toBe(Math.round(300 * Math.exp(-0.6)));
   await expect(chart).toBeVisible();
+});
+
+test("a pan that keeps going fetches the moved window before the address changes", async ({
+  page,
+}) => {
+  const fiveMinutes = fiveMinuteLink();
+  const chart = page.getByRole("img", { name: /^Flow, pressure, leak, and flow limitation, /v });
+  await page.goto(fiveMinutes);
+  await expect(chart).toBeVisible();
+
+  // Records the page's path at the moment each later window arrives.
+  const paths: string[] = [];
+  page.on("response", (response) => {
+    if (response.url().includes("waveform.window")) {
+      paths.push(new URL(page.url()).pathname);
+    }
+  });
+
+  // Pans a few pixels every 50 ms. The address changes 200 ms after the last move.
+  await chart.hover();
+  for (let move = 0; move < 12; move++) {
+    await page.mouse.wheel(10, 0);
+    await page.waitForTimeout(50);
+  }
+
+  await expect.poll(() => paths[0]).toBe(fiveMinutes);
 });
 
 test("a night that airway hasn't imported shows the not-found panel", async ({ page }) => {

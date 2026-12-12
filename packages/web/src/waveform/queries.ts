@@ -10,14 +10,14 @@ const STALE = { staleTime: 60_000 };
 const PRECONDITION_FAILED = 412;
 
 /**
- * Returns query options for the waveform viewer. The route's loader and `WaveformPage` both call
+ * Returns query options for the waveform viewer. The route's loader and the page both call
  * `waveformQueries`, so they share cache keys.
  *
  * - `night(night)` fetches the night's sessions, recordings, and events.
  * - `window(range, width)` fetches the signals of `range` with one bucket for each pixel of
  *   `width`, up to `MAX_WAVEFORM_BUCKETS`. It skips the request while `width` is null. While a new
  *   window loads, the query keeps the previous window's data. The query cancels a request when
- *   the stretch or the width changes, or when the reader leaves the page.
+ *   `range` or `width` changes, or when the reader leaves the page.
  */
 // oxlint-disable-next-line typescript/explicit-function-return-type -- tRPC infers each query's options type
 export function waveformQueries(trpc: Api["trpc"]) {
