@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { render, type RenderResult } from "vitest-browser-react";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
+import type { TimeRange } from "../../src/waveform/extent.ts";
 import { WaveformView, type WaveformViewProps } from "../../src/waveform/WaveformView.tsx";
 import "../../src/styles/base.css";
 import { HttpError } from "../../src/api/errors.ts";
@@ -134,4 +135,25 @@ it('shows "No recordings for this night" for a night without sessions or recordi
     .element(screen.getByRole("heading", { name: "No recordings for this night" }))
     .toBeVisible();
   await expect.element(screen.getByRole("region", { name: "Signals" })).not.toBeInTheDocument();
+});
+
+it("moves the stretch to the next event and to the previous event, and keeps its length", async () => {
+  const onMove = vi.fn<(range: TimeRange) => void>();
+  const screen = await renderView({ onMove });
+
+  // The stretch's middle is at 03:14:30, between the apnea and the hypopnea.
+  await screen.getByRole("button", { name: "Next event" }).click();
+  await screen.getByRole("button", { name: "Previous event" }).click();
+
+  expect(onMove.mock.calls).toStrictEqual([
+    [stretch("03:13:00", "03:18:00")],
+    [stretch("03:10:47", "03:15:47")],
+  ]);
+});
+
+it("disables an event button when no event is on the button's side of the stretch", async () => {
+  const screen = await renderView({ range: stretch("03:16:00", "03:21:00") });
+
+  await expect.element(screen.getByRole("button", { name: "Next event" })).toBeDisabled();
+  await expect.element(screen.getByRole("button", { name: "Previous event" })).toBeEnabled();
 });
