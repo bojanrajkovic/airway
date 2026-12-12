@@ -53,11 +53,12 @@ The root route sets `pendingMs` and `pendingMinMs` to 0. The router's defaults w
 
 ## API client
 
-`src/api/trpc.ts` creates the client for the server's tRPC API. `createApi(fetch)` returns an object with three fields:
+`src/api/trpc.ts` creates the client for the server's tRPC API. `createApi(fetch)` returns an object with these fields:
 
 - `queryClient`, a TanStack Query `QueryClient`.
 - `trpc`, which has an entry for each of the server's procedures. `trpc.app.status.queryOptions()` returns the options for `useQuery` or `queryClient.query`.
 - `client`, the plain tRPC client, which calls a procedure and returns a promise. The explorer uses it to run the `query.run` mutation through `useQuery` (see [Explorer](explorer.md#running-the-query)).
+- `fetch`, the `fetch` that the client sends its requests through. Code that requests a route outside tRPC, such as `/recordings`, calls it, so `signInFetch` handles a 401 from that route too.
 
 The procedures' input and output types come from `AppRouter`. The web app imports it from `@airway/server/trpc` as a type only, so the server's code stays out of the web build.
 
@@ -73,7 +74,7 @@ The client sends `Accept: application/json` with every request. An identity-awar
 
 A query that fails runs again up to three times, except after a 4xx response. `shouldRetry` in `src/api/trpc.ts` makes that decision.
 
-`httpStatus(error)` in `src/api/errors.ts` returns the HTTP status of the response that caused a client error. It reads the status from the procedure's error when the server sent one, and from the response otherwise. The auth check's 403 response has a body in another format, so `httpStatus` reads the status from the response.
+`httpStatus(error)` in `src/api/errors.ts` returns the HTTP status of the response that caused a client error. It reads the status from the procedure's error when the server sent one, and from the response otherwise. The auth check's 403 response has a body in another format, so `httpStatus` reads the status from the response. Code that requests a route outside tRPC throws an `HttpError` for a failed response. `httpStatus` returns that error's status, so `shouldRetry` stops after a 4xx response from either kind of request.
 
 ### Mutations
 

@@ -28,15 +28,17 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
 }
 
 /**
- * Resolves to the query cache, the typed procedures, and the raw client.
- * `trpc.app.status.queryOptions()` returns the options for `useQuery` or `queryClient.query`.
- * `client` calls a procedure directly, such as the `query.run` mutation that the explorer runs
- * through `useQuery`.
+ * Resolves to the query cache, the typed procedures, the raw client, and the `fetch` that the
+ * client sends requests through. `trpc.app.status.queryOptions()` returns the options for
+ * `useQuery` or `queryClient.query`. `client` calls a procedure directly, such as the `query.run`
+ * mutation that the explorer runs through `useQuery`. Code that requests a route outside tRPC,
+ * such as `/recordings`, calls `fetch`.
  */
 export type Api = {
   queryClient: QueryClient;
   trpc: TRPCOptionsProxy<AppRouter>;
   client: TRPCClient<AppRouter>;
+  fetch: typeof globalThis.fetch;
 };
 
 /**
@@ -70,6 +72,7 @@ export function createApi(fetch: typeof globalThis.fetch): Api {
     queryClient,
     trpc: createTRPCOptionsProxy<AppRouter>({ client, queryClient }),
     client,
+    fetch,
   };
 }
 
