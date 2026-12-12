@@ -27,3 +27,14 @@ export function parseNoteId(param: string): Result<number, z.ZodError> {
 export const NotesSearch = z.object({
   category: z.enum(NoteCategory).optional().catch(undefined),
 });
+
+// Keeps a param as the text in the address. The router reads `night=5` as a number, so the parser
+// turns each value back into text.
+const Text = z.coerce.string().optional();
+
+/**
+ * Parses the three search params that a link from the waveform viewer sets on `/notes/new`: a
+ * night and the two instants of a time range. Each param stays as text, and `notePrefill` parses
+ * the three together.
+ */
+export const NewNoteSearch = z.object({ night: Text, from: Text, to: Text });
