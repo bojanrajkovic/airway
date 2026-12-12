@@ -63,7 +63,13 @@ The viewer plots the four signals in `WaveformData.signals`. Flow and pressure c
 
 ## Lanes
 
-`WaveformChart` in `packages/web/src/waveform/` draws a window as four lanes, one per signal, stacked over one time axis in the home zone. It renders [`EChart`](charts.md) with two options. `lanesOption` returns the option that draws a window's signals: for each lane, a grid, a time axis, a y axis, and a line. `timeOption` returns the option that sets the stretch that the chart shows: the range, ticks, and labels of the four time axes, and the tooltip's formatter. `EChart` merges the option from `timeOption` into the option from `lanesOption`. The four time axes cover the same stretch, and only the last lane shows the time labels.
+`WaveformChart` in `packages/web/src/waveform/` draws a window as four lanes, one per signal, stacked over one time axis in the home zone. It renders [`EChart`](charts.md) with three options:
+
+- `lanesOption` returns the empty lanes: for each lane, a grid, a time axis, a y axis, and a line without points.
+- `signalsOption` returns the part of the chart's option that depends on a window's signals: each y axis's range and name, and each line's points.
+- `timeOption` returns the part that depends on the stretch that the chart shows: the range, ticks, and labels of the four time axes, and the tooltip's formatter.
+
+`EChart` merges the options from `signalsOption` and `timeOption` into the option from `lanesOption`. The four time axes cover the same stretch, and only the last lane shows the time labels.
 
 `lanes.ts` lists the lanes. A lane's label has its name, the signal's unit, and how often the machine records the signal, as in "Flow · L/min · 25 Hz".
 
@@ -164,7 +170,7 @@ sequenceDiagram
   L->>A: replace the stretch
 ```
 
-`useLiveWindow` stores the window while the reader moves it, so the chart redraws on every move without a request. On a move, the chart merges only the option from `timeOption`, so ECharts moves the time axes and keeps each lane's points. The chart sets the points again when a window's signals arrive. Until then, the lanes are empty for any time that the loaded signals don't cover.
+`useLiveWindow` stores the window while the reader moves it, so the chart redraws on every move without a request. On a move, the chart merges only the option from `timeOption`, so ECharts moves the time axes and keeps each lane's points. When a window's signals arrive, the chart merges the option from `signalsOption`, so ECharts sets the points and the y axes' ranges without building the lanes again. Until then, the lanes are empty for any time that the loaded signals don't cover.
 
 `useWindowQuery` [loads the window](#loading-a-window) while the reader is still moving it, so new signals arrive during a zoom or a pan.
 

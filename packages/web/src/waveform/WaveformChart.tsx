@@ -6,7 +6,7 @@ import { formatTimeRange } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import type { TimeRange } from "./extent.ts";
 import { useWindowGestures } from "./useWindowGestures.ts";
-import { lanesOption, timeOption, WAVEFORM_HEIGHT } from "./waveformOption.ts";
+import { lanesOption, signalsOption, timeOption, WAVEFORM_HEIGHT } from "./waveformOption.ts";
 
 /**
  * Resolves to:
@@ -28,9 +28,10 @@ export type WaveformChartProps = {
  * in the home zone. `lanesOption` describes the lanes, and `useWindowGestures` handles the wheel
  * and touch gestures that zoom and pan.
  *
- * A zoom or a pan changes `range` many times a second. For each change, the chart merges the
- * option from `timeOption`, so ECharts moves the time axes and keeps the lanes' points. It sets
- * the lanes' points again only for new `data`.
+ * The chart merges two options into the option from `lanesOption`. A zoom or a pan changes
+ * `range` many times a second. For each change, the chart merges the option from `timeOption`, so
+ * ECharts moves the time axes and keeps the lanes' points. When `data` changes, the chart merges
+ * the option from `signalsOption`, so ECharts sets the points without building the lanes again.
  */
 export function WaveformChart({
   data,
@@ -42,9 +43,10 @@ export function WaveformChart({
   const theme = useChartTheme();
   const gestures = useWindowGestures(range, extent, onMove);
   const times = formatTimeRange(range.from, range.to, zone);
-  // `EChart` sets `option` and merges `merge` again whenever it receives a new object, so
-  // `useMemo` returns the same objects until their inputs change.
-  const lanes = useMemo(() => lanesOption(data, theme.text), [data, theme.text]);
+  // `EChart` sets `option` or merges an option in `merge` again whenever a render passes a new
+  // object, so each `useMemo` returns the same object until its inputs change.
+  const lanes = useMemo(() => lanesOption(theme.text), [theme.text]);
+  const signals = useMemo(() => signalsOption(data), [data]);
   const time = useMemo(() => timeOption(data, range, zone), [data, range, zone]);
 
   return (
@@ -54,7 +56,7 @@ export function WaveformChart({
       <EChart
         aria-label={`Flow, pressure, leak, and flow limitation, ${times}`}
         height={WAVEFORM_HEIGHT}
-        merge={time}
+        merge={[signals, time]}
         option={lanes}
       />
     </div>
