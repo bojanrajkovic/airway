@@ -63,13 +63,13 @@ The viewer plots the four signals in `WaveformData.signals`. Flow and pressure c
 
 ## Lanes
 
-`WaveformChart` in `packages/web/src/waveform/` draws a window as four lanes, one per signal, stacked over one time axis in the home zone. It renders [`EChart`](charts.md) with three options:
+`WaveformChart` in `packages/web/src/waveform/` draws a window as an [event band](#event-band) and four lanes, one per signal, stacked over one time axis in the home zone. It renders [`EChart`](charts.md) with three options:
 
-- `lanesOption` returns the empty lanes: for each lane, a grid, a time axis, a y axis, and a line without points.
-- `signalsOption` returns the part of the chart's option that depends on a window's signals: each y axis's range and name, and each line's points.
-- `timeOption` returns the part that depends on the stretch that the chart shows: the range, ticks, and labels of the four time axes, and the tooltip's formatter.
+- `lanesOption` returns the empty band and the empty lanes. The band and each lane have a grid, a time axis, and a y axis, and each lane also has a line without points.
+- `signalsOption` returns the part of the chart's option that depends on a window's signals and events: each y axis's range and name, each line's points, and the band's events.
+- `timeOption` returns the part that depends on the stretch that the chart shows: the range, ticks, and labels of the time axes, and the tooltip's formatter.
 
-`EChart` merges the options from `signalsOption` and `timeOption` into the option from `lanesOption`. The four time axes cover the same stretch, and only the last lane shows the time labels.
+`EChart` merges the options from `signalsOption` and `timeOption` into the option from `lanesOption`. The time axes cover the same stretch, and only the last lane shows the time labels.
 
 `lanes.ts` lists the lanes. A lane's label has its name, the signal's unit, and how often the machine records the signal, as in "Flow · L/min · 25 Hz".
 
@@ -88,9 +88,19 @@ A lane's y axis has the same range in every window, so a line's height always me
 - A piece with a range per bucket has two points per bucket: the lowest value and then the highest. When a bucket is one pixel wide, the line from the lowest value to the highest covers every value in the bucket.
 - Each piece after the first starts with a point whose value is null, so the line breaks at the gap between two pieces.
 
+### Event band
+
+The band is one row above the lanes, 14 pixels tall. It draws a rectangle for each event in the window, from the event's start to its end, and every event type shares the row.
+
+- A rectangle is in its event type's color, or in the text color for a type without a color token.
+- `bandSpan` returns a rectangle's left edge and width. A rectangle is at least 2 pixels wide, so an event without a duration shows as a tick. Every event shows as a tick when the window covers the whole night. When part of an event is outside the window, the rectangle covers the part inside.
+- `bandLabel` returns the label inside a rectangle. The label is the type's name when the name fits, or the type's abbreviation (OA, CA, UA, or H) when only the abbreviation fits. Arousal and Other aren't abbreviated, so their rectangles are labeled only when the name fits. A rectangle that is too narrow for its type's name and abbreviation is unlabeled.
+
+The band is a custom series in the same chart as the lanes, so the tooltip's line crosses the band, and the reader can zoom and pan over the band as well as over the lanes.
+
 ### Tooltip
 
-A vertical line crosses every lane at the time of the point in the hovered lane that is nearest to the pointer. The tooltip shows that time, the events at that time, and each lane's value. `waveformTooltip` in `tooltip.ts` builds it:
+A vertical line crosses the band and every lane. Over a lane, the line is at the time of the point in that lane that is nearest to the pointer. Over the band, it's at the pointer. The tooltip shows the line's time, the events at that time, and each lane's value. `waveformTooltip` in `tooltip.ts` builds it:
 
 | Row | Shows |
 |---|---|

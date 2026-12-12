@@ -8,10 +8,10 @@ import { EVENT_COLORS } from "../charts/theme.ts";
 import { hoveredX, tooltipHtml, type Row } from "../charts/tooltip.ts";
 import { formatNumber, formatSeconds } from "../lib/format.ts";
 import { valueLabel } from "../lib/valueLabels.ts";
+import { eventEnd } from "./events.ts";
 import type { TimeRange } from "./extent.ts";
 import { LANES, type Lane } from "./lanes.ts";
 
-const MS_PER_SECOND = 1000;
 // The tooltip shows an event without a duration when the hovered time is within this share of the
 // window's length from the event's time. On a plot 1,000 pixels wide, that's 4 pixels.
 const NEAR_SHARE = 0.004;
@@ -58,12 +58,10 @@ export function eventsAt(
   ms: number,
   near: number,
 ): WaveformEvent[] {
-  return events.filter(({ ts, duration }) => {
-    const at = ts.epochMilliseconds;
+  return events.filter((event) => {
+    const at = event.ts.epochMilliseconds;
 
-    return duration === null
-      ? Math.abs(ms - at) <= near
-      : ms >= at && ms <= at + duration * MS_PER_SECOND;
+    return event.duration === null ? Math.abs(ms - at) <= near : ms >= at && ms <= eventEnd(event);
   });
 }
 

@@ -19,6 +19,7 @@ import type { EdfFileHeaders, EdfReadError, EdfSignalHeader } from "@airway/edf/
 import { signalView } from "@airway/edf/signals";
 import { Result } from "neverthrow";
 import { downsample, type Buckets, type Run, type SampleClock } from "./downsample.ts";
+import { eventEnd } from "./events.ts";
 import type { NightRecording, WaveformFileKind } from "./recordings.ts";
 
 type Source = { signal: WaveformSignal; kind: WaveformFileKind; header: EdfSignalHeader };
@@ -143,9 +144,9 @@ export function windowData(
     signals,
     // An event's `ts` is its start, or its end when it has no duration.
     events: events.filter(
-      ({ ts, duration }) =>
-        ts.epochMilliseconds < window.to.epochMilliseconds &&
-        ts.epochMilliseconds + (duration ?? 0) * 1000 >= window.from.epochMilliseconds,
+      (event) =>
+        event.ts.epochMilliseconds < window.to.epochMilliseconds &&
+        eventEnd(event) >= window.from.epochMilliseconds,
     ),
   };
 }

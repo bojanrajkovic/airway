@@ -1,7 +1,7 @@
 // Registers the charts and components that airway uses, so the build leaves the rest of ECharts
 // out. Lint rejects ECharts imports in every other file.
-import { HeatmapChart, LineChart } from "echarts/charts";
-import type { HeatmapSeriesOption, LineSeriesOption } from "echarts/charts";
+import { CustomChart, HeatmapChart, LineChart } from "echarts/charts";
+import type { CustomSeriesOption, HeatmapSeriesOption, LineSeriesOption } from "echarts/charts";
 import {
   AxisPointerComponent,
   BrushComponent,
@@ -32,6 +32,7 @@ import type { TooltipComponentFormatterCallbackParams } from "echarts";
 echarts.use([
   LineChart,
   HeatmapChart,
+  CustomChart,
   GridComponent,
   DataZoomComponent,
   VisualMapComponent,
@@ -56,9 +57,13 @@ export type TooltipParams = TooltipComponentFormatterCallbackParams;
 /** Resolves to a series that `Chart` can draw. */
 export type ChartSeries = LineSeriesOption | HeatmapSeriesOption;
 
+/** Resolves to a series that draws each point by calling the series' `renderItem` function. */
+export type CustomSeries = CustomSeriesOption;
+
 /** Resolves to an ECharts option that uses only the registered charts and components. */
 export type ChartOption = echarts.ComposeOption<
   | ChartSeries
+  | CustomSeriesOption
   | GridComponentOption
   | DataZoomComponentOption
   | VisualMapComponentOption
