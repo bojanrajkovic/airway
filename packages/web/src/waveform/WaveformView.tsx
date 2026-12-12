@@ -6,6 +6,7 @@ import { CopyMessage } from "../ui/CopyMessage.tsx";
 import { EmptyState } from "../ui/EmptyState.tsx";
 import { useCopyLink } from "../ui/useCopyLink.ts";
 import { gapsIn, nightExtent } from "./extent.ts";
+import { OverviewStrip } from "./OverviewStrip.tsx";
 import { sessionLabel } from "./sessions.ts";
 import { WaveformLanes, type WaveformLanesProps } from "./WaveformLanes.tsx";
 import styles from "./WaveformView.module.css";
@@ -26,6 +27,8 @@ export type WaveformViewProps = { overview: WaveformOverview } & Omit<WaveformLa
  * - `WindowPresets` has a button for each preset stretch, and pressing a button calls `onMove`.
  * - One line lists each part of the stretch that no recording covers.
  * - `WaveformLanes` draws the stretch's signals. A zoom or a pan on the lanes calls `onMove`.
+ * - `OverviewStrip` shows where the stretch is in the whole night, and moving its box calls
+ *   `onMove`.
  *
  * For a night without sessions or recordings, the viewer shows "No recordings for this night" in
  * place of the signals.
@@ -68,21 +71,25 @@ export function WaveformView({
           airway imported this night without any sessions or recordings.
         </EmptyState>
       ) : (
-        <section aria-label="Signals" className={styles.signals}>
-          <WindowPresets extent={extent} onMove={onMove} range={range} sessions={sessions} />
-          {gaps.length > 0 && (
-            <p className={styles.gaps}>
-              No recording {gaps.map(({ from, to }) => formatTimeRange(from, to, zone)).join(", ")}
-            </p>
-          )}
-          <WaveformLanes
-            extent={extent}
-            onMove={onMove}
-            onRetry={onRetry}
-            range={range}
-            windowQuery={windowQuery}
-          />
-        </section>
+        <>
+          <section aria-label="Signals" className={styles.signals}>
+            <WindowPresets extent={extent} onMove={onMove} range={range} sessions={sessions} />
+            {gaps.length > 0 && (
+              <p className={styles.gaps}>
+                No recording{" "}
+                {gaps.map(({ from, to }) => formatTimeRange(from, to, zone)).join(", ")}
+              </p>
+            )}
+            <WaveformLanes
+              extent={extent}
+              onMove={onMove}
+              onRetry={onRetry}
+              range={range}
+              windowQuery={windowQuery}
+            />
+          </section>
+          <OverviewStrip extent={extent} onMove={onMove} overview={overview} range={range} />
+        </>
       )}
     </>
   );
