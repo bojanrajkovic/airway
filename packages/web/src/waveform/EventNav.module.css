@@ -1,0 +1,15 @@
+.nav {
+  display: flex;
+  gap: var(--space-8);
+}
+
+/* On a narrow page, the two buttons share a row of their own under the presets. */
+@media (width < 640px) {
+  .nav {
+    flex-basis: 100%;
+  }
+
+  .nav > * {
+    flex: 1;
+  }
+}

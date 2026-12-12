@@ -1,6 +1,6 @@
 // Works out the window that each of the waveform viewer's preset buttons shows.
 import { sameRange, type TimeRange } from "./extent.ts";
-import { shiftInside } from "./moveWindow.ts";
+import { middleOf, rangeAround, shiftInside } from "./moveWindow.ts";
 
 /** Lists the viewer's presets, in the order of their buttons. */
 export enum WindowPreset {
@@ -24,9 +24,6 @@ const LENGTH_MS: Record<(typeof LENGTH_PRESETS)[number], number> = {
   [WindowPreset.FiveMinutes]: 5 * MINUTE_MS,
   [WindowPreset.ThirtyMinutes]: 30 * MINUTE_MS,
 };
-
-const middleOf = ({ from, to }: TimeRange): number =>
-  (from.epochMilliseconds + to.epochMilliseconds) / 2;
 
 /** Returns how far `ms` is from `range` in milliseconds, or 0 for a time inside the range. */
 const distance = (ms: number, { from, to }: TimeRange): number =>
@@ -65,15 +62,7 @@ export function presetWindow(
     );
   }
 
-  const length = LENGTH_MS[preset];
-
-  return shiftInside(
-    {
-      from: Temporal.Instant.fromEpochMilliseconds(Math.round(middle - length / 2)),
-      to: Temporal.Instant.fromEpochMilliseconds(Math.round(middle + length / 2)),
-    },
-    extent,
-  );
+  return shiftInside(rangeAround(middle, LENGTH_MS[preset]), extent);
 }
 
 /**

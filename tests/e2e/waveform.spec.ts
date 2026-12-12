@@ -136,6 +136,43 @@ test("a pan requests no recordings once the night has loaded", async ({ page }) 
   expect(requests).toEqual([]);
 });
 
+test("Next event moves the stretch to a later event on each press and keeps its length", async ({
+  page,
+}) => {
+  const night = nights.find(({ events }) => events.length >= 3);
+  expect(night).toBeDefined();
+
+  if (night === undefined) {
+    return;
+  }
+
+  // The stretch ends at the night's first event, so every event is after the stretch's middle.
+  const first = night.events.reduce((a, b) => (Temporal.Instant.compare(a.at, b.at) <= 0 ? a : b));
+  const end = first.at.round({ smallestUnit: "second", roundingMode: "floor" });
+  const start = link(night.night, end.subtract({ minutes: 5 }), end);
+  const next = page.getByRole("button", { name: "Next event" });
+  const addresses = [start];
+  await page.goto(start);
+
+  for (let press = 0; press < 3; press++) {
+    await next.click();
+    // The address changes 200 ms after the press, to a stretch around a later event.
+    await expect(page).not.toHaveURL(addresses.at(-1) ?? start);
+    addresses.push(new URL(page.url()).pathname);
+  }
+
+  const stretches = addresses.map((address) => {
+    const [from, to] = address.split("/").slice(-2);
+
+    return { from: Temporal.Instant.from(from ?? ""), to: Temporal.Instant.from(to ?? "") };
+  });
+
+  expect(stretches.map(({ from, to }) => seconds(from, to))).toEqual([300, 300, 300, 300]);
+  expect(
+    stretches.slice(1).map(({ from }, i) => seconds(stretches[i]?.from ?? from, from) > 0),
+  ).toEqual([true, true, true]);
+});
+
 test("a night that airway hasn't imported shows the not-found panel", async ({ page }) => {
   await page.goto(noonToNoon(Temporal.PlainDate.from("2019-01-01")));
 

@@ -1,4 +1,5 @@
 declare const styles: {
+  readonly "controls": string;
   readonly "gaps": string;
   readonly "head": string;
   readonly "heading": string;
