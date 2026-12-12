@@ -12,7 +12,6 @@ import { isOneOf, valuesOf } from "@airway/contract/enum";
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
 import { err, errAsync, ok, okAsync, ResultAsync, type Result } from "neverthrow";
-import type { FileChanged } from "../ingest/edf.ts";
 import { isNotFound, readCpapFile, type ReadFailed } from "../ingest/read.ts";
 import type { Logger } from "../logger.ts";
 import type { QueryRunner, RunError } from "../query/run.ts";
@@ -151,6 +150,9 @@ export type Recording = {
 export type NightRecordings =
   | { kind: "unchanged"; version: string }
   | { kind: "changed"; version: string; files: Recording[] };
+
+/** Reports that a file is gone, or that its size differs from its size at import. */
+export type FileChanged = { kind: "file_changed"; path: string };
 
 /** Reports why a night's recording files couldn't be read. */
 export type RecordingsError = NightError | FileChanged | { kind: "unreadable"; cause: ReadFailed };

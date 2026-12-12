@@ -32,7 +32,6 @@ Each `ScannedFile` has its path relative to the folder, its kind, its night, and
   - the warning count
   - the checksum result
   - the number of bad records
-- `readEdfRecords(ctx, path, request)` reads a file's header and then only the records that the request selects, in an `edf.read_records` span. It first compares the file's size with `request.size`, the size at import. When the sizes differ or the file is gone, it returns `file_changed` before it reads any records, because the imported records may be at other offsets. The request's `range` function receives the header and returns the records to read, and `readEdfRecords` cuts that range to the records on disk. The result holds the bytes of those records, which `signalView` and `readRecords` decode ([Data records](#data-records)). The span records the path, the number of records read, and their bytes.
 
 `readEdfHeader` turns each header warning, such as a `startdate_mismatch`, into an `edf.warning` span event with the warning's kind and details, and logs the warning at `warn` with the file's path. `readEdfFile` only counts the warnings, because `readEdfHeader` logged them when the readiness check read the header.
 

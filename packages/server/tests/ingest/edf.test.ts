@@ -4,8 +4,7 @@ import { describe, expect, it } from "vitest";
 import { FileChecksum } from "@airway/contract/derived/values";
 import { AIRSENSE } from "@airway/edf/airsense";
 import type { CpapFile } from "@airway/synthetic/cpap-data";
-import { recordBytes, type EdfFileHeaders } from "@airway/edf/header";
-import { readEdfFile, readEdfHeader, readEdfRecords } from "../../src/ingest/edf.ts";
+import { readEdfFile, readEdfHeader } from "../../src/ingest/edf.ts";
 import {
   capturingLogger,
   flipByte,
@@ -133,56 +132,6 @@ describe("readEdfFile", () => {
       kind: "missing_signal",
       label: "Flow.40ms",
       path: pld.path,
-    });
-  });
-});
-
-describe("readEdfRecords", () => {
-  const brp = synthetic("_BRP.edf");
-  const request = { size: brp.bytes.length, range: () => ({ fromRecord: 2, toRecord: 4 }) };
-  // Returns the file's bytes from the start of record `from` to the start of record `to`.
-  const records = (file: EdfFileHeaders, from: number, to?: number): Buffer =>
-    Buffer.from(
-      brp.bytes.subarray(
-        file.header.headerBytes + from * recordBytes(file),
-        to === undefined ? undefined : file.header.headerBytes + to * recordBytes(file),
-      ),
-    );
-
-  it("reads only the bytes of the selected records", async () => {
-    const ctx = folderContext(await writeFolder([brp]));
-    const read = (await readEdfRecords(ctx, brp.path, request))._unsafeUnwrap();
-
-    expect(read.fromRecord).toBe(2);
-    expect(Buffer.from(read.bytes)).toEqual(records(read.file, 2, 4));
-    expect(read.bytes.byteLength).toBeLessThan(brp.bytes.length / 10);
-  });
-
-  it("cuts the range to the records that the file has", async () => {
-    const ctx = folderContext(await writeFolder([brp]));
-    const all = { ...request, range: () => ({ fromRecord: -5, toRecord: 1_000_000 }) };
-    const none = { ...request, range: () => ({ fromRecord: 1_000_000, toRecord: 1_000_001 }) };
-
-    const read = (await readEdfRecords(ctx, brp.path, all))._unsafeUnwrap();
-
-    expect(read.fromRecord).toBe(0);
-    expect(Buffer.from(read.bytes)).toEqual(records(read.file, 0));
-    expect((await readEdfRecords(ctx, brp.path, none))._unsafeUnwrap().bytes.byteLength).toBe(0);
-  });
-
-  it("returns file_changed for a file whose size differs from its size at import", async () => {
-    const ctx = folderContext(await writeFolder([brp]));
-    const result = await readEdfRecords(ctx, brp.path, { ...request, size: request.size - 3000 });
-
-    expect(result._unsafeUnwrapErr()).toEqual({ kind: "file_changed", path: brp.path });
-  });
-
-  it("returns file_changed for a file that is gone", async () => {
-    const ctx = folderContext(await writeFolder([]));
-
-    expect((await readEdfRecords(ctx, missing, request))._unsafeUnwrapErr()).toEqual({
-      kind: "file_changed",
-      path: missing,
     });
   });
 });
