@@ -22,6 +22,7 @@ const meta = {
       to: null,
       body: "",
     },
+    notice: null,
     pending: false,
     serverMessage: null,
     storedRange: null,
@@ -57,6 +58,14 @@ export const Empty: Story = {};
 
 /** Shows a night with a time range, and the line that says which day each time falls on. */
 export const TimeRange: Story = { args: { initial: FILLED } };
+
+/** Shows the line under the title for a form that a link from the waveform viewer filled in. */
+export const Prefilled: Story = {
+  args: {
+    initial: { ...FILLED, category: null, body: "" },
+    notice: "The waveform viewer filled in the night and the time range.",
+  },
+};
 
 /** Shows a summer night, which opens at 13:00 home time. */
 export const SummerNight: Story = {
