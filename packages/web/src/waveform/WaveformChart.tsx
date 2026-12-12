@@ -24,9 +24,9 @@ export type WaveformChartProps = {
 };
 
 /**
- * Draws a window's flow, pressure, leak, and flow limitation as lanes stacked over one time axis
- * in the home zone. `lanesOption` describes the lanes, and `useWindowGestures` handles the wheel
- * and touch gestures that zoom and pan.
+ * Draws a window as an event band and four lanes (flow, pressure, leak, and flow limitation),
+ * stacked over one time axis in the home zone. `lanesOption` describes the band and the lanes, and
+ * `useWindowGestures` handles the wheel and touch gestures that zoom and pan.
  *
  * The chart merges two options into the option from `lanesOption`. A zoom or a pan changes
  * `range` many times a second. For each change, the chart merges the option from `timeOption`, so
@@ -46,7 +46,7 @@ export function WaveformChart({
   // `EChart` sets `option` or merges an option in `merge` again whenever a render passes a new
   // object, so each `useMemo` returns the same object until its inputs change.
   const lanes = useMemo(() => lanesOption(theme.text), [theme.text]);
-  const signals = useMemo(() => signalsOption(data), [data]);
+  const signals = useMemo(() => signalsOption(data, theme), [data, theme]);
   const time = useMemo(() => timeOption(data, range, zone), [data, range, zone]);
 
   return (

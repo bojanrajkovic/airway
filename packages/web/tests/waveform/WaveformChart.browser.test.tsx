@@ -20,6 +20,8 @@ type Rendered = {
 const RANGE = stretch("03:12:00", "03:17:00");
 const EXTENT = stretch("00:40:00", "06:50:00");
 const DATA = windowData(RANGE);
+// Only the last lane's time axis shows its labels. The event band's axis comes after the lanes'.
+const LABELS_SHOWN = [false, false, false, true, false];
 
 /**
  * Renders the chart for `RANGE` and waits for ECharts to draw it. Returns the chart's container,
@@ -62,26 +64,86 @@ async function renderChart(): Promise<Rendered> {
   };
 }
 
-it("draws a lane per signal over one time axis, with time labels on the last lane only", async () => {
+it("draws the event band and a lane per signal over one time axis, with time labels on the last lane only", async () => {
   const { chart } = await renderChart();
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ECharts types its drawn option loosely
   const { grid, xAxis, yAxis, series } = chart.getOption() as unknown as Drawn;
   const { from, to } = RANGE;
 
-  expect(grid).toHaveLength(4);
+  // The band's grid, axes, and series come after the lanes'.
+  expect(grid).toHaveLength(5);
   expect(xAxis.map(({ min, max }) => [min, max])).toStrictEqual(
-    Array.from({ length: 4 }, () => [from.epochMilliseconds, to.epochMilliseconds]),
+    Array.from({ length: 5 }, () => [from.epochMilliseconds, to.epochMilliseconds]),
   );
-  expect(xAxis.map(({ axisLabel }) => axisLabel.show)).toStrictEqual([false, false, false, true]);
-  expect(yAxis.map(({ name, min, max }) => [name, min, max])).toStrictEqual([
+  expect(xAxis.map(({ axisLabel }) => axisLabel.show)).toStrictEqual(LABELS_SHOWN);
+  expect(yAxis.slice(0, 4).map(({ name, min, max }) => [name, min, max])).toStrictEqual([
     ["Flow · L/min · 25 Hz", -60, 60],
     ["Pressure · cmH2O · 25 Hz", 4, 20],
     ["Leak · L/min · every 2 s", 0, 40],
     ["Flow limitation · every 2 s", 0, 1],
   ]);
   // Flow and pressure have two points for each bucket of six samples, and leak and flow limitation
-  // have a point every 2 s.
-  expect(series.map(({ data }) => data.length)).toStrictEqual([2500, 2500, 150, 150]);
+  // have a point every 2 s. The band has the window's two events.
+  expect(series.map(({ data }) => data.length)).toStrictEqual([2500, 2500, 150, 150, 2]);
+  expect(series[4]?.data).toStrictEqual([
+    [at("03:13:10").epochMilliseconds, at("03:13:24").epochMilliseconds],
+    [at("03:15:30").epochMilliseconds, at("03:15:30").epochMilliseconds],
+  ]);
+});
+
+type BandRect = InstanceType<typeof echarts.graphic.Rect>;
+
+/** Returns the rectangles that the chart drew in the event band, in the events' order. */
+function bandRects(chart: EChartsType): BandRect[] {
+  return chart
+    .getZr()
+    .storage.getDisplayList()
+    .flatMap((element) => (element instanceof echarts.graphic.Rect ? [element] : []))
+    .filter(({ shape }) => shape.y === 0 && shape.height === 14);
+}
+
+it("draws a rectangle in the band for each event, in the event type's color", async () => {
+  const { container, chart } = await renderChart();
+  const { width } = container.getBoundingClientRect();
+  const token = (name: string): string =>
+    getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const band = bandRects(chart);
+
+  expect(band).toHaveLength(2);
+
+  const [apnea, hypopnea] = band;
+
+  // The window is 300 s long. The obstructive apnea starts 70 s into it and lasts 14 s.
+  expect(apnea?.shape.x).toBeCloseTo((70 / 300) * width, 0);
+  expect(apnea?.shape.width).toBeCloseTo((14 / 300) * width, 0);
+  expect(apnea?.style.fill).toBe(token("--color-event-obstructive"));
+  // The hypopnea has no duration, so its rectangle is 2 pixels wide.
+  expect(hypopnea?.shape.x).toBeCloseTo((210 / 300) * width, 0);
+  expect(hypopnea?.shape.width).toBe(2);
+  expect(hypopnea?.style.fill).toBe(token("--color-event-hypopnea"));
+});
+
+it("labels an event's rectangle with the type's name or abbreviation, whichever fits", async () => {
+  const { chart, show } = await renderChart();
+  const labels = (): (string | undefined)[] =>
+    bandRects(chart).map((rect) => rect.getTextContent().style.text);
+
+  // The hypopnea's rectangle is 2 pixels wide, which is too narrow for a label.
+  expect(labels()[1]).toBe("");
+
+  // The obstructive apnea lasts 14 s, which is about an eighth of two minutes and a third of
+  // 40 seconds. Each width fits its label with room to spare in any font.
+  const twoMinutes = stretch("03:12:30", "03:14:30");
+
+  await show(twoMinutes, windowData(twoMinutes));
+
+  expect(labels()).toStrictEqual(["OA"]);
+
+  const fortySeconds = stretch("03:13:00", "03:13:40");
+
+  await show(fortySeconds, windowData(fortySeconds));
+
+  expect(labels()).toStrictEqual(["Obstructive apnea"]);
 });
 
 it("shows the hovered time, the event at that time, and every lane's value in the tooltip", async () => {
@@ -101,6 +163,29 @@ it("shows the hovered time, the event at that time, and every lane's value in th
   );
 });
 
+it("shows the hovered time in the tooltip over the band, and lists an event only when the hovered time is inside the event", async () => {
+  const { container, chart } = await renderChart();
+  const hoverBand = (time: string): void => {
+    const [x = 0] = chart.convertToPixel({ xAxisIndex: 4, yAxisIndex: 4 }, [
+      at(time).epochMilliseconds,
+      0.5,
+    ]);
+
+    chart.dispatchAction({ type: "showTip", x, y: 7 });
+  };
+
+  // 03:14:30 is a minute after the obstructive apnea ends and a minute before the hypopnea.
+  hoverBand("03:14:30");
+
+  await expect.poll(() => container.textContent).toMatch(/^3:14:(?:29|30|31) AM EST/v);
+  expect(container.textContent).toMatch(/AM ESTFlow/v);
+
+  hoverBand("03:13:18");
+
+  await expect.poll(() => container.textContent).toContain("Obstructive apnea14 s");
+  expect(container.textContent).toMatch(/^3:13:1\d AM EST/v);
+});
+
 it("moves the time axes to another stretch without setting the lanes' points again", async () => {
   const { container, chart, show } = await renderChart();
   const setOption = vi.spyOn(chart, "setOption");
@@ -112,10 +197,10 @@ it("moves the time axes to another stretch without setting the lanes' points aga
   const { xAxis, series } = chart.getOption() as unknown as Drawn;
 
   expect(xAxis.map(({ min, max }) => [min, max])).toStrictEqual(
-    Array.from({ length: 4 }, () => [from.epochMilliseconds, to.epochMilliseconds]),
+    Array.from({ length: 5 }, () => [from.epochMilliseconds, to.epochMilliseconds]),
   );
-  expect(xAxis.map(({ axisLabel }) => axisLabel.show)).toStrictEqual([false, false, false, true]);
-  expect(series.map(({ data }) => data.length)).toStrictEqual([2500, 2500, 150, 150]);
+  expect(xAxis.map(({ axisLabel }) => axisLabel.show)).toStrictEqual(LABELS_SHOWN);
+  expect(series.map(({ data }) => data.length)).toStrictEqual([2500, 2500, 150, 150, 2]);
   expect(setOption).toHaveBeenCalledOnce();
   expect(setOption.mock.lastCall?.[0]).not.toHaveProperty("series");
   expect(container.getAttribute("aria-label")).toBe(
@@ -134,20 +219,20 @@ it("sets the points for another window's signals without building the lanes agai
   const { grid, xAxis, yAxis, series } = chart.getOption() as unknown as Drawn;
 
   // Leak and flow limitation have a point every 2 s, so ten minutes have twice the points of five.
-  expect(series.slice(2).map(({ data }) => data.length)).toStrictEqual([300, 300]);
+  expect(series.slice(2, 4).map(({ data }) => data.length)).toStrictEqual([300, 300]);
   expect(xAxis.map(({ min, max }) => [min, max])).toStrictEqual(
-    Array.from({ length: 4 }, () => [
+    Array.from({ length: 5 }, () => [
       tenMinutes.from.epochMilliseconds,
       tenMinutes.to.epochMilliseconds,
     ]),
   );
-  expect(yAxis.map(({ name }) => name)).toStrictEqual([
+  expect(yAxis.slice(0, 4).map(({ name }) => name)).toStrictEqual([
     "Flow · L/min · 25 Hz",
     "Pressure · cmH2O · 25 Hz",
     "Leak · L/min · every 2 s",
     "Flow limitation · every 2 s",
   ]);
-  expect(grid).toHaveLength(4);
+  expect(grid).toHaveLength(5);
   // The chart merges the option from `signalsOption` and then the option from `timeOption`.
   // ECharts redraws once, during the last call.
   expect(
