@@ -54,8 +54,8 @@ catalog:
   lucide-react: 1.89.0
   neverthrow: 8.2.0
   oxfmt: 0.82.0
-  oxlint: 1.96.0
-  oxlint-plugin-eslint: 1.96.0
+  oxlint: 1.97.0
+  oxlint-plugin-eslint: 1.97.0
   oxlint-tsgolint: 7.0.2009
   pg: 8.23.1
   pg-copy-streams: 7.0.0
