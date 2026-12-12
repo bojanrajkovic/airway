@@ -10,8 +10,11 @@ import { sessionLabel } from "./sessions.ts";
 import { WaveformLanes, type WaveformLanesProps } from "./WaveformLanes.tsx";
 import styles from "./WaveformView.module.css";
 
-/** Resolves to a night's overview and the props that `WaveformLanes` takes. */
-export type WaveformViewProps = { overview: WaveformOverview } & WaveformLanesProps;
+/**
+ * Resolves to a night's overview and the props that `WaveformLanes` takes. The view works out the
+ * night's extent from the overview.
+ */
+export type WaveformViewProps = { overview: WaveformOverview } & Omit<WaveformLanesProps, "extent">;
 
 /**
  * Renders the waveform viewer for a stretch of one night:
@@ -20,7 +23,7 @@ export type WaveformViewProps = { overview: WaveformOverview } & WaveformLanesPr
  *   in the home time zone.
  * - "Copy link" copies the address of this night and stretch.
  * - One line lists each part of the stretch that no recording covers.
- * - `WaveformLanes` draws the stretch's signals.
+ * - `WaveformLanes` draws the stretch's signals. A zoom or a pan on the lanes calls `onMove`.
  *
  * For a night without sessions or recordings, the viewer shows "No recordings for this night" in
  * place of the signals.
@@ -30,10 +33,12 @@ export function WaveformView({
   range,
   windowQuery,
   onRetry,
+  onMove,
 }: WaveformViewProps): React.JSX.Element {
   const zone = useHomeZone();
   const { message, copy } = useCopyLink();
   const { night, sessions, segments } = overview;
+  const extent = nightExtent(overview);
   const session = sessionLabel(sessions, range);
   const times = formatTimeRange(range.from, range.to, zone);
   const gaps = gapsIn(range, segments);
@@ -56,7 +61,7 @@ export function WaveformView({
           </Button>
         </CopyMessage>
       </div>
-      {nightExtent(overview) === null ? (
+      {extent === null ? (
         <EmptyState title="No recordings for this night">
           airway imported this night without any sessions or recordings.
         </EmptyState>
@@ -67,7 +72,13 @@ export function WaveformView({
               No recording {gaps.map(({ from, to }) => formatTimeRange(from, to, zone)).join(", ")}
             </p>
           )}
-          <WaveformLanes onRetry={onRetry} range={range} windowQuery={windowQuery} />
+          <WaveformLanes
+            extent={extent}
+            onMove={onMove}
+            onRetry={onRetry}
+            range={range}
+            windowQuery={windowQuery}
+          />
         </section>
       )}
     </>

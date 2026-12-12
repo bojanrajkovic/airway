@@ -16,7 +16,12 @@ const meta = {
       </HomeZoneProvider>
     ),
   ],
-  args: { data: windowData(FIVE_MINUTES), range: FIVE_MINUTES },
+  args: {
+    data: windowData(FIVE_MINUTES),
+    range: FIVE_MINUTES,
+    extent: WHOLE_NIGHT,
+    onMove: () => undefined,
+  },
 } satisfies Meta<typeof WaveformChart>;
 
 export default meta;

@@ -22,6 +22,7 @@ async function renderView(props: Partial<WaveformViewProps> = {}): Promise<Rende
         range={RANGE}
         windowQuery={{ data: windowData(RANGE), error: null, isFetching: false }}
         onRetry={() => undefined}
+        onMove={() => undefined}
         {...props}
       />
     </HomeZoneProvider>,

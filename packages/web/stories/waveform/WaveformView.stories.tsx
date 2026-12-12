@@ -17,6 +17,7 @@ const meta = {
     range: RANGE,
     windowQuery: { data: windowData(RANGE), error: null, isFetching: false },
     onRetry: () => undefined,
+    onMove: () => undefined,
   },
   render: (args) => (
     <AppShell

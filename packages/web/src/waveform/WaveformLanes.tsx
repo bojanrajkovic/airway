@@ -9,13 +9,20 @@ import { WAVEFORM_HEIGHT } from "./waveformOption.ts";
 import styles from "./WaveformLanes.module.css";
 
 /**
- * Resolves to the stretch that the lanes show, the `useQuery` result for the stretch's window, and
- * the function that Retry calls.
+ * Resolves to:
+ *
+ * - `range`: the stretch that the lanes show
+ * - `extent`: the night's extent
+ * - `windowQuery`: the `useQuery` result for the window that the page last fetched
+ * - `onRetry`: the function that Retry calls
+ * - `onMove`: the function that receives the next stretch for each zoom or pan event
  */
 export type WaveformLanesProps = {
   range: TimeRange;
+  extent: TimeRange;
   windowQuery: Pick<UseQueryResult<WaveformData, unknown>, "data" | "error" | "isFetching">;
   onRetry: () => void;
+  onMove: (range: TimeRange) => void;
 };
 
 /**
@@ -23,15 +30,17 @@ export type WaveformLanesProps = {
  *
  * - Until the first window arrives, it reserves the lanes' height and shows "Loading…" after half
  *   a second.
- * - While a later window loads, it draws the previous window's signals on the new stretch's time
- *   axis.
+ * - While the reader zooms or pans, and while a later window loads, it draws the previous window's
+ *   signals on the new stretch's time axis.
  * - When a window fails, it shows the error and a Retry button in place of the lanes. It disables
  *   Retry while the window loads again.
  */
 export function WaveformLanes({
   range,
+  extent,
   windowQuery: { data, error, isFetching },
   onRetry,
+  onMove,
 }: WaveformLanesProps): React.JSX.Element {
   if (error !== null) {
     return (
@@ -52,6 +61,6 @@ export function WaveformLanes({
       <Pending />
     </div>
   ) : (
-    <WaveformChart data={data} range={range} />
+    <WaveformChart data={data} extent={extent} onMove={onMove} range={range} />
   );
 }

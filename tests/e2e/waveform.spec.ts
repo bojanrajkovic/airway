@@ -72,6 +72,43 @@ test("the viewer lists the time without a recording for a stretch across two rec
   ).toBeVisible();
 });
 
+test("turning the wheel over the lanes zooms in, changes the address, and fetches the new stretch's window", async ({
+  page,
+}) => {
+  // Finds a recording that is at least ten minutes long.
+  const [night, start] = nights.flatMap(({ night: date, segments }) =>
+    segments.flatMap((segment): [Temporal.PlainDate, Temporal.Instant][] =>
+      seconds(segment.start, segment.end) > 600 ? [[date, segment.start]] : [],
+    ),
+  )[0] ?? [undefined, undefined];
+  expect(night).toBeDefined();
+
+  if (night === undefined) {
+    return;
+  }
+
+  const fiveMinutes = link(night, start.add({ minutes: 2 }), start.add({ minutes: 7 }));
+  const chart = page.getByRole("img", { name: /^Flow, pressure, leak, and flow limitation, /v });
+  await page.goto(fiveMinutes);
+  await expect(chart).toBeVisible();
+
+  const zoomed = page.waitForResponse(
+    (response) => response.url().includes("waveform.window") && response.ok(),
+  );
+  await chart.hover();
+  await page.mouse.wheel(0, -300);
+
+  await expect(page).not.toHaveURL(fiveMinutes);
+  await zoomed;
+
+  const [from, to] = new URL(page.url()).pathname.split("/").slice(-2);
+  const length = seconds(Temporal.Instant.from(from ?? ""), Temporal.Instant.from(to ?? ""));
+
+  // Three notches of the wheel multiply the window's length by e^-0.6.
+  expect(length).toBe(Math.round(300 * Math.exp(-0.6)));
+  await expect(chart).toBeVisible();
+});
+
 test("a night that airway hasn't imported shows the not-found panel", async ({ page }) => {
   await page.goto(noonToNoon(Temporal.PlainDate.from("2019-01-01")));
 

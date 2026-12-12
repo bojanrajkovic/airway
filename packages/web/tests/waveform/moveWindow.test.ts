@@ -1,7 +1,14 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { TimeRange } from "../../src/waveform/extent.ts";
-import { panWindow, settleWindow, shiftInside, zoomWindow } from "../../src/waveform/moveWindow.ts";
+import {
+  instantAt,
+  panWindow,
+  settleWindow,
+  shiftInside,
+  wheelWindow,
+  zoomWindow,
+} from "../../src/waveform/moveWindow.ts";
 
 // Times are on the morning of 2030-01-08, in UTC.
 const at = (time: string): Temporal.Instant => Temporal.Instant.from(`2030-01-08T${time}Z`);
@@ -110,6 +117,70 @@ describe("zoomWindow", () => {
         },
       ),
     );
+  });
+});
+
+describe("instantAt", () => {
+  it("returns the instant at a share of the window's length", () => {
+    expect(instantAt(range("03:10:00", "03:20:00"), 0.25)).toEqual(at("03:12:30"));
+  });
+});
+
+describe("wheelWindow", () => {
+  const WINDOW = range("03:10:00", "03:20:00");
+  const WIDTH = 1200;
+  const still = { dx: 0, dy: 0, shiftKey: false, ctrlKey: false, share: 0.25 };
+  const lengthOf = ({ from, to }: TimeRange): number =>
+    to.epochMilliseconds - from.epochMilliseconds;
+  // A zoom rounds the window's start and end to whole milliseconds, so the tests compare the time
+  // under the pointer to within a few milliseconds.
+  const msAt = (window: TimeRange, share: number): number =>
+    instantAt(window, share).epochMilliseconds;
+
+  it("zooms out around the pointer when the wheel turns down", () => {
+    const zoomed = wheelWindow(WINDOW, { ...still, dy: 100 }, WIDTH, EXTENT);
+
+    // A notch of 100 pixels multiplies the length by e^0.2.
+    expect(lengthOf(zoomed) / 600_000).toBeCloseTo(Math.exp(0.2), 5);
+    expect(msAt(zoomed, 0.25)).toBeCloseTo(at("03:12:30").epochMilliseconds, -1);
+  });
+
+  it("zooms in around the pointer when the wheel turns up", () => {
+    const zoomed = wheelWindow(WINDOW, { ...still, dy: -100 }, WIDTH, EXTENT);
+
+    expect(lengthOf(zoomed) / 600_000).toBeCloseTo(Math.exp(-0.2), 5);
+    expect(msAt(zoomed, 0.25)).toBeCloseTo(at("03:12:30").epochMilliseconds, -1);
+  });
+
+  it("zooms five times as fast for a trackpad pinch, which the browser reports as a wheel event with Ctrl", () => {
+    const zoomed = wheelWindow(WINDOW, { ...still, dy: -20, ctrlKey: true }, WIDTH, EXTENT);
+
+    expect(lengthOf(zoomed) / 600_000).toBeCloseTo(Math.exp(-0.2), 5);
+  });
+
+  it("pans by the scrolled share of the width for a horizontal scroll", () => {
+    expect(wheelWindow(WINDOW, { ...still, dx: 120 }, WIDTH, EXTENT)).toEqual(
+      range("03:11:00", "03:21:00"),
+    );
+  });
+
+  it("pans for a vertical scroll with Shift", () => {
+    expect(wheelWindow(WINDOW, { ...still, dy: -120, shiftKey: true }, WIDTH, EXTENT)).toEqual(
+      range("03:09:00", "03:19:00"),
+    );
+  });
+
+  it("pans without a zoom when a scroll is more horizontal than vertical", () => {
+    expect(wheelWindow(WINDOW, { ...still, dx: 120, dy: 60 }, WIDTH, EXTENT)).toEqual(
+      range("03:11:00", "03:21:00"),
+    );
+  });
+
+  it("zooms without a pan when a scroll is more vertical than horizontal", () => {
+    const zoomed = wheelWindow(WINDOW, { ...still, dx: 60, dy: -100 }, WIDTH, EXTENT);
+
+    expect(lengthOf(zoomed) / 600_000).toBeCloseTo(Math.exp(-0.2), 5);
+    expect(msAt(zoomed, 0.25)).toBeCloseTo(at("03:12:30").epochMilliseconds, -1);
   });
 });
 
