@@ -173,6 +173,28 @@ test("Next event moves the stretch to a later event on each press and keeps its 
   ).toEqual([true, true, true]);
 });
 
+test("Add note opens the new note form with the night and the stretch filled in", async ({
+  page,
+}) => {
+  const fiveMinutes = fiveMinuteLink();
+  const [night, from, to] = fiveMinutes.split("/").slice(-3);
+  await page.goto(fiveMinutes);
+  await expect(
+    page.getByRole("img", { name: /^Flow, pressure, leak, and flow limitation, /v }),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "Add note" }).click();
+
+  await expect(
+    page.getByText("The waveform viewer filled in the night and the time range."),
+  ).toBeVisible();
+
+  const { pathname, searchParams } = new URL(page.url());
+
+  expect(pathname).toBe("/notes/new");
+  expect(Object.fromEntries(searchParams)).toEqual({ night, from, to });
+});
+
 test("a night that airway hasn't imported shows the not-found panel", async ({ page }) => {
   await page.goto(noonToNoon(Temporal.PlainDate.from("2019-01-01")));
 

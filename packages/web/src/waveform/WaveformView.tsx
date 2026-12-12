@@ -1,10 +1,12 @@
 import { waveformLink, type WaveformOverview } from "@airway/contract/api/waveform";
 import { formatTimeRange, nightLabel } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
+import { useMediaQuery } from "../lib/useMediaQuery.ts";
 import { Button } from "../ui/aria/Button.tsx";
 import { CopyMessage } from "../ui/CopyMessage.tsx";
 import { EmptyState } from "../ui/EmptyState.tsx";
 import { useCopyLink } from "../ui/useCopyLink.ts";
+import { AddNoteLink } from "./AddNoteLink.tsx";
 import { EventNav } from "./EventNav.tsx";
 import { EventsInView } from "./EventsInView.tsx";
 import { gapsIn, nightExtent, type TimeRange } from "./extent.ts";
@@ -38,9 +40,12 @@ export type WaveformViewProps = { overview: WaveformOverview; settled: TimeRange
  * - `OverviewStrip` shows where the stretch is in the whole night, and moving its box calls
  *   `onMove`.
  * - `EventsInView` lists the events in `settled`, so the table changes once per zoom or pan.
+ * - `AddNoteLink` opens the new note form with the night and `settled` filled in. The link is
+ *   beside "Copy link" on a page at least 1024 pixels wide, and under the events on a narrower
+ *   page.
  *
  * For a night without sessions or recordings, the viewer shows "No recordings for this night" in
- * place of the signals.
+ * place of the signals and omits the "Add note" link.
  */
 export function WaveformView({
   overview,
@@ -51,12 +56,14 @@ export function WaveformView({
   onMove,
 }: WaveformViewProps): React.JSX.Element {
   const zone = useHomeZone();
+  const wide = useMediaQuery("(width >= 1024px)");
   const { message, copy } = useCopyLink();
   const { night, sessions, segments } = overview;
   const extent = nightExtent(overview);
   const session = sessionLabel(sessions, range);
   const times = formatTimeRange(range.from, range.to, zone);
   const gaps = gapsIn(range, segments);
+  const addNote = extent === null ? null : <AddNoteLink night={night} range={settled} />;
 
   return (
     <>
@@ -65,16 +72,19 @@ export function WaveformView({
           <h1 className={styles.title}>{nightLabel(night)}</h1>
           <p className={styles.range}>{session === null ? times : `${session} · ${times}`}</p>
         </div>
-        <CopyMessage message={message}>
-          <Button
-            variant="secondary"
-            onPress={() => {
-              copy(`${window.location.origin}${waveformLink({ night, ...range })}`);
-            }}
-          >
-            Copy link
-          </Button>
-        </CopyMessage>
+        <div className={styles.actions}>
+          <CopyMessage message={message}>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                copy(`${window.location.origin}${waveformLink({ night, ...range })}`);
+              }}
+            >
+              Copy link
+            </Button>
+          </CopyMessage>
+          {wide ? addNote : null}
+        </div>
       </div>
       {extent === null ? (
         <EmptyState title="No recordings for this night">
@@ -103,6 +113,14 @@ export function WaveformView({
           </section>
           <OverviewStrip extent={extent} onMove={onMove} overview={overview} range={range} />
           <EventsInView events={overview.events} range={settled} />
+          {wide ? null : (
+            <div className={styles.addNote}>
+              {addNote}
+              <p className={styles.caption}>
+                Opens a note for {formatTimeRange(settled.from, settled.to, zone)}
+              </p>
+            </div>
+          )}
         </>
       )}
     </>
