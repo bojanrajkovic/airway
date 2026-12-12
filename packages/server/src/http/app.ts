@@ -13,6 +13,7 @@ import { createServices } from "../runtime/services.ts";
 import type { Readiness } from "../runtime/startup.ts";
 import { createContext } from "../trpc/context.ts";
 import { appRouter } from "../trpc/router.ts";
+import { httpRoute } from "./route.ts";
 import { zstd } from "./zstd.ts";
 
 export type AppOptions = {
@@ -38,6 +39,7 @@ export function createApp(ctx: AppContext, { webRoot, readiness }: AppOptions): 
   const log = ctx.logger.child({ module: "http" });
   const services = createServices(ctx);
 
+  app.use(httpRoute);
   // Sets the header after the handler runs, so 404 and error responses include the policy too. The
   // page handler sets its own policy with a nonce, so this middleware leaves an existing header in
   // place.
