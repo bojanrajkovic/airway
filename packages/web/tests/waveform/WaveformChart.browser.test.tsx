@@ -13,22 +13,26 @@ type Rendered = {
   container: HTMLElement;
   chart: EChartsType;
   onMove: ReturnType<typeof vi.fn<(range: TimeRange) => void>>;
+  show: (range: TimeRange) => Promise<void>;
 };
 
 const RANGE = stretch("03:12:00", "03:17:00");
 const EXTENT = stretch("00:40:00", "06:50:00");
+const DATA = windowData(RANGE);
 
 /**
- * Renders the chart for `RANGE`, waits for ECharts to draw it, and returns the chart's container,
- * its ECharts instance, and the `onMove` mock.
+ * Renders the chart for `RANGE` and waits for ECharts to draw it. Returns the chart's container,
+ * its ECharts instance, the `onMove` mock, and `show`, which renders the chart again with the same
+ * signals and another stretch.
  */
 async function renderChart(): Promise<Rendered> {
   const onMove = vi.fn<(range: TimeRange) => void>();
-  const screen = await render(
+  const chartOn = (range: TimeRange): React.JSX.Element => (
     <HomeZoneProvider value="America/New_York">
-      <WaveformChart data={windowData(RANGE)} extent={EXTENT} onMove={onMove} range={RANGE} />
-    </HomeZoneProvider>,
+      <WaveformChart data={DATA} extent={EXTENT} onMove={onMove} range={range} />
+    </HomeZoneProvider>
   );
+  const screen = await render(chartOn(RANGE));
   const container = screen
     .getByRole("img", {
       name: "Flow, pressure, leak, and flow limitation, 3:12:00 AM – 3:17:00 AM EST",
@@ -47,7 +51,14 @@ async function renderChart(): Promise<Rendered> {
     throw new TypeError("expected the container to have an ECharts instance");
   }
 
-  return { container, chart, onMove };
+  return {
+    container,
+    chart,
+    onMove,
+    show: async (range) => {
+      await screen.rerender(chartOn(range));
+    },
+  };
 }
 
 it("draws a lane per signal over one time axis, with time labels on the last lane only", async () => {
@@ -87,6 +98,44 @@ it("shows the hovered time, the event at that time, and every lane's value in th
   expect(container.textContent).toMatch(
     /Obstructive apnea14 sFlow.+ L\/minPressure.+ cmH2OLeak\d+ L\/minFlow limitation0\.00$/v,
   );
+});
+
+it("moves the time axes to another stretch without setting the lanes' points again", async () => {
+  const { container, chart, show } = await renderChart();
+  const setOption = vi.spyOn(chart, "setOption");
+  const { from, to } = stretch("03:13:00", "03:16:00");
+
+  await show({ from, to });
+
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ECharts types its drawn option loosely
+  const { xAxis, series } = chart.getOption() as unknown as Drawn;
+
+  expect(xAxis.map(({ min, max }) => [min, max])).toStrictEqual(
+    Array.from({ length: 4 }, () => [from.epochMilliseconds, to.epochMilliseconds]),
+  );
+  expect(xAxis.map(({ axisLabel }) => axisLabel.show)).toStrictEqual([false, false, false, true]);
+  expect(series.map(({ data }) => data.length)).toStrictEqual([2500, 2500, 150, 150]);
+  expect(setOption).toHaveBeenCalledOnce();
+  expect(setOption.mock.lastCall?.[0]).not.toHaveProperty("series");
+  expect(container.getAttribute("aria-label")).toBe(
+    "Flow, pressure, leak, and flow limitation, 3:13:00 AM – 3:16:00 AM EST",
+  );
+});
+
+it("shows the tooltip for an event after the chart moves to another stretch", async () => {
+  const { container, chart, show } = await renderChart();
+
+  await show(stretch("03:13:00", "03:16:00"));
+
+  const [x, y] = chart.convertToPixel({ xAxisIndex: 2, yAxisIndex: 2 }, [
+    at("03:13:18").epochMilliseconds,
+    20,
+  ]);
+
+  chart.dispatchAction({ type: "showTip", x, y });
+
+  await expect.poll(() => container.textContent).toContain("Obstructive apnea14 s");
+  expect(container.textContent).toMatch(/^3:13:1\d AM EST/v);
 });
 
 it("zooms around the pointer for a wheel event and prevents the page's scroll", async () => {

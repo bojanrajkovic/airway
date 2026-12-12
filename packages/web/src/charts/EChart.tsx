@@ -1,5 +1,5 @@
 import ReactEChartsCore from "echarts-for-react/lib/core";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { echarts, type ChartOption, type EChartsType } from "./echarts.ts";
 import { useChartTheme } from "./theme.ts";
 
@@ -12,6 +12,18 @@ type EChartProps = {
   height: number;
   /** The whole ECharts option. Each new option replaces the one before it. */
   option: ChartOption;
+  /**
+   * An option that ECharts merges into the chart, such as a new range for an axis. A merge changes
+   * only the properties that the option sets, so it costs less than a new `option`. `EChart`
+   * merges it:
+   *
+   * - when the chart becomes ready;
+   * - after each new `option` or theme;
+   * - whenever a render passes a different `merge` object.
+   *
+   * Pass the same object until its content changes.
+   */
+  merge?: ChartOption;
   /** Receives the ECharts instance once, when the chart exists. */
   onReady?: (instance: EChartsType) => void;
   /**
@@ -30,6 +42,7 @@ type EChartProps = {
 export function EChart({
   height,
   option,
+  merge,
   onReady,
   onKeyDown,
   onBlur,
@@ -41,9 +54,21 @@ export function EChart({
 
   // setTheme redraws the chart before the next paint. A theme prop would make echarts-for-react
   // dispose the chart and build a new one a few frames later.
-  useEffect(() => {
+  useLayoutEffect(() => {
     chart.current?.setTheme(theme.echarts);
   }, [theme]);
+
+  // This layout effect runs after echarts-for-react has set a new `option` and after the effect
+  // above has set a new theme, and before the browser paints.
+  useLayoutEffect(
+    () => {
+      if (merge !== undefined) {
+        chart.current?.setOption(merge);
+      }
+    },
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a new `option` or theme undoes the last merge, so the effect merges again
+    [merge, option, theme],
+  );
 
   useEffect(
     () => () => {
@@ -62,6 +87,11 @@ export function EChart({
       onChartReady={(instance) => {
         chart.current = instance;
         instance.setTheme(theme.echarts);
+
+        if (merge !== undefined) {
+          instance.setOption(merge);
+        }
+
         onReady?.(instance);
 
         resizes.current?.disconnect();
