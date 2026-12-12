@@ -14,18 +14,26 @@ function acceptsZstd(header: string | undefined): boolean {
     .some((entry) => entry.split(";")[0]?.trim().toLowerCase() === "zstd");
 }
 
+// tRPC responds with JSON, and `/recordings` responds with a multipart form of a night's
+// recording files.
+const COMPRESSED_TYPES = ["application/json", "multipart/form-data"];
+
 /**
- * Compresses a JSON response of 1 KB or more with zstd when the request's `Accept-Encoding` lists
- * zstd. Adds `Vary: Accept-Encoding` to every JSON response, so a cache stores the compressed and
- * the uncompressed response separately. For a request that accepts zstd, the request's span
- * records the body's size before and after compression.
+ * Compresses a JSON or `multipart/form-data` response of 1 KB or more with zstd when the
+ * request's `Accept-Encoding` lists zstd. Adds `Vary: Accept-Encoding` to every JSON or
+ * `multipart/form-data` response, so a cache stores the compressed and the uncompressed response
+ * separately. For a request that accepts zstd, the request's span records the body's size before
+ * and after compression.
  */
 export const zstd: MiddlewareHandler = async (c, next) => {
   await next();
 
-  const json = c.res.headers.get("Content-Type")?.startsWith("application/json") ?? false;
+  const type = c.res.headers.get("Content-Type") ?? "";
 
-  if (!json || c.res.headers.has("Content-Encoding")) {
+  if (
+    !COMPRESSED_TYPES.some((prefix) => type.startsWith(prefix)) ||
+    c.res.headers.has("Content-Encoding")
+  ) {
     return;
   }
 

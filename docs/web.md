@@ -1,6 +1,6 @@
 # Web
 
-`packages/web` is a React 19 app built with Vite. `pnpm dev` serves it with hot reload and forwards `/healthz`, `/trpc`, and `/mcp` to the server. `pnpm build` writes it to `packages/server/dist/public/`, where the server serves it.
+`packages/web` is a React 19 app built with Vite. `pnpm dev` serves it with hot reload and forwards requests for the server's paths, such as `/trpc`, to the server. `pnpm build` writes it to `packages/server/dist/public/`, where the server serves it.
 
 ## Startup
 

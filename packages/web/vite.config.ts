@@ -115,7 +115,7 @@ export default defineConfig({
   // main.ts serves the web build from this folder, next to the server's bundle.
   build: { outDir: "../server/dist/public", emptyOutDir: true },
   server: {
-    proxy: { "/healthz": SERVER, "/trpc": SERVER, "/mcp": SERVER },
+    proxy: { "/healthz": SERVER, "/trpc": SERVER, "/mcp": SERVER, "/recordings": SERVER },
   },
   // `vite preview` serves the build with the page's policy, so the browser blocks what production
   // blocks. The built page's `nonce` attributes contain the placeholder, and the policy uses the

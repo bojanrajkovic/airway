@@ -1,6 +1,6 @@
 # Auth
 
-airway runs behind an identity proxy that signs in each person and passes a signed token with every request. The server checks that token on the API (`/trpc`) and on MCP (`/mcp`), and turns it into an author. An author says who made the request, and whether it came from the web app or an agent. Notes and query history record that author.
+airway runs behind an identity proxy that signs in each person and passes a signed token with every request. The server checks that token on the web app's API (`/trpc` and `/recordings`) and on MCP (`/mcp`), and turns it into an author. An author says who made the request, and whether it came from the web app or an agent. Notes and query history record that author.
 
 `AIRWAY_AUTH` picks how the server finds the author. It's required and has no default, so a server started without it stops at startup instead of serving requests with no author check.
 
@@ -13,13 +13,13 @@ With `none`, the server logs a warning at every startup. [Configuration](configu
 
 ## What's checked
 
-`createApp` mounts `requireAuthor` on `/trpc/*` and `/mcp`, in one place, so every route under those paths runs it. The server serves static files and `/healthz` without running `requireAuthor`.
+`createApp` mounts `requireAuthor` on `/trpc/*`, `/recordings/*`, and `/mcp`, in one place, so every route under those paths runs it. The server serves static files and `/healthz` without running `requireAuthor`.
 
-The path sets the author's channel: `/trpc` is `web`, and `/mcp` is `mcp`. The app shows an `mcp` author as "Agent for Sam".
+The path sets the author's channel: `/trpc` and `/recordings` are `web`, and `/mcp` is `mcp`. The app shows an `mcp` author as "Agent for Sam".
 
 ```mermaid
 flowchart TD
-  R[request on /trpc or /mcp] --> M{AIRWAY_AUTH}
+  R[request on /trpc, /recordings, or /mcp] --> M{AIRWAY_AUTH}
   M -- none --> L[author: the local person]
   M -- pomerium --> H{X-Pomerium-Jwt-Assertion?}
   H -- missing --> F403[403]
@@ -34,7 +34,7 @@ flowchart TD
 With `pomerium`, a token must:
 
 - be signed with ES256 by a key in the JWKS at `AIRWAY_JWKS_URL`. jose fetches the JWKS on first use, caches it, and refetches when a token names a key it hasn't seen.
-- name the channel's host as both `aud` and `iss`: the hostname of `AIRWAY_PUBLIC_URL` on `/trpc`, and `AIRWAY_MCP_HOST` on `/mcp`. Pomerium sets both to the route's bare hostname.
+- name the channel's host as both `aud` and `iss`: the hostname of `AIRWAY_PUBLIC_URL` for the `web` channel, and `AIRWAY_MCP_HOST` for `mcp`. Pomerium sets both to the route's bare hostname.
 - not have expired.
 - carry an `email`.
 

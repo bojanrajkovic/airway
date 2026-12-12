@@ -24,5 +24,5 @@ export const isNotFound = (cause: unknown): boolean =>
 export const readCpapFile = (
   ctx: Pick<AppContext, "config">,
   path: string,
-): ResultAsync<Uint8Array, ReadFailed> =>
+): ResultAsync<Uint8Array<ArrayBuffer>, ReadFailed> =>
   ResultAsync.fromPromise(readFile(join(ctx.config.cpapDataPath, path)), readFailed(path));

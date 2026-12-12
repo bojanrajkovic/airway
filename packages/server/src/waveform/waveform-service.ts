@@ -11,8 +11,11 @@ import {
 } from "@airway/contract/api/waveform";
 import { EventType, FileKind } from "@airway/contract/derived/values";
 import { isOneOf, valuesOf } from "@airway/contract/enum";
-import { err, ok, ResultAsync, type Result } from "neverthrow";
+import { createHash } from "node:crypto";
+import { basename } from "node:path";
+import { err, errAsync, ok, okAsync, ResultAsync, type Result } from "neverthrow";
 import { readEdfRecords, withPath, type EdfFileError, type FileChanged } from "../ingest/edf.ts";
+import { isNotFound, readCpapFile, type ReadFailed } from "../ingest/read.ts";
 import type { Logger } from "../logger.ts";
 import type { QueryRunner, RunError } from "../query/run.ts";
 import type { AppContext } from "../runtime/context.ts";
@@ -54,6 +57,15 @@ where night = $1::date
   and ts < $3::timestamptz
   and ts + make_interval(secs => coalesce(duration, 0)) >= $2::timestamptz
 order by ts`;
+
+// Lists the night's BRP and PLD files that hold a segment's data, with each file's size and
+// SHA-256 at import.
+const RECORDING_FILES = `
+select path, kind, size, sha256 from derived.files
+where night = $1::date
+  and kind in ('${FileKind.Brp}', '${FileKind.Pld}')
+  and segment is not null
+order by path`;
 
 const EVENT_TYPES = valuesOf(EventType);
 
@@ -129,6 +141,53 @@ const toEvents = (rows: readonly Cell[][]): WaveformEvent[] =>
         ]
       : [],
   );
+
+type RecordingFile = WindowFile & { sha256: string };
+
+const toRecordingFiles = (rows: readonly Cell[][]): RecordingFile[] =>
+  rows.flatMap(([path, kind, size, sha256]) =>
+    typeof path === "string" &&
+    (kind === FileKind.Brp || kind === FileKind.Pld) &&
+    typeof size === "number" &&
+    typeof sha256 === "string"
+      ? [{ path, kind, size, sha256 }]
+      : [],
+  );
+
+/**
+ * Hashes the files' paths and SHA-256 values into the version of a night's recording files. The
+ * version changes when ingest imports a file whose bytes changed, and when ingest adds or removes
+ * one of the night's files.
+ */
+export function recordingsVersion(
+  files: readonly Pick<RecordingFile, "path" | "sha256">[],
+): string {
+  const hash = createHash("sha256");
+
+  for (const { path, sha256 } of files) {
+    hash.update(`${path}\0${sha256}\n`);
+  }
+
+  return hash.digest("hex");
+}
+
+/** Holds one recording file's bytes. `name` is the file's name without its folder. */
+export type Recording = {
+  kind: FileKind.Brp | FileKind.Pld;
+  name: string;
+  bytes: Uint8Array<ArrayBuffer>;
+};
+
+/**
+ * Holds a night's recording files and their version. When the caller already has that version,
+ * `kind` is `unchanged` and `files` is absent.
+ */
+export type NightRecordings =
+  | { kind: "unchanged"; version: string }
+  | { kind: "changed"; version: string; files: Recording[] };
+
+/** Reports why a night's recording files couldn't be read. */
+export type RecordingsError = NightError | FileChanged | { kind: "unreadable"; cause: ReadFailed };
 
 /** Holds the URL that opens the waveform viewer at a stretch of one night. */
 export type WaveformLink = { link: string };
@@ -219,6 +278,79 @@ export class WaveformService {
                 return { signals, events: toEvents(events.rows) };
               }),
         );
+    });
+  }
+
+  /**
+   * Returns the whole of each BRP and PLD file that holds a segment's data for one night, in path
+   * order. Returns `unchanged` before it reads any file when `known` is the files' current version.
+   *
+   * Returns `file_changed` when a file is gone or its size differs from its size at import.
+   */
+  recordings(
+    { night }: WaveformNight,
+    known: string | null,
+    signal: AbortSignal,
+  ): ResultAsync<NightRecordings, RecordingsError> {
+    return inSpanAsync("waveform.recordings", (span) => {
+      const values = [night.toString()];
+
+      span.setAttributes({
+        "airway.waveform.pool": this.#runner.pool,
+        "airway.waveform.night": night.toString(),
+      });
+
+      const read = ({ path, kind, size }: RecordingFile): ResultAsync<Recording, RecordingsError> =>
+        readCpapFile(this.#ctx, path)
+          .mapErr((error): RecordingsError => {
+            if (isNotFound(error.cause)) {
+              return { kind: "file_changed", path };
+            }
+
+            this.#logger.error({ error, night: night.toString() }, "recording file is unreadable");
+
+            return { kind: "unreadable", cause: error };
+          })
+          .andThen((bytes) =>
+            bytes.byteLength === size
+              ? ok({ kind, name: basename(path), bytes })
+              : err<never, RecordingsError>({ kind: "file_changed", path }),
+          );
+
+      return this.#runner
+        .run(
+          [
+            { text: NIGHT, values },
+            { text: RECORDING_FILES, values },
+          ],
+          signal,
+        )
+        .andThen(([nights, listed]): ResultAsync<NightRecordings, RecordingsError> => {
+          if (nights.rows.length === 0) {
+            return errAsync({ kind: "not_found" });
+          }
+
+          const files = toRecordingFiles(listed.rows);
+          const version = recordingsVersion(files);
+
+          span.setAttributes({
+            "airway.waveform.files": files.length,
+            "airway.waveform.unchanged": version === known,
+          });
+
+          if (version === known) {
+            return okAsync({ kind: "unchanged", version });
+          }
+
+          return ResultAsync.combine(files.map(read)).map((recordings) => {
+            span.setAttribute(
+              "airway.waveform.bytes_read",
+              recordings.reduce((total, { bytes }) => total + bytes.byteLength, 0),
+            );
+
+            return { kind: "changed", version, files: recordings };
+          });
+        });
     });
   }
 
