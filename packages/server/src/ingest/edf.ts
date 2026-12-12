@@ -21,14 +21,11 @@ import {
 } from "@airway/edf/file";
 import {
   FIXED_BYTES,
-  isReadable,
   readHeader,
-  recordBytes,
   type EdfFileHeaders,
   type EdfReadError,
   type EdfWarning,
 } from "@airway/edf/header";
-import type { RecordRange } from "@airway/edf/signals";
 import type { Logger } from "../logger.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
@@ -235,95 +232,6 @@ export function readEdfFile(
         if (file.badRecords.length > 0) {
           logger.warn({ badRecords: file.badRecords }, "EDF records don't match their Crc16");
         }
-
-        return read;
-      });
-  });
-}
-
-/**
- * Reports that a file's size differs from its size at import, or that the file is gone. The
- * records that ingest read are then at other offsets, or missing.
- */
-export type FileChanged = { kind: "file_changed"; path: string };
-
-/** Selects what `readEdfRecords` reads from one file. */
-export type RecordsRequest = {
-  /** `size` is the file's size in bytes when ingest imported it. */
-  size: number;
-  /**
-   * Returns the records to read once the header is known. `readEdfRecords` cuts the range to the
-   * records that the file has.
-   */
-  range: (file: EdfFileHeaders) => Required<RecordRange>;
-};
-
-/**
- * Holds the records that `readEdfRecords` read. `fromRecord` is the number of the first record
- * read. `bytes` holds only those records and starts at the first byte of a record, so
- * `signalView` and `readRecords` can decode it.
- */
-export type EdfRecords = {
-  file: EdfFileHeaders;
-  fromRecord: number;
-  bytes: Uint8Array;
-};
-
-/**
- * Reads the header of the EDF file at `path` and then only the records that `request.range`
- * selects, in an `edf.read_records` span. `path` is relative to the CPAP data folder. The span
- * records the path, the number of records read, and their bytes.
- *
- * Returns `file_changed` before it reads any records when the file is gone or its size differs
- * from `request.size`. Returns an empty `bytes` for a file that holds only a header.
- */
-export function readEdfRecords(
-  ctx: Pick<AppContext, "config">,
-  path: string,
-  { size, range }: RecordsRequest,
-): ResultAsync<EdfRecords, EdfFileError | FileChanged> {
-  const changed: FileChanged = { kind: "file_changed", path };
-  const records = (handle: FileHandle): ResultAsync<EdfRecords, EdfFileError | FileChanged> =>
-    ResultAsync.fromPromise(handle.stat(), readFailed(path))
-      .andThen((stat) => (stat.size === size ? headerFromHandle(handle, path) : errAsync(changed)))
-      .andThen((file) => {
-        if (file.size.verdict === "reject") {
-          return errAsync(withPath(path)({ kind: "size_rejected", reason: file.size.reason }));
-        }
-
-        const onDisk = isReadable(file) ? file.size.records : 0;
-        const wanted = range(file);
-        const fromRecord = Math.min(Math.max(wanted.fromRecord, 0), onDisk);
-        const toRecord = Math.min(Math.max(wanted.toRecord, fromRecord), onDisk);
-        const stride = recordBytes(file);
-        const length = (toRecord - fromRecord) * stride;
-
-        return ResultAsync.fromPromise(
-          handle.read(
-            new Uint8Array(length),
-            0,
-            length,
-            file.header.headerBytes + fromRecord * stride,
-          ),
-          readFailed(path),
-        ).map(({ buffer, bytesRead }) => ({
-          file,
-          fromRecord,
-          bytes: buffer.subarray(0, bytesRead),
-        }));
-      });
-
-  return inSpanAsync("edf.read_records", (span) => {
-    span.setAttribute("airway.file.path", path);
-
-    return ResultAsync.fromPromise(open(join(ctx.config.cpapDataPath, path), "r"), readFailed(path))
-      .orElse((error) => errAsync(isNotFound(error.cause) ? changed : error))
-      .andThen((handle) => closeAfter(handle, records(handle)))
-      .map((read) => {
-        span.setAttributes({
-          "edf.records_read": read.bytes.byteLength / recordBytes(read.file),
-          "airway.file.bytes_read": read.bytes.byteLength,
-        });
 
         return read;
       });
