@@ -1,0 +1,26 @@
+/* With `pan-y`, the browser scrolls the page for a vertical touch drag and sends the other touches
+   to `useWindowGestures`. A mouse drag across the lanes selects a time range, so
+   `user-select: none` stops the drag from selecting the page's text. */
+.chart {
+  position: relative;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+/* The box over the selected time range. The box ignores pointer events, so the chart under it
+   still shows a tooltip. */
+.selection {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-inline: var(--rule-width) solid var(--color-focus-ring);
+  pointer-events: none;
+
+  &::before {
+    position: absolute;
+    inset: 0;
+    background: var(--color-focus-ring);
+    content: "";
+    opacity: 0.15;
+  }
+}

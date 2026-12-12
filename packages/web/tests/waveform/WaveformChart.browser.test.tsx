@@ -1,5 +1,6 @@
 import type { WaveformData } from "@airway/contract/api/waveform";
 import { expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { echarts, type EChartsType } from "../../src/charts/echarts.ts";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
@@ -14,6 +15,7 @@ type Rendered = {
   container: HTMLElement;
   chart: EChartsType;
   onMove: ReturnType<typeof vi.fn<(range: TimeRange) => void>>;
+  onSelect: ReturnType<typeof vi.fn<(selection: TimeRange | null) => void>>;
   show: (range: TimeRange, data?: WaveformData) => Promise<void>;
 };
 
@@ -25,14 +27,22 @@ const LABELS_SHOWN = [false, false, false, true, false];
 
 /**
  * Renders the chart for `RANGE` and waits for ECharts to draw it. Returns the chart's container,
- * its ECharts instance, the `onMove` mock, and `show`, which renders the chart again with another
- * stretch. `show` passes the signals for `RANGE` unless the caller passes other signals.
+ * its ECharts instance, the `onMove` and `onSelect` mocks, and `show`, which renders the chart
+ * again with another stretch. `show` passes the signals for `RANGE` unless the caller passes other signals.
  */
 async function renderChart(): Promise<Rendered> {
   const onMove = vi.fn<(range: TimeRange) => void>();
+  const onSelect = vi.fn<(selection: TimeRange | null) => void>();
   const chartOn = (range: TimeRange, data = DATA): React.JSX.Element => (
     <HomeZoneProvider value="America/New_York">
-      <WaveformChart data={data} extent={EXTENT} onMove={onMove} range={range} />
+      <WaveformChart
+        data={data}
+        extent={EXTENT}
+        onMove={onMove}
+        onSelect={onSelect}
+        range={range}
+        selection={null}
+      />
     </HomeZoneProvider>
   );
   const screen = await render(chartOn(RANGE));
@@ -58,6 +68,7 @@ async function renderChart(): Promise<Rendered> {
     container,
     chart,
     onMove,
+    onSelect,
     show: async (range, data) => {
       await screen.rerender(chartOn(range, data));
     },
@@ -291,15 +302,15 @@ it("zooms around the pointer for a wheel event and prevents the page's scroll", 
 });
 
 /**
- * Presses a pointer of `pointerType` at the lanes' middle, moves it left by a tenth of the lanes'
- * width in two steps, and lifts it.
+ * Presses a finger at the lanes' middle, moves it left by a tenth of the lanes' width in two
+ * steps, and lifts it.
  */
-function dragLeft(container: HTMLElement, pointerType: "touch" | "mouse"): void {
+function dragLeft(container: HTMLElement): void {
   const { left, top, width } = container.getBoundingClientRect();
   const pointer = (type: string, x: number): PointerEvent =>
     new PointerEvent(type, {
       pointerId: 7,
-      pointerType,
+      pointerType: "touch",
       isPrimary: true,
       buttons: type === "pointerup" ? 0 : 1,
       clientX: left + x,
@@ -317,7 +328,7 @@ function dragLeft(container: HTMLElement, pointerType: "touch" | "mouse"): void 
 it("pans later by the dragged share of the width when a finger drags left", async () => {
   const { container, onMove } = await renderChart();
 
-  dragLeft(container, "touch");
+  dragLeft(container);
 
   const moved = onMove.mock.lastCall?.[0] ?? RANGE;
   const shift = moved.from.epochMilliseconds - RANGE.from.epochMilliseconds;
@@ -329,10 +340,38 @@ it("pans later by the dragged share of the width when a finger drags left", asyn
   expect(shift).toBeLessThanOrEqual(30_000);
 });
 
-it("ignores a mouse drag", async () => {
-  const { container, onMove } = await renderChart();
+it("selects the dragged time range when the mouse drags left, and leaves the window unchanged", async () => {
+  const { container, onMove, onSelect } = await renderChart();
+  const { width } = container.getBoundingClientRect();
 
-  dragLeft(container, "mouse");
+  // The stretch is 300 s long, so the drag runs from 225 s to 75 s after the stretch's start.
+  await userEvent.dragAndDrop(container, container, {
+    sourcePosition: { x: width * 0.75, y: 100 },
+    targetPosition: { x: width * 0.25, y: 100 },
+  });
 
   expect(onMove).not.toHaveBeenCalled();
+  expect(onSelect.mock.lastCall).toStrictEqual([stretch("03:13:15", "03:15:45")]);
+});
+
+it("clears the selection when the mouse moves less than 3 pixels during a press", async () => {
+  const { container, onSelect } = await renderChart();
+  const { width } = container.getBoundingClientRect();
+
+  // On a chart this wide, 2 pixels cover more than a second of the stretch.
+  await userEvent.dragAndDrop(container, container, {
+    sourcePosition: { x: width / 2, y: 100 },
+    targetPosition: { x: width / 2 + 2, y: 100 },
+  });
+
+  expect(onSelect).toHaveBeenCalled();
+  expect(onSelect.mock.lastCall).toStrictEqual([null]);
+});
+
+it("clears the selection when the mouse clicks without a drag", async () => {
+  const { container, onSelect } = await renderChart();
+
+  await userEvent.click(container);
+
+  expect(onSelect.mock.calls).toStrictEqual([[null]]);
 });

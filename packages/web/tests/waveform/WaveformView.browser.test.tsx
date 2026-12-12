@@ -5,7 +5,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render, type RenderResult } from "vitest-browser-react";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import type { TimeRange } from "../../src/waveform/extent.ts";
@@ -52,9 +52,9 @@ async function renderView(props: Partial<WaveformViewProps> = {}): Promise<Rende
   return await render(<RouterProvider router={router} />);
 }
 
-/** Returns the address that the "Add note" link opens. */
+/** Returns the address that the "Add note" or "Add note for selection" link opens. */
 function addNoteUrl(screen: RenderResult): URL {
-  const link = screen.getByRole("link", { name: "Add note" }).element();
+  const link = screen.getByRole("link", { name: "Add note", exact: false }).element();
 
   return new URL(link instanceof HTMLAnchorElement ? link.href : "");
 }
@@ -231,4 +231,80 @@ it("omits the Add note link for a night without sessions or recordings", async (
     .element(screen.getByRole("heading", { name: "No recordings for this night" }))
     .toBeVisible();
   await expect.element(screen.getByRole("link", { name: "Add note" })).not.toBeInTheDocument();
+});
+
+/**
+ * Drags the mouse across the chart from `from` to `to`. Each is a share of the chart's width, so
+ * 0.25 is a quarter of the way through the stretch.
+ */
+async function dragAcross(screen: RenderResult, from: number, to: number): Promise<void> {
+  const chart = screen.getByRole("img", CHART);
+  const { width } = chart.element().getBoundingClientRect();
+
+  await userEvent.dragAndDrop(chart, chart, {
+    sourcePosition: { x: from * width, y: 100 },
+    targetPosition: { x: to * width, y: 100 },
+  });
+}
+
+it("selects the time range of a mouse drag across the lanes, and Add note for selection opens a note for the selection", async () => {
+  const screen = await renderView();
+
+  await expect
+    .element(screen.getByText("Drag across the signals to select a time range"))
+    .toBeVisible();
+
+  // The stretch is 300 s long, so the drag runs from 75 s to 225 s after the stretch's start.
+  await dragAcross(screen, 0.25, 0.75);
+
+  await expect
+    .element(
+      screen.getByText("Selected 3:13:15 AM – 3:15:45 AM EST · 150 s · Esc clears the selection"),
+    )
+    .toBeVisible();
+  await expect.element(screen.getByRole("link", { name: "Add note for selection" })).toBeVisible();
+  await expect
+    .element(screen.getByText("Opens a note for 3:13:15 AM – 3:15:45 AM EST"))
+    .toBeVisible();
+  expect(Object.fromEntries(addNoteUrl(screen).searchParams)).toStrictEqual({
+    night: "2030-01-07",
+    from: "2030-01-08T08:13:15Z",
+    to: "2030-01-08T08:15:45Z",
+  });
+});
+
+it("clears the selection on Escape, and Add note opens a note for the stretch again", async () => {
+  const screen = await renderView();
+  await dragAcross(screen, 0.25, 0.75);
+  await expect.element(screen.getByRole("link", { name: "Add note for selection" })).toBeVisible();
+
+  await userEvent.keyboard("{Escape}");
+
+  await expect.element(screen.getByText(/^Selected/v)).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("link", { name: "Add note", exact: true })).toBeVisible();
+  expect(Object.fromEntries(addNoteUrl(screen).searchParams)).toStrictEqual({
+    night: "2030-01-07",
+    from: "2030-01-08T08:12:00Z",
+    to: "2030-01-08T08:17:00Z",
+  });
+});
+
+it("clears the selection when the mouse clicks the lanes", async () => {
+  const screen = await renderView();
+  await dragAcross(screen, 0.25, 0.75);
+  await expect.element(screen.getByText(/^Selected/v)).toBeVisible();
+
+  await screen.getByRole("img", CHART).click();
+
+  await expect.element(screen.getByText(/^Selected/v)).not.toBeInTheDocument();
+});
+
+it("shows the same selection after the stretch moves", async () => {
+  const screen = await renderView();
+  await dragAcross(screen, 0.25, 0.75);
+  await expect.element(screen.getByText(/^Selected/v)).toBeVisible();
+
+  await screen.getByRole("button", { name: "Next event" }).click();
+
+  await expect.element(screen.getByText(/^Selected 3:13:15 AM – 3:15:45 AM EST/v)).toBeVisible();
 });
