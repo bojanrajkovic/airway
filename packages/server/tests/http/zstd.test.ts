@@ -10,6 +10,13 @@ const app = new Hono()
   .use(zstd)
   .get("/large", (c) => c.json(LARGE))
   .get("/small", (c) => c.json(SMALL))
+  .get("/form", () => {
+    const form = new FormData();
+
+    form.append("brp", new Blob([new Uint8Array(4000)]), "20300107_221500_BRP.edf");
+
+    return new Response(form);
+  })
   .get("/text", (c) => c.text("x".repeat(4000)));
 
 const get = async (path: string, acceptEncoding?: string): Promise<Response> =>
@@ -28,6 +35,16 @@ describe("zstd", () => {
     expect(response.headers.get("Content-Length")).toBe(String(body.byteLength));
     expect(body.byteLength).toBeLessThan(JSON.stringify(LARGE).length / 4);
     expect(JSON.parse(zstdDecompressSync(body).toString())).toStrictEqual(LARGE);
+  });
+
+  it("compresses a multipart/form-data response", async () => {
+    const response = await get("/form", "zstd");
+    const body = zstdDecompressSync(Buffer.from(await response.arrayBuffer()));
+
+    expect(response.headers.get("Content-Encoding")).toBe("zstd");
+    expect(response.headers.get("Vary")).toBe("Accept-Encoding");
+    expect(body.byteLength).toBeGreaterThan(4000);
+    expect(body.includes('name="brp"; filename="20300107_221500_BRP.edf"')).toBe(true);
   });
 
   it.each([

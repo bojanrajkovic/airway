@@ -13,6 +13,7 @@ import { createServices } from "../runtime/services.ts";
 import type { Readiness } from "../runtime/startup.ts";
 import { createContext } from "../trpc/context.ts";
 import { appRouter } from "../trpc/router.ts";
+import { routes as waveformRoutes } from "../waveform/routes.ts";
 import { httpRoute } from "./route.ts";
 import { zstd } from "./zstd.ts";
 
@@ -66,10 +67,12 @@ export function createApp(ctx: AppContext, { webRoot, readiness }: AppOptions): 
   // requireAuthor is mounted here, rather than in each module, so it covers every route under these
   // paths.
   app.use("/trpc/*", requireAuthor(ctx, Channel.Web));
+  app.use("/recordings/*", requireAuthor(ctx, Channel.Web));
   app.use("/mcp", requireAuthor(ctx, Channel.Mcp));
 
-  // zstd runs only on /trpc/*, so /mcp responses stay uncompressed.
+  // zstd runs only on /trpc/* and /recordings/*, so /mcp responses stay uncompressed.
   app.use("/trpc/*", zstd);
+  app.use("/recordings/*", zstd);
   app.use(
     "/trpc/*",
     trpcServer({
@@ -82,6 +85,7 @@ export function createApp(ctx: AppContext, { webRoot, readiness }: AppOptions): 
   );
 
   app.route("/mcp", mcpRoutes(ctx, services));
+  app.route("/recordings", waveformRoutes(services));
 
   if (webRoot !== undefined) {
     // Built assets have hashed names, so a request for a missing asset returns 404 instead of the

@@ -229,6 +229,47 @@ A window that overlaps no segment returns the four signals with empty lists of p
 
 The `waveform.window` span records the night, the pool, the bucket count, the number of files read, and the bytes read.
 
+## Recording files
+
+`GET /recordings/<night>` returns a night's recording files whole: each BRP and PLD file that holds a segment's data. The server sends the files as they are in the CPAP data folder, so the caller decodes them with `@airway/edf`, as ingest does.
+
+The body is `multipart/form-data`, which `Response.formData()` parses. Each part holds one file. The part's name is the file's kind, `brp` or `pld`, and its filename is the file's name. The parts are in path order. The `zstd` middleware compresses the body ([Server](server.md#trpc)).
+
+`WaveformService.recordings` reads the night in two steps:
+
+1. One transaction reads the night's row, and reads each file's path, kind, size, and SHA-256 from `derived.files`. `recordingsVersion` hashes the paths and SHA-256 values into the night's version. The version changes when ingest imports a file whose bytes changed, and when ingest adds or removes one of the night's files.
+2. The service reads each file whole and compares its size with the size at import.
+
+The version is the response's `ETag`. The tag is weak, because the compressed and the uncompressed body share it. `Cache-Control: private, no-cache` lets the browser store the response and makes the browser revalidate it on every load, because an import can replace a night's files at any time. When the request's `If-None-Match` matches the current version, the service skips the second step and the server responds with `304 Not Modified`.
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant S as Server
+  B->>S: GET /recordings/2030-01-07
+  S->>S: Read the files' version from derived.files
+  S->>S: Read each file
+  S-->>B: 200 with ETag W/"<version>" and the files
+  Note over B: Stores the response
+  B->>S: GET /recordings/2030-01-07 with If-None-Match W/"<version>"
+  S->>S: Read the files' version from derived.files
+  S-->>B: 304 Not Modified
+  Note over B: Uses the stored files
+```
+
+For a failed request, the server returns `{ "error": "<kind>" }` with the status that tRPC uses for the same error.
+
+| Error | Status | Meaning |
+|---|---|---|
+| `bad_night` | 400 | The path's night isn't an ISO date |
+| `not_found` | 404 | The night is missing from `derived.nights` |
+| `file_changed` | 412 | A file is gone, or its size differs from its size at import. The next import reads it again. |
+| `timeout` | 408 | The query ran past the pool's statement timeout |
+| `unavailable` | 503 | The server couldn't reach the database |
+| `unreadable` | 500 | The server can't read a file. The service logs the cause. |
+
+The `waveform.recordings` span records the night, the pool, the number of files, whether the request's `If-None-Match` matched the version, and the bytes read.
+
 ## Downsampling
 
 `downsample` in `packages/server/src/waveform/downsample.ts` turns one file's samples for one signal into one piece. A piece's values are evenly spaced from its start time.
