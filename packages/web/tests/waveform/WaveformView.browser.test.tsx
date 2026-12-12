@@ -20,6 +20,7 @@ async function renderView(props: Partial<WaveformViewProps> = {}): Promise<Rende
       <WaveformView
         overview={OVERVIEW}
         range={RANGE}
+        settled={props.range ?? RANGE}
         signals={{ data: windowData(RANGE), error: null, isFetching: false }}
         onRetry={() => undefined}
         onMove={() => undefined}
