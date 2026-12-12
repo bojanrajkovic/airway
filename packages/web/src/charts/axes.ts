@@ -12,7 +12,6 @@ import {
 } from "../lib/format.ts";
 import type { Marker } from "./markers.ts";
 
-const MINUTES_PER_HOUR = 60;
 const MINUTES_PER_DAY = 1440;
 // Each step divides an hour or a day evenly, so its ticks fall on round wall-clock times.
 const TICK_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720];
@@ -29,7 +28,8 @@ const MONTHS_PER_YEAR = 12;
 // A night runs from noon to noon, and the night when clocks fall back has 25 hours.
 const LONGEST_NIGHT_HOURS = 25;
 const MIDNIGHT = new Temporal.PlainTime();
-const DISAMBIGUATIONS = ["earlier", "later"] as const;
+const MS_PER_MINUTE = 60_000;
+const NS_PER_MS = 1_000_000;
 
 /**
  * Resolves to a chart's time axis. An `instant` axis runs from `from` to `to`. A `night` axis has
@@ -89,7 +89,8 @@ const spansYears = (from: number, to: number, zone: string): boolean =>
 
 /**
  * Returns the instants from `from` to `to` whose wall time in `zone` is a multiple of `step`
- * minutes.
+ * minutes. The result includes both instants of a wall time that repeats when clocks fall back,
+ * and it omits a wall time that the clocks skip.
  */
 function ticksEvery(
   from: Temporal.Instant,
@@ -98,34 +99,27 @@ function ticksEvery(
   step: number,
 ): Temporal.Instant[] {
   const ticks: Temporal.Instant[] = [];
-  const lastDay = to.toZonedDateTimeISO(zone).toPlainDate();
+  const stepMs = step * MS_PER_MINUTE;
+  const last = to.epochMilliseconds;
 
-  for (
-    let day = from.toZonedDateTimeISO(zone).toPlainDate();
-    Temporal.PlainDate.compare(day, lastDay) <= 0;
-    day = day.add({ days: 1 })
-  ) {
-    for (let minute = 0; minute < MINUTES_PER_DAY; minute += step) {
-      const wall = day.toPlainDateTime({
-        hour: Math.floor(minute / MINUTES_PER_HOUR),
-        minute: minute % MINUTES_PER_HOUR,
-      });
+  let start: Temporal.ZonedDateTime | null = from.toZonedDateTimeISO(zone);
 
-      // A wall time that repeats when clocks fall back maps to two instants. A wall time that
-      // clocks skip maps to a different wall time, so the `equals` check drops it.
-      for (const disambiguation of DISAMBIGUATIONS) {
-        const zoned = wall.toZonedDateTime(zone, { disambiguation });
-        const instant = zoned.toInstant();
-        const inRange =
-          Temporal.Instant.compare(instant, from) >= 0 &&
-          Temporal.Instant.compare(instant, to) <= 0;
-        const repeat = ticks.at(-1)?.equals(instant) === true;
+  // Each pass adds the ticks in the stretch from `start` to the zone's next clock change. The
+  // zone's UTC offset is constant in that stretch, so its ticks are `step` minutes apart. `wall` is
+  // a tick's epoch milliseconds plus the offset, which counts wall-clock milliseconds from a
+  // midnight. Every step divides a day, so each multiple of `stepMs` is a multiple of `step`
+  // minutes past midnight.
+  while (start !== null && start.epochMilliseconds <= last) {
+    const next: Temporal.ZonedDateTime | null = start.getTimeZoneTransition("next");
+    const end = Math.min(last + 1, next?.epochMilliseconds ?? Infinity);
+    const offset = start.offsetNanoseconds / NS_PER_MS;
+    const firstWall = Math.ceil((start.epochMilliseconds + offset) / stepMs) * stepMs;
 
-        if (inRange && !repeat && zoned.toPlainDateTime().equals(wall)) {
-          ticks.push(instant);
-        }
-      }
+    for (let wall = firstWall; wall - offset < end; wall += stepMs) {
+      ticks.push(Temporal.Instant.fromEpochMilliseconds(wall - offset));
     }
+
+    start = next;
   }
 
   return ticks;

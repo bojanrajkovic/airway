@@ -45,6 +45,28 @@ describe("instantTicks", () => {
     ]);
   });
 
+  it("places ticks in time order between the two 1:30 AMs on the fall-back night", () => {
+    // The window runs from 1:30 AM EDT to 1:30 AM EST, which is an hour later.
+    expect(labels("2026-11-01T05:30Z", "2026-11-01T06:30Z", "America/New_York", 6)).toEqual([
+      "1:30 AM EDT",
+      "1:45 AM EDT",
+      "1:00 AM EST",
+      "1:15 AM EST",
+      "1:30 AM EST",
+    ]);
+  });
+
+  it("places a tick at the instant when clocks spring forward and skips the missing hour", () => {
+    // The window runs from 1:30 AM EST to 3:30 AM EDT, which is an hour later.
+    expect(labels("2026-03-08T06:30Z", "2026-03-08T07:30Z", "America/New_York", 6)).toEqual([
+      "1:30 AM EST",
+      "1:45 AM EST",
+      "3:00 AM EDT",
+      "3:15 AM EDT",
+      "3:30 AM EDT",
+    ]);
+  });
+
   it("picks the smallest step that produces at most maxTicks ticks", () => {
     expect(labels("2026-11-24T02:00Z", "2026-11-24T10:00Z", "America/New_York", 5)).toEqual([
       "10:00 PM EST",
