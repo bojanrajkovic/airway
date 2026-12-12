@@ -1,0 +1,61 @@
+.events {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  /* Keeps the three columns close together on a wide page. */
+  max-width: 560px;
+  padding-top: var(--space-16);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-body);
+}
+
+.none {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.time,
+.length {
+  font-variant-numeric: tabular-nums;
+}
+
+.length {
+  text-align: end;
+}
+
+.lengthHead {
+  display: block;
+  text-align: end;
+}
+
+.event {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.swatch {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  background: var(--color-text);
+
+  &[data-color="obstructive"] {
+    background: var(--color-event-obstructive);
+  }
+
+  &[data-color="central"] {
+    background: var(--color-event-central);
+  }
+
+  &[data-color="hypopnea"] {
+    background: var(--color-event-hypopnea);
+  }
+
+  &[data-color="unclassified"] {
+    background: var(--color-event-unclassified);
+  }
+}

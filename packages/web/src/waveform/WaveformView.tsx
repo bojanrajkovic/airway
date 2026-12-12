@@ -5,7 +5,8 @@ import { Button } from "../ui/aria/Button.tsx";
 import { CopyMessage } from "../ui/CopyMessage.tsx";
 import { EmptyState } from "../ui/EmptyState.tsx";
 import { useCopyLink } from "../ui/useCopyLink.ts";
-import { gapsIn, nightExtent } from "./extent.ts";
+import { EventsInView } from "./EventsInView.tsx";
+import { gapsIn, nightExtent, type TimeRange } from "./extent.ts";
 import { OverviewStrip } from "./OverviewStrip.tsx";
 import { sessionLabel } from "./sessions.ts";
 import { WaveformLanes, type WaveformLanesProps } from "./WaveformLanes.tsx";
@@ -13,10 +14,15 @@ import styles from "./WaveformView.module.css";
 import { WindowPresets } from "./WindowPresets.tsx";
 
 /**
- * Resolves to a night's overview and the props that `WaveformLanes` takes. The view works out the
- * night's extent from the overview.
+ * Resolves to a night's overview, the props that `WaveformLanes` takes, and `settled`. `range` is
+ * the stretch that the viewer draws, which changes on every gesture event of a zoom or a pan.
+ * `settled` is the stretch in the page's address, which changes when a zoom or a pan settles. The
+ * view works out the night's extent from the overview.
  */
-export type WaveformViewProps = { overview: WaveformOverview } & Omit<WaveformLanesProps, "extent">;
+export type WaveformViewProps = { overview: WaveformOverview; settled: TimeRange } & Omit<
+  WaveformLanesProps,
+  "extent"
+>;
 
 /**
  * Renders the waveform viewer for a stretch of one night:
@@ -29,6 +35,7 @@ export type WaveformViewProps = { overview: WaveformOverview } & Omit<WaveformLa
  * - `WaveformLanes` draws the stretch's signals. A zoom or a pan on the lanes calls `onMove`.
  * - `OverviewStrip` shows where the stretch is in the whole night, and moving its box calls
  *   `onMove`.
+ * - `EventsInView` lists the events in `settled`, so the table changes once per zoom or pan.
  *
  * For a night without sessions or recordings, the viewer shows "No recordings for this night" in
  * place of the signals.
@@ -36,6 +43,7 @@ export type WaveformViewProps = { overview: WaveformOverview } & Omit<WaveformLa
 export function WaveformView({
   overview,
   range,
+  settled,
   signals,
   onRetry,
   onMove,
@@ -89,6 +97,7 @@ export function WaveformView({
             />
           </section>
           <OverviewStrip extent={extent} onMove={onMove} overview={overview} range={range} />
+          <EventsInView events={overview.events} range={settled} />
         </>
       )}
     </>
