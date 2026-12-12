@@ -195,6 +195,43 @@ test("Add note opens the new note form with the night and the stretch filled in"
   expect(Object.fromEntries(searchParams)).toEqual({ night, from, to });
 });
 
+test("a mouse drag across the lanes selects a time range, and Add note for selection opens the new note form with that time range filled in", async ({
+  page,
+}) => {
+  const fiveMinutes = fiveMinuteLink();
+  const [night, from] = fiveMinutes.split("/").slice(-3);
+  const chart = page.getByRole("img", { name: /^Flow, pressure, leak, and flow limitation, /v });
+  await page.goto(fiveMinutes);
+  await expect(chart).toBeVisible();
+  const box = await chart.boundingBox();
+
+  if (box === null || from === undefined) {
+    throw new Error("The chart has no box, or the link has no start time.");
+  }
+
+  // The stretch is 300 s long, so the drag runs from 60 s to 180 s after the stretch's start.
+  await page.mouse.move(box.x + box.width * 0.2, box.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y + 100, { steps: 5 });
+  await page.mouse.up();
+
+  await expect(page.getByText(/^Selected .+ · 120 s · Esc clears the selection$/v)).toBeVisible();
+
+  await page.getByRole("link", { name: "Add note for selection" }).click();
+
+  await expect(
+    page.getByText("The waveform viewer filled in the night and the time range."),
+  ).toBeVisible();
+
+  const start = Temporal.Instant.from(from);
+
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
+    night,
+    from: start.add({ seconds: 60 }).toString(),
+    to: start.add({ seconds: 180 }).toString(),
+  });
+});
+
 test("a night that airway hasn't imported shows the not-found panel", async ({ page }) => {
   await page.goto(noonToNoon(Temporal.PlainDate.from("2019-01-01")));
 
