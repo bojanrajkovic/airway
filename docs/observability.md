@@ -36,6 +36,8 @@ Every span and metric carries `service.name` `airway`, `service.version` from `A
 
 The HTTP instrumentation creates a span for each inbound request, except kubelet probes (`/healthz` and `/readyz`). `/readyz` suppresses tracing around its database check, which would otherwise start a root `pg` span on every probe. Every span's `url.query` is blanked, because query strings are noisy and don't help debugging.
 
+The HTTP app records each request's Hono route template, such as `/trpc/*` or `/assets/*`, as `http.route` on the server span and on `http.server.request.duration`. The instrumentation names the span after the method and route, such as `GET /trpc/*`, so you can filter traces by route. Requests for the web app's pages match its fallback route, `/*`. When no route matches, the instrumentation leaves `http.route` unset and names the span after the method alone, such as `GET`.
+
 The instrumentation records a client span for each Postgres query and for each connection taken from a pool. The query's span records the SQL text, which `libpg-query` normalizes the way `pg_stat_statements` does: every literal becomes `$1`, `$2`, and so on. You can find a slow query by its text. The values in SQL that a person types into the SQL view, or that an agent sends, are replaced before the text is recorded. SQL that doesn't parse is recorded blank. Bound values are never recorded.
 
 ```
