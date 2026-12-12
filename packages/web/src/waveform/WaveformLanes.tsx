@@ -22,15 +22,20 @@ export type WindowSignals = { data: WaveformData | undefined; error: unknown; is
  * - `range`: the stretch that the lanes show
  * - `extent`: the night's extent
  * - `signals`: the stretch's signals, or the state of the night's load
+ * - `selection`: the selected time range, or null
  * - `onRetry`: the function that Retry calls
  * - `onMove`: the function that receives the next stretch for each zoom or pan event
+ * - `onSelect`: the function that receives the selection for each event of a mouse drag, or null
+ *   for a click
  */
 export type WaveformLanesProps = {
   range: TimeRange;
   extent: TimeRange;
   signals: WindowSignals;
+  selection: TimeRange | null;
   onRetry: () => void;
   onMove: (range: TimeRange) => void;
+  onSelect: (selection: TimeRange | null) => void;
 };
 
 /**
@@ -46,11 +51,22 @@ export function WaveformLanes({
   range,
   extent,
   signals: { data, error, isFetching },
+  selection,
   onRetry,
   onMove,
+  onSelect,
 }: WaveformLanesProps): React.JSX.Element {
   if (data !== undefined) {
-    return <WaveformChart data={data} extent={extent} onMove={onMove} range={range} />;
+    return (
+      <WaveformChart
+        data={data}
+        extent={extent}
+        onMove={onMove}
+        onSelect={onSelect}
+        range={range}
+        selection={selection}
+      />
+    );
   }
 
   if (error !== null) {
