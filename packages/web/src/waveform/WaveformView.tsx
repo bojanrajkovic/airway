@@ -5,6 +5,7 @@ import { Button } from "../ui/aria/Button.tsx";
 import { CopyMessage } from "../ui/CopyMessage.tsx";
 import { EmptyState } from "../ui/EmptyState.tsx";
 import { useCopyLink } from "../ui/useCopyLink.ts";
+import { EventNav } from "./EventNav.tsx";
 import { EventsInView } from "./EventsInView.tsx";
 import { gapsIn, nightExtent, type TimeRange } from "./extent.ts";
 import { OverviewStrip } from "./OverviewStrip.tsx";
@@ -31,6 +32,7 @@ export type WaveformViewProps = { overview: WaveformOverview; settled: TimeRange
  *   in the home time zone.
  * - "Copy link" copies the address of this night and stretch.
  * - `WindowPresets` has a button for each preset stretch, and pressing a button calls `onMove`.
+ * - `EventNav` has the "Previous event" and "Next event" buttons, and pressing one calls `onMove`.
  * - One line lists each part of the stretch that no recording covers.
  * - `WaveformLanes` draws the stretch's signals. A zoom or a pan on the lanes calls `onMove`.
  * - `OverviewStrip` shows where the stretch is in the whole night, and moving its box calls
@@ -81,7 +83,10 @@ export function WaveformView({
       ) : (
         <>
           <section aria-label="Signals" className={styles.signals}>
-            <WindowPresets extent={extent} onMove={onMove} range={range} sessions={sessions} />
+            <div className={styles.controls}>
+              <WindowPresets extent={extent} onMove={onMove} range={range} sessions={sessions} />
+              <EventNav events={overview.events} extent={extent} onMove={onMove} range={range} />
+            </div>
             {gaps.length > 0 && (
               <p className={styles.gaps}>
                 No recording{" "}
