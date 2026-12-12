@@ -1,4 +1,11 @@
-import { afterEach, expect, it, vi } from "vitest";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
 import { render, type RenderResult } from "vitest-browser-react";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import type { TimeRange } from "../../src/waveform/extent.ts";
@@ -11,24 +18,45 @@ const RANGE = stretch("03:12:00", "03:17:00");
 // Matches the chart for any stretch.
 const CHART = { name: "Flow, pressure, leak, and flow limitation", exact: false };
 
+// Each test starts on a page narrower than 1024 px, so the viewer renders its narrow layout.
+beforeEach(async () => {
+  await page.viewport(414, 896);
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// The viewer's "Add note" link needs a router, so `renderView` renders the viewer as a router's
+// root route.
 async function renderView(props: Partial<WaveformViewProps> = {}): Promise<RenderResult> {
-  return await render(
-    <HomeZoneProvider value="America/New_York">
-      <WaveformView
-        overview={OVERVIEW}
-        range={RANGE}
-        settled={props.range ?? RANGE}
-        signals={{ data: windowData(RANGE), error: null, isFetching: false }}
-        onRetry={() => undefined}
-        onMove={() => undefined}
-        {...props}
-      />
-    </HomeZoneProvider>,
-  );
+  const router = createRouter({
+    routeTree: createRootRoute({
+      component: () => (
+        <HomeZoneProvider value="America/New_York">
+          <WaveformView
+            overview={OVERVIEW}
+            range={RANGE}
+            settled={props.range ?? RANGE}
+            signals={{ data: windowData(RANGE), error: null, isFetching: false }}
+            onRetry={() => undefined}
+            onMove={() => undefined}
+            {...props}
+          />
+        </HomeZoneProvider>
+      ),
+    }),
+    history: createMemoryHistory({ initialEntries: ["/waveform"] }),
+  });
+
+  return await render(<RouterProvider router={router} />);
+}
+
+/** Returns the address that the "Add note" link opens. */
+function addNoteUrl(screen: RenderResult): URL {
+  const link = screen.getByRole("link", { name: "Add note" }).element();
+
+  return new URL(link instanceof HTMLAnchorElement ? link.href : "");
 }
 
 /** Returns the `signals` prop for a night whose recordings failed to load with HTTP status `status`. */
@@ -156,4 +184,51 @@ it("disables an event button when no event is on the button's side of the stretc
 
   await expect.element(screen.getByRole("button", { name: "Next event" })).toBeDisabled();
   await expect.element(screen.getByRole("button", { name: "Previous event" })).toBeEnabled();
+});
+
+it("links Add note to the new note form, with the night and the settled stretch as search params", async () => {
+  // The viewer draws a stretch that is still moving. The link uses the settled stretch.
+  const screen = await renderView({
+    range: stretch("03:12:00.250", "03:17:00.250"),
+    settled: stretch("03:13:30", "03:14:10"),
+  });
+
+  await expect.element(screen.getByRole("link", { name: "Add note" })).toBeVisible();
+
+  const url = addNoteUrl(screen);
+
+  expect(url.pathname).toBe("/notes/new");
+  expect(Object.fromEntries(url.searchParams)).toStrictEqual({
+    night: "2030-01-07",
+    from: "2030-01-08T08:13:30Z",
+    to: "2030-01-08T08:14:10Z",
+  });
+});
+
+it("shows the settled stretch's times under Add note on a narrow page", async () => {
+  const screen = await renderView({ settled: stretch("03:13:30", "03:14:10") });
+
+  await expect
+    .element(screen.getByText("Opens a note for 3:13:30 AM – 3:14:10 AM EST"))
+    .toBeVisible();
+});
+
+it("shows Add note beside Copy link, without the line of times, on a page at least 1024 px wide", async () => {
+  await page.viewport(1280, 800);
+  const screen = await renderView();
+  const addNote = screen.getByRole("link", { name: "Add note" }).element();
+  const copy = screen.getByRole("button", { name: "Copy link" }).element();
+
+  await expect.element(screen.getByRole("link", { name: "Add note" })).toBeVisible();
+  expect(addNote.getBoundingClientRect().top).toBe(copy.getBoundingClientRect().top);
+  await expect.element(screen.getByText(/^Opens a note for/v)).not.toBeInTheDocument();
+});
+
+it("omits the Add note link for a night without sessions or recordings", async () => {
+  const screen = await renderView({ overview: { ...OVERVIEW, sessions: [], segments: [] } });
+
+  await expect
+    .element(screen.getByRole("heading", { name: "No recordings for this night" }))
+    .toBeVisible();
+  await expect.element(screen.getByRole("link", { name: "Add note" })).not.toBeInTheDocument();
 });
