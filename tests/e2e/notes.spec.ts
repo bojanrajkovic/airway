@@ -55,3 +55,61 @@ test("adds a note, finds its trends marker, deletes it, and restores it with Und
 
   await deleteNote();
 });
+
+test("a link with a night and a time range fills in the new note form", async ({ page }) => {
+  const from = night.toZonedDateTime({ timeZone: "America/Chicago", plainTime: "22:10:05" });
+  const range = `from=${from.toInstant().toString()}&to=${from.add({ seconds: 40 }).toInstant().toString()}`;
+  await page.goto(`/notes/new?night=${night.toString()}&${range}`);
+
+  await expect(
+    page.getByText("The waveform viewer filled in the night and the time range."),
+  ).toBeVisible();
+  await expect(page.getByText(/, 10:10:05 PM C[DS]T$/v)).toBeVisible();
+  await expect(page.getByText(/, 10:10:45 PM C[DS]T$/v)).toBeVisible();
+
+  await page.getByRole("button", { name: /Category/v }).click();
+  await page.getByRole("option", { name: "other" }).click();
+  await page.getByRole("textbox", { name: "Body" }).fill("Synthetic note from a waveform link.");
+  await page.getByRole("button", { name: "Save note" }).click();
+
+  // The router drops the link's params from the note's address.
+  await expect(page).toHaveURL(/\/notes\/\d+$/v);
+  const noteUrl = page.url();
+  await expect(
+    page
+      .getByRole("main")
+      .getByText(/10:10:05 PM/v)
+      .first(),
+  ).toBeVisible();
+
+  // Picking a category leaves the link's params in the address, so the form still shows what the
+  // person typed.
+  await page.goto(`/notes/new?night=${night.toString()}&${range}`);
+  await page.getByRole("textbox", { name: "Body" }).fill("A second synthetic note.");
+  await page
+    .getByRole("radiogroup", { name: "Category" })
+    .getByRole("radio", { name: "other" })
+    .click();
+  await expect(page).toHaveURL(
+    ({ searchParams }) =>
+      searchParams.get("category") === "other" && searchParams.get("night") === night.toString(),
+  );
+  await expect(page.getByRole("textbox", { name: "Body" })).toHaveValue("A second synthetic note.");
+
+  await page.goto(noteUrl);
+
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Delete note" }).click();
+  await expect(page.getByRole("heading", { name: "No notes yet" })).toBeVisible();
+});
+
+test("a link with a time that doesn't parse opens an empty form with a notice", async ({
+  page,
+}) => {
+  await page.goto(`/notes/new?night=${night.toString()}&from=soon&to=later`);
+
+  await expect(
+    page.getByText("This link's night or time range isn't valid, so the form starts empty."),
+  ).toBeVisible();
+  await expect(page.getByRole("spinbutton", { name: /^month, First night/v })).toHaveText("mm");
+});

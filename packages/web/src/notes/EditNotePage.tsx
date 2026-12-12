@@ -81,6 +81,7 @@ export function EditNotePage(): React.JSX.Element {
   const common = {
     title: "Edit note",
     initial: toFormValues(note, zone),
+    notice: null,
     storedRange:
       note.startsAt === null || note.endsAt === null
         ? null

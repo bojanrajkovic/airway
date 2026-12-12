@@ -20,7 +20,7 @@ import { parseSearch, readExploreQuery, stringifySearch } from "./explore/search
 import { AppShell } from "./layout/AppShell.tsx";
 import { RouteError } from "./layout/RouteError.tsx";
 import { RouteNotFound } from "./layout/RouteNotFound.tsx";
-import { NotesSearch, parseNoteId } from "./notes/params.ts";
+import { NewNoteSearch, NotesSearch, parseNoteId } from "./notes/params.ts";
 import { notesQueries } from "./notes/queries.ts";
 import { defaultRange, parseTrendsParams, TrendsSearch } from "./trends/params.ts";
 import { trendsQueries } from "./trends/queries.ts";
@@ -251,9 +251,11 @@ const notesRoute = createRoute({
   },
 }).lazy(async () => (await import("./routes/notes.lazy.tsx")).NotesRoute);
 
-const newNoteRoute = createRoute({ getParentRoute: () => notesRoute, path: "new" }).lazy(
-  async () => (await import("./routes/notes.lazy.tsx")).NewNoteRoute,
-);
+const newNoteRoute = createRoute({
+  getParentRoute: () => notesRoute,
+  path: "new",
+  validateSearch: NewNoteSearch,
+}).lazy(async () => (await import("./routes/notes.lazy.tsx")).NewNoteRoute);
 
 // Both note routes show the not-found panel when the ID isn't a positive integer or when
 // `notes.get` returns `NOT_FOUND`.
@@ -331,6 +333,10 @@ export function createAppRouter({ context, history }: AppRouterOptions): AppRout
     // Leaves `:` unencoded in path params, so a waveform address shows a time as `08:12:00Z`
     // instead of `08%3A12%3A00Z`.
     pathParamsAllowedCharacters: [":"],
+    // A link that keeps the current search params keeps only the ones that the next page reads.
+    // A note's page reads `category`, so a link from /notes/new to a note drops the form's `night`,
+    // `from`, and `to`.
+    search: { strict: true },
     ...(history === undefined ? {} : { history }),
     defaultErrorComponent: RouteError,
     defaultNotFoundComponent: RouteNotFound,

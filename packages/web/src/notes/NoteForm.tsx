@@ -38,10 +38,12 @@ const FIRST_INVALID =
 /**
  * Resolves to the form's page title, its starting values, and its state.
  *
+ * - `notice` is a line that the form shows under its title, or null.
  * - `pending` is true while the save runs. Save shows a spinner and ignores presses.
  * - `serverMessage` is the server's reason for rejecting the last save, or null.
- * - `storedRange` is an edited note's stored time range, or null. The form shows and sends it
- *   until the person changes the nights, the date precision, From, or To.
+ * - `storedRange` is the time range that the form starts with, or null. The range is an edited
+ *   note's stored range or the range in a link from the waveform viewer. The form shows and sends
+ *   the range until the person changes the nights, the date precision, From, or To.
  * - `onSubmitStart` runs at the start of each submit, before the checks.
  * - `onCancel` runs when the person presses Cancel.
  * - With `fields: "all"`, `onSubmit` receives the note's fields after they pass validation.
@@ -51,6 +53,7 @@ const FIRST_INVALID =
 export type NoteFormProps = {
   title: string;
   initial: NoteFormValues;
+  notice: string | null;
   pending: boolean;
   serverMessage: React.ReactNode;
   storedRange: InstantRange | null;
@@ -84,7 +87,7 @@ function datedTo(night: Temporal.PlainDate, precision: DatePrecision): string {
  * hides the time range for a note dated to the month or year.
  */
 export function NoteForm(props: NoteFormProps): React.JSX.Element {
-  const { title, initial, pending, serverMessage, onSubmitStart, onCancel } = props;
+  const { title, initial, notice, pending, serverMessage, onSubmitStart, onCancel } = props;
   const bodyOnly = props.fields === "body";
   const zone = useHomeZone();
   const [values, setValues] = useState(initial);
@@ -110,6 +113,7 @@ export function NoteForm(props: NoteFormProps): React.JSX.Element {
     <div className={styles.page}>
       <BackLink />
       <h1 className={styles.title}>{title}</h1>
+      {notice === null ? null : <p className={styles.hint}>{notice}</p>}
       {bodyOnly ? (
         <p className={styles.hint}>
           A finding&apos;s nights and category come from its query, so only the body can change.
