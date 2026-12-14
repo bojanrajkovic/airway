@@ -129,7 +129,7 @@ The reader moves the window with gestures on the lanes, with the preset buttons 
 | Horizontal scroll, or the wheel with Shift | Pans |
 | Horizontal drag with one finger | Pans |
 
-A scroll in both directions pans when its horizontal distance is longer, and zooms otherwise, so a two-finger pan that drifts up or down doesn't zoom. A vertical drag with one finger scrolls the page, and the lanes ignore a mouse drag. While the pointer is over the lanes, the wheel doesn't scroll the page.
+A scroll in both directions pans when its horizontal distance is longer, and zooms otherwise, so a two-finger pan that drifts up or down doesn't zoom. A vertical drag with one finger scrolls the page, and a mouse drag [selects a time range](#selecting-a-time-range). While the pointer is over the lanes, the wheel doesn't scroll the page.
 
 A zoom in stops at 10 seconds, which is long enough for two or three breaths. A zoom out stops at the night's extent, and a pan stops at the extent's ends. `useWindowGestures` reads the gestures with `@use-gesture/react` and calls the functions in `moveWindow.ts`, which return the window after each gesture event.
 
@@ -209,9 +209,33 @@ Under the whole-night strip, `EventsInView` shows a table of the events that ove
 
 When no event overlaps the stretch, `EventsInView` shows "No events in view." in place of the table.
 
+## Selecting a time range
+
+A drag across the lanes with the mouse's main button selects the time range between the drag's start and the pointer. A drag that leaves the lanes selects up to their edge. `dragSelection` in `selection.ts` rounds the time range's two instants to the nearest whole second and puts the earlier instant first. A press is a click when the mouse moves less than 3 pixels.
+
+```mermaid
+stateDiagram-v2
+  [*] --> None
+  None --> Selected: mouse drag across the lanes
+  Selected --> Selected: another mouse drag
+  Selected --> None: Escape, or a click on the lanes
+```
+
+- The chart draws a box over the selection. `selectionBox` places the box and cuts it off at the edges of the stretch that the lanes show.
+- The selection is a time range, so the box moves with the signals during a zoom or a pan.
+- A line above the lanes, such as "Selected 3:13:30 AM – 3:14:10 AM EST · 40 s · Esc clears the selection", shows the selection's times and length. On a device whose main pointer is a mouse, the line reads "Drag across the signals to select a time range" while there's no selection.
+- The viewer stores the selection in its own state. The address contains only the night and the stretch, so a link or a reload opens the viewer without a selection. A change of night also clears the selection.
+
+Only a mouse drag selects, because a drag with one finger [pans](#gestures).
+
 ## Adding a note
 
-`AddNoteLink` renders "Add note", a link to `/notes/new`. The link's search params are the night and the two instants of the stretch in the viewer's address. The [new note form](notes.md#prefill) starts with that night and that stretch filled in.
+`AddNoteLink` renders a link to `/notes/new`. The link's search params are the night and the two instants of a time range, and the [new note form](notes.md#prefill) starts with the night and the time range filled in. The link's text and time range depend on the selection:
+
+| The viewer has | The link reads | The time range is |
+|---|---|---|
+| No selection | Add note | The stretch in the viewer's address |
+| A [selection](#selecting-a-time-range) | Add note for selection | The selection |
 
 On a page at least 1024 pixels wide, the link is beside "Copy link". On a narrower page, the link is under the events. Under the link, a line such as "Opens a note for 3:13:30 AM – 3:14:10 AM EST" shows the times that the note starts with. For a night without sessions or recordings, the viewer omits the link.
 

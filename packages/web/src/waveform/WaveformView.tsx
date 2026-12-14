@@ -1,5 +1,6 @@
 import { waveformLink, type WaveformOverview } from "@airway/contract/api/waveform";
-import { formatTimeRange, nightLabel } from "../lib/format.ts";
+import { useEffect, useState } from "react";
+import { formatNumber, formatTimeRange, nightLabel } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { useMediaQuery } from "../lib/useMediaQuery.ts";
 import { Button } from "../ui/aria/Button.tsx";
@@ -24,7 +25,7 @@ import { WindowPresets } from "./WindowPresets.tsx";
  */
 export type WaveformViewProps = { overview: WaveformOverview; settled: TimeRange } & Omit<
   WaveformLanesProps,
-  "extent"
+  "extent" | "selection" | "onSelect"
 >;
 
 /**
@@ -40,9 +41,14 @@ export type WaveformViewProps = { overview: WaveformOverview; settled: TimeRange
  * - `OverviewStrip` shows where the stretch is in the whole night, and moving its box calls
  *   `onMove`.
  * - `EventsInView` lists the events in `settled`, so the table changes once per zoom or pan.
- * - `AddNoteLink` opens the new note form with the night and `settled` filled in. The link is
- *   beside "Copy link" on a page at least 1024 pixels wide, and under the events on a narrower
- *   page.
+ * - `AddNoteLink` opens the new note form with the night and a time range filled in. The range is
+ *   the selection, or `settled` when there's no selection. The link is beside "Copy link" on a
+ *   page at least 1024 pixels wide, and under the events on a narrower page.
+ *
+ * A mouse drag across the lanes selects a time range, and a zoom or a pan leaves the selection
+ * unchanged. A line above the lanes shows the selection's times and length. On a device whose main
+ * pointer is a mouse, the line reads "Drag across the signals to select a time range" while
+ * there's no selection. A click on the lanes or the Escape key clears the selection.
  *
  * For a night without sessions or recordings, the viewer shows "No recordings for this night" in
  * place of the signals and omits the "Add note" link.
@@ -57,13 +63,36 @@ export function WaveformView({
 }: WaveformViewProps): React.JSX.Element {
   const zone = useHomeZone();
   const wide = useMediaQuery("(width >= 1024px)");
+  const mouse = useMediaQuery("(pointer: fine)");
   const { message, copy } = useCopyLink();
+  const [selection, setSelection] = useState<TimeRange | null>(null);
+  const selected = selection !== null;
   const { night, sessions, segments } = overview;
   const extent = nightExtent(overview);
   const session = sessionLabel(sessions, range);
   const times = formatTimeRange(range.from, range.to, zone);
   const gaps = gapsIn(range, segments);
-  const addNote = extent === null ? null : <AddNoteLink night={night} range={settled} />;
+  const noteRange = selection ?? settled;
+  const addNote =
+    extent === null ? null : <AddNoteLink night={night} range={noteRange} selected={selected} />;
+
+  useEffect(() => {
+    if (!selected) {
+      return undefined;
+    }
+
+    const clear = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        setSelection(null);
+      }
+    };
+
+    document.addEventListener("keydown", clear);
+
+    return () => {
+      document.removeEventListener("keydown", clear);
+    };
+  }, [selected]);
 
   return (
     <>
@@ -103,11 +132,22 @@ export function WaveformView({
                 {gaps.map(({ from, to }) => formatTimeRange(from, to, zone)).join(", ")}
               </p>
             )}
+            {selection === null ? (
+              mouse && <p className={styles.gaps}>Drag across the signals to select a time range</p>
+            ) : (
+              <p className={styles.gaps}>
+                Selected {formatTimeRange(selection.from, selection.to, zone)} ·{" "}
+                {formatNumber(selection.to.since(selection.from).total("seconds"), 0)} s · Esc
+                clears the selection
+              </p>
+            )}
             <WaveformLanes
               extent={extent}
               onMove={onMove}
               onRetry={onRetry}
+              onSelect={setSelection}
               range={range}
+              selection={selection}
               signals={signals}
             />
           </section>
@@ -117,7 +157,7 @@ export function WaveformView({
             <div className={styles.addNote}>
               {addNote}
               <p className={styles.caption}>
-                Opens a note for {formatTimeRange(settled.from, settled.to, zone)}
+                Opens a note for {formatTimeRange(noteRange.from, noteRange.to, zone)}
               </p>
             </div>
           )}

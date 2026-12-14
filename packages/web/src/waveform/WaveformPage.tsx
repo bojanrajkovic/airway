@@ -54,6 +54,9 @@ export function WaveformPage(): React.JSX.Element {
   return (
     <div ref={page}>
       <WaveformView
+        // The key remounts `WaveformView` when the night changes, so another night starts without
+        // a selection.
+        key={range.night.toString()}
         onMove={move}
         onRetry={() => void recordings.refetch()}
         overview={overview}

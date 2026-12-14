@@ -20,7 +20,9 @@ const meta = {
     data: windowData(FIVE_MINUTES),
     range: FIVE_MINUTES,
     extent: WHOLE_NIGHT,
+    selection: null,
     onMove: () => undefined,
+    onSelect: () => undefined,
   },
 } satisfies Meta<typeof WaveformChart>;
 
@@ -33,6 +35,9 @@ export const Window: Story = {};
 
 /** Shows a stretch across the gap between two recordings, where every line breaks. */
 export const AcrossGap: Story = { args: { data: windowData(ACROSS_GAP), range: ACROSS_GAP } };
+
+/** Shows a box over the selected 40 seconds. */
+export const Selection: Story = { args: { selection: stretch("03:13:30", "03:14:10") } };
 
 /** Shows the whole night. Every signal has a range per bucket. */
 export const WholeNight: Story = { args: { data: windowData(WHOLE_NIGHT), range: WHOLE_NIGHT } };
