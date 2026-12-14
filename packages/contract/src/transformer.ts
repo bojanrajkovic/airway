@@ -41,3 +41,12 @@ transformer.registerCustom<Temporal.PlainTime, string>(
   },
   "Temporal.PlainTime",
 );
+
+transformer.registerCustom<Temporal.Duration, string>(
+  {
+    isApplicable: (value): value is Temporal.Duration => value instanceof Temporal.Duration,
+    serialize: (value) => value.toString(),
+    deserialize: (text) => Temporal.Duration.from(text),
+  },
+  "Temporal.Duration",
+);

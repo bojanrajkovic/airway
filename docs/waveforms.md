@@ -51,7 +51,7 @@ The viewer sends two requests for a night, and it draws every zoom and pan from 
 
 - `sessions`: each session's start and end, from `derived.sessions`.
 - `segments`: the time ranges that the night's BRP files cover, from `derived.segments`. A session can include time that no file recorded, so the viewer can show waveforms only inside these ranges.
-- `events`: every event of the night, with its type, its duration in seconds, and whether it fell outside every mask-on period.
+- `events`: every event of the night, with its type, its duration as a `Temporal.Duration`, and whether it fell outside every mask-on period.
 
 Each list is in time order. The service reads all three in one transaction, so they come from the same import.
 

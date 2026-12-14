@@ -4,10 +4,10 @@ import { describe, expect, it } from "vitest";
 import { eventEnd, eventsIn } from "../../src/waveform/events.ts";
 import { at, stretch } from "../support/waveform.ts";
 
-const event = (time: string, duration: number | null): WaveformEvent => ({
+const event = (time: string, seconds: number | null): WaveformEvent => ({
   ts: at(time),
   type: EventType.ObstructiveApnea,
-  duration,
+  duration: seconds === null ? null : Temporal.Duration.from({ seconds }),
   outsideMaskOn: false,
 });
 

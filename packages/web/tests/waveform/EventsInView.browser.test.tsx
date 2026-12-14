@@ -41,7 +41,12 @@ it("lists only the events that overlap the range", async () => {
 it('adds "mask off" to an event outside every mask-on period', async () => {
   const screen = await renderEvents({
     events: [
-      { ts: at("03:14:00"), type: EventType.CentralApnea, duration: 11, outsideMaskOn: true },
+      {
+        ts: at("03:14:00"),
+        type: EventType.CentralApnea,
+        duration: Temporal.Duration.from({ seconds: 11 }),
+        outsideMaskOn: true,
+      },
     ],
   });
 
