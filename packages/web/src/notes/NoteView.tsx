@@ -1,15 +1,18 @@
 import type { Note } from "@airway/contract/api/procedures";
 import { authorLabel, Channel } from "@airway/contract/author";
-import { Link } from "@tanstack/react-router";
+import { createLink } from "@tanstack/react-router";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { formatTimeRange } from "../lib/format.ts";
 import { Button } from "../ui/aria/Button.tsx";
 import { Dialog, DialogTrigger, Heading } from "../ui/aria/Dialog.tsx";
 import { Modal } from "../ui/aria/Modal.tsx";
+import { LinkButton } from "../ui/LinkButton.tsx";
 import { BackLink } from "./BackLink.tsx";
 import { formatNoteDate } from "./formatNoteDate.ts";
 import { NoteBody } from "./NoteBody.tsx";
 import styles from "./NoteView.module.css";
+
+const EditLink = createLink(LinkButton);
 
 /**
  * Resolves to the note that the page shows, as `notes.get` returns it, the callbacks for the
@@ -89,15 +92,14 @@ export function NoteView({
         {actions}
         {note.deletedAt === null ? (
           <>
-            <Link
-              className={`button-base ${styles.linkButton}`}
-              data-variant="secondary"
+            <EditLink
+              variant="secondary"
               to="/notes/$id/edit"
               params={{ id: String(note.id) }}
               search
             >
               Edit
-            </Link>
+            </EditLink>
             <DialogTrigger>
               <Button variant="secondary" isPending={busy}>
                 Delete

@@ -1,11 +1,14 @@
 import type { Snapshot } from "@airway/contract/api/procedures";
-import { Link } from "@tanstack/react-router";
+import { createLink } from "@tanstack/react-router";
 import { Button } from "../ui/aria/Button.tsx";
 import { CopyMessage } from "../ui/CopyMessage.tsx";
+import { LinkButton } from "../ui/LinkButton.tsx";
 import { useCopyLink } from "../ui/useCopyLink.ts";
 import { NoteView, type NoteViewProps } from "./NoteView.tsx";
 import styles from "./NoteView.module.css";
 import { SnapshotResults } from "./SnapshotResults.tsx";
+
+const ExplorerLink = createLink(LinkButton);
 
 /**
  * Resolves to a finding's note with `NoteView`'s callbacks, the short code of the finding's query,
@@ -40,14 +43,9 @@ export function FindingView({
       {...noteView}
       actions={
         <>
-          <Link
-            className={`button-base ${styles.linkButton}`}
-            data-variant="secondary"
-            to="/s/$code"
-            params={{ code: shortCode }}
-          >
+          <ExplorerLink variant="secondary" to="/s/$code" params={{ code: shortCode }}>
             Open in explorer
-          </Link>
+          </ExplorerLink>
           <CopyMessage message={message}>
             <Button
               variant="secondary"

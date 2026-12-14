@@ -1,4 +1,3 @@
-/* The link looks like the buttons beside it. */
 .link {
   display: inline-flex;
   align-items: center;
@@ -6,8 +5,8 @@
   min-height: var(--control-height);
   padding: 0 var(--space-12);
   border-radius: var(--radius);
-  /* The page's rule for links sets the text to the color of the primary variant's background, so
-     this declaration sets the button's text color again. */
+  /* The page's rule for links overrides the text color that `button-base` sets, so this
+     declaration sets it again. */
   color: var(--button-text);
   text-decoration: none;
 }

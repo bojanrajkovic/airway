@@ -58,16 +58,6 @@
   padding-top: var(--space-16);
 }
 
-/* A link in the row of buttons looks like the buttons beside it. */
-.linkButton {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-height);
-  padding: 0 var(--space-12);
-  border-radius: var(--radius);
-  text-decoration: none;
-}
-
 .dialogButtons {
   display: flex;
   justify-content: flex-end;
