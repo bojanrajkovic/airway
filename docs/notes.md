@@ -180,7 +180,7 @@ Before anyone adds a note, the list shows "No notes yet" in place of the filter 
 
 ### Category filter
 
-The filter above the rows has All and the seven categories. Picking a category sets `?category=` on the current page, so an open note stays open. The route's loader then fetches `notes.list` for that category, and the server filters the list. Child pages keep the param, so the filter stays set while a note is open. If `category` is unknown, the list shows every note. If no notes match the category, the list shows "No <category> notes." under the filter.
+The filter above the rows has All and the seven categories. Picking a category sets `?category=` on the current page and leaves the page's other search params unchanged. An open note stays open, and a [prefilled](#prefill) new note form still shows its night and time range. The route's loader then fetches `notes.list` for that category, and the server filters the list. Child pages keep the param, so the filter stays set while a note is open. If `category` is unknown, the list shows every note. If no notes match the category, the list shows "No <category> notes." under the filter.
 
 ### Note page
 
@@ -288,6 +288,22 @@ When To and From resolve to the same instant, `toInstantRange` returns `to_befor
 When From or To has a time, the line under the field shows the day and time it resolves to, such as "Mon, Sep 14, 10:00:00 PM EDT".
 
 For a time in the repeated hour of the autumn clock change, `toInstantRange` uses the first occurrence. The zone abbreviation on the line under the field, such as EDT, tells the two occurrences apart. A time in the skipped hour of the spring change doesn't exist, so the form rejects it and shows a message such as "2:30 AM doesn't exist on Sun, Mar 8. The clocks go from 2:00 AM to 3:00 AM." `toInstantRange` reads both clock times in the message from the time zone's transition.
+
+#### Prefill
+
+A link to `/notes/new` can set three search params: `night`, `from`, and `to`. `night` is a date, and `from` and `to` are instants, written as in the [waveform viewer's path](waveforms.md#links). `notePrefill` builds the form's starting values from the three params:
+
+| Address | Form |
+|---|---|
+| None of the three params | Empty |
+| A night and a time range inside that night | First night is set to the night, and From and To are set to the range's clock times in the home zone. The line under the title reads "The waveform viewer filled in the night and the time range." |
+| Anything else | Empty, and the line under the title reads "This link's night or time range isn't valid, so the form starts empty." |
+
+The third row covers a missing param, a param that doesn't parse, a range that ends at or before its start, and a range outside the night. A range is inside the night when it starts at or after the instant that the night opens and ends at or before the instant that the next night opens. The server runs the same check.
+
+The form sends the link's two instants until the person changes the nights, the date precision, From, or To. So for a range in the repeated hour of the autumn clock change, the form sends the link's instants, although From and To alone would resolve to the first occurrence.
+
+After a save, the link to the new note drops `night`, `from`, and `to`, because the router's [`search.strict` option](web.md#routes) is on.
 
 ### Edit form
 

@@ -133,18 +133,19 @@ const bodyMessage = (issue: z.core.$ZodIssue): string =>
   // The body's length check is a refinement; every other issue means the body is empty.
   issue.code === "custom" ? `The body ${issue.message}.` : MESSAGES.emptyBody;
 
+/** Returns the clock time of `instant` in `zone`. The form's From and To are clock times. */
+export const clockTime = (instant: Temporal.Instant, zone: string): Temporal.PlainTime =>
+  instant.toZonedDateTimeISO(zone).toPlainTime();
+
 /** Returns the form's values for an edit of `note`, with its time range as clock times in `zone`. */
 export function toFormValues(note: Note, zone: string): NoteFormValues {
-  const clockTime = (instant: Temporal.Instant | null): Temporal.PlainTime | null =>
-    instant === null ? null : instant.toZonedDateTimeISO(zone).toPlainTime();
-
   return {
     firstNight: note.firstNight,
     lastNight: note.lastNight,
     datePrecision: note.datePrecision,
     category: note.category,
-    from: clockTime(note.startsAt),
-    to: clockTime(note.endsAt),
+    from: note.startsAt === null ? null : clockTime(note.startsAt, zone),
+    to: note.endsAt === null ? null : clockTime(note.endsAt, zone),
     body: note.body,
   };
 }
@@ -153,9 +154,11 @@ const same = <T extends { equals: (other: T) => boolean }>(a: T | null, b: T | n
   a === null || b === null ? a === b : a.equals(b);
 
 /**
- * Returns true when `values` has the same nights, date precision, From, and To as `initial`. An
- * edit keeps the stored time range while these fields are unchanged, because an agent can store a
- * range that From and To can't reproduce, such as a range that starts after the first night.
+ * Returns true when `values` has the same nights, date precision, From, and To as `initial`.
+ * While these fields are unchanged, the form sends the time range that it started with, because
+ * From and To can't reproduce every range. An agent can store a range that starts after the first
+ * night, and a link from the waveform viewer can contain a range in the repeated hour of a clock
+ * change.
  */
 export function sameTiming(values: NoteFormValues, initial: NoteFormValues): boolean {
   return (

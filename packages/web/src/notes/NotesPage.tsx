@@ -21,8 +21,10 @@ export function NotesPage(): React.JSX.Element {
       notes={notes}
       category={category}
       onCategoryChange={(next) => {
-        // `to: "."` navigates to the current path, so an open child page stays open.
-        void navigate({ to: ".", search: { category: next } });
+        // `to: "."` navigates to the current path, so an open child page stays open. `search`
+        // copies the current search params, so the `night`, `from`, and `to` params of a new note
+        // form stay in the address.
+        void navigate({ to: ".", search: (current) => ({ ...current, category: next }) });
       }}
       detail={childOpen ? <Outlet /> : null}
     />

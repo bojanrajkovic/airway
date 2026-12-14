@@ -42,6 +42,7 @@ async function renderForm(
             title="Add note"
             fields={fields}
             initial={initial}
+            notice={null}
             pending={false}
             serverMessage={null}
             storedRange={storedRange}

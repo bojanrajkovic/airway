@@ -1,39 +1,37 @@
-import { DatePrecision } from "@airway/contract/notes/values";
 import { getRouteApi } from "@tanstack/react-router";
 import { httpStatus } from "../api/errors.ts";
+import { useHomeZone } from "../lib/homeZone.tsx";
 import { useAddNote } from "./mutations.ts";
-import type { NoteFormValues } from "./noteInput.ts";
 import { NoteForm } from "./NoteForm.tsx";
+import { notePrefill } from "./prefill.ts";
 
 const route = getRouteApi("/notes/new");
 
-const EMPTY: NoteFormValues = {
-  firstNight: null,
-  lastNight: null,
-  datePrecision: DatePrecision.Day,
-  category: null,
-  from: null,
-  to: null,
-  body: "",
-};
-
 /**
- * Renders the form that adds a note. Saving calls `notes.add` and opens the new note. When the
- * server rejects a save with `BAD_REQUEST`, the form shows the server's message above the
- * buttons. The server writes that message for a person to read.
+ * Renders the form that adds a note. `notePrefill` builds the form's starting values from the
+ * address's `night`, `from`, and `to` search params. Saving calls `notes.add` and opens the new
+ * note. When the server rejects a save with `BAD_REQUEST`, the form shows the server's message
+ * above the buttons. The server writes that message for a person to read.
  */
 export function NewNotePage(): React.JSX.Element {
   const { api } = route.useRouteContext();
+  const { night, from, to } = route.useSearch();
   const navigate = route.useNavigate();
+  const zone = useHomeZone();
   const add = useAddNote(api);
   const { error } = add;
+  const { values, range, notice } = notePrefill({ night, from, to }, zone);
 
   return (
     <NoteForm
+      // The form reads its starting values once, so the key makes React build a new form when the
+      // params change.
+      key={[night, from, to].join(" ")}
       title="Add note"
       fields="all"
-      storedRange={null}
-      initial={EMPTY}
+      storedRange={range}
+      initial={values}
+      notice={notice}
       pending={add.isPending}
       serverMessage={
         error === null
