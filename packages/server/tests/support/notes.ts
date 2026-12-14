@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { withClient } from "@airway/testing/postgres";
+import { emptyNotes } from "@airway/testing/database";
 import { pino } from "pino";
 import { onTestFinished } from "vitest";
 import { migrateNotes } from "../../src/db/migrate.ts";
@@ -19,9 +19,7 @@ export async function notesPools(databaseUrl: string): Promise<Pools> {
   });
 
   (await migrateNotes({ db }, { folder }))._unsafeUnwrap();
-  await withClient(databaseUrl, async (client) => {
-    await client.query("truncate notes.query_history, notes.short_links, notes.notes cascade");
-  });
+  await emptyNotes(databaseUrl);
 
   return db;
 }

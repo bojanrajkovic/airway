@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { mkdir, open, rm } from "node:fs/promises";
 import { createDatabase } from "@airway/testing/database";
 import { prepareCpapData, serverSettings } from "../support/cpap-data.ts";
-import { BASE_URL, PORT, syntheticOptions } from "./server.ts";
+import { BASE_URL, DATABASE_URL_VARIABLE, PORT, syntheticOptions } from "./server.ts";
 
 const READY_TIMEOUT_MS = 60_000;
 const LOG = "test-results/server.log";
@@ -44,6 +44,9 @@ async function waitUntilReady(server: ChildProcess): Promise<void> {
 export default async function globalSetup(): Promise<() => Promise<void>> {
   const database = await createDatabase();
   const { folder } = await prepareCpapData(database.url, syntheticOptions());
+  // Playwright starts the test process after this function returns, and the test process inherits
+  // this process's environment.
+  process.env[DATABASE_URL_VARIABLE] = database.url;
 
   await mkdir("test-results", { recursive: true });
   const log = await open(LOG, "w");
