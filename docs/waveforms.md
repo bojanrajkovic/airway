@@ -237,7 +237,7 @@ Only a mouse drag selects, because a drag with one finger [pans](#gestures).
 | No selection | Add note | The stretch in the viewer's address |
 | A [selection](#selecting-a-time-range) | Add note for selection | The selection |
 
-On a page at least 1024 pixels wide, the link is beside "Copy link". On a narrower page, the link is under the events. Under the link, a line such as "Opens a note for 3:13:30 AM – 3:14:10 AM EST" shows the times that the note starts with. For a night without sessions or recordings, the viewer omits the link.
+On a page at least 1024 pixels wide, the link is beside "Copy link". On a narrower page, the link is between the whole-night strip and the [events in view](#events-in-view), so it's the same distance from the signals for any number of events. On a narrower page, a line under the link, such as "Opens a note for 3:13:30 AM – 3:14:10 AM EST", shows the times that the note starts with. For a night without sessions or recordings, the viewer omits the link.
 
 ## Loading a night
 
