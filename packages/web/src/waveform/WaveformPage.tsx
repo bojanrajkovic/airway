@@ -58,6 +58,7 @@ export function WaveformPage(): React.JSX.Element {
         onRetry={() => void recordings.refetch()}
         overview={overview}
         range={shown}
+        settled={range}
         signals={{ data, error: recordings.error, isFetching: recordings.isFetching }}
       />
     </div>

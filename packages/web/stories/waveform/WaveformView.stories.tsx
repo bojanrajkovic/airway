@@ -15,6 +15,7 @@ const meta = {
   args: {
     overview: OVERVIEW,
     range: RANGE,
+    settled: RANGE,
     signals: { data: windowData(RANGE), error: null, isFetching: false },
     onRetry: () => undefined,
     onMove: () => undefined,
@@ -39,6 +40,7 @@ export const Window: Story = {};
 export const AcrossGap: Story = {
   args: {
     range: GAP_RANGE,
+    settled: GAP_RANGE,
     signals: { data: windowData(GAP_RANGE), error: null, isFetching: false },
   },
 };
