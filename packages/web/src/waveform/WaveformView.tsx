@@ -40,10 +40,10 @@ export type WaveformViewProps = { overview: WaveformOverview; settled: TimeRange
  * - `WaveformLanes` draws the stretch's signals. A zoom or a pan on the lanes calls `onMove`.
  * - `OverviewStrip` shows where the stretch is in the whole night, and moving its box calls
  *   `onMove`.
- * - `EventsInView` lists the events in `settled`, so the table changes once per zoom or pan.
  * - `AddNoteLink` opens the new note form with the night and a time range filled in. The range is
  *   the selection, or `settled` when there's no selection. The link is beside "Copy link" on a
- *   page at least 1024 pixels wide, and under the events on a narrower page.
+ *   page at least 1024 pixels wide, and above the events on a narrower page.
+ * - `EventsInView` lists the events in `settled`, so the table changes once per zoom or pan.
  *
  * A mouse drag across the lanes selects a time range, and a zoom or a pan leaves the selection
  * unchanged. A line above the lanes shows the selection's times and length. On a device whose main
@@ -152,7 +152,6 @@ export function WaveformView({
             />
           </section>
           <OverviewStrip extent={extent} onMove={onMove} overview={overview} range={range} />
-          <EventsInView events={overview.events} range={settled} />
           {wide ? null : (
             <div className={styles.addNote}>
               {addNote}
@@ -161,6 +160,7 @@ export function WaveformView({
               </p>
             </div>
           )}
+          <EventsInView events={overview.events} range={settled} />
         </>
       )}
     </>
