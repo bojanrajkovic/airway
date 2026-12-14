@@ -61,8 +61,8 @@ catalogs:
       specifier: 0.3.2
       version: 0.3.2
     '@storybook/addon-a11y':
-      specifier: 11.0.4
-      version: 11.0.4
+      specifier: 11.0.5
+      version: 11.0.5
     '@storybook/addon-vitest':
       specifier: 11.0.5
       version: 11.0.5
@@ -672,7 +672,7 @@ importers:
         version: 0.3.2(@babel/core@8.1.5)(rolldown@1.5.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
       '@storybook/addon-a11y':
         specifier: 'catalog:'
-        version: 11.0.4(storybook@11.0.5(@types/react@19.3.3)(react@19.3.1))
+        version: 11.0.5(storybook@11.0.5(@types/react@19.3.3)(react@19.3.1))
       '@storybook/addon-vitest':
         specifier: 'catalog:'
         version: 11.0.5(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2))(react@19.3.1)(storybook@11.0.5(@types/react@19.3.3)(react@19.3.1))(vitest@5.1.2)
@@ -2555,10 +2555,10 @@ packages:
     os: [linux]
     libc: [glibc]
 
-  '@storybook/addon-a11y@11.0.4':
-    resolution: {integrity: sha512-8xfQd7OPnVwWCCWOaGKn3vkIHttHJZ9Y+5Vbq16yxNcQ6IV9jhiAmvnni6kMSki+EfvDSA8q3GdeibmhplpFWA==}
+  '@storybook/addon-a11y@11.0.5':
+    resolution: {integrity: sha512-8jO/Y4x1JMP+gEIFRFx+dus85Iq1Jf/bPrdK8YvO3a1Hk/bhDBd2fR8cQX78kG3KeHMKNdaWCSA5Mw8n4KaMqQ==}
     peerDependencies:
-      storybook: ^11.0.4
+      storybook: ^11.0.5
 
   '@storybook/addon-vitest@11.0.5':
     resolution: {integrity: sha512-ANsStCmNJu7fNRXvRPWS/wefB/YWmBhW7/nH9+U5Q7XZZJXd/qDR+PauusMz8d/bJiGSbUEH91eiVAD4Mqv2lg==}
@@ -6620,7 +6620,7 @@ snapshots:
   '@rollup/rollup-linux-x64-gnu@4.70.2':
     optional: true
 
-  '@storybook/addon-a11y@11.0.4(storybook@11.0.5(@types/react@19.3.3)(react@19.3.1))':
+  '@storybook/addon-a11y@11.0.5(storybook@11.0.5(@types/react@19.3.3)(react@19.3.1))':
     dependencies:
       axe-core: 4.14.1
       storybook: 11.0.5(@types/react@19.3.3)(react@19.3.1)
