@@ -48,11 +48,11 @@ Each new `option` replaces the chart's option, and ECharts builds every axis and
 
 `src/charts/echarts.ts` is the only file that imports ECharts. It registers the parts of ECharts that airway uses:
 
-- the line and heatmap charts
+- the line, heatmap, and custom charts
 - the grid, data zoom, visual map, tooltip, axis pointer, mark line, mark point, mark area, and brush components
 - the canvas renderer
 
-The build leaves the rest of ECharts out. `echarts.ts` exports the ECharts core as `echarts`, along with the `ChartOption` and `ChartSeries` types, which accept only the registered parts.
+The build leaves the rest of ECharts out. `echarts.ts` exports the ECharts core as `echarts`, along with the `ChartOption`, `ChartSeries`, and `CustomSeries` types, which accept only the registered parts.
 
 Oxlint's `no-restricted-imports` rule reports an import of `echarts` or `echarts/*` in any other file under `packages/web`. It also reports an import of the root `echarts-for-react` entry, which loads all of ECharts. `EChart.tsx` imports `echarts-for-react/lib/core` instead and passes it the registered ECharts core in its `echarts` prop. To use another chart type or component, register it in `echarts.ts` and add its option type to `ChartOption`.
 
@@ -71,7 +71,7 @@ Oxlint's `no-restricted-imports` rule reports an import of `echarts` or `echarts
 | Marker lines and shapes | `--color-marker-line`, `--color-marker-glyph` |
 | Tooltip | `--color-page` background, a `--rule-width` border in `--color-text`, `--radius` corners, and padding of `--space-6` vertically and `--space-8` horizontally |
 
-`useChartTheme()` returns that theme, the text color, the ten series colors, the four event colors (`--color-event-*`), and the five heatmap ramps (`--heatmap-*`). A chart that sets a series' color itself, for example to color each line by event type, reads the color from `useChartTheme()`. The theme turns off animation.
+`useChartTheme()` returns that theme, the text color, the page color, the ten series colors, the four event colors (`--color-event-*`), and the five heatmap ramps (`--heatmap-*`). A chart that sets a series' color itself, for example to color each line by event type, reads the color from `useChartTheme()`. The theme turns off animation.
 
 `useChartTheme()` reads the tokens again when the device switches between light and dark mode. Each `EChart` passes the new theme to ECharts' `setTheme`, which redraws the chart before the next paint and closes an open tooltip.
 
