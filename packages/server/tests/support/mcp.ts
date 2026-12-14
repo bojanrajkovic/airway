@@ -1,7 +1,9 @@
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { type Client, connectClient } from "@airway/testing/mcp";
 import { errAsync } from "neverthrow";
 import { onTestFinished } from "vitest";
 import type { ToolServices } from "../../src/mcp/tool.ts";
+
+export { call, type Called } from "@airway/testing/mcp";
 
 /** Holds services whose every call fails. A test replaces the services that its tool uses. */
 export const FAILING_SERVICES: ToolServices = {
@@ -33,33 +35,13 @@ export const FAILING_SERVICES: ToolServices = {
 export async function connect(
   serve: (request: Request) => Response | Promise<Response>,
 ): Promise<Client> {
-  const client = new Client({ name: "airway-tests", version: "0" });
+  const client = await connectClient(
+    new URL("http://airway.example.test/mcp"),
+    async (url, init) => await serve(new Request(url, init)),
+  );
   onTestFinished(async () => {
     await client.close();
   });
 
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL("http://airway.example.test/mcp"), {
-      fetch: async (url, init) => await serve(new Request(url, init)),
-    }),
-  );
-
   return client;
-}
-
-export type Called = { text: string; isError: boolean };
-
-/** Calls a tool and returns the text of its result. */
-export async function call(
-  client: Client,
-  name: string,
-  args: Record<string, unknown>,
-): Promise<Called> {
-  const result = await client.callTool({ name, arguments: args });
-  const [block] = result.content;
-
-  return {
-    text: block?.type === "text" ? block.text : "",
-    isError: result.isError === true,
-  };
 }
