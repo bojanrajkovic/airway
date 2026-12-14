@@ -209,6 +209,12 @@ Under the whole-night strip, `EventsInView` shows a table of the events that ove
 
 When no event overlaps the stretch, `EventsInView` shows "No events in view." in place of the table.
 
+## Adding a note
+
+`AddNoteLink` renders "Add note", a link to `/notes/new`. The link's search params are the night and the two instants of the stretch in the viewer's address. The [new note form](notes.md#prefill) starts with that night and that stretch filled in.
+
+On a page at least 1024 pixels wide, the link is beside "Copy link". On a narrower page, the link is under the events. Under the link, a line such as "Opens a note for 3:13:30 AM – 3:14:10 AM EST" shows the times that the note starts with. For a night without sessions or recordings, the viewer omits the link.
+
 ## Loading a night
 
 The browser loads a night's recording files once and builds every window from them.
