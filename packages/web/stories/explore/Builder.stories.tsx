@@ -443,7 +443,11 @@ export const NightsCalendar: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: /^Calendar/v }));
-    await expect(await screen.findByRole("dialog")).toBeVisible();
+    const dialog = await screen.findByRole("dialog");
+    // The popover fades in, so the dialog becomes visible a moment after the popover opens.
+    await waitFor(async () => {
+      await expect(dialog).toBeVisible();
+    });
   },
 };
 
