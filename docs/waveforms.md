@@ -116,7 +116,7 @@ The square for an event type without a color token is in the text color.
 
 ## Zoom and pan
 
-The reader moves the window with gestures on the lanes, with the preset buttons above them, and with the [whole-night strip](#whole-night-strip) under them. Each of them passes the next window to `useLiveWindow`, which [The moving window](#the-moving-window) describes.
+The reader moves the window with gestures on the lanes, with the preset buttons and the event buttons above them, and with the [whole-night strip](#whole-night-strip) under them. Each of them passes the next window to `useLiveWindow`, which [The moving window](#the-moving-window) describes.
 
 ### Gestures
 
@@ -145,6 +145,20 @@ Above the lanes, `WindowPresets` has a button for each preset stretch. `presetWi
 
 `selectedPreset` returns the button that shows as selected: Night when the stretch is the whole night, Session when the stretch is one of the sessions, and a length button when the stretch has that button's length.
 
+### Event buttons
+
+Beside the presets, `EventNav` has the "Previous event" and "Next event" buttons. On a page narrower than 640 pixels, the two buttons share a row under the presets. `adjacentEventWindow` in `adjacentEvent.ts` returns the stretch that a button shows:
+
+- "Previous event" moves the stretch to the event with the nearest middle before the stretch's middle. "Next event" moves it to the event with the nearest middle after the stretch's middle. The buttons step through overlapping events in the order of their middles.
+- The stretch keeps its length, and its middle moves to the event's middle. Near the night's start or end, the stretch stays inside the night, and the event is off-center.
+- `settleWindow` rounds the stretch to whole seconds, so the page writes the same stretch to the [address](#the-moving-window).
+
+A button skips an event when moving to it would leave the stretch unchanged, because the viewer already shows that event. A button is disabled when it would skip every event on its side of the stretch's middle, or when that side has no events. Skipping these events has three effects:
+
+- Neither button stops on the event that the stretch is centered on.
+- "Previous event" is disabled once the stretch reaches the night's start, and "Next event" once it reaches the night's end.
+- Both buttons are disabled when the stretch is the whole night.
+
 ### Whole-night strip
 
 Under the lanes, `OverviewStrip` draws the whole night, from the start of the night's extent to its end:
@@ -160,7 +174,7 @@ The box is the thumb of a React Aria slider whose value is the middle of the str
 
 ```mermaid
 sequenceDiagram
-  participant G as Gesture, preset, or strip
+  participant G as Gesture, button, or strip
   participant L as useLiveWindow
   participant D as windowData
   participant C as WaveformChart

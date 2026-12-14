@@ -8,6 +8,15 @@ const MIN_WINDOW_MS = 10_000;
 const fromMs = (ms: number): Temporal.Instant =>
   Temporal.Instant.fromEpochMilliseconds(Math.round(ms));
 
+/** Returns the time halfway through `range`, in epoch milliseconds. */
+export const middleOf = ({ from, to }: TimeRange): number =>
+  (from.epochMilliseconds + to.epochMilliseconds) / 2;
+
+/** Returns the range of `length` milliseconds around `middle`, a time in epoch milliseconds. */
+export function rangeAround(middle: number, length: number): TimeRange {
+  return { from: fromMs(middle - length / 2), to: fromMs(middle + length / 2) };
+}
+
 /**
  * Returns `window` moved so that all of it is inside `extent`, with its length unchanged. Returns
  * `extent` for a window that is at least as long as the extent.
