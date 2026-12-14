@@ -108,6 +108,17 @@ export function EChart({
     [],
   );
 
+  // ECharts stops painting a heatmap's cells after 15 ms and paints the rest in later frames, and
+  // a later frame throws if echarts-for-react has already disposed the chart. A layout effect's
+  // cleanup runs before the dispose. `clear` paints the chart empty, and that paint replaces the
+  // unfinished paint.
+  useLayoutEffect(
+    () => () => {
+      chart.current?.clear();
+    },
+    [],
+  );
+
   return (
     <ReactEChartsCore
       // echarts-for-react's resizing ignores the first resize it sees, so a chart keeps its old

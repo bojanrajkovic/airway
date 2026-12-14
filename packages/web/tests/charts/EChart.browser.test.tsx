@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { commands } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { EChart } from "../../src/charts/EChart.tsx";
@@ -129,4 +129,43 @@ it("skips `setOption` when a render passes the same `option` and the same option
   await screen.rerender(chartOf(THREE_POINTS, FROM_2_TO_8, UP_TO_5));
 
   expect(setOption).not.toHaveBeenCalled();
+});
+
+const HEATMAP: ChartOption = {
+  xAxis: { type: "category", data: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"] },
+  yAxis: { type: "category", data: ["k", "l", "m", "n", "o", "p", "q", "r", "s", "t"] },
+  visualMap: { type: "continuous", show: false, min: 0, max: 100 },
+  series: [
+    {
+      type: "heatmap",
+      data: Array.from({ length: 100 }, (_, cell) => [cell % 10, Math.floor(cell / 10), cell]),
+    },
+  ],
+};
+
+it("ends an unfinished heatmap paint when the chart unmounts", async () => {
+  const errors: unknown[] = [];
+  const record = (event: ErrorEvent): void => {
+    errors.push(event.error);
+  };
+
+  window.addEventListener("error", record);
+  onTestFinished(() => {
+    window.removeEventListener("error", record);
+  });
+
+  // ECharts stops painting a heatmap's cells after 15 ms and paints the rest in later frames. The
+  // mocked `Date.now` advances 20 ms on every call, so each frame paints one cell. If a frame
+  // paints after the chart is disposed, it throws.
+  let now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => (now += 20));
+  const screen = await render(chartOf(HEATMAP));
+  await readyChart(screen);
+
+  await screen.unmount();
+  clock.mockRestore();
+  await new Promise(requestAnimationFrame);
+  await new Promise(requestAnimationFrame);
+
+  expect(errors).toStrictEqual([]);
 });
