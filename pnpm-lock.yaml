@@ -79,14 +79,14 @@ catalogs:
       specifier: 1.171.0
       version: 1.171.0
     '@trpc/client':
-      specifier: 11.36.11
-      version: 11.36.11
+      specifier: 11.36.13
+      version: 11.36.13
     '@trpc/server':
-      specifier: 11.36.11
-      version: 11.36.11
+      specifier: 11.36.13
+      version: 11.36.13
     '@trpc/tanstack-react-query':
-      specifier: 11.36.11
-      version: 11.36.11
+      specifier: 11.36.13
+      version: 11.36.13
     '@tsconfig/node':
       specifier: npm:@tsconfig/node26@26.0.2
       version: 26.0.2
@@ -404,7 +404,7 @@ importers:
         version: 2.1.11(hono@5.0.1)
       '@hono/trpc-server':
         specifier: 'catalog:'
-        version: 0.4.2(@trpc/server@11.36.11(typescript@7.0.2))(hono@5.0.1)
+        version: 0.4.2(@trpc/server@11.36.13(typescript@7.0.2))(hono@5.0.1)
       '@modelcontextprotocol/server':
         specifier: 'catalog:'
         version: 2.5.0
@@ -440,7 +440,7 @@ importers:
         version: 3.1.2(@opentelemetry/api@1.10.0)
       '@trpc/server':
         specifier: 'catalog:'
-        version: 11.36.11(typescript@7.0.2)
+        version: 11.36.13(typescript@7.0.2)
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
@@ -617,10 +617,10 @@ importers:
         version: 1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@trpc/client':
         specifier: 'catalog:'
-        version: 11.36.11(@trpc/server@11.36.11(typescript@7.0.2))(typescript@7.0.2)
+        version: 11.36.13(@trpc/server@11.36.13(typescript@7.0.2))(typescript@7.0.2)
       '@trpc/tanstack-react-query':
         specifier: 'catalog:'
-        version: 11.36.11(@tanstack/react-query@5.108.7(@types/react@19.3.3)(react@19.3.1))(@trpc/client@11.36.11(@trpc/server@11.36.11(typescript@7.0.2))(typescript@7.0.2))(@trpc/server@11.36.11(typescript@7.0.2))(react@19.3.1)(typescript@7.0.2)
+        version: 11.36.13(@tanstack/react-query@5.108.7(@types/react@19.3.3)(react@19.3.1))(@trpc/client@11.36.13(@trpc/server@11.36.13(typescript@7.0.2))(typescript@7.0.2))(@trpc/server@11.36.13(typescript@7.0.2))(react@19.3.1)(typescript@7.0.2)
       '@use-gesture/react':
         specifier: 'catalog:'
         version: 10.3.1(react@19.3.1)
@@ -2684,14 +2684,14 @@ packages:
   '@tanstack/store@0.11.3':
     resolution: {integrity: sha512-/Mt3h2Qe67HmRMc5SJ+8jM2Fp7O4fBbwOlS0ujUvx34KgAvkvdLSHrJatv0PJG5fbvlDsACTawMMY4ptCpVI8w==}
 
-  '@trpc/client@11.36.11':
-    resolution: {integrity: sha512-0AlXvcgFi7tzdyw1RqUAeg2eDsIfo/j0tsyJdZD6zF4R9cFO6OZ4Lss+3WMxTQ2Rd6jWuMw8/BjWHOa97j9h/w==}
+  '@trpc/client@11.36.13':
+    resolution: {integrity: sha512-N9vLUSPEw4Cl5SOZmqheUsdvOXBs7fpVPUk+C8XoinvNjTZenXn3NfOXcHTOTsbboy9fUxK1iwsJlgvwr9FpPg==}
     peerDependencies:
-      '@trpc/server': 11.36.11
+      '@trpc/server': 11.36.13
       typescript: '>=5.7.2'
 
-  '@trpc/server@11.36.11':
-    resolution: {integrity: sha512-fzxmPBheoblnRdTudr51CJBLiq2iYxpzZZ4wZ1IWzWTCohdlmCfpKZGBrPQ3VCVpbVSR+Pnn5hX0s3dVJb7+Ug==}
+  '@trpc/server@11.36.13':
+    resolution: {integrity: sha512-k+ba2ocDm4PKw7n1/1svv6CtllY+JFdaHx/RCdj3HyGVhmX6Is10SNmX/prgliKRpONACB3sXcN6tpfjLWByFg==}
     peerDependencies:
       '@types/aws-lambda': '*'
       '@types/express': '*'
@@ -2713,12 +2713,12 @@ packages:
       typescript:
         optional: true
 
-  '@trpc/tanstack-react-query@11.36.11':
-    resolution: {integrity: sha512-enqPE9fqz6KIETBr+PE+P0+iJJdFD+hrW8jEwcVZ2EIMNT1dcbJ9yRPaZhhdP187fGnvEEAUBA0NpNqUtgwjvw==}
+  '@trpc/tanstack-react-query@11.36.13':
+    resolution: {integrity: sha512-117/2HCmMx1M0DgeZuvlzI2rLChTG8OMJSswTyLgOedbJ7af439uH2mKx/tE0zN6BqoxsF82UW3edLFfwMRgOw==}
     peerDependencies:
       '@tanstack/react-query': ^5.106.0
-      '@trpc/client': 11.36.11
-      '@trpc/server': 11.36.11
+      '@trpc/client': 11.36.13
+      '@trpc/server': 11.36.13
       react: '>=18.2.0'
       typescript: '>=5.7.2'
 
@@ -5790,9 +5790,9 @@ snapshots:
     dependencies:
       hono: 5.0.1
 
-  '@hono/trpc-server@0.4.2(@trpc/server@11.36.11(typescript@7.0.2))(hono@5.0.1)':
+  '@hono/trpc-server@0.4.2(@trpc/server@11.36.13(typescript@7.0.2))(hono@5.0.1)':
     dependencies:
-      '@trpc/server': 11.36.11(typescript@7.0.2)
+      '@trpc/server': 11.36.13(typescript@7.0.2)
       hono: 5.0.1
 
   '@humanfs/core@0.19.2':
@@ -6719,20 +6719,20 @@ snapshots:
 
   '@tanstack/store@0.11.3': {}
 
-  '@trpc/client@11.36.11(@trpc/server@11.36.11(typescript@7.0.2))(typescript@7.0.2)':
+  '@trpc/client@11.36.13(@trpc/server@11.36.13(typescript@7.0.2))(typescript@7.0.2)':
     dependencies:
-      '@trpc/server': 11.36.11(typescript@7.0.2)
+      '@trpc/server': 11.36.13(typescript@7.0.2)
       typescript: 7.0.2
 
-  '@trpc/server@11.36.11(typescript@7.0.2)':
+  '@trpc/server@11.36.13(typescript@7.0.2)':
     optionalDependencies:
       typescript: 7.0.2
 
-  '@trpc/tanstack-react-query@11.36.11(@tanstack/react-query@5.108.7(@types/react@19.3.3)(react@19.3.1))(@trpc/client@11.36.11(@trpc/server@11.36.11(typescript@7.0.2))(typescript@7.0.2))(@trpc/server@11.36.11(typescript@7.0.2))(react@19.3.1)(typescript@7.0.2)':
+  '@trpc/tanstack-react-query@11.36.13(@tanstack/react-query@5.108.7(@types/react@19.3.3)(react@19.3.1))(@trpc/client@11.36.13(@trpc/server@11.36.13(typescript@7.0.2))(typescript@7.0.2))(@trpc/server@11.36.13(typescript@7.0.2))(react@19.3.1)(typescript@7.0.2)':
     dependencies:
       '@tanstack/react-query': 5.108.7(@types/react@19.3.3)(react@19.3.1)
-      '@trpc/client': 11.36.11(@trpc/server@11.36.11(typescript@7.0.2))(typescript@7.0.2)
-      '@trpc/server': 11.36.11(typescript@7.0.2)
+      '@trpc/client': 11.36.13(@trpc/server@11.36.13(typescript@7.0.2))(typescript@7.0.2)
+      '@trpc/server': 11.36.13(typescript@7.0.2)
       react: 19.3.1
       typescript: 7.0.2
 
