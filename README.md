@@ -1,14 +1,18 @@
 # airway
 
-airway is a self-hosted app for the data that a ResMed CPAP machine, such as the AirSense 10, writes to its SD card. It imports the card's EDF files into Postgres and serves three things from them:
+airway is a self-hosted app for the data that a ResMed CPAP machine, such as the AirSense 10, writes to its SD card. It imports the card's EDF files into Postgres and serves:
 
 - a phone-first trends page with nightly, weekly, and monthly numbers
 - an explorer that lets you slice the data any way you like and share a link to any query
+- a waveform viewer that draws a night's breathing signals and events
+- notes that you attach to nights
 - an MCP server, so AI agents can query the same data and hand you links to what they found
 
 One instance serves one patient.
 
-airway is under construction and doesn't run yet. The [issues](https://github.com/bojanrajkovic/airway/issues) track the build.
+## Running
+
+airway runs as one container from the published image. It needs Postgres and the CPAP data folder, mounted read-only. [docs/operations.md](docs/operations.md) has the deploy checklist, and [docs/configuration.md](docs/configuration.md) lists every setting.
 
 ## How data flows
 
