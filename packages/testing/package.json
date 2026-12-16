@@ -10,6 +10,7 @@
     "typecheck": "tsc --project . && tsc --project tests"
   },
   "dependencies": {
+    "@modelcontextprotocol/client": "catalog:",
     "@opentelemetry/api": "catalog:",
     "@opentelemetry/sdk-metrics": "catalog:",
     "@opentelemetry/sdk-node": "catalog:",

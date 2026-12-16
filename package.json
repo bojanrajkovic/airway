@@ -28,6 +28,7 @@
     "build": "pnpm --recursive build"
   },
   "devDependencies": {
+    "@airway/contract": "workspace:*",
     "@airway/synthetic": "workspace:*",
     "@airway/testing": "workspace:*",
     "@playwright/test": "catalog:",

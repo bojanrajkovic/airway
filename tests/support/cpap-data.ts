@@ -42,6 +42,9 @@ export async function prepareCpapData(
   return { folder, nights: rows.nights.length };
 }
 
+/** The name of the local author that a test server uses in place of sign-in. */
+export const LOCAL_AUTHOR_NAME = "Sample Person";
+
 /** Resolves to the settings that differ between the servers that the tests start. */
 export type ServerOptions = { databaseUrl: string; port: number; cpapDataPath: string };
 
@@ -64,7 +67,7 @@ export function serverSettings({
     AIRWAY_CPAP_DATA_PATH: cpapDataPath,
     AIRWAY_PUBLIC_URL: `http://127.0.0.1:${String(port)}`,
     AIRWAY_AUTH: "none",
-    AIRWAY_LOCAL_AUTHOR_NAME: "Sample Person",
+    AIRWAY_LOCAL_AUTHOR_NAME: LOCAL_AUTHOR_NAME,
     AIRWAY_LOCAL_AUTHOR_EMAIL: "sample@example.test",
   };
 }

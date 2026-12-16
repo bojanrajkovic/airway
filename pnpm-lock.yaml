@@ -259,6 +259,9 @@ importers:
 
   .:
     devDependencies:
+      '@airway/contract':
+        specifier: workspace:*
+        version: link:packages/contract
       '@airway/synthetic':
         specifier: workspace:*
         version: link:packages/synthetic
@@ -563,6 +566,9 @@ importers:
 
   packages/testing:
     dependencies:
+      '@modelcontextprotocol/client':
+        specifier: 'catalog:'
+        version: 2.5.0
       '@opentelemetry/api':
         specifier: 'catalog:'
         version: 1.10.0
