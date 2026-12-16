@@ -95,7 +95,12 @@ const toEvents = (rows: readonly Cell[][]): WaveformEvent[] =>
           {
             ts,
             type,
-            duration: typeof duration === "number" ? duration : null,
+            // The `duration` column stores fractional seconds, and `Temporal.Duration.from` accepts
+            // only integers.
+            duration:
+              typeof duration === "number"
+                ? Temporal.Duration.from({ milliseconds: Math.round(duration * 1000) })
+                : null,
             outsideMaskOn: outsideMaskOn === true,
           },
         ]

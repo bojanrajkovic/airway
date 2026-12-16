@@ -8,6 +8,7 @@ describe("transformer", () => {
       nights: [Temporal.PlainDate.from("2026-01-14")],
       deviceStart: Temporal.PlainDateTime.from("2026-01-14T22:31:05"),
       cutoff: Temporal.PlainTime.from("15:00"),
+      length: Temporal.Duration.from({ seconds: 14, milliseconds: 500 }),
       label: "Sam",
     };
 
@@ -21,6 +22,8 @@ describe("transformer", () => {
     expect(back.deviceStart.equals(value.deviceStart)).toBe(true);
     expect(back.cutoff).toBeInstanceOf(Temporal.PlainTime);
     expect(back.cutoff.equals(value.cutoff)).toBe(true);
+    expect(back.length).toBeInstanceOf(Temporal.Duration);
+    expect(back.length.total("milliseconds")).toBe(14_500);
     expect(back.label).toBe("Sam");
   });
 });

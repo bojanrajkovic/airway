@@ -84,7 +84,12 @@ describe("WaveformService.night", { timeout: 30_000 }, () => {
     expect(overview.segments).toEqual(ofNight(rows.segments).map(range));
     expect(overview.sessions.length).toBeGreaterThan(0);
     expect(overview.events.length).toBeGreaterThan(2);
-    expect(overview.events).toEqual(
+    expect(
+      overview.events.map((event) => ({
+        ...event,
+        duration: event.duration?.total("seconds") ?? null,
+      })),
+    ).toEqual(
       ofNight(loaded.events).map(({ ts, type, duration, outside_mask_on }) => ({
         ts,
         type,

@@ -13,7 +13,10 @@ const START = SEGMENT?.ts ?? Temporal.Instant.from("2030-01-08T03:00:00Z");
 const EVENTS: WaveformEvent[] = ROWS.events.map(({ ts, type, duration, outside_mask_on }) => ({
   ts,
   type,
-  duration,
+  duration:
+    duration === null
+      ? null
+      : Temporal.Duration.from({ milliseconds: Math.round(duration * 1000) }),
   outsideMaskOn: outside_mask_on,
 }));
 
@@ -119,7 +122,9 @@ describe("windowData", () => {
   });
 
   it("returns the event that starts before the window and ends inside it", () => {
-    const event = EVENTS.find(({ duration }) => duration !== null && duration >= 4);
+    const event = EVENTS.find(
+      ({ duration }) => duration !== null && duration.total("seconds") >= 4,
+    );
     const from = event?.ts.add({ seconds: 2 }) ?? START;
     const { events } = windowData(
       RUNS,

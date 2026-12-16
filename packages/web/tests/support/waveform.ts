@@ -22,7 +22,12 @@ export const OVERVIEW: WaveformOverview = {
     stretch("03:58:00", "06:50:00"),
   ],
   events: [
-    { ts: at("03:13:10"), type: EventType.ObstructiveApnea, duration: 14, outsideMaskOn: false },
+    {
+      ts: at("03:13:10"),
+      type: EventType.ObstructiveApnea,
+      duration: Temporal.Duration.from({ seconds: 14 }),
+      outsideMaskOn: false,
+    },
     { ts: at("03:15:30"), type: EventType.Hypopnea, duration: null, outsideMaskOn: false },
   ],
 };

@@ -60,7 +60,7 @@ export function EventsInView({ events, range }: EventsInViewProps): React.JSX.El
                   </span>
                 </Cell>
                 <Cell className={clsx("react-aria-Cell", styles.length)}>
-                  {formatMeasure(duration, { unit: "s", decimals: 0 })}
+                  {formatMeasure(duration?.total("seconds") ?? null, { unit: "s", decimals: 0 })}
                 </Cell>
               </Row>
             )}

@@ -70,7 +70,7 @@ export function eventsAt(
  * the event's duration.
  */
 function eventRow({ type, duration, outsideMaskOn }: WaveformEvent): Row {
-  const seconds = duration === null ? [] : [`${formatNumber(duration, 0)} s`];
+  const seconds = duration === null ? [] : [`${formatNumber(duration.total("seconds"), 0)} s`];
 
   return {
     label: valueLabel(type),

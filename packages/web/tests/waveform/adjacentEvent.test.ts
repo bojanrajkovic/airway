@@ -7,10 +7,10 @@ import type { TimeRange } from "../../src/waveform/extent.ts";
 // Times are on the morning of 2030-01-08, in UTC.
 const at = (time: string): Temporal.Instant => Temporal.Instant.from(`2030-01-08T${time}Z`);
 const range = (from: string, to: string): TimeRange => ({ from: at(from), to: at(to) });
-const event = (time: string, duration: number | null): WaveformEvent => ({
+const event = (time: string, seconds: number | null): WaveformEvent => ({
   ts: at(time),
   type: EventType.ObstructiveApnea,
-  duration,
+  duration: seconds === null ? null : Temporal.Duration.from({ seconds }),
   outsideMaskOn: false,
 });
 
