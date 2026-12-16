@@ -4,8 +4,6 @@ import { expect, test } from "./fixtures.ts";
 const night = lastNight();
 const options = syntheticOptions();
 
-// The other specs read the same database, so this spec starts with an empty notes list and leaves
-// it empty.
 test("adds a note, finds its trends marker, deletes it, and restores it with Undo", async ({
   page,
 }) => {

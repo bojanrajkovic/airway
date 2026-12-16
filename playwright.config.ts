@@ -7,6 +7,9 @@ export default defineConfig({
   testDir: "tests/e2e",
   globalSetup: "./tests/e2e/global-setup.ts",
   forbidOnly: process.env["CI"] !== undefined,
+  // The tests share one database, and some of them write notes. One worker runs one test at a
+  // time, so each test reads only its own notes.
+  workers: 1,
   reporter: process.env["CI"] === undefined ? "list" : [["list"], ["github"]],
   use: {
     baseURL: BASE_URL,

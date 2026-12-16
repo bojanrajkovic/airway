@@ -6,6 +6,9 @@ export const PORT = Number(process.env["AIRWAY_E2E_PORT"] ?? 3900);
 
 export const BASE_URL = `http://127.0.0.1:${String(PORT)}`;
 
+/** The name of the environment variable that global setup sets to the database's URL for the tests. */
+export const DATABASE_URL_VARIABLE = "AIRWAY_E2E_DATABASE_URL";
+
 const BASE_NIGHTS = 10;
 
 /**
