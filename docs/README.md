@@ -1,6 +1,6 @@
 # airway docs
 
-One page per area. Each page describes how that area works now. A page whose area isn't built yet says so.
+The docs have one page per area, and each page describes how that area works now.
 
 ## Working on airway
 
