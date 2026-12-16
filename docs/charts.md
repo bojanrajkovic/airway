@@ -44,6 +44,8 @@ Each new `option` replaces the chart's option, and ECharts builds every axis and
 
 `EChart` watches its container with a `ResizeObserver` and resizes the chart to the container's size. It turns off echarts-for-react's own resizing, which ignores the first resize after a chart mounts. echarts-for-react measures the container with a temporary chart before it creates the real one, so `EChart` holds option updates until the real chart exists. The real chart starts with the latest option and the theme.
 
+When `EChart` unmounts, it clears the chart before echarts-for-react disposes the chart. ECharts stops painting a heatmap's cells after 15 ms and paints the rest in later frames, and a later frame throws if the chart is already disposed. `clear` paints the chart empty, and that paint replaces the unfinished paint.
+
 ## Allowed imports
 
 `src/charts/echarts.ts` is the only file that imports ECharts. It registers the parts of ECharts that airway uses:
