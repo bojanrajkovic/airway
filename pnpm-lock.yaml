@@ -10,8 +10,8 @@ catalogs:
       specifier: 8.1.7
       version: 8.1.7
     '@hono/node-server':
-      specifier: 2.1.11
-      version: 2.1.11
+      specifier: 2.1.12
+      version: 2.1.12
     '@hono/trpc-server':
       specifier: 0.4.2
       version: 0.4.2
@@ -151,8 +151,8 @@ catalogs:
       specifier: 4.11.0
       version: 4.11.0
     hono:
-      specifier: 5.0.2
-      version: 5.0.2
+      specifier: 5.0.3
+      version: 5.0.3
     jose:
       specifier: 6.3.1
       version: 6.3.1
@@ -404,10 +404,10 @@ importers:
         version: link:../edf
       '@hono/node-server':
         specifier: 'catalog:'
-        version: 2.1.11(hono@5.0.2)
+        version: 2.1.12(hono@5.0.3)
       '@hono/trpc-server':
         specifier: 'catalog:'
-        version: 0.4.2(@trpc/server@11.36.15(typescript@7.0.2))(hono@5.0.2)
+        version: 0.4.2(@trpc/server@11.36.15(typescript@7.0.2))(hono@5.0.3)
       '@modelcontextprotocol/server':
         specifier: 'catalog:'
         version: 2.5.0
@@ -449,7 +449,7 @@ importers:
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
       hono:
         specifier: 'catalog:'
-        version: 5.0.2
+        version: 5.0.3
       jose:
         specifier: 'catalog:'
         version: 6.3.1
@@ -1372,8 +1372,8 @@ packages:
     engines: {node: '>=6'}
     hasBin: true
 
-  '@hono/node-server@2.1.11':
-    resolution: {integrity: sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==}
+  '@hono/node-server@2.1.12':
+    resolution: {integrity: sha512-OgjlUO5pFUPNRYfymDdtefyUZyzD8cEf5PspbyL/zypoJpQnJVpkllrVA52JUhIM4te4f7atommq9hqij4MqHQ==}
     engines: {node: '>=20'}
     peerDependencies:
       hono: ^4 || ^5.0.0-0
@@ -3860,8 +3860,8 @@ packages:
   help-me@5.0.0:
     resolution: {integrity: sha512-7xgomUX6ADmcYzFik0HzAxh/73YlKR9bmFzf51CZwR+b6YtzU2m0u49hQCqV6SvlqIqsaxovfwdvbnsw3b/zpg==}
 
-  hono@5.0.2:
-    resolution: {integrity: sha512-vaAqPgcBs82Oe037YZbFX8gzufCZ6iUQWuRRbAdOI1Gw2CWXaJ0Ytdi0BAFyiKfMn6t7HimkOWtpldE9ne547w==}
+  hono@5.0.3:
+    resolution: {integrity: sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw==}
     engines: {node: '>=22.12.0'}
 
   hookified@1.15.1:
@@ -5792,14 +5792,14 @@ snapshots:
       protobufjs: 7.6.6
       yargs: 17.7.3
 
-  '@hono/node-server@2.1.11(hono@5.0.2)':
+  '@hono/node-server@2.1.12(hono@5.0.3)':
     dependencies:
-      hono: 5.0.2
+      hono: 5.0.3
 
-  '@hono/trpc-server@0.4.2(@trpc/server@11.36.15(typescript@7.0.2))(hono@5.0.2)':
+  '@hono/trpc-server@0.4.2(@trpc/server@11.36.15(typescript@7.0.2))(hono@5.0.3)':
     dependencies:
       '@trpc/server': 11.36.15(typescript@7.0.2)
-      hono: 5.0.2
+      hono: 5.0.3
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -7908,7 +7908,7 @@ snapshots:
 
   help-me@5.0.0: {}
 
-  hono@5.0.2: {}
+  hono@5.0.3: {}
 
   hookified@1.15.1: {}
 
