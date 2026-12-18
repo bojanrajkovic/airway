@@ -8,7 +8,8 @@ import {
 import type { HeatmapEvents } from "@airway/contract/query/heatmap";
 import { createLink } from "@tanstack/react-router";
 import { VisuallyHidden } from "react-aria-components/VisuallyHidden";
-import { MARKER_PATHS } from "../charts/markers.ts";
+import { MARKER_KINDS, MARKER_LABELS } from "../charts/markers.ts";
+import { MarkerShape } from "../charts/MarkerShape.tsx";
 import { rangeLabel } from "../lib/format.ts";
 import { Link } from "../ui/aria/Link.tsx";
 import { HeatmapTile } from "./HeatmapTile.tsx";
@@ -92,18 +93,12 @@ export function TrendsView({
         <div className={styles.meta}>
           <span>{rangeLabel(summary, summary.buckets.length)}</span>
           <span className={styles.legend}>
-            <span className={styles.key}>
-              <svg aria-hidden="true" className={styles.shape} viewBox="0 0 10 10">
-                <path d={MARKER_PATHS.settings} />
-              </svg>
-              settings change
-            </span>
-            <span className={styles.key}>
-              <svg aria-hidden="true" className={styles.shape} viewBox="0 0 10 10">
-                <path d={MARKER_PATHS.note} />
-              </svg>
-              note
-            </span>
+            {MARKER_KINDS.map((kind) => (
+              <span className={styles.key} key={kind}>
+                <MarkerShape kind={kind} />
+                {MARKER_LABELS[kind]}
+              </span>
+            ))}
           </span>
         </div>
       </div>

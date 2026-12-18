@@ -6,9 +6,9 @@ import { EChart } from "./EChart.tsx";
 import type { ChartOption, ChartSeries, EChartsType } from "./echarts.ts";
 import {
   instantMarkers,
+  MARKER_KINDS,
   MARKER_PATHS,
   markerBuckets,
-  type Marker,
   type MarkerBucket,
 } from "./markers.ts";
 import { pickPoint, pickValue, seriesPoints, type ChartPick } from "./pick.ts";
@@ -27,7 +27,6 @@ const MARKER_Y = 10;
 const MARKER_SIZE = 8;
 // When a bucket has two shapes, `markPoint` moves each one 5 px to either side of the line.
 const MARKER_OFFSET = 5;
-const MARKER_KINDS: Marker["kind"][] = ["settings", "note"];
 // The selected point is a little larger than a lone point's 5 px dot.
 const SELECTED_SIZE = 9;
 
