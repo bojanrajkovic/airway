@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { TimeAxis } from "../../src/charts/axes.ts";
-import { cellTooltip, type CellPoint } from "../../src/charts/tooltip.ts";
+import { SummaryStep } from "@airway/contract/api/summary";
+import {
+  axisTooltip,
+  cellTooltip,
+  type AxisPoint,
+  type CellPoint,
+} from "../../src/charts/tooltip.ts";
 
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 const HOURS: TimeAxis = {
@@ -43,5 +49,30 @@ describe("cellTooltip", () => {
 
   it("returns an empty string for a point that isn't a cell", () => {
     expect(cellTooltip(HOURS, [EVENTS], ZONE)(cell([3]))).toBe("");
+  });
+});
+
+describe("axisTooltip", () => {
+  const NIGHTS: TimeAxis = {
+    kind: "night",
+    step: SummaryStep.Night,
+    buckets: [date("2030-01-01"), date("2030-01-02")],
+  };
+
+  /** Returns the point of series `seriesIndex` on the second night, with `axisValue` set to that night. */
+  const point = (seriesIndex: number, seriesName: string, value: number): AxisPoint => {
+    const fields = { seriesIndex, seriesName, dataIndex: 1, value, axisValue: "2030-01-02" };
+
+    return fields;
+  };
+
+  it("skips a filled 0 and shows a returned 0", () => {
+    const filled = { unit: EVENTS, filled: new Set([1]) };
+    const tooltip = axisTooltip(NIGHTS, [filled, { unit: EVENTS }, { unit: EVENTS }], [], ZONE);
+    const html = tooltip([point(0, "Filled", 0), point(1, "Returned", 0), point(2, "Counted", 4)]);
+
+    expect(html).not.toContain("Filled");
+    expect(html).toContain("Returned");
+    expect(html).toContain("4 events");
   });
 });

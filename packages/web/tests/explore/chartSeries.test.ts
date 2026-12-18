@@ -15,6 +15,12 @@ const threeNights = [date("2030-01-01"), date("2030-01-02"), date("2030-01-03")]
 const lines = (calculation: ResultChart["calculations"][number] | undefined): unknown[] =>
   calculation?.kind === "lines" ? calculation.lines.map(({ data }) => data) : [];
 
+/** Returns each line's filled indexes for one calculation, sorted. */
+const filled = (calculation: ResultChart["calculations"][number] | undefined): number[][] =>
+  calculation?.kind === "lines"
+    ? calculation.lines.map(({ filled }) => [...filled].toSorted((a, b) => a - b))
+    : [];
+
 /** Returns a group with `count` events in every bucket. */
 const group = (hour: number, count: number): GroupFill => ({
   breakdowns: [hour],
@@ -100,6 +106,16 @@ describe("chartSeries", () => {
     ]);
 
     expect(chart?.calculations.map(lines)).toEqual([[[9, 0, 9]], [[1, 0, 1]], [[8, null, 8]]]);
+    expect(chart?.calculations.map(filled)).toEqual([[[1]], [[1]], [[]]]);
+  });
+
+  it("excludes a returned 0 from the filled indexes", () => {
+    const chart = pivot(querySpec(byNight), [
+      { breakdowns: [1], totals: [0, null], values: () => [0, null] },
+    ]);
+
+    expect(chart?.calculations.map(lines)).toEqual([[[0, 0, 0]], [[null, null, null]]]);
+    expect(chart?.calculations.map(filled)).toEqual([[[]], [[]]]);
   });
 
   it('sets kind "time" on a calculation that returns a time', () => {

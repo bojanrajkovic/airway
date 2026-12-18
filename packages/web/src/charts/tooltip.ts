@@ -3,6 +3,7 @@ import type { ColumnUnit } from "@airway/contract/registry/units";
 import { formatMeasure, shortNightLabel } from "../lib/format.ts";
 import { axisTitle, type TimeAxis } from "./axes.ts";
 import styles from "./Chart.module.css";
+import type { Series } from "./Chart.tsx";
 import { echarts, type TooltipParams } from "./echarts.ts";
 import { MARKER_PATHS, type Marker, type MarkerBucket } from "./markers.ts";
 import type { EventColor } from "./theme.ts";
@@ -75,20 +76,27 @@ function yValue(value: unknown): number | null {
   return typeof y === "number" ? y : null;
 }
 
+/** Resolves to the fields of an axis tooltip point that `axisTooltip` reads. */
+export type AxisPoint = Pick<
+  Exclude<TooltipParams, unknown[]>,
+  "seriesIndex" | "seriesName" | "dataIndex" | "value"
+>;
+
 /**
  * Returns the formatter for a chart's axis tooltip. The tooltip shows the hovered time in `zone`,
- * then each series' name and value, rounded to its unit's decimals. `units` lists each series'
- * unit in series order. After the series, the tooltip lists the night, shape, and label of each
- * marker in the hovered bucket. The formatter escapes every interpolated string with ECharts'
- * `encodeHTML`, so a series name such as `<img src=x>` shows as text. The markup uses classes,
- * because the page's CSP blocks inline styles.
+ * then each series' name and value, rounded to its unit's decimals. The tooltip skips a point
+ * whose index is in the series' `filled` set, because the series has no data at that point. After the series, the
+ * tooltip lists the night, shape, and label of each marker in the hovered bucket. The formatter
+ * escapes every interpolated string with ECharts' `encodeHTML`, so a series name such as
+ * `<img src=x>` shows as text. The markup uses classes, because the page's CSP blocks inline
+ * styles.
  */
 export function axisTooltip(
   axis: TimeAxis,
-  units: ColumnUnit[],
+  series: Pick<Series, "unit" | "filled">[],
   markers: MarkerBucket[],
   zone: string,
-): (params: TooltipParams) => string {
+): (params: AxisPoint | AxisPoint[]) => string {
   return (params) => {
     const points = Array.isArray(params) ? params : [params];
     const axisValue = hoveredX(params);
@@ -97,11 +105,16 @@ export function axisTooltip(
       return "";
     }
 
-    const rows = points.flatMap(({ seriesIndex, seriesName, value }): Row[] => {
-      const unit = seriesIndex === undefined ? undefined : units[seriesIndex];
-      const measure = unit === undefined ? null : formatMeasure(yValue(value), unit);
+    const rows = points.flatMap(({ seriesIndex, seriesName, dataIndex, value }): Row[] => {
+      const line = seriesIndex === undefined ? undefined : series[seriesIndex];
 
-      return measure === null ? [] : [{ label: seriesName ?? "", value: measure, marker: null }];
+      if (line === undefined || line.filled?.has(dataIndex) === true) {
+        return [];
+      }
+
+      return [
+        { label: seriesName ?? "", value: formatMeasure(yValue(value), line.unit), marker: null },
+      ];
     });
     const marks = (markers.find(({ x }) => String(x) === String(axisValue))?.markers ?? []).map(
       ({ kind, night, label }): Row => ({

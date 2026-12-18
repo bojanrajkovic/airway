@@ -129,7 +129,12 @@ function selectedSeries(
 }
 
 /** Resolves to a series with the name and unit that the tooltip shows. */
-export type Series = ChartSeries & { name: string; unit: ColumnUnit };
+export type Series = ChartSeries & {
+  name: string;
+  unit: ColumnUnit;
+  /** The indexes of `data` where `chartSeries` filled a missing bucket with 0. The tooltip skips them. */
+  filled?: ReadonlySet<number>;
+};
 
 /**
  * Returns the markers that `Chart` draws on `x`. On an `instant`, `wall`, or `date` axis, each group's `x` is the x value of a series point that has data.
@@ -255,7 +260,7 @@ export function Chart({
     // The axis tooltip shows one y value per series. A heatmap cell has a count for an x and y
     // pair, so a chart with a heatmap uses an item tooltip, which shows the hovered cell.
     tooltip: series.every(({ type }) => type === "line")
-      ? { trigger: "axis", formatter: axisTooltip(x, units, markers, zone) }
+      ? { trigger: "axis", formatter: axisTooltip(x, series, markers, zone) }
       : { trigger: "item", formatter: cellTooltip(x, units, zone) },
     series: [
       ...series.map((item, index): ChartSeries => {
