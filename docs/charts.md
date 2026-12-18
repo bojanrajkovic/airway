@@ -149,19 +149,19 @@ x={{
 
 On a `night` axis, each marker goes on the bucket that contains its night. `bucketStart(night, step)` returns the first night of the `step` bucket that contains `night`. A night step returns `night`, a week step returns the Monday of its ISO week, and a month step returns the 1st of its month.
 
-On an `instant`, `wall`, or `date` axis, `timeMarkers(markers, times, start)` puts each marker on the first point in its night that has data. `times` are the x values of the series' points that have a value. `timeMarkers` leaves out a marker whose night has no data. `nightStart(axis, zone)` returns `start`, the function that gives the x where a night begins:
+On an `instant`, `wall`, or `date` axis, `timeMarkers(markers, times, range)` puts each marker on the first point in its night's range that has data. `times` are the x values of the series' points that have a value. `timeMarkers` leaves out a marker whose range has no data. `nightRange(axis, zone)` returns `range`, the function that gives a night's range of x values:
 
 | Axis | Night N runs from | To |
 | --- | --- | --- |
 | `instant` | noon on N in the home zone | noon on N + 1 in the home zone |
 | `wall` | 12:00 on N | 12:00 on N + 1 |
-| `date` | N | N + 1 |
+| `date` | the first night of the `step` bucket that contains N | the night after that |
 
-On an `instant` axis, the night of a clock change is 23 or 25 hours long. A `wall` axis has no zone, so each of its nights is 24 hours long.
+On an `instant` axis, the night of a clock change is 23 or 25 hours long. A `wall` axis has no zone, so each of its nights is 24 hours long. A `date` axis whose points are weeks or months sets `step` to `SummaryStep.Week` or `SummaryStep.Month`, so a marker goes on the point of the week or month that contains its night. Without a `step`, a `date` axis has one point per night.
 
 ```mermaid
 flowchart LR
-  marker["Marker on night N"] --> range["start of N to start of N + 1"]
+  marker["Marker on night N"] --> range["range of N"]
   range --> first{"first point with a value in the range?"}
   first -->|yes| draw["line and shape at that point's time"]
   first -->|no| skip["left out"]

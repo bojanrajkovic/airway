@@ -4,7 +4,7 @@ import { zonelessX } from "../../src/charts/axes.ts";
 import {
   bucketStart,
   markerBuckets,
-  nightStart,
+  nightRange,
   timeMarkers,
   type Marker,
 } from "../../src/charts/markers.ts";
@@ -58,7 +58,7 @@ describe("markerBuckets", () => {
 
 describe("timeMarkers", () => {
   const ZONE = "America/New_York";
-  const INSTANT = nightStart(
+  const INSTANT = nightRange(
     {
       kind: "instant",
       from: Temporal.Instant.from("2026-10-01T00:00Z"),
@@ -106,7 +106,7 @@ describe("timeMarkers", () => {
 
   it("puts each marker on the first wall time in its noon-to-noon night", () => {
     const wall = (iso: string): number => zonelessX(Temporal.PlainDateTime.from(iso));
-    const start = nightStart(
+    const range = nightRange(
       {
         kind: "wall",
         from: Temporal.PlainDateTime.from("2026-11-23T22:00"),
@@ -117,7 +117,7 @@ describe("timeMarkers", () => {
     const times = [wall("2026-11-24T11:45"), wall("2026-11-24T12:00"), wall("2026-11-23T22:00")];
     const markers = [note("2026-11-24", "Robin had a cold"), note("2026-11-23", "New cushion")];
 
-    expect(timeMarkers(markers, times, start)).toEqual([
+    expect(timeMarkers(markers, times, range)).toEqual([
       { x: wall("2026-11-23T22:00"), markers: [markers[1]] },
       { x: wall("2026-11-24T12:00"), markers: [markers[0]] },
     ]);
@@ -125,15 +125,28 @@ describe("timeMarkers", () => {
 
   it("puts each marker on its own date on a date axis", () => {
     const day = (iso: string): number => zonelessX(date(iso));
-    const start = nightStart(
+    const range = nightRange(
       { kind: "date", from: date("2026-11-23"), to: date("2026-11-25") },
       ZONE,
     );
     const times = [day("2026-11-23"), day("2026-11-24"), day("2026-11-25")];
     const markers = [note("2026-11-24", "Robin had a cold"), note("2026-11-26", "New cushion")];
 
-    expect(timeMarkers(markers, times, start)).toEqual([
+    expect(timeMarkers(markers, times, range)).toEqual([
       { x: day("2026-11-24"), markers: [markers[0]] },
     ]);
+  });
+
+  it("puts each marker on the week that contains its night on a date axis with a week step", () => {
+    const day = (iso: string): number => zonelessX(date(iso));
+    const range = nightRange(
+      { kind: "date", from: date("2026-11-16"), to: date("2026-11-30"), step: SummaryStep.Week },
+      ZONE,
+    );
+    // Nov 16, 23, and 30, 2026, are Mondays.
+    const times = [day("2026-11-16"), day("2026-11-23"), day("2026-11-30")];
+    const markers = [note("2026-11-25", "Robin had a cold"), note("2026-11-29", "New cushion")];
+
+    expect(timeMarkers(markers, times, range)).toEqual([{ x: day("2026-11-23"), markers }]);
   });
 });

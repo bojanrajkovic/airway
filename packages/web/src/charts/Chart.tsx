@@ -8,7 +8,7 @@ import {
   MARKER_PATHS,
   MARKER_KINDS,
   markerBuckets,
-  nightStart,
+  nightRange,
   timeMarkers,
   type MarkerBucket,
 } from "./markers.ts";
@@ -144,7 +144,7 @@ function axisMarkers(x: TimeAxis, series: Series[], zone: string): MarkerBucket[
     case "date": {
       const times = seriesPoints(series, x).flatMap((points) => points.map(([time]) => time));
 
-      return timeMarkers(x.markers ?? [], times, nightStart(x, zone));
+      return timeMarkers(x.markers ?? [], times, nightRange(x, zone));
     }
 
     case "hour":

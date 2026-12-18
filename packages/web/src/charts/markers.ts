@@ -68,40 +68,62 @@ export function markerBuckets(
 }
 
 /**
- * Returns the function that gives the x where a night starts on `axis`, in epoch milliseconds. On
- * an `instant` axis, a night starts at noon in `zone`, and on a `wall` axis at noon on its date. On
- * a `date` axis, a night is its own date.
+ * Resolves to the x values, in epoch milliseconds, where a marker can go: from `from` up to, but
+ * not including, `to`.
  */
-export function nightStart(
+type XRange = [from: number, to: number];
+
+/**
+ * Returns the function that gives the x range where a night's marker can go on `axis`. On an
+ * `instant` axis, a night runs from noon to noon in `zone`, and on a `wall` axis from 12:00 to
+ * 12:00. On a `date` axis, the marker goes on the first night of the `step` bucket that contains
+ * the night. A `date` axis without a step has one point per night.
+ */
+export function nightRange(
   axis: TimeScaleAxis,
   zone: string,
-): (night: Temporal.PlainDate) => number {
+): (night: Temporal.PlainDate) => XRange {
   switch (axis.kind) {
-    case "instant":
-      return (night) =>
+    case "instant": {
+      const noon = (night: Temporal.PlainDate): number =>
         night.toZonedDateTime({ timeZone: zone, plainTime: NOON }).epochMilliseconds;
-    case "wall":
-      return (night) => zonelessX(night.toPlainDateTime(NOON));
-    case "date":
-      return zonelessX;
+
+      return (night) => [noon(night), noon(night.add({ days: 1 }))];
+    }
+
+    case "wall": {
+      const noon = (night: Temporal.PlainDate): number => zonelessX(night.toPlainDateTime(NOON));
+
+      return (night) => [noon(night), noon(night.add({ days: 1 }))];
+    }
+
+    case "date": {
+      const { step = SummaryStep.Night } = axis;
+
+      return (night) => {
+        const start = bucketStart(night, step);
+
+        return [zonelessX(start), zonelessX(start.add({ days: 1 }))];
+      };
+    }
   }
 }
 
 /**
  * Groups `markers` by the time on a time scale axis where `Chart` draws them. Each marker goes on
- * the earliest of `times` in its night, which runs from `start(night)` to the next night's start.
+ * the earliest of `times` in `range(night)`.
  * `times` lists the x of each point that has data, in epoch milliseconds. It leaves out a marker
  * whose night has no data. It returns the groups in time order.
  */
 export function timeMarkers(
   markers: Marker[],
   times: number[],
-  start: (night: Temporal.PlainDate) => number,
+  range: (night: Temporal.PlainDate) => XRange,
 ): MarkerBucket[] {
   const sorted = times.toSorted((a, b) => a - b);
   const placed = Map.groupBy(
     markers.flatMap((marker) => {
-      const [from, to] = [start(marker.night), start(marker.night.add({ days: 1 }))];
+      const [from, to] = range(marker.night);
       const x = sorted.find((time) => time >= from && time < to);
 
       return x === undefined ? [] : [{ x, marker }];
