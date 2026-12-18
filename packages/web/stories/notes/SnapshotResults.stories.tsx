@@ -32,7 +32,7 @@ export const Groups: Story = {};
  */
 export const Nights: Story = { args: { snapshot: NIGHTS_SNAPSHOT } };
 
-/** Shows a snapshot with one row per night, whose charts mark a settings change and a note. */
+/** Shows a snapshot with one row per night. Its charts mark a settings change and a note. */
 export const Markers: Story = {
   args: {
     snapshot: NIGHTS_SNAPSHOT,

@@ -7,16 +7,14 @@ import type { TableChart } from "./tableChart.ts";
 import styles from "./TableCharts.module.css";
 
 /**
- * Resolves to the charts that `tableChart` returned for a table, the `id` of that table, which
- * each chart sets as its `aria-describedby`, and the settings changes and notes to mark.
+ * Resolves to the charts that `tableChart` returned for a table, the settings changes and notes to mark, and the table's `id`, which each chart sets as its `aria-describedby`.
  */
 export type TableChartsProps = { chart: TableChart; tableId: string; markers: Marker[] };
 
 /**
  * Renders one line chart per line of `chart`, each under the column's label and with its own y
  * axis, because the columns can differ in scale. The charts ignore clicks and keys, and the table
- * is their text alternative. Each chart marks `markers`, and when there are markers, a legend for
- * their shapes comes first.
+ * is their text alternative. Each chart marks `markers`. When `markers` has entries, a legend of the marker shapes renders above the charts.
  */
 export function TableCharts({ chart, tableId, markers }: TableChartsProps): React.JSX.Element {
   const theme = useChartTheme();

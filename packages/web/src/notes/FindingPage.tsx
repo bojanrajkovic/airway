@@ -16,8 +16,7 @@ export type FindingPageProps = Omit<
 /**
  * Renders a finding's note in `FindingView`, with the short code and the newest snapshot of the
  * finding that the route's loader fetched. The snapshot is outdated when its `derived_version`
- * differs from the one in the route's `status`. It also loads the settings changes and the other
- * notes in the finding's nights, for the snapshot's charts to mark.
+ * differs from the one in the route's `status`. `FindingPage` also loads the settings changes and other notes in the finding's nights, which the snapshot's charts mark.
  */
 export function FindingPage(props: FindingPageProps): React.JSX.Element {
   const { api, noteId, status } = route.useRouteContext();

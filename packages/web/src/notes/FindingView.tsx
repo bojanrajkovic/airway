@@ -14,8 +14,7 @@ const ExplorerLink = createLink(LinkButton);
 /**
  * Resolves to a finding's note with `NoteView`'s callbacks, the short code of the finding's query,
  * the snapshot that the page shows, and whether that snapshot is outdated. `markers` are the other
- * settings changes and notes in the finding's nights, and `markersError` is the reason they didn't
- * load, or null.
+ * settings changes and notes in the finding's nights, and `markersError` is the error message when they fail to load, or null.
  */
 export type FindingViewProps = Omit<NoteViewProps, "actions" | "children"> & {
   shortCode: string;
