@@ -2,8 +2,7 @@ import { SummaryStep } from "@airway/contract/api/summary";
 import { zonelessX, type TimeScaleAxis } from "./axes.ts";
 
 /**
- * Resolves to a settings change or a note on `night`. A chart marks it on its x axis and shows
- * `label` in its tooltip.
+ * Resolves to a settings change or a note on `night`. A chart marks it on the x axis and shows `label` in the chart's tooltip.
  */
 export type Marker = { kind: "settings" | "note"; night: Temporal.PlainDate; label: string };
 
@@ -74,10 +73,10 @@ export function markerBuckets(
 type XRange = [from: number, to: number];
 
 /**
- * Returns the function that gives the x range where a night's marker can go on `axis`. On an
+ * Returns a function that maps a night to the x range where the night's markers can go on `axis`. On an
  * `instant` axis, a night runs from noon to noon in `zone`, and on a `wall` axis from 12:00 to
  * 12:00. On a `date` axis, the marker goes on the first night of the `step` bucket that contains
- * the night. A `date` axis without a step has one point per night.
+ * the night. `step` defaults to `SummaryStep.Night`, because a `date` axis without a step has one point per night.
  */
 export function nightRange(
   axis: TimeScaleAxis,
@@ -110,10 +109,7 @@ export function nightRange(
 }
 
 /**
- * Groups `markers` by the time on a time scale axis where `Chart` draws them. Each marker goes on
- * the earliest of `times` in `range(night)`.
- * `times` lists the x of each point that has data, in epoch milliseconds. It leaves out a marker
- * whose night has no data. It returns the groups in time order.
+ * Groups `markers` by the x value on a time scale axis where `Chart` draws them, and returns the groups in x order. Each marker goes on the earliest of `times` in `range(marker.night)`, and `timeMarkers` leaves out a marker whose range has no data. `times` lists the x value of each point that has data, in epoch milliseconds.
  */
 export function timeMarkers(
   markers: Marker[],

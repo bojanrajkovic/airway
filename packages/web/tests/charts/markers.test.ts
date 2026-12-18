@@ -137,7 +137,7 @@ describe("timeMarkers", () => {
     ]);
   });
 
-  it("puts each marker on the week that contains its night on a date axis with a week step", () => {
+  it("on a date axis with a week step, puts each marker on the week that contains its night", () => {
     const day = (iso: string): number => zonelessX(date(iso));
     const range = nightRange(
       { kind: "date", from: date("2026-11-16"), to: date("2026-11-30"), step: SummaryStep.Week },
