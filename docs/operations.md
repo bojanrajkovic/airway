@@ -30,7 +30,7 @@ kubectl exec deploy/airway -- /nodejs/bin/node /app/dist/main.js rebuild | pino-
 
 The distroless image has no shell, and `node` isn't on its `PATH`, so the command names the binary by its full path.
 
-The command waits up to 5 minutes for the advisory lock, rebuilds, and exits 0 when it swaps in the new tables ([Ingest](ingest.md#rebuild-command)).
+The command waits up to 5 minutes for the advisory lock, rebuilds, and exits 0 when it swaps in the new tables ([Ingest](ingest.md#rebuild-command)). Like a startup rebuild, it sends an `ingest.rebuild` trace, because every `node` process in the container loads the telemetry preload ([Observability](observability.md#telemetry-startup)).
 
 When it fails with `nights_dropped`, the CPAP data folder is missing the folders of nights that `derived` holds, and a rebuild would delete them. The log line includes the count. If the folders are gone for good, run the command again with `--allow-dropped-nights`. The server's startup loop retries every 2 minutes, so `/readyz` returns 200 within 2 minutes of the swap, without a restart.
 

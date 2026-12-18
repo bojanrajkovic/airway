@@ -33,8 +33,8 @@ const copyMigrations: Plugin = {
   },
 };
 
-// The preload runs with `node --import ./dist/instrument.js dist/main.js`. The night pool's workers
-// load dist/night-worker.js and inherit the preload.
+// Node loads the preload with `--import`, which the image sets in NODE_OPTIONS.
+// The night pool's workers load dist/night-worker.js and inherit the preload.
 export default defineConfig([
   { ...bundle("main", "src/main.ts"), plugins: [copyMigrations] },
   bundle("instrument", "src/instrument.ts"),

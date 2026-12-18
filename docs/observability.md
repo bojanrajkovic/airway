@@ -26,7 +26,7 @@ A function that can fail returns a `Result`, and each service module has one err
 
 ## Telemetry startup
 
-`packages/server/src/instrument.ts` starts the OpenTelemetry SDK. Production loads it before the server with `node --import ./dist/instrument.js dist/main.js`, and `pnpm dev` passes the source file to `--import`. Instrumentation is then in place before any dependency loads.
+`packages/server/src/instrument.ts` starts the OpenTelemetry SDK. Node loads it with `--import`, before the server, so instrumentation is in place before any dependency loads. The image sets `NODE_OPTIONS=--import=/app/dist/instrument.js`, so every `node` process in the container loads `instrument.js`: the server and any command run by hand, such as `rebuild`. `pnpm dev` passes the source file to `--import`. To run the built server outside the image, pass the option yourself: `node --import ./dist/instrument.js dist/main.js`.
 
 The SDK starts only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. It reads the standard `OTEL_*` variables itself. airway sets two defaults. OTLP logs are off, because logs go to stdout. Propagators are off, so airway ignores an inbound `traceparent` header and starts its own trace.
 
@@ -67,7 +67,7 @@ The helpers never log; see [Errors](#errors).
 
 ### Worker traces
 
-Each night pool worker exports its own spans. Worker threads inherit the main thread's `--import` flag, so every worker loads the same `instrument.js` preload.
+Each night pool worker exports its own spans. Worker threads inherit the main thread's `--import` option, so every worker loads the same `instrument.js` preload.
 
 - **Parent span.** The pool's `run` opens an `ingest.night` span and puts its W3C `traceparent` in the task. The worker starts `ingest.compute` as that span's child, so a night's spans join the caller's trace.
 - **Propagator.** `OTEL_PROPAGATORS=none` makes the global propagator a no-op, so `currentTraceparent` and `contextOf` in `telemetry.ts` call `W3CTraceContextPropagator` directly.

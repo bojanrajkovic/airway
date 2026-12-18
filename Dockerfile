@@ -17,7 +17,9 @@ RUN pnpm --filter @airway/server deploy --prod --offline /out
 # The image name includes the Node major version.
 # When that version changes, scripts/renovate/distroless-node.sh updates the image name.
 FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661
-ENV NODE_ENV=production PORT=3000
+# NODE_OPTIONS makes every node process in the container load the telemetry preload, so a command
+# run by hand, such as `node dist/main.js rebuild`, sends telemetry too.
+ENV NODE_ENV=production PORT=3000 NODE_OPTIONS=--import=/app/dist/instrument.js
 WORKDIR /app
 COPY --from=build /out/package.json ./
 COPY --from=build /out/node_modules ./node_modules
@@ -26,4 +28,4 @@ COPY --from=build /out/dist ./dist
 ARG VERSION=dev GIT_SHA=dev
 ENV AIRWAY_VERSION=$VERSION AIRWAY_GIT_SHA=$GIT_SHA
 EXPOSE 3000
-CMD ["--import", "./dist/instrument.js", "dist/main.js"]
+CMD ["dist/main.js"]
