@@ -46,8 +46,7 @@ export type SavedFinding = { note: Note; rowCount: number; truncated: boolean };
 
 /**
  * Returns the column that contains each bucket's start in the snapshot of a result with a series.
- * For a night, week, or month step, a bucket starts at a date, and `BUCKET_LABELS` names the
- * column. For any shorter step, a bucket starts at an instant.
+ * For a night, week, or month step, a bucket starts at a date, and the column's label comes from `BUCKET_LABELS`. For any shorter step, a bucket starts at an instant.
  */
 function bucketColumn(granularity: Granularity): ResultColumn {
   const step = SUMMARY_STEPS[granularity];

@@ -23,7 +23,7 @@ export const SUMMARY_STEPS: Partial<Record<Granularity, SummaryStep>> = {
 };
 
 /**
- * Maps each summary step to the label of a finding snapshot's bucket column. The web app reads the
+ * Maps each summary step to the label of the bucket column in a finding's snapshot. The web app reads the
  * label back to find the snapshot's step.
  */
 export const BUCKET_LABELS: Record<SummaryStep, string> = {
