@@ -1,4 +1,5 @@
 import type { Snapshot } from "@airway/contract/api/procedures";
+import type { Marker } from "../charts/markers.ts";
 import { useId } from "react";
 import { formatNumber } from "../lib/format.ts";
 import { ResultsSection } from "../ui/ResultsSection.tsx";
@@ -8,23 +9,24 @@ import { snapshotTable } from "./snapshot.ts";
 
 /**
  * Resolves to one of a finding's snapshots, as `findings.get` returns it, and whether that
- * snapshot is outdated. `outdated` is true when the version of the derived tables has changed
- * since the snapshot ran.
+ * snapshot is outdated, and the settings changes and notes that its charts mark. `outdated` is true
+ * when the version of the derived tables has changed since the snapshot ran.
  */
-export type SnapshotResultsProps = { snapshot: Snapshot; outdated: boolean };
+export type SnapshotResultsProps = { snapshot: Snapshot; outdated: boolean; markers: Marker[] };
 
 /**
  * Renders a finding's snapshot in a `ResultsSection`:
  *
  * - a header line that says when the snapshot's query ran and how many rows the snapshot has;
  * - the "Outdated." banner for an outdated snapshot;
- * - one line chart per calculation, when `snapshotTable` returns a chart;
+ * - one line chart per calculation, with `markers`, when `snapshotTable` returns a chart;
  * - the "Truncated." banner when the snapshot stores only the first rows of the query's result;
  * - the table, with a bar in each cell of a column on which `snapshotTable` set `barMax`.
  */
 export function SnapshotResults({
   snapshot: { ranAt, result },
   outdated,
+  markers,
 }: SnapshotResultsProps): React.JSX.Element {
   const tableId = useId();
   const { columns, rows, chart } = snapshotTable(result);
@@ -32,7 +34,9 @@ export function SnapshotResults({
 
   return (
     <ResultsSection
-      charts={chart === null ? null : <TableCharts chart={chart} tableId={tableId} />}
+      charts={
+        chart === null ? null : <TableCharts chart={chart} markers={markers} tableId={tableId} />
+      }
       count={rows.length}
       noun="row"
       outdated={

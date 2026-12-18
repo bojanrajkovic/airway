@@ -12,7 +12,7 @@ it("shows the snapshot's run time, row count, and table, and the message for a c
   };
   const screen = await render(
     <HomeZoneProvider value="America/New_York">
-      <SnapshotResults outdated={false} snapshot={snapshot} />
+      <SnapshotResults markers={[]} outdated={false} snapshot={snapshot} />
     </HomeZoneProvider>,
   );
 
@@ -29,7 +29,7 @@ it("shows the snapshot's run time, row count, and table, and the message for a c
 it("shows the Outdated banner for an outdated snapshot", async () => {
   const screen = await render(
     <HomeZoneProvider value="America/New_York">
-      <SnapshotResults outdated snapshot={GROUPS_SNAPSHOT} />
+      <SnapshotResults markers={[]} outdated snapshot={GROUPS_SNAPSHOT} />
     </HomeZoneProvider>,
   );
 
@@ -46,7 +46,7 @@ it("shows the Outdated banner for an outdated snapshot", async () => {
 it("charts each calculation of a snapshot with one row per night", async () => {
   const screen = await render(
     <HomeZoneProvider value="America/New_York">
-      <SnapshotResults outdated={false} snapshot={NIGHTS_SNAPSHOT} />
+      <SnapshotResults markers={[]} outdated={false} snapshot={NIGHTS_SNAPSHOT} />
     </HomeZoneProvider>,
   );
 

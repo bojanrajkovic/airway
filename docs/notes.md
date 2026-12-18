@@ -227,9 +227,11 @@ sequenceDiagram
 
 1. A header line that says when the snapshot's query ran and how many rows the snapshot has, such as "Ran Dec 2 at 9:14 AM EST · 4 rows".
 2. An "Outdated." banner for an outdated snapshot. It says that airway's calculations have changed since the finding was saved, and that the explorer shows the query's current result.
-3. Line charts, when `snapshotTable` returns a chart.
+3. Line charts, when `snapshotTable` returns a chart. The charts [mark](charts.md#markers) the settings changes and the other notes in the finding's nights, and a legend above them names the two shapes.
 4. A "Truncated." banner when the snapshot stores only the first rows of the query's result. It says how many rows the table shows.
 5. The table, in `ResultTable`, with each value in the unit that the snapshot stores for its column.
+
+`FindingPage` loads the markers with `summary.settingsChanges` and `notes.list` for the finding's nights, and `trendMarkers` turns them into markers, as in the [explorer](explorer.md#results-area). It leaves out the finding's own note, which the page already shows. The snapshot renders without waiting for the markers. When either request fails, a line under the snapshot says the markers couldn't load.
 
 `isOutdated(snapshot, currentVersion)` returns true when the snapshot's `derived_version` differs from the current version of the derived tables. The page leaves the snapshot's `derived_version` number out and shows the banner, because a reader needs to know only whether the result is still current.
 

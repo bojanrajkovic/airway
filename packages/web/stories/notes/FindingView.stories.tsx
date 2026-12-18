@@ -15,6 +15,8 @@ const meta = {
     shortCode: "0123456789",
     snapshot: GROUPS_SNAPSHOT,
     outdated: false,
+    markers: [],
+    markersError: null,
     busy: false,
     onDelete: fn(),
     onRestore: fn(),
