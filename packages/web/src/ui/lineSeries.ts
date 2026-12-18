@@ -29,6 +29,8 @@ export function lonePoints(values: (number | null)[]): boolean[] {
 /**
  * Resolves to one line of a result's chart. `data` has a value per category on a night axis, or
  * `[epochMilliseconds, value]` pairs on a time axis. `unit` is the unit that the tooltip shows.
+ * `filled` contains the indexes of `data` where `chartSeries` filled a missing bucket with 0. The
+ * tooltip skips those indexes.
  */
 export type Line = {
   name: string;
@@ -36,13 +38,14 @@ export type Line = {
   data: (number | null)[] | [number, number | null][];
   color: string;
   dashed: boolean;
+  filled?: ReadonlySet<number>;
 };
 
 /**
  * Returns the ECharts series that draws `line`. The line breaks at a null value, and a point with
  * no value on either side renders as a dot.
  */
-export function lineSeries({ name, unit, data, color, dashed }: Line): Series {
+export function lineSeries({ name, unit, data, color, dashed, filled }: Line): Series {
   const lone = lonePoints(data.map((point) => (Array.isArray(point) ? point[1] : point)));
 
   return {
@@ -50,6 +53,7 @@ export function lineSeries({ name, unit, data, color, dashed }: Line): Series {
     name,
     unit,
     data,
+    ...(filled !== undefined && { filled }),
     connectNulls: false,
     showSymbol: true,
     // ECharts skips symbols on a crowded axis unless `showAllSymbol` is true.

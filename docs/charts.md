@@ -22,7 +22,7 @@ Every chart in the web app uses the `Chart` component in `packages/web/src/chart
 | `aria-describedby` | The ID of an element, such as the results table, that shows the chart's data as text |
 | `height` | The chart's height in pixels. The chart fills its container's width and redraws when the container resizes |
 | `x` | The time axis, described in [Time axes](#time-axes) |
-| `series` | The line and heatmap series. Each series has a `name` and a `unit` of type `ColumnUnit`, and the tooltip shows both |
+| `series` | The line and heatmap series. Each series has a `name` and a `unit` of type `ColumnUnit`, and the tooltip shows both. A line's optional `filled` set contains the indexes of placeholder points, such as a 0 for a missing bucket. The tooltip skips them |
 | `option` | Every other ECharts option, such as the y axis and the visual map |
 | `highlight` | The name of a series to emphasize. Optional |
 | `onSelect` | Receives the bucket and series of a click in the plot. Optional |
@@ -114,7 +114,7 @@ A `night` axis's labels never show the year. Its tooltip title shows the year of
 
 ## Tooltip
 
-A chart whose series are all lines shows an axis tooltip. The tooltip shows the hovered time as its title, then each series' name and value. `formatMeasure` rounds the value to its unit's decimals and adds the unit, such as `3.0 /h`. `src/charts/tooltip.ts` builds the tooltip's HTML.
+A chart whose series are all lines shows an axis tooltip. The tooltip shows the hovered time as its title, then each series' name and value. It leaves out a series whose `filled` set contains the hovered index, because that series has no data at that point. `formatMeasure` rounds the value to its unit's decimals and adds the unit, such as `3.0 /h`. `src/charts/tooltip.ts` builds the tooltip's HTML.
 
 A chart with a heatmap shows the tooltip of the hovered cell instead. Each cell's value is `[x, night, count]`. `x` is the x category, such as `"3"` on an `hour` axis, and `night` is the night as an ISO date. ECharts matches `x` and `night` to the axes' categories by value, so the y axis's `data` must list the nights as ISO dates. The tooltip's title is the night, such as `Tue, Nov 24 → Wed, Nov 25`. Each date in the title has its year when the heatmap's nights cover more than one calendar year, as in a `night` axis's tooltip title. The tooltip reads those nights from the `hour` axis's `nights`. Below the title, one row shows the hour and the count with its unit, such as `3:00 AM` and `2 events`.
 

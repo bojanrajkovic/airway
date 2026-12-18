@@ -117,11 +117,12 @@ export function ChartPanel({
         const lines = calculation.lines.filter(
           ({ group }, index) => index < chart.charted || group.rank === active,
         );
-        const series = lines.map(({ group, data }, index) =>
+        const series = lines.map(({ group, data, filled }, index) =>
           lineSeries({
             name: groupLabel(group, breakdowns, zone),
             unit: column.unit ?? NO_UNIT,
             data,
+            filled,
             color: colorValue(lineColor(group, breakdowns), theme),
             // A dashed line is the active group's when it isn't one of the charted groups.
             dashed: index >= chart.charted,

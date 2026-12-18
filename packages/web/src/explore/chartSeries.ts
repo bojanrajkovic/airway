@@ -24,8 +24,11 @@ const STEP_LENGTH = {
 
 const NOON = Temporal.PlainTime.from("12:00");
 
-/** Resolves to one group's line, with its values in bucket order. */
-export type GroupLine<Point> = { group: Group; data: Point[] };
+/**
+ * Resolves to one group's line, with its values in bucket order. `filled` contains the indexes
+ * of `data` where the group has no row and `chartSeries` writes 0.
+ */
+export type GroupLine<Point> = { group: Group; data: Point[]; filled: ReadonlySet<number> };
 
 /**
  * Resolves to what the explorer draws for one calculation. `lines` has a line per group. `time`
@@ -160,6 +163,8 @@ export function chartSeries(
               lines: groups.map((group) => ({
                 group,
                 data: instantPoints(rowsOf.get(group.rank) ?? [], calculation, stepMs),
+                // On a time axis, the line breaks across empty buckets, so `filled` is empty.
+                filled: new Set(),
               })),
             },
       ),
@@ -189,13 +194,20 @@ export function chartSeries(
             (rowsOf.get(group.rank) ?? []).map((row) => [row.bucket.toString(), row.values]),
           );
 
+          const filled = new Set<number>();
+
           return {
             group,
-            data: buckets.map((bucket) => {
+            data: buckets.map((bucket, index) => {
               const values = byBucket.get(bucket.toString());
+
+              if (values === undefined && empty !== null) {
+                filled.add(index);
+              }
 
               return values === undefined ? empty : numberOrNull(values[calculation]);
             }),
+            filled,
           };
         }),
       };
