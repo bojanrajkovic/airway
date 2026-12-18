@@ -17,3 +17,10 @@ export const Body: Story = {};
 
 /** Shows the text alone, as a row in the notes list does. */
 export const Excerpt: Story = { args: { excerpt: true } };
+
+/** Shows a Markdown table with two right-aligned columns. */
+export const Table: Story = {
+  args: {
+    body: "Robin's settings after the visit:\n\n| Setting | Before | After |\n| --- | ---: | ---: |\n| Humidity | 3 | 4 |\n| Ramp time | 20 min | 10 min |\n| EPR | 2 | 3 |",
+  },
+};

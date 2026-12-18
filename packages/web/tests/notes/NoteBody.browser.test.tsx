@@ -34,6 +34,15 @@ it("shows a remote image as its alt text", async () => {
   expect(screen.container.querySelector("img")).toBeNull();
 });
 
+it("renders a table", async () => {
+  const screen = await render(
+    <NoteBody body={"| Setting | Value |\n| --- | ---: |\n| Humidity | 4 |"} />,
+  );
+
+  await expect.element(screen.getByRole("table")).toBeVisible();
+  await expect.element(screen.getByRole("cell", { name: "Humidity" })).toBeVisible();
+});
+
 it("drops an emoji that the excerpt cuts in half", async () => {
   // The 300th UTF-16 code unit is the first half of the emoji.
   const screen = await render(<NoteBody body={`${"x".repeat(299)}🫁 after`} excerpt />);
