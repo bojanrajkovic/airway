@@ -16,6 +16,15 @@ export const MARKER_PATHS: Record<Marker["kind"], string> = {
   note: "M5 0L10 10L0 10Z",
 };
 
+/** Lists the kinds of marker in the order that charts and legends show them. */
+export const MARKER_KINDS: Marker["kind"][] = ["settings", "note"];
+
+/** Maps each kind of marker to its name in a chart's legend. */
+export const MARKER_LABELS: Record<Marker["kind"], string> = {
+  settings: "settings change",
+  note: "note",
+};
+
 /**
  * Resolves to the markers that a chart draws at `x`. On a night axis, `x` is the bucket's first night
  * as an ISO date. On an instant axis, it's a bucket's start in epoch milliseconds.

@@ -4,7 +4,8 @@ import clsx from "clsx";
 import { useState } from "react";
 import { axisTitle } from "../charts/axes.ts";
 import { Chart } from "../charts/Chart.tsx";
-import { MARKER_PATHS, type Marker } from "../charts/markers.ts";
+import { MARKER_KINDS, MARKER_LABELS, type Marker } from "../charts/markers.ts";
+import { MarkerShape } from "../charts/MarkerShape.tsx";
 import { useChartTheme } from "../charts/theme.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { axisBuckets, chartKey } from "./chartKeys.ts";
@@ -17,10 +18,6 @@ import { bucketX, pickBucket, type Selection } from "./selection.ts";
 import { Swatch } from "./Swatch.tsx";
 
 const NO_UNIT = { unit: "", decimals: 0 };
-const MARKER_KEYS: { kind: Marker["kind"]; label: string }[] = [
-  { kind: "settings", label: "settings change" },
-  { kind: "note", label: "note" },
-];
 
 /**
  * Resolves to the pivoted result, the spec that produced it, the result's breakdown columns, the
@@ -95,12 +92,10 @@ export function ChartPanel({
             </li>
           ))}
           {marked
-            ? MARKER_KEYS.map(({ kind, label }) => (
+            ? MARKER_KINDS.map((kind) => (
                 <li className={clsx(styles.key, styles.marker)} key={kind}>
-                  <svg aria-hidden="true" className={styles.shape} viewBox="0 0 10 10">
-                    <path d={MARKER_PATHS[kind]} />
-                  </svg>
-                  {label}
+                  <MarkerShape kind={kind} />
+                  {MARKER_LABELS[kind]}
                 </li>
               ))
             : null}

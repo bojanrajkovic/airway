@@ -71,7 +71,7 @@ The toggle has three links: Day, Week, and Month. "Day" is the toggle's label fo
 | `SettingChange` | Diamond | The night of the change | The setting with its old and new values, such as `EPR 3 → 2`. A missing value shows as an en dash |
 | Note | Triangle | The note's `firstNight` | The note's first line, cut to 60 characters |
 
-The legend in the toolbar draws both shapes from `MARKER_PATHS` and labels them "settings change" and "note".
+The legend in the toolbar draws both shapes with `MarkerShape` and labels them with `MARKER_LABELS`.
 
 ### Links to the explorer
 

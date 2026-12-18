@@ -8,7 +8,6 @@ declare const styles: {
   readonly "legend": string;
   readonly "marker": string;
   readonly "panel": string;
-  readonly "shape": string;
   readonly "status": string;
   readonly "time": string;
 };
