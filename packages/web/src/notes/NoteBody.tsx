@@ -1,4 +1,5 @@
 import Markdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
 import styles from "./NoteBody.module.css";
 
 // A note can be 32,000 characters long, but a row shows two lines, so `NoteBody` parses only the
@@ -21,7 +22,16 @@ const COMPONENTS: Components = {
       {children}
     </a>
   ),
+  // A wide table scrolls inside the note instead of widening the page.
+  table: ({ children }) => (
+    <div className={styles.table}>
+      <table>{children}</table>
+    </div>
+  ),
 };
+
+// remark-gfm adds GitHub Flavored Markdown, including tables.
+const PLUGINS = [remarkGfm];
 
 /**
  * Renders a note's Markdown text. It drops raw HTML and renders an image as its alt text. The
@@ -35,13 +45,13 @@ export function NoteBody({ body, excerpt = false }: NoteBodyProps): React.JSX.El
 
   return excerpt ? (
     <span className={styles.excerpt}>
-      <Markdown skipHtml allowedElements={[]} unwrapDisallowed>
+      <Markdown skipHtml remarkPlugins={PLUGINS} allowedElements={[]} unwrapDisallowed>
         {shortened}
       </Markdown>
     </span>
   ) : (
     <div className={styles.body}>
-      <Markdown skipHtml components={COMPONENTS}>
+      <Markdown skipHtml remarkPlugins={PLUGINS} components={COMPONENTS}>
         {body}
       </Markdown>
     </div>

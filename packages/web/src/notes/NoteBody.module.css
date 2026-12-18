@@ -8,6 +8,12 @@
   > :last-child {
     margin-bottom: 0;
   }
+
+  /* Caps every block except a table at 680 px so lines of text stay readable. A table can use the
+     pane's whole width. */
+  > :not(.table) {
+    max-width: 680px;
+  }
 }
 
 /* An excerpt shows at most two lines. */
@@ -17,4 +23,40 @@
   line-height: 1.4;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+/* Styles a table like the app's other tables, with a solid rule under the header and a dotted rule
+   between rows. */
+.table {
+  overflow-x: auto;
+
+  table {
+    border-spacing: 0;
+  }
+
+  th,
+  td {
+    padding: var(--space-4) var(--space-8);
+    text-align: start;
+    vertical-align: top;
+
+    &:first-child {
+      padding-inline-start: 0;
+    }
+
+    &:last-child {
+      padding-inline-end: 0;
+    }
+  }
+
+  th {
+    border-bottom: var(--rule-width) solid var(--color-rule);
+    font-size: var(--font-size-label);
+    font-weight: 400;
+    color: var(--color-text-muted);
+  }
+
+  tr:not(:last-child) td {
+    border-bottom: var(--rule-width) dotted var(--color-rule-dotted);
+  }
 }

@@ -315,7 +315,11 @@ A finding note's nights and category come from its finding. The edit form disabl
 
 ### Markdown
 
-`NoteBody` renders a note's text as Markdown with [react-markdown](https://github.com/remarkjs/react-markdown). It drops raw HTML, and react-markdown's default `urlTransform` removes unsafe link targets, such as `javascript:` URLs. `NoteBody` adds `rel="noreferrer"` to links. The Content-Security-Policy allows images only from airway itself, so a remote image would render as a broken icon. `NoteBody` renders every image as its alt text instead. In a list row, `NoteBody` renders only the text, with the Markdown formatting removed, and CSS cuts it off after two lines. In a list row, `NoteBody` parses only the first 300 characters of the text, which is enough to fill two lines.
+`NoteBody` renders a note's text as Markdown with [react-markdown](https://github.com/remarkjs/react-markdown). The [remark-gfm](https://github.com/remarkjs/remark-gfm) plugin adds GitHub Flavored Markdown tables, strikethrough, and task lists, and turns bare URLs into links. A table has the same rules as the app's other tables. Lines of text are at most 680 px wide, but a table and a finding's snapshot can use the whole width of the note pane. A table wider than the pane scrolls sideways inside the note.
+
+`NoteBody` drops raw HTML, and react-markdown's default `urlTransform` removes unsafe link targets, such as `javascript:` URLs. `NoteBody` adds `rel="noreferrer"` to links. The Content-Security-Policy allows images only from airway itself, so a remote image would render as a broken icon. `NoteBody` renders every image as its alt text instead.
+
+In a list row, `NoteBody` parses only the first 300 characters of the text, which is enough to fill two lines. It renders only the text, with the Markdown formatting removed, and CSS cuts it off after two lines.
 
 ## Migrations
 
