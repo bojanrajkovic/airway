@@ -1,4 +1,5 @@
 import type { Snapshot } from "@airway/contract/api/procedures";
+import { SummaryStep } from "@airway/contract/api/summary";
 import { describe, expect, it } from "vitest";
 import { isOutdated, snapshotTable } from "../../src/notes/snapshot.ts";
 import { GROUPS_SNAPSHOT, HOURS_BY_TYPE_SNAPSHOT, NIGHTS_SNAPSHOT } from "../support/findings.ts";
@@ -26,6 +27,23 @@ describe("isOutdated", () => {
 });
 
 describe("snapshotTable", () => {
+  it("reads a week step from the bucket column's label", () => {
+    const { chart } = snapshotTable(
+      stored(
+        [
+          { key: "bucket", label: "Week", kind: "date" },
+          { key: "c0", label: "COUNT", kind: "integer" },
+        ],
+        [
+          ["2026-11-16", 12],
+          ["2026-11-23", 9],
+        ],
+      ),
+    );
+
+    expect(chart?.x).toMatchObject({ kind: "date", step: SummaryStep.Week });
+  });
+
   it("reads a date column's text as dates and a timestamp column's text as instants", () => {
     const { rows } = snapshotTable(
       stored(
@@ -51,7 +69,12 @@ describe("snapshotTable", () => {
   it("charts each calculation of a snapshot with one row per bucket, and leaves barMax unset", () => {
     const { chart, columns } = snapshotTable(NIGHTS_SNAPSHOT.result);
 
-    expect(chart?.x).toEqual({ kind: "date", from: date("2026-11-28"), to: date("2026-12-01") });
+    expect(chart?.x).toEqual({
+      kind: "date",
+      from: date("2026-11-28"),
+      to: date("2026-12-01"),
+      step: SummaryStep.Night,
+    });
     expect(chart?.lines.map(({ column, unit }) => ({ column, unit }))).toEqual([
       { column: "COUNT", unit: { unit: "", decimals: 0 } },
       { column: "AVG(duration)", unit: { unit: "s", decimals: 1 } },

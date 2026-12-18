@@ -1,5 +1,7 @@
 import type { Snapshot } from "@airway/contract/api/procedures";
 import type { Cell, ResultColumn } from "@airway/contract/api/query";
+import { BUCKET_LABELS, SummaryStep } from "@airway/contract/api/summary";
+import { valuesOf } from "@airway/contract/enum";
 import { numberOrNull } from "../ui/lineSeries.ts";
 import type { TableColumn } from "../ui/ResultTable.tsx";
 import { tableChart, type TableChart } from "../ui/tableChart.ts";
@@ -69,6 +71,15 @@ function barMaxOf(rows: Cell[][], index: number): number | null {
 }
 
 /**
+ * Returns the step of a snapshot's bucket column, which the server labels with `BUCKET_LABELS`.
+ * Returns undefined when `column` isn't a bucket column of whole nights.
+ */
+const stepOf = (column: ResultColumn | undefined): SummaryStep | undefined =>
+  column?.key === "bucket" && column.kind === "date"
+    ? valuesOf(SummaryStep).find((step) => BUCKET_LABELS[step] === column.label)
+    : undefined;
+
+/**
  * Returns a snapshot's table and charts.
  *
  * - **Rows.** `toCell` parses each cell of a `date` or `timestamp` column into a Temporal value.
@@ -84,7 +95,18 @@ export function snapshotTable({ columns, rows: stored }: Stored): SnapshotTable 
   const chartColumns = columns.map(forChart);
 
   if (chartColumns.some(({ kind }) => isTime(kind))) {
-    return { columns, rows, chart: tableChart(chartColumns, rows) };
+    const chart = tableChart(chartColumns, rows);
+    // The bucket column comes first, so a chart with a date axis is a chart over the buckets.
+    const step = stepOf(columns[0]);
+
+    return {
+      columns,
+      rows,
+      chart:
+        chart?.x.kind === "date" && step !== undefined
+          ? { ...chart, x: { ...chart.x, step } }
+          : chart,
+    };
   }
 
   return {
