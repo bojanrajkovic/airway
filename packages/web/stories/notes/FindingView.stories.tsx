@@ -47,6 +47,24 @@ export const Nights: Story = {
   },
 };
 
+/** Shows a finding whose text includes a table with six columns. */
+export const Table: Story = {
+  args: {
+    note: {
+      ...FINDING_NOTE,
+      body: [
+        "Obstructive apneas fell after the minimum pressure went up, then rose again after the mask change.",
+        "",
+        "| Period | Nights | Obstructive apneas per night | Nightly AHI | Minimum pressure | Mask |",
+        "| --- | ---: | ---: | ---: | --- | --- |",
+        "| Nov 1 – Nov 14 | 14 | about 20, mostly 2–6 | 1.8 | 6 cmH₂O | Nasal pillows, size S |",
+        "| Nov 15 – Nov 28 | 13 | about 7 | 0.9 | 8 cmH₂O | Nasal pillows, size S |",
+        "| Nov 29 – Dec 6 | 8 | about 15 | 1.5 | 8 cmH₂O | Nasal mask, size XS |",
+      ].join("\n"),
+    },
+  },
+};
+
 /** Shows a finding whose snapshot ran under an earlier `derived_version`. */
 export const Outdated: Story = { args: { outdated: true } };
 

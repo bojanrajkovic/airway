@@ -8,6 +8,12 @@
   > :last-child {
     margin-bottom: 0;
   }
+
+  /* Caps every block except a table at 680 px so lines of text stay readable. A table can use the
+     pane's whole width. */
+  > :not(.table) {
+    max-width: 680px;
+  }
 }
 
 /* An excerpt shows at most two lines. */
