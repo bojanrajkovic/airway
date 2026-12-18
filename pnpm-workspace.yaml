@@ -72,7 +72,7 @@ catalog:
   stylelint-declaration-strict-value: 1.13.0
   superjson: 2.2.7
   temporal-polyfill: 1.0.9
-  testcontainers: 12.2.2
+  testcontainers: 12.2.3
   typed-css-modules: 0.9.1
   typescript: 7.0.2
   vite: 8.4.3
