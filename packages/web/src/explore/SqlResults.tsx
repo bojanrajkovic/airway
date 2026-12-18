@@ -28,7 +28,7 @@ export function SqlResults({ result, ranAt }: SqlResultsProps): React.JSX.Elemen
 
   return (
     <ResultsSection
-      charts={chart === null ? null : <TableCharts chart={chart} tableId={tableId} />}
+      charts={chart === null ? null : <TableCharts chart={chart} markers={[]} tableId={tableId} />}
       count={result.rows.length}
       noun="row"
       outdated={null}

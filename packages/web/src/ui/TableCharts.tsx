@@ -1,25 +1,36 @@
 import { Chart } from "../charts/Chart.tsx";
+import { MARKER_KINDS, MARKER_LABELS, type Marker } from "../charts/markers.ts";
+import { MarkerShape } from "../charts/MarkerShape.tsx";
 import { useChartTheme } from "../charts/theme.ts";
 import { CHART_HEIGHT, lineSeries } from "./lineSeries.ts";
 import type { TableChart } from "./tableChart.ts";
 import styles from "./TableCharts.module.css";
 
 /**
- * Resolves to the charts that `tableChart` returned for a table, and the `id` of that table, which
- * each chart sets as its `aria-describedby`.
+ * Resolves to the charts that `tableChart` returned for a table, the settings changes and notes to mark, and the table's `id`, which each chart sets as its `aria-describedby`.
  */
-export type TableChartsProps = { chart: TableChart; tableId: string };
+export type TableChartsProps = { chart: TableChart; tableId: string; markers: Marker[] };
 
 /**
  * Renders one line chart per line of `chart`, each under the column's label and with its own y
  * axis, because the columns can differ in scale. The charts ignore clicks and keys, and the table
- * is their text alternative.
+ * is their text alternative. Each chart marks `markers`. When `markers` has entries, a legend of the marker shapes renders above the charts.
  */
-export function TableCharts({ chart, tableId }: TableChartsProps): React.JSX.Element {
+export function TableCharts({ chart, tableId, markers }: TableChartsProps): React.JSX.Element {
   const theme = useChartTheme();
 
   return (
     <div className={styles.panel}>
+      {markers.length === 0 ? null : (
+        <ul aria-label="Legend" className={styles.legend}>
+          {MARKER_KINDS.map((kind) => (
+            <li className={styles.key} key={kind}>
+              <MarkerShape kind={kind} />
+              {MARKER_LABELS[kind]}
+            </li>
+          ))}
+        </ul>
+      )}
       {chart.lines.map(({ column, unit, data }, index) => (
         // Two columns of a table can have the same label.
         // oxlint-disable-next-line react/no-array-index-key -- the lines keep their order
@@ -33,7 +44,7 @@ export function TableCharts({ chart, tableId }: TableChartsProps): React.JSX.Ele
             series={[
               lineSeries({ name: column, unit, data, color: theme.series[0] ?? "", dashed: false }),
             ]}
-            x={chart.x}
+            x={{ ...chart.x, markers }}
           />
         </section>
       ))}

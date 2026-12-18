@@ -16,7 +16,7 @@ const meta = {
       </HomeZoneProvider>
     ),
   ],
-  args: { snapshot: GROUPS_SNAPSHOT, outdated: false },
+  args: { snapshot: GROUPS_SNAPSHOT, outdated: false, markers: [] },
 } satisfies Meta<typeof SnapshotResults>;
 
 export default meta;
@@ -31,6 +31,17 @@ export const Groups: Story = {};
  * calculation above the table.
  */
 export const Nights: Story = { args: { snapshot: NIGHTS_SNAPSHOT } };
+
+/** Shows a snapshot with one row per night. Its charts mark a settings change and a note. */
+export const Markers: Story = {
+  args: {
+    snapshot: NIGHTS_SNAPSHOT,
+    markers: [
+      { kind: "settings", night: Temporal.PlainDate.from("2026-11-29"), label: "EPR 3 → 2" },
+      { kind: "note", night: Temporal.PlainDate.from("2026-11-30"), label: "New cushion" },
+    ],
+  },
+};
 
 /** Shows a snapshot with two rows per hour. `SnapshotResults` renders only the table. */
 export const HoursByType: Story = { args: { snapshot: HOURS_BY_TYPE_SNAPSHOT } };

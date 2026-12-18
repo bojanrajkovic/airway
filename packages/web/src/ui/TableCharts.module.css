@@ -19,3 +19,20 @@
   margin: 0;
   font-size: var(--font-size-body);
 }
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-16);
+  margin: 0;
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  list-style: none;
+}
+
+.key {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
