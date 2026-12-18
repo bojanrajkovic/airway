@@ -3,6 +3,7 @@
 import { AGENT_CHARACTER_LIMIT } from "@airway/contract/api/agent";
 import type { Finding, Note, Snapshot } from "@airway/contract/api/procedures";
 import type { QueryResult, ResultColumn } from "@airway/contract/api/query";
+import { BUCKET_LABELS, SUMMARY_STEPS } from "@airway/contract/api/summary";
 import type { Author, Channel } from "@airway/contract/author";
 import type { SaveFinding } from "@airway/contract/notes/api";
 import {
@@ -43,23 +44,16 @@ export type FindingError =
 /** Holds a saved finding's note, with the row count and `truncated` flag of its first snapshot. */
 export type SavedFinding = { note: Note; rowCount: number; truncated: boolean };
 
-// For each of these steps, a bucket starts at a date, and the bucket column's label is the step's
-// name. For any shorter step, a bucket starts at an instant.
-const DATE_STEP_LABELS: Partial<Record<Granularity, string>> = {
-  [Granularity.Night]: "Night",
-  [Granularity.Week]: "Week",
-  [Granularity.Month]: "Month",
-};
-
 /**
  * Returns the column that contains each bucket's start in the snapshot of a result with a series.
+ * For a night, week, or month step, a bucket starts at a date, and the column's label comes from `BUCKET_LABELS`. For any shorter step, a bucket starts at an instant.
  */
 function bucketColumn(granularity: Granularity): ResultColumn {
-  const label = DATE_STEP_LABELS[granularity];
+  const step = SUMMARY_STEPS[granularity];
 
-  return label === undefined
+  return step === undefined
     ? { key: "bucket", label: "Time", kind: "timestamp" }
-    : { key: "bucket", label, kind: "date" };
+    : { key: "bucket", label: BUCKET_LABELS[step], kind: "date" };
 }
 
 /**

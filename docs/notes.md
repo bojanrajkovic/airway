@@ -248,7 +248,7 @@ flowchart TD
   n -->|no| table
 ```
 
-- **Lines.** [`tableChart`](explorer.md#sql-results) charts each number calculation over the bucket column, or over the first breakdown that contains dates or times. A calculation that returns a time, such as `MIN(ts)`, is never the x axis. A breakdown of numbers, such as a session number, is never a line.
+- **Lines.** [`tableChart`](explorer.md#sql-results) charts each number calculation over the bucket column, or over the first breakdown that contains dates or times. A calculation that returns a time, such as `MIN(ts)`, is never the x axis. A breakdown of numbers, such as a session number, is never a line. The server takes the bucket column's label from `BUCKET_LABELS` in `@airway/contract/api/summary`, which maps the night, week, and month steps to "Night", "Week", and "Month". `snapshotTable` reads the label back and sets the date axis's `step`, so a week or month chart marks each settings change and note on the bucket that contains it.
 - **Table only.** A snapshot with a step and a breakdown has several rows per bucket. A line through them would join values of different groups, so the page shows only the table.
 - **Bars.** A snapshot without a date or time to chart over is a list of groups. `snapshotTable` sets `barMax` on each number calculation to the column's largest value, and [`ResultTable`](explorer.md#results-area) draws a bar in each of the column's cells. `snapshotTable` leaves `barMax` unset on a column with a negative value, because a bar's length can't show a value below zero. It also leaves `barMax` unset on a column whose values are all 0 or null.
 

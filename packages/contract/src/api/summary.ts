@@ -2,6 +2,7 @@ import { z } from "zod";
 import { PlainDate } from "../dates.ts";
 import { PercentileSignal } from "../derived/values.ts";
 import { valuesOf } from "../enum.ts";
+import { Granularity } from "../registry/define.ts";
 import { LIMITS } from "../query/spec.ts";
 
 /**
@@ -13,6 +14,23 @@ export enum SummaryStep {
   Week = "week",
   Month = "month",
 }
+
+/** Maps each query step that buckets whole nights to its summary step. */
+export const SUMMARY_STEPS: Partial<Record<Granularity, SummaryStep>> = {
+  [Granularity.Night]: SummaryStep.Night,
+  [Granularity.Week]: SummaryStep.Week,
+  [Granularity.Month]: SummaryStep.Month,
+};
+
+/**
+ * Maps each summary step to the label of the bucket column in a finding's snapshot. The web app reads the
+ * label back to find the snapshot's step.
+ */
+export const BUCKET_LABELS: Record<SummaryStep, string> = {
+  [SummaryStep.Night]: "Night",
+  [SummaryStep.Week]: "Week",
+  [SummaryStep.Month]: "Month",
+};
 
 const range = { from: PlainDate, to: PlainDate };
 const inOrder = ({ from, to }: { from: Temporal.PlainDate; to: Temporal.PlainDate }): boolean =>

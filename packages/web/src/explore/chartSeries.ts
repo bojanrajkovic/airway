@@ -1,5 +1,5 @@
 import type { Group, QueryResult, ResultColumn, SeriesRow } from "@airway/contract/api/query";
-import { SummaryStep } from "@airway/contract/api/summary";
+import { SUMMARY_STEPS, SummaryStep } from "@airway/contract/api/summary";
 import { CalculationOp, STEP_SECONDS, type QuerySpec } from "@airway/contract/query/spec";
 import { Granularity } from "@airway/contract/registry/define";
 import type { TimeAxis } from "../charts/axes.ts";
@@ -15,13 +15,6 @@ const ZERO_WHEN_EMPTY = new Set<CalculationOp>([
   CalculationOp.CountDistinct,
   CalculationOp.Sum,
 ]);
-
-/** Maps each date step to the summary step that a night axis uses. */
-const SUMMARY_STEPS: Partial<Record<Granularity, SummaryStep>> = {
-  [Granularity.Night]: SummaryStep.Night,
-  [Granularity.Week]: SummaryStep.Week,
-  [Granularity.Month]: SummaryStep.Month,
-};
 
 const STEP_LENGTH = {
   [SummaryStep.Night]: { days: 1 },
