@@ -5,10 +5,11 @@ import { axisOption, clockChangeLines, type TimeAxis } from "./axes.ts";
 import { EChart } from "./EChart.tsx";
 import type { ChartOption, ChartSeries, EChartsType } from "./echarts.ts";
 import {
-  instantMarkers,
-  MARKER_KINDS,
   MARKER_PATHS,
+  MARKER_KINDS,
   markerBuckets,
+  nightStart,
+  timeMarkers,
   type MarkerBucket,
 } from "./markers.ts";
 import { pickPoint, pickValue, seriesPoints, type ChartPick } from "./pick.ts";
@@ -138,14 +139,14 @@ function axisMarkers(x: TimeAxis, series: Series[], zone: string): MarkerBucket[
   switch (x.kind) {
     case "night":
       return markerBuckets(x.markers ?? [], x.step, x.buckets);
-    case "instant": {
+    case "instant":
+    case "wall":
+    case "date": {
       const times = seriesPoints(series, x).flatMap((points) => points.map(([time]) => time));
 
-      return instantMarkers(x.markers ?? [], times, zone);
+      return timeMarkers(x.markers ?? [], times, nightStart(x, zone));
     }
 
-    case "wall":
-    case "date":
     case "hour":
       return [];
   }

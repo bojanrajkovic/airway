@@ -35,8 +35,8 @@ const NS_PER_MS = 1_000_000;
  * Resolves to a chart's time axis. An `instant` axis runs from `from` to `to`. A `night` axis has
  * one category for each bucket of the summary step, and `buckets` lists each bucket's first night
  * in order. `markers` lists the settings changes and notes that `Chart` marks. On a `night` axis,
- * `Chart` marks each one on the bucket that contains its night. On an `instant` axis, it marks each
- * one on the first bucket in its night that has data.
+ * `Chart` marks each one on the bucket that contains its night. On an `instant`, `wall`, or `date`
+ * axis, it marks each one on the first point in its night that has data.
  * An `hour` axis has one category for each hour of the night, such as 21 or 3, in order. Its
  * `nights` lists the night of each heatmap row, in order.
  *
@@ -47,8 +47,8 @@ const NS_PER_MS = 1_000_000;
  */
 export type TimeAxis =
   | { kind: "instant"; from: Temporal.Instant; to: Temporal.Instant; markers?: Marker[] }
-  | { kind: "wall"; from: Temporal.PlainDateTime; to: Temporal.PlainDateTime }
-  | { kind: "date"; from: Temporal.PlainDate; to: Temporal.PlainDate }
+  | { kind: "wall"; from: Temporal.PlainDateTime; to: Temporal.PlainDateTime; markers?: Marker[] }
+  | { kind: "date"; from: Temporal.PlainDate; to: Temporal.PlainDate; markers?: Marker[] }
   | { kind: "night"; step: SummaryStep; buckets: Temporal.PlainDate[]; markers?: Marker[] }
   | { kind: "hour"; hours: number[]; nights: Temporal.PlainDate[] };
 

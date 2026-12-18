@@ -1,4 +1,5 @@
 import { SummaryStep } from "@airway/contract/api/summary";
+import { zonelessX, type TimeScaleAxis } from "./axes.ts";
 
 /**
  * Resolves to a settings change or a note on `night`. A chart marks it on the night axis and shows
@@ -67,18 +68,40 @@ export function markerBuckets(
 }
 
 /**
- * Groups `markers` by the time on an instant axis where `Chart` draws them. Each marker goes on
- * the earliest of `times` in its night, which runs from noon to noon in `zone`. `times` lists the
- * start of each bucket that has data, in epoch milliseconds. It leaves out a marker whose night has
- * no data. It returns the groups in time order.
+ * Returns the function that gives the x where a night starts on `axis`, in epoch milliseconds. On
+ * an `instant` axis, a night starts at noon in `zone`, and on a `wall` axis at noon on its date. On
+ * a `date` axis, a night is its own date.
  */
-export function instantMarkers(markers: Marker[], times: number[], zone: string): MarkerBucket[] {
+export function nightStart(
+  axis: TimeScaleAxis,
+  zone: string,
+): (night: Temporal.PlainDate) => number {
+  switch (axis.kind) {
+    case "instant":
+      return (night) =>
+        night.toZonedDateTime({ timeZone: zone, plainTime: NOON }).epochMilliseconds;
+    case "wall":
+      return (night) => zonelessX(night.toPlainDateTime(NOON));
+    case "date":
+      return zonelessX;
+  }
+}
+
+/**
+ * Groups `markers` by the time on a time scale axis where `Chart` draws them. Each marker goes on
+ * the earliest of `times` in its night, which runs from `start(night)` to the next night's start.
+ * `times` lists the x of each point that has data, in epoch milliseconds. It leaves out a marker
+ * whose night has no data. It returns the groups in time order.
+ */
+export function timeMarkers(
+  markers: Marker[],
+  times: number[],
+  start: (night: Temporal.PlainDate) => number,
+): MarkerBucket[] {
   const sorted = times.toSorted((a, b) => a - b);
-  const noon = (night: Temporal.PlainDate): number =>
-    night.toZonedDateTime({ timeZone: zone, plainTime: NOON }).epochMilliseconds;
   const placed = Map.groupBy(
     markers.flatMap((marker) => {
-      const [from, to] = [noon(marker.night), noon(marker.night.add({ days: 1 }))];
+      const [from, to] = [start(marker.night), start(marker.night.add({ days: 1 }))];
       const x = sorted.find((time) => time >= from && time < to);
 
       return x === undefined ? [] : [{ x, marker }];
