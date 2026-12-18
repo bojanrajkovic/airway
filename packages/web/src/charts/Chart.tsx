@@ -132,8 +132,8 @@ function selectedSeries(
 export type Series = ChartSeries & { name: string; unit: ColumnUnit };
 
 /**
- * Returns the markers that `Chart` draws on `x`. On an instant axis, each group's `x` is the time of
- * a series point that has a value.
+ * Returns the markers that `Chart` draws on `x`. On an `instant`, `wall`, or `date` axis, each
+ * group's `x` is the x of a series point that has a value.
  */
 function axisMarkers(x: TimeAxis, series: Series[], zone: string): MarkerBucket[] {
   switch (x.kind) {

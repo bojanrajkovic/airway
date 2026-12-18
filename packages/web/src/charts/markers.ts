@@ -2,7 +2,7 @@ import { SummaryStep } from "@airway/contract/api/summary";
 import { zonelessX, type TimeScaleAxis } from "./axes.ts";
 
 /**
- * Resolves to a settings change or a note on `night`. A chart marks it on the night axis and shows
+ * Resolves to a settings change or a note on `night`. A chart marks it on its x axis and shows
  * `label` in its tooltip.
  */
 export type Marker = { kind: "settings" | "note"; night: Temporal.PlainDate; label: string };
@@ -28,7 +28,7 @@ export const MARKER_LABELS: Record<Marker["kind"], string> = {
 
 /**
  * Resolves to the markers that a chart draws at `x`. On a night axis, `x` is the bucket's first night
- * as an ISO date. On an instant axis, it's a bucket's start in epoch milliseconds.
+ * as an ISO date. On an `instant`, `wall`, or `date` axis, it's a point's x in epoch milliseconds.
  */
 export type MarkerBucket = { x: string | number; markers: Marker[] };
 
