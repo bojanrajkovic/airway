@@ -136,7 +136,7 @@ The page's Content-Security-Policy sets `style-src 'self'`, which blocks `style=
 
 ## Markers
 
-A `night` or `instant` axis can mark settings changes and notes. Each `Marker` in `src/charts/markers.ts` has a `kind`, a `night`, and a `label`:
+Every axis except an `hour` axis can mark settings changes and notes. Each `Marker` in `src/charts/markers.ts` has a `kind`, a `night`, and a `label`:
 
 ```tsx
 x={{
@@ -149,11 +149,19 @@ x={{
 
 On a `night` axis, each marker goes on the bucket that contains its night. `bucketStart(night, step)` returns the first night of the `step` bucket that contains `night`. A night step returns `night`, a week step returns the Monday of its ISO week, and a month step returns the 1st of its month.
 
-On an `instant` axis, `instantMarkers(markers, times, zone)` puts each marker on the first bucket in its night that has data. A night runs from noon to noon in the home zone, so the night of a clock change is 23 or 25 hours long. `times` are the x values of the series' points that have a value. `instantMarkers` leaves out a marker whose night has no data.
+On an `instant`, `wall`, or `date` axis, `timeMarkers(markers, times, range)` puts each marker on the first point that has data in the range of the marker's night. `times` are the x values of the series' points that have a value. `timeMarkers` leaves out a marker whose range has no data. `nightRange(axis, zone)` returns `range`, a function that maps a night to its range of x values:
+
+| Axis | Night N runs from | To |
+| --- | --- | --- |
+| `instant` | noon on N in the home zone | noon on N + 1 in the home zone |
+| `wall` | 12:00 on N | 12:00 on N + 1 |
+| `date` | the first night of the `step` bucket that contains N | the night after that |
+
+On an `instant` axis, the night of a clock change is 23 or 25 hours long. A `wall` axis has no zone, so each of its nights is 24 hours long. When a `date` axis's points are weeks or months, its `step` is `SummaryStep.Week` or `SummaryStep.Month`, and each marker goes on the point of the week or month that contains its night. Without a `step`, a `date` axis has one point per night.
 
 ```mermaid
 flowchart LR
-  marker["Marker on night N"] --> range["noon on N to noon on N + 1, in the home zone"]
+  marker["Marker on night N"] --> range["range of N"]
   range --> first{"first point with a value in the range?"}
   first -->|yes| draw["line and shape at that point's time"]
   first -->|no| skip["left out"]

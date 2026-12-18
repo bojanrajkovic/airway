@@ -1,9 +1,11 @@
 import { SummaryStep } from "@airway/contract/api/summary";
 import { describe, expect, it } from "vitest";
+import { zonelessX } from "../../src/charts/axes.ts";
 import {
   bucketStart,
-  instantMarkers,
   markerBuckets,
+  nightRange,
+  timeMarkers,
   type Marker,
 } from "../../src/charts/markers.ts";
 
@@ -54,8 +56,16 @@ describe("markerBuckets", () => {
   });
 });
 
-describe("instantMarkers", () => {
+describe("timeMarkers", () => {
   const ZONE = "America/New_York";
+  const INSTANT = nightRange(
+    {
+      kind: "instant",
+      from: Temporal.Instant.from("2026-10-01T00:00Z"),
+      to: Temporal.Instant.from("2026-12-01T00:00Z"),
+    },
+    ZONE,
+  );
   const ms = (iso: string): number => Temporal.Instant.from(iso).epochMilliseconds;
   const note = (night: string, label: string): Marker => ({
     kind: "note",
@@ -68,7 +78,7 @@ describe("instantMarkers", () => {
     const times = [ms("2026-11-24T16:45Z"), ms("2026-11-24T17:00Z"), ms("2026-11-24T03:15Z")];
     const markers = [note("2026-11-24", "Robin had a cold"), note("2026-11-23", "New cushion")];
 
-    expect(instantMarkers(markers, times, ZONE)).toEqual([
+    expect(timeMarkers(markers, times, INSTANT)).toEqual([
       { x: ms("2026-11-24T03:15Z"), markers: [markers[1]] },
       { x: ms("2026-11-24T17:00Z"), markers: [markers[0]] },
     ]);
@@ -79,7 +89,7 @@ describe("instantMarkers", () => {
     const times = [ms("2026-11-01T16:30Z")];
     const markers = [note("2026-10-31", "Alex"), note("2026-11-01", "Sam")];
 
-    expect(instantMarkers(markers, times, ZONE)).toEqual([
+    expect(timeMarkers(markers, times, INSTANT)).toEqual([
       { x: ms("2026-11-01T16:30Z"), markers: [markers[0]] },
     ]);
   });
@@ -89,8 +99,54 @@ describe("instantMarkers", () => {
     const settings: Marker = { kind: "settings", night: date("2026-11-23"), label: "EPR 3 → 2" };
     const markers = [note("2026-11-23", "Alex"), settings, note("2026-11-25", "Sam")];
 
-    expect(instantMarkers(markers, times, ZONE)).toEqual([
+    expect(timeMarkers(markers, times, INSTANT)).toEqual([
       { x: ms("2026-11-24T04:00Z"), markers: [markers[0], settings] },
     ]);
+  });
+
+  it("puts each marker on the first wall time in its noon-to-noon night", () => {
+    const wall = (iso: string): number => zonelessX(Temporal.PlainDateTime.from(iso));
+    const range = nightRange(
+      {
+        kind: "wall",
+        from: Temporal.PlainDateTime.from("2026-11-23T22:00"),
+        to: Temporal.PlainDateTime.from("2026-11-25T03:00"),
+      },
+      ZONE,
+    );
+    const times = [wall("2026-11-24T11:45"), wall("2026-11-24T12:00"), wall("2026-11-23T22:00")];
+    const markers = [note("2026-11-24", "Robin had a cold"), note("2026-11-23", "New cushion")];
+
+    expect(timeMarkers(markers, times, range)).toEqual([
+      { x: wall("2026-11-23T22:00"), markers: [markers[1]] },
+      { x: wall("2026-11-24T12:00"), markers: [markers[0]] },
+    ]);
+  });
+
+  it("puts each marker on its own date on a date axis", () => {
+    const day = (iso: string): number => zonelessX(date(iso));
+    const range = nightRange(
+      { kind: "date", from: date("2026-11-23"), to: date("2026-11-25") },
+      ZONE,
+    );
+    const times = [day("2026-11-23"), day("2026-11-24"), day("2026-11-25")];
+    const markers = [note("2026-11-24", "Robin had a cold"), note("2026-11-26", "New cushion")];
+
+    expect(timeMarkers(markers, times, range)).toEqual([
+      { x: day("2026-11-24"), markers: [markers[0]] },
+    ]);
+  });
+
+  it("on a date axis with a week step, puts each marker on the week that contains its night", () => {
+    const day = (iso: string): number => zonelessX(date(iso));
+    const range = nightRange(
+      { kind: "date", from: date("2026-11-16"), to: date("2026-11-30"), step: SummaryStep.Week },
+      ZONE,
+    );
+    // Nov 16, 23, and 30, 2026, are Mondays.
+    const times = [day("2026-11-16"), day("2026-11-23"), day("2026-11-30")];
+    const markers = [note("2026-11-25", "Robin had a cold"), note("2026-11-29", "New cushion")];
+
+    expect(timeMarkers(markers, times, range)).toEqual([{ x: day("2026-11-23"), markers }]);
   });
 });

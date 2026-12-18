@@ -1,8 +1,8 @@
 import { SummaryStep } from "@airway/contract/api/summary";
+import { zonelessX, type TimeScaleAxis } from "./axes.ts";
 
 /**
- * Resolves to a settings change or a note on `night`. A chart marks it on the night axis and shows
- * `label` in its tooltip.
+ * Resolves to a settings change or a note on `night`. A chart marks it on the x axis and shows `label` in the chart's tooltip.
  */
 export type Marker = { kind: "settings" | "note"; night: Temporal.PlainDate; label: string };
 
@@ -27,7 +27,7 @@ export const MARKER_LABELS: Record<Marker["kind"], string> = {
 
 /**
  * Resolves to the markers that a chart draws at `x`. On a night axis, `x` is the bucket's first night
- * as an ISO date. On an instant axis, it's a bucket's start in epoch milliseconds.
+ * as an ISO date. On an `instant`, `wall`, or `date` axis, it's a point's x in epoch milliseconds.
  */
 export type MarkerBucket = { x: string | number; markers: Marker[] };
 
@@ -67,18 +67,59 @@ export function markerBuckets(
 }
 
 /**
- * Groups `markers` by the time on an instant axis where `Chart` draws them. Each marker goes on
- * the earliest of `times` in its night, which runs from noon to noon in `zone`. `times` lists the
- * start of each bucket that has data, in epoch milliseconds. It leaves out a marker whose night has
- * no data. It returns the groups in time order.
+ * Resolves to the x values, in epoch milliseconds, where a marker can go: from `from` up to, but
+ * not including, `to`.
  */
-export function instantMarkers(markers: Marker[], times: number[], zone: string): MarkerBucket[] {
+type XRange = [from: number, to: number];
+
+/**
+ * Returns a function that maps a night to the x range where the night's markers can go on `axis`. On an
+ * `instant` axis, a night runs from noon to noon in `zone`, and on a `wall` axis from 12:00 to
+ * 12:00. On a `date` axis, the marker goes on the first night of the `step` bucket that contains
+ * the night. `step` defaults to `SummaryStep.Night`, because a `date` axis without a step has one point per night.
+ */
+export function nightRange(
+  axis: TimeScaleAxis,
+  zone: string,
+): (night: Temporal.PlainDate) => XRange {
+  switch (axis.kind) {
+    case "instant": {
+      const noon = (night: Temporal.PlainDate): number =>
+        night.toZonedDateTime({ timeZone: zone, plainTime: NOON }).epochMilliseconds;
+
+      return (night) => [noon(night), noon(night.add({ days: 1 }))];
+    }
+
+    case "wall": {
+      const noon = (night: Temporal.PlainDate): number => zonelessX(night.toPlainDateTime(NOON));
+
+      return (night) => [noon(night), noon(night.add({ days: 1 }))];
+    }
+
+    case "date": {
+      const { step = SummaryStep.Night } = axis;
+
+      return (night) => {
+        const start = bucketStart(night, step);
+
+        return [zonelessX(start), zonelessX(start.add({ days: 1 }))];
+      };
+    }
+  }
+}
+
+/**
+ * Groups `markers` by the x value on a time scale axis where `Chart` draws them, and returns the groups in x order. Each marker goes on the earliest of `times` in `range(marker.night)`, and `timeMarkers` leaves out a marker whose range has no data. `times` lists the x value of each point that has data, in epoch milliseconds.
+ */
+export function timeMarkers(
+  markers: Marker[],
+  times: number[],
+  range: (night: Temporal.PlainDate) => XRange,
+): MarkerBucket[] {
   const sorted = times.toSorted((a, b) => a - b);
-  const noon = (night: Temporal.PlainDate): number =>
-    night.toZonedDateTime({ timeZone: zone, plainTime: NOON }).epochMilliseconds;
   const placed = Map.groupBy(
     markers.flatMap((marker) => {
-      const [from, to] = [noon(marker.night), noon(marker.night.add({ days: 1 }))];
+      const [from, to] = range(marker.night);
       const x = sorted.find((time) => time >= from && time < to);
 
       return x === undefined ? [] : [{ x, marker }];

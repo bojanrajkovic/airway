@@ -5,10 +5,11 @@ import { axisOption, clockChangeLines, type TimeAxis } from "./axes.ts";
 import { EChart } from "./EChart.tsx";
 import type { ChartOption, ChartSeries, EChartsType } from "./echarts.ts";
 import {
-  instantMarkers,
-  MARKER_KINDS,
   MARKER_PATHS,
+  MARKER_KINDS,
   markerBuckets,
+  nightRange,
+  timeMarkers,
   type MarkerBucket,
 } from "./markers.ts";
 import { pickPoint, pickValue, seriesPoints, type ChartPick } from "./pick.ts";
@@ -131,21 +132,20 @@ function selectedSeries(
 export type Series = ChartSeries & { name: string; unit: ColumnUnit };
 
 /**
- * Returns the markers that `Chart` draws on `x`. On an instant axis, each group's `x` is the time of
- * a series point that has a value.
+ * Returns the markers that `Chart` draws on `x`. On an `instant`, `wall`, or `date` axis, each group's `x` is the x value of a series point that has data.
  */
 function axisMarkers(x: TimeAxis, series: Series[], zone: string): MarkerBucket[] {
   switch (x.kind) {
     case "night":
       return markerBuckets(x.markers ?? [], x.step, x.buckets);
-    case "instant": {
+    case "instant":
+    case "wall":
+    case "date": {
       const times = seriesPoints(series, x).flatMap((points) => points.map(([time]) => time));
 
-      return instantMarkers(x.markers ?? [], times, zone);
+      return timeMarkers(x.markers ?? [], times, nightRange(x, zone));
     }
 
-    case "wall":
-    case "date":
     case "hour":
       return [];
   }
