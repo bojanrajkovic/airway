@@ -9,6 +9,7 @@ import { Chart } from "../charts/Chart.tsx";
 import { useChartTheme } from "../charts/theme.ts";
 import { useChartHeight } from "../charts/useChartHeight.ts";
 import { shortNightLabel } from "../lib/format.ts";
+import { useFillHeight } from "../lib/useFillHeight.ts";
 import { Select, SelectItem } from "../ui/aria/Select.tsx";
 import { WhenVisible } from "../ui/WhenVisible.tsx";
 import {
@@ -68,8 +69,11 @@ export function HeatmapTile({
   const label = EVENT_LABELS[events];
   const ramp = theme.heatmap[EVENT_RAMPS[events]];
   const description = heatmapDescription(label, grid);
-  // For a short range, the heatmap is as tall as a line tile's chart.
-  const height = Math.max(useChartHeight(), grid.nights.length * ROW_HEIGHT) + AXIS_HEIGHT;
+  // For a short range, the heatmap is as tall as a line tile's chart. In a window taller than the
+  // page, it grows until the page ends at the bottom of the window.
+  const [fill, height] = useFillHeight<HTMLDivElement>(
+    Math.max(useChartHeight(), grid.nights.length * ROW_HEIGHT) + AXIS_HEIGHT,
+  );
   const labelEvery = Math.ceil(grid.nights.length / NIGHT_LABELS);
   const capped = Temporal.PlainDate.compare(result.nights.from, range.from) > 0;
   const rule = capped
@@ -105,7 +109,7 @@ export function HeatmapTile({
         to="/explore"
       >
         <VisuallyHidden elementType="span">{description}</VisuallyHidden>
-        <div aria-hidden="true">
+        <div aria-hidden="true" ref={fill}>
           <WhenVisible height={height}>
             <Chart
               aria-label={description}
