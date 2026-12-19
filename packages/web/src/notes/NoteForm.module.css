@@ -41,7 +41,6 @@
 /* Matches the fields' labels. */
 .legend {
   padding: 0 0 var(--space-4);
-  font-weight: 500;
 }
 
 .serverMessage {

@@ -113,7 +113,6 @@
   .react-aria-Text:not([slot]),
   [slot='label'] {
     grid-area: label;
-    font-weight: 500;
   }
 
   [slot='description'] {
@@ -163,7 +162,7 @@
     grid-column-start: 1;
     grid-column-end: -1;
     font-size: var(--font-size-sm);
-    font-weight: 600;
+    font-weight: 700;
     font-variation-settings: initial;
     padding: var(--spacing-1) var(--spacing-3);
     background: var(--gray-100);

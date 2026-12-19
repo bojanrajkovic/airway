@@ -45,7 +45,7 @@
     top: -0.5px;
     z-index: 2;
     font-size: var(--font-size-sm);
-    font-weight: 600;
+    font-weight: 700;
     font-variation-settings: initial;
     padding: var(--spacing-1) var(--spacing-4);
     background: var(--gray-100);
@@ -123,7 +123,6 @@
   }
 
   [slot='label'] {
-    font-weight: 500;
   }
 
   [slot='description'] {
@@ -294,7 +293,6 @@
   cursor: default;
   color: var(--text-color);
   font: var(--font-size) system-ui;
-  font-weight: 500;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -312,7 +310,6 @@
   }
 
   &[data-selected] {
-    font-weight: 500;
     color: var(--text-color);
 
     .lucide-check {
@@ -336,7 +333,6 @@
   }
 
   [slot='label'] {
-    font-weight: 500;
   }
 
   [slot='description'] {
