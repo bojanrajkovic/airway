@@ -11,11 +11,13 @@ const EditorLink = createLink(Link);
 
 /**
  * Resolves to the content of the explorer's areas: the query editor, the row of actions under it,
- * the results, and the side panel. `panelLabel` is the side panel's name, such as "Rows and history".
- * Below 1024 px, `panelOpen` sets whether the side panel's dialog is open, and the button and the
- * dialog call `onPanelOpenChange` with each new open state.
+ * the results, and the side panel. `panelLabel` is the side panel's name, such as "Rows and
+ * history". Below 1024 px, `panelOpen` sets whether the side panel's dialog is open, and the button
+ * and the dialog call `onPanelOpenChange` with each new open state. `current` is the editor that
+ * the page shows. The layout sets `aria-current="page"` on that editor's link.
  */
 export type ExplorerLayoutProps = {
+  current: "builder" | "sql";
   editor: React.ReactNode;
   actions: React.ReactNode;
   results: React.ReactNode;
@@ -33,6 +35,7 @@ export type ExplorerLayoutProps = {
  * as a drawer on the right, or as a sheet at the bottom below 640 px.
  */
 export function ExplorerLayout({
+  current,
   editor,
   actions,
   results,
@@ -50,15 +53,22 @@ export function ExplorerLayout({
         <div className={styles.titleRow}>
           <h1 className={styles.title}>Explore</h1>
           <nav aria-label="Editor" className={styles.editors}>
+            {/* The page sets the current link, because a short link's URL contains neither editor's
+                path. */}
             <EditorLink
-              // Ignores `?q=`, so the link is current on a page with a query.
+              // Ignores `?q=`, so the router doesn't also mark Builder on the SQL page.
               activeOptions={{ exact: true, includeSearch: false }}
+              {...(current === "builder" && { "aria-current": "page" as const })}
               className={styles.editor}
               to="/explore"
             >
               Builder
             </EditorLink>
-            <EditorLink className={styles.editor} to="/explore/sql">
+            <EditorLink
+              {...(current === "sql" && { "aria-current": "page" as const })}
+              className={styles.editor}
+              to="/explore/sql"
+            >
               SQL
             </EditorLink>
           </nav>

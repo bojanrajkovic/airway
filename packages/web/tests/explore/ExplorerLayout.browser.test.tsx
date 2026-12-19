@@ -17,6 +17,7 @@ function Layout(): React.JSX.Element {
 
   return (
     <ExplorerLayout
+      current="builder"
       actions={null}
       editor={null}
       onPanelOpenChange={setOpen}

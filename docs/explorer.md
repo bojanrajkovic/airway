@@ -15,7 +15,7 @@ flowchart LR
   page ~~~ panel["side panel: Rows | History"]
 ```
 
-- The title row has the `<h1>` and two links. Builder goes to `/explore`, and SQL goes to `/explore/sql`. The link to the current view has `aria-current="page"`. Builder and SQL are links instead of tabs because each view has its own URL.
+- The title row has the `<h1>` and two links. Builder goes to `/explore`, and SQL goes to `/explore/sql`. Each page passes its view to `ExplorerLayout` as `current`, and that view's link has `aria-current="page"`. The page passes it because a short link's URL contains neither view's path. Builder and SQL are links instead of tabs because each view has its own URL.
 - The editor area contains the [builder](#draft-and-run) in the builder view and the text area in the [SQL view](#sql-view).
 - The action row is under the editor area and has the Run button. The builder view adds the [Link menu](#sharing), and the SQL view adds a "Copy short link" button.
 - The results area shows the [results](#results) of the link's query. A page without a query shows the "No results yet" empty state.

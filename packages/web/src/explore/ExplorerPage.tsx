@@ -93,6 +93,7 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
 
   return (
     <ExplorerLayout
+      current="builder"
       actions={
         <>
           <RunActions canRun edited={edited} onRun={run} status={longRun.status} />

@@ -78,6 +78,7 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
 
   return (
     <ExplorerLayout
+      current="sql"
       actions={
         <>
           <RunActions
