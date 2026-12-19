@@ -3,7 +3,7 @@
 # Postgres accepts connections. CI's service container in .github/workflows/ci.yml uses the same
 # image digest.
 set -eu
-IMAGE=docker.io/library/postgres:19@sha256:063f4a764cad949f953a00cc1495682c3f4cffdf8412b2c9270984041e274027
+IMAGE=docker.io/library/postgres:19@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
 runtime=$(command -v podman || command -v docker || true)
 if [ -z "$runtime" ]; then
   echo "scripts/db.sh needs Podman or Docker." >&2
