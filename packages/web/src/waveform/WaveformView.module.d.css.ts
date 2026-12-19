@@ -8,7 +8,6 @@ declare const styles: {
   readonly "heading": string;
   readonly "range": string;
   readonly "signals": string;
-  readonly "title": string;
 };
 export = styles;
 

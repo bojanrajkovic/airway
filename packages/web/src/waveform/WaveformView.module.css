@@ -4,7 +4,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8) var(--space-16);
-  padding-bottom: var(--space-8);
+  padding-bottom: var(--space-16);
 }
 
 .heading {
@@ -12,10 +12,6 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-4) var(--space-12);
-}
-
-.title {
-  margin-bottom: 0;
 }
 
 .range {
