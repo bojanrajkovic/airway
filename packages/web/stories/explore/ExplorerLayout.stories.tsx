@@ -22,6 +22,7 @@ const meta = {
       </EmptyState>
     ),
     // The render function passes a SidePanel with its tab in state.
+    current: "builder",
     panel: null,
     panelLabel: "Rows and history",
     panelOpen: false,
@@ -80,9 +81,21 @@ export const Builder: Story = {
 
 /** Shows the SQL view with an empty editor area. */
 export const Sql: Story = {
+  args: { current: "sql" },
   decorators: [withRouterAt("/explore/sql")],
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("link", { name: "SQL" })).toHaveAttribute("aria-current", "page");
+  },
+};
+
+/** Shows a builder query opened from a short link, whose URL contains neither editor's path. */
+export const ShortLink: Story = {
+  decorators: [withRouterAt("/s/abcdefghjk")],
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("link", { name: "Builder" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   },
 };
 

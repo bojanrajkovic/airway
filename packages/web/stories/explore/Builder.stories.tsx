@@ -33,6 +33,7 @@ const meta = {
         status={{ deviceModel: "AirSense 10", displayName: "Robin", timeZone: "America/New_York" }}
       >
         <ExplorerLayout
+          current="builder"
           actions={
             <RunActions
               canRun

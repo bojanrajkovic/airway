@@ -11,6 +11,7 @@ const meta = {
     // Below 640 px, the explorer's action row lays out the text in RunActions, so the story renders RunActions inside ExplorerLayout.
     (Story) => (
       <ExplorerLayout
+        current="builder"
         actions={<Story />}
         editor={null}
         onPanelOpenChange={() => undefined}
