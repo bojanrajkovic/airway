@@ -2,6 +2,7 @@ import type { BucketRows } from "@airway/contract/api/procedures";
 import type { QueryResult } from "@airway/contract/api/query";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { useId, useState } from "react";
+import { formatSeconds } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { Button } from "../ui/aria/Button.tsx";
 import { ResultTable } from "../ui/ResultTable.tsx";
@@ -30,7 +31,11 @@ export function Rows({ spec, result, selection, rows }: RowsProps): React.JSX.El
   const zone = useHomeZone();
   const id = useId();
   const [showAll, setShowAll] = useState(false);
-  const columns = rowColumns(rows.columns, spec);
+  const columns = rowColumns(
+    rows.columns,
+    spec,
+    rows.rows.map(({ values }) => values),
+  );
   const breakdowns = result.columns.filter(({ key }) => key.startsWith("b"));
   const count = rows.rows.length;
   const shown = showAll ? rows.rows : rows.rows.slice(0, FIRST_ROWS);
@@ -60,6 +65,11 @@ export function Rows({ spec, result, selection, rows }: RowsProps): React.JSX.El
             id: String(index),
             cells: columns.map(({ column, at }) => {
               const value = row.values[at] ?? null;
+
+              // The Night column has the date, so the Time column shows the time alone.
+              if (column.key === "ts" && value instanceof Temporal.Instant) {
+                return formatSeconds(value, zone, false);
+              }
 
               return typeof value === "string" ? breakdownLabel(value, column, zone) : value;
             }),

@@ -310,7 +310,7 @@ sequenceDiagram
 `Rows` (`src/explore/Rows.tsx`) renders the rows in a `ResultTable`:
 
 - The heading shows the bucket in the chart tooltip's format, or the result's nights when the selection's bucket is null. The line under it shows the group and the row count.
-- `rowColumns` orders the columns: Night, Time, the columns that the query breaks down by, calculates, and filters on, then the rest in the dataset's order.
+- `rowColumns` orders the columns: Night, Time, the columns that the query breaks down by, calculates, and filters on, then the rest in the dataset's order. It leaves out a breakdown column that has the same value in every row, because the heading already shows the selected group. The Time column shows the time alone, such as `3:15:30 AM EST`, because the Night column has the date.
 - The table lists the first 20 rows, and a "Show all N rows" button lists the rest. The server returns up to 100 rows. When it leaves rows out, the count reads "first 100 rows", and a line under the table suggests narrowing the filters or the nights.
 - Each row links to the waveform viewer through `rowLink`, which calls `waveformLink` from `@airway/contract/api/waveform`. The link covers 5 minutes centered on the row's `ts`. A row of the `nights` dataset has a null `ts`, so its link covers the night from noon to noon in the home zone.
 
