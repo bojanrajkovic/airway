@@ -14,7 +14,6 @@
 .picker :global(.react-aria-Label) {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
   white-space: nowrap;
 }
 

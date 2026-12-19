@@ -47,8 +47,6 @@
   & :global(.react-aria-Label) {
     margin-bottom: 0;
     color: var(--color-text-muted);
-    font-size: var(--font-size-caption);
-    font-weight: inherit;
   }
 }
 

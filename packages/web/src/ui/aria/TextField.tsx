@@ -42,14 +42,16 @@ export function TextArea({
   errorMessage,
   placeholder,
   inputRef,
+  rows,
   ...props
-}: TextFieldProps<HTMLTextAreaElement>) {
+}: TextFieldProps<HTMLTextAreaElement> & {rows?: number}) {
   return (
     <AriaTextField {...props}>
       <Label>{label}</Label>
       <AriaTextArea
         ref={inputRef}
         className="react-aria-TextArea inset"
+        {...(rows === undefined ? {} : {rows})}
         {...(placeholder === undefined ? {} : {placeholder})}
       />
       {description && <Description>{description}</Description>}

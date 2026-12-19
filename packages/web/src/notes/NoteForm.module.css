@@ -16,14 +16,22 @@
 }
 
 /* Two fields side by side, as wide as each other. */
-.pair {
+.pair,
+.timePair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-16);
 }
 
+/* On a phone, the date and category fields stack. The two short time fields stay side by side. */
+@media (width < 640px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* The copied components set their own widths, so each field here fills its column instead. */
-.form .pair > * {
+.form :is(.pair, .timePair) > * {
   width: 100%;
   min-width: 0;
 }
@@ -40,6 +48,7 @@
 /* Matches the fields' labels. */
 .legend {
   padding: 0 0 var(--space-4);
+  font-size: var(--font-size-caption);
 }
 
 .serverMessage {
