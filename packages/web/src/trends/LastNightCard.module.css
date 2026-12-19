@@ -79,6 +79,7 @@
 .value {
   font-size: var(--font-size-headline);
   line-height: var(--line-height-tight);
+  letter-spacing: var(--letter-spacing-headline);
 }
 
 /* A unit that doesn't fit beside the number wraps under it. */
@@ -99,6 +100,7 @@
 .unit {
   font-size: var(--font-size-body);
   font-weight: 400;
+  letter-spacing: normal;
 }
 
 .caption {
