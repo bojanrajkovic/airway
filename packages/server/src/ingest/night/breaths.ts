@@ -2,6 +2,7 @@
 // The filter, thresholds, and detector come from a breath-detection prototype. In the prototype,
 // they produced a breath rate that matched the machine's RespRate.
 import { ResultAsync } from "neverthrow";
+import { input, plan } from "simdkit/plan";
 import { toInstant } from "@airway/contract/clock";
 import { decimalsForStep } from "@airway/contract/registry/units";
 import { AIRSENSE, FLOW, step } from "@airway/edf/airsense";
@@ -22,63 +23,108 @@ export const BREATH_THRESHOLD = 0.01;
 export const MIN_BREATH_SAMPLES = 25;
 const SAMPLE_MS = 40;
 
+// simdkit runs each plan's loop with SIMD instructions. Don't reorder either plan's steps. A
+// different order rounds some values differently, and the tests compare `FlowFilter` bit for bit
+// with a filter that computes one sample at a time.
+//
+// Recovers each sample's digital value from its physical value.
+const TO_DIGITAL = plan()
+  .load("f64")
+  .sub("physicalMin")
+  .mul("digitalRange")
+  .div("physicalRange")
+  .add("digitalMin")
+  .round()
+  .store();
+// Averages five digital values and converts the average to L/s. `FlowFilter` passes the same
+// array five times, each view starting one sample after the previous one, so element `i` of the
+// five inputs is the window that starts at sample `i`.
+const AVERAGE = plan()
+  .load("f64")
+  .add(input("second"))
+  .add(input("third"))
+  .add(input("fourth"))
+  .add(input("fifth"))
+  .div(5)
+  .sub("digitalMin")
+  .mul("physicalRange")
+  .div("digitalRange")
+  .add("physicalMin")
+  .store();
+
 /**
- * Returns the flow smoothed with a centered 5-sample moving average. It averages the digital values
- * and converts the average back to L/s, as the prototype does, so threshold comparisons match the
- * prototype's. Near the ends, the window shrinks to the samples that exist. An average that
- * includes a missing sample (NaN) is NaN.
+ * Smooths flow. `filter` writes into two arrays that the filter keeps between calls, because
+ * allocating and zero-filling two arrays the size of a file's flow on every call costs more than the
+ * arithmetic. Build one for each ingest worker. `filter` is synchronous, so only one call uses the
+ * arrays at a time.
  */
-export function filterFlow(flow: Float64Array, signal: EdfSignalHeader): Float64Array {
-  const physicalMin = Number(signal.physicalMin);
-  const physicalRange = Number(signal.physicalMax) - physicalMin;
-  const digitalRange = signal.digitalMax - signal.digitalMin;
-  const n = flow.length;
-  const digital = new Float64Array(n);
-  const smoothed = new Float64Array(n);
-  const toPhysical = (average: number): number =>
-    ((average - signal.digitalMin) * physicalRange) / digitalRange + physicalMin;
+export class FlowFilter {
+  private digital = new Float64Array();
+  private smoothed = new Float64Array();
 
-  // In V8, a plain rounding loop and a fixed 5-term sum run about 3x faster than `flow.map` and a
-  // clamped window for every sample. Only the first two and last two samples need a clamped window.
-  for (let i = 0; i < n; i += 1) {
-    digital[i] = Math.round(
-      (((flow[i] ?? 0) - physicalMin) * digitalRange) / physicalRange + signal.digitalMin,
-    );
-  }
+  /**
+   * Returns the flow smoothed with a centered 5-sample moving average. It averages the digital
+   * values and converts the average back to L/s, as the prototype does, so threshold comparisons
+   * match the prototype's. Near the ends, the window shrinks to the samples that exist. An average
+   * that includes a missing sample (NaN) is NaN.
+   *
+   * The next call overwrites the returned array, so read it or copy it before then.
+   */
+  filter(flow: Float64Array, signal: EdfSignalHeader): Float64Array {
+    const physicalMin = Number(signal.physicalMin);
+    const physicalRange = Number(signal.physicalMax) - physicalMin;
+    const digitalRange = signal.digitalMax - signal.digitalMin;
+    const scale = { physicalMin, physicalRange, digitalRange, digitalMin: signal.digitalMin };
+    const n = flow.length;
 
-  // Averages the window around sample `i`, clamped to the samples that exist.
-  const atEnd = (i: number): number => {
-    const lo = Math.max(0, i - 2);
-    const hi = Math.min(n - 1, i + 2);
-    let sum = 0;
-
-    for (let j = lo; j <= hi; j += 1) {
-      sum += digital[j] ?? 0;
+    if (this.digital.length < n) {
+      this.digital = new Float64Array(n);
+      this.smoothed = new Float64Array(n);
     }
 
-    return toPhysical(sum / (hi - lo + 1));
-  };
+    const digital = TO_DIGITAL.run(flow, scale, this.digital);
+    const smoothed = this.smoothed.subarray(0, n);
+    const toPhysical = (average: number): number =>
+      ((average - signal.digitalMin) * physicalRange) / digitalRange + physicalMin;
 
-  for (let i = 0; i < Math.min(2, n); i += 1) {
-    smoothed[i] = atEnd(i);
+    // Averages the window around sample `i`, clamped to the samples that exist.
+    const atEnd = (i: number): number => {
+      const lo = Math.max(0, i - 2);
+      const hi = Math.min(n - 1, i + 2);
+      let sum = 0;
+
+      for (let j = lo; j <= hi; j += 1) {
+        sum += digital[j] ?? 0;
+      }
+
+      return toPhysical(sum / (hi - lo + 1));
+    };
+
+    for (let i = 0; i < Math.min(2, n); i += 1) {
+      smoothed[i] = atEnd(i);
+    }
+
+    // Only the first two and last two samples need a clamped window.
+    if (n > 4) {
+      AVERAGE.run(
+        digital.subarray(0, n - 4),
+        {
+          ...scale,
+          second: digital.subarray(1),
+          third: digital.subarray(2),
+          fourth: digital.subarray(3),
+          fifth: digital.subarray(4),
+        },
+        smoothed.subarray(2, n - 2),
+      );
+    }
+
+    for (let i = Math.max(2, n - 2); i < n; i += 1) {
+      smoothed[i] = atEnd(i);
+    }
+
+    return smoothed;
   }
-
-  for (let i = 2; i < n - 2; i += 1) {
-    const sum =
-      (digital[i - 2] ?? 0) +
-      (digital[i - 1] ?? 0) +
-      (digital[i] ?? 0) +
-      (digital[i + 1] ?? 0) +
-      (digital[i + 2] ?? 0);
-
-    smoothed[i] = toPhysical(sum / 5);
-  }
-
-  for (let i = Math.max(2, n - 2); i < n; i += 1) {
-    smoothed[i] = atEnd(i);
-  }
-
-  return smoothed;
 }
 
 /** Holds the breaths in one stretch of smoothed flow, as columns. `start` and `duration` count samples. */
@@ -221,15 +267,16 @@ export type BreathBlock = {
 export type BreathBlocks = { blocks: BreathBlock[]; checks: FileCheck[] };
 
 /**
- * Returns the breaths in one BRP file's flow as columns, with sample 0 at `start`. Rounds amplitude
- * and volume to the decimals of the flow signal's step.
+ * Returns the breaths in one BRP file's flow as columns, with sample 0 at `start`. Smooths the flow
+ * with `flowFilter`. Rounds amplitude and volume to the decimals of the flow signal's step.
  */
 export function toBreaths(
+  flowFilter: FlowFilter,
   flow: Float64Array,
   signal: EdfSignalHeader,
   start: Temporal.Instant,
 ): Pick<BreathBlock, "ts" | "duration" | "amplitude" | "inspiratory_volume"> {
-  const detected = detectBreaths(filterFlow(flow, signal), flow);
+  const detected = detectBreaths(flowFilter.filter(flow, signal), flow);
   const decimals = decimalsForStep(step(signal));
   const first = start.epochMilliseconds;
   const samplesPerSecond = 1000 / SAMPLE_MS;
@@ -244,6 +291,8 @@ export function toBreaths(
 
 /** Detects the breaths in a night's BRP files. */
 export class BreathReader {
+  private readonly flowFilter = new FlowFilter();
+
   constructor(private readonly edf: Pick<EdfFiles, "read">) {}
 
   /**
@@ -269,6 +318,7 @@ export class BreathReader {
             segment,
             session,
             ...toBreaths(
+              this.flowFilter,
               file.samples["Flow.40ms"],
               signal ?? FLOW,
               toInstant(file.header.start, zone),

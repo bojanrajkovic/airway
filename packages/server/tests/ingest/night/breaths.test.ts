@@ -1,8 +1,9 @@
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { BreathRow } from "@airway/contract/derived/rows";
 import { FLOW } from "@airway/edf/airsense";
 import { EdgeCaseName } from "@airway/synthetic/cases";
-import { BREATH_THRESHOLD, detectBreaths, filterFlow } from "../../../src/ingest/night/breaths.ts";
+import { BREATH_THRESHOLD, detectBreaths, FlowFilter } from "../../../src/ingest/night/breaths.ts";
 import {
   breathReader,
   folderCore,
@@ -76,11 +77,13 @@ describe("detectBreaths", () => {
   });
 });
 
-describe("filterFlow", () => {
+describe("FlowFilter", () => {
+  const smooth = (flow: Float64Array): Float64Array => new FlowFilter().filter(flow, FLOW);
+
   it("averages five samples, and fewer at the ends", () => {
     // FLOW's step is 0.002 L/s, so these are digital values 0, 5, 10, 15, 20, 25.
     const flow = Float64Array.from([0, 0.01, 0.02, 0.03, 0.04, 0.05]);
-    const smoothed = filterFlow(flow, FLOW);
+    const smoothed = smooth(flow);
 
     expect(smoothed[0]).toBeCloseTo(0.01, 9);
     expect(smoothed[2]).toBeCloseTo(0.02, 9);
@@ -103,16 +106,73 @@ describe("filterFlow", () => {
     (length) => {
       const flow = Float64Array.from({ length }, (_, i) => 0.002 * ((i * 37) % 23) - 0.02);
 
-      expect(Array.from(filterFlow(flow, FLOW))).toEqual(reference(flow));
+      expect(Array.from(smooth(flow))).toEqual(reference(flow));
     },
   );
+
+  // Computes the filter one sample at a time, with the arithmetic in the order that `FlowFilter`
+  // documents: recover each digital value, average a clamped window, convert the average to L/s.
+  function oneAtATime(flow: Float64Array): Float64Array {
+    const digital = flow.map((value) => Math.round(((value - -2) * 2500) / 5 + -1000));
+
+    return flow.map((_, i) => {
+      const lo = Math.max(0, i - 2);
+      const hi = Math.min(flow.length - 1, i + 2);
+      let sum = 0;
+
+      for (let j = lo; j <= hi; j += 1) {
+        sum += digital[j] ?? 0;
+      }
+
+      return ((sum / (hi - lo + 1) - -1000) * 5) / 2500 + -2;
+    });
+  }
+
+  it("returns the same bits as a filter that computes one sample at a time", async () => {
+    // The generator produces flow between two digital steps and missing samples, because those
+    // inputs expose a different order of arithmetic.
+    const anySample = fc.oneof(
+      { weight: 8, arbitrary: fc.double({ min: -2, max: 3, noNaN: true }) },
+      { weight: 1, arbitrary: fc.constant(Number.NaN) },
+    );
+
+    // Every run uses the same `FlowFilter`, as a worker does for every BRP file, so each run reuses
+    // arrays that earlier runs of other lengths wrote.
+    const flowFilter = new FlowFilter();
+
+    await fc.assert(
+      // simdkit processes 1,024 samples at a time, so the long inputs reach its second pass.
+      fc.property(
+        fc.oneof(
+          fc.array(anySample, { maxLength: 400 }),
+          fc.array(anySample, { minLength: 1100, maxLength: 1300 }),
+        ),
+        (samples) => {
+          const flow = Float64Array.from(samples);
+
+          // `toEqual` compares the arrays with `Object.is`, so NaN equals NaN and -0 differs from 0.
+          expect(flowFilter.filter(flow, FLOW)).toEqual(oneAtATime(flow));
+        },
+      ),
+    );
+  });
+
+  it("returns the same average after a call with a longer input", () => {
+    const flowFilter = new FlowFilter();
+    const short = Float64Array.from([0.01, 0.02, 0.03]);
+    const expected = Array.from(flowFilter.filter(short, FLOW));
+
+    flowFilter.filter(new Float64Array(50).fill(1), FLOW);
+
+    expect(Array.from(flowFilter.filter(short, FLOW))).toEqual(expected);
+  });
 
   it("returns NaN for the five averages that include a missing sample", () => {
     const flow = new Float64Array(12).fill(0.1);
 
     flow[6] = Number.NaN;
 
-    expect(Array.from(filterFlow(flow, FLOW), Number.isNaN)).toEqual(
+    expect(Array.from(smooth(flow), Number.isNaN)).toEqual(
       Array.from({ length: 12 }, (_, i) => i >= 4 && i <= 8),
     );
   });
