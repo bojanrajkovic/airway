@@ -12,10 +12,10 @@ describe("lineColor", () => {
     expect(lineColor(group, [type])).toEqual({ kind: "event", event: "central" });
   });
 
-  it("uses a series color by rank for an event type without an event color", () => {
+  it("returns a series color that no event type uses when the event type has no event color", () => {
     const group = { rank: 3, breakdowns: ["arousal"], totals: [] };
 
-    expect(lineColor(group, [type])).toEqual({ kind: "series", index: 2 });
+    expect(lineColor(group, [type])).toEqual({ kind: "series", index: 5 });
   });
 
   it("uses a series color by rank when type is one of several breakdowns", () => {
