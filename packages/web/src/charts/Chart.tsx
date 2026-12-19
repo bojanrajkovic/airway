@@ -30,6 +30,8 @@ const MARKER_SIZE = 8;
 const MARKER_OFFSET = 5;
 // The selected point is a little larger than a lone point's 5 px dot.
 const SELECTED_SIZE = 9;
+// The width in pixels of the band on the selected bucket.
+const BAND_WIDTH = 24;
 
 /**
  * Returns the `markLine` option that draws a dotted vertical line on each bucket in `buckets` and
@@ -95,37 +97,49 @@ function markPoint(
 }
 
 /**
- * Returns a series with empty `data` that draws a solid vertical line on `pick`'s bucket and a
- * point in `color` at `value`. It leaves out the point when `value` is undefined.
+ * Returns two series with empty `data` that mark `pick`'s bucket. The first draws a band in the
+ * selected-row color behind the lines. The second draws a ring in `color` at `value`. The
+ * function omits it when `value` is undefined.
  */
 function selectedSeries(
   pick: ChartPick,
   value: number | undefined,
   color: string,
   theme: ChartTheme,
-): ChartSeries {
-  return {
-    type: "line",
-    data: [],
-    silent: true,
-    markLine: {
+): ChartSeries[] {
+  return [
+    {
+      type: "line",
+      data: [],
       silent: true,
-      symbol: "none",
-      label: { show: false },
-      lineStyle: { color: theme.text, type: "solid", width: 1 },
-      data: [{ xAxis: pick.x }],
-    },
-    ...(value !== undefined && {
-      markPoint: {
+      markLine: {
         silent: true,
-        symbol: "circle",
-        symbolSize: SELECTED_SIZE,
+        // A mark line's z is 5 by default. The lines' z is 2, so 1 puts the band behind them.
+        z: 1,
+        symbol: "none",
         label: { show: false },
-        itemStyle: { color },
-        data: [{ name: "selected", coord: [pick.x, value] }],
+        lineStyle: { color: theme.selected, type: "solid", width: BAND_WIDTH },
+        data: [{ xAxis: pick.x }],
       },
-    }),
-  };
+    },
+    ...(value === undefined
+      ? []
+      : [
+          {
+            type: "line" as const,
+            data: [],
+            silent: true,
+            markPoint: {
+              silent: true,
+              symbol: "circle",
+              symbolSize: SELECTED_SIZE,
+              label: { show: false },
+              itemStyle: { color: theme.page, borderColor: color, borderWidth: 2 },
+              data: [{ name: "selected", coord: [pick.x, value] }],
+            },
+          },
+        ]),
+  ];
 }
 
 /** Resolves to a series with the name and unit that the tooltip shows. */
@@ -283,14 +297,12 @@ export function Chart({
       }),
       ...(selected === undefined
         ? []
-        : [
-            selectedSeries(
-              selected,
-              pickValue(x, seriesPoints(series, x), selected),
-              typeof selectedColor === "string" ? selectedColor : theme.text,
-              theme,
-            ),
-          ]),
+        : selectedSeries(
+            selected,
+            pickValue(x, seriesPoints(series, x), selected),
+            typeof selectedColor === "string" ? selectedColor : theme.text,
+            theme,
+          )),
     ],
   };
 

@@ -261,7 +261,7 @@ flowchart LR
   select --> mark["charts mark the bucket, and the table marks the row"]
 ```
 
-- A chart click selects the bucket under the pointer and the group of the line nearest to it (see [Charts](charts.md)). Each chart marks the bucket with a vertical line and a larger point on the group's line.
+- A chart click selects the bucket under the pointer and the group of the line nearest to it (see [Charts](charts.md)). Each chart marks the bucket with a band in the selected-row color behind the lines and a ring on the group's line.
 - A row click selects the group across every bucket in the result's nights. The table marks the selected group's row.
 - On the focused chart, the arrow keys move a pending selection that only that chart draws. Enter makes it the selection, as a click does. See [Chart keys](#chart-keys).
 - Selecting switches the side panel to the Rows tab and, below 1024 px, opens the drawer or the sheet.
@@ -279,9 +279,9 @@ Each explorer chart is in the tab order, so a keyboard user can select one bucke
 | Up, Down | Moves to the previous or next charted group, and stops at the first and last |
 | Enter | Selects the bucket and group, the same as a click |
 
-The arrow keys move a pending selection. The focused chart marks it with the same vertical line and larger point that it uses for a clicked bucket. Enter passes the pending selection to `ExplorerPage`, which shows the Rows tab and, below 1024 px, opens the drawer or sheet. When the chart loses focus, it drops the pending selection and marks the selected bucket again.
+The arrow keys move a pending selection. The focused chart marks it with the same band and ring that it uses for a clicked bucket. Enter passes the pending selection to `ExplorerPage`, which shows the Rows tab and, below 1024 px, opens the drawer or sheet. When the chart loses focus, it drops the pending selection and marks the selected bucket again.
 
-At the right end of its heading line, the focused chart shows the pending selection's bucket and group as text, such as "Selected: Sep 7 – 13 · Central apnea". Because the arrow keys don't open the chart's tooltip, a keyboard user reads the bucket and group from this text. The text has `aria-live="polite"`, so a screen reader announces each move after it finishes what it's reading.
+At the right end of its heading line, each chart shows the selected bucket and group as text, such as "Selected: Sep 7 – 13 · Central apnea", and the focused chart shows the pending selection there instead. Because the arrow keys don't open the chart's tooltip, a keyboard user reads the bucket and group from this text. The text has `aria-live="polite"`, so a screen reader announces each move after it finishes what it's reading.
 
 `chartKey` in `src/explore/chartKeys.ts` decides what a key does. It returns one of three actions:
 
