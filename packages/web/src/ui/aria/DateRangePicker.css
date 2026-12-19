@@ -15,7 +15,7 @@
     box-sizing: border-box;
     overflow: clip;
     position: relative;
-    padding: 0 var(--spacing-1) 0 var(--spacing-3);
+    padding: 0 0 0 var(--spacing-3);
     border-radius: var(--radius);
     font-size: var(--font-size);
     color: var(--field-text-color);
@@ -47,8 +47,21 @@
   }
 
   [slot='end'] {
-    margin-right: var(--space-24);
+    margin-right: var(--space-8);
     flex: 1;
+  }
+
+  /* The calendar button fills the field's right end, with a rule on its left. */
+  .field-Button {
+    height: 100%;
+    margin-left: 0;
+    border-radius: 0;
+    border-left: var(--rule-width) solid var(--border-color);
+    background: transparent;
+
+    &[data-pressed] {
+      scale: 1;
+    }
   }
 
   .react-aria-DateInput {

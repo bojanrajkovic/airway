@@ -12,7 +12,7 @@ import {FieldButton} from '@/ui/aria/Form';
 import {Calendar} from '@/ui/aria/Calendar';
 import {Popover} from '@/ui/aria/Popover';
 import {Dialog} from '@/ui/aria/Dialog';
-import {ChevronDown} from 'lucide-react';
+import {CalendarDays} from 'lucide-react';
 import './DatePicker.css';
 
 export interface DatePickerProps<T extends DateValue> extends AriaDatePickerProps<T> {
@@ -33,7 +33,7 @@ export function DatePicker<T extends DateValue>({
       <Group>
         <DateInput>{segment => <DateSegment segment={segment} />}</DateInput>
         <FieldButton>
-          <ChevronDown />
+          <CalendarDays />
         </FieldButton>
       </Group>
       {description && <Description>{description}</Description>}

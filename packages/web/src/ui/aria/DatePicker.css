@@ -16,14 +16,23 @@
   .react-aria-DateInput {
     flex: 1;
     min-width: 0;
-    padding-right: var(--spacing-10);
+    padding-right: calc(var(--spacing-8) + var(--spacing-2));
     overflow-x: auto;
     overflow-y: clip;
     scrollbar-width: none;
   }
 
+  /* The calendar button fills the field's right end, with a rule on its left. */
   .field-Button {
-    margin-right: var(--spacing-1);
+    height: 100%;
+    margin-left: calc(-1 * var(--spacing-8));
+    border-radius: 0;
+    border-left: var(--rule-width) solid var(--border-color);
+    background: transparent;
+
+    &[data-pressed] {
+      scale: 1;
+    }
   }
 }
 

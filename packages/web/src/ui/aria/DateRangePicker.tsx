@@ -12,7 +12,7 @@ import {Popover} from '@/ui/aria/Popover';
 import {Dialog} from '@/ui/aria/Dialog';
 import {Label, FieldError} from '@/ui/aria/Form';
 import {RangeCalendar} from '@/ui/aria/RangeCalendar';
-import {ChevronDown} from 'lucide-react';
+import {CalendarDays} from 'lucide-react';
 import './DateRangePicker.css';
 
 export interface DateRangePickerProps<T extends DateValue> extends AriaDateRangePickerProps<T> {
@@ -37,7 +37,7 @@ export function DateRangePicker<T extends DateValue>({
           <DateInput slot="end">{segment => <DateSegment segment={segment} />}</DateInput>
         </div>
         <FieldButton>
-          <ChevronDown />
+          <CalendarDays />
         </FieldButton>
       </Group>
       {description && <Description>{description}</Description>}
