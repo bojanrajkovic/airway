@@ -1,5 +1,5 @@
 .body {
-  line-height: 1.5;
+  line-height: var(--line-height-body);
 
   > * {
     margin: 0 0 var(--space-8);
@@ -20,7 +20,7 @@
 .excerpt {
   display: -webkit-box;
   overflow: hidden;
-  line-height: 1.4;
+  line-height: var(--line-height-body);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }

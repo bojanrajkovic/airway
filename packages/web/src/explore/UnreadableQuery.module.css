@@ -55,7 +55,7 @@
   border-radius: var(--radius);
   font-family: var(--font-mono);
   font-size: var(--font-size-label);
-  line-height: 1.5;
+  line-height: var(--line-height-body);
   white-space: pre-wrap;
   word-break: break-all;
 }

@@ -41,13 +41,13 @@
 }
 
 .line {
-  line-height: 1.35;
+  line-height: var(--line-height-body);
 }
 
 .sql {
   font-family: var(--font-mono);
   font-size: var(--font-size-label);
-  line-height: 1.35;
+  line-height: var(--line-height-body);
   overflow-wrap: anywhere;
 }
 

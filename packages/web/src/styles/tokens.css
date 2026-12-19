@@ -67,6 +67,8 @@
   --font-size-app-name: 15px;
   --font-size-title: 20px;
   --font-size-headline: 34px;
+  --line-height-body: 1.4;
+  --line-height-tight: 1.1;
 
   --space-2: 2px;
   --space-4: 4px;
