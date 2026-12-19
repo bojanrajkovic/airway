@@ -6,6 +6,7 @@ declare const styles: {
   readonly "gaps": string;
   readonly "head": string;
   readonly "heading": string;
+  readonly "hint": string;
   readonly "range": string;
   readonly "signals": string;
 };

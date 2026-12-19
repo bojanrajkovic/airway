@@ -124,21 +124,23 @@ export function WaveformView({
           <section aria-label="Signals" className={styles.signals}>
             <div className={styles.controls}>
               <WindowPresets extent={extent} onMove={onMove} range={range} sessions={sessions} />
+              {selection === null ? (
+                mouse && (
+                  <p className={styles.hint}>Drag across the signals to select a time range</p>
+                )
+              ) : (
+                <p className={styles.hint}>
+                  Selected {formatTimeRange(selection.from, selection.to, zone)} ·{" "}
+                  {formatNumber(selection.to.since(selection.from).total("seconds"), 0)} s · Esc
+                  clears the selection
+                </p>
+              )}
               <EventNav events={overview.events} extent={extent} onMove={onMove} range={range} />
             </div>
             {gaps.length > 0 && (
               <p className={styles.gaps}>
                 No recording{" "}
                 {gaps.map(({ from, to }) => formatTimeRange(from, to, zone)).join(", ")}
-              </p>
-            )}
-            {selection === null ? (
-              mouse && <p className={styles.gaps}>Drag across the signals to select a time range</p>
-            ) : (
-              <p className={styles.gaps}>
-                Selected {formatTimeRange(selection.from, selection.to, zone)} ·{" "}
-                {formatNumber(selection.to.since(selection.from).total("seconds"), 0)} s · Esc
-                clears the selection
               </p>
             )}
             <WaveformLanes
