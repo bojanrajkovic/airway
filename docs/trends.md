@@ -161,6 +161,8 @@ The tile takes five props:
 - The columns run from 21:00 to 08:00, across midnight. When the range has events outside those hours, the columns widen to include them. A night runs from noon to noon, so the widest grid runs from 12:00 to 11:00.
 - Each cell is `[hour, night, count, bucket]`. `bucket` is the count capped at 4. The chart's visual map colors each cell by `bucket`, and the tooltip shows `count`.
 
+The heatmap starts a new section under the line tiles, so the rule above it is solid. The chart labels about four nights on the y axis and every third hour on the x axis. On a phone, the picker wraps to its own line under the title.
+
 The top row shows the title and the event-type picker, a React Aria `Select` with "All AHI events" and the four AHI types. The heatmap and the line tiles render their top rows with `TileHead`. A link can't contain a control, so the picker is outside the tile's link. Only the chart is a link. It's a router `Link` that opens `heatmapSpec(events, result.nights)` in the explorer.
 
 The color ramp uses the picked type's `--heatmap-*` tokens. "All AHI events" uses violet, which is separate from every event type's color. A legend under the chart shows the ramp from 0 to "4+ events per hour" and a dotted box labeled "no data".

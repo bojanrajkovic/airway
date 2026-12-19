@@ -1,3 +1,8 @@
+/* On a narrow page, the picker wraps to its own line under the title. */
+.section > :first-child {
+  flex-wrap: wrap;
+}
+
 /* Puts the picker's label beside its button, as the mockups do. */
 .picker {
   display: flex;
