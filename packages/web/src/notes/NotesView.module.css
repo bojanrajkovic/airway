@@ -61,19 +61,6 @@
   font-size: var(--font-size-title);
 }
 
-/* --control-height makes the link 44 px tall on a touch screen and 32 px with a mouse. */
-.add {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-height);
-  padding: 0 var(--space-16);
-  border-radius: var(--radius);
-  background: var(--color-text);
-  color: var(--color-page);
-  font-weight: 700;
-  text-decoration: none;
-}
-
 .filter {
   display: flex;
   flex-wrap: wrap;

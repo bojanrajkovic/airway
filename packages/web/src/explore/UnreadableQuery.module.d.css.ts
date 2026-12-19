@@ -8,7 +8,6 @@ declare const styles: {
   readonly "panel": string;
   readonly "problems": string;
   readonly "raw": string;
-  readonly "start": string;
   readonly "title": string;
   readonly "written": string;
 };

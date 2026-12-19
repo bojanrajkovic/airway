@@ -1,5 +1,4 @@
 declare const styles: {
-  readonly "add": string;
   readonly "author": string;
   readonly "date": string;
   readonly "detail": string;
