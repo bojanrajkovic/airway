@@ -133,7 +133,7 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
       panelOpen={panelOpen}
       results={
         spec === null ? (
-          <EmptyState title="No results yet">
+          <EmptyState chart title="No results yet">
             Choose a dataset, what to calculate, and which nights, then press Run. A chart for each
             calculation and the results table appear here.
           </EmptyState>

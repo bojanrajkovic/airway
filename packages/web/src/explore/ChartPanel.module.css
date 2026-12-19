@@ -10,7 +10,7 @@
   gap: var(--space-4) var(--space-16);
   margin: 0;
   padding: 0 0 var(--space-8);
-  border-bottom: var(--rule-width) solid var(--color-rule);
+  border-bottom: var(--rule-width) dotted var(--color-rule-dotted);
   color: var(--color-text);
   font-size: var(--font-size-caption);
   list-style: none;

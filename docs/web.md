@@ -105,7 +105,7 @@ A page title is an `<h1>`, and `base.css` sets its size to `--font-size-title`.
 Three components in `src/ui/` render in place of a page's content while it loads, when it's empty, or when it fails:
 
 - `Pending` renders a busy region with `aria-busy="true"`. It waits half a second before it shows "Loading…", so a load that finishes sooner never shows the text. The region is `aria-live`, so screen readers announce the text when it appears.
-- `EmptyState` renders a heading, such as "No nights yet", and a short explanation in an empty section.
+- `EmptyState` renders a heading, such as "No nights yet", and a short explanation in an empty section. With `chart`, it centers the text under a drawing of a dashed line, for a section whose chart has no data yet, as in the explorer's "No results yet".
 - `ErrorPanel` renders a page error in place of the page. Its title is the page's `<h1>`.
 
 `src/ui/pageError.tsx` defines `PageError`, a union with one member for each kind of error:

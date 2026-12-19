@@ -136,7 +136,7 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
       panelOpen={panelOpen}
       results={
         statement === null ? (
-          <EmptyState title="No results yet">
+          <EmptyState chart title="No results yet">
             Write a SQL statement, then press Run. A chart for each number column and the results
             table appear here.
           </EmptyState>

@@ -7,6 +7,11 @@
   overflow-x: auto;
 }
 
+/* A solid rule above the header row separates the table from the charts or text above it. */
+.wrapper :global(.react-aria-Table) {
+  border-top: var(--rule-width) solid var(--color-rule);
+}
+
 .numeric {
   text-align: end;
   font-variant-numeric: tabular-nums;

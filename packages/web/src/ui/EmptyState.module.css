@@ -6,6 +6,37 @@
   padding: var(--space-24) 0;
 }
 
+/* Centers the drawing, heading, and explanation in the section, with 48 px above and below them. */
+.centered {
+  composes: empty;
+  align-items: center;
+  max-width: none;
+  padding: calc(var(--space-24) * 2) var(--space-24);
+  text-align: center;
+}
+
+.centered .message {
+  max-width: 420px;
+}
+
+/* A dashed line over a baseline, which stands in for the chart that isn't there yet. */
+.drawing {
+  width: 120px;
+  height: 48px;
+  fill: none;
+}
+
+.baseline {
+  stroke: var(--color-grid);
+}
+
+.line {
+  stroke: var(--color-marker-line);
+  stroke-width: var(--chart-line-width);
+  stroke-dasharray: 3 3;
+  stroke-linejoin: round;
+}
+
 .title {
   margin: 0;
   font-size: var(--font-size-body);
@@ -13,4 +44,5 @@
 
 .message {
   margin: 0;
+  color: var(--color-text-muted);
 }
