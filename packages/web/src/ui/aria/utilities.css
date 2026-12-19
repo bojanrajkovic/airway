@@ -31,15 +31,15 @@
       outline-offset: var(--focus-ring-width);
     }
 
-    /* Toggle buttons and the Select trigger also default to primary, but they aren't actions. */
-    &:where([data-variant='primary']:not(.react-aria-ToggleButton, .react-aria-Select .react-aria-Button)) {
+    /* Excludes the Select trigger, which also defaults to primary but isn't an action button. */
+    &:where([data-variant='primary']:not(.react-aria-Select .react-aria-Button)) {
       --button-background: var(--button-color);
       --button-text: var(--color-page);
       --button-border: var(--button-color);
       font-weight: bold;
     }
 
-    &:where([data-variant='quiet'], .react-aria-ToggleButton) {
+    &:where([data-variant='quiet']) {
       --button-border: transparent;
 
       &:where([data-hovered], [data-pressed]) {

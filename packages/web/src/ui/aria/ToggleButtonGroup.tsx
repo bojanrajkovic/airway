@@ -1,10 +1,12 @@
-'use client';
 import {
   ToggleButtonGroup as RACToggleButtonGroup,
-  type ToggleButtonGroupProps
-} from 'react-aria-components/ToggleButtonGroup';
-import './ToggleButtonGroup.css';
+  type ToggleButtonGroupProps,
+} from "react-aria-components/ToggleButtonGroup";
+import tab from "../Tab.module.css";
 
-export function ToggleButtonGroup(props: ToggleButtonGroupProps) {
-  return <RACToggleButtonGroup {...props} />;
+/** Renders a row of `ToggleButton` tabs. */
+export function ToggleButtonGroup(
+  props: Omit<ToggleButtonGroupProps, "className">,
+): React.JSX.Element {
+  return <RACToggleButtonGroup {...props} className={tab.tabs} />;
 }
