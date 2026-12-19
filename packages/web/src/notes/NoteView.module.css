@@ -20,7 +20,7 @@
   padding: 0 var(--space-4);
   border: var(--rule-width) solid var(--color-rule);
   border-radius: var(--radius);
-  font-size: var(--font-size-label);
+  font-size: var(--font-size-caption);
 }
 
 .times,

@@ -194,7 +194,7 @@
   cursor: default;
   --button-text: var(--color-text-muted);
   border-bottom: var(--rule-width) solid var(--border-color);
-  font-size: var(--font-size-label);
+  font-size: var(--font-size-caption);
   font-weight: 400;
   position: relative;
   z-index: calc(sibling-count() - sibling-index());

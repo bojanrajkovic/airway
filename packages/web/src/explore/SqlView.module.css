@@ -5,7 +5,7 @@
 .editor :global(.react-aria-TextArea) {
   min-height: 160px;
   font-family: var(--font-mono);
-  font-size: var(--font-size-label);
+  font-size: var(--font-size-body);
   line-height: var(--line-height-body);
   resize: vertical;
 }

@@ -176,7 +176,7 @@ The icon is a placeholder: a bold lowercase "a" in the text color on the page co
 | Markers | `--color-marker-line`, `--color-marker-glyph` | `--color-marker-line`: the dotted line that marks an event on a chart. `--color-marker-glyph`: the glyph at the top of that line |
 | Series | `--color-series-1` to `-10` | Explorer series, in order. The second series is drawn with a dashed line |
 | Heatmap | `--heatmap-all-0` to `-4`, and the same for `obstructive`, `central`, `hypopnea`, `unclassified` | Heatmap cells for 0, 1, 2, 3, and 4 or more events per hour |
-| Type | `--font-sans`, `--font-mono`, `--font-size-axis` (10 px), `-caption` (11), `-label` (12, chips and table headers), `-body` (13), `-app-name` (15), `-title` (20), `-headline` (34) | The system font stack, and `ui-monospace` for SQL and raw specs |
+| Type | `--font-sans`, `--font-mono`, `--font-size-axis` (10 px, text inside a chart), `-caption` (11), `-body` (13), `-title` (20), `-headline` (34) | The system font stack, and `ui-monospace` for SQL and raw specs |
 | Line height | `--line-height-body` (1.4), `-tight` (1.1) | `base.css` sets body on `<body>` and tight on `<h1>`; headline numbers use tight |
 | Spacing | `--space-2`, `-4`, `-6`, `-8`, `-12`, `-16`, `-24`, `-28` | Margins, padding, and gaps, in pixels |
 | Shape | `--radius` (3 px), `--radius-round`, `--rule-width` (1 px), `--underline-width` (2 px), `--chart-line-width` (1.4 px), `--control-height` | `--radius`: corners. `--radius-round`: round controls such as radio buttons. `--rule-width`: rules and borders. `--underline-width`: the selected toggle's underline. `--chart-line-width`: chart lines. `--control-height`: buttons and inputs |

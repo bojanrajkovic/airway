@@ -88,7 +88,7 @@
 :root {
   --font-size: var(--font-size-body);
   --font-size-sm: var(--font-size-caption);
-  --font-size-lg: var(--font-size-app-name);
+  --font-size-lg: var(--font-size-body);
   --radius-sm: var(--radius);
   --radius-lg: var(--radius);
   --radius-xl: var(--radius);

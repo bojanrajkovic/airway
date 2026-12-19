@@ -44,7 +44,7 @@
 
   & code {
     font-family: var(--font-mono);
-    font-size: var(--font-size-label);
+    font-size: var(--font-size-body);
   }
 }
 
@@ -54,7 +54,7 @@
   border: var(--rule-width) solid var(--color-rule);
   border-radius: var(--radius);
   font-family: var(--font-mono);
-  font-size: var(--font-size-label);
+  font-size: var(--font-size-body);
   line-height: var(--line-height-body);
   white-space: pre-wrap;
   word-break: break-all;
@@ -89,5 +89,5 @@
 
 .copied {
   color: var(--color-text-muted);
-  font-size: var(--font-size-label);
+  font-size: var(--font-size-caption);
 }
