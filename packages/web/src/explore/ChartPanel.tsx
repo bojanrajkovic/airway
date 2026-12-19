@@ -14,7 +14,7 @@ import type { ResultChart } from "./chartSeries.ts";
 import styles from "./ChartPanel.module.css";
 import { colorValue, lineColor } from "./colors.ts";
 import { groupLabel, STEP_PERIODS } from "./labels.ts";
-import { lineSeries } from "../ui/lineSeries.ts";
+import { lineSeries, yAxis } from "../ui/lineSeries.ts";
 import { bucketX, pickBucket, type Selection } from "./selection.ts";
 import { Swatch } from "./Swatch.tsx";
 
@@ -180,7 +180,7 @@ export function ChartPanel({
                   onSelect({ group: line.group, bucket: pickBucket(x) });
                 }
               }}
-              option={{ yAxis: { type: "value", splitNumber: 2 } }}
+              option={{ yAxis: yAxis(lines) }}
               {...(bucket === null
                 ? {}
                 : { selected: { x: bucketX(bucket), seriesIndex: selectedIndex } })}

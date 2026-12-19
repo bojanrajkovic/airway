@@ -3,7 +3,7 @@ import { MARKER_KINDS, MARKER_LABELS, type Marker } from "../charts/markers.ts";
 import { MarkerShape } from "../charts/MarkerShape.tsx";
 import { useChartTheme } from "../charts/theme.ts";
 import { useChartHeight } from "../charts/useChartHeight.ts";
-import { lineSeries } from "./lineSeries.ts";
+import { lineSeries, yAxis } from "./lineSeries.ts";
 import type { TableChart } from "./tableChart.ts";
 import styles from "./TableCharts.module.css";
 
@@ -42,7 +42,7 @@ export function TableCharts({ chart, tableId, markers }: TableChartsProps): Reac
             aria-describedby={tableId}
             aria-label={`Line chart of ${column}`}
             height={height}
-            option={{ yAxis: { type: "value", splitNumber: 2 } }}
+            option={{ yAxis: yAxis([{ data }]) }}
             series={[
               lineSeries({ name: column, unit, data, color: theme.series[0] ?? "", dashed: false }),
             ]}

@@ -67,3 +67,39 @@ export function lineSeries({ name, unit, data, color, dashed, filled }: Line): S
     emphasis: { focus: "series", scale: false },
   };
 }
+
+/**
+ * Resolves to a chart's y axis: either one that ECharts fits to the values, with about
+ * `splitNumber` gaps between labels, or one from 0 to `max` with a label every `interval`.
+ */
+export type YAxis =
+  | { type: "value"; splitNumber: number }
+  | { type: "value"; min: 0; max: number; interval: number };
+
+// The axis ends at one of these numbers times a power of ten, so its middle label has at most two
+// significant digits.
+const TOPS = [1, 2, 4, 5, 6, 8, 10];
+
+/**
+ * Returns the y axis for `lines`: from 0 to a round number at or above the largest value, with one
+ * label at the middle. An axis that starts at 0 keeps a small change from filling the chart's
+ * height. When a value is below 0, the axis can't start at 0, so the function returns an axis that
+ * ECharts fits to the values. When no line has a value, it returns an axis from 0 to 1.
+ */
+export function yAxis(lines: readonly Pick<Line, "data">[]): YAxis {
+  const values = lines
+    .flatMap(({ data }) => data.map((point) => (Array.isArray(point) ? point[1] : point)))
+    .filter((value) => value !== null);
+
+  if (values.some((value) => value < 0)) {
+    return { type: "value", splitNumber: 2 };
+  }
+
+  const largest = Math.max(0, ...values);
+  const power = largest === 0 ? 1 : 10 ** Math.floor(Math.log10(largest));
+  // toPrecision removes the error that multiplying by a power below 1 adds, such as 0.6000000001.
+  const round = (top: number): number => Number((top * power).toPrecision(12));
+  const max = round(TOPS.find((top) => round(top) >= largest) ?? 10);
+
+  return { type: "value", min: 0, max, interval: max / 2 };
+}
