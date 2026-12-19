@@ -38,6 +38,7 @@
     "pg-copy-streams": "catalog:",
     "pino": "catalog:",
     "piscina": "catalog:",
+    "simdkit": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

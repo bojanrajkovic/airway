@@ -1,13 +1,9 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { isReadable, readHeader, recordBytes } from "../src/header.ts";
-import {
-  readRecords,
-  readSignals,
-  signalView,
-  type RecordRange,
-  type SignalView,
-} from "../src/signals.ts";
+import * as native from "../src/signals.node.ts";
+import * as portable from "../src/signals.ts";
+import { signalView, type RecordRange, type SignalView } from "../src/signals.ts";
 import { readable } from "./readable.ts";
 import { crc16, flow, plain, withSamples, type HeaderFields, type SignalFields } from "./bytes.ts";
 
@@ -26,7 +22,11 @@ const fields = (records: number): HeaderFields =>
 // Each record has two Flow samples, one Leak sample, and a Crc16 sample that the reader skips.
 const record = (n: number): number[] => [n, -n, n, 0x7f7f];
 
-describe("readSignals", () => {
+// Node loads signals.node.ts and a browser loads signals.ts, so the tests run against both.
+describe.each([
+  ["signals.ts", portable],
+  ["signals.node.ts", native],
+])("readSignals in %s", (_, { readSignals, readRecords }) => {
   it("scales digital values to physical units", () => {
     const bytes = withSamples(fields(2), [
       [1, -50, 50, 0],
@@ -193,7 +193,7 @@ describe("signalView", () => {
     const body = bytes.subarray(file.header.headerBytes);
 
     return {
-      decoded: readRecords(body, file, ["Press.40ms"])._unsafeUnwrap()["Press.40ms"],
+      decoded: portable.readRecords(body, file, ["Press.40ms"])._unsafeUnwrap()["Press.40ms"],
       view: signalView(body, file, "Press.40ms")._unsafeUnwrap(),
     };
   }
@@ -249,5 +249,56 @@ describe("signalView", () => {
     expect(
       signalView(bytes.subarray(file.header.headerBytes), file, "Press.40ms")._unsafeUnwrapErr(),
     ).toEqual({ kind: "missing_signal", label: "Press.40ms" });
+  });
+});
+
+describe("signals.node.ts", () => {
+  const int16 = fc.integer({ min: -32_768, max: 32_767 });
+  // simdkit processes 1,024 samples at a time, and it reads a record's samples in place when the
+  // record has 256 or more of them, so the long records reach code that the short ones don't.
+  const anyRecords = fc.constantFrom(2, 300).chain((samples) =>
+    fc.record({
+      samples: fc.constant(samples),
+      // Each record has `samples` Flow samples, one Leak sample, and a Crc16 sample.
+      records: fc.array(fc.array(int16, { minLength: samples + 2, maxLength: samples + 2 }), {
+        minLength: 1,
+        maxLength: 8,
+      }),
+    }),
+  );
+  const both = (bytes: Uint8Array, labels: readonly string[]): Record<string, Float64Array>[] => {
+    const body = bytes.subarray(readable(bytes).header.headerBytes);
+
+    return [portable, native].map(({ readRecords }) =>
+      readRecords(body, readable(bytes), labels)._unsafeUnwrap(),
+    );
+  };
+
+  it("returns the same bits as signals.ts, including NaN for a value outside the digital range", async () => {
+    await fc.assert(
+      fc.property(anyRecords, ({ samples, records }) => {
+        const signals = [{ ...flow, samples: samples.toString() }, leak, crc16];
+        const bytes = withSamples(plain({ records: records.length.toString(), signals }), records);
+        const [expected, actual] = both(bytes, ["Flow.40ms", "Leak.2s"]);
+
+        // `toEqual` compares the arrays with `Object.is`, so NaN equals NaN and -0 differs from 0.
+        expect(actual).toEqual(expected);
+      }),
+    );
+  });
+
+  it.each([
+    ["above", "32768", "40000"],
+    ["below", "-40000", "-32769"],
+  ])("returns NaN for every sample when the digital range lies %s int16", (_, min, max) => {
+    const signals = [{ ...leak, digitalMin: min, digitalMax: max }, crc16];
+    const bytes = withSamples(plain({ records: "2", signals }), [
+      [32_767, 0],
+      [-32_768, 0],
+    ]);
+    const [expected, actual] = both(bytes, ["Leak.2s"]);
+
+    expect(Array.from(expected?.["Leak.2s"] ?? [])).toEqual([Number.NaN, Number.NaN]);
+    expect(actual).toEqual(expected);
   });
 });

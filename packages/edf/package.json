@@ -4,13 +4,18 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./signals": {
+      "node": "./src/signals.node.ts",
+      "default": "./src/signals.ts"
+    },
     "./*": "./src/*.ts"
   },
   "scripts": {
     "typecheck": "tsc --project . && tsc --project tests"
   },
   "dependencies": {
-    "neverthrow": "catalog:"
+    "neverthrow": "catalog:",
+    "simdkit": "catalog:"
   },
   "devDependencies": {
     "@airway/contract": "workspace:*",

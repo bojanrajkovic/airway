@@ -296,4 +296,4 @@ MCP's `save_finding` calls the findings service directly, so the table lists onl
 
 ## Dependencies in the bundle
 
-Packages listed under `dependencies` in `packages/server/package.json` stay external, and Node loads them from `node_modules`. Rolldown bundles workspace packages, such as `@airway/contract`.
+Packages listed under `dependencies` in `packages/server/package.json` stay external, and Node loads them from `node_modules`. Rolldown bundles workspace packages, such as `@airway/contract`. When a workspace package depends on a package that must stay external, list that package there too, as simdkit is for `@airway/edf`. Otherwise rolldown copies it into the bundle.

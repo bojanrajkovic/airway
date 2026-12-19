@@ -225,6 +225,9 @@ catalogs:
     rolldown:
       specifier: 1.5.1
       version: 1.5.1
+    simdkit:
+      specifier: 0.1.1
+      version: 0.1.1
     storybook:
       specifier: 11.0.7
       version: 11.0.7
@@ -383,6 +386,9 @@ importers:
       neverthrow:
         specifier: 'catalog:'
         version: 8.2.0
+      simdkit:
+        specifier: 'catalog:'
+        version: 0.1.1
     devDependencies:
       '@airway/contract':
         specifier: workspace:*
@@ -486,6 +492,9 @@ importers:
       piscina:
         specifier: 'catalog:'
         version: 5.4.0
+      simdkit:
+        specifier: 'catalog:'
+        version: 0.1.1
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -4801,6 +4810,44 @@ packages:
     resolution: {integrity: sha512-bzyZ1e88w9O1iNJbKnOlvYTrWPDl46O1bG0D3XInv+9tkPrxrN8jUUTiFlDkkmKWgn1M6CfIA13SuGqOa9Korw==}
     engines: {node: '>=14'}
 
+  simdkit-darwin-arm64@0.1.1:
+    resolution: {integrity: sha512-Bj5LSdS8TcbU5Vx9DmbdvCOQTdRFN/iTKdQoWCCM8/b9mrK1A3LcACTg3zBtrj+AkIltzPV6a9Dic8VjBn3IWQ==}
+    engines: {node: '>=24'}
+    cpu: [arm64]
+    os: [darwin]
+
+  simdkit-linux-arm64-gnu@0.1.1:
+    resolution: {integrity: sha512-ASTjnYU34DNTNgBubrPLxkLneY4L7oGp+1PK5PiOrJjM1ncnAdbV2zYpxC0t0VSIfn6xeelrEsM7ceLROf8cGQ==}
+    engines: {node: '>=24'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  simdkit-linux-arm64-musl@0.1.1:
+    resolution: {integrity: sha512-2Wdm2zo9dvBSSdiy/tzfE/MXmmuBGTpbHw4l5iLzjY/4i7Pyya5N9Nok4cPDWBzRjAdNEeWqxONVBqg8x9Xufg==}
+    engines: {node: '>=24'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  simdkit-linux-x64-gnu@0.1.1:
+    resolution: {integrity: sha512-rWHtmHAjFeTASaEO+igE9g2S+PecuiuT2b0MYKp7jRr5SglBBhIg1QhXSgFFGaJFCDetnXJnj98K6mo/HjDXww==}
+    engines: {node: '>=24'}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  simdkit-linux-x64-musl@0.1.1:
+    resolution: {integrity: sha512-AaY8cgWw8gYMvqQFjCjJWiCtXOrGdmLQNhl8Z1pI64cViOZCsrZAoANL0g6NvZHrCPVXJnB88zpsI+7EixaU7Q==}
+    engines: {node: '>=24'}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  simdkit@0.1.1:
+    resolution: {integrity: sha512-Kf4xyq/PmyIpcoz6cW7wj6Fi/PgFS0pd1JCTjAjFlbnRsWF2SXjQ4JBas3zq5CnflNheHpeN1TP44lT8PsRHwg==}
+    engines: {node: '>=24'}
+
   sirv@3.0.2:
     resolution: {integrity: sha512-2wcC/oGxHis/BoHkkPwldgiPSYcpZK3JU28WoMVv55yHJgcZ8rlXvuG9iZggz+sU1d4bRgIGASwyWqjxu3FM0g==}
     engines: {node: '>=18'}
@@ -9109,6 +9156,29 @@ snapshots:
   signal-exit@3.0.7: {}
 
   signal-exit@4.1.0: {}
+
+  simdkit-darwin-arm64@0.1.1:
+    optional: true
+
+  simdkit-linux-arm64-gnu@0.1.1:
+    optional: true
+
+  simdkit-linux-arm64-musl@0.1.1:
+    optional: true
+
+  simdkit-linux-x64-gnu@0.1.1:
+    optional: true
+
+  simdkit-linux-x64-musl@0.1.1:
+    optional: true
+
+  simdkit@0.1.1:
+    optionalDependencies:
+      simdkit-darwin-arm64: 0.1.1
+      simdkit-linux-arm64-gnu: 0.1.1
+      simdkit-linux-arm64-musl: 0.1.1
+      simdkit-linux-x64-gnu: 0.1.1
+      simdkit-linux-x64-musl: 0.1.1
 
   sirv@3.0.2:
     dependencies:

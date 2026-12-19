@@ -69,6 +69,7 @@ catalog:
   react-aria-components: 1.23.0
   react-dom: 19.3.1
   rolldown: 1.5.1
+  simdkit: 0.1.1
   stylelint: 18.2.0
   stylelint-declaration-strict-value: 1.13.0
   superjson: 2.2.7
@@ -96,6 +97,17 @@ catalog:
 # Setting this turns on strict mode, in which pnpm fails the install on a version younger than a
 # day instead of silently skipping that version. Most malicious releases are caught and pulled within that day.
 minimumReleaseAge: 1440
+# Versions that pnpm installs before they're a day old. Each entry is one exact version, so pnpm
+# still rejects a later release of the same package until that release is a day old. simdkit ships
+# its native addon as five per-platform packages, and pnpm checks the release age of each one. A
+# new simdkit release needs six entries: simdkit and its five addon packages.
+minimumReleaseAgeExclude:
+  - simdkit@0.1.1
+  - simdkit-darwin-arm64@0.1.1
+  - simdkit-linux-arm64-gnu@0.1.1
+  - simdkit-linux-arm64-musl@0.1.1
+  - simdkit-linux-x64-gnu@0.1.1
+  - simdkit-linux-x64-musl@0.1.1
 # pnpm fails the install when a version has weaker trust evidence (provenance, trusted publishing)
 # than an earlier version of the same package. Weaker evidence usually means a stolen publish token.
 trustPolicy: no-downgrade
