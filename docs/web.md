@@ -92,7 +92,7 @@ Every page has three layouts:
 |---|---|---|
 | Below 640 px | Phones | 16 px |
 | 640 to 1023 px | Tablets in portrait | 24 px |
-| 1024 px and up | Laptops, and tablets in landscape | 28 px |
+| 1024 px and up | Laptops, and tablets in landscape | 24 px |
 
 Media queries can't read custom properties, so every stylesheet uses literal breakpoints: `@media (width >= 640px)` and `@media (width >= 1024px)`. `AppShell.module.css` stores the gutter in `--gutter`, so any rule inside the shell can read it.
 
@@ -178,7 +178,7 @@ The icon is a placeholder: a bold lowercase "a" in the text color on the page co
 | Heatmap | `--heatmap-all-0` to `-4`, and the same for `obstructive`, `central`, `hypopnea`, `unclassified` | Heatmap cells for 0, 1, 2, 3, and 4 or more events per hour |
 | Type | `--font-sans`, `--font-mono`, `--font-size-axis` (10 px, text inside a chart), `-caption` (11), `-body` (13), `-title` (20), `-headline` (34) | The system font stack, and `ui-monospace` for SQL and raw specs |
 | Line height | `--line-height-body` (1.4), `-tight` (1.1) | `base.css` sets body on `<body>` and tight on `<h1>`; headline numbers use tight |
-| Spacing | `--space-2`, `-4`, `-6`, `-8`, `-12`, `-16`, `-24`, `-28` | Margins, padding, and gaps, in pixels |
+| Spacing | `--space-4`, `-8`, `-12`, `-16`, `-24` | Margins, padding, and gaps, in pixels |
 | Shape | `--radius` (3 px), `--radius-round`, `--rule-width` (1 px), `--underline-width` (2 px), `--chart-line-width` (1.4 px), `--control-height` | `--radius`: corners. `--radius-round`: round controls such as radio buttons. `--rule-width`: rules and borders. `--underline-width`: the selected toggle's underline. `--chart-line-width`: chart lines. `--control-height`: buttons and inputs |
 | Motion | `--duration` | Transitions |
 

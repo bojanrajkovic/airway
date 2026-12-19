@@ -88,7 +88,7 @@ function readTheme(): ChartTheme {
         borderColor: text,
         borderWidth: pixels("rule-width"),
         borderRadius: pixels("radius"),
-        padding: [pixels("space-6"), pixels("space-8")],
+        padding: [pixels("space-4"), pixels("space-8")],
         shadowBlur: 0,
         shadowColor: "transparent",
         textStyle: { color: text, fontFamily, fontSize: pixels("font-size-caption") },

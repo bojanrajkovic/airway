@@ -39,7 +39,7 @@
     --origin: translateY(8px);
 
     &:has(.react-aria-OverlayArrow) {
-      margin-bottom: var(--space-6);
+      margin-bottom: var(--space-8);
     }
   }
 
@@ -47,7 +47,7 @@
     --origin: translateY(-8px);
 
     &:has(.react-aria-OverlayArrow) {
-      margin-top: var(--space-6);
+      margin-top: var(--space-8);
     }
 
     .react-aria-OverlayArrow svg {
@@ -59,7 +59,7 @@
     --origin: translateX(-8px);
 
     &:has(.react-aria-OverlayArrow) {
-      margin-left: var(--space-6);
+      margin-left: var(--space-8);
     }
 
     .react-aria-OverlayArrow svg {
@@ -71,7 +71,7 @@
     --origin: translateX(8px);
 
     &:has(.react-aria-OverlayArrow) {
-      margin-right: var(--space-6);
+      margin-right: var(--space-8);
     }
 
     .react-aria-OverlayArrow svg {

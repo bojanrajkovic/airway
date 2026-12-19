@@ -46,7 +46,7 @@
   }
 
   .react-aria-CalendarCell {
-    margin: var(--space-2) 0;
+    margin: var(--space-4) 0;
     padding: 0 calc(var(--gap) / 2);
     position: relative;
     z-index: 1;
@@ -70,7 +70,7 @@
       border-width: 0;
       border-top-width: 0.5px;
       border-bottom-width: 0.5px;
-      margin: calc(var(--space-2) - 0.5px) 0;
+      margin: calc(var(--space-4) - 0.5px) 0;
 
       @media (forced-colors: active) {
         border-color: Highlight;

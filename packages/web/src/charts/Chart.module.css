@@ -1,14 +1,14 @@
 .tooltip {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  min-width: calc(var(--space-28) * 5);
+  gap: var(--space-4);
+  min-width: calc(var(--space-24) * 6);
   font-size: var(--font-size-caption);
   font-variant-numeric: tabular-nums;
 }
 
 .title {
-  padding-bottom: var(--space-2);
+  padding-bottom: var(--space-4);
   border-bottom: var(--rule-width) dotted var(--color-rule-dotted);
   font-size: var(--font-size-body);
   font-weight: 700;

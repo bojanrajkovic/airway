@@ -22,7 +22,7 @@ const solidRule: React.CSSProperties = {
 const row: React.CSSProperties = {
   display: "flex",
   gap: "var(--space-8)",
-  padding: "var(--space-6) 0",
+  padding: "var(--space-8) 0",
   borderBottom: "var(--rule-width) dotted var(--color-rule-dotted)",
 };
 const ramp: React.CSSProperties = {

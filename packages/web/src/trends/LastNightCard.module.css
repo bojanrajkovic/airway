@@ -44,7 +44,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-8);
-  padding-top: var(--space-6);
+  padding-top: var(--space-8);
   border-top: var(--rule-width) dotted var(--color-rule-dotted);
   font-variant-numeric: tabular-nums;
 }
@@ -115,6 +115,5 @@
 @media (width >= 1024px) {
   .grid {
     grid-template-columns: repeat(8, minmax(0, 1fr));
-    column-gap: var(--space-28);
   }
 }

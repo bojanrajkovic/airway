@@ -12,15 +12,9 @@
   }
 }
 
-@media (width >= 1024px) {
-  .shell {
-    --gutter: var(--space-28);
-  }
-}
-
 .skipLink {
   position: absolute;
-  top: var(--space-6);
+  top: var(--space-4);
   left: var(--gutter);
   z-index: 1;
   display: inline-flex;
@@ -57,7 +51,7 @@
 .identity {
   display: flex;
   align-items: baseline;
-  gap: var(--space-6);
+  gap: var(--space-8);
   min-width: 0;
 }
 
