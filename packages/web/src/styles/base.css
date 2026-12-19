@@ -16,7 +16,7 @@ body {
 }
 
 h1 {
-  margin: var(--space-12) 0 var(--space-8);
+  margin: 0;
   font-size: var(--font-size-title);
   line-height: var(--line-height-tight);
 }

@@ -44,7 +44,6 @@
 
   .hint {
     display: block;
-    padding-top: var(--space-16);
   }
 }
 
@@ -53,7 +52,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-12);
-  padding: var(--space-12) 0 var(--space-8);
+  padding-bottom: var(--space-16);
 }
 
 /* The title is an <h2> while a child page is open, so this rule gives the <h2> the <h1>'s font size. */

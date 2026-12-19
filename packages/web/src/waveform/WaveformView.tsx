@@ -98,7 +98,7 @@ export function WaveformView({
     <>
       <div className={styles.head}>
         <div className={styles.heading}>
-          <h1 className={styles.title}>{nightLabel(night)}</h1>
+          <h1>{nightLabel(night)}</h1>
           <p className={styles.range}>{session === null ? times : `${session} · ${times}`}</p>
         </div>
         <div className={styles.actions}>

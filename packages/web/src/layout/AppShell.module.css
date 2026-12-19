@@ -103,6 +103,14 @@
   }
 }
 
+/*
+ * Puts 16 px between the header's rule and the page, which is the only space above a page's first
+ * element.
+ */
+.main {
+  padding-top: var(--space-16);
+}
+
 /* The skip link focuses <main> only to move the reading position, so <main> hides the focus ring. */
 .main:focus {
   outline: none;

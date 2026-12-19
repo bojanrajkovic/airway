@@ -94,6 +94,8 @@ Every page has three layouts:
 | 640 to 1023 px | Tablets in portrait | 24 px |
 | 1024 px and up | Laptops, and tablets in landscape | 24 px |
 
+`AppShell` puts 16 px between the header's rule and the page, and `base.css` sets the margin of `<h1>` to 0, so the shell's 16 px is the only space above a page's first element. A page's heading row has 16 px of padding below it, so the heading has 16 px above and below.
+
 Media queries can't read custom properties, so every stylesheet uses literal breakpoints: `@media (width >= 640px)` and `@media (width >= 1024px)`. `AppShell.module.css` stores the gutter in `--gutter`, so any rule inside the shell can read it.
 
 A page title is an `<h1>`, and `base.css` sets its size to `--font-size-title`.
