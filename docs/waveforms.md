@@ -69,7 +69,7 @@ The viewer plots the four signals in `WaveformData.signals`. Flow and pressure c
 - `signalsOption` returns the part of the chart's option that depends on a window's signals and events: each y axis's range and name, each line's points, and the band's events.
 - `timeOption` returns the part that depends on the stretch that the chart shows: the range, ticks, and labels of the time axes, and the tooltip's formatter.
 
-`EChart` merges the options from `signalsOption` and `timeOption` into the option from `lanesOption`. The time axes cover the same stretch, and only the last lane shows the time labels.
+`EChart` merges the options from `signalsOption` and `timeOption` into the option from `lanesOption`. Each lane's plot is as tall as one chart row, which [`useChartHeight`](charts.md) returns, and the flow lane's plot is two rows tall. The time axes cover the same stretch, and only the last lane shows the time labels.
 
 `lanes.ts` lists the lanes. A lane's label has its name, the signal's unit, and how often the machine records the signal, as in "Flow · L/min · 25 Hz".
 

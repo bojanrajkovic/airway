@@ -1,8 +1,6 @@
 import type { ColumnUnit } from "@airway/contract/registry/units";
 import type { Series } from "../charts/Chart.tsx";
 
-/** The height in pixels of each chart of a query's result. */
-export const CHART_HEIGHT = 160;
 // The diameter of the dot that marks a lone point.
 const DOT_SIZE = 5;
 

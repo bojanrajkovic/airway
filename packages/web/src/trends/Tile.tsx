@@ -4,12 +4,11 @@ import { Link } from "@tanstack/react-router";
 import { VisuallyHidden } from "react-aria-components/VisuallyHidden";
 import type { TimeAxis } from "../charts/axes.ts";
 import { Chart, type Series } from "../charts/Chart.tsx";
+import { useChartHeight } from "../charts/useChartHeight.ts";
 import { WhenVisible } from "../ui/WhenVisible.tsx";
 import type { MeasureParts } from "./series.ts";
 import styles from "./Tile.module.css";
 import { TileHead } from "./TileHead.tsx";
-
-const CHART_HEIGHT = 112;
 
 /**
  * Resolves to one legend entry, which has a label and a solid or dashed swatch. A dashed swatch marks
@@ -60,6 +59,8 @@ export function Tile({
   series,
   fitAxis,
 }: TileProps): React.JSX.Element {
+  const height = useChartHeight();
+
   return (
     <Link className={styles.tile} search={{ q: canonicalJson(spec) }} to="/explore">
       <TileHead rule={rule} title={title}>
@@ -71,10 +72,10 @@ export function Tile({
       </TileHead>
       <VisuallyHidden elementType="span">{description}</VisuallyHidden>
       <div aria-hidden="true">
-        <WhenVisible height={CHART_HEIGHT}>
+        <WhenVisible height={height}>
           <Chart
             aria-label={description}
-            height={CHART_HEIGHT}
+            height={height}
             option={{ yAxis: { type: "value", splitNumber: 2, scale: fitAxis } }}
             series={series}
             x={x}

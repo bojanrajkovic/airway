@@ -16,31 +16,36 @@ const BAND_HEIGHT = 14;
 const BAND_GAP = 6;
 const LABEL_HEIGHT = 24;
 const LABEL_GAP = 6;
-const PLOT_HEIGHT = 80;
 const TIME_LABELS_HEIGHT = 24;
 // The event band's grid, axes, and series come after the lanes', so a lane has the same index in
 // the option as in `LANES`.
 const BAND = LANES.length;
 
-/** Returns the distance from the chart's top to the top of each lane's plot, in lane order. */
-function plotTops(): number[] {
+/**
+ * Returns the distance from the chart's top to the top of each lane's plot, in lane order. A lane's
+ * plot is `weight * rowHeight` pixels tall.
+ */
+function plotTops(rowHeight: number): number[] {
   let top = BAND_HEIGHT + BAND_GAP;
 
   return LANES.map(({ weight }) => {
     const plot = top + LABEL_HEIGHT;
 
-    top = plot + weight * PLOT_HEIGHT;
+    top = plot + weight * rowHeight;
 
     return plot;
   });
 }
 
-/** The height of the chart that `lanesOption` describes, in pixels. */
-export const WAVEFORM_HEIGHT =
-  BAND_HEIGHT +
-  BAND_GAP +
-  LANES.reduce((height, { weight }) => height + LABEL_HEIGHT + weight * PLOT_HEIGHT, 0) +
-  TIME_LABELS_HEIGHT;
+/** Returns the height in pixels of the chart that `lanesOption` describes for `rowHeight`. */
+export function waveformHeight(rowHeight: number): number {
+  return (
+    BAND_HEIGHT +
+    BAND_GAP +
+    LANES.reduce((height, { weight }) => height + LABEL_HEIGHT + weight * rowHeight, 0) +
+    TIME_LABELS_HEIGHT
+  );
+}
 
 /**
  * Returns the ECharts option for the empty event band and one empty lane per signal, stacked from
@@ -50,14 +55,14 @@ export const WAVEFORM_HEIGHT =
  * - Each lane has a time axis, and only the last lane shows the time labels.
  * - Each lane has a y axis. The axis labels only its two ends, and ECharts draws the axis's name
  *   above the plot.
- * - Each lane has an empty line in `color`.
+ * - Each lane has an empty line in `color`, and its plot is `weight * rowHeight` pixels tall.
  *
  * The chart merges two options into this option. The option from `signalsOption` sets the band's
  * events, the y axes' ranges and names, and the lines' points. The option from `timeOption` sets
  * the time axes' range.
  */
-export function lanesOption(color: string): ChartOption {
-  const tops = plotTops();
+export function lanesOption(color: string, rowHeight: number): ChartOption {
+  const tops = plotTops(rowHeight);
   const last = LANES.length - 1;
 
   return {
@@ -72,7 +77,7 @@ export function lanesOption(color: string): ChartOption {
         left: 0,
         right: 0,
         top: tops[index] ?? 0,
-        height: weight * PLOT_HEIGHT,
+        height: weight * rowHeight,
         // By default, ECharts narrows the last plot to fit its time labels, and its time axis is
         // then shorter than the other lanes' axes.
         outerBoundsMode: "none" as const,
