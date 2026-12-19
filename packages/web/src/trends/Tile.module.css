@@ -9,6 +9,12 @@
   text-decoration: none;
 }
 
+/* Draws a solid rule above a tile that starts a new section under the other tiles. */
+.section {
+  composes: tile;
+  border-top: var(--rule-width) solid var(--color-rule);
+}
+
 .head {
   display: flex;
   justify-content: space-between;

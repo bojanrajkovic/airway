@@ -6,6 +6,7 @@ declare const styles: {
   readonly "legend": string;
   readonly "muted": string;
   readonly "sample": string;
+  readonly "section": string;
   readonly "swatch": string;
   readonly "tile": string;
   readonly "title": string;

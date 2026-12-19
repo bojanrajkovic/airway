@@ -3,6 +3,7 @@ import type { NightRange } from "@airway/contract/api/summary";
 import { canonicalJson } from "@airway/contract/query/canonical";
 import { heatmapSpec, type HeatmapEvents } from "@airway/contract/query/heatmap";
 import { Link } from "@tanstack/react-router";
+import clsx from "clsx";
 import { VisuallyHidden } from "react-aria-components/VisuallyHidden";
 import { Chart } from "../charts/Chart.tsx";
 import { useChartTheme } from "../charts/theme.ts";
@@ -24,6 +25,8 @@ import { TileHead } from "./TileHead.tsx";
 
 // The mockups draw each night as a 4 px row.
 const ROW_HEIGHT = 4;
+// The y axis labels about this many nights.
+const NIGHT_LABELS = 4;
 // Leaves room for the hour labels under the rows.
 const AXIS_HEIGHT = 24;
 // The tooltip shows a bare count, because the title row says "count per hour".
@@ -67,13 +70,14 @@ export function HeatmapTile({
   const description = heatmapDescription(label, grid);
   // For a short range, the heatmap is as tall as a line tile's chart.
   const height = Math.max(useChartHeight(), grid.nights.length * ROW_HEIGHT) + AXIS_HEIGHT;
+  const labelEvery = Math.ceil(grid.nights.length / NIGHT_LABELS);
   const capped = Temporal.PlainDate.compare(result.nights.from, range.from) > 0;
   const rule = capped
     ? `count per hour · latest ${String(grid.nights.length)} nights`
     : "count per hour";
 
   return (
-    <div className={tileStyles.tile}>
+    <div className={clsx(tileStyles.section, styles.section)}>
       <TileHead rule={rule} title="Events by hour of night">
         <Select
           // A custom className replaces React Aria's default class, so the function adds the default class back.
@@ -113,6 +117,7 @@ export function HeatmapTile({
                   inverse: true,
                   axisLabel: {
                     formatter: (night: string) => shortNightLabel(Temporal.PlainDate.from(night)),
+                    interval: (index: number) => index % labelEvery === 0,
                   },
                 },
                 // Colors each cell by its bucket, the fourth value of a `HeatmapCell`.
@@ -134,7 +139,7 @@ export function HeatmapTile({
           0
           <svg className={styles.swatches} viewBox={`0 0 ${String(ramp.length * 18)} 10`}>
             {ramp.map((color, index) => (
-              <rect fill={color} height="10" key={color} width="18" x={index * 18} />
+              <rect fill={color} height="10" key={color} width="16" x={index * 18} />
             ))}
           </svg>
           {TOP_BUCKET}+ events per hour

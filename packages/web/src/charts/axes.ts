@@ -354,7 +354,12 @@ export function axisOption(axis: TimeAxis, zone: string, maxTicks: number): Time
       return {
         type: "category",
         data: axis.hours.map(String),
-        axisLabel: { formatter: (value: string) => hourLabel(Number(value)), hideOverlap: true },
+        // Labels every third hour, so the labels fit a phone's width without overlapping.
+        axisLabel: {
+          formatter: (value: string) => hourLabel(Number(value)),
+          interval: 2,
+          hideOverlap: true,
+        },
       };
   }
 }
@@ -433,7 +438,7 @@ export type TimeAxisOption =
   | {
       type: "category";
       data: string[];
-      axisLabel: { formatter: (value: string) => string; hideOverlap: boolean };
+      axisLabel: { formatter: (value: string) => string; hideOverlap: boolean; interval?: number };
     };
 
 /**
