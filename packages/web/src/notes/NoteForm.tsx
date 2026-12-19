@@ -215,7 +215,7 @@ export function NoteForm(props: NoteFormProps): React.JSX.Element {
         {datePrecision === DatePrecision.Day ? (
           <fieldset className={styles.times}>
             <legend className={styles.legend}>Time range (optional)</legend>
-            <div className={styles.pair}>
+            <div className={styles.timePair}>
               {(["from", "to"] as const).map((field) => {
                 const time = values[field];
                 const at = placed[field];
@@ -245,6 +245,7 @@ export function NoteForm(props: NoteFormProps): React.JSX.Element {
           label="Body"
           description="Markdown"
           placeholder="What happened on this night?"
+          rows={8}
           value={values.body}
           onChange={(body) => {
             set({ body });

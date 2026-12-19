@@ -6,6 +6,7 @@ declare const styles: {
   readonly "page": string;
   readonly "pair": string;
   readonly "serverMessage": string;
+  readonly "timePair": string;
   readonly "times": string;
   readonly "title": string;
 };
