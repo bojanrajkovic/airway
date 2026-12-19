@@ -2,15 +2,17 @@ import type { Note } from "@airway/contract/api/procedures";
 import { authorLabel } from "@airway/contract/author";
 import { valuesOf } from "@airway/contract/enum";
 import { NoteCategory } from "@airway/contract/notes/values";
-import { Link } from "@tanstack/react-router";
+import { createLink, Link } from "@tanstack/react-router";
 import { ToggleButton } from "react-aria-components/ToggleButton";
 import { EmptyState } from "../ui/EmptyState.tsx";
+import { LinkButton } from "../ui/LinkButton.tsx";
 import { ToggleButtonGroup } from "../ui/aria/ToggleButtonGroup.tsx";
 import { formatNoteDate } from "./formatNoteDate.ts";
 import { NoteBody } from "./NoteBody.tsx";
 import styles from "./NotesView.module.css";
 
 const ALL = "all";
+const AddLink = createLink(LinkButton);
 
 /** Resolves to the note fields that a row in the notes list shows. */
 export type ListedNote = Pick<
@@ -90,9 +92,9 @@ export function NotesView({
           ) : (
             <h2 className={styles.title}>Notes</h2>
           )}
-          <Link className={styles.add} to="/notes/new" search>
+          <AddLink search to="/notes/new" variant="primary">
             Add note
-          </Link>
+          </AddLink>
         </div>
         {list === null ? (
           <div className={styles.empty}>

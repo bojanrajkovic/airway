@@ -68,25 +68,6 @@
   padding: var(--space-8) 0 0;
 }
 
-/* The link looks like a primary button. */
-.start {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-height);
-  padding: 0 var(--space-16);
-  border-radius: var(--radius);
-  background: var(--color-text);
-  color: var(--color-page);
-  font-size: var(--font-size-body);
-  font-weight: 700;
-  text-decoration: none;
-
-  &[data-focus-visible] {
-    outline: var(--focus-ring-width) solid var(--color-focus-ring);
-    outline-offset: var(--focus-ring-width);
-  }
-}
-
 .copied {
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);

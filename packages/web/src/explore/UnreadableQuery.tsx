@@ -2,11 +2,11 @@ import type { BadExploreQuery } from "@airway/contract/query/link";
 import { createLink } from "@tanstack/react-router";
 import { useId } from "react";
 import { Button } from "../ui/aria/Button.tsx";
-import { Link } from "../ui/aria/Link.tsx";
+import { LinkButton } from "../ui/LinkButton.tsx";
 import { useCopyLink } from "../ui/useCopyLink.ts";
 import styles from "./UnreadableQuery.module.css";
 
-const RouterLink = createLink(Link);
+const RouterLink = createLink(LinkButton);
 
 /**
  * Renders the panel for a link whose query airway can't read. The panel lists each issue, shows
@@ -42,7 +42,7 @@ export function UnreadableQuery({ raw, issues }: BadExploreQuery): React.JSX.Ele
         <pre className={styles.raw}>{raw}</pre>
       </figure>
       <div className={styles.actions}>
-        <RouterLink className={styles.start} to="/explore">
+        <RouterLink to="/explore" variant="primary">
           Start a new query
         </RouterLink>
         <Button
