@@ -45,7 +45,7 @@
     font: var(--font-size) system-ui;
 
     [slot='title'] {
-      font-weight: 600;
+      font-weight: 700;
       color: var(--highlight-foreground);
     }
 

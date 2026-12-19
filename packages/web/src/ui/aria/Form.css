@@ -37,7 +37,6 @@
   font: var(--font-size) system-ui;
   color: var(--text-color);
   margin-bottom: var(--spacing-2);
-  font-weight: 500;
   cursor: default;
 }
 

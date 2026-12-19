@@ -18,7 +18,7 @@ export function ColumnOption({ dataset, column }: ColumnOptionProps): React.JSX.
   return (
     <DropdownItem id={column.name} textValue={column.name}>
       <span className={styles.line}>
-        <span className={styles.name}>{column.name}</span>
+        <span>{column.name}</span>
         {unit === undefined ? null : <span className={styles.unit}>{unit}</span>}
       </span>
       <span className={styles.description}>{column.description}</span>

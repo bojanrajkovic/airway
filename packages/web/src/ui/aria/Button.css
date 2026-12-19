@@ -5,8 +5,8 @@
   border: none;
   border-radius: var(--radius);
   appearance: none;
-  font: var(--font-size) system-ui;
-  font-weight: 500;
+  font-family: inherit;
+  font-size: var(--font-size);
   margin: 0;
   height: var(--spacing-8);
   padding: 0 var(--spacing-3);
