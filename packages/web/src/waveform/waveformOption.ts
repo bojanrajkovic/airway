@@ -54,7 +54,7 @@ export function waveformHeight(rowHeight: number): number {
  * - The event band is one row with its own time axis.
  * - Each lane has a time axis, and only the last lane shows the time labels.
  * - Each lane has a y axis. The axis labels only its two ends, and ECharts draws the axis's name
- *   above the plot.
+ *   above the plot. ECharts skips the grid lines at the axis's two ends.
  * - Each lane has an empty line in `color`, and its plot is `weight * rowHeight` pixels tall.
  *
  * The chart merges two options into this option. The option from `signalsOption` sets the band's
@@ -104,6 +104,9 @@ export function lanesOption(color: string, rowHeight: number): ChartOption {
         nameLocation: "end" as const,
         nameGap: LABEL_GAP,
         nameTextStyle: { align: "left" as const },
+        // Hides the grid lines at the axis's ends, so the only grid line is a symmetric lane's line
+        // at zero.
+        splitLine: { showMinLine: false, showMaxLine: false },
         axisLabel: {
           inside: true,
           margin: 0,

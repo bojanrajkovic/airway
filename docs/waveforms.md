@@ -80,7 +80,7 @@ The viewer plots the four signals in `WaveformData.signals`. Flow and pressure c
 | Leak | 0 to 40 | 20 |
 | Flow limitation | 0 to 1 | 0.5 |
 
-A lane's y axis has the same range in every window, so a line's height always means the same value. When a value is outside the range, `laneRange` widens the range on that value's side to the next multiple of the lane's step. The flow lane widens both sides by the same amount, so zero stays in the middle. Each y axis labels only its two ends. The flow lane is twice as tall as the others and has a dotted line at zero.
+A lane's y axis has the same range in every window, so a line's height always means the same value. When a value is outside the range, `laneRange` widens the range on that value's side to the next multiple of the lane's step. The flow lane widens both sides by the same amount, so zero stays in the middle. Each y axis labels only its two ends. The flow lane is twice as tall as the others. Its dotted line at zero is the only grid line that the lanes draw.
 
 `lanePoints` turns a signal's pieces into the points of its line:
 
@@ -221,7 +221,7 @@ stateDiagram-v2
   Selected --> None: Escape, or a click on the lanes
 ```
 
-- The chart draws a box over the selection. `selectionBox` places the box and cuts it off at the edges of the stretch that the lanes show.
+- The chart draws a box behind the traces in the selected range, in the color of a selected table row. `selectionBox` places the box and cuts it off at the edges of the stretch that the lanes show.
 - The selection is a time range, so the box moves with the signals during a zoom or a pan.
 - A line above the lanes, such as "Selected 3:13:30 AM – 3:14:10 AM EST · 40 s · Esc clears the selection", shows the selection's times and length. On a device whose main pointer is a mouse, the line reads "Drag across the signals to select a time range" while there's no selection.
 - The viewer stores the selection in its own state. The address contains only the night and the stretch, so a link or a reload opens the viewer without a selection. A change of night also clears the selection.
