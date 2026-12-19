@@ -137,12 +137,6 @@ export function WaveformView({
               )}
               <EventNav events={overview.events} extent={extent} onMove={onMove} range={range} />
             </div>
-            {gaps.length > 0 && (
-              <p className={styles.gaps}>
-                No recording{" "}
-                {gaps.map(({ from, to }) => formatTimeRange(from, to, zone)).join(", ")}
-              </p>
-            )}
             <WaveformLanes
               extent={extent}
               onMove={onMove}
@@ -152,6 +146,12 @@ export function WaveformView({
               selection={selection}
               signals={signals}
             />
+            {gaps.length > 0 && (
+              <p className={styles.gaps}>
+                No recording{" "}
+                {gaps.map(({ from, to }) => formatTimeRange(from, to, zone)).join(", ")}
+              </p>
+            )}
           </section>
           <OverviewStrip extent={extent} onMove={onMove} overview={overview} range={range} />
           {wide ? null : (

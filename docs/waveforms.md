@@ -26,7 +26,7 @@ The night's extent runs from its first session or recording to its last (`nightE
 - "2 sessions" when the stretch overlaps two sessions
 - null when the stretch overlaps no session, so the line shows only the times
 
-"Copy link" copies the address of the night and stretch. One line lists each part of the stretch that no recording covers (`gapsIn`). Under that line, `WaveformLanes` draws the stretch's [lanes](#lanes) once the page has [loaded the night's recordings](#loading-a-night). For a night without sessions or recordings, the viewer shows "No recordings for this night".
+"Copy link" copies the address of the night and stretch. `WaveformLanes` draws the stretch's [lanes](#lanes) once the page has [loaded the night's recordings](#loading-a-night). A line under the lanes lists each part of the stretch that no recording covers (`gapsIn`). For a night without sessions or recordings, the viewer shows "No recordings for this night".
 
 ## What the viewer requests
 
@@ -237,7 +237,7 @@ Only a mouse drag selects, because a drag with one finger [pans](#gestures).
 | No selection | Add note | The stretch in the viewer's address |
 | A [selection](#selecting-a-time-range) | Add note for selection | The selection |
 
-On a page at least 1024 pixels wide, the link is beside "Copy link". On a narrower page, the link is between the whole-night strip and the [events in view](#events-in-view), so it's the same distance from the signals for any number of events. On a narrower page, a line under the link, such as "Opens a note for 3:13:30 AM – 3:14:10 AM EST", shows the times that the note starts with. For a night without sessions or recordings, the viewer omits the link.
+On a page at least 1024 pixels wide, the link is beside "Copy link". On a narrower page, the link is between the whole-night strip and the [events in view](#events-in-view), so it's the same distance from the signals for any number of events. On a narrower page, a caption, such as "Opens a note for 3:13:30 AM – 3:14:10 AM EST", shows the times that the note starts with. Below 640 pixels, the link is as wide as the page and the caption is under it. From 640 pixels, the caption is beside the link. For a night without sessions or recordings, the viewer omits the link.
 
 ## Loading a night
 

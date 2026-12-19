@@ -64,7 +64,8 @@
   font-size: var(--font-size-caption);
 }
 
-/* On a narrow page, the "Add note" link is as wide as the page. */
+/* On a phone, the "Add note" link is as wide as the page. On a tablet, the link is as wide as its
+   text, and the caption is beside it. */
 .addNote {
   display: flex;
   flex-direction: column;
@@ -72,9 +73,16 @@
   padding-top: var(--space-16);
 }
 
+@media (width >= 640px) {
+  .addNote {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-12);
+  }
+}
+
 .caption {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
-  text-align: center;
 }
