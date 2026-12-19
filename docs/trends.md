@@ -127,7 +127,7 @@ A tile link's accessible name is its visible text followed by sentences from `ti
 
 ### Event heatmap
 
-`HeatmapTile` in `packages/web/src/trends/HeatmapTile.tsx` draws events by hour of night. Each row is a night and each column is an hour in the home time zone. A cell's color shows how many events the machine scored in that hour. Counts of 4 or more share the top color.
+`HeatmapTile` in `packages/web/src/trends/HeatmapTile.tsx` draws events by hour of night. Each row is a night and each column is an hour in the home time zone. A cell's color shows how many events the machine scored in that hour. Counts of 4 or more share the top color. Each night's row is at least 4 px tall. When the window is taller than the page, `useFillHeight` makes the heatmap taller, so the page ends at the bottom of the window.
 
 ```mermaid
 flowchart LR
