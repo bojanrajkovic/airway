@@ -145,9 +145,9 @@ export function ChartPanel({
                 {column.label} <span className={styles.detail}>{detail}</span>
               </h3>
               <p aria-live="polite" className={styles.status}>
-                {moved?.bucket === null || moved?.bucket === undefined
+                {shown?.bucket === null || shown?.bucket === undefined
                   ? null
-                  : `Selected: ${axisTitle(chart.x, bucketX(moved.bucket), zone)} · ${groupLabel(moved.group, breakdowns, zone)}`}
+                  : `Selected: ${axisTitle(chart.x, bucketX(shown.bucket), zone)} · ${groupLabel(shown.group, breakdowns, zone)}`}
               </p>
             </div>
             <Chart
