@@ -3,7 +3,7 @@
 // they produced a breath rate that matched the machine's RespRate.
 import { ResultAsync } from "neverthrow";
 import { toInstant } from "@airway/contract/clock";
-import { decimalsForStep, round } from "@airway/contract/registry/units";
+import { decimalsForStep } from "@airway/contract/registry/units";
 import { AIRSENSE, FLOW, step } from "@airway/edf/airsense";
 import type { EdfSignalHeader } from "@airway/edf/header";
 import {
@@ -13,6 +13,7 @@ import {
 } from "../../attributes.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
 import type { EdfFileError, EdfFiles, FileCheck } from "../files/edf.ts";
+import { roundAll } from "./round.ts";
 import type { PlannedNight } from "./segments.ts";
 
 /** A crossing counts once flow passes this many L/s, in either direction. */
@@ -236,8 +237,8 @@ export function toBreaths(
   return {
     ts: Float64Array.from(detected.start, (s) => first + s * SAMPLE_MS),
     duration: Float64Array.from(detected.duration, (d) => d / samplesPerSecond),
-    amplitude: detected.amplitude.map((value) => round(value, decimals)),
-    inspiratory_volume: detected.inspiratoryVolume.map((value) => round(value, decimals)),
+    amplitude: roundAll(detected.amplitude, decimals),
+    inspiratory_volume: roundAll(detected.inspiratoryVolume, decimals),
   };
 }
 
