@@ -1,5 +1,6 @@
-import { AGENT_ROW_LIMIT } from "@airway/contract/api/agent";
+import { AGENT_ROW_LIMIT, agentInput } from "@airway/contract/api/agent";
 import { SAMPLE_METRICS, SummaryRange, SummaryStep } from "@airway/contract/api/summary";
+import { PlainDateString } from "@airway/contract/dates";
 import { LIMITS } from "@airway/contract/query/spec";
 import { err, ok, type Result } from "neverthrow";
 import { z } from "zod";
@@ -23,15 +24,19 @@ const DEFAULT_METRICS = [
   "mask_pressure_p95",
 ];
 
-const input = z.strictObject({
-  from: z.iso.date().describe("The first night, such as 2030-01-01."),
-  to: z.iso.date().describe("The last night. The range includes it."),
-  step: z.enum(SummaryStep).describe("Each row covers one night, week, or month."),
+// Only an agent picks the metrics. The trends page shows every one.
+const SummaryRequest = SummaryRange.safeExtend({
   metrics: z
     .array(z.enum([...NIGHTS_METRICS.map(({ name }) => name), ...SAMPLE_NAMES]))
     .min(1)
-    .optional()
-    .describe(`Defaults to ${DEFAULT_METRICS.join(", ")}.`),
+    .optional(),
+});
+
+const input = agentInput(SummaryRequest, {
+  from: PlainDateString.describe("The first night, such as 2030-01-01."),
+  to: PlainDateString.describe("The last night. The range includes it."),
+  step: SummaryRange.shape.step.describe("Each row covers one night, week, or month."),
+  metrics: SummaryRequest.shape.metrics.describe(`Defaults to ${DEFAULT_METRICS.join(", ")}.`),
 });
 
 const DESCRIPTION = `Summarizes a range of nights as one row per night, week, or month, the way airway's trends page does. Use it for how a number changed over time. The tool computes every figure from the machine's own nightly numbers.
@@ -49,37 +54,23 @@ Example for the weeks of January: {"from":"2030-01-01","to":"2030-01-31","step":
 type Checked = { range: SummaryRange; metrics: readonly string[] };
 
 /**
- * Checks what the input schema can't: that the range is in order and at most `LIMITS.nights` long,
- * and that a sample percentile has step week or month.
+ * Checks that a sample percentile has step week or month. The input schema runs the contract's
+ * checks, and this rule applies only to agents.
  */
 export function checkArgs({
-  from,
-  to,
-  step,
   metrics = DEFAULT_METRICS,
-}: z.infer<typeof input>): Result<Checked, ToolError> {
-  const range = SummaryRange.safeParse({
-    from: Temporal.PlainDate.from(from),
-    to: Temporal.PlainDate.from(to),
-    step,
-  });
+  ...range
+}: z.output<typeof SummaryRequest>): Result<Checked, ToolError> {
   const samples = metrics.filter((name) => SAMPLE_NAMES.includes(name));
 
-  if (!range.success) {
-    return err({
-      kind: "invalid_input",
-      message: range.error.issues.map(({ message }) => message).join("\n"),
-    });
-  }
-
-  if (step === SummaryStep.Night && samples.length > 0) {
+  if (range.step === SummaryStep.Night && samples.length > 0) {
     return err({
       kind: "invalid_input",
       message: `${samples.join(", ")} need step week or month. For one night, the machine's own percentiles are leak_p50, leak_p95, mask_pressure_p50, and mask_pressure_p95.`,
     });
   }
 
-  return ok({ range: range.data, metrics });
+  return ok({ range, metrics });
 }
 
 /** Returns `not_found` when none of the range's nights is between the first and last imported night. */

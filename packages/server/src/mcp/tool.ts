@@ -45,7 +45,7 @@ export type ToolServices = {
 export type ToolDeps = { services: ToolServices; author: Author; logger: Logger };
 
 /** Describes a tool to the agent. `tools/list` returns these fields. */
-export type ToolSpec<Input extends z.ZodObject> = {
+export type ToolSpec<Input extends z.ZodType<object>> = {
   name: string;
   title: string;
   description: string;
@@ -61,7 +61,7 @@ export type ToolSpec<Input extends z.ZodObject> = {
 export type ToolCall = Pick<ToolDeps, "services" | "author"> & { signal: AbortSignal };
 
 export type Tool = {
-  spec: ToolSpec<z.ZodObject>;
+  spec: ToolSpec<z.ZodType<object>>;
   /** Adds the tool to `server`, bound to one request's services and author. */
   register: (server: McpServer, deps: ToolDeps) => void;
 };
@@ -100,7 +100,7 @@ function recordDuration(seconds: number, attributes: Record<string, string>): vo
  * the exception and returns `internal_error`. The span and the log omit arguments and results,
  * because those contain queries and data.
  */
-export function defineTool<Input extends z.ZodObject>(
+export function defineTool<Input extends z.ZodType<object>>(
   spec: ToolSpec<Input>,
   handler: (args: z.infer<Input>, call: ToolCall) => ResultAsync<string, ToolError>,
 ): Tool {
@@ -110,7 +110,7 @@ export function defineTool<Input extends z.ZodObject>(
       const log = logger.child({ module: "mcp", tool: spec.name });
       const attributes = { "mcp.method.name": METHOD, "gen_ai.tool.name": spec.name };
       // With the generic `Input`, TypeScript can't resolve the type of the callback's arguments.
-      const inputSchema: z.ZodObject = spec.input;
+      const inputSchema: z.ZodType<object> = spec.input;
 
       server.registerTool(
         spec.name,

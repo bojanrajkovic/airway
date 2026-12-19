@@ -1,24 +1,20 @@
-import { SaveFinding, ShortCode } from "@airway/contract/notes/api";
+import { SaveFinding, ShortLink } from "@airway/contract/notes/api";
 import { z } from "zod";
 import type { FindingError } from "../../findings/findings-service.ts";
 import { defineTool, type ToolError } from "../tool.ts";
 import { toToolError } from "./run-sql.ts";
 
-/**
- * Takes a short link or a bare short code and returns the code. The link's last path segment goes
- * through `ShortCode`, so the SDK refuses any other value before the handler runs.
- */
-export const ShortLink = z
-  .string()
-  .transform((link) => link.trim().split("/").at(-1))
-  .pipe(ShortCode);
-
-const input = z.strictObject({
-  short_link: ShortLink.describe(
-    "The short_link that run_query returned for the query, or the code at its end.",
-  ),
-  body: SaveFinding.shape.body.describe("What the query shows, in Markdown."),
-});
+// The agent passes the `short_link` that run_query returned. `agentInput` would name the field
+// `short_code`, so this input declares `short_link` and maps it to `shortCode` itself.
+const input = z
+  .strictObject({
+    short_link: ShortLink.describe(
+      "The short_link that run_query returned for the query, or the code at its end.",
+    ),
+    body: SaveFinding.shape.body.describe("What the query shows, in Markdown."),
+  })
+  .transform(({ short_link: shortCode, body }) => ({ shortCode, body }))
+  .pipe(SaveFinding);
 
 const DESCRIPTION = `Saves a builder query and what it shows as a finding, a note that stores the query and a snapshot of its rows. Call it only when the person asks you to save a finding. The finding is stored under the person's name and marked as added by an agent. The person can edit its text or delete it in airway.
 
@@ -51,9 +47,9 @@ export const saveFinding = defineTool(
     input,
     access: "write",
   },
-  ({ short_link: shortCode, body }, { services, author, signal }) =>
+  (args, { services, author, signal }) =>
     services.findings
-      .save({ shortCode, body }, author, signal)
+      .save(args, author, signal)
       .map(({ note, rowCount, truncated }) =>
         JSON.stringify({
           id: note.id,

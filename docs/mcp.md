@@ -44,8 +44,12 @@ The instructions stay under 1,500 characters, because every connected agent hold
 
 `buildServer` in `src/mcp/server.ts` registers every tool in `TOOLS`. Each tool lives in its own file under `src/mcp/tools/` and is built with `defineTool(spec, handler)` from `src/mcp/tool.ts`:
 
-- `spec` supplies the fields that `tools/list` returns: the name, title, description, a strict zod object for the input, and `access`. The SDK checks a call's arguments against the input and rejects a call that doesn't match, before the handler runs.
+- `spec` supplies the fields that `tools/list` returns: the name, title, description, a strict zod schema for the input, and `access`. The SDK checks a call's arguments against the input and rejects a call that doesn't match, before the handler runs.
 - `handler(args, { services, author, signal })` calls a service and returns a `ResultAsync` with the text for the agent, or a `ToolError`. `signal` aborts when the client cancels the call.
+
+A tool that matches a tRPC procedure builds its input from the procedure's contract schema with `agentInput(schema, fields)` from `@airway/contract/api/agent`. Agents send JSON with snake_case names, and procedures take camelCase fields with Temporal values. `agentInput` publishes the schema's fields under snake_case names, renames the arguments to camelCase, and parses them with the contract schema. The handler receives the procedure's own input type, and the SDK rejects a call that breaks any of the contract's checks.
+
+`fields` replaces each field that takes a Temporal value with `PlainDateString` or `InstantString`, which parse ISO strings and are in `@airway/contract/dates`. It also adds the descriptions that agents read. TypeScript rejects an `agentInput` call that leaves a Temporal field out of `fields`. `run_query` and `save_finding` build their own input; their sections explain why.
 
 A tool is a controller, like a tRPC procedure: it calls the same services ([Server](server.md#trpc)) and maps the result. A `ToolError` has a `kind` and a `message`. The server returns the message as the call's result with `isError` set, so the agent can correct the call and try again.
 
@@ -115,7 +119,7 @@ The tool's description gives three worked examples, and a test parses each one w
 ```mermaid
 flowchart TD
   A[from, to, step, metrics] --> B{Range in order, at most 3,660 nights?}
-  B -->|no| I[invalid_input]
+  B -->|no| R[SDK rejects the call]
   B -->|yes| C{Sample percentile with step night?}
   C -->|yes| I
   C -->|no| D{Any night between the first and last imported night?}
@@ -138,11 +142,10 @@ A result has at most 200 rows and keeps the earliest buckets, so the description
 
 `open_waveform` calls `WaveformService.open` and returns `{link}`. It reads the night's recorded time ranges on the `agent` pool and returns only the link. An agent that wants the numbers queries the `events`, `breaths`, or `samples` dataset.
 
-`from` and `to` are ISO instants with an offset, so the agent can pass the timestamps of a query's rows. The tool checks the stretch before it returns a link, because the viewer would draw an empty plot for a stretch without recordings:
+`from` and `to` are ISO instants with an offset, so the agent can pass the timestamps of a query's rows. The input is `agentInput(WaveformRange, …)`, so the SDK rejects a stretch whose `from` isn't before `to`. The viewer's route runs the same check. The tool then checks the night's recordings before it returns a link, because the viewer draws an empty plot for a stretch without recordings:
 
 | Case | Error |
 |---|---|
-| `from` isn't before `to` | `invalid_input` |
 | The night has no row in `derived.nights`, or has no recordings | `not_found` |
 | No recording overlaps the stretch | `invalid_input`, with the times from the start of the night's first recording to the end of its last |
 
@@ -165,7 +168,7 @@ The cut keeps one long note from filling the result. A body can have 32,000 char
 
 `add_note` calls `NotesService.add`, the same call that tRPC's `notes.add` makes. The description tells the agent to call it only when the person asks to record something.
 
-The input uses snake_case names, ISO dates, and times with a UTC offset. `category` and `body` reuse the fields of `AddNote`, so the SDK refuses the `finding` category, an empty body, and a body over 32,000 characters before the handler runs. The service checks the rest ([Checks](notes.md#checks)). When the service refuses a note, the tool returns `invalid_input` with the service's message.
+The input is `agentInput(AddNote, …)`. It takes ISO dates, and times with a UTC offset. The SDK rejects the `finding` category, an empty body, and a body over 32,000 characters before the handler runs. The service checks the rest ([Checks](notes.md#checks)). When the service refuses a note, the tool returns `invalid_input` with the service's message.
 
 The description explains that nights follow the CPAP's clock, which stays on winter time all year, because a time range must fall inside the note's nights.
 
@@ -177,7 +180,7 @@ The tool returns `{"id": 12, "link": "https://airway.example.test/notes/12"}`. `
 
 `save_finding` calls `FindingsService.save` ([Findings](notes.md#findings)). It's the only way to save a finding, because tRPC has no procedure for it. The description tells the agent to call it only when the person asks to save a finding.
 
-The agent passes the `short_link` from `run_query`'s result. The input schema takes the link's last path segment and checks it with `ShortCode`, the schema of a short link's code, so a bare code works too. The SDK refuses a value that doesn't end in a short code before the handler runs.
+The agent passes the `short_link` from `run_query`'s result. `agentInput` would name that field `short_code`, so the tool renames `short_link` itself and parses the result with `SaveFinding`. `ShortLink` takes the link's last path segment and checks it with `ShortCode`, the schema of a short link's code, so a bare code works too. The SDK rejects a value that doesn't end in a short code before the handler runs.
 
 `save_finding` accepts only builder queries. airway runs a finding's query again after a scoring change, so the query needs fixed nights, and airway can't read the nights of a SQL statement. For a SQL short link, the tool returns `invalid_input` with a message that tells the agent to rebuild the query with `run_query` and save that link. An unknown short code returns `not_found`, and a failed run returns the error that `run_query` returns for it.
 

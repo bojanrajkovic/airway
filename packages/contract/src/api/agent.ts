@@ -63,3 +63,72 @@ export function capForAgent<Row extends readonly AgentCell[]>(
     ? { rows: kept, truncated: false }
     : { rows: kept, truncated: true, hint: AGENT_HINT };
 }
+
+// `firstNight` becomes `first_night`.
+type SnakeCase<Key extends string> = Key extends `${infer Head}${infer Tail}`
+  ? `${Head extends Lowercase<Head> ? Head : `_${Lowercase<Head>}`}${SnakeCase<Tail>}`
+  : Key;
+
+const snakeCase = (key: string): string =>
+  key.replaceAll(/[A-Z]/gv, (letter) => `_${letter.toLowerCase()}`);
+
+// The keys of the fields that take a Temporal value. An agent sends JSON, so `fields` must give
+// each of these a string parser.
+type TemporalKeys<Shape extends z.ZodRawShape> = {
+  [Key in keyof Shape]: [
+    Extract<z.input<Shape[Key]>, Temporal.PlainDate | Temporal.Instant>,
+  ] extends [never]
+    ? never
+    : Key;
+}[keyof Shape];
+
+type AgentFields<Shape extends z.ZodRawShape> = Record<TemporalKeys<Shape>, z.ZodType> &
+  Partial<Record<Exclude<keyof Shape, TemporalKeys<Shape>>, z.ZodType>>;
+
+type AgentShape<Shape extends z.ZodRawShape, Fields> = {
+  [Key in keyof Shape & string as SnakeCase<Key>]: Key extends keyof Fields
+    ? Extract<Fields[Key], z.ZodType>
+    : Shape[Key];
+};
+
+/** The type of the schema that `agentInput` returns. It takes snake_case arguments and outputs `z.output<Schema>`. */
+export type AgentInput<Schema extends z.ZodObject, Fields> = z.ZodType<
+  z.output<Schema>,
+  z.input<z.ZodObject<AgentShape<Schema["shape"], Fields>, z.core.$strict>>
+>;
+
+/**
+ * Builds an MCP tool's input from the contract schema of the matching procedure. The tool's
+ * arguments have snake_case names, and the procedure's fields have camelCase names.
+ *
+ * `fields` holds replacement schemas, keyed by the contract's camelCase names. It must replace each
+ * field that takes a Temporal value, usually with `PlainDateString` or `InstantString`. Use the
+ * replacements to add the descriptions that agents read.
+ *
+ * The returned schema parses the snake_case arguments, renames them to camelCase, and parses the
+ * result with `schema`. The tool runs the same checks as the procedure, and its handler gets the
+ * procedure's input type.
+ */
+export function agentInput<Schema extends z.ZodObject, Fields extends AgentFields<Schema["shape"]>>(
+  schema: Schema,
+  // `never` rejects a key that isn't in the schema. `agentInput` would ignore a misspelled key and
+  // lose its replacement without an error.
+  fields: Fields & Record<Exclude<keyof Fields, keyof Schema["shape"]>, never>,
+): AgentInput<Schema, Fields> {
+  const target: z.ZodObject = schema;
+  const replaced: Partial<Record<string, z.ZodType>> = fields;
+  const keys = Object.keys(target.shape);
+  const shape = Object.fromEntries(
+    keys.map((key) => [snakeCase(key), replaced[key] ?? target.shape[key]]),
+  );
+
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the shape above follows AgentShape, and `target` is `schema`
+  return z
+    .strictObject(shape)
+    .transform((args: Record<string, unknown>) =>
+      Object.fromEntries(
+        keys.filter((key) => snakeCase(key) in args).map((key) => [key, args[snakeCase(key)]]),
+      ),
+    )
+    .pipe(target) as unknown as AgentInput<Schema, Fields>;
+}

@@ -24,6 +24,12 @@ export const NoteId = z.strictObject({ id: z.number().int().positive() });
 /** Validates a short link's code, which is ten characters of lowercase Crockford base32. */
 export const ShortCode = z.string().regex(/^[0-9a-hjkmnp-tv-z]{10}$/v, "isn't a short code");
 
+/** Takes a short link or a bare short code and returns the code. */
+export const ShortLink = z
+  .string()
+  .transform((link) => link.trim().split("/").at(-1))
+  .pipe(ShortCode);
+
 /**
  * Lists the categories that a person or agent can choose when adding a note. Saving a finding is
  * the only way to create a `finding` note, because every `finding` note needs a query.

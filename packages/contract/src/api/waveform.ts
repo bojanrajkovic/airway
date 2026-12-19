@@ -1,13 +1,18 @@
 import { z } from "zod";
-import { PlainDate } from "../dates.ts";
+import { Instant, PlainDate } from "../dates.ts";
 import type { EventType } from "../derived/values.ts";
 
-/** Names a stretch of one night for the waveform viewer to show. */
-export type WaveformRange = {
-  night: Temporal.PlainDate;
-  from: Temporal.Instant;
-  to: Temporal.Instant;
-};
+/**
+ * A stretch of one night for the waveform viewer to show, with `from` before `to`. The viewer's
+ * route and MCP's `open_waveform` both validate their input with it.
+ */
+export const WaveformRange = z
+  .strictObject({ night: PlainDate, from: Instant, to: Instant })
+  .refine(({ from, to }) => Temporal.Instant.compare(from, to) < 0, {
+    path: ["to"],
+    error: "`from` must be before `to`",
+  });
+export type WaveformRange = z.infer<typeof WaveformRange>;
 
 /**
  * Returns the path of the waveform viewer at a stretch of one night. The server and the web app
