@@ -15,7 +15,7 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--control-height);
-  padding-right: calc(var(--space-12) + var(--space-2));
+  padding-right: var(--space-12);
   border-radius: var(--radius);
   color: var(--color-text-muted);
   font-size: var(--font-size-body);

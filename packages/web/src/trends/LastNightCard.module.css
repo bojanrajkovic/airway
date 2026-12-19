@@ -37,7 +37,7 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: calc(var(--space-8) + var(--space-2)) var(--space-16);
+  gap: var(--space-8) var(--space-16);
 }
 
 .cell {
@@ -113,10 +113,6 @@
 }
 
 @media (width >= 1024px) {
-  .card {
-    padding-bottom: calc(var(--space-12) + var(--space-2));
-  }
-
   .grid {
     grid-template-columns: repeat(8, minmax(0, 1fr));
     column-gap: var(--space-28);
