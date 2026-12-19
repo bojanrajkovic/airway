@@ -11,12 +11,14 @@ body {
   color: var(--color-text);
   font-family: var(--font-sans);
   font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   font-variant-numeric: tabular-nums;
 }
 
 h1 {
   margin: var(--space-12) 0 var(--space-8);
   font-size: var(--font-size-title);
+  line-height: var(--line-height-tight);
 }
 
 code,

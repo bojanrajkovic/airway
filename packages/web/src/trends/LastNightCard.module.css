@@ -64,7 +64,7 @@
   column-gap: var(--space-16);
   margin-left: var(--space-8);
   font-size: var(--font-size-title);
-  line-height: 1.4;
+  line-height: var(--line-height-body);
 }
 
 .part {
@@ -78,7 +78,7 @@
 
 .value {
   font-size: var(--font-size-headline);
-  line-height: 1.1;
+  line-height: var(--line-height-tight);
 }
 
 /* A unit that doesn't fit beside the number wraps under it. */
