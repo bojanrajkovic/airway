@@ -3,24 +3,19 @@
    `user-select: none` stops the drag from selecting the page's text. */
 .chart {
   position: relative;
+  /* Keeps the selection's box, which is under the chart, above the page's background. */
+  isolation: isolate;
   touch-action: pan-y;
   user-select: none;
 }
 
-/* The box over the selected time range. The box ignores pointer events, so the chart under it
-   still shows a tooltip. */
+/* The box behind the selected time range. The chart's canvas is transparent, so the chart draws
+   the traces over the box. */
 .selection {
   position: absolute;
   top: 0;
   bottom: 0;
+  z-index: -1;
   border-inline: var(--rule-width) solid var(--color-focus-ring);
-  pointer-events: none;
-
-  &::before {
-    position: absolute;
-    inset: 0;
-    background: var(--color-focus-ring);
-    content: "";
-    opacity: 0.15;
-  }
+  background: var(--color-row-selected);
 }
