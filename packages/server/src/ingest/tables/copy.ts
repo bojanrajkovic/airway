@@ -1,5 +1,7 @@
 // Encodes a night's sample and breath blocks in Postgres's binary COPY format.
 import { PLD_SAMPLE_COLUMNS } from "@airway/edf/columns";
+import { fillPattern } from "simdkit/move";
+import { plan } from "simdkit/plan";
 import type { BreathBlock } from "../night/breaths.ts";
 import type { SampleBlock } from "../night/samples.ts";
 
@@ -33,6 +35,26 @@ const DOUBLE_BYTES = 4 + 8;
 
 type Block = Pick<SampleBlock, "segment" | "session" | "ts">;
 
+// simdkit runs each plan's loop with SIMD instructions. `TIMES` and `DOUBLES` each write one field
+// of every row. `rowBytes` is the size of a row, and `at` is the field's position in the row.
+const BIG_ENDIAN = { bigEndian: true };
+// Truncates each time to a whole millisecond, as `new Date(ts)` does, and converts it to
+// microseconds since the Postgres epoch.
+const TIMES = plan()
+  .load("f64")
+  .cast("i64")
+  .sub(PG_EPOCH_MS)
+  .mul(1000)
+  .storeRuns({ every: "rowBytes", at: KEY_BYTES - 8, count: 1 }, BIG_ENDIAN);
+const DOUBLES = plan().load("f64").storeRuns({ every: "rowBytes", at: "at", count: 1 }, BIG_ENDIAN);
+const ANY_NAN = plan()
+  .load("f64")
+  .isNaN()
+  .as("nan")
+  .reduce({ found: { any: "nan" } });
+
+const hasNaN = (column: Float64Array): boolean => ANY_NAN.run(column, {}).found[0] === 1;
+
 /**
  * Returns the rows of `block` as binary COPY tuples: the night, segment, session, and time, then
  * one double from each of `columns`.
@@ -42,6 +64,54 @@ type Block = Pick<SampleBlock, "segment" | "session" | "ts">;
  * Postgres parse each one back.
  */
 function encode(night: Temporal.PlainDate, block: Block, columns: readonly Float64Array[]): Buffer {
+  // A null field is shorter than a double, so a block with a NaN has rows of different sizes.
+  return columns.some(hasNaN)
+    ? encodeEach(night, block, columns)
+    : encodeFixed(night, block, columns);
+}
+
+// Encodes a block without a NaN. Its rows all have the same size and differ only in their time
+// and their doubles. The function fills the buffer with copies of a row's constant bytes, and then
+// one plan run per column writes that column's field into every row.
+function encodeFixed(
+  night: Temporal.PlainDate,
+  block: Block,
+  columns: readonly Float64Array[],
+): Buffer {
+  const rowBytes = KEY_BYTES + columns.length * DOUBLE_BYTES;
+  const row = Buffer.alloc(rowBytes);
+  let at = 0;
+
+  at = row.writeInt16BE(4 + columns.length, at);
+  at = row.writeInt32BE(4, at);
+  at = row.writeInt32BE(PG_EPOCH.until(night).days, at);
+  at = row.writeInt32BE(2, at);
+  at = row.writeInt16BE(block.segment, at);
+  at = row.writeInt32BE(2, at);
+  at = row.writeInt16BE(block.session, at);
+  row.writeInt32BE(8, at);
+
+  for (const index of columns.keys()) {
+    row.writeInt32BE(8, KEY_BYTES + index * DOUBLE_BYTES);
+  }
+
+  const rows = fillPattern(Buffer.allocUnsafe(block.ts.length * rowBytes), row);
+
+  TIMES.run(block.ts, { rowBytes }, rows);
+
+  for (const [index, column] of columns.entries()) {
+    DOUBLES.run(column, { rowBytes, at: KEY_BYTES + index * DOUBLE_BYTES + 4 }, rows);
+  }
+
+  return rows;
+}
+
+// Encodes a block one row at a time, and writes NaN as null.
+function encodeEach(
+  night: Temporal.PlainDate,
+  block: Block,
+  columns: readonly Float64Array[],
+): Buffer {
   const { days } = PG_EPOCH.until(night);
   const rows = Buffer.allocUnsafe(block.ts.length * (KEY_BYTES + columns.length * DOUBLE_BYTES));
   let at = 0;
