@@ -9,7 +9,7 @@
   align-items: start;
   justify-content: space-between;
   gap: var(--space-12);
-  padding: var(--space-6) 0;
+  padding: var(--space-8) 0;
 }
 
 .summaryText {

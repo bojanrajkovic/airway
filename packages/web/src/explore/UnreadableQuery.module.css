@@ -39,7 +39,7 @@
 }
 
 .issue {
-  padding: var(--space-6) 0;
+  padding: var(--space-8) 0;
   border-top: var(--rule-width) dotted var(--color-rule-dotted);
 
   & code {

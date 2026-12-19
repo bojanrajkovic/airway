@@ -47,7 +47,7 @@
   }
 
   [slot='end'] {
-    margin-right: var(--space-28);
+    margin-right: var(--space-24);
     flex: 1;
   }
 

@@ -1,7 +1,7 @@
 .empty {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-8);
   max-width: 560px;
   padding: var(--space-24) 0;
 }

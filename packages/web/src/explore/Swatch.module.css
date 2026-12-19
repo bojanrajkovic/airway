@@ -1,7 +1,7 @@
 .swatch {
   flex: none;
   width: var(--space-16);
-  height: var(--space-6);
+  height: var(--space-8);
   stroke-width: calc(var(--chart-line-width) * 1.5);
 }
 

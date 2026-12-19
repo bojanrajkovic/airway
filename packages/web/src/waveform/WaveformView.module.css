@@ -34,7 +34,7 @@
 .signals {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-8);
   padding-top: var(--space-8);
   border-top: var(--rule-width) solid var(--color-rule);
 }
@@ -58,7 +58,7 @@
 .addNote {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-8);
   padding-top: var(--space-16);
 }
 
