@@ -1,0 +1,51 @@
+/*
+ * One tab in a row: a link to a view, or a toggle that picks an option. --control-height makes it
+ * 44 px tall on a touch screen and 32 px with a mouse.
+ */
+.tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+
+  &[data-hovered] {
+    color: var(--color-text);
+  }
+
+  &[aria-current="page"],
+  &[data-selected] {
+    color: var(--color-text);
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: var(--underline-width);
+    text-underline-offset: var(--space-4);
+  }
+
+  &[data-disabled] {
+    color: var(--color-rule-dotted);
+    cursor: default;
+  }
+
+  &[data-focus-visible] {
+    outline: var(--focus-ring-width) solid var(--color-focus-ring);
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+}
+
+/*
+ * A row of tabs. The negative margin equals a tab's padding, so the first and last labels line up
+ * with the content on either side of the row.
+ */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 calc(-1 * var(--space-8));
+}

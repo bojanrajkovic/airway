@@ -61,29 +61,6 @@
   font-size: var(--font-size-title);
 }
 
-.filter {
-  display: flex;
-  flex-wrap: wrap;
-}
-
-.option {
-  min-height: var(--control-height);
-  padding: 0 var(--space-12) 0 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-text-muted);
-  font: inherit;
-  cursor: pointer;
-
-  &[data-selected] {
-    color: var(--color-text);
-    font-weight: 700;
-    text-decoration: underline;
-    text-decoration-thickness: var(--underline-width);
-    text-underline-offset: var(--space-4);
-  }
-}
-
 .rows {
   margin: var(--space-4) 0 0;
   padding: 0;

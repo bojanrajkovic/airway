@@ -3,9 +3,9 @@ import { authorLabel } from "@airway/contract/author";
 import { valuesOf } from "@airway/contract/enum";
 import { NoteCategory } from "@airway/contract/notes/values";
 import { createLink, Link } from "@tanstack/react-router";
-import { ToggleButton } from "react-aria-components/ToggleButton";
 import { EmptyState } from "../ui/EmptyState.tsx";
 import { LinkButton } from "../ui/LinkButton.tsx";
+import { ToggleButton } from "../ui/aria/ToggleButton.tsx";
 import { ToggleButtonGroup } from "../ui/aria/ToggleButtonGroup.tsx";
 import { formatNoteDate } from "./formatNoteDate.ts";
 import { NoteBody } from "./NoteBody.tsx";
@@ -106,7 +106,6 @@ export function NotesView({
           <>
             <ToggleButtonGroup
               aria-label="Category"
-              className={styles.filter}
               selectionMode="single"
               disallowEmptySelection
               selectedKeys={[category ?? ALL]}
@@ -114,11 +113,9 @@ export function NotesView({
                 onCategoryChange(valuesOf(NoteCategory).find((one) => keys.has(one)));
               }}
             >
-              <ToggleButton id={ALL} className={styles.option}>
-                All
-              </ToggleButton>
+              <ToggleButton id={ALL}>All</ToggleButton>
               {valuesOf(NoteCategory).map((one) => (
-                <ToggleButton key={one} id={one} className={styles.option}>
+                <ToggleButton key={one} id={one}>
                   {one}
                 </ToggleButton>
               ))}

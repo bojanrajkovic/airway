@@ -218,6 +218,8 @@ For text that only screen readers should read, such as a chart's description, us
 
 `useCopyLink` in `src/ui/useCopyLink.ts` copies text to the clipboard for a copy button. It returns a `copy` function and a short message for the caller to show beside its button: "Link copied" after a copy, or "Couldn’t copy the link" when the clipboard write fails. A caller can pass other messages, such as "Query text copied". The message clears 4 s after the latest copy.
 
+`src/ui/Tab.module.css` styles every row of tabs: the header's links, the trends page's step links, the explorer's Builder and SQL links, and every `ToggleButtonGroup`. A tab has muted text and 8 px of side padding, and the current or selected tab is bold and underlined. To make a link a tab, add `composes: tab from "../ui/Tab.module.css"` to its class and compose `tabs` on its row. The negative margin of `tabs` lines the first and last labels up with the content beside the row. `ToggleButton` and `ToggleButtonGroup` in `src/ui/aria/` render with the same two classes.
+
 `LinkButton` in `src/ui/` renders a link that looks like a `Button`. It takes the props of React Aria's `Link` and a `variant`, which is `primary` or `secondary`. Use it for a link in a row of buttons, such as Edit on a note. To link to a route, wrap it with the router's `createLink`, which adds the `to`, `params`, and `search` props.
 
 `WhenVisible` in `src/ui/` delays rendering a slow child, such as a chart, until the reader scrolls near it. It reserves `height` pixels and uses an `IntersectionObserver` to render the child the first time the box comes within 200 px of the viewport. After that the child stays rendered, so scrolling back doesn't draw it again.

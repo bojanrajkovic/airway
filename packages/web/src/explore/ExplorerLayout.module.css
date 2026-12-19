@@ -30,31 +30,11 @@
 }
 
 .editors {
-  display: flex;
+  composes: tabs from "../ui/Tab.module.css";
 }
 
-/* --control-height makes each link 44 px tall on a touch screen and 32 px with a mouse. */
 .editor {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-height);
-  padding-left: var(--space-12);
-  border-radius: var(--radius);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-body);
-  text-decoration: none;
-
-  &[aria-current="page"] {
-    color: var(--color-text);
-    font-weight: 700;
-    text-decoration: underline;
-    text-decoration-thickness: var(--underline-width);
-    text-underline-offset: var(--space-4);
-  }
-
-  &[data-focus-visible] {
-    outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  }
+  composes: tab from "../ui/Tab.module.css";
 }
 
 .editorArea {
