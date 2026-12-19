@@ -2,7 +2,8 @@ import { Chart } from "../charts/Chart.tsx";
 import { MARKER_KINDS, MARKER_LABELS, type Marker } from "../charts/markers.ts";
 import { MarkerShape } from "../charts/MarkerShape.tsx";
 import { useChartTheme } from "../charts/theme.ts";
-import { CHART_HEIGHT, lineSeries } from "./lineSeries.ts";
+import { useChartHeight } from "../charts/useChartHeight.ts";
+import { lineSeries } from "./lineSeries.ts";
 import type { TableChart } from "./tableChart.ts";
 import styles from "./TableCharts.module.css";
 
@@ -18,6 +19,7 @@ export type TableChartsProps = { chart: TableChart; tableId: string; markers: Ma
  */
 export function TableCharts({ chart, tableId, markers }: TableChartsProps): React.JSX.Element {
   const theme = useChartTheme();
+  const height = useChartHeight();
 
   return (
     <div className={styles.panel}>
@@ -39,7 +41,7 @@ export function TableCharts({ chart, tableId, markers }: TableChartsProps): Reac
           <Chart
             aria-describedby={tableId}
             aria-label={`Line chart of ${column}`}
-            height={CHART_HEIGHT}
+            height={height}
             option={{ yAxis: { type: "value", splitNumber: 2 } }}
             series={[
               lineSeries({ name: column, unit, data, color: theme.series[0] ?? "", dashed: false }),

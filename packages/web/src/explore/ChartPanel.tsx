@@ -7,13 +7,14 @@ import { Chart } from "../charts/Chart.tsx";
 import { MARKER_KINDS, MARKER_LABELS, type Marker } from "../charts/markers.ts";
 import { MarkerShape } from "../charts/MarkerShape.tsx";
 import { useChartTheme } from "../charts/theme.ts";
+import { useChartHeight } from "../charts/useChartHeight.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { axisBuckets, chartKey } from "./chartKeys.ts";
 import type { ResultChart } from "./chartSeries.ts";
 import styles from "./ChartPanel.module.css";
 import { colorValue, lineColor } from "./colors.ts";
 import { groupLabel, STEP_PERIODS } from "./labels.ts";
-import { CHART_HEIGHT, lineSeries } from "../ui/lineSeries.ts";
+import { lineSeries } from "../ui/lineSeries.ts";
 import { bucketX, pickBucket, type Selection } from "./selection.ts";
 import { Swatch } from "./Swatch.tsx";
 
@@ -76,6 +77,7 @@ export function ChartPanel({
 }: ChartPanelProps): React.JSX.Element {
   const zone = useHomeZone();
   const theme = useChartTheme();
+  const height = useChartHeight();
   const groups = chart.groups.slice(0, chart.charted);
   const marked = markers.length > 0;
   const activeGroup = chart.groups.find(({ rank }) => rank === active);
@@ -151,7 +153,7 @@ export function ChartPanel({
             <Chart
               aria-describedby={describedBy}
               aria-label={`${column.label} ${detail}. ${charted.length === 1 ? "1 line" : `${String(charted.length)} lines`}: ${charted.join(", ")}. Press the arrow keys to move the selection and Enter to show its rows.`}
-              height={CHART_HEIGHT}
+              height={height}
               {...(activeGroup === undefined
                 ? {}
                 : { highlight: groupLabel(activeGroup, breakdowns, zone) })}

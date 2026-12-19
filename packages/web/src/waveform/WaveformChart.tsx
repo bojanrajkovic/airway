@@ -2,6 +2,7 @@ import type { WaveformData } from "@airway/contract/api/waveform";
 import { useMemo, useRef } from "react";
 import { EChart } from "../charts/EChart.tsx";
 import { useChartTheme } from "../charts/theme.ts";
+import { useChartHeight } from "../charts/useChartHeight.ts";
 import { formatTimeRange } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import type { TimeRange } from "./extent.ts";
@@ -9,7 +10,7 @@ import { instantAt } from "./moveWindow.ts";
 import { dragSelection, selectionBox } from "./selection.ts";
 import { useWindowGestures } from "./useWindowGestures.ts";
 import styles from "./WaveformChart.module.css";
-import { lanesOption, signalsOption, timeOption, WAVEFORM_HEIGHT } from "./waveformOption.ts";
+import { lanesOption, signalsOption, timeOption, waveformHeight } from "./waveformOption.ts";
 
 /**
  * Resolves to:
@@ -61,6 +62,7 @@ export function WaveformChart({
 }: WaveformChartProps): React.JSX.Element {
   const zone = useHomeZone();
   const theme = useChartTheme();
+  const rowHeight = useChartHeight();
   const gestures = useWindowGestures(range, extent, onMove);
   // The instant and the x position where the current mouse drag started, or null when no drag is
   // in progress.
@@ -69,7 +71,7 @@ export function WaveformChart({
   const box = selection === null ? null : selectionBox(selection, range);
   // `EChart` sets `option` or merges an option in `merge` again whenever a render passes a new
   // object, so each `useMemo` returns the same object until its inputs change.
-  const lanes = useMemo(() => lanesOption(theme.text), [theme.text]);
+  const lanes = useMemo(() => lanesOption(theme.text, rowHeight), [theme.text, rowHeight]);
   const signals = useMemo(() => signalsOption(data, theme), [data, theme]);
   const time = useMemo(() => timeOption(data, range, zone), [data, range, zone]);
 
@@ -114,7 +116,7 @@ export function WaveformChart({
     >
       <EChart
         aria-label={`Flow, pressure, leak, and flow limitation, ${times}`}
-        height={WAVEFORM_HEIGHT}
+        height={waveformHeight(rowHeight)}
         merge={[signals, time]}
         option={lanes}
       />

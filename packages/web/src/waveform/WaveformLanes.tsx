@@ -1,10 +1,11 @@
+import { useChartHeight } from "../charts/useChartHeight.ts";
 import type { WaveformData } from "@airway/contract/api/waveform";
 import { Button } from "../ui/aria/Button.tsx";
 import { Pending } from "../ui/Pending.tsx";
 import type { TimeRange } from "./extent.ts";
 import { signalsErrorText } from "./queries.ts";
 import { WaveformChart } from "./WaveformChart.tsx";
-import { WAVEFORM_HEIGHT } from "./waveformOption.ts";
+import { waveformHeight } from "./waveformOption.ts";
 import styles from "./WaveformLanes.module.css";
 
 /**
@@ -56,6 +57,8 @@ export function WaveformLanes({
   onMove,
   onSelect,
 }: WaveformLanesProps): React.JSX.Element {
+  const rowHeight = useChartHeight();
+
   if (data !== undefined) {
     return (
       <WaveformChart
@@ -84,7 +87,7 @@ export function WaveformLanes({
   return (
     // The page's CSP blocks inline style attributes in HTML but allows styles that React sets
     // through the DOM.
-    <div style={{ minHeight: WAVEFORM_HEIGHT }}>
+    <div style={{ minHeight: waveformHeight(rowHeight) }}>
       <Pending />
     </div>
   );

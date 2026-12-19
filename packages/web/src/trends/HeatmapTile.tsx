@@ -6,6 +6,7 @@ import { Link } from "@tanstack/react-router";
 import { VisuallyHidden } from "react-aria-components/VisuallyHidden";
 import { Chart } from "../charts/Chart.tsx";
 import { useChartTheme } from "../charts/theme.ts";
+import { useChartHeight } from "../charts/useChartHeight.ts";
 import { shortNightLabel } from "../lib/format.ts";
 import { Select, SelectItem } from "../ui/aria/Select.tsx";
 import { WhenVisible } from "../ui/WhenVisible.tsx";
@@ -21,9 +22,8 @@ import styles from "./HeatmapTile.module.css";
 import tileStyles from "./Tile.module.css";
 import { TileHead } from "./TileHead.tsx";
 
-// The mockups draw each night as a 4 px row. With a short range, the chart is as tall as a line tile's chart.
+// The mockups draw each night as a 4 px row.
 const ROW_HEIGHT = 4;
-const MIN_HEIGHT = 112;
 // Leaves room for the hour labels under the rows.
 const AXIS_HEIGHT = 24;
 // The tooltip shows a bare count, because the title row says "count per hour".
@@ -65,7 +65,8 @@ export function HeatmapTile({
   const label = EVENT_LABELS[events];
   const ramp = theme.heatmap[EVENT_RAMPS[events]];
   const description = heatmapDescription(label, grid);
-  const height = Math.max(MIN_HEIGHT, grid.nights.length * ROW_HEIGHT) + AXIS_HEIGHT;
+  // For a short range, the heatmap is as tall as a line tile's chart.
+  const height = Math.max(useChartHeight(), grid.nights.length * ROW_HEIGHT) + AXIS_HEIGHT;
   const capped = Temporal.PlainDate.compare(result.nights.from, range.from) > 0;
   const rule = capped
     ? `count per hour · latest ${String(grid.nights.length)} nights`

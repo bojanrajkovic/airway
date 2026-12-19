@@ -20,7 +20,7 @@ Every chart in the web app uses the `Chart` component in `packages/web/src/chart
 |---|---|
 | `aria-label` | A sentence that describes what the chart shows. Required |
 | `aria-describedby` | The ID of an element, such as the results table, that shows the chart's data as text |
-| `height` | The chart's height in pixels. The chart fills its container's width and redraws when the container resizes |
+| `height` | The chart's height in pixels. The chart fills its container's width and redraws when the container resizes. For a chart row, pass `useChartHeight()`. It returns 160, or 128 when the page is narrower than 640 px, so trend tiles, explorer charts, and waveform lanes are the same height |
 | `x` | The time axis, described in [Time axes](#time-axes) |
 | `series` | The line and heatmap series. Each series has a `name` and a `unit` of type `ColumnUnit`, and the tooltip shows both. A line's optional `filled` set contains the indexes of placeholder points, such as a 0 for a missing bucket. The tooltip skips them |
 | `option` | Every other ECharts option, such as the y axis and the visual map |
