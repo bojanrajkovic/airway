@@ -223,7 +223,7 @@ stateDiagram-v2
 
 - The chart draws a box behind the traces in the selected range, in the color of a selected table row. `selectionBox` places the box and cuts it off at the edges of the stretch that the lanes show.
 - The selection is a time range, so the box moves with the signals during a zoom or a pan.
-- A line above the lanes, such as "Selected 3:13:30 AM – 3:14:10 AM EST · 40 s · Esc clears the selection", shows the selection's times and length. On a device whose main pointer is a mouse, the line reads "Drag across the signals to select a time range" while there's no selection.
+- The row of controls shows the selection's times and length between the presets and the event buttons, as in "Selected 3:13:30 AM – 3:14:10 AM EST · 40 s · Esc clears the selection". On a device whose main pointer is a mouse, the text reads "Drag across the signals to select a time range" while there's no selection.
 - The viewer stores the selection in its own state. The address contains only the night and the stretch, so a link or a reload opens the viewer without a selection. A change of night also clears the selection.
 
 Only a mouse drag selects, because a drag with one finger [pans](#gestures).
