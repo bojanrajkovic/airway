@@ -99,7 +99,8 @@ export function NotesView({
         {list === null ? (
           <div className={styles.empty}>
             <EmptyState title="No notes yet">
-              Notes record what happened on a night, such as a new mask or a cold.
+              Notes record what happened on a night, such as a new mask or a cold. Add one here or
+              from the waveform viewer.
             </EmptyState>
           </div>
         ) : (
