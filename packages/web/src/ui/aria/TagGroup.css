@@ -26,8 +26,8 @@
   forced-color-adjust: none;
   border-radius: var(--radius);
   height: var(--spacing-8);
-  padding: 0 var(--spacing-3);
-  font: var(--font-size) system-ui;
+  padding: 0 var(--spacing-2);
+  font: var(--font-size-sm) system-ui;
   cursor: default;
   display: flex;
   align-items: center;
@@ -36,7 +36,7 @@
   -webkit-tap-highlight-color: transparent;
 
   &:has(.remove-button) {
-    padding: 0 var(--spacing-1) 0 var(--spacing-3);
+    padding: 0 var(--spacing-1) 0 var(--spacing-2);
   }
 
   &[data-href] {

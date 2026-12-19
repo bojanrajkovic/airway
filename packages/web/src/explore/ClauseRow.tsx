@@ -161,7 +161,7 @@ export function ClauseRow({
             </TagGroup>
           )}
           {showAdd ? (
-            <span ref={add}>
+            <span className={styles.add} ref={add}>
               <Button
                 isDisabled={full}
                 onPress={() => {

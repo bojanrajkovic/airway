@@ -1,4 +1,5 @@
 declare const styles: {
+  readonly "add": string;
   readonly "done": string;
   readonly "editor": string;
   readonly "footer": string;

@@ -23,6 +23,13 @@
   border-top: var(--rule-width) dotted var(--color-rule-dotted);
 }
 
+/* Styles Add as underlined text that starts at the content column's edge, like a link. */
+.add :global(.button-base) {
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: var(--space-4);
+}
+
 .remove :global(.button-base) {
   --button-text: var(--color-text-destructive);
 }
