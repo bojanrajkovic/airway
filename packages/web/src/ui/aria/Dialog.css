@@ -5,10 +5,11 @@
   max-height: inherit;
   box-sizing: border-box;
   overflow: auto;
-  padding: var(--spacing-10);
+  padding: var(--space-16) var(--space-24);
 
   .react-aria-Heading[slot='title'] {
     margin-top: 0;
-    margin-bottom: var(--space-12);
+    margin-bottom: var(--space-8);
+    font-size: var(--font-size-body);
   }
 }

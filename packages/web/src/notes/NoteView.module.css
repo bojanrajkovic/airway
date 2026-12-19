@@ -51,9 +51,15 @@
   border-top: var(--rule-width) solid var(--color-rule);
 }
 
-/* Adds space between the row of buttons and a finding's snapshot. */
+.delete :global(.button-base) {
+  --button-text: var(--color-text-destructive);
+}
+
+/* Separates the row of buttons from a finding's snapshot. */
 .snapshot {
-  padding-top: var(--space-16);
+  margin-top: var(--space-12);
+  padding-top: var(--space-8);
+  border-top: var(--rule-width) solid var(--color-rule);
 }
 
 .dialogButtons {

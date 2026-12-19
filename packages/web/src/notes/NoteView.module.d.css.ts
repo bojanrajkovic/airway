@@ -2,6 +2,7 @@ declare const styles: {
   readonly "actions": string;
   readonly "body": string;
   readonly "byline": string;
+  readonly "delete": string;
   readonly "deleted": string;
   readonly "dialogButtons": string;
   readonly "head": string;

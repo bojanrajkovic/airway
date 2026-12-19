@@ -101,9 +101,11 @@ export function NoteView({
               Edit
             </EditLink>
             <DialogTrigger>
-              <Button variant="secondary" isPending={busy}>
-                Delete
-              </Button>
+              <span className={styles.delete}>
+                <Button variant="secondary" isPending={busy}>
+                  Delete
+                </Button>
+              </span>
               <Modal isDismissable>
                 <Dialog>
                   {({ close }) => (
@@ -116,14 +118,17 @@ export function NoteView({
                         <Button variant="secondary" onPress={close}>
                           Cancel
                         </Button>
-                        <Button
-                          onPress={() => {
-                            close();
-                            onDelete();
-                          }}
-                        >
-                          Delete note
-                        </Button>
+                        <span className={styles.delete}>
+                          <Button
+                            variant="secondary"
+                            onPress={() => {
+                              close();
+                              onDelete();
+                            }}
+                          >
+                            Delete note
+                          </Button>
+                        </span>
                       </div>
                     </>
                   )}
