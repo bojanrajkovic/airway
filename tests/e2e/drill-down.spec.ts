@@ -44,10 +44,15 @@ test("a person follows the links from the AHI tile to an event's waveform and sa
     await expect(row).toBeVisible();
   });
 
-  // The row's cells after the night are, in order, the event's time and its type. The time reads
-  // like "Dec 9, 3:49:37 AM CST".
+  // The row's cell after the night is the event's time, which reads like "3:49:37 AM CST". The
+  // line under the panel's heading starts with the event's type, such as "Hypopnea · 3 rows".
   const cell = await row.getByRole("gridcell").nth(0).innerText();
-  const type = await row.getByRole("gridcell").nth(1).innerText();
+  const summary = await page
+    .getByRole("region")
+    .filter({ has: page.getByRole("grid", { name: "Rows" }) })
+    .getByText(/ · (?:first )?\d+ rows?$/v)
+    .innerText();
+  const [type = ""] = summary.split(" · ");
   expect(cell).toMatch(TIME);
   const [time = ""] = TIME.exec(cell) ?? [];
 

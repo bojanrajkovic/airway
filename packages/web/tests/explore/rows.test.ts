@@ -1,4 +1,4 @@
-import type { ResultColumn } from "@airway/contract/api/query";
+import type { Cell, ResultColumn } from "@airway/contract/api/query";
 import { Granularity } from "@airway/contract/registry/define";
 import { describe, expect, it } from "vitest";
 import { rowColumns, rowLink, rowsSelection } from "../../src/explore/rows.ts";
@@ -31,7 +31,7 @@ describe("rowColumns", () => {
       breakdowns: ["type"],
     });
 
-    expect(rowColumns(columns, spec).map(({ column: { label }, at }) => [label, at])).toEqual([
+    expect(rowColumns(columns, spec, []).map(({ column: { label }, at }) => [label, at])).toEqual([
       ["Night", 0],
       ["Time", 1],
       ["type", 3],
@@ -51,7 +51,29 @@ describe("rowColumns", () => {
       filters: [{ column: "duration", op: ">", value: 10 }],
     });
 
-    expect(rowColumns(columns, spec).map(({ at }) => at)).toEqual([0, 1, 2]);
+    expect(rowColumns(columns, spec, []).map(({ at }) => at)).toEqual([0, 1, 2]);
+  });
+
+  it("leaves out a breakdown column that has the same value in every row", () => {
+    const columns = [column("night", "date"), column("type"), column("source")];
+    const spec = querySpec({
+      v: 1,
+      dataset: "events",
+      nights: { last: 7 },
+      calculations: [{ op: "COUNT" }],
+      breakdowns: ["type", "source"],
+    });
+    const night = Temporal.PlainDate.from("2026-11-24");
+    const labels = (values: Cell[][]): string[] =>
+      rowColumns(columns, spec, values).map(({ column: { label } }) => label);
+
+    expect(
+      labels([
+        [night, "hypopnea", "resmed"],
+        [night, "hypopnea", "airway_candidate"],
+      ]),
+    ).toEqual(["Night", "source"]);
+    expect(labels([[night, "hypopnea", "resmed"]])).toEqual(["Night"]);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { BucketRows, BucketSelection } from "@airway/contract/api/procedures";
-import type { QueryResult, ResultColumn } from "@airway/contract/api/query";
+import type { Cell, QueryResult, ResultColumn } from "@airway/contract/api/query";
 import { waveformLink } from "@airway/contract/api/waveform";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import type { Selection } from "./selection.ts";
@@ -11,9 +11,15 @@ const LABELS: Partial<Record<string, string>> = { night: "Night", ts: "Time" };
 
 /**
  * Returns the dataset's columns in the Rows panel's order: Night, Time, the columns that the query
- * breaks down by, calculates, and filters on, then the rest in the dataset's order.
+ * breaks down by, calculates, and filters on, then the rest in the dataset's order. `values` lists
+ * each row's values. The function leaves out a breakdown column that has the same value in every
+ * row, because the panel's heading already shows the selected group.
  */
-export function rowColumns(columns: ResultColumn[], spec: QuerySpec): RowColumn[] {
+export function rowColumns(
+  columns: ResultColumn[],
+  spec: QuerySpec,
+  values: readonly Cell[][],
+): RowColumn[] {
   const first = [
     "night",
     "ts",
@@ -29,12 +35,19 @@ export function rowColumns(columns: ResultColumn[], spec: QuerySpec): RowColumn[
     return index === -1 ? first.length : index;
   };
 
+  const repeats = ({ column: { key }, at }: RowColumn): boolean =>
+    spec.breakdowns.includes(key) &&
+    LABELS[key] === undefined &&
+    values.length > 0 &&
+    values.every((row) => row[at] === values[0]?.[at]);
+
   return columns
     .map((column, at) => {
       const label = LABELS[column.key];
 
       return { column: label === undefined ? column : { ...column, label }, at };
     })
+    .filter((column) => !repeats(column))
     .toSorted((a, b) => rank(a) - rank(b));
 }
 
