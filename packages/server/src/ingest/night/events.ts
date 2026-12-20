@@ -167,10 +167,7 @@ function report(span: OtelSpan, logger: Logger, placed: PlacedEvents, scored: Sc
   }
 }
 
-/**
- * Reads a night's EVE files, places the events in the night's sessions, and builds the night's
- * row. Adds a span event and logs a warning for each unknown label and for an AHI mismatch.
- */
+/** Scores a night from its EVE files. */
 export class EventScorer {
   private readonly log: Logger;
 
@@ -183,9 +180,11 @@ export class EventScorer {
   }
 
   /**
-   * Scores one night. The span records the night, the number of EVE files, the number of events,
-   * and the result of the AHI check. If an EVE file fails to read or parse, `score` returns an
-   * `EdfFileError`, adds an `ingest.event_file_failed` span event, and logs the error.
+   * Reads a night's EVE files, places the events in the night's sessions, and builds the night's
+   * row. Adds a span event and logs a warning for each unknown label and for an AHI mismatch. The
+   * method's span records the night, the number of EVE files, the number of events, and the result
+   * of the AHI check. If an EVE file fails to read or parse, `score` returns an `EdfFileError`,
+   * adds an `ingest.event_file_failed` span event, and logs the error.
    */
   @Traced()
   score(input: NightEvents): ResultAsync<ScoredEvents, EdfFileError> {

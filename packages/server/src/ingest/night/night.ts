@@ -1,5 +1,5 @@
-// Computes everything ingest writes for one night. A worker thread runs `NightComputation`, and the
-// main thread writes the result to the database.
+// Computes everything ingest writes for one night. A worker thread calls
+// `NightComputation.compute`, and the main thread writes the result to the database.
 import { err, ok, type Result, type ResultAsync } from "neverthrow";
 import { FileChecksum } from "@airway/contract/derived/values";
 import { transformer } from "@airway/contract/transformer";
@@ -45,7 +45,7 @@ export function nightChecks(task: NightFiles, read: readonly FileCheck[]): FileC
   );
 }
 
-/** Computes everything ingest writes for one night from the night's files. */
+/** Reads a night's files and computes everything that ingest writes for the night. */
 export class NightComputation {
   constructor(
     private readonly segmenter: Pick<Segmenter, "build">,
@@ -100,7 +100,8 @@ export class NightComputation {
 
 /**
  * Builds a `NightComputation` and its steps, which share one `EdfFiles`. Each worker thread calls
- * it once, and so does a test that computes nights in its own thread.
+ * `nightComputation` once. Tests that compute nights in the test's thread call it too, so they run
+ * the same classes as a worker.
  */
 export function nightComputation(
   config: Pick<Config, "cpapDataPath" | "patient">,

@@ -215,7 +215,7 @@ flowchart TD
 - For a PLD file that doesn't overlap any segment, `planSegments` returns an `unattached_pld` warning with the file's start and end. One cause is a rejected BRP file.
 - The `files` row of each attached BRP or PLD file names the file's segment. `planSegments` builds segments only from BRP and PLD files.
 
-`Segmenter.build(input)` runs `planSegments` inside a `Segmenter.build` span. The span records the night, the number of segments, sessions, and warnings, and whether the sessions are approximate. Each warning becomes an `ingest.segment_warning` span event with its kind and the file's path. The event for an unattached PLD file also records the file's start and end. `Segmenter.build` logs each warning at `warn` with the night.
+`Segmenter.build(input)` runs `planSegments`. The `Segmenter.build` span records the night, the number of segments, sessions, and warnings, and whether the sessions are approximate. Each warning becomes an `ingest.segment_warning` span event with its kind and the file's path. The event for an unattached PLD file also records the file's start and end. `Segmenter.build` logs each warning at `warn` with the night.
 
 ## Sessions
 

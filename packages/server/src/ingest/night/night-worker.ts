@@ -40,8 +40,9 @@ function build(data: WorkerData): NightComputation {
 }
 
 /**
- * Computes the night in `message` in a `computeNight` span, whose parent is the caller's span.
- * Builds the thread's classes inside the span on the first night. Returns the encoded result.
+ * Computes the night in `message` inside a `computeNight` span, whose parent is the caller's span.
+ * On the thread's first night, builds the thread's `NightComputation` inside that span, so the span
+ * records a failure to build it. Returns the encoded result.
  */
 export async function computeNight(
   message: Extract<WorkerMessage, { kind: "night" }>,
@@ -61,8 +62,8 @@ export async function computeNight(
 }
 
 /**
- * Handles one message from the pool. Answers `warm_up` with `"ready"`. For a night, moves the
- * result's buffers back to the main thread.
+ * Returns `"ready"` for a `warm_up` message. For a night message, runs `computeNight`, exports the
+ * thread's spans, and moves the result's buffers back to the main thread.
  */
 export default async function run(message: WorkerMessage): Promise<unknown> {
   if (message.kind === "warm_up") {

@@ -82,7 +82,8 @@ export class SampleReader {
   /**
    * Reads every PLD file attached to the night's segments and returns one `SampleBlock` per file,
    * with each file's checksum checks. Converts each header's device-clock start time to an instant
-   * in `zone`. The span records the night, the number of PLD files, and the number of rows.
+   * in `zone`. The method's span records the night, the number of PLD files, and the number of
+   * rows.
    */
   @Traced()
   read({ night, zone, segments }: PlannedNight): ResultAsync<SampleBlocks, EdfFileError> {

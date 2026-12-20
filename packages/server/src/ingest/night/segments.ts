@@ -172,10 +172,7 @@ function warningAttributes(warning: SegmentWarning): Attributes {
       };
 }
 
-/**
- * Plans a night's segments with `planSegments`, and records the night's counts and warnings. Each
- * warning becomes an `ingest.segment_warning` span event and a `warn` log.
- */
+/** Plans a night's segments and sessions. */
 export class Segmenter {
   private readonly log: Logger;
 
@@ -183,7 +180,11 @@ export class Segmenter {
     this.log = logger.child({ module: "Segmenter" });
   }
 
-  /** Runs `planSegments`. The span records the night and its segment, session, and warning counts. */
+  /**
+   * Runs `planSegments` and returns its result. The method's span records the night and its
+   * segment, session, and warning counts. Each warning becomes an `ingest.segment_warning` span
+   * event and a `warn` log.
+   */
   @Traced()
   build(input: SegmentInputs): NightSegments {
     const night = input.night.toString();

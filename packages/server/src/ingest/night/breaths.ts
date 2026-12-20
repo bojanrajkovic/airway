@@ -248,8 +248,8 @@ export class BreathReader {
   /**
    * Detects the breaths in each segment's BRP file and returns one `BreathBlock` per file, with
    * each file's checksum checks. Detection never crosses a file boundary. Converts each header's
-   * device-clock start time to an instant in `zone`. The span records the night, the number of BRP
-   * files, and the number of breaths.
+   * device-clock start time to an instant in `zone`. The method's span records the night, the
+   * number of BRP files, and the number of breaths.
    */
   @Traced()
   read({ night, zone, segments }: PlannedNight): ResultAsync<BreathBlocks, EdfFileError> {

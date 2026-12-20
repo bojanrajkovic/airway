@@ -204,7 +204,10 @@ export function folderContext(root: string, overrides: Partial<AppContext> = {})
 
 type FolderReader = Pick<AppContext, "config" | "logger">;
 
-/** Returns the `NightComputation` that a worker thread builds, reading `ctx`'s folder. */
+/**
+ * Calls `nightComputation`, as a worker thread does, and returns a `NightComputation` that reads
+ * `ctx`'s folder.
+ */
 export const computationFor = (ctx: FolderReader): NightComputation =>
   nightComputation(ctx.config, ctx.logger);
 
