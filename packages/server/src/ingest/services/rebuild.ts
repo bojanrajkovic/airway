@@ -30,7 +30,7 @@ import {
 import { rebuildPercentilesPart } from "@airway/contract/derived/percentiles";
 import { DERIVED_SCHEMA_HASH } from "../tables/meta.ts";
 import { ImportMetrics, timed, type Outcome } from "../metrics.ts";
-import { scanCpapData, type Scan, type ScannedFile, type ScanError } from "../files/scan.ts";
+import { FolderScanner, type Scan, type ScannedFile, type ScanError } from "../files/scan.ts";
 
 type NightsDropped = { kind: "nights_dropped"; count: number };
 type RefusedRebuild = NightsDropped | { kind: "str_not_ready" } | { kind: "nothing_imported" };
@@ -95,7 +95,8 @@ function prepare(
   client: pg.ClientBase,
   allowDroppedNights: boolean,
 ): ResultAsync<void, ScanError | QueryError | NightsDropped> {
-  return scanCpapData(ctx)
+  return new FolderScanner(ctx.config)
+    .scan()
     .andThen((scan) => droppedNights(client, scan))
     .andThen((count) => checkDropped(count, allowDroppedNights))
     .andThen(() =>

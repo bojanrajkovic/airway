@@ -207,7 +207,7 @@ export class WaveformService {
     });
 
     const read = ({ path, kind, size }: RecordingFile): ResultAsync<Recording, RecordingsError> =>
-      readCpapFile(this.ctx, path)
+      readCpapFile(this.ctx.config, path)
         .mapErr((error): RecordingsError => {
           if (isNotFound(error.cause)) {
             return { kind: "file_changed", path };

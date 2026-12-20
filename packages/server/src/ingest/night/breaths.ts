@@ -13,7 +13,7 @@ import {
 } from "../../attributes.ts";
 import type { AppContext } from "../../runtime/context.ts";
 import { inSpanAsync } from "../../telemetry.ts";
-import { readEdfFile, type EdfFileError, type FileCheck } from "../files/edf.ts";
+import { EdfFiles, type EdfFileError, type FileCheck } from "../files/edf.ts";
 import type { PlannedNight } from "./segments.ts";
 
 /** A crossing counts once flow passes this many L/s, in either direction. */
@@ -252,6 +252,8 @@ export function readBreaths(
   ctx: Pick<AppContext, "config" | "logger">,
   { night, zone, segments }: PlannedNight,
 ): ResultAsync<BreathBlocks, EdfFileError> {
+  const edf = new EdfFiles(ctx.config, ctx.logger);
+
   return inSpanAsync("ingest.breaths", (span) => {
     span.setAttributes({
       [ATTR_AIRWAY_NIGHT]: night.toString(),
@@ -260,7 +262,7 @@ export function readBreaths(
 
     return ResultAsync.combine(
       segments.map(({ segment, session, brp }) =>
-        readEdfFile(ctx, brp.path, AIRSENSE.brp, ["Flow.40ms"]).map(({ file, check }) => {
+        edf.read(brp.path, AIRSENSE.brp, ["Flow.40ms"]).map(({ file, check }) => {
           const signal = file.signals.find(({ label }) => label === "Flow.40ms");
           const block: BreathBlock = {
             segment,

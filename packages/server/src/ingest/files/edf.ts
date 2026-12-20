@@ -39,9 +39,9 @@ import {
   ATTR_EDF_WARNING_KIND,
   ATTR_EDF_WARNING_STARTDATE,
 } from "../../attributes.ts";
+import type { Config } from "../../config.ts";
 import type { Logger } from "../../logger.ts";
-import type { AppContext } from "../../runtime/context.ts";
-import { inSpanAsync } from "../../telemetry.ts";
+import { currentSpan, Traced } from "../../telemetry.ts";
 import { isNotFound, readCpapFile, readFailed, type ReadFailed } from "./read.ts";
 
 /**
@@ -68,52 +68,19 @@ function warningAttributes({ kind, headerDate, startdate }: EdfWarning): Attribu
   };
 }
 
-// Adds an `edf.warning` span event and a warn log for each header warning.
-function reportWarnings(span: Span, logger: Logger, warnings: readonly EdfWarning[]): void {
+// Adds an `edf.warning` span event and a warn log for each header warning of the file at `path`.
+function reportWarnings(
+  span: Span,
+  logger: Logger,
+  path: string,
+  warnings: readonly EdfWarning[],
+): void {
   span.setAttribute(ATTR_EDF_WARNING_COUNT, warnings.length);
 
   for (const warning of warnings) {
     span.addEvent("edf.warning", warningAttributes(warning));
-    logger.warn({ warning }, "EDF header warning");
+    logger.warn({ path, warning }, "EDF header warning");
   }
-}
-
-/**
- * Reads only the header of the EDF file at `path` and checks the file's size against it, in an
- * `edf.read_header` span. `path` is relative to the CPAP data folder. The function reads the
- * first 256 bytes, which include the header's length, and then reads the rest of the header. The
- * span records the path, the format, the size verdict, the number of whole records on disk, and
- * the warning count. The function adds an `edf.warning` span event for each header warning and
- * logs the warning at `warn`.
- */
-export function readEdfHeader(
-  ctx: Pick<AppContext, "config" | "logger">,
-  path: string,
-): ResultAsync<EdfFileHeaders, EdfFileError> {
-  const logger = ctx.logger.child({ module: "ingest.edf", path });
-
-  return inSpanAsync("edf.read_header", (span) => {
-    span.setAttribute(ATTR_AIRWAY_FILE_PATH, path);
-
-    return ResultAsync.fromPromise(open(join(ctx.config.cpapDataPath, path), "r"), readFailed(path))
-      .andThen((handle) => closeAfter(handle, headerFromHandle(handle, path)))
-      .map((file) => {
-        span.setAttributes({
-          [ATTR_EDF_FORMAT]: file.header.format,
-          [ATTR_EDF_VERDICT]: file.size.verdict,
-        });
-        if (file.size.verdict !== "reject") {
-          span.setAttributes({
-            [ATTR_EDF_RECORDS]: file.size.records,
-            [ATTR_EDF_HEADER_COUNT]: file.size.header,
-          });
-        }
-
-        reportWarnings(span, logger, file.warnings);
-
-        return file;
-      });
-  });
 }
 
 function headerFromHandle(
@@ -163,65 +130,110 @@ function closeAfter<T, E>(handle: FileHandle, work: ResultAsync<T, E>): ResultAs
  */
 export type FileCheck = Pick<FileRow, "path" | "checksum" | "bad_records">;
 
-/** Pairs a file that `readEdfFile` read with its checksum checks. */
+/** Pairs a file that `EdfFiles.read` read with its checksum checks. */
 export type CheckedFile<T> = { file: T; check: FileCheck };
 
 // Reads the .crc beside the EDF file at `path`. Returns null when the file has no .crc, and an
 // error with the .crc's path when it can't read the .crc.
 function readCompanion(
-  ctx: Pick<AppContext, "config">,
+  config: Pick<Config, "cpapDataPath">,
   path: string,
 ): ResultAsync<Uint8Array | null, EdfFileError> {
   const crcPath = path.replace(/\.edf$/v, ".crc");
 
-  return readCpapFile(ctx, crcPath)
+  return readCpapFile(config, crcPath)
     .map((bytes): Uint8Array | null => bytes)
     .orElse((error) => (isNotFound(error.cause) ? okAsync(null) : errAsync(error)));
 }
 
 /**
- * Reads the whole EDF file at `path` and parses it with `readEdf` as `type`, in an
- * `edf.read_file` span. It decodes the data signals in `labels`, or every data signal of `type`
- * when `labels` is left out. `path` is relative to the CPAP data folder. It also compares the file
- * with the `.crc` beside it, and sets the checksum to `unchecked` when the file has no `.crc`. The
- * span records the path, the format, the number of whole records on disk, the warning count, the
- * checksum result, and the number of bad records. This function only counts the header's warnings,
- * because `readEdfHeader` logged them when the readiness check read the header. It logs a `.crc`
- * mismatch and the bad records at `warn`.
- *
- * Returns `read_failed`, with the path of the file that failed, when it can't read the file or its
- * `.crc`. Returns `readEdf`'s error for a file that doesn't match `type`.
+ * Reads EDF files from the CPAP data folder. Each read runs in its own span, which records the
+ * file's path.
  */
-export function readEdfFile<F extends EdfSignalFileType, L extends DataLabel<F> = DataLabel<F>>(
-  ctx: Pick<AppContext, "config" | "logger">,
-  path: string,
-  type: F,
-  labels?: readonly L[],
-): ResultAsync<CheckedFile<EdfSignalFile<L>>, EdfFileError>;
-export function readEdfFile<F extends EdfAnnotationFileType>(
-  ctx: Pick<AppContext, "config" | "logger">,
-  path: string,
-  type: F,
-): ResultAsync<CheckedFile<EdfFile<F>>, EdfFileError>;
-export function readEdfFile(
-  ctx: Pick<AppContext, "config" | "logger">,
-  path: string,
-  type: EdfFileType,
-  labels?: readonly string[],
-): ResultAsync<CheckedFile<EdfSignalFile<string> | EdfAnnotationFile>, EdfFileError> {
-  const logger = ctx.logger.child({ module: "ingest.edf", path });
+export class EdfFiles {
+  private readonly log: Logger;
 
-  return inSpanAsync("edf.read_file", (span) => {
+  constructor(
+    private readonly config: Pick<Config, "cpapDataPath">,
+    logger: Logger,
+  ) {
+    this.log = logger.child({ module: "EdfFiles" });
+  }
+
+  /**
+   * Reads only the header of the EDF file at `path` and checks the file's size against it. `path`
+   * is relative to the CPAP data folder. The method reads the first 256 bytes, which include the
+   * header's length, and then reads the rest of the header. The span records the path, the format,
+   * the size verdict, the number of whole records on disk, and the warning count. The method adds
+   * an `edf.warning` span event for each header warning and logs the warning at `warn`.
+   */
+  @Traced()
+  readHeader(path: string): ResultAsync<EdfFileHeaders, EdfFileError> {
+    const span = currentSpan();
     span.setAttribute(ATTR_AIRWAY_FILE_PATH, path);
 
-    return readCpapFile(ctx, path)
+    return ResultAsync.fromPromise(
+      open(join(this.config.cpapDataPath, path), "r"),
+      readFailed(path),
+    )
+      .andThen((handle) => closeAfter(handle, headerFromHandle(handle, path)))
+      .map((file) => {
+        span.setAttributes({
+          [ATTR_EDF_FORMAT]: file.header.format,
+          [ATTR_EDF_VERDICT]: file.size.verdict,
+        });
+        if (file.size.verdict !== "reject") {
+          span.setAttributes({
+            [ATTR_EDF_RECORDS]: file.size.records,
+            [ATTR_EDF_HEADER_COUNT]: file.size.header,
+          });
+        }
+
+        reportWarnings(span, this.log, path, file.warnings);
+
+        return file;
+      });
+  }
+
+  /**
+   * Reads the whole EDF file at `path` and parses it with `readEdf` as `type`. It decodes the data
+   * signals in `labels`, or every data signal of `type` when `labels` is left out. `path` is
+   * relative to the CPAP data folder. It also compares the file with the `.crc` beside it, and sets
+   * the checksum to `unchecked` when the file has no `.crc`. The span records the path, the format,
+   * the number of whole records on disk, the warning count, the checksum result, and the number of
+   * bad records. This method only counts the header's warnings, because `readHeader` logged them
+   * when the readiness check read the header. It logs a `.crc` mismatch and the bad records at
+   * `warn`.
+   *
+   * Returns `read_failed`, with the path of the file that failed, when it can't read the file or
+   * its `.crc`. Returns `readEdf`'s error for a file that doesn't match `type`.
+   */
+  read<F extends EdfSignalFileType, L extends DataLabel<F> = DataLabel<F>>(
+    path: string,
+    type: F,
+    labels?: readonly L[],
+  ): ResultAsync<CheckedFile<EdfSignalFile<L>>, EdfFileError>;
+  read<F extends EdfAnnotationFileType>(
+    path: string,
+    type: F,
+  ): ResultAsync<CheckedFile<EdfFile<F>>, EdfFileError>;
+  @Traced()
+  read(
+    path: string,
+    type: EdfFileType,
+    labels?: readonly string[],
+  ): ResultAsync<CheckedFile<EdfSignalFile<string> | EdfAnnotationFile>, EdfFileError> {
+    const span = currentSpan();
+    span.setAttribute(ATTR_AIRWAY_FILE_PATH, path);
+
+    return readCpapFile(this.config, path)
       .andThen((bytes) =>
         readEdf(bytes, type, labels)
           .map((file) => ({ bytes, file }))
           .mapErr(withPath(path)),
       )
       .andThen(({ bytes, file }) =>
-        readCompanion(ctx, path).map((crc) => ({
+        readCompanion(this.config, path).map((crc) => ({
           file,
           check: {
             path,
@@ -242,14 +254,17 @@ export function readEdfFile(
         });
 
         if (check.checksum === FileChecksum.Mismatch) {
-          logger.warn("EDF file doesn't match its .crc");
+          this.log.warn({ path }, "EDF file doesn't match its .crc");
         }
 
         if (file.badRecords.length > 0) {
-          logger.warn({ badRecords: file.badRecords }, "EDF records don't match their Crc16");
+          this.log.warn(
+            { path, badRecords: file.badRecords },
+            "EDF records don't match their Crc16",
+          );
         }
 
         return read;
       });
-  });
+  }
 }

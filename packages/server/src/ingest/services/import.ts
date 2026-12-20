@@ -15,19 +15,19 @@ import type { WriteError } from "../../db/transaction.ts";
 import type { Logger } from "../../logger.ts";
 import type { AppContext } from "../../runtime/context.ts";
 import { inSpanAsync, type Tagged } from "../../telemetry.ts";
-import type { EdfFileError } from "../files/edf.ts";
-import { readIdentification, type ReadIdentificationError } from "../files/identification.ts";
+import { EdfFiles, type EdfFileError } from "../files/edf.ts";
+import { Identification, type ReadIdentificationError } from "../files/identification.ts";
 import { ImportMetrics, timed, WriteKind, type Outcome } from "../metrics.ts";
 import type { NightResult } from "../night/night.ts";
 import { planNights, planTasks, type NightPlan } from "../night/planner.ts";
 import type { NightPool, NightPoolError } from "../night/pool.ts";
 import { readCpapFile } from "../files/read.ts";
 import type { SeenFile } from "../files/readiness.ts";
-import { scanCpapData, type ScanError, type ScannedFile } from "../files/scan.ts";
+import { FolderScanner, type ScanError, type ScannedFile } from "../files/scan.ts";
 import type { NightFiles } from "../night/segments.ts";
 import { readStr, type StrFile } from "../files/str.ts";
-import { checkVersions, type FileStates, type ImportedFile } from "../files/versions.ts";
-import { checkStrHistory, writeStr } from "../tables/write-str.ts";
+import { FileVersions, type FileStates, type ImportedFile } from "../files/versions.ts";
+import { StrWriter } from "../tables/write-str.ts";
 import { writeNight, writePercentiles } from "../tables/write.ts";
 
 /** Counts what one import pass did. */
@@ -77,7 +77,7 @@ const WRITERS = 4;
 
 const readStrFile = (ctx: Pick<AppContext, "config">): ResultAsync<StrFile, EdfFileError> =>
   inSpanAsync("ingest.read_str", () =>
-    readCpapFile(ctx, "STR.edf").andThen((bytes) =>
+    readCpapFile(ctx.config, "STR.edf").andThen((bytes) =>
       readStr(bytes).mapErr((error): EdfFileError => ({ ...error, path: "STR.edf" })),
     ),
   );
@@ -235,10 +235,15 @@ function rewriteStrTables(
 
   const files = states.ready.filter(({ night }) => night === null);
 
-  return readIdentification(pass.ctx)
+  return new Identification(pass.ctx.config)
+    .read()
     .andThen((identification) =>
       timed(record, () =>
-        writeStr(pass.ctx, pass.client, pass.schema, { str, identification, files }),
+        new StrWriter(pass.ctx.logger).write(pass.client, pass.schema, {
+          str,
+          identification,
+          files,
+        }),
       ),
     )
     .map(() => undefined);
@@ -291,9 +296,11 @@ export function loadNights(
   },
 ): ResultAsync<LoadedNights, ImportError> {
   const { ctx } = pass;
+  const versions = new FileVersions(ctx.config, new EdfFiles(ctx.config, ctx.logger), ctx.logger);
 
-  return scanCpapData(ctx)
-    .andThen((scan) => checkVersions(ctx, seen, scan, { now: ctx.clock(), since, imported }))
+  return new FolderScanner(ctx.config)
+    .scan()
+    .andThen((scan) => versions.check(seen, scan, { now: ctx.clock(), since, imported }))
     .andThen((states): ResultAsync<LoadedNights, ImportError> => {
       if (!states.ready.some(({ kind }) => kind === FileKind.Str)) {
         pass.span.setAttribute(ATTR_AIRWAY_INGEST_NIGHTS_PLANNED, 0);
@@ -327,7 +334,9 @@ export function finishImport(
   const { committed, failed } = outcomes;
 
   return rewriteStrTables(pass, planned)
-    .andThen(() => checkStrHistory(pass.ctx, pass.client, pass.schema, planned.str))
+    .andThen(() =>
+      new StrWriter(pass.ctx.logger).checkHistory(pass.client, pass.schema, planned.str),
+    )
     .map((nightsBeforeStr) => {
       pass.span.setAttributes({
         [ATTR_AIRWAY_INGEST_NIGHTS_COMMITTED]: committed.length,
