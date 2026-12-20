@@ -12,7 +12,7 @@ flowchart LR
 
 The server logs JSON lines to stdout with pino, through the root logger from `packages/server/src/logger.ts`. Each line includes `service: "airway"` and writes its level as a name, such as `"info"`, so log queries can filter on the level. `LOG_LEVEL` sets the lowest level logged. A line written inside a span also carries `trace_id` and `span_id`. When a logged `error` has a `cause` that is an `Error`, the logger writes the cause with its type, code, message, and stack.
 
-Each class logs through a child logger whose `module` is the class name, such as `logger.child({ module: "NotesService" })`. A function that logs sets `module` to its own name, such as `requireAuthor`. The tRPC, MCP, and HTTP loggers set `module` to `trpc`, `mcp`, and `http`. Each logger adds the IDs of the work it's doing. A class's `module` matches the first part of its [span names](#span-names), so a search for `NotesService` finds the class's logs and spans.
+Each API class logs through a child logger, such as `logger.child({ module: "NotesService" })`, whose `module` is the class name. The identity check's `module` is `requireAuthor`, the middleware that runs the check. The tRPC logger's `module` is `trpc`, the MCP logger's is `mcp`, and the HTTP logger's is `http`. Other code uses a lowercase name for its area, such as `ingest.rebuild` or `db`. The code that creates a logger also binds the IDs of the work it's doing, such as the night or the tool's name. A class's `module` matches the first part of its [span names](#span-names), so a search for `NotesService` finds the class's logs and spans.
 
 `pnpm dev` prints the server's logs through pino-pretty; production logs stay JSON.
 
@@ -86,7 +86,9 @@ The helpers never log; see [Errors](#errors).
 
 ### Span names
 
-A span on a class method is named `Class.method`, such as `NotesService.add`. A span in a plain function, or in a closure passed to a framework, is named after the function, such as `requireAuthor`. The tRPC and MCP spans follow OpenTelemetry's naming conventions instead: a tRPC span is named `trpc.` and the procedure's path, such as `trpc.notes.add`, and an MCP span is named `tools/call` and the tool's name, such as `tools/call run_query`. Tests assert a span's name as a literal string, so renaming a class or a method fails a test.
+A span that `@Traced()` opens in a class method is named `Class.method`, such as `NotesService.add`. The identity check's span is named `requireAuthor`, after the middleware that runs the check. Other function spans have a dotted name for the area and the step, such as `ingest.scan`.
+
+The tRPC and MCP spans follow OpenTelemetry's naming conventions instead. A tRPC span's name is `trpc.` followed by the procedure's path, such as `trpc.notes.add`. An MCP span's name is `tools/call` followed by the tool's name, such as `tools/call run_query`.
 
 ### Attribute keys
 
