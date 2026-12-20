@@ -13,6 +13,11 @@ import { inSpanAsync } from "../telemetry.ts";
 import type { Identification } from "./identification.ts";
 import type { StrFile } from "./str.ts";
 import type { ReadyFile } from "./versions.ts";
+import {
+  ATTR_AIRWAY_DEVICE_MODEL,
+  ATTR_AIRWAY_DEVICE_SERIAL,
+  ATTR_AIRWAY_ROWS,
+} from "../attributes.ts";
 
 /** Collects the parsed STR.edf, the device identification, and the root files' versions that `writeStr` writes. */
 export type StrInput = {
@@ -113,11 +118,11 @@ export function writeStr(
       };
     }).map((counts) => {
       span.setAttributes({
-        "airway.rows.daily_usage": counts.daily_usage,
-        "airway.rows.settings_changes": counts.settings_changes,
-        "airway.rows.files": counts.files,
-        "airway.device.serial": identification.device.serial,
-        "airway.device.model": identification.device.model,
+        [ATTR_AIRWAY_ROWS("daily_usage")]: counts.daily_usage,
+        [ATTR_AIRWAY_ROWS("settings_changes")]: counts.settings_changes,
+        [ATTR_AIRWAY_ROWS("files")]: counts.files,
+        [ATTR_AIRWAY_DEVICE_SERIAL]: identification.device.serial,
+        [ATTR_AIRWAY_DEVICE_MODEL]: identification.device.model,
       });
       if (str.badRecords.length > 0) {
         logger.warn({ badRecords: str.badRecords }, "STR.edf records don't match their Crc16");

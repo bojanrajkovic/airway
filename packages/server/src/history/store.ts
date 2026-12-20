@@ -9,6 +9,13 @@ import { ResultAsync } from "neverthrow";
 import { targetOf } from "../links/short-links.ts";
 import type { Logger } from "../logger.ts";
 import { inSpanAsync } from "../telemetry.ts";
+import {
+  ATTR_AIRWAY_CHANNEL,
+  ATTR_AIRWAY_HISTORY_ENTRIES,
+  ATTR_AIRWAY_HISTORY_ROWS,
+  ATTR_AIRWAY_HISTORY_TRUNCATED,
+  ATTR_AIRWAY_LINK_CODE,
+} from "../attributes.ts";
 
 /** The database couldn't be reached, or the statement failed. */
 export type StoreError = { kind: "unavailable"; cause: unknown };
@@ -35,10 +42,10 @@ export class HistoryStore {
   record(entry: HistoryEntry, author: Author): ResultAsync<void, StoreError> {
     return inSpanAsync("history.record", (span) => {
       span.setAttributes({
-        "airway.link.code": entry.shortCode,
-        "airway.channel": author.channel,
-        "airway.history.rows": entry.rowCount,
-        "airway.history.truncated": entry.truncated,
+        [ATTR_AIRWAY_LINK_CODE]: entry.shortCode,
+        [ATTR_AIRWAY_CHANNEL]: author.channel,
+        [ATTR_AIRWAY_HISTORY_ROWS]: entry.rowCount,
+        [ATTR_AIRWAY_HISTORY_TRUNCATED]: entry.truncated,
       });
 
       return this.attempt(
@@ -97,7 +104,7 @@ export class HistoryStore {
           },
         );
 
-        span.setAttribute("airway.history.entries", entries.length);
+        span.setAttribute(ATTR_AIRWAY_HISTORY_ENTRIES, entries.length);
 
         return {
           entries,

@@ -10,6 +10,7 @@ import { IngestMetrics } from "./metrics.ts";
 import { decodeNight, encodeTask, type NightResult, type NightWire } from "./night.ts";
 import type { WorkerData, WorkerMessage } from "./night-worker.ts";
 import type { NightFiles } from "./segments.ts";
+import { ATTR_AIRWAY_NIGHT } from "../attributes.ts";
 
 /**
  * Resolves to a step's `EdfFileError`, or to `worker_failed` when a worker crashed or couldn't load.
@@ -81,7 +82,7 @@ export function createNightPool(
 
     run(task) {
       return inSpanAsync("ingest.night", (span) => {
-        span.setAttribute("airway.night", task.night.toString());
+        span.setAttribute(ATTR_AIRWAY_NIGHT, task.night.toString());
         const started = performance.now();
         const message: WorkerMessage = {
           kind: "night",

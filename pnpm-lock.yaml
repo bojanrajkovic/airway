@@ -54,6 +54,9 @@ catalogs:
     '@opentelemetry/sdk-trace':
       specifier: 3.2.0
       version: 3.2.0
+    '@opentelemetry/semantic-conventions':
+      specifier: 1.45.0
+      version: 1.45.0
     '@playwright/test':
       specifier: 1.66.1
       version: 1.66.1
@@ -444,6 +447,9 @@ importers:
       '@opentelemetry/sdk-trace':
         specifier: 'catalog:'
         version: 3.2.0(@opentelemetry/api@1.10.0)
+      '@opentelemetry/semantic-conventions':
+        specifier: 'catalog:'
+        version: 1.45.0
       '@trpc/server':
         specifier: 'catalog:'
         version: 11.36.17(typescript@7.0.2)

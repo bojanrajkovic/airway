@@ -10,6 +10,11 @@ import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { readEdfFile, type EdfFileError, type FileCheck } from "./edf.ts";
 import type { PlannedNight } from "./segments.ts";
+import {
+  ATTR_AIRWAY_INGEST_FILES,
+  ATTR_AIRWAY_INGEST_ROWS,
+  ATTR_AIRWAY_NIGHT,
+} from "../attributes.ts";
 
 /** A crossing counts once flow passes this many L/s, in either direction. */
 export const BREATH_THRESHOLD = 0.01;
@@ -249,8 +254,8 @@ export function readBreaths(
 ): ResultAsync<BreathBlocks, EdfFileError> {
   return inSpanAsync("ingest.breaths", (span) => {
     span.setAttributes({
-      "airway.night": night.toString(),
-      "airway.ingest.files": segments.length,
+      [ATTR_AIRWAY_NIGHT]: night.toString(),
+      [ATTR_AIRWAY_INGEST_FILES]: segments.length,
     });
 
     return ResultAsync.combine(
@@ -274,7 +279,7 @@ export function readBreaths(
       const blocks = read.map(({ block }) => block);
 
       span.setAttribute(
-        "airway.ingest.rows",
+        ATTR_AIRWAY_INGEST_ROWS,
         blocks.reduce((sum, { ts }) => sum + ts.length, 0),
       );
 

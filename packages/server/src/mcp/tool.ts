@@ -13,6 +13,12 @@ import type { ImportedData } from "../query/imported.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import type { SummaryService } from "../trends/summary-service.ts";
 import type { WaveformService } from "../waveform/waveform-service.ts";
+import {
+  ATTR_ERROR_TYPE,
+  ATTR_GEN_AI_OPERATION_NAME,
+  ATTR_GEN_AI_TOOL_NAME,
+  ATTR_MCP_METHOD_NAME,
+} from "../attributes.ts";
 
 /**
  * Tells the agent why a call failed. `invalid_input` means the arguments broke a rule that the
@@ -108,7 +114,7 @@ export function defineTool<Input extends z.ZodType<object>>(
     spec,
     register(server, { services, author, logger }) {
       const log = logger.child({ module: "mcp", tool: spec.name });
-      const attributes = { "mcp.method.name": METHOD, "gen_ai.tool.name": spec.name };
+      const attributes = { [ATTR_MCP_METHOD_NAME]: METHOD, [ATTR_GEN_AI_TOOL_NAME]: spec.name };
       // With the generic `Input`, TypeScript can't resolve the type of the callback's arguments.
       const inputSchema: z.ZodType<object> = spec.input;
 
@@ -124,7 +130,7 @@ export function defineTool<Input extends z.ZodType<object>>(
           const started = performance.now();
 
           const finish = (text: string, errorType?: ToolError["kind"]): CallToolResult => {
-            const failed = errorType === undefined ? {} : { "error.type": errorType };
+            const failed = errorType === undefined ? {} : { [ATTR_ERROR_TYPE]: errorType };
             const seconds = (performance.now() - started) / 1000;
 
             recordDuration(seconds, { ...attributes, ...failed });
@@ -134,7 +140,7 @@ export function defineTool<Input extends z.ZodType<object>>(
           };
 
           const call = inSpanAsync(`${METHOD} ${spec.name}`, (span) => {
-            span.setAttributes({ ...attributes, "gen_ai.operation.name": "execute_tool" });
+            span.setAttributes({ ...attributes, [ATTR_GEN_AI_OPERATION_NAME]: "execute_tool" });
 
             // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the SDK parsed args with spec.input
             return handler(args as z.infer<Input>, { services, author, signal: mcpReq.signal });

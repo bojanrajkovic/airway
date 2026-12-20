@@ -26,6 +26,11 @@ import { rebuildPercentilesPart } from "@airway/contract/derived/percentiles";
 import { DERIVED_SCHEMA_HASH } from "./meta.ts";
 import { ImportMetrics, timed, type Outcome } from "./metrics.ts";
 import { scanCpapData, type Scan, type ScannedFile, type ScanError } from "./scan.ts";
+import {
+  ATTR_AIRWAY_INGEST_NIGHTS_COMMITTED,
+  ATTR_AIRWAY_INGEST_NIGHTS_FAILED,
+  ATTR_AIRWAY_INGEST_NIGHTS_PLANNED,
+} from "../attributes.ts";
 
 type NightsDropped = { kind: "nights_dropped"; count: number };
 type RefusedRebuild = NightsDropped | { kind: "str_not_ready" } | { kind: "nothing_imported" };
@@ -270,9 +275,9 @@ export function rebuild(
         .andThen((summary) => swap(client, logger).map(() => summary)),
     ).map((summary) => {
       span.setAttributes({
-        "airway.ingest.nights_planned": summary.planned,
-        "airway.ingest.nights_committed": summary.committed,
-        "airway.ingest.nights_failed": summary.failed.length,
+        [ATTR_AIRWAY_INGEST_NIGHTS_PLANNED]: summary.planned,
+        [ATTR_AIRWAY_INGEST_NIGHTS_COMMITTED]: summary.committed,
+        [ATTR_AIRWAY_INGEST_NIGHTS_FAILED]: summary.failed.length,
       });
       logger.info({ ...summary, failed: summary.failed.map(String) }, "derived rebuilt");
 

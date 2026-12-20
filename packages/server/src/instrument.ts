@@ -20,6 +20,13 @@ import {
 import * as sdkMetrics from "@opentelemetry/sdk-metrics";
 import { NodeSDK } from "@opentelemetry/sdk-node";
 import { loadModule, normalizeSync } from "libpg-query";
+import {
+  ATTR_DB_QUERY_TEXT,
+  ATTR_SERVICE_INSTANCE_ID,
+  ATTR_SERVICE_VERSION,
+  ATTR_URL_QUERY,
+  ATTR_VCS_REF_HEAD_REVISION,
+} from "./attributes.ts";
 
 /**
  * The HTTP instrumentation skips requests to these health check paths, which would otherwise make
@@ -48,7 +55,7 @@ export async function instrumentations(): Promise<
         PROBE_PATHS.has(new URL(request.url ?? "/", "http://localhost").pathname),
       // Query strings are noisy and don't help debugging.
       requestHook: (span) => {
-        span.setAttribute("url.query", "");
+        span.setAttribute(ATTR_URL_QUERY, "");
       },
       // airway's outbound requests use fetch, which the undici instrumentation covers.
       disableOutgoingRequestInstrumentation: true,
@@ -58,7 +65,7 @@ export async function instrumentations(): Promise<
     new PgInstrumentation({
       // The instrumentation sets db.query.text to the raw SQL before this hook runs.
       requestHook: (span, { query }) => {
-        span.setAttribute("db.query.text", normalized(query.text));
+        span.setAttribute(ATTR_DB_QUERY_TEXT, normalized(query.text));
       },
     }),
     new RuntimeNodeInstrumentation(),
@@ -98,9 +105,9 @@ async function startSdk(): Promise<void> {
     resourceDetectors,
     // The image sets both variables. A deployment's OTEL_RESOURCE_ATTRIBUTES overrides them.
     resource: resourceFromAttributes({
-      "service.version": process.env["AIRWAY_VERSION"] ?? "dev",
-      "vcs.ref.head.revision": process.env["AIRWAY_GIT_SHA"] ?? "dev",
-      "service.instance.id": serviceInstanceId(),
+      [ATTR_SERVICE_VERSION]: process.env["AIRWAY_VERSION"] ?? "dev",
+      [ATTR_VCS_REF_HEAD_REVISION]: process.env["AIRWAY_GIT_SHA"] ?? "dev",
+      [ATTR_SERVICE_INSTANCE_ID]: serviceInstanceId(),
     }),
     // Exponential histograms adapt their buckets to what's recorded, so no instrument picks bucket
     // boundaries.

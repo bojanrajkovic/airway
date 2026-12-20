@@ -4,6 +4,7 @@ import { okAsync, type ResultAsync } from "neverthrow";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { pomeriumVerifier } from "./pomerium.ts";
+import { ATTR_AIRWAY_AUTH_MODE, ATTR_AIRWAY_CHANNEL } from "../attributes.ts";
 
 /** Describes why identification failed. Only `provider_unavailable` is a server error. */
 export type IdentityFailure = {
@@ -68,7 +69,10 @@ export function identifier(ctx: AppContext): Identify {
 
   return (headers, channel) =>
     inSpanAsync("auth.identify", (span) => {
-      span.setAttributes({ "airway.channel": channel, "airway.auth.mode": ctx.config.auth.mode });
+      span.setAttributes({
+        [ATTR_AIRWAY_CHANNEL]: channel,
+        [ATTR_AIRWAY_AUTH_MODE]: ctx.config.auth.mode,
+      });
 
       return verify(headers, channel)
         .map((identity) => toAuthor(identity, channel))

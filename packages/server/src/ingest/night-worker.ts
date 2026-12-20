@@ -9,6 +9,7 @@ import type { Config } from "../config.ts";
 import { createLogger, type Logger } from "../logger.ts";
 import { contextOf, flushSpans, inSpanAsync } from "../telemetry.ts";
 import { computeNight, decodeTask, encodeNight, type EncodedNight } from "./night.ts";
+import { ATTR_AIRWAY_NIGHT } from "../attributes.ts";
 
 type Serialized = ReturnType<typeof transformer.serialize>;
 
@@ -53,7 +54,7 @@ export async function handle(
   const task = decodeTask(message.task);
   const result = await context.with(contextOf(message.traceparent), () =>
     inSpanAsync("ingest.compute", (span) => {
-      span.setAttribute("airway.night", task.night.toString());
+      span.setAttribute(ATTR_AIRWAY_NIGHT, task.night.toString());
 
       return computeNight(workerContext(data), task);
     }),

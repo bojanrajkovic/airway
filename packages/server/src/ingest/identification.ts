@@ -6,6 +6,7 @@ import { checkCompanion } from "@airway/edf/checksum";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { isNotFound, readCpapFile, type ReadFailed } from "./read.ts";
+import { ATTR_AIRWAY_DEVICE_MODEL, ATTR_AIRWAY_FILE_CHECKSUM } from "../attributes.ts";
 
 /** Reports an Identification.tgt that has no `#SRN` or no `#PNA` line. */
 export type IdentificationError = { kind: "missing_key"; key: "SRN" | "PNA" };
@@ -66,8 +67,8 @@ export function readIdentification(
       )
       .map((identification) => {
         span.setAttributes({
-          "airway.device.model": identification.device.model,
-          "airway.file.checksum": identification.check,
+          [ATTR_AIRWAY_DEVICE_MODEL]: identification.device.model,
+          [ATTR_AIRWAY_FILE_CHECKSUM]: identification.check,
         });
 
         return identification;

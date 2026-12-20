@@ -11,6 +11,7 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
 import type { Logger } from "../logger.ts";
 import { inSpanAsync } from "../telemetry.ts";
+import { ATTR_AIRWAY_LINK_CODE, ATTR_AIRWAY_LINK_KIND } from "../attributes.ts";
 
 export type LinkError =
   /** Another query or statement already has this code. */
@@ -62,10 +63,10 @@ export class ShortLinks {
    */
   shorten(target: ShortLinkTarget): ResultAsync<string, LinkError> {
     return inSpanAsync("links.shorten", (span) => {
-      span.setAttribute("airway.link.kind", target.kind);
+      span.setAttribute(ATTR_AIRWAY_LINK_KIND, target.kind);
 
       return this.attempt(shortCode(target)).andThen((code) => {
-        span.setAttribute("airway.link.code", code);
+        span.setAttribute(ATTR_AIRWAY_LINK_CODE, code);
 
         const content =
           target.kind === ShortLinkKind.Spec
@@ -101,7 +102,7 @@ export class ShortLinks {
   /** Returns the target stored under `code`. A stored spec goes back through `parseSpec`. */
   resolve(code: string): ResultAsync<ShortLinkTarget, ResolveError> {
     return inSpanAsync("links.resolve", (span) => {
-      span.setAttribute("airway.link.code", code);
+      span.setAttribute(ATTR_AIRWAY_LINK_CODE, code);
 
       return this.attempt(
         this.db.select().from(shortLinks).where(eq(shortLinks.code, code)),
@@ -111,7 +112,7 @@ export class ShortLinks {
           return err({ kind: "not_found" });
         }
 
-        span.setAttribute("airway.link.kind", target.kind);
+        span.setAttribute(ATTR_AIRWAY_LINK_KIND, target.kind);
 
         return ok(target);
       });

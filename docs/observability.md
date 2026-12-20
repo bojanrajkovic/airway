@@ -48,11 +48,12 @@ recorded:  select night, ahi from nights where ahi > $1
 Services add their own spans with `inSpan` and `inSpanAsync` from `packages/server/src/telemetry.ts`:
 
 ```ts
+import { ATTR_AIRWAY_NIGHT } from "../attributes.ts";
 import { inSpanAsync } from "../telemetry.ts";
 
 function loadNight(ctx: AppContext, night: Temporal.PlainDate): ResultAsync<Night, NightsError> {
   return inSpanAsync("nights.load", (span) => {
-    span.setAttribute("airway.night", night.toString());
+    span.setAttribute(ATTR_AIRWAY_NIGHT, night.toString());
 
     return readNight(ctx, night);
   });
@@ -64,6 +65,16 @@ function loadNight(ctx: AppContext, night: Temporal.PlainDate): ResultAsync<Nigh
 - A throw sets the status to error, records the exception (its message and stack) with its class as `error.type`, and rethrows.
 
 The helpers never log; see [Errors](#errors).
+
+### Attribute keys
+
+Every attribute key that the server sets on a span, a span event, a metric, or the resource is a constant in `packages/server/src/attributes.ts`. Prometheus labels, alert rules, and dashboards match these strings, so a key's string never changes. Tests assert on the literal strings, not the constants, so a changed string fails a test.
+
+A constant's name is `ATTR_` followed by the key in upper case, with each dot replaced by an underscore: `airway.ingest.poll.outcome` becomes `ATTR_AIRWAY_INGEST_POLL_OUTCOME`. This matches `@opentelemetry/semantic-conventions`.
+
+For a standard OpenTelemetry key, re-export the package's constant when its main entry point exports it. Copy a key that only the package's `incubating` entry point has, such as `gen_ai.tool.name`, as a string constant. That entry point can change incompatibly in a minor release, and the package's README recommends copying from it.
+
+A key with a variable last part, such as `airway.skipped.<reason>`, is a function that takes that part and returns the key.
 
 ### Worker traces
 

@@ -13,6 +13,7 @@ import { readMeta, type StoredMeta } from "./meta.ts";
 import { ImportMetrics } from "./metrics.ts";
 import type { SeenFile } from "./readiness.ts";
 import type { ImportedFile } from "./versions.ts";
+import { ATTR_AIRWAY_INGEST_POLL_OUTCOME } from "../attributes.ts";
 
 /** Defines the wait between the end of one poll and the start of the next. */
 export const POLL_INTERVAL = Temporal.Duration.from({ minutes: 5 });
@@ -192,10 +193,10 @@ async function poll(state: PollerState): Promise<PollOutcome["kind"]> {
       ),
     )
       .andTee(({ kind }) => {
-        span.setAttribute("airway.ingest.poll.outcome", kind);
+        span.setAttribute(ATTR_AIRWAY_INGEST_POLL_OUTCOME, kind);
       })
       .orTee(() => {
-        span.setAttribute("airway.ingest.poll.outcome", "failed");
+        span.setAttribute(ATTR_AIRWAY_INGEST_POLL_OUTCOME, "failed");
       }),
   ).match(
     (outcome) => {

@@ -9,6 +9,18 @@ import type { AppContext } from "../runtime/context.ts";
 import { inSpan } from "../telemetry.ts";
 import type { EveFile } from "./events.ts";
 import type { ReadyFile, RejectedFile } from "./versions.ts";
+import {
+  ATTR_AIRWAY_FILE_KIND,
+  ATTR_AIRWAY_FILE_PATH,
+  ATTR_AIRWAY_NIGHT,
+  ATTR_AIRWAY_SEGMENTS,
+  ATTR_AIRWAY_SEGMENT_WARNINGS,
+  ATTR_AIRWAY_SEGMENT_WARNING_END,
+  ATTR_AIRWAY_SEGMENT_WARNING_KIND,
+  ATTR_AIRWAY_SEGMENT_WARNING_START,
+  ATTR_AIRWAY_SESSIONS,
+  ATTR_AIRWAY_SESSIONS_APPROXIMATE,
+} from "../attributes.ts";
 
 /**
  * Narrows `ReadyFile` to a BRP or PLD file whose header and size check the readiness check
@@ -147,16 +159,16 @@ export function planSegments({ night, zone, day, files }: SegmentInputs): NightS
 
 function warningAttributes(warning: SegmentWarning): Attributes {
   const attributes = {
-    "airway.segment_warning.kind": warning.kind,
-    "airway.file.path": warning.path,
+    [ATTR_AIRWAY_SEGMENT_WARNING_KIND]: warning.kind,
+    [ATTR_AIRWAY_FILE_PATH]: warning.path,
   };
 
   return warning.kind === "header_only"
-    ? { ...attributes, "airway.file.kind": warning.fileKind }
+    ? { ...attributes, [ATTR_AIRWAY_FILE_KIND]: warning.fileKind }
     : {
         ...attributes,
-        "airway.segment_warning.start": warning.start.toString(),
-        "airway.segment_warning.end": warning.end.toString(),
+        [ATTR_AIRWAY_SEGMENT_WARNING_START]: warning.start.toString(),
+        [ATTR_AIRWAY_SEGMENT_WARNING_END]: warning.end.toString(),
       };
 }
 
@@ -173,11 +185,11 @@ export function buildNight(ctx: Pick<AppContext, "logger">, input: SegmentInputs
     const planned = planSegments(input);
 
     span.setAttributes({
-      "airway.night": night,
-      "airway.segments": planned.segments.length,
-      "airway.sessions": planned.sessions.length,
-      "airway.sessions.approximate": planned.approximate,
-      "airway.segment_warnings": planned.warnings.length,
+      [ATTR_AIRWAY_NIGHT]: night,
+      [ATTR_AIRWAY_SEGMENTS]: planned.segments.length,
+      [ATTR_AIRWAY_SESSIONS]: planned.sessions.length,
+      [ATTR_AIRWAY_SESSIONS_APPROXIMATE]: planned.approximate,
+      [ATTR_AIRWAY_SEGMENT_WARNINGS]: planned.warnings.length,
     });
 
     for (const warning of planned.warnings) {

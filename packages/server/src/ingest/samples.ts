@@ -9,6 +9,11 @@ import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { readEdfFile, type EdfFileError, type FileCheck } from "./edf.ts";
 import type { PlannedNight } from "./segments.ts";
+import {
+  ATTR_AIRWAY_INGEST_FILES,
+  ATTR_AIRWAY_INGEST_ROWS,
+  ATTR_AIRWAY_NIGHT,
+} from "../attributes.ts";
 
 /** Names a column of the samples table that holds a PLD signal. */
 export type SampleColumn = (typeof PLD_SAMPLE_COLUMNS)[number][1];
@@ -86,7 +91,10 @@ export function readSamples(
   );
 
   return inSpanAsync("ingest.samples", (span) => {
-    span.setAttributes({ "airway.night": night.toString(), "airway.ingest.files": plds.length });
+    span.setAttributes({
+      [ATTR_AIRWAY_NIGHT]: night.toString(),
+      [ATTR_AIRWAY_INGEST_FILES]: plds.length,
+    });
 
     return ResultAsync.combine(
       plds.map(({ segment, session, path }) =>
@@ -103,7 +111,7 @@ export function readSamples(
       const blocks = read.map(({ block }) => block);
 
       span.setAttribute(
-        "airway.ingest.rows",
+        ATTR_AIRWAY_INGEST_ROWS,
         blocks.reduce((sum, { ts }) => sum + ts.length, 0),
       );
 

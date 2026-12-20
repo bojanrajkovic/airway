@@ -13,6 +13,12 @@ import { err, ok, ResultAsync, type Result } from "neverthrow";
 import { DatabaseError } from "pg";
 import type { Logger } from "../logger.ts";
 import { inSpanAsync } from "../telemetry.ts";
+import {
+  ATTR_AIRWAY_CHANNEL,
+  ATTR_AIRWAY_NOTES_COUNT,
+  ATTR_AIRWAY_NOTE_CATEGORY,
+  ATTR_AIRWAY_NOTE_ID,
+} from "../attributes.ts";
 
 /** Holds the fields of a note that `validateNote` checks. */
 export type CheckedNote = Pick<
@@ -200,8 +206,8 @@ export class NotesService {
   add(input: AddNote, author: Author): ResultAsync<Note, NoteError> {
     return inSpanAsync("notes.add", (span) => {
       span.setAttributes({
-        "airway.note.category": input.category,
-        "airway.channel": author.channel,
+        [ATTR_AIRWAY_NOTE_CATEGORY]: input.category,
+        [ATTR_AIRWAY_CHANNEL]: author.channel,
       });
 
       const note = {
@@ -229,7 +235,7 @@ export class NotesService {
         )
         .andThen(this.first)
         .map((note) => {
-          span.setAttribute("airway.note.id", note.id);
+          span.setAttribute(ATTR_AIRWAY_NOTE_ID, note.id);
 
           return note;
         });
@@ -239,7 +245,7 @@ export class NotesService {
   /** Returns the note with this ID. A deleted note has `deletedAt` set. */
   get(id: number): ResultAsync<Note, NoteError> {
     return inSpanAsync("notes.get", (span) => {
-      span.setAttribute("airway.note.id", id);
+      span.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
       return this.attempt(
         this.db
@@ -273,7 +279,7 @@ export class NotesService {
           .orderBy(desc(notes.firstNight), desc(notes.id))
           .then((rows) => rows),
       ).map((found) => {
-        span.setAttribute("airway.notes.count", found.length);
+        span.setAttribute(ATTR_AIRWAY_NOTES_COUNT, found.length);
 
         return found;
       }),
@@ -287,7 +293,7 @@ export class NotesService {
    */
   update({ id, ...patch }: UpdateNote, author: Author): ResultAsync<Note, NoteError> {
     return inSpanAsync("notes.update", (span) => {
-      span.setAttribute("airway.note.id", id);
+      span.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
       // The row lock makes a second edit of the same note wait, so each edit checks the fields that
       // the edit before it saved.
@@ -320,7 +326,7 @@ export class NotesService {
       return this.attempt(edit)
         .andThen((edited) => edited)
         .map((note) => {
-          span.setAttribute("airway.note.category", note.category);
+          span.setAttribute(ATTR_AIRWAY_NOTE_CATEGORY, note.category);
 
           return note;
         });
@@ -343,7 +349,7 @@ export class NotesService {
     deletedAt: SQL | null,
   ): ResultAsync<Note, NoteError> {
     return inSpanAsync(span, (active) => {
-      active.setAttribute("airway.note.id", id);
+      active.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
       return this.attempt(
         this.db.update(notes).set({ deletedAt }).where(eq(notes.id, id)).returning(),

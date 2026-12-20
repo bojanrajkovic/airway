@@ -30,6 +30,19 @@ import type { Logger } from "../logger.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { isNotFound, readCpapFile, readFailed, type ReadFailed } from "./read.ts";
+import {
+  ATTR_AIRWAY_FILE_PATH,
+  ATTR_EDF_BAD_RECORDS,
+  ATTR_EDF_CHECKSUM,
+  ATTR_EDF_FORMAT,
+  ATTR_EDF_HEADER_COUNT,
+  ATTR_EDF_RECORDS,
+  ATTR_EDF_VERDICT,
+  ATTR_EDF_WARNING_COUNT,
+  ATTR_EDF_WARNING_HEADER_DATE,
+  ATTR_EDF_WARNING_KIND,
+  ATTR_EDF_WARNING_STARTDATE,
+} from "../attributes.ts";
 
 /**
  * Reports why a file in the CPAP data folder couldn't be read or parsed. `path` is the file's path
@@ -49,15 +62,15 @@ export const withPath =
 // a new warning kind has different fields.
 function warningAttributes({ kind, headerDate, startdate }: EdfWarning): Attributes {
   return {
-    "edf.warning.kind": kind,
-    "edf.warning.header_date": headerDate.toString(),
-    "edf.warning.startdate": startdate.toString(),
+    [ATTR_EDF_WARNING_KIND]: kind,
+    [ATTR_EDF_WARNING_HEADER_DATE]: headerDate.toString(),
+    [ATTR_EDF_WARNING_STARTDATE]: startdate.toString(),
   };
 }
 
 // Adds an `edf.warning` span event and a warn log for each header warning.
 function reportWarnings(span: Span, logger: Logger, warnings: readonly EdfWarning[]): void {
-  span.setAttribute("edf.warning_count", warnings.length);
+  span.setAttribute(ATTR_EDF_WARNING_COUNT, warnings.length);
 
   for (const warning of warnings) {
     span.addEvent("edf.warning", warningAttributes(warning));
@@ -80,16 +93,19 @@ export function readEdfHeader(
   const logger = ctx.logger.child({ module: "ingest.edf", path });
 
   return inSpanAsync("edf.read_header", (span) => {
-    span.setAttribute("airway.file.path", path);
+    span.setAttribute(ATTR_AIRWAY_FILE_PATH, path);
 
     return ResultAsync.fromPromise(open(join(ctx.config.cpapDataPath, path), "r"), readFailed(path))
       .andThen((handle) => closeAfter(handle, headerFromHandle(handle, path)))
       .map((file) => {
-        span.setAttributes({ "edf.format": file.header.format, "edf.verdict": file.size.verdict });
+        span.setAttributes({
+          [ATTR_EDF_FORMAT]: file.header.format,
+          [ATTR_EDF_VERDICT]: file.size.verdict,
+        });
         if (file.size.verdict !== "reject") {
           span.setAttributes({
-            "edf.records": file.size.records,
-            "edf.header_count": file.size.header,
+            [ATTR_EDF_RECORDS]: file.size.records,
+            [ATTR_EDF_HEADER_COUNT]: file.size.header,
           });
         }
 
@@ -196,7 +212,7 @@ export function readEdfFile(
   const logger = ctx.logger.child({ module: "ingest.edf", path });
 
   return inSpanAsync("edf.read_file", (span) => {
-    span.setAttribute("airway.file.path", path);
+    span.setAttribute(ATTR_AIRWAY_FILE_PATH, path);
 
     return readCpapFile(ctx, path)
       .andThen((bytes) =>
@@ -218,11 +234,11 @@ export function readEdfFile(
         const { file, check } = read;
 
         span.setAttributes({
-          "edf.format": file.header.format,
-          "edf.records": file.records,
-          "edf.warning_count": file.warnings.length,
-          "edf.checksum": check.checksum,
-          "edf.bad_records": file.badRecords.length,
+          [ATTR_EDF_FORMAT]: file.header.format,
+          [ATTR_EDF_RECORDS]: file.records,
+          [ATTR_EDF_WARNING_COUNT]: file.warnings.length,
+          [ATTR_EDF_CHECKSUM]: check.checksum,
+          [ATTR_EDF_BAD_RECORDS]: file.badRecords.length,
         });
 
         if (check.checksum === FileChecksum.Mismatch) {

@@ -23,6 +23,12 @@ import { readStr, type StrFile } from "./str.ts";
 import { checkVersions, type FileStates, type ImportedFile } from "./versions.ts";
 import { checkStrHistory, writeStr } from "./write-str.ts";
 import { writeNight, writePercentiles } from "./write.ts";
+import {
+  ATTR_AIRWAY_INGEST_NIGHTS_COMMITTED,
+  ATTR_AIRWAY_INGEST_NIGHTS_FAILED,
+  ATTR_AIRWAY_INGEST_NIGHTS_PLANNED,
+  ATTR_AIRWAY_INGEST_NIGHTS_UNUSED,
+} from "../attributes.ts";
 
 /** Counts what one import pass did. */
 export type ImportSummary = {
@@ -249,8 +255,8 @@ function loadPlanned(pass: ImportPass, planned: Planned): ResultAsync<LoadedNigh
 
   pass.metrics.nightsUnused(unused.length);
   pass.span.setAttributes({
-    "airway.ingest.nights_planned": tasks.length,
-    "airway.ingest.nights_unused": unused.length,
+    [ATTR_AIRWAY_INGEST_NIGHTS_PLANNED]: tasks.length,
+    [ATTR_AIRWAY_INGEST_NIGHTS_UNUSED]: unused.length,
   });
 
   return ResultAsync.fromSafePromise(importNights(pass, tasks)).map((outcomes): LoadedNights => ({
@@ -290,7 +296,7 @@ export function loadNights(
     .andThen((scan) => checkVersions(ctx, seen, scan, { now: ctx.clock(), since, imported }))
     .andThen((states): ResultAsync<LoadedNights, ImportError> => {
       if (!states.ready.some(({ kind }) => kind === FileKind.Str)) {
-        pass.span.setAttribute("airway.ingest.nights_planned", 0);
+        pass.span.setAttribute(ATTR_AIRWAY_INGEST_NIGHTS_PLANNED, 0);
 
         return okAsync({ kind: "str_not_ready" });
       }
@@ -324,8 +330,8 @@ export function finishImport(
     .andThen(() => checkStrHistory(pass.ctx, pass.client, pass.schema, planned.str))
     .map((nightsBeforeStr) => {
       pass.span.setAttributes({
-        "airway.ingest.nights_committed": committed.length,
-        "airway.ingest.nights_failed": failed.length,
+        [ATTR_AIRWAY_INGEST_NIGHTS_COMMITTED]: committed.length,
+        [ATTR_AIRWAY_INGEST_NIGHTS_FAILED]: failed.length,
       });
 
       return { planned: tasks, committed: committed.length, failed, nightsBeforeStr };

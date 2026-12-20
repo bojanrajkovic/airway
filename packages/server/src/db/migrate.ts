@@ -7,6 +7,7 @@ import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { withAdvisoryLock, type LockFailure } from "./lock.ts";
 import { query, type Queryable, type QueryError } from "./query.ts";
+import { ATTR_AIRWAY_NOTES_MIGRATIONS_APPLIED } from "../attributes.ts";
 
 // When the lock wait times out, the migration fails with lock_unavailable, and startup tries again.
 const LOCK_TIMEOUT = Temporal.Duration.from({ minutes: 5 });
@@ -86,7 +87,7 @@ export function migrateNotes(
         ),
       )
       .map((migrated) => {
-        span.setAttribute("airway.notes.migrations_applied", migrated.applied);
+        span.setAttribute(ATTR_AIRWAY_NOTES_MIGRATIONS_APPLIED, migrated.applied);
 
         return migrated;
       }),
