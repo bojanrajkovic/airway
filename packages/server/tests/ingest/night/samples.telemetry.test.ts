@@ -4,7 +4,7 @@ import { syntheticNights } from "@airway/synthetic/model";
 import { cpapData } from "@airway/synthetic/cpap-data";
 import { planSegments } from "../../../src/ingest/night/segments.ts";
 import {
-  folderContext,
+  folderCore,
   sampleReader,
   segmentFiles,
   usedDays,
@@ -28,9 +28,9 @@ describe("SampleReader.read", () => {
     }
 
     const plan = planSegments({ night: day.day, zone, day, files: segmentFiles(files, day.day) });
-    const ctx = folderContext(await writeFolder(files));
+    const core = folderCore(await writeFolder(files));
     const { blocks } = (
-      await sampleReader(ctx).read({ night: day.day, zone, segments: plan.segments })
+      await sampleReader(core).read({ night: day.day, zone, segments: plan.segments })
     )._unsafeUnwrap();
 
     const span = spans.getFinishedSpans().find(({ name }) => name === "SampleReader.read");

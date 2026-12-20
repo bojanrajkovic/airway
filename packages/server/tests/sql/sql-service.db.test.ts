@@ -4,19 +4,17 @@ import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { pino } from "pino";
 import { afterEach, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
-import type { AppContext } from "../../src/runtime/context.ts";
-import { QueryRunner } from "../../src/query/run.ts";
+import { QueryRunner, type RunContext } from "../../src/query/run.ts";
 import { SqlService, type RunSql } from "../../src/sql/sql-service.ts";
-import { testContext } from "../support/context.ts";
 
 const { spans } = inMemoryTelemetry();
 
 let pools: Pools | undefined = undefined;
 
-function contextFor(databaseUrl: string): AppContext {
+function contextFor(databaseUrl: string): RunContext {
   pools = createPools({ databaseUrl }, pino({ level: "silent" }));
 
-  return testContext({ db: pools });
+  return { db: pools, logger: pino({ level: "silent" }) };
 }
 
 afterEach(async () => {
@@ -27,7 +25,7 @@ afterEach(async () => {
 
 const options = (cap = 100): RunSql => ({ cap, signal: new AbortController().signal });
 
-const runSql = (ctx: AppContext, text: string, run: RunSql): ReturnType<SqlService["run"]> =>
+const runSql = (ctx: RunContext, text: string, run: RunSql): ReturnType<SqlService["run"]> =>
   new SqlService(new QueryRunner(ctx, "api")).run(text, run);
 
 describe("SqlService.run", () => {

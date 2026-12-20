@@ -2,7 +2,7 @@ import { RuleSet } from "@airway/contract/profile";
 import { describe, expect, it } from "vitest";
 import { NOTHING_IMPORTED, type Imported } from "../src/query/imported-data-service.ts";
 import { toAppStatus } from "../src/status.ts";
-import { testContext } from "./support/context.ts";
+import { testCore } from "./support/core.ts";
 
 const IMPORTED: Imported = {
   deviceModel: "AirSense 11",
@@ -19,7 +19,7 @@ function statusFor(
   now: string,
   adultRulesFrom13 = false,
 ): ReturnType<typeof toAppStatus> {
-  const { config } = testContext();
+  const { config } = testCore();
   const patient = {
     ...config.patient,
     birthDate: Temporal.PlainDate.from(birthDate),
@@ -46,7 +46,7 @@ describe("toAppStatus", () => {
   });
 
   it("returns a null device, nights, and version before the first import", () => {
-    const { deviceModel, nights, derivedVersion } = toAppStatus(testContext(), NOTHING_IMPORTED);
+    const { deviceModel, nights, derivedVersion } = toAppStatus(testCore(), NOTHING_IMPORTED);
 
     expect({ deviceModel, nights, derivedVersion }).toEqual(NOTHING_IMPORTED);
   });

@@ -43,7 +43,7 @@ Pass `instrumentations` to test an instrumentation's settings, as `packages/serv
 
 A package's tests live in its `tests/` folder and mirror `src/`: the tests for `src/query/compile.ts` go in `tests/query/compile.test.ts`. The `tests/` folder has its own `tsconfig.json`, so the Node types that the test helpers bring in never reach `src`. The repo's own tooling tests, such as the lint fixture test, live in the top-level `tests/`.
 
-When more than one package's tests need a helper, it goes in `@airway/testing`, and tests import it as `@airway/testing/<file>`. A helper that only one package uses, such as the server's `testContext()` or the web's screenshot helper, stays in that package's `tests/support/`.
+When more than one package's tests need a helper, it goes in `@airway/testing`, and tests import it as `@airway/testing/<file>`. A helper that only one package uses, such as the server's `testCore()` or the web's screenshot helper, stays in that package's `tests/support/`.
 
 To build an instant from a clock time in the home time zone, use `instantAt(zone, date, time)` from `@airway/testing/time`. `instantAt("America/New_York", "2030-03-10", "15:00")` returns the instant when New York clocks read 15:00 that day, so a test gives the local time instead of working out the UTC offset by hand.
 

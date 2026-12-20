@@ -4,38 +4,54 @@ The server in `packages/server` is one Node process, a Hono app that serves the 
 
 ## Startup and shutdown
 
-`main.ts` passes the command-line arguments to `parseCommand` from `src/runtime/command.ts` before it loads the config:
+`main.ts` reads its command-line arguments before it loads the config:
 
-- With no argument, it starts the server, as below.
-- `rebuild` runs the rebuild command with the remaining arguments and exits with its code ([Ingest](ingest.md#rebuild-command)). It builds `CoreModule`, `DbModule`, `NightPool`, and `IngestModule`, as the server does, but starts only the night pool.
-- With any other argument, `main.ts` writes the usage line `main.js [rebuild [--allow-dropped-nights]]` to stderr and exits with code 2.
+- With no argument, it starts the server.
+- `rebuild` runs the rebuild command with the remaining arguments and exits with its code ([Ingest](ingest.md#rebuild-command)). It builds the same modules as the server, but starts only the night pool.
+- With any other argument, it writes the usage line `main.js [rebuild [--allow-dropped-nights]]` to stderr and exits with code 2.
 
 ```mermaid
-sequenceDiagram
-  participant Main as main.ts
-  participant Server
-  participant HTTP as HTTP listener
-  Main->>Main: loadConfig(), or exit 1
-  Main->>Server: new Server(config, paths): modules, HTTP app
-  Main->>Server: start()
-  Server->>Server: start the night pool, run the warm-up task
-  Server->>HTTP: listen on PORT
-  Note over HTTP: /healthz returns 200, /readyz returns 503
-  par
-    Server->>Server: NotesMigrator: migrate, retry every 2 minutes on failure
-  and
-    Server->>Server: Ingest: rebuild if needed, then poll
+flowchart TD
+  core["CoreModule: config, logger, clock"]
+  db["DbModule: pools, migrator"]
+  night["NightPool"]
+  ingest["IngestModule"]
+  links["LinksModule"]
+  history["HistoryModule"]
+  notes["NotesModule"]
+  web["ChannelModule, web"]
+  mcp["ChannelModule, MCP"]
+  services["createServices, per channel"]
+  ready["ReadinessCheck"]
+  app["createApp"]
+  core --> db & night & ingest & links & history & notes & web & mcp & app
+  db -- "write pool" --> ingest & links & history & notes
+  db -- "api and write pools" --> web
+  db -- "agent and write pools" --> mcp
+  night --> ingest
+  links & history --> web & mcp
+  web & mcp & links & history & notes --> services
+  services --> app
+  db -- "api pool, migrator" --> ready
+  night & ingest --> ready
+  ready --> app
+  subgraph worker["each worker thread"]
+    wcore["CoreModule"] --> compute["NightComputation"]
   end
-  Note over HTTP: /readyz returns 200 once every check passes
-  Main->>Server: SIGTERM or SIGINT: dispose
-  Server->>Server: stop ingest, then the migration retries
-  Server->>HTTP: close
-  Server->>Server: close the night pool, then the database pools
+  night -. "night task" .-> compute
 ```
 
-The `Server` constructor builds only the modules and the HTTP app. `start()` starts the night pool, the listener, the notes migrations, and ingest, in that order. Disposing the server stops them in the reverse order and then closes the database pools.
+`Server` builds these modules in its constructor. A solid arrow means "is passed to". The dotted arrow is the night task that the night pool sends to a worker thread, which builds its own `CoreModule`.
 
-The notes migrations in `dist/migrations/` ([Notes](notes.md#migrations)) and ingest ([Ingest](ingest.md#startup)) run at the same time, because `derived` doesn't depend on `notes`. Both acquire airway's advisory lock, so only one of them runs its locked steps at a time. Ingest reads `derived.meta` without the lock, so it can decide that `derived` is current while a migration waits for the lock. The migrator retries a failed run after 2 minutes. After `unknown_migration`, the migrator stops retrying and logs an error, because a person has to deploy the newer image again.
+`start()` starts the night pool, the HTTP listener, the notes migrations, and ingest, in that order. `/healthz` returns 200 as soon as the listener starts. `/readyz` returns 503 until every [readiness](#readiness) check passes. On SIGTERM or SIGINT, `main.ts` disposes the server, which shuts down in this order:
+
+1. Stops ingest.
+2. Stops the notes migration retries.
+3. Closes the HTTP listener.
+4. Closes the night pool.
+5. Closes the database pools.
+
+The notes migrations ([Notes](notes.md#migrations)) and ingest ([Ingest](ingest.md#startup)) run at the same time, because `derived` doesn't depend on `notes`. Both acquire airway's advisory lock, so only one of them runs its locked steps at a time. The migrator retries a failed run after 2 minutes. When a run fails with `unknown_migration`, the migrator stops retrying and logs an error, because a person has to deploy the newer image again.
 
 Disposing the server waits for a migration, poll, or rebuild in flight. A rebuild can outlast Kubernetes' termination grace period, and Kubernetes then ends it with SIGKILL. Killing a rebuild is safe, because the rebuild swaps in its tables only at its last step. The next pod starts the rebuild over.
 
@@ -59,13 +75,49 @@ Disposing the server waits for a migration, poll, or rebuild in flight. A rebuil
 
 `readinessReasons(inputs)` computes the list. `/readyz` runs the database check on each request, so Kubernetes stops sending traffic to a pod that loses its database. Both endpoints skip authentication and tracing.
 
-## Shared dependencies
+## Ingest flow
 
-`CoreModule` receives the config, creates the root logger, and provides the clock. `DbModule` creates the database pools and the notes migrator. `IngestModule` builds the importer, the rebuilder, the rebuild command, and the `Ingest` loop from `CoreModule`, the write pool, and the night pool.
+```mermaid
+flowchart TD
+  start["Ingest reads derived.meta"] -- "missing, empty, or another version" --> rebuild["Rebuilder: import into derived_next"]
+  start -- "this image's version" --> poll["Poller, every 5 minutes"]
+  poll --> meta{"derived.meta still matches?"}
+  meta -- yes --> scan
+  rebuild --> scan
+  folder[("CPAP data folder")] --> scan["FolderScanner.scan"]
+  scan --> versions["FileVersions.check"]
+  versions --> plan["planNights, planTasks"]
+  plan --> pool["NightPool.run"]
+  pool --> worker["worker thread computes the night"]
+  worker --> write["writeNight, up to 4 connections"]
+  write --> rest["writePercentiles, StrWriter"]
+  rest -- poll --> tables[("derived tables")]
+  rest -- rebuild --> swap["swap derived_next for derived"]
+  swap --> tables
+```
 
-`NotesModule` builds the notes service, `LinksModule` builds the link store, and `HistoryModule` builds the history store. All three write through the write pool. `ChannelModule` builds the services that run one channel's queries, on the `api` pool for the web channel and on the `agent` pool for the MCP channel. Classes receive each dependency as a constructor argument.
+A rebuild loads every night into `derived_next`, then swaps `derived_next` in for `derived`. A poll imports only new and changed files straight into `derived`. Both write through the `write` pool. [Ingest](ingest.md) covers each step.
 
-Tests build an `AppContext` with `testContext()` from `tests/support/context.ts`. That context has synthetic config, a silent logger, a fixed clock, database pools that connect only when a test queries them, and a stub night pool whose `run` returns `worker_failed` for every night. `testApp(ctx, options)` builds the HTTP app with the services that `testServices(ctx)` builds for each channel, as `Server` does.
+## Requests
+
+```mermaid
+sequenceDiagram
+  participant C as client
+  participant A as requireAuthor
+  participant R as tRPC or MCP
+  participant S as channel services
+  participant P as pool
+  C->>A: request to /trpc, /recordings, or /mcp
+  A-->>C: 403 when the identity check fails
+  A->>R: the author and the channel
+  R->>S: call the service for the request's channel
+  S->>P: query or write
+  P-->>S: rows
+  S-->>R: Result
+  R-->>C: response
+```
+
+`requireAuthor` sets the channel: web for `/trpc` and `/recordings`, MCP for `/mcp` ([Auth](auth.md)). The web channel's queries run on the `api` pool, and the MCP channel's queries run on the `agent` pool, so agents can't use up the web app's connections. Writes from either channel go through the `write` pool.
 
 ## Database pools
 

@@ -17,7 +17,7 @@ import {
 import {
   computationFor,
   flipByte,
-  folderContext,
+  folderCore,
   nightTasks,
   synthesizedNights,
   writeFolder,
@@ -31,13 +31,13 @@ describe("NightComputation.compute", () => {
   it("returns each night's sessions, events, samples, and breaths", async () => {
     const synthetic = synthesizedNights([EdgeCaseName.SplitFiles], 2);
     const { rows } = synthetic;
-    const ctx = folderContext(await writeFolder(synthetic.files));
+    const core = folderCore(await writeFolder(synthetic.files));
     const tasks = nightTasks(synthetic);
 
     expect(tasks.length).toBeGreaterThan(0);
 
     for (const task of tasks) {
-      const result = (await computationFor(ctx).compute(task))._unsafeUnwrap();
+      const result = (await computationFor(core).compute(task))._unsafeUnwrap();
       const ofNight = <T extends { night: Temporal.PlainDate }>(list: readonly T[]): T[] =>
         list.filter(({ night }) => night.equals(task.night));
 
@@ -54,13 +54,13 @@ describe("NightComputation.compute", () => {
 
   it("returns the checks and possibly_corrupted that synthesize expects, for damaged and split files", async () => {
     const synthetic = synthesizedNights([EdgeCaseName.DamagedFiles, EdgeCaseName.SplitFiles], 1);
-    const ctx = folderContext(await writeFolder(synthetic.files));
+    const core = folderCore(await writeFolder(synthetic.files));
     const tasks = nightTasks(synthetic);
 
     expect(tasks.some(({ rejected }) => rejected.length > 0)).toBe(true);
 
     for (const task of tasks) {
-      const { checks } = (await computationFor(ctx).compute(task))._unsafeUnwrap();
+      const { checks } = (await computationFor(core).compute(task))._unsafeUnwrap();
       const expected = synthetic.rows.files.filter(
         ({ night, kind }) =>
           night?.equals(task.night) === true &&
@@ -89,7 +89,7 @@ describe("NightComputation.compute", () => {
     // This byte is in the PLD file's first record.
     const files = flipByte(synthetic.files, pld.path, pld.edf.header.headerBytes + 1);
     const { checks } = (
-      await computationFor(folderContext(await writeFolder(files))).compute(task)
+      await computationFor(folderCore(await writeFolder(files))).compute(task)
     )._unsafeUnwrap();
 
     expect(checks.find(({ path }) => path === pld.path)).toEqual({
@@ -110,7 +110,7 @@ describe("NightComputation.compute", () => {
 
     const files = synthetic.files.filter(({ path }) => !path.endsWith(".crc"));
     const { checks } = (
-      await computationFor(folderContext(await writeFolder(files))).compute(task)
+      await computationFor(folderCore(await writeFolder(files))).compute(task)
     )._unsafeUnwrap();
 
     expect(checks.every(({ checksum }) => checksum === FileChecksum.Unchecked)).toBe(true);
@@ -126,11 +126,9 @@ describe("NightComputation.compute", () => {
       throw new Error("expected a night with an EVE file");
     }
 
-    const ctx = folderContext(
-      await writeFolder(synthetic.files.filter(({ path }) => path !== eve)),
-    );
+    const core = folderCore(await writeFolder(synthetic.files.filter(({ path }) => path !== eve)));
 
-    expect((await computationFor(ctx).compute(task))._unsafeUnwrapErr()).toMatchObject({
+    expect((await computationFor(core).compute(task))._unsafeUnwrapErr()).toMatchObject({
       kind: "read_failed",
       path: eve,
     });
@@ -153,7 +151,7 @@ describe("encodeNight", () => {
       throw new Error("expected a night");
     }
 
-    const result = await computationFor(folderContext(await writeFolder(synthetic.files))).compute(
+    const result = await computationFor(folderCore(await writeFolder(synthetic.files))).compute(
       task,
     );
     const expected = asText(result._unsafeUnwrap());

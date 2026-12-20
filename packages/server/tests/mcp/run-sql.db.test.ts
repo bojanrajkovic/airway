@@ -2,13 +2,13 @@ import { agentResult } from "@airway/contract/api/agent";
 import { test, withClient } from "@airway/testing/postgres";
 import type { Client } from "@modelcontextprotocol/client";
 import { expect } from "vitest";
-import { alwaysReady, testContext, testApp } from "../support/context.ts";
+import { alwaysReady, testApp, testCore } from "../support/core.ts";
 import { call, connect } from "../support/mcp.ts";
 import { notesPools } from "../support/notes.ts";
 
 async function clientOn(databaseUrl: string): Promise<Client> {
   const db = await notesPools(databaseUrl);
-  const app = testApp(testContext({ db }), { webRoot: undefined, readiness: alwaysReady });
+  const app = testApp(testCore(), db, { webRoot: undefined, readiness: alwaysReady });
 
   return await connect(async (request) => await app.request(request));
 }

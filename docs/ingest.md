@@ -360,7 +360,7 @@ Structured cloning copies the blocks' typed arrays directly. `encodeNight` lists
 
 ## Night pool
 
-`NightPool` runs `computeNight` for each night in a worker thread from piscina, a worker pool library. Because worker threads compute the nights, a long import never blocks HTTP requests. `NightPool.start()` starts the pool's first thread. Shutdown closes the pool after the listener stops and before the database pools close. `ctx.nightPool.run(task)` computes one night.
+`NightPool` runs `computeNight` for each night in a worker thread from piscina, a worker pool library. Because worker threads compute the nights, a long import never blocks HTTP requests. `NightPool.start()` starts the pool's first thread. Shutdown closes the pool after the listener stops and before the database pools close. `NightPool.run(task)` computes one night.
 
 ```mermaid
 sequenceDiagram

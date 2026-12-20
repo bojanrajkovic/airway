@@ -1,9 +1,9 @@
 import { transformer } from "@airway/contract/transformer";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { alwaysReady, testContext, testApp } from "../support/context.ts";
+import { alwaysReady, testApp, testCore, testPools } from "../support/core.ts";
 
-const app = testApp(testContext(), { webRoot: undefined, readiness: alwaysReady });
+const app = testApp(testCore(), testPools(), { webRoot: undefined, readiness: alwaysReady });
 
 const Success = z.object({ result: z.object({ data: z.unknown() }) });
 

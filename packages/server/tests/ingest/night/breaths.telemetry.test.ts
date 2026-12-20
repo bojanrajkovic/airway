@@ -2,7 +2,7 @@ import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   breathReader,
-  folderContext,
+  folderCore,
   synthesizedNights,
   writeFolder,
 } from "../../support/cpap-folder.ts";
@@ -23,7 +23,7 @@ describe("BreathReader.read", () => {
     }
 
     const { blocks } = (
-      await breathReader(folderContext(await writeFolder(files))).read(plan)
+      await breathReader(folderCore(await writeFolder(files))).read(plan)
     )._unsafeUnwrap();
 
     const span = spans.getFinishedSpans().find(({ name }) => name === "BreathReader.read");

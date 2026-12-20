@@ -2,20 +2,18 @@ import { test } from "@airway/testing/postgres";
 import { pino } from "pino";
 import { afterEach, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
-import { runStatements, type Statement } from "../../src/query/run.ts";
-import type { AppContext } from "../../src/runtime/context.ts";
-import { testContext } from "../support/context.ts";
+import { runStatements, type RunContext, type Statement } from "../../src/query/run.ts";
 
 let pools: Pools | undefined = undefined;
 
 /**
- * Returns a context with the server's own pools. A pool reuses its one idle connection, so two
+ * Returns a run context with the server's own pools. A pool reuses its one idle connection, so two
  * calls in a row use the same connection unless the first call destroyed it.
  */
-function contextFor(databaseUrl: string): AppContext {
+function contextFor(databaseUrl: string): RunContext {
   pools = createPools({ databaseUrl }, pino({ level: "silent" }));
 
-  return testContext({ db: pools });
+  return { db: pools, logger: pino({ level: "silent" }) };
 }
 
 afterEach(async () => {
@@ -26,14 +24,14 @@ afterEach(async () => {
 const never = (): AbortSignal => new AbortController().signal;
 
 /** Runs `statements` on the api pool and returns each statement's rows, or throws on an error. */
-async function rowsOf(ctx: AppContext, ...statements: Statement[]): Promise<unknown[][][]> {
+async function rowsOf(ctx: RunContext, ...statements: Statement[]): Promise<unknown[][][]> {
   const results = await runStatements(ctx, { pool: "api", statements, signal: never() });
 
   return results._unsafeUnwrap().map((result) => result.rows);
 }
 
 /** Returns the backend process ID of the api pool's connection. */
-async function backendOf(ctx: AppContext): Promise<unknown> {
+async function backendOf(ctx: RunContext): Promise<unknown> {
   const [rows] = await rowsOf(ctx, { text: "select pg_backend_pid()" });
 
   return rows?.[0]?.[0];

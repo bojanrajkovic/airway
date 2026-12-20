@@ -8,7 +8,7 @@ import { afterAll, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 import { QueryRunner } from "../../src/query/run.ts";
 import { WaveformService } from "../../src/waveform/waveform-service.ts";
-import { testContext } from "../support/context.ts";
+import { testCore } from "../support/core.ts";
 
 const ZONE = "America/New_York";
 const { nights } = syntheticNights({
@@ -57,7 +57,7 @@ async function service(databaseUrl: string): Promise<WaveformService> {
 
   return new WaveformService(
     new QueryRunner({ db: pools, logger }, "api"),
-    testContext().config,
+    testCore().config,
     logger,
   );
 }

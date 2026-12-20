@@ -2,14 +2,14 @@ import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { poolsForFakeTimers, testApp } from "../support/context.ts";
+import { poolsForFakeTimers, testApp } from "../support/core.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import { test, withClient } from "@airway/testing/postgres";
 import { NotesMigrator } from "../../src/db/migrate.ts";
-import type { AppContext } from "../../src/runtime/context.ts";
+import type { Pools } from "../../src/db/pools.ts";
 import { RETRY } from "../../src/ingest/services/startup.ts";
 import { ReadinessCheck } from "../../src/runtime/startup.ts";
-import { importContext, syntheticFolder } from "../support/cpap-folder.ts";
+import { folderImport, syntheticFolder, type FolderImport } from "../support/cpap-folder.ts";
 import { testIngestLoop } from "../support/ingest.ts";
 
 const migrationsFolder = fileURLToPath(new URL("../../../contract/drizzle", import.meta.url));
@@ -23,38 +23,44 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** Holds a synthetic folder's import and the server's pools. */
+type Fresh = { folder: FolderImport; pools: Pools };
+
 /**
- * Drops every schema that startup creates. Returns a context with a 2-night synthetic folder and a
- * night pool marked ready.
+ * Drops every schema that startup creates. Returns the server's pools and the import of a
+ * 2-night synthetic folder whose night pool reports ready.
  */
-async function freshContext(databaseUrl: string): Promise<AppContext> {
+async function fresh(databaseUrl: string): Promise<Fresh> {
   await withClient(databaseUrl, async (client) => {
     await client.query(
       "drop schema if exists notes cascade; drop schema if exists drizzle cascade; drop schema if exists derived cascade; drop schema if exists derived_next cascade; drop schema if exists derived_old cascade",
     );
   });
 
-  const base = await importContext(syntheticFolder(2));
+  const base = await folderImport(syntheticFolder(2));
   const db = poolsForFakeTimers(databaseUrl);
   onTestFinished(async () => {
     await db[Symbol.asyncDispose]();
   });
 
-  return { ...base, db, nightPool: { ...base.nightPool, ready: true } };
+  return { folder: { ...base, nightPool: { ...base.nightPool, ready: true } }, pools: db };
 }
 
 /** Starts the server's startup work and returns a function that fetches `path` from its app. */
-function started(ctx: AppContext, folder = migrationsFolder): (path: string) => Promise<Response> {
-  const migrator = new NotesMigrator(ctx.db.write.pool, folder, ctx.logger, lockTimeout);
+function started(
+  { folder, pools }: Fresh,
+  migrations = migrationsFolder,
+): (path: string) => Promise<Response> {
+  const migrator = new NotesMigrator(pools.write.pool, migrations, folder.core.logger, lockTimeout);
   migrator.start();
-  const ingest = testIngestLoop(ctx, ctx.db.write.pool, lockTimeout);
+  const ingest = testIngestLoop(folder, pools.write.pool, lockTimeout);
   ingest.start();
   onTestFinished(async () => {
     await migrator[Symbol.asyncDispose]();
     await ingest[Symbol.asyncDispose]();
   });
-  const readiness = new ReadinessCheck(ctx.db.api, ctx.nightPool, migrator, ingest);
-  const app = testApp(ctx, {
+  const readiness = new ReadinessCheck(pools.api, folder.nightPool, migrator, ingest);
+  const app = testApp(folder.core, pools, {
     webRoot: undefined,
     readiness: async () => await readiness.check(),
   });
@@ -65,7 +71,7 @@ function started(ctx: AppContext, folder = migrationsFolder): (path: string) => 
 test("returns 503 from /readyz until the migrations and the rebuild finish, then 200", async ({
   databaseUrl,
 }) => {
-  const fetch = started(await freshContext(databaseUrl));
+  const fetch = started(await fresh(databaseUrl));
 
   expect((await fetch("/readyz")).status).toBe(503);
 
@@ -88,13 +94,13 @@ test("returns 503 from /readyz until the migrations and the rebuild finish, then
 });
 
 test("returns 503 with unknown_migration while /healthz returns 200", async ({ databaseUrl }) => {
-  const ctx = await freshContext(databaseUrl);
+  const setup = await fresh(databaseUrl);
   await withClient(databaseUrl, async (client) => {
     await client.query(
       "create schema drizzle; create table drizzle.__drizzle_migrations (id serial primary key, hash text not null, created_at bigint); insert into drizzle.__drizzle_migrations (hash, created_at) values ('from-a-newer-image', 1)",
     );
   });
-  const fetch = started(ctx);
+  const fetch = started(setup);
 
   await vi.advanceTimersByTimeAsync(0);
   await vi.waitFor(
@@ -112,13 +118,13 @@ test("returns 503 with unknown_migration while /healthz returns 200", async ({ d
 });
 
 test("retries a failed migration run after the retry wait", async ({ databaseUrl }) => {
-  const ctx = await freshContext(databaseUrl);
+  const setup = await fresh(databaseUrl);
   // The folder starts empty, so the first run fails, and the test fills it before the retry.
   const folder = await mkdtemp(join(tmpdir(), "airway-migrations-"));
   onTestFinished(async () => {
     await rm(folder, { recursive: true, force: true });
   });
-  const fetch = started(ctx, folder);
+  const fetch = started(setup, folder);
 
   await vi.advanceTimersByTimeAsync(0);
   // Ingest's rebuild runs at the same time, so the list can also hold derived_rebuilding.

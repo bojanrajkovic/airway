@@ -13,11 +13,9 @@ import { pino } from "pino";
 import { afterAll, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 import { compile, type Compiled } from "../../src/query/compile.ts";
-import { runStatements } from "../../src/query/run.ts";
+import { runStatements, type RunContext } from "../../src/query/run.ts";
 import { classifyGroups, toSeriesRows, type Groups } from "../../src/query/result.ts";
 import { toDisplayRows } from "../../src/query/units.ts";
-import type { AppContext } from "../../src/runtime/context.ts";
-import { testContext } from "../support/context.ts";
 
 const ZONE = "America/New_York";
 const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
@@ -38,12 +36,15 @@ const OPTIONS = {
 };
 const [fallBack, springForward] = nights.slice(5).map(({ night }) => night);
 
-type Loaded = { ctx: AppContext; rows: DerivedRows };
+type Loaded = { ctx: RunContext; rows: DerivedRows };
 
 let pools: Pools | undefined = undefined;
 let loading: Promise<void> | undefined = undefined;
 
-/** Loads the synthetic nights into the file's database once, and returns a context that reads it. */
+/**
+ * Loads the synthetic nights into this test file's database once, and returns a run context that
+ * queries that database.
+ */
 async function loaded(databaseUrl: string): Promise<Loaded> {
   loading ??= withClient(databaseUrl, async (client) => {
     await loadDerived(client, rows, { builtAt: arrivedAt });
@@ -51,7 +52,7 @@ async function loaded(databaseUrl: string): Promise<Loaded> {
   await loading;
   pools ??= createPools({ databaseUrl }, pino({ level: "silent" }));
 
-  return { ctx: testContext({ db: pools }), rows };
+  return { ctx: { db: pools, logger: pino({ level: "silent" }) }, rows };
 }
 
 afterAll(async () => {
@@ -59,7 +60,7 @@ afterAll(async () => {
 });
 
 /** Runs a compiled query's totals statement and returns its rows in display units. */
-async function totalsOf(ctx: AppContext, { totals, columns }: Compiled): Promise<Cell[][]> {
+async function totalsOf(ctx: RunContext, { totals, columns }: Compiled): Promise<Cell[][]> {
   const results = await runStatements(ctx, {
     pool: "api",
     statements: [totals],
@@ -76,7 +77,7 @@ const parsed = (clauses: Clauses): QuerySpec =>
 const compiled = (clauses: Clauses): Compiled => compile(parsed(clauses), OPTIONS);
 
 /** Runs a spec's totals statement and returns its groups in display units. */
-async function groupsOf(ctx: AppContext, clauses: Clauses): Promise<Groups> {
+async function groupsOf(ctx: RunContext, clauses: Clauses): Promise<Groups> {
   const spec = parsed(clauses);
 
   return classifyGroups(await totalsOf(ctx, compile(spec, OPTIONS)), {
@@ -92,7 +93,7 @@ type GroupsAndSeries = Groups & { series: SeriesRow[] };
  * the series rows.
  */
 async function resultOf(
-  ctx: AppContext,
+  ctx: RunContext,
   clauses: Clauses,
   range = OPTIONS.nights,
 ): Promise<GroupsAndSeries> {

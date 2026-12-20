@@ -14,7 +14,7 @@ import type { NightError } from "../../src/waveform/waveform-service.ts";
 import type { AuthorEnv } from "../../src/auth/middleware.ts";
 import { createContext, type ApiServices } from "../../src/trpc/context.ts";
 import { appRouter } from "../../src/trpc/router.ts";
-import { testContext } from "../support/context.ts";
+import { testCore } from "../support/core.ts";
 
 const SPEC = { v: 1, dataset: "events", nights: { last: 7 } } as const;
 const RESULT: QueryResult = {
@@ -139,7 +139,7 @@ function harness(fail?: RunServiceError | NoteError | FindingError | NightError)
       runNow: () => answer(`findings.runNow on ${AUTHOR.channel}`, SNAPSHOT),
     },
   };
-  const core = testContext();
+  const core = testCore();
   const caller = appRouter.createCaller({
     core,
     services,
@@ -386,7 +386,7 @@ describe("createContext", () => {
           await next();
         })
         .get("/", (c) => {
-          picked = createContext(testContext(), services, c).services;
+          picked = createContext(testCore(), services, c).services;
 
           return c.body(null);
         });

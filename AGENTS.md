@@ -8,7 +8,7 @@ This repo, its issues, PR bodies and comments, test plans, and screenshots are a
 
 ## Docs
 
-`docs/` has one page per area, listed in [docs/README.md](docs/README.md). Each page describes how the code works now and leaves out its history. Update the page in the same PR as the change. Don't add pages or subfolders, because work runs in parallel stacks and a fixed set of pages keeps the stacks from colliding.
+`docs/` has one page per area, listed in [docs/README.md](docs/README.md). A page covers what a reader can't learn from the code: the reasons for a design, how the machine and the EDF format behave, conventions, and operating instructions. Each page describes airway as it is now and leaves out its history. Update the page in the same PR as the change. When a PR changes code that a page walks through step by step, delete that walkthrough instead of updating it. Don't add pages or subfolders, because work runs in parallel stacks and a fixed set of pages keeps the stacks from colliding.
 
 Describe the CPAP data folder by what airway finds when it reads the folder, such as a half-written file or a file that changes between polls. Don't say how files get there, because airway doesn't know.
 
@@ -21,7 +21,7 @@ When a doc or issue states how the machine behaves, cite papers, clinical guides
 - Each workspace package lives in `packages/<name>/`. Its code goes in `src/`, and its tests go in `tests/` with the same layout as `src/`.
 - Test helpers that more than one package uses go in `@airway/testing`.
 - Every dependency's version lives in the catalog in `pnpm-workspace.yaml`.
-- Server code reads its config, logger, and clock from the arguments passed to it, never from `process.env` or globals. A module that serves HTTP, such as MCP, exports `routes(…): Hono` from its folder. `routes(…)` takes the modules and services that the module's routes use.
+- Server code reads its config, logger, and clock from its arguments, never from `process.env` or globals. A class takes them as constructor arguments. A function takes as parameters only the values it reads. A module that serves HTTP, such as MCP, exports `routes(…): Hono` from its folder. `routes(…)` takes the modules and services that the module's routes use.
 - A night is a `Temporal.PlainDate`.
 - A function that can fail returns neverthrow's `Result` (or `ResultAsync`) instead of throwing. Handle it with `map`, `andThen`, `orElse`, and `match`, so the compiler checks both outcomes. Don't branch on `isErr()` and then read `.error`. Call `_unsafeUnwrap()` only in tests.
 - The code uses every TypeScript feature, including enums and parameter properties, so Node can't run the `.ts` source directly. Each script or CLI builds with rolldown, like `packages/synthetic/rolldown.config.ts`.

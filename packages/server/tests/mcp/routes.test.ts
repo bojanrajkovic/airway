@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { alwaysReady, testContext, testApp } from "../support/context.ts";
+import { alwaysReady, testApp, testCore, testPools } from "../support/core.ts";
 import { call, connect } from "../support/mcp.ts";
 
-const app = testApp(testContext(), { webRoot: undefined, readiness: alwaysReady });
+const app = testApp(testCore(), testPools(), { webRoot: undefined, readiness: alwaysReady });
 
 describe("/mcp", () => {
   it("lists the tools, marks add_note and save_finding as the ones that write, gives run_sql one `sql` string, and gives save_finding a `short_link` string", async () => {

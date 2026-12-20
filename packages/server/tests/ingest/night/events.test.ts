@@ -8,7 +8,7 @@ import {
   caseNight,
   editEve,
   eventScorer,
-  folderContext,
+  folderCore,
   writeFolder,
 } from "../../support/cpap-folder.ts";
 
@@ -102,11 +102,11 @@ describe("toEvents", () => {
 describe("EventScorer.score", () => {
   it("reads all three EVE files and builds the event rows and night row that the synthetic case expects", async () => {
     const { input, files, rows } = caseNight(EdgeCaseName.SplitFiles);
-    const ctx = folderContext(await writeFolder(files));
+    const core = folderCore(await writeFolder(files));
 
     expect(input.files).toHaveLength(3);
 
-    const scored = (await eventScorer(ctx).score(input))._unsafeUnwrap();
+    const scored = (await eventScorer(core).score(input))._unsafeUnwrap();
     const expected = rows.nights.find(({ night: n }) => n.equals(input.night));
 
     expect(scored.events).toEqual(rows.events.filter((row) => row.night.equals(input.night)));
@@ -120,12 +120,12 @@ describe("EventScorer.score", () => {
 
   it("scores a night with a header-only EVE file the same as the night without that file", async () => {
     const { input, files } = caseNight(EdgeCaseName.SplitFiles);
-    const wholeCtx = folderContext(await writeFolder(files));
-    const whole = (await eventScorer(wholeCtx).score(input))._unsafeUnwrap();
+    const wholeCore = folderCore(await writeFolder(files));
+    const whole = (await eventScorer(wholeCore).score(input))._unsafeUnwrap();
     const counts = await Promise.all(
       input.files.map(
         async (file) =>
-          (await eventScorer(wholeCtx).score({ ...input, files: [file] }))._unsafeUnwrap().events
+          (await eventScorer(wholeCore).score({ ...input, files: [file] }))._unsafeUnwrap().events
             .length,
       ),
     );
@@ -145,11 +145,11 @@ describe("EventScorer.score", () => {
       f.path === target?.path ? { ...f, bytes: headerOnly(f.bytes) } : f,
     );
     const edf = readHeader(emptied.find((f) => f.path === target?.path)?.bytes ?? new Uint8Array());
-    const ctx = folderContext(await writeFolder(emptied));
+    const core = folderCore(await writeFolder(emptied));
     const eveFiles =
       target === undefined ? rest : [{ ...target, edf: edf._unsafeUnwrap() }, ...rest];
-    const scored = (await eventScorer(ctx).score({ ...input, files: eveFiles }))._unsafeUnwrap();
-    const withoutIt = (await eventScorer(ctx).score({ ...input, files: rest }))._unsafeUnwrap();
+    const scored = (await eventScorer(core).score({ ...input, files: eveFiles }))._unsafeUnwrap();
+    const withoutIt = (await eventScorer(core).score({ ...input, files: rest }))._unsafeUnwrap();
 
     expect(edf._unsafeUnwrap().size.verdict).toBe("skip");
     expect(scored.events).toEqual(withoutIt.events);
@@ -168,9 +168,9 @@ describe("EventScorer.score", () => {
       return copy;
     };
 
-    const ctx = folderContext(await writeFolder(editEve(files, corrupt)));
+    const core = folderCore(await writeFolder(editEve(files, corrupt)));
 
-    expect((await eventScorer(ctx).score(input))._unsafeUnwrapErr()).toMatchObject({
+    expect((await eventScorer(core).score(input))._unsafeUnwrapErr()).toMatchObject({
       kind: "bad_annotation",
       path: input.files[0]?.path,
     });
