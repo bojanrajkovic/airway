@@ -45,7 +45,23 @@ typed:     select night, ahi from nights where ahi > 5
 recorded:  select night, ahi from nights where ahi > $1
 ```
 
-Services add their own spans with `inSpan` and `inSpanAsync` from `packages/server/src/telemetry.ts`:
+A class method gets its span from the `@Traced()` decorator in `packages/server/src/telemetry.ts`. The span's name is `Class.method`, such as `LinkService.resolve`, and the decorator reads the class name from the instance each time the method runs. `@Traced("name")` sets the span's name by hand. The method can return a plain value, a `Promise`, a `Result`, or a `ResultAsync`, and the span ends when that value settles. The method sets attributes on the span that `currentSpan()` returns:
+
+```ts
+import { ATTR_AIRWAY_LINK_CODE } from "../attributes.ts";
+import { currentSpan, Traced } from "../telemetry.ts";
+
+export class LinkService {
+  @Traced()
+  resolve(code: string): ResultAsync<ShortLinkTarget, ResolveError> {
+    currentSpan().setAttribute(ATTR_AIRWAY_LINK_CODE, code);
+
+    return this.lookUp(code);
+  }
+}
+```
+
+A plain function, or a closure passed to tRPC, Hono, or piscina, calls `inSpan` or `inSpanAsync` instead. Each helper runs its callback in a span with the name you pass, and passes the span to the callback:
 
 ```ts
 import { ATTR_AIRWAY_NIGHT } from "../attributes.ts";
@@ -60,7 +76,9 @@ function loadNight(ctx: AppContext, night: Temporal.PlainDate): ResultAsync<Nigh
 }
 ```
 
-- An `Ok`, or a plain value from `inSpan`, ends the span and leaves its status unset. Pure work, such as planning a night's segments, can therefore return its value directly.
+`@Traced` and the helpers end a span the same way:
+
+- An `Ok` or a plain value ends the span and leaves its status unset. Pure work, such as planning a night's segments, can therefore return its value directly.
 - An `Err` sets the span's status to error and records its `kind` as `error.type`.
 - A throw sets the status to error, records the exception (its message and stack) with its class as `error.type`, and rethrows.
 

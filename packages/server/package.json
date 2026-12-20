@@ -43,7 +43,10 @@
   "devDependencies": {
     "@airway/synthetic": "workspace:*",
     "@airway/testing": "workspace:*",
+    "@babel/core": "catalog:",
+    "@babel/plugin-proposal-decorators": "catalog:",
     "@modelcontextprotocol/client": "catalog:",
+    "@rolldown/plugin-babel": "catalog:",
     "@tsconfig/node": "catalog:",
     "@tsconfig/strictest": "catalog:",
     "@types/node": "catalog:",

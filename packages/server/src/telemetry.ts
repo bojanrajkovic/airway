@@ -4,6 +4,7 @@ import {
   context,
   defaultTextMapGetter,
   defaultTextMapSetter,
+  INVALID_SPAN_CONTEXT,
   ProxyTracerProvider,
   ROOT_CONTEXT,
   SpanStatusCode,
@@ -51,14 +52,61 @@ export function inSpanAsync<T, E extends Tagged>(
   fn: (span: Span) => ResultAsync<T, E>,
 ): ResultAsync<T, E> {
   return new ResultAsync(
-    tracer.startActiveSpan(name, async (span) => {
-      try {
-        return finish(span, await fn(span));
-      } catch (error) {
-        fail(span, error);
-      }
-    }),
+    tracer.startActiveSpan(name, async (span) => await settle(span, () => fn(span))),
   );
+}
+
+/**
+ * A method decorator that runs the method in an active span, as `inSpan` does. The method can
+ * return a plain value, a `Promise`, a `Result`, or a `ResultAsync`, and the span ends when the
+ * value settles. The method reaches its span through `currentSpan()`.
+ *
+ * `@Traced()` names the span `Class.method`, from the instance's class. `@Traced("name")` sets the
+ * span's name by hand.
+ */
+export function Traced(name?: string) {
+  return <This extends object, Args extends unknown[], R>(
+    method: (this: This, ...args: Args) => R,
+    context: ClassMethodDecoratorContext<This, (this: This, ...args: Args) => R>,
+  ) =>
+    function (this: This, ...args: Args): R {
+      const spanName = name ?? `${this.constructor.name}.${String(context.name)}`;
+
+      return tracer.startActiveSpan(spanName, (span): R => {
+        try {
+          const result = method.apply(this, args);
+          if (result instanceof ResultAsync) {
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- R is this ResultAsync's type
+            return new ResultAsync(settle(span, () => result)) as R;
+          }
+
+          if (result instanceof Promise) {
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- R is this Promise's type
+            return settle(span, async () => await result) as R;
+          }
+
+          return finish(span, result);
+        } catch (error) {
+          fail(span, error);
+        }
+      });
+    };
+}
+
+const NON_RECORDING = trace.wrapSpanContext(INVALID_SPAN_CONTEXT);
+
+/** Returns the active span, or a non-recording span when no span is active. */
+export function currentSpan(): Span {
+  return trace.getActiveSpan() ?? NON_RECORDING;
+}
+
+/** Ends `span` when the value that `run` returns settles, as `finish` and `fail` do. */
+async function settle<T>(span: Span, run: () => PromiseLike<T>): Promise<T> {
+  try {
+    return finish(span, await run());
+  } catch (error) {
+    fail(span, error);
+  }
 }
 
 // The overloads guarantee that any `Err` checked here wraps a `Tagged` error.

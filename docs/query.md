@@ -504,8 +504,8 @@ The short-link and history methods each run in a span:
 
 | Span | Attributes |
 |---|---|
-| `links.shorten` | `airway.link.kind` (`spec` or `sql`) and `airway.link.code` |
-| `links.resolve` | `airway.link.code`, and `airway.link.kind` when the code has a link |
+| `LinkService.shorten` | `airway.link.kind` (`spec` or `sql`) and `airway.link.code` |
+| `LinkService.resolve` | `airway.link.code`, and `airway.link.kind` when the code has a link |
 | `history.record` | `airway.link.code`, `airway.channel`, `airway.history.rows`, and `airway.history.truncated` |
 | `history.list` | `airway.history.entries`, the number of runs on the page |
 

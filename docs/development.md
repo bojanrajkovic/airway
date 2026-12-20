@@ -26,6 +26,8 @@ You need [mise](https://mise.jdx.dev) and a container runtime, [Podman](https://
 
 `pnpm dev`, `pnpm synth`, and the image build compile TypeScript into bundles with rolldown, and Node runs only the bundles, so code can use any TypeScript syntax, including enums and parameter properties.
 
+rolldown can't compile standard decorators, such as `@Traced()`, so a Babel step compiles them with `@babel/plugin-proposal-decorators`. `packages/server/rolldown.config.ts` exports the plugin. The server build runs it, and the root `vitest.config.ts` runs it on the tests. The plugin runs only on server files that contain a decorator, and rolldown compiles the rest.
+
 Declare a class's private members with TypeScript's `private` modifier instead of a `#` prefix. When a constructor parameter becomes a field with the same type, declare it as a parameter property: `constructor(private readonly runner: QueryRunner) {}`. A parameter property can't declare a `#` field, so `private` gives every private member the same syntax.
 
 End a class's name with its role. A `Service` runs a query or writes data for the API, and a `Store`, such as `HistoryStore`, saves and reads the rows of its own table. Name an ingest class for what it does instead.
