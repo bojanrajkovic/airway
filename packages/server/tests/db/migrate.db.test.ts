@@ -2,10 +2,11 @@ import { fileURLToPath } from "node:url";
 import { pino } from "pino";
 import { expect, onTestFinished } from "vitest";
 import { test, withClient } from "@airway/testing/postgres";
-import { migrateNotes } from "../../src/db/migrate.ts";
+import { NotesMigrator } from "../../src/db/migrate.ts";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 
 const folder = fileURLToPath(new URL("../../../contract/drizzle", import.meta.url));
+const silent = pino({ level: "silent" });
 
 // The tests in this file share one database, so each test first drops the `notes` and `drizzle` schemas.
 async function freshPools(databaseUrl: string): Promise<Pools> {
@@ -14,7 +15,7 @@ async function freshPools(databaseUrl: string): Promise<Pools> {
       "drop schema if exists notes cascade; drop schema if exists drizzle cascade",
     );
   });
-  const db = createPools({ databaseUrl }, pino({ level: "silent" }));
+  const db = createPools({ databaseUrl }, silent);
   onTestFinished(async () => {
     await db[Symbol.asyncDispose]();
   });
@@ -27,8 +28,10 @@ test("applies every migration to a fresh database and skips them all on the seco
 }) => {
   const db = await freshPools(databaseUrl);
 
-  expect((await migrateNotes({ db }, { folder }))._unsafeUnwrap()).toEqual({ applied: 1 });
-  expect((await migrateNotes({ db }, { folder }))._unsafeUnwrap()).toEqual({ applied: 0 });
+  const migrator = new NotesMigrator(db.write.pool, folder, silent);
+
+  expect((await migrator.migrate())._unsafeUnwrap()).toEqual({ applied: 1 });
+  expect((await migrator.migrate())._unsafeUnwrap()).toEqual({ applied: 0 });
 
   const tables = await withClient(
     databaseUrl,
@@ -48,7 +51,7 @@ test("returns unknown_migration and skips every migration when the database has 
     );
   });
 
-  const result = await migrateNotes({ db }, { folder });
+  const result = await new NotesMigrator(db.write.pool, folder, silent).migrate();
 
   expect(result._unsafeUnwrapErr()).toEqual({
     kind: "unknown_migration",

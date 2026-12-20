@@ -25,7 +25,7 @@ sequenceDiagram
   Main->>Main: night pool warm-up
   Note over HTTP: /healthz returns 200, /readyz returns 503
   par
-    Startup->>Startup: migrateNotes(), retried every 2 minutes on failure
+    Startup->>Startup: NotesMigrator: migrate, retry every 2 minutes on failure
   and
     Startup->>Startup: startIngest(): rebuild if needed, then poll
   end
@@ -38,7 +38,7 @@ sequenceDiagram
 
 `createAppContext(config, logger, { nightWorker })` in `src/runtime/context.ts` builds the context and returns it with an `AsyncDisposableStack` that disposes the pools and the night pool. The server adds the listener and the startup work to the same stack, so on SIGTERM or SIGINT the stack disposes them before the pools.
 
-`startServer(ctx, { migrationsFolder })` in `src/runtime/startup.ts` runs the notes migrations from `dist/migrations/` ([Notes](notes.md#migrations)) and starts ingest ([Ingest](ingest.md#startup)) at the same time, because `derived` doesn't depend on `notes`. Both acquire airway's advisory lock, so only one of them runs its locked steps at a time. Ingest reads `derived.meta` without the lock, so it can decide that `derived` is current while a migration waits for the lock. `startServer` retries a failed migration run after 2 minutes. After `unknown_migration`, it stops retrying and logs an error, because a person has to deploy the newer image again.
+`startServer(ctx, { migrationsFolder })` in `src/runtime/startup.ts` starts a `NotesMigrator` on the notes migrations in `dist/migrations/` ([Notes](notes.md#migrations)) and starts ingest ([Ingest](ingest.md#startup)) at the same time, because `derived` doesn't depend on `notes`. Both acquire airway's advisory lock, so only one of them runs its locked steps at a time. Ingest reads `derived.meta` without the lock, so it can decide that `derived` is current while a migration waits for the lock. The migrator retries a failed run after 2 minutes. After `unknown_migration`, the migrator stops retrying and logs an error, because a person has to deploy the newer image again.
 
 Disposing the startup work waits for a migration, poll, or rebuild in flight. A rebuild can outlast Kubernetes' termination grace period, and Kubernetes then ends it with SIGKILL. Killing a rebuild is safe, because the rebuild swaps in its tables only at its last step. The next pod starts the rebuild over.
 
@@ -55,7 +55,7 @@ Disposing the startup work waits for a migration, poll, or rebuild in flight. A 
 | `database_unreachable` | `select 1` on the `api` pool failed or took more than 2 seconds. |
 | `night_pool_not_ready` | The night pool's warm-up task is still running or has failed. |
 | `notes_migrating` | The notes migrations are still running. |
-| `migration_failed` | A migration run failed, and startup retries it in 2 minutes. |
+| `migration_failed` | A migration run failed, and the migrator retries it in 2 minutes. |
 | `unknown_migration` | The database has a migration from a newer image, so this image is a rollback. |
 | `derived_rebuilding` | Ingest is deciding whether to rebuild, or a rebuild is running and queries can't read the old tables. |
 | `derived_blocked` | Ingest's startup loop is blocked. The `reason` field contains the loop's error, such as `nights_dropped`. |
