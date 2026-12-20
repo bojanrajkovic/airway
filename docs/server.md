@@ -7,7 +7,7 @@ The server in `packages/server` is one Node process, a Hono app that serves the 
 `main.ts` reads its command-line arguments before it loads the config:
 
 - With no argument, it starts the server.
-- `rebuild` runs the rebuild command with the remaining arguments and exits with its code ([Ingest](ingest.md#rebuild-command)). It builds the same modules as the server, but starts only the night pool.
+- `rebuild` runs the rebuild command with the remaining arguments and exits with its code ([Ingest](ingest.md#rebuild-command)). The command builds `CoreModule`, `DbModule`, the night pool, and `IngestModule`, but starts only the night pool.
 - With any other argument, it writes the usage line `main.js [rebuild [--allow-dropped-nights]]` to stderr and exits with code 2.
 
 ```mermaid
@@ -51,7 +51,7 @@ flowchart TD
 4. Closes the night pool.
 5. Closes the database pools.
 
-The notes migrations ([Notes](notes.md#migrations)) and ingest ([Ingest](ingest.md#startup)) run at the same time, because `derived` doesn't depend on `notes`. Both acquire airway's advisory lock, so only one of them runs its locked steps at a time. The migrator retries a failed run after 2 minutes. When a run fails with `unknown_migration`, the migrator stops retrying and logs an error, because a person has to deploy the newer image again.
+The notes migrations ([Notes](notes.md#migrations)) and ingest ([Ingest](ingest.md#startup)) run at the same time, because `derived` doesn't depend on `notes`. Both acquire airway's advisory lock, so only one of them runs its locked steps at a time. Ingest reads `derived.meta` without the lock, so a migration never delays ingest's check that `derived` is current. The migrator retries a failed run after 2 minutes. When a run fails with `unknown_migration`, the migrator stops retrying and logs an error, because a person has to deploy the newer image again.
 
 Disposing the server waits for a migration, poll, or rebuild in flight. A rebuild can outlast Kubernetes' termination grace period, and Kubernetes then ends it with SIGKILL. Killing a rebuild is safe, because the rebuild swaps in its tables only at its last step. The next pod starts the rebuild over.
 
@@ -79,21 +79,23 @@ Disposing the server waits for a migration, poll, or rebuild in flight. A rebuil
 
 ```mermaid
 flowchart TD
-  start["Ingest reads derived.meta"] -- "missing, empty, or another version" --> rebuild["Rebuilder: import into derived_next"]
-  start -- "this image's version" --> poll["Poller, every 5 minutes"]
-  poll --> meta{"derived.meta still matches?"}
-  meta -- yes --> scan
-  rebuild --> scan
-  folder[("CPAP data folder")] --> scan["FolderScanner.scan"]
-  scan --> versions["FileVersions.check"]
-  versions --> plan["planNights, planTasks"]
-  plan --> pool["NightPool.run"]
-  pool --> worker["worker thread computes the night"]
-  worker --> write["writeNight, up to 4 connections"]
-  write --> rest["writePercentiles, StrWriter"]
-  rest -- poll --> tables[("derived tables")]
-  rest -- rebuild --> swap["swap derived_next for derived"]
-  swap --> tables
+  folder[("CPAP data folder")]
+  start["Ingest reads derived.meta"]
+  rebuild["rebuild imports all nights"]
+  poll["poll imports new and changed files"]
+  pool["night pool computes each night on a worker thread"]
+  next[("derived_next")]
+  tables[("derived")]
+  start -- "missing, empty, or another version" --> rebuild
+  start -- "this image's version" --> poll
+  rebuild -- "when it finishes" --> poll
+  poll -- "derived.meta is empty" --> rebuild
+  poll -- "derived.meta has another version" --> skip["skip the import"]
+  folder --> rebuild & poll
+  rebuild & poll --> pool
+  pool -- "during a rebuild" --> next
+  pool -- "during a poll" --> tables
+  next -- "swap" --> tables
 ```
 
 A rebuild loads every night into `derived_next`, then swaps `derived_next` in for `derived`. A poll imports only new and changed files straight into `derived`. Both write through the `write` pool. [Ingest](ingest.md) covers each step.
@@ -104,11 +106,11 @@ A rebuild loads every night into `derived_next`, then swaps `derived_next` in fo
 sequenceDiagram
   participant C as client
   participant A as requireAuthor
-  participant R as tRPC or MCP
+  participant R as tRPC, MCP, or the recordings routes
   participant S as channel services
   participant P as pool
   C->>A: request to /trpc, /recordings, or /mcp
-  A-->>C: 403 when the identity check fails
+  A-->>C: 403 when the identity check fails, 503 when the identity provider is unreachable
   A->>R: the author and the channel
   R->>S: call the service for the request's channel
   S->>P: query or write
