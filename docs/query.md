@@ -472,7 +472,7 @@ When `runStatements` sends a cancel, it adds a `query.cancel_sent` event to the 
 
 ## Short links
 
-Every builder query and SQL statement that someone runs gets a short link, `/s/<code>`. `LinkService` stores and resolves them in the `notes.short_links` table.
+Every builder query and SQL statement that someone runs gets a short link, `/s/<code>`. `LinkService` stores and resolves short links in the `notes.short_links` table.
 
 - **Codes.** `shortCode(target)` in `@airway/contract/query/short-code` makes the ten-character code from a SHA-256 hash of the target: a spec's [canonical JSON](#canonical-form), or a statement's text without the white space at its ends. The same target always gets the same code.
 - **`shorten(target)`** inserts the row with `on conflict do nothing`, reads the row back, and returns the code. Concurrent calls with the same target leave one row. If the stored row holds a different target, `shorten` returns `code_collision` and leaves the row unchanged. Two targets share a code with a chance of about 1 in 2^50.
@@ -498,7 +498,7 @@ flowchart TD
 - **Row count.** A builder run records its number of groups plus its number of series rows. A SQL run records its number of rows.
 - **Failed runs.** The short link is stored before the query runs, so a run that fails or is cancelled leaves only its link row. The next run of the same target reuses the link row.
 
-`HistoryStore.list({ before, limit })` in `packages/server/src/history/store.ts` returns a page of runs, newest first, each with the spec or statement that it ran. `before` on the page is the id to pass for the next page, and is null on the last page. A run whose stored spec no longer parses is left out of the page.
+`HistoryStore.list({ before, limit })` returns a page of runs, newest first, each with the spec or statement that it ran. `before` on the page is the id to pass for the next page, and is null on the last page. A run whose stored spec no longer parses is left out of the page.
 
 The short-link and history methods each run in a span:
 

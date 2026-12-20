@@ -7,7 +7,7 @@ import { TRPCError } from "@trpc/server";
 import { errAsync, okAsync, type ResultAsync } from "neverthrow";
 import { describe, expect, it } from "vitest";
 import type { FindingError } from "../../src/findings/findings-service.ts";
-import type { RunsError } from "../../src/history/run-service.ts";
+import type { RunServiceError } from "../../src/history/run-service.ts";
 import type { NoteError } from "../../src/notes/notes-service.ts";
 import type { NightError } from "../../src/waveform/waveform-service.ts";
 import type { ApiServices } from "../../src/trpc/context.ts";
@@ -72,7 +72,7 @@ const IMPORTED = {
 type Harness = { caller: ReturnType<typeof appRouter.createCaller>; calls: string[] };
 
 /** Calls the router with services that record each call. When `fail` is set, every service returns `fail` as its error. */
-function harness(fail?: RunsError | NoteError | FindingError | NightError): Harness {
+function harness(fail?: RunServiceError | NoteError | FindingError | NightError): Harness {
   const calls: string[] = [];
   const answer = <T>(name: string, value: T): ResultAsync<T, never> => {
     calls.push(name);
@@ -204,7 +204,7 @@ describe("the query, sql, links, and history routers", () => {
     expect(calls).toEqual([]);
   });
 
-  it.each<[RunsError, string, string, string]>([
+  it.each<[RunServiceError, string, string, string]>([
     [
       { kind: "sql_error", message: "no such table" },
       "BAD_REQUEST",

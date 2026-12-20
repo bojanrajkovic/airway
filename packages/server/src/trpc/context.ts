@@ -6,7 +6,7 @@ import type { AppContext } from "../runtime/context.ts";
 import type { Channel } from "@airway/contract/author";
 import type { FindingsService } from "../findings/findings-service.ts";
 import type { RunService } from "../history/run-service.ts";
-import type { HistoryStore } from "../history/store.ts";
+import type { HistoryStore } from "../history/history-store.ts";
 import type { LinkService } from "../links/link-service.ts";
 import type { NotesService } from "../notes/notes-service.ts";
 import type { ImportedNightsService } from "../query/imported-nights-service.ts";

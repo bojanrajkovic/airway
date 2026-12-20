@@ -7,8 +7,8 @@ import { test, withClient } from "@airway/testing/postgres";
 import { errAsync, okAsync } from "neverthrow";
 import { pino } from "pino";
 import { describe, expect } from "vitest";
-import { RunService, type RunsServices } from "../../src/history/run-service.ts";
-import { HistoryStore } from "../../src/history/store.ts";
+import { RunService, type RunServiceDependencies } from "../../src/history/run-service.ts";
+import { HistoryStore } from "../../src/history/history-store.ts";
 import { LinkService } from "../../src/links/link-service.ts";
 import type { RunError } from "../../src/query/run.ts";
 import { notesPools } from "../support/notes.ts";
@@ -52,13 +52,13 @@ async function runsOn(databaseUrl: string, fail: Fakes = {}): Promise<Harness> {
   const logger = pino({ level: "silent" });
   const history = new HistoryStore(pools.write.db, logger);
   const caps: number[] = [];
-  const query: RunsServices["query"][Channel] = {
+  const query: RunServiceDependencies["query"][Channel] = {
     run: () =>
       fail.query === undefined
         ? okAsync({ result: RESULT, derivedVersion: 1 })
         : errAsync(fail.query),
   };
-  const sql: RunsServices["sql"][Channel] = {
+  const sql: RunServiceDependencies["sql"][Channel] = {
     run: (_text, { cap }) => {
       caps.push(cap);
 

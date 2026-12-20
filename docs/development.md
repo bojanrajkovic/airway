@@ -28,7 +28,7 @@ You need [mise](https://mise.jdx.dev) and a container runtime, [Podman](https://
 
 Declare a class's private members with TypeScript's `private` modifier instead of a `#` prefix. When a constructor parameter becomes a field with the same type, declare it as a parameter property: `constructor(private readonly runner: QueryRunner) {}`. A parameter property can't declare a `#` field, so `private` gives every private member the same syntax.
 
-A class's name ends in its role. A `Service` runs a query or writes data for the API. A `Store`, such as `HistoryStore`, reads and writes its own tables. An ingest class is named for what it does.
+End a class's name with its role. A `Service` runs a query or writes data for the API, and a `Store`, such as `HistoryStore`, only saves and lists the rows of its own table. Name an ingest class for what it does instead.
 
 ## Workspace
 

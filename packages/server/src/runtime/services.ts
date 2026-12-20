@@ -1,7 +1,7 @@
 import { Channel } from "@airway/contract/author";
 import { FindingsService } from "../findings/findings-service.ts";
 import { RunService } from "../history/run-service.ts";
-import { HistoryStore } from "../history/store.ts";
+import { HistoryStore } from "../history/history-store.ts";
 import { LinkService } from "../links/link-service.ts";
 import { NotesService } from "../notes/notes-service.ts";
 import { ImportedNightsService } from "../query/imported-nights-service.ts";
