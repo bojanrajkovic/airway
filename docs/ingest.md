@@ -465,7 +465,7 @@ flowchart TD
 - The poller logs a warning when `nightsBeforeStr`, the count of nights older than STR.edf's first used day, is above 0 and differs from the last poll's count. A rebuild doesn't reset the last count.
 - When a poll throws, the loop logs the error at `error` and polls again 5 minutes later.
 - The poll runs in a `Poller.poll` span with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. `importFolder` sets the night-count attributes on its `Importer.importPass` span, which is a child of `Poller.poll`. Only a poll that returns an error, such as a failed query, sets the span's status to error. A skipped poll's span ends with an unset status.
-- During a poll, the poller and the importer log through a child logger with a `poll` number that counts up from 1 and keeps counting after a rebuild. `FileVersions`, `EdfFiles`, and `StrWriter` are built once, before the first poll, so their lines include the poll's `trace_id` but not its `poll` number. Skipped, waiting, and idle polls log only at `debug`.
+- Each poll logs through a child logger with a `poll` number that counts up from 1 and keeps counting after a rebuild. Skipped, waiting, and idle polls log only at `debug`.
 
 ## Rebuild
 
