@@ -13,12 +13,12 @@ import {
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../../src/db/lock.ts";
 import { DERIVED_SCHEMA_HASH } from "../../../src/ingest/tables/meta.ts";
-import { LOCK_RETRY_INTERVAL, POLL_INTERVAL } from "../../../src/ingest/services/poller.ts";
+import { LOCK_RETRY_INTERVAL, POLL_INTERVAL, Poller } from "../../../src/ingest/services/poller.ts";
 import type { Rebuilder } from "../../../src/ingest/services/rebuild.ts";
 import { Ingest } from "../../../src/ingest/services/startup.ts";
 import type { AppContext } from "../../../src/runtime/context.ts";
-import { importContext, syntheticFolder } from "../../support/cpap-folder.ts";
-import { testIngestLoop, testPoller } from "../../support/ingest.ts";
+import { firstNightFolder, importContext, syntheticFolder } from "../../support/cpap-folder.ts";
+import { testIngest, testIngestLoop, testPoller } from "../../support/ingest.ts";
 
 const { spans, metricReader } = inMemoryTelemetry();
 
@@ -301,4 +301,44 @@ test("returns derived_empty, stops polling, and returns ingest to rebuilding whe
   expect(lastOutcome()).toBe("derived_empty");
   expect(pollSpans()).toHaveLength(1);
   expect(await count(databaseUrl, "files")).toBe(0);
+});
+
+test("imports a night that failed in a rebuild after a derived_empty poll", async ({
+  databaseUrl,
+}) => {
+  let failing: string | null = null;
+  const { ctx, setNow } = await polling(
+    databaseUrl,
+    2,
+    (night) => night.toString().replaceAll("-", "") === failing,
+  );
+  const { importer, rebuilder } = testIngest(ctx, ctx.db.write.pool);
+  const poller = new Poller(ctx.logger, ctx.clock, ctx.db.write.pool, importer);
+  const rebuild = {
+    allowDroppedNights: false,
+    lockTimeout: Temporal.Duration.from({ seconds: 5 }),
+  };
+  (await rebuilder.run(rebuild))._unsafeUnwrap();
+
+  // This poll remembers every imported file.
+  await poller.poll();
+  failing = await firstNightFolder(databaseUrl);
+  await withClient(databaseUrl, async (client) => {
+    await client.query("truncate derived.meta");
+  });
+  await poller.poll();
+
+  expect(lastOutcome()).toBe("derived_empty");
+
+  (await rebuilder.run(rebuild))._unsafeUnwrap();
+  failing = null;
+
+  expect(await count(databaseUrl, "nights")).toBe(1);
+
+  await poller.poll();
+  setNow(START.add(POLL_INTERVAL));
+  await poller.poll();
+
+  expect(lastOutcome()).toBe("ok");
+  expect(await count(databaseUrl, "nights")).toBe(2);
 });

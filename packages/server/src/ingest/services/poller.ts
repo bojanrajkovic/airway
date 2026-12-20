@@ -96,7 +96,8 @@ const importedVersions = (client: pg.ClientBase): ResultAsync<ImportedFile[], Qu
 /**
  * Imports what changed in the CPAP data folder into derived, one poll per call to `poll()`. It
  * keeps the files it has seen, the poll count, and the last count of nights older than STR.edf
- * between polls. `Ingest` calls `poll()` and decides when to poll again.
+ * between polls. It forgets the files it has seen after a `derived_empty` poll, because ingest
+ * rebuilds next. `Ingest` calls `poll()` and decides when to poll again.
  *
  * Each poll takes airway's advisory lock in try mode. When another session holds the lock, the poll
  * ends as `skipped`. When the poll takes the lock, it runs `importFolder` against derived. After
@@ -148,13 +149,21 @@ export class Poller {
           ),
       ),
     )
-      .andTee((outcome) => {
-        span.setAttribute(ATTR_AIRWAY_INGEST_POLL_OUTCOME, outcome.kind);
-        this.report(log, now, outcome);
+      .andTee(({ kind }) => {
+        span.setAttribute(ATTR_AIRWAY_INGEST_POLL_OUTCOME, kind);
       })
-      .orTee((error) => {
+      .orTee(() => {
         span.setAttribute(ATTR_AIRWAY_INGEST_POLL_OUTCOME, "failed");
+      })
+      .map((outcome) => {
+        this.report(log, now, outcome);
+
+        return outcome;
+      })
+      .mapErr((error) => {
         log.warn({ error }, "poll failed");
+
+        return error;
       });
   }
 
@@ -182,6 +191,9 @@ export class Poller {
 
     if (outcome.kind === "derived_empty") {
       log.warn("derived.meta is missing or empty; skipping the import");
+      // Ingest rebuilds next. A night that fails in that rebuild has no files rows, so the next
+      // poll must not treat its remembered files as unchanged.
+      this.seen.clear();
 
       return;
     }

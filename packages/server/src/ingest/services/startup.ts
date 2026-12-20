@@ -101,6 +101,8 @@ export function afterPoll(kind: PollOutcome["kind"]): AfterPoll {
  * - `polling`: runs one poll, then waits as `afterPoll` decides. A poll that finds derived empty
  *   moves back to `starting`.
  *
+ * The loop is polling exactly when `status()` is `ready`.
+ *
  * `lockTimeout` sets how long a rebuild waits for the advisory lock. Tests shorten it.
  */
 export class Ingest implements AsyncDisposable {
@@ -109,7 +111,6 @@ export class Ingest implements AsyncDisposable {
     async () => await this.pass(),
     (error) => this.threw(error),
   );
-  private phase: Phase = "starting";
   private current: IngestStatus = { kind: "rebuilding" };
   private serving = false;
 
@@ -163,7 +164,7 @@ export class Ingest implements AsyncDisposable {
   }
 
   private async pass(): Promise<Next> {
-    if (this.phase === "polling") {
+    if (this.current.kind === "ready") {
       const kind = await this.poller.poll().match(
         ({ kind }) => kind,
         () => "failed" as const,
@@ -171,7 +172,6 @@ export class Ingest implements AsyncDisposable {
       const { phase, wait } = afterPoll(kind);
 
       if (phase === "starting") {
-        this.phase = phase;
         this.current = { kind: "rebuilding" };
         this.serving = false;
       }
@@ -181,7 +181,6 @@ export class Ingest implements AsyncDisposable {
 
     return await this.startUp().match(
       (): Next => {
-        this.phase = "polling";
         this.current = { kind: "ready" };
         this.serving = true;
 
@@ -197,7 +196,7 @@ export class Ingest implements AsyncDisposable {
   }
 
   private threw(error: unknown): Next {
-    if (this.phase === "polling") {
+    if (this.current.kind === "ready") {
       this.log.error({ err: error }, "poll threw");
 
       return afterPoll("failed").wait;

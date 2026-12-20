@@ -16,18 +16,22 @@ export const testPoller = (ctx: AppContext, write: pg.Pool): Poller =>
   new Poller(ctx.logger, ctx.clock, write, testIngest(ctx, write).importer);
 
 /**
- * Builds an `Ingest` with `testIngest`'s rebuilder and a `testPoller`. A rebuild waits up to
- * `lockTimeout` for the advisory lock. The caller starts it.
+ * Builds an `Ingest` the way `IngestModule` does, with one module's rebuilder and a `Poller` on the
+ * same module's importer. A rebuild waits up to `lockTimeout` for the advisory lock. The caller
+ * starts it.
  */
-export const testIngestLoop = (
+export function testIngestLoop(
   ctx: AppContext,
   write: pg.Pool,
   lockTimeout?: Temporal.Duration,
-): Ingest =>
-  new Ingest(
+): Ingest {
+  const { importer, rebuilder } = testIngest(ctx, write);
+
+  return new Ingest(
     ctx.logger,
     write,
-    testIngest(ctx, write).rebuilder,
-    testPoller(ctx, write),
+    rebuilder,
+    new Poller(ctx.logger, ctx.clock, write, importer),
     lockTimeout,
   );
+}

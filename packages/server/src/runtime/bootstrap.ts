@@ -26,7 +26,6 @@ export class Server implements AsyncDisposable {
   readonly nightPool: NightPool;
   readonly ingest: IngestModule;
   readonly app: Hono;
-  private readonly ctx: AppContext;
   private readonly resources = new AsyncDisposableStack();
 
   constructor(
@@ -37,7 +36,6 @@ export class Server implements AsyncDisposable {
     this.db = this.resources.use(new DbModule(this.core, paths));
     this.nightPool = this.resources.use(new NightPool(config, this.core.logger, paths.nightWorker));
     this.ingest = new IngestModule(this.core, this.db.pools.write.pool, this.nightPool);
-    this.ctx = appContext(this.core, this.db, this.nightPool);
 
     // Until `start()` starts ingest, ingest reports itself as rebuilding.
     const readiness = new ReadinessCheck(
@@ -46,7 +44,7 @@ export class Server implements AsyncDisposable {
       this.db.migrator,
       this.ingest.ingest,
     );
-    this.app = createApp(this.ctx, {
+    this.app = createApp(appContext(this.core, this.db, this.nightPool), {
       webRoot: paths.webRoot,
       readiness: async () => await readiness.check(),
     });
@@ -122,7 +120,7 @@ export async function runRebuild(
   }
 }
 
-// Builds the `AppContext` for ingest and the API from the modules and the night pool.
+// Builds the `AppContext` for the API from the modules and the night pool.
 function appContext(core: CoreModule, db: DbModule, nightPool: NightPool): AppContext {
   return {
     config: core.config,
