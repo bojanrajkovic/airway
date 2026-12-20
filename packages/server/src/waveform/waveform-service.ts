@@ -166,12 +166,14 @@ export type RecordingsError = NightError | FileChanged | { kind: "unreadable"; c
 export type WaveformLink = { link: string };
 
 export class WaveformService {
+  private readonly ctx: Pick<AppContext, "config">;
   private readonly logger: Logger;
 
   constructor(
     private readonly runner: QueryRunner,
-    private readonly ctx: Pick<AppContext, "config" | "logger">,
+    ctx: Pick<AppContext, "config" | "logger">,
   ) {
+    this.ctx = ctx;
     this.logger = ctx.logger.child({ module: "waveform" });
   }
 
