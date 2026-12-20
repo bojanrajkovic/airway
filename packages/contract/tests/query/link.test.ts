@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { spec } from "../../src/query/arbitrary.ts";
 import { canonicalize } from "../../src/query/canonical.ts";
@@ -32,8 +32,8 @@ describe("toExploreUrl", () => {
 });
 
 describe("parseExploreQuery", () => {
-  it("reads back the query a link was made from", () => {
-    fc.assert(
+  it("reads back the query a link was made from", async () => {
+    await fc.assert(
       fc.property(spec, (generated) => {
         // A generated spec can be too long for a link, so it has no link to read back.
         fc.pre(toExploreUrl(generated).isOk());

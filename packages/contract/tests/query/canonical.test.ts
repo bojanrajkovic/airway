@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { spec, specInput } from "../../src/query/arbitrary.ts";
 import { canonicalJson, canonicalize } from "../../src/query/canonical.ts";
@@ -152,8 +152,8 @@ describe("canonicalize", () => {
     ).toEqual(breakdowns);
   });
 
-  it("gives a spec that parses back to the same canonical form", () => {
-    fc.assert(
+  it("gives a spec that parses back to the same canonical form", async () => {
+    await fc.assert(
       fc.property(spec, (generated) => {
         const canonical = canonicalize(generated);
 
@@ -162,8 +162,8 @@ describe("canonicalize", () => {
     );
   });
 
-  it("gives the same JSON whatever order the keys were written in", () => {
-    fc.assert(
+  it("gives the same JSON whatever order the keys were written in", async () => {
+    await fc.assert(
       fc.property(specInput, (input) => {
         expect(canonicalJson(parsed(reversed(input)))).toBe(canonicalJson(parsed(input)));
       }),

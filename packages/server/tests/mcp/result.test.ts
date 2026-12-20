@@ -5,7 +5,7 @@ import {
   agentResult,
   type AgentResult,
 } from "@airway/contract/api/agent";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { toolResult } from "../../src/mcp/result.ts";
 
@@ -60,8 +60,8 @@ describe("toolResult", () => {
     });
   });
 
-  it("keeps the JSON within the character limit, returns a prefix of the rows, and sets `truncated` when it drops any", () => {
-    fc.assert(
+  it("keeps the JSON within the character limit, returns a prefix of the rows, and sets `truncated` when it drops any", async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.array(fc.oneof(fc.string({ maxLength: 400 }), fc.double({ noNaN: true })))),
         fc.option(fc.webUrl(), { nil: undefined }),

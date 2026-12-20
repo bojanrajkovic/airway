@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { isReadable, readHeader, recordBytes } from "../src/header.ts";
 import {
@@ -198,8 +198,8 @@ describe("signalView", () => {
     };
   }
 
-  it("returns the values that readRecords returns for any stretch of samples", () => {
-    fc.assert(
+  it("returns the values that readRecords returns for any stretch of samples", async () => {
+    await fc.assert(
       fc.property(anyRead, ({ records, stretch: [from, to] }) => {
         const { decoded, view } = read(records);
 
@@ -209,8 +209,8 @@ describe("signalView", () => {
     );
   });
 
-  it("returns the lowest and highest in-range value of each bucket, and NaN for a bucket whose values are all out of range", () => {
-    fc.assert(
+  it("returns the lowest and highest in-range value of each bucket, and NaN for a bucket whose values are all out of range", async () => {
+    await fc.assert(
       fc.property(anyRead, ({ records, stretch: [from, to], perBucket }) => {
         const { decoded, view } = read(records);
         const buckets = Array.from({ length: Math.ceil((to - from) / perBucket) }, (_, i) =>

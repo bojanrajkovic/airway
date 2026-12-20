@@ -148,8 +148,8 @@ catalogs:
       specifier: 3.1.0
       version: 3.1.0
     fast-check:
-      specifier: 4.11.1
-      version: 4.11.1
+      specifier: 5.0.1
+      version: 5.0.1
     hono:
       specifier: 5.0.3
       version: 5.0.3
@@ -364,7 +364,7 @@ importers:
         version: 0.31.11
       fast-check:
         specifier: 'catalog:'
-        version: 4.11.1
+        version: 5.0.1
       pg:
         specifier: 'catalog:'
         version: 8.23.1
@@ -392,7 +392,7 @@ importers:
         version: 26.6.12
       fast-check:
         specifier: 'catalog:'
-        version: 4.11.1
+        version: 5.0.1
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
@@ -507,7 +507,7 @@ importers:
         version: 1.2.5
       fast-check:
         specifier: 'catalog:'
-        version: 4.11.1
+        version: 5.0.1
       rolldown:
         specifier: 'catalog:'
         version: 1.5.1
@@ -714,7 +714,7 @@ importers:
         version: 0.7.1
       fast-check:
         specifier: 'catalog:'
-        version: 4.11.1
+        version: 5.0.1
       pino-pretty:
         specifier: 'catalog:'
         version: 13.2.0
@@ -3541,9 +3541,9 @@ packages:
   extend@3.0.2:
     resolution: {integrity: sha512-fjquC59cD7CyW6urNXK0FBufkZcoiGG80wTuPujX590cB5Ttln20E2UB4S/WARVqhXffZl2LNgS+gQdPIIim/g==}
 
-  fast-check@4.11.1:
-    resolution: {integrity: sha512-Kj5b8mS4aSm19XLX0jMewF+uixh57G8Uw2kE5vhjXETUuJzAQ6r3j3c3intUplKjbw4q8nq9UkBHeSHw4gw5tA==}
-    engines: {node: '>=12.17.0'}
+  fast-check@5.0.1:
+    resolution: {integrity: sha512-QhqzI5HwDBlYie0+RelgFvb/M8vadSaq23nAGsVU8KDYrVAog+2xMJ7OOLLhQEsCR4hjQ+UMSNMXaBBnKjZ7fA==}
+    engines: {node: '>=22.12.0'}
 
   fast-copy@4.3.4:
     resolution: {integrity: sha512-o+7Dj5GG97OeQdPAVAo9EQE3O8YmRqUjCg0iqk9P2xH3IXI7rQPRyanWdoqK1QIzGje1oKF+kQudEStF93atyw==}
@@ -7472,7 +7472,7 @@ snapshots:
 
   extend@3.0.2: {}
 
-  fast-check@4.11.1:
+  fast-check@5.0.1:
     dependencies:
       pure-rand: 8.4.2
 

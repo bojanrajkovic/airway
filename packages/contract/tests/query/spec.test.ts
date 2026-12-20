@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { spec, specInput } from "../../src/query/arbitrary.ts";
 import { granularityOf, parseSpec } from "../../src/query/spec.ts";
@@ -311,16 +311,16 @@ describe("parseSpec", () => {
     expect(parseSpec({ ...events, ...range }).isOk()).toBe(true);
   });
 
-  it("accepts every spec the generator writes", () => {
-    fc.assert(
+  it("accepts every spec the generator writes", async () => {
+    await fc.assert(
       fc.property(specInput, (input) => {
         expect(parseSpec(input).isOk()).toBe(true);
       }),
     );
   });
 
-  it("returns a parsed spec unchanged when it's parsed again", () => {
-    fc.assert(
+  it("returns a parsed spec unchanged when it's parsed again", async () => {
+    await fc.assert(
       fc.property(spec, (parsed) => {
         expect(parseSpec(parsed)._unsafeUnwrap()).toEqual(parsed);
       }),

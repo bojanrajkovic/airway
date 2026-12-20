@@ -2,7 +2,7 @@ import { spec as anySpec } from "@airway/contract/query/arbitrary";
 import { CalculationOp, LIMITS, parseSpec, type QuerySpec } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
 import { Comparison, Granularity } from "@airway/contract/registry/define";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   autoStep,
@@ -90,8 +90,8 @@ describe("switchDataset", () => {
     expect(removed).toStrictEqual([]);
   });
 
-  it("returns a spec that parseSpec accepts, for any spec and any dataset", () => {
-    fc.assert(
+  it("returns a spec that parseSpec accepts, for any spec and any dataset", async () => {
+    await fc.assert(
       fc.property(anySpec, fc.constantFrom(...DATASETS), (spec, { name }) => {
         const switched = switchDataset(spec, name).spec;
 
@@ -230,7 +230,7 @@ describe("setCalculation", () => {
     });
   });
 
-  it("returns a valid spec for any operation and column from the choice lists", () => {
+  it("returns a valid spec for any operation and column from the choice lists", async () => {
     const edit = specAndIndex("calculations").chain(({ spec, index }) =>
       fc.constantFrom(...operationChoices(spec, index)).chain((op) =>
         fc.record({
@@ -246,7 +246,7 @@ describe("setCalculation", () => {
       ),
     );
 
-    fc.assert(
+    await fc.assert(
       fc.property(edit, ({ spec, index, next }) => {
         expect(setCalculation(spec, index, next).isOk()).toBe(true);
       }),
@@ -281,8 +281,8 @@ describe("removeCalculation", () => {
     expect(removed.orders).toStrictEqual([]);
   });
 
-  it("returns a valid spec for any spec and any of its calculations", () => {
-    fc.assert(
+  it("returns a valid spec for any spec and any of its calculations", async () => {
+    await fc.assert(
       fc.property(anySpec, fc.nat({ max: LIMITS.calculations - 1 }), (spec, index) => {
         expect(parseSpec(removeCalculation(spec, index)).isOk()).toBe(true);
       }),
@@ -321,8 +321,8 @@ describe("setBreakdown and removeBreakdown", () => {
     expect(removed.havings).toStrictEqual(eventsQuery().havings);
   });
 
-  it("returns a valid spec for any column from the choice list, and for any removal", () => {
-    fc.assert(
+  it("returns a valid spec for any column from the choice list, and for any removal", async () => {
+    await fc.assert(
       fc.property(specAndIndex("breakdowns"), fc.nat(), ({ spec, index }, pick) => {
         const choices = breakdownChoices(spec, index);
         const column = choices[pick % Math.max(choices.length, 1)];

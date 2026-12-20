@@ -1,6 +1,6 @@
 import { spec as anySpec } from "@airway/contract/query/arbitrary";
 import { parseSpec, type Filter, type QuerySpec } from "@airway/contract/query/spec";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { compile, type Compiled } from "../../src/query/compile.ts";
 
@@ -460,8 +460,8 @@ function swapped(filter: Filter, hostile: string): Filter {
 }
 
 describe("compile, for any spec", () => {
-  test("writes the same SQL text for any filter and having values, and binds each value", () => {
-    fc.assert(
+  test("writes the same SQL text for any filter and having values, and binds each value", async () => {
+    await fc.assert(
       fc.property(anySpec, HOSTILE, (spec: QuerySpec, hostile) => {
         // The parser rejects free text, so the test builds the hostile spec without calling the parser.
         const changed: QuerySpec = {
