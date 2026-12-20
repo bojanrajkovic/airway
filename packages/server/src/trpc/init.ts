@@ -7,7 +7,7 @@ import { getHTTPStatusCodeFromError } from "@trpc/server/http";
 import {
   ATTR_ERROR_TYPE,
   ATTR_RPC_METHOD,
-  ATTR_RPC_SYSTEM,
+  ATTR_RPC_SYSTEM_NAME,
   ATTR_TRPC_TYPE,
 } from "../attributes.ts";
 import { HistogramMetric } from "../metrics.ts";
@@ -18,7 +18,7 @@ const t = initTRPC.context<TrpcContext>().create({ transformer });
 const tracer = trace.getTracer("airway");
 
 type CallAttributes = {
-  [ATTR_RPC_SYSTEM]: "trpc";
+  [ATTR_RPC_SYSTEM_NAME]: "trpc";
   [ATTR_RPC_METHOD]: string;
   [ATTR_ERROR_TYPE]?: TRPCError["code"];
 };
@@ -43,7 +43,7 @@ const failure = (
  * queries and note text.
  */
 const observed = t.middleware(async ({ path, type, ctx, next }) => {
-  const attributes = { [ATTR_RPC_SYSTEM]: "trpc", [ATTR_RPC_METHOD]: path } as const;
+  const attributes = { [ATTR_RPC_SYSTEM_NAME]: "trpc", [ATTR_RPC_METHOD]: path } as const;
 
   return await tracer.startActiveSpan(`trpc.${path}`, async (span) => {
     span.setAttributes({ ...attributes, [ATTR_TRPC_TYPE]: type });
