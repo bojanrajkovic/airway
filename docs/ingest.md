@@ -402,9 +402,9 @@ If a statement fails, the transaction rolls back and the night keeps its previou
 
 ## Import pass
 
-`importFolder(ctx, { client, pool, schema }, { imported, seen, since }, metrics)` runs one import pass into `schema`. Polls run it against `derived`, with `imported` read from the `files` table.
+`Importer.importFolder({ client, pool, schema }, { imported, seen, since }, metrics, logger)` runs one import pass into `schema`. Polls run it against `derived`, with `imported` read from the `files` table.
 
-A pass runs three functions in order. `loadNights(pass, { imported, seen, since })` runs the steps up to and including the night writes. `recomputePercentiles(pass, loaded)` recomputes the percentiles of the nights that committed. `finishImport(pass, loaded)` runs the steps after the percentiles. `importFolder` runs the three in order inside `importPass`, which opens the pass's span and records the pass's duration. A [rebuild](#rebuild) calls `importPass` and runs `loadNights` and `finishImport` itself. Between them it builds the indexes, adds the foreign keys, and fills the percentiles on several connections. The rebuild's pass writes to `derived_next` and starts with an empty `imported`.
+A pass runs three steps in order. `loadNights(pass, { imported, seen, since })` runs the steps up to and including the night writes. `recomputePercentiles(pass, loaded)` recomputes the percentiles of the nights that committed. `finishImport(pass, loaded)` runs the steps after the percentiles. `importFolder` runs the three in order inside `importPass`, which opens the pass's span and records the pass's duration. A [rebuild](#rebuild) calls `importPass` and runs `loadNights` and `finishImport` itself. Between them it builds the indexes, adds the foreign keys, and fills the percentiles on several connections. The rebuild's pass writes to `derived_next` and starts with an empty `imported`.
 
 ```mermaid
 flowchart TD
@@ -434,11 +434,11 @@ flowchart TD
 
 `ImportSummary` counts the nights planned and committed, lists the nights that failed, and includes the count that `StrWriter.checkHistory` returns. That count is null when STR.edf isn't ready, because the planner then holds back every night.
 
-The pass runs in an `ingest.import` span with `airway.ingest.nights_planned`, `airway.ingest.nights_unused`, `airway.ingest.nights_committed`, and `airway.ingest.nights_failed`. `importFolder` reads STR.edf in an `ingest.read_str` span. `importFolder` logs the unused nights at `debug`. [Observability](observability.md#metrics) lists the metrics that `ImportMetrics` records.
+The pass runs in an `Importer.importPass` span with `airway.ingest.nights_planned`, `airway.ingest.nights_unused`, `airway.ingest.nights_committed`, and `airway.ingest.nights_failed`. `importFolder` reads STR.edf in an `Importer.readStrFile` span. `importFolder` logs the unused nights at `debug`. [Observability](observability.md#metrics) lists the metrics that `ImportMetrics` records.
 
 ## Polling
 
-`startPoller(ctx)` runs a poll immediately, then starts each later poll 5 minutes after the previous one ends, or 10 seconds after a skipped one, so polls never overlap. It returns an `AsyncDisposable`. Disposing it cancels the next poll and waits for the poll in flight.
+`startPoller(ctx, importer)` runs a poll immediately, then starts each later poll 5 minutes after the previous one ends, or 10 seconds after a skipped one, so polls never overlap. It returns an `AsyncDisposable`. Disposing it cancels the next poll and waits for the poll in flight.
 
 ```mermaid
 flowchart TD
@@ -462,12 +462,12 @@ flowchart TD
 - The poll reads `imported` from the `files` table on the client that holds the lock. It passes `since: () => now`, so the 2-minute readiness wait for a new file version starts at the poll that first scans it. The poller creates one `seen` map and one `ImportMetrics` when it starts, and every poll reuses them.
 - A poll succeeds when STR.edf is ready and `importFolder` returns a summary with an empty `failed` list. An idle poll, where every ready file is already imported, also succeeds. A poll that finds STR.edf not ready ends as `waiting`, because the planner defers every night until STR.edf is ready. After a successful poll, the poller records the poll's start time in the `airway.ingest.last_success` gauge. While STR.edf stays unreadable, the gauge's value falls further behind the current time.
 - The poller logs a warning when `nightsBeforeStr`, the count of nights older than STR.edf's first used day, is above 0 and differs from the last poll's count.
-- The poll runs in an `ingest.poll` span with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. `importFolder` sets the night-count attributes on its `ingest.import` span, which is a child of `ingest.poll`. Only a poll that returns an error, such as a failed query, sets the span's status to error. A skipped poll's span ends with an unset status.
+- The poll runs in an `ingest.poll` span with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. `importFolder` sets the night-count attributes on its `Importer.importPass` span, which is a child of `ingest.poll`. Only a poll that returns an error, such as a failed query, sets the span's status to error. A skipped poll's span ends with an unset status.
 - Each poll logs through a child logger with a `poll` number that counts up from 1. Skipped, waiting, and idle polls log only at `debug`.
 
 ## Rebuild
 
-`rebuild(ctx, pool, { allowDroppedNights, lockTimeout })` builds every derived table again from the CPAP data folder. It runs when `DERIVED_VERSION` changes, or when a crash has emptied the UNLOGGED tables. Queries keep reading `derived` while the rebuild loads `derived_next`, and the rebuild swaps the two schemas when the load finishes.
+`Rebuilder.run({ allowDroppedNights, lockTimeout })` builds every derived table again from the CPAP data folder. It runs when `DERIVED_VERSION` changes, or when a crash has emptied the UNLOGGED tables. Queries keep reading `derived` while the rebuild loads `derived_next`, and the rebuild swaps the two schemas when the load finishes.
 
 The rebuild holds airway's advisory lock for its whole run. `withAdvisoryLock(pool, mode, fn)` in `db/lock.ts` takes the lock on one pooled client and runs `fn` with that client, and the rebuild holds that client until it finishes. The rebuild also writes nights, builds indexes, adds foreign keys, and fills the percentiles on other pooled connections. It releases the lock after all of those statements finish. A poll uses try mode and skips when another session holds the lock. A rebuild uses wait mode and gives up after `lockTimeout`. Notes migrations take the same lock.
 
@@ -490,7 +490,7 @@ sequenceDiagram
 1. It scans the folder and counts the nights in `derived` whose DATALOG folder is missing. When the count is above 0 and `allowDroppedNights` is false, it fails with `nights_dropped`. Ingest keeps a night's rows after its files leave the folder ([Planning](#planning)), so without this check a rebuild would delete every night whose folder is gone. The check runs first, so a rebuild with dropped nights fails within seconds.
 2. It drops any `derived_old` or `derived_next` that a crashed rebuild left behind, and creates `derived_next`'s tables with `derivedTables`. The rebuild adds the indexes and the foreign keys after the load. Building an index over the loaded rows costs less than updating it on every insert, and checking every row's key in one pass costs less than checking each row as it's inserted. `writeNight`'s delete relies on the keys to cascade to `samples` and `breaths`. During a rebuild, that delete runs against empty tables, because a rebuild writes each night once.
 3. It runs `loadNights` into `derived_next` with an empty `imported` and a new `seen` map, and passes `lastChanged` as `since`. A file whose `lastChanged` time is more than 2 minutes old is ready at once. The rebuild leaves out a night with a newer file, and the next poll imports it.
-4. It builds the indexes, adds the foreign keys, and fills `period_percentiles` on pooled connections, in an `ingest.finish_tables` span. Two sequences run at the same time:
+4. It builds the indexes, adds the foreign keys, and fills `period_percentiles` on pooled connections, in a `Rebuilder.finishTables` span. Two sequences run at the same time:
    - **`samples`**: it builds the table's 4 indexes at the same time. Then it adds the table's foreign key while 3 `rebuildPercentilesPart` statements fill the percentiles.
    - **The other tables**: it adds the `files` key and the `breaths` key, and then builds the `breaths` and `events` indexes, one statement at a time.
 
@@ -500,11 +500,11 @@ sequenceDiagram
 6. One statement renames `derived` to `derived_old` and `derived_next` to `derived`. A query that's already running keeps its locks on the old tables and finishes there. A query that starts after the swap reads the new tables, because the API and agent pools look tables up through `search_path=derived`.
 7. It drops `derived_old`. The drop waits until every query on the old tables finishes. The API pool's statement timeout ends its queries within 10 s, and the agent pool's ends its queries within 15 s. A session without a timeout, such as psql, can delay the drop and keep the lock held longer. When the drop fails, the rebuild logs a warning and still succeeds. The next rebuild drops `derived_old`.
 
-The rebuild continues when a night fails to import. It has no `files` rows, so the next poll imports it. When any step before the swap fails, the rebuild drops `derived_next`, and `derived` keeps serving. The `ingest.rebuild` span records the outcome and the night counts.
+The rebuild continues when a night fails to import. It has no `files` rows, so the next poll imports it. When any step before the swap fails, the rebuild drops `derived_next`, and `derived` keeps serving. The `Rebuilder.run` span records the outcome and the night counts.
 
 ### Rebuild command
 
-`runRebuildCommand(ctx, argv)` runs `rebuild` on the write pool when you start a rebuild from the command line with `node dist/main.js rebuild` ([Operations](operations.md#rebuild-by-hand)). It accepts one flag, `--allow-dropped-nights`, which it passes to `rebuild`. It waits up to 5 minutes for the lock, which is long enough for a poll to finish. A startup rebuild can hold the lock longer. When it does, the command fails with `lock_unavailable`, and you can run it again once the startup rebuild finishes.
+`RebuildCommand.run(argv)` runs `Rebuilder.run` when you start a rebuild from the command line with `node dist/main.js rebuild` ([Operations](operations.md#rebuild-by-hand)). It accepts one flag, `--allow-dropped-nights`, which it passes to `Rebuilder.run`. It waits up to 5 minutes for the lock, which is long enough for a poll to finish. A startup rebuild can hold the lock longer. When it does, the command fails with `lock_unavailable`, and you can run it again once the startup rebuild finishes.
 
 It resolves to an exit code:
 
@@ -526,7 +526,7 @@ Each count is an integer tally, so it's safe to print from real data.
 
 ## Startup
 
-`startIngest(ctx)` decides whether `derived` needs a rebuild, rebuilds it if so, and then starts the poller. The server calls `startIngest` when it starts the notes migrations ([Server](server.md#startup-and-shutdown)). It runs in the background, so the HTTP listener accepts requests and `/healthz` responds during the rebuild. `/readyz` calls `queryable()` and `status()` on the `Ingest` that `startIngest` returns.
+`startIngest(ctx, { importer, rebuilder })` decides whether `derived` needs a rebuild, rebuilds it if so, and then starts the poller. The server calls `startIngest` when it starts the notes migrations ([Server](server.md#startup-and-shutdown)). It runs in the background, so the HTTP listener accepts requests and `/healthz` responds during the rebuild. `/readyz` calls `queryable()` and `status()` on the `Ingest` that `startIngest` returns.
 
 ```mermaid
 stateDiagram-v2
@@ -567,4 +567,4 @@ When a poll ends as `derived_empty`, the poller stops itself and calls back into
 
 When a pass throws, `status()` returns `blocked` with reason `pass_threw`, and the loop retries after the same wait. Disposing the `Ingest` stops the loop and the poller.
 
-Each pass runs in an `ingest.startup` span, which sets `airway.ingest.startup.decision` (`none` or `rebuild`) and, for a rebuild, `airway.ingest.startup.reason`. The `ingest.rebuild` span is a child of `ingest.startup`.
+Each pass runs in an `ingest.startup` span, which sets `airway.ingest.startup.decision` (`none` or `rebuild`) and, for a rebuild, `airway.ingest.startup.reason`. The `Rebuilder.run` span is a child of `ingest.startup`.

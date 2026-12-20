@@ -6,7 +6,6 @@ import { expect, onTestFinished } from "vitest";
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../../src/db/lock.ts";
 import { createPools } from "../../../src/db/pools.ts";
-import { runRebuildCommand } from "../../../src/ingest/services/rebuild-command.ts";
 import type { AppContext } from "../../../src/runtime/context.ts";
 import {
   capturingLogger,
@@ -14,8 +13,16 @@ import {
   importContext,
   syntheticFolder,
 } from "../../support/cpap-folder.ts";
+import { testIngest } from "../../support/ingest.ts";
 
 const lockTimeout = Temporal.Duration.from({ seconds: 1 });
+
+/** Runs the rebuild command that `IngestModule` builds from `ctx` on its write pool. */
+const runRebuildCommand = async (
+  ctx: AppContext,
+  argv: string[],
+  options: { lockTimeout: Temporal.Duration },
+): Promise<number> => await testIngest(ctx, ctx.db.write.pool).rebuildCommand.run(argv, options);
 
 /** Pairs a command's context with the log lines that its logger writes. */
 type CommandContext = { ctx: AppContext; lines: Record<string, unknown>[] };

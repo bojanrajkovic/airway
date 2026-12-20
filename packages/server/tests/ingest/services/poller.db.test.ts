@@ -20,6 +20,7 @@ import {
 } from "../../../src/ingest/services/poller.ts";
 import type { AppContext } from "../../../src/runtime/context.ts";
 import { importContext, syntheticFolder } from "../../support/cpap-folder.ts";
+import { testIngest } from "../../support/ingest.ts";
 
 const { spans, metricReader } = inMemoryTelemetry();
 
@@ -127,14 +128,17 @@ test("waits 2 minutes on new files, imports them on the next poll, and stops whe
   const { ctx, setNow, clockReads } = await polling(databaseUrl, 2);
   await lastSuccess();
 
-  const poller = startPoller(ctx, { onDerivedEmpty: () => undefined });
+  const poller = startPoller(ctx, testIngest(ctx, ctx.db.write.pool).importer, {
+    onDerivedEmpty: () => undefined,
+  });
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   const waiting = pollSpans()[0];
   const waitingImport = spans
     .getFinishedSpans()
     .find(
       ({ name, parentSpanContext }) =>
-        name === "ingest.import" && parentSpanContext?.spanId === waiting?.spanContext().spanId,
+        name === "Importer.importPass" &&
+        parentSpanContext?.spanId === waiting?.spanContext().spanId,
     );
 
   expect(lastOutcome()).toBe("waiting");
@@ -166,7 +170,9 @@ test("waits 2 minutes on new files, imports them on the next poll, and stops whe
 test("nests the import's scan and readiness spans under the poll span", async ({ databaseUrl }) => {
   const { ctx } = await polling(databaseUrl, 1);
 
-  const poller = startPoller(ctx, { onDerivedEmpty: () => undefined });
+  const poller = startPoller(ctx, testIngest(ctx, ctx.db.write.pool).importer, {
+    onDerivedEmpty: () => undefined,
+  });
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await poller[Symbol.asyncDispose]();
 
@@ -182,7 +188,7 @@ test("nests the import's scan and readiness spans under the poll span", async ({
     return span;
   };
 
-  for (const name of ["ingest.import", "FolderScanner.scan", "FileVersions.check"]) {
+  for (const name of ["Importer.importPass", "FolderScanner.scan", "FileVersions.check"]) {
     expect(pollOf(name), name).toBe(pollSpans()[0]);
   }
 });
@@ -194,7 +200,9 @@ test("returns `failed` while nights fail to import, and records last_success onc
   const { ctx, setNow } = await polling(databaseUrl, 2, () => failing);
   await lastSuccess();
 
-  const poller = startPoller(ctx, { onDerivedEmpty: () => undefined });
+  const poller = startPoller(ctx, testIngest(ctx, ctx.db.write.pool).importer, {
+    onDerivedEmpty: () => undefined,
+  });
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await lastSuccess();
   setNow(START.add(POLL_INTERVAL));
@@ -226,7 +234,9 @@ test("returns `skipped`, leaves the span status unset, and records no last_succe
   });
   await held.promise;
 
-  const poller = startPoller(ctx, { onDerivedEmpty: () => undefined });
+  const poller = startPoller(ctx, testIngest(ctx, ctx.db.write.pool).importer, {
+    onDerivedEmpty: () => undefined,
+  });
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   released.resolve(undefined);
   await holding;
@@ -250,7 +260,9 @@ test("returns version_mismatch and leaves files and last_success empty when deri
   });
   await lastSuccess();
 
-  const poller = startPoller(ctx, { onDerivedEmpty: () => undefined });
+  const poller = startPoller(ctx, testIngest(ctx, ctx.db.write.pool).importer, {
+    onDerivedEmpty: () => undefined,
+  });
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await poller[Symbol.asyncDispose]();
 
@@ -268,7 +280,7 @@ test("returns derived_empty, stops polling, and calls onDerivedEmpty when derive
   });
   const onDerivedEmpty = vi.fn();
 
-  const poller = startPoller(ctx, { onDerivedEmpty });
+  const poller = startPoller(ctx, testIngest(ctx, ctx.db.write.pool).importer, { onDerivedEmpty });
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await vi.waitFor(() => {
     expect(onDerivedEmpty).toHaveBeenCalledOnce();

@@ -6,12 +6,14 @@ import { expect, onTestFinished } from "vitest";
 import { z } from "zod";
 import { derivedIndexes, derivedKeys, derivedTables } from "@airway/contract/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
-import { importFolder } from "../../../src/ingest/services/import.ts";
+import type { Importer, ImportState, ImportTarget } from "../../../src/ingest/services/import.ts";
 import { ImportMetrics } from "../../../src/ingest/metrics.ts";
 import type { SeenFile } from "../../../src/ingest/files/readiness.ts";
 import type { ScannedFile } from "../../../src/ingest/files/scan.ts";
 import type { ImportedFile } from "../../../src/ingest/files/versions.ts";
+import type { AppContext } from "../../../src/runtime/context.ts";
 import { importContext, syntheticFolder } from "../../support/cpap-folder.ts";
+import { testIngest } from "../../support/ingest.ts";
 
 // The tests in this file share one database, so each test drops and recreates the `derived` schema.
 const FRESH = `drop schema if exists derived cascade; ${derivedTables("derived")} ${derivedIndexes("derived")} ${derivedKeys("derived")}`;
@@ -25,6 +27,15 @@ function poolFor(databaseUrl: string): pg.Pool {
 
   return pool;
 }
+
+/** Runs one import pass with the importer that `IngestModule` builds from `ctx`. */
+const importFolder = (
+  ctx: AppContext,
+  target: ImportTarget,
+  state: ImportState,
+  metrics: ImportMetrics,
+): ReturnType<Importer["importFolder"]> =>
+  testIngest(ctx, target.pool).importer.importFolder(target, state, metrics, ctx.logger);
 
 const byCtime = (file: ScannedFile): Temporal.Instant => file.ctime;
 const metrics = new ImportMetrics();

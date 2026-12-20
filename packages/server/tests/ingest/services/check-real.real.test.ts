@@ -7,9 +7,9 @@ import { test } from "@airway/testing/postgres";
 import { parseConfig } from "../../../src/config.ts";
 import { createPools } from "../../../src/db/pools.ts";
 import { countDerived } from "../../../src/ingest/tables/counts.ts";
-import { rebuild } from "../../../src/ingest/services/rebuild.ts";
 import { inThreadNightPool } from "../../support/cpap-folder.ts";
 import { testContext } from "../../support/context.ts";
+import { testIngest } from "../../support/ingest.ts";
 
 // Loads the settings the way `pnpm dev` does. process.loadEnvFile skips a variable that's already set, so shell values override .env, and
 // .env overrides .env.example.
@@ -40,16 +40,18 @@ test(
     const base = testContext({ config, db, clock: () => Temporal.Now.instant() });
     const ctx = { ...base, nightPool: inThreadNightPool(base) };
 
-    const summary = await rebuild(ctx, db.write.pool, {
-      allowDroppedNights: false,
-      lockTimeout: Temporal.Duration.from({ seconds: 1 }),
-    }).match(
-      (value) => value,
-      (error) => {
-        // The rebuild fails with str_not_ready if any file in the folder changed in the last 2 minutes.
-        throw new Error(`rebuild failed: ${JSON.stringify(error)}`);
-      },
-    );
+    const summary = await testIngest(ctx, db.write.pool)
+      .rebuilder.run({
+        allowDroppedNights: false,
+        lockTimeout: Temporal.Duration.from({ seconds: 1 }),
+      })
+      .match(
+        (value) => value,
+        (error) => {
+          // The rebuild fails with str_not_ready if any file in the folder changed in the last 2 minutes.
+          throw new Error(`rebuild failed: ${JSON.stringify(error)}`);
+        },
+      );
     const counts = await countDerived(db.write.pool, "derived").match(
       (value) => value,
       (error) => {
