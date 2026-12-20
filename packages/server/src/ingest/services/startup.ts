@@ -1,19 +1,21 @@
-// Decides at startup whether derived needs a rebuild, rebuilds it if so, and then starts the poller.
+// Runs ingest's loop: decides at startup whether derived needs a rebuild, rebuilds it if so, and
+// then polls.
 import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
 import { okAsync, type ResultAsync } from "neverthrow";
+import type pg from "pg";
 import {
   ATTR_AIRWAY_INGEST_STARTUP_DECISION,
   ATTR_AIRWAY_INGEST_STARTUP_REASON,
 } from "../../attributes.ts";
 import type { QueryError } from "../../db/query.ts";
-import type { AppContext } from "../../runtime/context.ts";
-import { inSpanAsync } from "../../telemetry.ts";
+import type { Logger } from "../../logger.ts";
+import { Loop, type Next } from "../../loop.ts";
+import { currentSpan, Traced } from "../../telemetry.ts";
 import { DERIVED_SCHEMA_HASH, readMeta, type StoredMeta } from "../tables/meta.ts";
-import type { Importer } from "./import.ts";
-import { startPoller } from "./poller.ts";
+import { LOCK_RETRY_INTERVAL, POLL_INTERVAL, type Poller, type PollOutcome } from "./poller.ts";
 import type { Rebuilder, RebuildError } from "./rebuild.ts";
 
-/** Defines the wait before the startup loop decides again after a failed pass. */
+/** Defines the wait before the loop decides again after a failed startup pass. */
 export const RETRY = Temporal.Duration.from({ minutes: 2 });
 
 // When the lock wait times out, the pass fails with lock_unavailable, and the loop tries again
@@ -55,7 +57,7 @@ type StartupError = RebuildError | QueryError;
  * Reports what ingest is doing:
  *
  * - `rebuilding`: the loop is deciding or rebuilding.
- * - `ready`: derived is current and the poller is running.
+ * - `ready`: derived is current and the loop is polling.
  * - `blocked`: the last pass failed with `reason`, and the loop tries again after `RETRY`.
  *   `reason` is `pass_threw` when the pass threw.
  */
@@ -64,110 +66,151 @@ export type IngestStatus =
   | { kind: "ready" }
   | { kind: "blocked"; reason: StartupError["kind"] | "pass_threw" };
 
-/** Exposes ingest's state to the readiness check. Disposing it stops the loop and the poller. */
-export type Ingest = AsyncDisposable & {
-  /** Returns true when queries can read derived. */
-  queryable: () => boolean;
-  status: () => IngestStatus;
-};
+/** Names what the ingest loop does on its next pass: decide and rebuild, or poll. */
+type Phase = "starting" | "polling";
+
+const NO_WAIT = Temporal.Duration.from({ seconds: 0 });
+
+/** The phase of the loop's next pass, and the wait before it. */
+type AfterPoll = { phase: Phase; wait: Temporal.Duration };
 
 /**
- * Runs the startup loop. Each pass reads derived.meta and decides whether to rebuild. On `none`,
- * it starts the poller. On `rebuild`, it rebuilds on the write pool, with `allowDroppedNights`
- * false, and then starts the poller. A failed pass waits `RETRY` and decides again, so the loop
- * picks up tables that another process swaps in, such as `airway rebuild --allow-dropped-nights`.
- * When the poller finds derived empty, the loop runs again.
+ * Decides the phase and the wait after a poll. A `derived_empty` poll moves to `starting` with no
+ * wait, so ingest rebuilds derived. A `skipped` poll polls again after `LOCK_RETRY_INTERVAL`, and
+ * any other poll after `POLL_INTERVAL`.
  */
-export function startIngest(
-  ctx: AppContext,
-  {
-    importer,
-    rebuilder,
-  }: { importer: Pick<Importer, "importFolder">; rebuilder: Pick<Rebuilder, "run"> },
-  { lockTimeout = LOCK_TIMEOUT }: { lockTimeout?: Temporal.Duration } = {},
-): Ingest {
-  const logger = ctx.logger.child({ module: "ingest.startup" });
-  const { pool } = ctx.db.write;
+export function afterPoll(kind: PollOutcome["kind"]): AfterPoll {
+  if (kind === "derived_empty") {
+    return { phase: "starting", wait: NO_WAIT };
+  }
 
-  let status: IngestStatus = { kind: "rebuilding" };
-  let queryable = false;
-  let stopped = false;
-  let timer: NodeJS.Timeout | undefined = undefined;
-  let running: Promise<void> = Promise.resolve();
-  let poller: AsyncDisposable | undefined = undefined;
+  if (kind === "skipped") {
+    return { phase: "polling", wait: LOCK_RETRY_INTERVAL };
+  }
 
-  const pass = (): ResultAsync<void, StartupError> =>
-    inSpanAsync("ingest.startup", (span) =>
-      readMeta(pool)
-        .map((meta) => decideStartupRebuild(meta, DERIVED_SCHEMA_HASH))
-        .andThen((decision) => {
-          span.setAttribute(ATTR_AIRWAY_INGEST_STARTUP_DECISION, decision.kind);
-          logger.info({ decision }, "startup decision");
+  return { phase: "polling", wait: POLL_INTERVAL };
+}
 
-          if (decision.kind === "none") {
-            return okAsync(undefined);
-          }
+/**
+ * Runs ingest's loop in two phases, and exposes its state to the readiness check.
+ *
+ * - `starting`: reads derived.meta and decides whether to rebuild. On `none`, it moves to
+ *   `polling`. On `rebuild`, it rebuilds on the write pool, with `allowDroppedNights` false, and
+ *   then moves to `polling`. A failed pass waits `RETRY` and decides again, so the loop picks up
+ *   tables that another process swaps in, such as `airway rebuild --allow-dropped-nights`.
+ * - `polling`: runs one poll, then waits as `afterPoll` decides. A poll that finds derived empty
+ *   moves back to `starting`.
+ *
+ * `lockTimeout` sets how long a rebuild waits for the advisory lock. Tests shorten it.
+ */
+export class Ingest implements AsyncDisposable {
+  private readonly log: Logger;
+  private readonly loop = new Loop(
+    async () => await this.pass(),
+    (error) => this.threw(error),
+  );
+  private phase: Phase = "starting";
+  private current: IngestStatus = { kind: "rebuilding" };
+  private serving = false;
 
-          span.setAttribute(ATTR_AIRWAY_INGEST_STARTUP_REASON, decision.reason);
-          status = { kind: "rebuilding" };
-          queryable = decision.serveOld;
+  constructor(
+    logger: Logger,
+    private readonly write: pg.Pool,
+    private readonly rebuilder: Pick<Rebuilder, "run">,
+    private readonly poller: Pick<Poller, "poll">,
+    private readonly lockTimeout = LOCK_TIMEOUT,
+  ) {
+    this.log = logger.child({ module: "Ingest" });
+  }
 
-          return rebuilder.run({ allowDroppedNights: false, lockTimeout }).map(() => undefined);
-        }),
-    );
+  /** Schedules the first pass for the next timer tick. */
+  start(): void {
+    this.loop.start();
+  }
 
-  const retry = (reason: StartupError["kind"] | "pass_threw"): void => {
-    status = { kind: "blocked", reason };
+  /** Returns true when queries can read derived. */
+  queryable(): boolean {
+    return this.serving;
+  }
 
-    if (!stopped) {
-      timer = setTimeout(run, RETRY.total("milliseconds"));
-    }
-  };
+  status(): IngestStatus {
+    return this.current;
+  }
 
-  function run(): void {
-    running = pass()
-      .match(
-        () => {
-          status = { kind: "ready" };
-          queryable = true;
+  /** Reads derived.meta, decides whether to rebuild, and rebuilds if so. */
+  @Traced()
+  startUp(): ResultAsync<void, StartupError> {
+    const span = currentSpan();
 
-          if (!stopped) {
-            poller = startPoller(ctx, importer, { onDerivedEmpty });
-          }
-        },
-        (error) => {
-          logger.warn({ error }, "startup pass failed; deciding again after the retry wait");
-          retry(error.kind);
-        },
-      )
-      .catch((error: unknown) => {
-        logger.error({ err: error }, "startup pass threw; deciding again after the retry wait");
-        retry("pass_threw");
+    return readMeta(this.write)
+      .map((meta) => decideStartupRebuild(meta, DERIVED_SCHEMA_HASH))
+      .andThen((decision) => {
+        span.setAttribute(ATTR_AIRWAY_INGEST_STARTUP_DECISION, decision.kind);
+        this.log.info({ decision }, "startup decision");
+
+        if (decision.kind === "none") {
+          return okAsync(undefined);
+        }
+
+        span.setAttribute(ATTR_AIRWAY_INGEST_STARTUP_REASON, decision.reason);
+        this.current = { kind: "rebuilding" };
+        this.serving = decision.serveOld;
+
+        return this.rebuilder
+          .run({ allowDroppedNights: false, lockTimeout: this.lockTimeout })
+          .map(() => undefined);
       });
   }
 
-  // The poller has already stopped itself, so this callback drops the reference to it and runs the
-  // loop again.
-  function onDerivedEmpty(): void {
-    poller = undefined;
-    status = { kind: "rebuilding" };
-    queryable = false;
+  private async pass(): Promise<Next> {
+    if (this.phase === "polling") {
+      const kind = await this.poller.poll().match(
+        ({ kind }) => kind,
+        () => "failed" as const,
+      );
+      const { phase, wait } = afterPoll(kind);
 
-    if (!stopped) {
-      run();
+      if (phase === "starting") {
+        this.phase = phase;
+        this.current = { kind: "rebuilding" };
+        this.serving = false;
+      }
+
+      return wait;
     }
+
+    return await this.startUp().match(
+      (): Next => {
+        this.phase = "polling";
+        this.current = { kind: "ready" };
+        this.serving = true;
+
+        return NO_WAIT;
+      },
+      (error): Next => {
+        this.log.warn({ error }, "startup pass failed; deciding again after the retry wait");
+        this.current = { kind: "blocked", reason: error.kind };
+
+        return RETRY;
+      },
+    );
   }
 
-  timer = setTimeout(run, 0);
+  private threw(error: unknown): Next {
+    if (this.phase === "polling") {
+      this.log.error({ err: error }, "poll threw");
 
-  return {
-    queryable: () => queryable,
-    status: () => status,
-    async [Symbol.asyncDispose]() {
-      stopped = true;
-      clearTimeout(timer);
-      await running;
-      await poller?.[Symbol.asyncDispose]();
-    },
-  };
+      return afterPoll("failed").wait;
+    }
+
+    this.log.error({ err: error }, "startup pass threw; deciding again after the retry wait");
+    this.current = { kind: "blocked", reason: "pass_threw" };
+
+    return RETRY;
+  }
+
+  /** Cancels the next pass and waits for the pass in flight. */
+  async [Symbol.asyncDispose](): Promise<void> {
+    await this.loop[Symbol.asyncDispose]();
+  }
 }

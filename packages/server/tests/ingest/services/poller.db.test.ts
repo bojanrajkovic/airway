@@ -1,7 +1,7 @@
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { SpanStatusCode } from "@opentelemetry/api";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
-import { okAsync, ResultAsync } from "neverthrow";
+import { errAsync, okAsync, ResultAsync } from "neverthrow";
 import { poolsForFakeTimers } from "../../support/context.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import {
@@ -13,14 +13,12 @@ import {
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../../src/db/lock.ts";
 import { DERIVED_SCHEMA_HASH } from "../../../src/ingest/tables/meta.ts";
-import {
-  LOCK_RETRY_INTERVAL,
-  POLL_INTERVAL,
-  startPoller,
-} from "../../../src/ingest/services/poller.ts";
+import { LOCK_RETRY_INTERVAL, POLL_INTERVAL } from "../../../src/ingest/services/poller.ts";
+import type { Rebuilder } from "../../../src/ingest/services/rebuild.ts";
+import { Ingest } from "../../../src/ingest/services/startup.ts";
 import type { AppContext } from "../../../src/runtime/context.ts";
 import { importContext, syntheticFolder } from "../../support/cpap-folder.ts";
-import { testIngest } from "../../support/ingest.ts";
+import { testIngestLoop, testPoller } from "../../support/ingest.ts";
 
 const { spans, metricReader } = inMemoryTelemetry();
 
@@ -89,7 +87,7 @@ async function polling(
 const SLOW_RUNNER = { timeout: 10_000 };
 
 const pollSpans = (): ReadableSpan[] =>
-  spans.getFinishedSpans().filter(({ name }) => name === "ingest.poll");
+  spans.getFinishedSpans().filter(({ name }) => name === "Poller.poll");
 
 /** Fires the next poll's timer and waits until that poll's span has ended. */
 async function nextPoll(after: Temporal.Duration): Promise<void> {
@@ -128,9 +126,8 @@ test("waits 2 minutes on new files, imports them on the next poll, and stops whe
   const { ctx, setNow, clockReads } = await polling(databaseUrl, 2);
   await lastSuccess();
 
-  const poller = startPoller(ctx, testIngest(ctx, ctx.db.write.pool).importer, {
-    onDerivedEmpty: () => undefined,
-  });
+  const ingest = testIngestLoop(ctx, ctx.db.write.pool);
+  ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   const waiting = pollSpans()[0];
   const waitingImport = spans
@@ -153,9 +150,9 @@ test("waits 2 minutes on new files, imports them on the next poll, and stops whe
   expect(await count(databaseUrl, "nights")).toBe(2);
   expect(await lastSuccess()).toEqual([START.add(POLL_INTERVAL).epochMilliseconds / 1000]);
 
-  // Fires the third poll's timer and disposes the poller while that poll runs.
+  // Fires the third poll's timer and disposes ingest while that poll runs.
   await vi.advanceTimersByTimeAsync(POLL_INTERVAL.total("milliseconds"));
-  await poller[Symbol.asyncDispose]();
+  await ingest[Symbol.asyncDispose]();
 
   // By the third poll, every ready file is already imported, so that poll's outcome is `ok`.
   expect(pollSpans()).toHaveLength(3);
@@ -170,18 +167,17 @@ test("waits 2 minutes on new files, imports them on the next poll, and stops whe
 test("nests the import's scan and readiness spans under the poll span", async ({ databaseUrl }) => {
   const { ctx } = await polling(databaseUrl, 1);
 
-  const poller = startPoller(ctx, testIngest(ctx, ctx.db.write.pool).importer, {
-    onDerivedEmpty: () => undefined,
-  });
+  const ingest = testIngestLoop(ctx, ctx.db.write.pool);
+  ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
-  await poller[Symbol.asyncDispose]();
+  await ingest[Symbol.asyncDispose]();
 
   const finished = spans.getFinishedSpans();
   const byId = new Map(finished.map((span) => [span.spanContext().spanId, span]));
   const pollOf = (name: string): ReadableSpan | undefined => {
     let span = finished.find((candidate) => candidate.name === name);
 
-    while (span !== undefined && span.name !== "ingest.poll") {
+    while (span !== undefined && span.name !== "Poller.poll") {
       span = byId.get(span.parentSpanContext?.spanId ?? "");
     }
 
@@ -200,9 +196,8 @@ test("returns `failed` while nights fail to import, and records last_success onc
   const { ctx, setNow } = await polling(databaseUrl, 2, () => failing);
   await lastSuccess();
 
-  const poller = startPoller(ctx, testIngest(ctx, ctx.db.write.pool).importer, {
-    onDerivedEmpty: () => undefined,
-  });
+  const ingest = testIngestLoop(ctx, ctx.db.write.pool);
+  ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await lastSuccess();
   setNow(START.add(POLL_INTERVAL));
@@ -213,7 +208,7 @@ test("returns `failed` while nights fail to import, and records last_success onc
 
   failing = false;
   await nextPoll(POLL_INTERVAL);
-  await poller[Symbol.asyncDispose]();
+  await ingest[Symbol.asyncDispose]();
 
   expect(lastOutcome()).toBe("ok");
   expect(await count(databaseUrl, "nights")).toBe(2);
@@ -234,9 +229,8 @@ test("returns `skipped`, leaves the span status unset, and records no last_succe
   });
   await held.promise;
 
-  const poller = startPoller(ctx, testIngest(ctx, ctx.db.write.pool).importer, {
-    onDerivedEmpty: () => undefined,
-  });
+  const ingest = testIngestLoop(ctx, ctx.db.write.pool);
+  ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   released.resolve(undefined);
   await holding;
@@ -246,7 +240,7 @@ test("returns `skipped`, leaves the span status unset, and records no last_succe
   expect(await lastSuccess()).toEqual([]);
 
   await nextPoll(LOCK_RETRY_INTERVAL);
-  await poller[Symbol.asyncDispose]();
+  await ingest[Symbol.asyncDispose]();
 
   expect(lastOutcome()).toBe("waiting");
 });
@@ -260,33 +254,49 @@ test("returns version_mismatch and leaves files and last_success empty when deri
   });
   await lastSuccess();
 
-  const poller = startPoller(ctx, testIngest(ctx, ctx.db.write.pool).importer, {
-    onDerivedEmpty: () => undefined,
-  });
-  await nextPoll(Temporal.Duration.from({ seconds: 0 }));
-  await poller[Symbol.asyncDispose]();
+  // Calls poll() directly, because ingest's starting phase rebuilds a derived of another version.
+  await testPoller(ctx, ctx.db.write.pool).poll();
 
   expect(lastOutcome()).toBe("version_mismatch");
   expect(await count(databaseUrl, "files")).toBe(0);
   expect(await lastSuccess()).toEqual([]);
 });
 
-test("returns derived_empty, stops polling, and calls onDerivedEmpty when derived.meta has no row", async ({
+test("returns derived_empty, stops polling, and returns ingest to rebuilding when derived.meta has no row", async ({
   databaseUrl,
 }) => {
   const { ctx } = await polling(databaseUrl, 1);
   await withClient(databaseUrl, async (client) => {
     await client.query("truncate derived.meta");
   });
-  const onDerivedEmpty = vi.fn();
+  // The first rebuild succeeds without writing, so ingest polls the empty derived. The second
+  // rebuild waits until the test releases it, so ingest stays in rebuilding.
+  const release = Promise.withResolvers<undefined>();
+  const rebuilder = {
+    run: vi
+      .fn<Rebuilder["run"]>()
+      .mockReturnValueOnce(okAsync({ planned: 0, committed: 0, failed: [], nightsBeforeStr: 0 }))
+      .mockReturnValue(
+        ResultAsync.fromSafePromise(release.promise).andThen(() =>
+          errAsync({ kind: "lock_unavailable" as const }),
+        ),
+      ),
+  };
 
-  const poller = startPoller(ctx, testIngest(ctx, ctx.db.write.pool).importer, { onDerivedEmpty });
+  const ingest = new Ingest(
+    ctx.logger,
+    ctx.db.write.pool,
+    rebuilder,
+    testPoller(ctx, ctx.db.write.pool),
+  );
+  ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await vi.waitFor(() => {
-    expect(onDerivedEmpty).toHaveBeenCalledOnce();
+    expect(ingest.status()).toEqual({ kind: "rebuilding" });
   }, SLOW_RUNNER);
   await vi.advanceTimersByTimeAsync(POLL_INTERVAL.total("milliseconds") * 2);
-  await poller[Symbol.asyncDispose]();
+  release.resolve(undefined);
+  await ingest[Symbol.asyncDispose]();
 
   expect(lastOutcome()).toBe("derived_empty");
   expect(pollSpans()).toHaveLength(1);

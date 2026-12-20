@@ -6,7 +6,6 @@ import { DbModule } from "../db/module.ts";
 import { createApp } from "../http/app.ts";
 import { IngestModule } from "../ingest/module.ts";
 import { NightPool } from "../ingest/night/pool.ts";
-import { startIngest, type Ingest } from "../ingest/services/startup.ts";
 import type { AppContext } from "./context.ts";
 import { CoreModule } from "./core.ts";
 import { ReadinessCheck } from "./startup.ts";
@@ -29,7 +28,6 @@ export class Server implements AsyncDisposable {
   readonly app: Hono;
   private readonly ctx: AppContext;
   private readonly resources = new AsyncDisposableStack();
-  private startup: Ingest | undefined = undefined;
 
   constructor(
     config: Config,
@@ -41,11 +39,13 @@ export class Server implements AsyncDisposable {
     this.ingest = new IngestModule(this.core, this.db.pools.write.pool, this.nightPool);
     this.ctx = appContext(this.core, this.db, this.nightPool);
 
-    // Until `start()` starts ingest, the check reports ingest as rebuilding.
-    const readiness = new ReadinessCheck(this.db.pools.api, this.nightPool, this.db.migrator, {
-      queryable: () => this.startup?.queryable() ?? false,
-      status: () => this.startup?.status() ?? { kind: "rebuilding" },
-    });
+    // Until `start()` starts ingest, ingest reports itself as rebuilding.
+    const readiness = new ReadinessCheck(
+      this.db.pools.api,
+      this.nightPool,
+      this.db.migrator,
+      this.ingest.ingest,
+    );
     this.app = createApp(this.ctx, {
       webRoot: paths.webRoot,
       readiness: async () => await readiness.check(),
@@ -89,7 +89,8 @@ export class Server implements AsyncDisposable {
 
     this.db.migrator.start();
     this.resources.use(this.db.migrator);
-    this.startup = this.resources.use(startIngest(this.ctx, this.ingest));
+    this.ingest.ingest.start();
+    this.resources.use(this.ingest.ingest);
   }
 
   async [Symbol.asyncDispose](): Promise<void> {

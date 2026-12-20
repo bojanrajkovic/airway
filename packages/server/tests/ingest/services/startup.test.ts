@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
 import type { StoredMeta } from "../../../src/ingest/tables/meta.ts";
+import { LOCK_RETRY_INTERVAL, POLL_INTERVAL } from "../../../src/ingest/services/poller.ts";
 import {
+  afterPoll,
   decideStartupRebuild,
   type StartupDecision,
 } from "../../../src/ingest/services/startup.ts";
@@ -58,5 +60,23 @@ describe("decideStartupRebuild", () => {
     },
   ])("$name", ({ meta, expected }) => {
     expect(decideStartupRebuild(meta, HASH)).toEqual(expected);
+  });
+});
+
+describe("afterPoll", () => {
+  const now = Temporal.Duration.from({ seconds: 0 });
+
+  test.each([
+    { kind: "derived_empty", phase: "starting", wait: now },
+    { kind: "skipped", phase: "polling", wait: LOCK_RETRY_INTERVAL },
+    { kind: "ok", phase: "polling", wait: POLL_INTERVAL },
+    { kind: "failed", phase: "polling", wait: POLL_INTERVAL },
+    { kind: "waiting", phase: "polling", wait: POLL_INTERVAL },
+    { kind: "version_mismatch", phase: "polling", wait: POLL_INTERVAL },
+  ] as const)("after a $kind poll, moves to $phase", ({ kind, phase, wait }) => {
+    const next = afterPoll(kind);
+
+    expect(next.phase).toBe(phase);
+    expect(Temporal.Duration.compare(next.wait, wait)).toBe(0);
   });
 });

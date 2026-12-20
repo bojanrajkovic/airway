@@ -24,7 +24,7 @@ sequenceDiagram
   par
     Server->>Server: NotesMigrator: migrate, retry every 2 minutes on failure
   and
-    Server->>Server: startIngest(): rebuild if needed, then poll
+    Server->>Server: Ingest: rebuild if needed, then poll
   end
   Note over HTTP: /readyz returns 200 once every check passes
   Main->>Server: SIGTERM or SIGINT: dispose
@@ -61,7 +61,7 @@ Disposing the server waits for a migration, poll, or rebuild in flight. A rebuil
 
 ## Shared dependencies
 
-`src/runtime/context.ts` defines `AppContext`: the config, the root logger, a clock, the database pools, and the night pool ([Ingest](ingest.md#night-pool)). `CoreModule` receives the config, creates the root logger, and provides the clock. `DbModule` creates the database pools and the notes migrator. `IngestModule` builds the importer, the rebuilder, and the rebuild command from `CoreModule`, the write pool, and the night pool. `Server` builds an `AppContext` from `CoreModule`, `DbModule`, and the night pool, and passes it to the API and to ingest's startup loop and poller. A function or an API service that takes the context logs through `ctx.logger.child({ module })`. Other classes, such as `NightPool` and `Importer`, receive each dependency as a constructor argument instead. Tests build a context with `testContext()` from `tests/support/context.ts`. That context has synthetic config, a silent logger, a fixed clock, database pools that connect only when a test queries them, and a stub night pool whose `run` returns `worker_failed` for every night.
+`src/runtime/context.ts` defines `AppContext`: the config, the root logger, a clock, the database pools, and the night pool ([Ingest](ingest.md#night-pool)). `CoreModule` receives the config, creates the root logger, and provides the clock. `DbModule` creates the database pools and the notes migrator. `IngestModule` builds the importer, the rebuilder, the rebuild command, and the `Ingest` loop from `CoreModule`, the write pool, and the night pool. `Server` builds an `AppContext` from `CoreModule`, `DbModule`, and the night pool, and passes it to the API. A function or an API service that takes the context logs through `ctx.logger.child({ module })`. Other classes, such as `NightPool` and `Importer`, receive each dependency as a constructor argument instead. Tests build a context with `testContext()` from `tests/support/context.ts`. That context has synthetic config, a silent logger, a fixed clock, database pools that connect only when a test queries them, and a stub night pool whose `run` returns `worker_failed` for every night.
 
 ## Database pools
 

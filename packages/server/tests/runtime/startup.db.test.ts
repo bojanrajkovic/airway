@@ -8,10 +8,10 @@ import { test, withClient } from "@airway/testing/postgres";
 import { NotesMigrator } from "../../src/db/migrate.ts";
 import { createApp } from "../../src/http/app.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
-import { RETRY, startIngest } from "../../src/ingest/services/startup.ts";
+import { RETRY } from "../../src/ingest/services/startup.ts";
 import { ReadinessCheck } from "../../src/runtime/startup.ts";
 import { importContext, syntheticFolder } from "../support/cpap-folder.ts";
-import { testIngest } from "../support/ingest.ts";
+import { testIngestLoop } from "../support/ingest.ts";
 
 const migrationsFolder = fileURLToPath(new URL("../../../contract/drizzle", import.meta.url));
 const lockTimeout = Temporal.Duration.from({ seconds: 5 });
@@ -48,7 +48,8 @@ async function freshContext(databaseUrl: string): Promise<AppContext> {
 function started(ctx: AppContext, folder = migrationsFolder): (path: string) => Promise<Response> {
   const migrator = new NotesMigrator(ctx.db.write.pool, folder, ctx.logger, lockTimeout);
   migrator.start();
-  const ingest = startIngest(ctx, testIngest(ctx, ctx.db.write.pool), { lockTimeout });
+  const ingest = testIngestLoop(ctx, ctx.db.write.pool, lockTimeout);
+  ingest.start();
   onTestFinished(async () => {
     await migrator[Symbol.asyncDispose]();
     await ingest[Symbol.asyncDispose]();

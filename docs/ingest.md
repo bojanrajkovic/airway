@@ -438,11 +438,11 @@ The pass runs in an `Importer.importPass` span with `airway.ingest.nights_planne
 
 ## Polling
 
-`startPoller(ctx, importer)` runs a poll immediately, then starts each later poll 5 minutes after the previous one ends, or 10 seconds after a skipped one, so polls never overlap. It returns an `AsyncDisposable`. Disposing it cancels the next poll and waits for the poll in flight.
+Polling is the second phase of ingest's loop ([Startup](#startup)). The first poll runs as soon as startup finishes. Each later poll starts 5 minutes after the previous one ends, or 10 seconds after a skipped one, so polls never overlap. `Poller.poll()` runs one poll.
 
 ```mermaid
 flowchart TD
-  timer[timer fires] --> lock{try the advisory lock}
+  timer[the loop's timer fires] --> lock{try the advisory lock}
   lock -- held elsewhere --> skipped[skipped: log at debug]
   lock -- taken --> meta{read derived.meta}
   meta -- another version --> mismatch[version_mismatch: log at warn]
@@ -454,16 +454,18 @@ flowchart TD
   pass -- a night failed --> failed
   pass -- every night committed --> ok[ok: record last_success]
   skipped --> retry[schedule the next poll in 10 seconds]
-  mismatch & empty & failed & waiting & ok --> next[schedule the next poll in 5 minutes]
+  empty --> startup[go back to startup with no wait]
+  mismatch & failed & waiting & ok --> next[schedule the next poll in 5 minutes]
 ```
 
-- Each poll takes the lock with `withAdvisoryLock` in try mode, on a client from the write pool. When a rebuild or a notes migration holds the lock, the poll ends with the outcome `skipped`, and the poller polls again 10 seconds later. The startup notes migration holds the lock for a few milliseconds while the first poll runs, so without the 10-second retry, a restart would delay the first import by 5 minutes.
-- With the lock held, the poll reads `derived.meta` through `readMeta`. When `derived.meta` stores a different `derived_version`, the poll ends as `version_mismatch` and skips the import. The check matters during a rolling update. The old pod keeps polling for a few seconds after the new pod swaps in its rebuild. Without the check, the old pod would write rows scored by the old code. When `meta` is missing or has no row, the poll ends as `derived_empty`. A Postgres crash or failover empties `meta`, along with every other UNLOGGED table, while airway keeps running. Both outcomes leave `last_success` unchanged.
-- The poll reads `imported` from the `files` table on the client that holds the lock. It passes `since: () => now`, so the 2-minute readiness wait for a new file version starts at the poll that first scans it. The poller creates one `seen` map and one `ImportMetrics` when it starts, and every poll reuses them.
+- Each poll takes the lock with `withAdvisoryLock` in try mode, on a client from the write pool. When a rebuild or a notes migration holds the lock, the poll ends with the outcome `skipped`, and the loop polls again 10 seconds later. The startup notes migration holds the lock for a few milliseconds while the first poll runs, so without the 10-second retry, a restart would delay the first import by 5 minutes.
+- With the lock held, the poll reads `derived.meta` through `readMeta`. When `derived.meta` stores a different `derived_version`, the poll ends as `version_mismatch` and skips the import. The check matters during a rolling update. The old pod keeps polling for a few seconds after the new pod swaps in its rebuild. Without the check, the old pod would write rows scored by the old code. When `meta` is missing or has no row, the poll ends as `derived_empty`, and the loop goes back to startup, which rebuilds. A Postgres crash or failover empties `meta`, along with every other UNLOGGED table, while airway keeps running. Both outcomes leave `last_success` unchanged.
+- The poll reads `imported` from the `files` table on the client that holds the lock. It passes `since: () => now`, so the 2-minute readiness wait for a new file version starts at the poll that first scans it. The `Poller` keeps one `seen` map and one `ImportMetrics`, and every poll reuses them, including the polls after a rebuild.
 - A poll succeeds when STR.edf is ready and `importFolder` returns a summary with an empty `failed` list. An idle poll, where every ready file is already imported, also succeeds. A poll that finds STR.edf not ready ends as `waiting`, because the planner defers every night until STR.edf is ready. After a successful poll, the poller records the poll's start time in the `airway.ingest.last_success` gauge. While STR.edf stays unreadable, the gauge's value falls further behind the current time.
-- The poller logs a warning when `nightsBeforeStr`, the count of nights older than STR.edf's first used day, is above 0 and differs from the last poll's count.
-- The poll runs in an `ingest.poll` span with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. `importFolder` sets the night-count attributes on its `Importer.importPass` span, which is a child of `ingest.poll`. Only a poll that returns an error, such as a failed query, sets the span's status to error. A skipped poll's span ends with an unset status.
-- During a poll, the poller and the importer log through a child logger with a `poll` number that counts up from 1. `FileVersions`, `EdfFiles`, and `StrWriter` are built once, before the first poll, so their lines include the poll's `trace_id` but not its `poll` number. Skipped, waiting, and idle polls log only at `debug`.
+- The poller logs a warning when `nightsBeforeStr`, the count of nights older than STR.edf's first used day, is above 0 and differs from the last poll's count. A rebuild doesn't reset the last count.
+- When a poll throws, the loop logs the error at `error` and polls again 5 minutes later.
+- The poll runs in a `Poller.poll` span with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. `importFolder` sets the night-count attributes on its `Importer.importPass` span, which is a child of `Poller.poll`. Only a poll that returns an error, such as a failed query, sets the span's status to error. A skipped poll's span ends with an unset status.
+- During a poll, the poller and the importer log through a child logger with a `poll` number that counts up from 1 and keeps counting after a rebuild. `FileVersions`, `EdfFiles`, and `StrWriter` are built once, before the first poll, so their lines include the poll's `trace_id` but not its `poll` number. Skipped, waiting, and idle polls log only at `debug`.
 
 ## Rebuild
 
@@ -526,21 +528,22 @@ Each count is an integer tally, so it's safe to print from real data.
 
 ## Startup
 
-`startIngest(ctx, { importer, rebuilder })` decides whether `derived` needs a rebuild, rebuilds it if so, and then starts the poller. The server calls `startIngest` when it starts the notes migrations ([Server](server.md#startup-and-shutdown)). It runs in the background, so the HTTP listener accepts requests and `/healthz` responds during the rebuild. `/readyz` calls `queryable()` and `status()` on the `Ingest` that `startIngest` returns.
+`Ingest` runs ingest's loop, which has two phases. The starting phase decides whether `derived` needs a rebuild and rebuilds it if so. The polling phase runs the polls ([Polling](#polling)). `IngestModule` builds the `Ingest`, and the server starts it when it starts the notes migrations ([Server](server.md#startup-and-shutdown)). It runs in the background, so the HTTP listener accepts requests and `/healthz` responds during the rebuild. `/readyz` calls `queryable()` and `status()` on the `Ingest`.
 
 ```mermaid
 stateDiagram-v2
   [*] --> deciding
-  deciding --> polling: none
+  deciding --> polling: none, no wait
   deciding --> rebuilding: rebuild
-  rebuilding --> polling: swapped
+  rebuilding --> polling: swapped, no wait
   rebuilding --> blocked: failed
   deciding --> blocked: failed to read meta
   blocked --> deciding: after 2 minutes
-  polling --> deciding: a poll finds derived empty
+  polling --> polling: after 5 minutes, or 10 seconds after a skipped poll
+  polling --> deciding: a poll finds derived empty, no wait
 ```
 
-`startIngest` runs a loop of passes. Each pass reads `derived.meta` with `readMeta` and calls `decideStartupRebuild(meta, DERIVED_SCHEMA_HASH)`:
+Each pass of the starting phase reads `derived.meta` with `readMeta` and calls `decideStartupRebuild(meta, DERIVED_SCHEMA_HASH)`:
 
 | `derived.meta` | Decision | Queries during the rebuild |
 |---|---|---|
@@ -558,13 +561,13 @@ The startup rebuild runs on the write pool with `allowDroppedNights` false, and 
 - `lock_unavailable`: another session held the lock for 5 minutes.
 - `nights_dropped` and `nothing_imported`: a person has to fix the cause. Once `airway rebuild --allow-dropped-nights`, or any other rebuild, swaps in tables at the image's version, the next pass decides `none`.
 
-When a poll ends as `derived_empty`, the poller stops itself and calls back into the loop, which decides again and rebuilds.
+When a poll ends as `derived_empty`, the loop goes back to the starting phase with no wait, which decides again and rebuilds.
 
-`startIngest` returns an `Ingest` with two methods for the readiness check:
+`Ingest` has two methods for the readiness check:
 
-- `queryable()` returns true while the poller runs, and during a rebuild whose old tables have the image's schema.
-- `status()` returns `rebuilding`, `ready`, or `blocked` with the last error's `kind` as `reason`.
+- `queryable()` returns true in the polling phase, and during a rebuild whose old tables have the image's schema.
+- `status()` returns `rebuilding`, `ready`, or `blocked` with the last error's `kind` as `reason`. It returns `rebuilding` from the moment a poll finds `derived` empty.
 
-When a pass throws, `status()` returns `blocked` with reason `pass_threw`, and the loop retries after the same wait. Disposing the `Ingest` stops the loop and the poller.
+When a starting pass throws, `status()` returns `blocked` with reason `pass_threw`, and the loop retries after the same wait. Disposing the `Ingest` cancels the next pass and waits for the pass in flight.
 
-Each pass runs in an `ingest.startup` span, which sets `airway.ingest.startup.decision` (`none` or `rebuild`) and, for a rebuild, `airway.ingest.startup.reason`. The `Rebuilder.run` span is a child of `ingest.startup`.
+Each starting pass runs in an `Ingest.startUp` span, which sets `airway.ingest.startup.decision` (`none` or `rebuild`) and, for a rebuild, `airway.ingest.startup.reason`. The `Rebuilder.run` span is a child of `Ingest.startUp`.
