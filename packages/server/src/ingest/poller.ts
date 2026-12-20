@@ -1,5 +1,4 @@
 // Polls the CPAP data folder every 5 minutes and imports what changed into derived.
-import { metrics, type Gauge } from "@opentelemetry/api";
 import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
 import type pg from "pg";
@@ -7,6 +6,7 @@ import { ATTR_AIRWAY_INGEST_POLL_OUTCOME } from "../attributes.ts";
 import { withAdvisoryLock, type LockFailure } from "../db/lock.ts";
 import { query, type QueryError } from "../db/query.ts";
 import type { Logger } from "../logger.ts";
+import { GaugeMetric } from "../metrics.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { importFolder, type ImportError, type ImportSummary } from "./import.ts";
@@ -92,7 +92,7 @@ type PollerState = {
   ctx: AppContext;
   seen: Map<string, SeenFile>;
   metrics: ImportMetrics;
-  lastSuccess: Gauge;
+  lastSuccess: GaugeMetric;
   polls: number;
   /** Stores the last poll's count of nights older than STR.edf's first used day. */
   nightsBeforeStr: number | null;
@@ -146,7 +146,7 @@ function report(
       "poll finished with failed nights",
     );
   } else {
-    state.lastSuccess.record(now.epochMilliseconds / 1000);
+    state.lastSuccess.setInstant(now, {});
 
     if (planned === 0) {
       logger.debug("poll idle");
@@ -229,8 +229,9 @@ export function startPoller(
   ctx: AppContext,
   { onDerivedEmpty }: { onDerivedEmpty: () => void },
 ): AsyncDisposable {
-  // Creates the meter here, because a meter created before the SDK starts stays a no-op.
-  const lastSuccess = metrics.getMeter("airway/ingest").createGauge("airway.ingest.last_success", {
+  const lastSuccess = new GaugeMetric({
+    meter: "airway/ingest",
+    name: "airway.ingest.last_success",
     description: "Unix time of the last successful poll.",
     unit: "s",
   });
