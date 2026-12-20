@@ -26,6 +26,8 @@ You need [mise](https://mise.jdx.dev) and a container runtime, [Podman](https://
 
 `pnpm dev`, `pnpm synth`, and the image build compile TypeScript into bundles with rolldown, and Node runs only the bundles, so code can use any TypeScript syntax, including enums and parameter properties.
 
+Declare a class's private members with TypeScript's `private` modifier instead of a `#` prefix. When a constructor parameter becomes a field with the same type, declare it as a parameter property: `constructor(private readonly runner: QueryRunner) {}`. A parameter property can't declare a `#` field, so `private` gives every private member the same syntax.
+
 ## Workspace
 
 airway is a pnpm workspace. Each package lives in `packages/<name>/`, is private, and has the same version as every other package. Create a package only when you have code to put in it.

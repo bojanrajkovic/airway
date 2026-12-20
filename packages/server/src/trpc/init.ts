@@ -30,7 +30,7 @@ const callDuration = new HistogramMetric<CallAttributes>({
   unit: "s",
 });
 
-// Returns the `error.type` attribute of a failed call, and no attribute for a call that succeeded.
+// Returns the `error.type` attribute for a failed call, and an empty object for a successful call.
 const failure = (
   result: { ok: true } | { ok: false; error: TRPCError },
 ): Pick<CallAttributes, typeof ATTR_ERROR_TYPE> =>

@@ -32,7 +32,10 @@ export type Outcome = "ok" | "error";
 // Returns every BRP, PLD, and EVE file in a night's files. Each file includes the `kind` that the scan set.
 const filesOf = ({ files, eveFiles }: NightFiles): ReadyFile[] => [...files, ...eveFiles];
 
-/** Records each night's rows, files read, step durations, queue wait, and duration. */
+/**
+ * Counts the rows and files of each night, and records how long the night waited for a worker, how
+ * long each step took, and how long the whole night took.
+ */
 export class IngestMetrics {
   private readonly rows = new CounterMetric<{ [ATTR_AIRWAY_TABLE]: string }>({
     meter: METER,
@@ -40,7 +43,7 @@ export class IngestMetrics {
     description: "Rows that ingest computed, by table.",
     unit: "{row}",
   });
-  // A failed read has no checksum.
+  // Only an `ok` read includes a checksum, because the checksums come from the night's result.
   private readonly filesRead = new CounterMetric<
     | {
         [ATTR_AIRWAY_FILE_KIND]: FileKind;

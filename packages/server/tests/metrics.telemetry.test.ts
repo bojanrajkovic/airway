@@ -5,7 +5,7 @@ import { CounterMetric, GaugeMetric, HistogramMetric } from "../src/metrics.ts";
 
 const METER = "airway/test";
 
-// Built at module load, before `inMemoryTelemetry` starts the SDK in `beforeAll`.
+// `early` is built when the module loads, before `inMemoryTelemetry` starts the SDK in `beforeAll`.
 const early = new CounterMetric<{ [ATTR_OUTCOME]: "ok" | "error" }>({
   meter: METER,
   name: "airway.test.early",
@@ -17,7 +17,7 @@ const { metricReader } = inMemoryTelemetry();
 
 type Point = { attributes: unknown; value: unknown };
 
-/** Returns each data point of the metric `name` since the last collect. */
+/** Returns the data points that the metric `name` recorded since the last call to `collect`. */
 async function points(name: string): Promise<Point[]> {
   const { resourceMetrics } = await metricReader.collect();
 
@@ -28,7 +28,7 @@ async function points(name: string): Promise<Point[]> {
 }
 
 describe("CounterMetric", () => {
-  it("records once the SDK has started, when it was built before", async () => {
+  it("records when it was built before the SDK started", async () => {
     early.increment({ [ATTR_OUTCOME]: "ok" });
     early.add(2, { [ATTR_OUTCOME]: "error" });
     expectTypeOf<{ outcom: "ok" }>().not.toExtend<Parameters<typeof early.increment>[0]>();
@@ -39,11 +39,11 @@ describe("CounterMetric", () => {
     ]);
   });
 
-  it("records two metrics with the same name to one series", async () => {
+  it("adds values from two metrics with the same name to one series", async () => {
     const options = {
       meter: METER,
       name: "airway.test.shared",
-      description: "A counter that two instances record.",
+      description: "A counter that two metrics record to.",
       unit: "{call}",
     };
 
@@ -59,7 +59,7 @@ describe("GaugeMetric", () => {
     const gauge = new GaugeMetric({
       meter: METER,
       name: "airway.test.instant",
-      description: "A gauge of an instant.",
+      description: "A gauge that records an instant.",
       unit: "s",
     });
 
@@ -75,7 +75,7 @@ describe("HistogramMetric.time", () => {
   const histogram = new HistogramMetric<{ [ATTR_ERROR_TYPE]?: string }>({
     meter: METER,
     name: "airway.test.duration",
-    description: "A histogram that `time` records.",
+    description: "A histogram that `time` records to.",
     unit: "s",
   });
 
@@ -93,7 +93,7 @@ describe("HistogramMetric.time", () => {
     expect(recorded[0]?.value).toMatchObject({ count: 1 });
   });
 
-  it("rethrows when fn throws, and records nothing", async () => {
+  it("rethrows an error from fn without recording a duration", async () => {
     await points("airway.test.duration");
 
     await expect(

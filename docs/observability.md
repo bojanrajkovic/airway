@@ -133,7 +133,9 @@ If the queue wait grows during a rebuild, raise `AIRWAY_INGEST_WORKERS`.
 |---|---|---|---|
 | `airway.ingest.last_success` | gauge, `s` | none | Unix time of the last poll that read STR.edf and imported every planned night. Only an `ok` poll updates it |
 
-`CounterMetric`, `GaugeMetric`, and `HistogramMetric` in `metrics.ts` each wrap one OpenTelemetry instrument. A metric creates its instrument the first time it records a value, because an instrument created before the SDK starts never records. So a class declares its metrics as fields, and the tRPC and MCP histograms are module-level constants. Two metrics with the same meter, name, type, and unit record to one series. The type parameter lists the attributes that a metric takes, so the compiler reports a wrong or missing key:
+`CounterMetric`, `GaugeMetric`, and `HistogramMetric` each wrap one OpenTelemetry instrument. A metric creates its instrument the first time it records a value, so code can build a metric before the SDK starts. If a metric records a value before the SDK starts, it creates a no-op instrument and reuses that instrument, which discards every value. Two metrics with the same meter, name, type, and unit record to one series.
+
+The type parameter lists the attributes that a metric takes, so the compiler reports a wrong or missing key:
 
 ```ts
 export class ImportMetrics {
