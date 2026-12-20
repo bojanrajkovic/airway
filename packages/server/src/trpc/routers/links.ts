@@ -1,6 +1,6 @@
 import { LinkCode } from "@airway/contract/api/procedures";
 import type { TRPC_ERROR_CODE_KEY } from "@trpc/server";
-import type { ResolveError } from "../../links/link-service.ts";
+import type { ResolveError } from "../../links/link-store.ts";
 import { toTRPC } from "../errors.ts";
 import { procedure, router } from "../init.ts";
 

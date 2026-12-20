@@ -9,7 +9,7 @@ import { pino } from "pino";
 import { describe, expect } from "vitest";
 import { RunService, type RunServiceDependencies } from "../../src/history/run-service.ts";
 import { HistoryStore } from "../../src/history/history-store.ts";
-import { LinkService } from "../../src/links/link-service.ts";
+import { LinkStore } from "../../src/links/link-store.ts";
 import type { RunError } from "../../src/query/run.ts";
 import { notesPools } from "../support/notes.ts";
 
@@ -68,7 +68,7 @@ async function runsOn(databaseUrl: string, fail: Fakes = {}): Promise<Harness> {
   const runs = new RunService({
     query: { [Channel.Web]: query, [Channel.Mcp]: query },
     sql: { [Channel.Web]: sql, [Channel.Mcp]: sql },
-    links: new LinkService(pools.write.db, new URL("https://airway.example.test"), logger),
+    links: new LinkStore(pools.write.db, new URL("https://airway.example.test"), logger),
     history,
   });
 

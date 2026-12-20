@@ -86,7 +86,7 @@ An agent calls `describe_datasets` before it queries. The result is JSON text bu
 - A metric has a `stored_unit`, which `run_sql` reads, and a `display_unit`, which the app shows. They differ for flow (L/s and L/min), volume (L and mL), and pressure (cmH2O and cmH₂O).
 - An enum column lists its `values`.
 - `filter_operations` lists the filter operations once for each kind of column, so the result stays under the 25,000-character cap.
-- `nights` and `derived_version` come from `ImportedNightsService`, which reads them in one statement on the `agent` pool. Both are null before the first import.
+- `nights` and `derived_version` come from `ImportedDataService`, which reads them in one statement on the `agent` pool. Both are null before the first import.
 
 ### run_query
 

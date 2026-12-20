@@ -2,7 +2,7 @@ import { DATASETS } from "@airway/contract/registry/datasets";
 import { operationsFor, type Column, type Dataset } from "@airway/contract/registry/define";
 import { displayUnit } from "@airway/contract/registry/units";
 import { z } from "zod";
-import type { Imported } from "../../query/imported-nights-service.ts";
+import type { Imported } from "../../query/imported-data-service.ts";
 import { storedUnit } from "@airway/edf/columns";
 import { defineTool, INTERNAL_ERROR } from "../tool.ts";
 

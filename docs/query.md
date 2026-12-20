@@ -472,7 +472,7 @@ When `runStatements` sends a cancel, it adds a `query.cancel_sent` event to the 
 
 ## Short links
 
-Every builder query and SQL statement that someone runs gets a short link, `/s/<code>`. `LinkService` stores and resolves short links in the `notes.short_links` table.
+Every builder query and SQL statement that someone runs gets a short link, `/s/<code>`. `LinkStore` stores and resolves short links in the `notes.short_links` table.
 
 - **Codes.** `shortCode(target)` in `@airway/contract/query/short-code` makes the ten-character code from a SHA-256 hash of the target: a spec's [canonical JSON](#canonical-form), or a statement's text without the white space at its ends. The same target always gets the same code.
 - **`shorten(target)`** inserts the row with `on conflict do nothing`, reads the row back, and returns the code. Concurrent calls with the same target leave one row. If the stored row holds a different target, `shorten` returns `code_collision` and leaves the row unchanged. Two targets share a code with a chance of about 1 in 2^50.
@@ -487,7 +487,7 @@ Each run that a person or an agent starts adds one row to `notes.query_history`:
 
 ```mermaid
 flowchart TD
-  A["runSpec or runSql"] --> L["LinkService.shorten: the code"]
+  A["runSpec or runSql"] --> L["LinkStore.shorten: the code"]
   L --> R["QueryService.run or SqlService.run, on the author's channel"]
   R -->|ok| H["HistoryStore.record: one row"]
   H --> O["the result and its links"]

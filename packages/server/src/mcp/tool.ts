@@ -15,7 +15,7 @@ import type { RunService } from "../history/run-service.ts";
 import type { Logger } from "../logger.ts";
 import { HistogramMetric } from "../metrics.ts";
 import type { NotesService } from "../notes/notes-service.ts";
-import type { ImportedNightsService } from "../query/imported-nights-service.ts";
+import type { ImportedDataService } from "../query/imported-data-service.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import type { SummaryService } from "../trends/summary-service.ts";
 import type { WaveformService } from "../waveform/waveform-service.ts";
@@ -40,7 +40,7 @@ export const INTERNAL_ERROR: ToolError = {
 /** Holds the services that tools call. */
 export type ToolServices = {
   runs: Pick<RunService, "runSql" | "runSpec">;
-  imported: Record<Channel, Pick<ImportedNightsService, "read">>;
+  imported: Record<Channel, Pick<ImportedDataService, "read">>;
   summary: Record<Channel, Pick<SummaryService, "range">>;
   waveform: Record<Channel, Pick<WaveformService, "open">>;
   notes: Pick<NotesService, "list" | "add" | "link">;

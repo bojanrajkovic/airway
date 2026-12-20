@@ -7,7 +7,7 @@ import { Channel, type Author } from "@airway/contract/author";
 import { ShortLinkKind } from "@airway/contract/notes/values";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import type { ResultAsync } from "neverthrow";
-import type { LinkError, LinkService } from "../links/link-service.ts";
+import type { LinkError, LinkStore } from "../links/link-store.ts";
 import type { QueryService } from "../query/query-service.ts";
 import type { RunError } from "../query/run.ts";
 import type { SqlService } from "../sql/sql-service.ts";
@@ -24,7 +24,7 @@ export const SQL_ROW_LIMITS: Record<Channel, number> = {
 export type RunServiceDependencies = {
   query: Record<Channel, Pick<QueryService, "run">>;
   sql: Record<Channel, Pick<SqlService, "run">>;
-  links: Pick<LinkService, "shorten" | "forSpec" | "forSql">;
+  links: Pick<LinkStore, "shorten" | "forSpec" | "forSql">;
   history: Pick<HistoryStore, "record">;
 };
 

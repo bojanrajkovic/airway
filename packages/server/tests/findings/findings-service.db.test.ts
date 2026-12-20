@@ -12,7 +12,7 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { pino } from "pino";
 import { describe, expect } from "vitest";
 import { FindingsService, SQL_QUERY_MESSAGE } from "../../src/findings/findings-service.ts";
-import { LinkService } from "../../src/links/link-service.ts";
+import { LinkStore } from "../../src/links/link-store.ts";
 import { QueryService } from "../../src/query/query-service.ts";
 import { QueryRunner } from "../../src/query/run.ts";
 import { notesPools } from "../support/notes.ts";
@@ -40,7 +40,7 @@ const parsed = (nightRange: QuerySpec["nights"]): QuerySpec =>
   parseSpec({ v: 1, dataset: "events", nights: nightRange, breakdowns: ["type"] })._unsafeUnwrap();
 const FIXED = parsed({ from: START.toString(), to: LAST.toString() });
 
-type Harness = { findings: FindingsService; links: LinkService; db: NodePgDatabase };
+type Harness = { findings: FindingsService; links: LinkStore; db: NodePgDatabase };
 
 let loading: Promise<void> | undefined = undefined;
 
@@ -54,7 +54,7 @@ async function harness(databaseUrl: string): Promise<Harness> {
   const pools = await notesPools(databaseUrl);
   const logger = pino({ level: "silent" });
   const { db } = pools.write;
-  const links = new LinkService(db, new URL("https://airway.example.test"), logger);
+  const links = new LinkStore(db, new URL("https://airway.example.test"), logger);
   const query = new QueryService(new QueryRunner({ db: pools, logger }, "agent"), () => NOW, ZONE);
   const findings = new FindingsService(db, {
     links,
@@ -66,7 +66,7 @@ async function harness(databaseUrl: string): Promise<Harness> {
   return { findings, links, db };
 }
 
-const shorten = async (links: LinkService, spec: QuerySpec): Promise<string> =>
+const shorten = async (links: LinkStore, spec: QuerySpec): Promise<string> =>
   (await links.shorten({ kind: ShortLinkKind.Spec, spec }))._unsafeUnwrap();
 
 async function counts(db: NodePgDatabase): Promise<number[]> {

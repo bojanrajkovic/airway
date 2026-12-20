@@ -7,7 +7,7 @@ import { okAsync } from "neverthrow";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { buildServer } from "../../src/mcp/server.ts";
-import type { Imported } from "../../src/query/imported-nights-service.ts";
+import type { Imported } from "../../src/query/imported-data-service.ts";
 import { call, connect, FAILING_SERVICES } from "../support/mcp.ts";
 
 const AGENT: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Mcp };

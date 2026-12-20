@@ -2,9 +2,9 @@ import { Channel } from "@airway/contract/author";
 import { FindingsService } from "../findings/findings-service.ts";
 import { RunService } from "../history/run-service.ts";
 import { HistoryStore } from "../history/history-store.ts";
-import { LinkService } from "../links/link-service.ts";
+import { LinkStore } from "../links/link-store.ts";
 import { NotesService } from "../notes/notes-service.ts";
-import { ImportedNightsService } from "../query/imported-nights-service.ts";
+import { ImportedDataService } from "../query/imported-data-service.ts";
 import { QueryService } from "../query/query-service.ts";
 import { QueryRunner } from "../query/run.ts";
 import { SqlService } from "../sql/sql-service.ts";
@@ -21,12 +21,12 @@ export type Services = {
   sql: Record<Channel, SqlService>;
   summary: Record<Channel, SummaryService>;
   waveform: Record<Channel, WaveformService>;
-  links: LinkService;
+  links: LinkStore;
   history: HistoryStore;
   notes: NotesService;
   findings: FindingsService;
   /** Reads the device, the night range, and the version. */
-  imported: Record<Channel, ImportedNightsService>;
+  imported: Record<Channel, ImportedDataService>;
   /** Runs a query and records it in the history. */
   runs: RunService;
 };
@@ -54,7 +54,7 @@ export function createServices(ctx: AppContext): Services {
       [Channel.Mcp]: new SqlService(runners[Channel.Mcp]),
     },
   };
-  const links = new LinkService(ctx.db.write.db, ctx.config.publicUrl, ctx.logger);
+  const links = new LinkStore(ctx.db.write.db, ctx.config.publicUrl, ctx.logger);
   const history = new HistoryStore(ctx.db.write.db, ctx.logger);
 
   return {
@@ -74,8 +74,8 @@ export function createServices(ctx: AppContext): Services {
       logger: ctx.logger,
     }),
     imported: {
-      [Channel.Web]: new ImportedNightsService(runners[Channel.Web]),
-      [Channel.Mcp]: new ImportedNightsService(runners[Channel.Mcp]),
+      [Channel.Web]: new ImportedDataService(runners[Channel.Web]),
+      [Channel.Mcp]: new ImportedDataService(runners[Channel.Mcp]),
     },
     waveform: {
       [Channel.Web]: new WaveformService(runners[Channel.Web], ctx),
