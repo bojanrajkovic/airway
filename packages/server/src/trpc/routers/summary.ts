@@ -10,22 +10,17 @@ export const summaryRouter = router({
   range: procedure
     .input(SummaryRange)
     .query(
-      async ({ ctx, input }) =>
-        await toTRPC(ctx.services.summary[ctx.author.channel].range(input, ctx.signal), code),
+      async ({ ctx, input }) => await toTRPC(ctx.services.summary.range(input, ctx.signal), code),
     ),
   /** Returns whether last night's data has arrived, and the night's values once it has. */
   lastNight: procedure.query(
-    async ({ ctx }) =>
-      await toTRPC(ctx.services.summary[ctx.author.channel].lastNight(ctx.signal), code),
+    async ({ ctx }) => await toTRPC(ctx.services.summary.lastNight(ctx.signal), code),
   ),
   /** Lists the machine settings that changed on the nights of a range. */
   settingsChanges: procedure
     .input(NightRange)
     .query(
       async ({ ctx, input }) =>
-        await toTRPC(
-          ctx.services.summary[ctx.author.channel].settingsChanges(input, ctx.signal),
-          code,
-        ),
+        await toTRPC(ctx.services.summary.settingsChanges(input, ctx.signal), code),
     ),
 });

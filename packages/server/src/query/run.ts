@@ -4,9 +4,8 @@ import { trace } from "@opentelemetry/api";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
 import pg from "pg";
 import type { Cell } from "@airway/contract/api/query";
-import { cellTypes } from "../db/pools.ts";
+import { cellTypes, type Pools } from "../db/pools.ts";
 import type { Logger } from "../logger.ts";
-import type { AppContext } from "../runtime/context.ts";
 
 // pg sets this on a connected client, but @types/pg doesn't declare it.
 declare module "pg" {
@@ -19,11 +18,11 @@ declare module "pg" {
 
 export type Statement = { text: string; values?: unknown[] };
 
-/** `runStatements` logs through `logger` and sends a cancel through the write pool in `db`. */
-export type RunContext = Pick<AppContext, "db" | "logger">;
-
 /** Names a pool that runs queries. Each has its own statement timeout. */
 export type QueryPool = "api" | "agent";
+
+/** `runStatements` logs through `logger` and sends a cancel through the write pool in `db`. */
+export type RunContext = { db: Pick<Pools, QueryPool | "write">; logger: Logger };
 
 /** Holds the rows of one statement, each an array with one cell per field. */
 export type StatementResult = pg.QueryArrayResult<Cell[]>;

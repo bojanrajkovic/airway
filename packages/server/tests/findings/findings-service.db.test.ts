@@ -56,12 +56,7 @@ async function harness(databaseUrl: string): Promise<Harness> {
   const { db } = pools.write;
   const links = new LinkStore(db, new URL("https://airway.example.test"), logger);
   const query = new QueryService(new QueryRunner({ db: pools, logger }, "agent"), () => NOW, ZONE);
-  const findings = new FindingsService(db, {
-    links,
-    query: { [Channel.Web]: query, [Channel.Mcp]: query },
-    clock: () => NOW,
-    logger,
-  });
+  const findings = new FindingsService(db, links, query, () => NOW, logger);
 
   return { findings, links, db };
 }

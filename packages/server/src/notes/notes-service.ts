@@ -135,20 +135,16 @@ export function describeFailure(error: unknown): StatementFailure {
   return { cause, failure };
 }
 
-export type NotesOptions = { logger: Logger; timeZone: string; publicUrl: URL };
-
 export class NotesService {
   private readonly log: Logger;
-  private readonly zone: string;
-  private readonly publicUrl: URL;
 
   constructor(
     private readonly db: NodePgDatabase,
-    { logger, timeZone, publicUrl }: NotesOptions,
+    private readonly zone: string,
+    private readonly publicUrl: URL,
+    logger: Logger,
   ) {
     this.log = logger.child({ module: "NotesService" });
-    this.zone = timeZone;
-    this.publicUrl = publicUrl;
   }
 
   /** Returns the URL that opens the note in the web app. */

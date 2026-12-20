@@ -22,9 +22,9 @@ import {
   ATTR_AIRWAY_WAVEFORM_UNCHANGED,
 } from "../attributes.ts";
 import { isNotFound, readCpapFile, type ReadFailed } from "../ingest/files/read.ts";
+import type { Config } from "../config.ts";
 import type { Logger } from "../logger.ts";
 import type { QueryRunner, RunError } from "../query/run.ts";
-import type { AppContext } from "../runtime/context.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 
 const NIGHT = `select 1 from derived.nights where night = $1::date`;
@@ -175,15 +175,14 @@ export type RecordingsError = NightError | FileChanged | { kind: "unreadable"; c
 export type WaveformLink = { link: string };
 
 export class WaveformService {
-  private readonly ctx: Pick<AppContext, "config">;
   private readonly logger: Logger;
 
   constructor(
     private readonly runner: QueryRunner,
-    ctx: Pick<AppContext, "config" | "logger">,
+    private readonly config: Pick<Config, "cpapDataPath" | "publicUrl">,
+    logger: Logger,
   ) {
-    this.ctx = ctx;
-    this.logger = ctx.logger.child({ module: "WaveformService" });
+    this.logger = logger.child({ module: "WaveformService" });
   }
 
   /**
@@ -207,7 +206,7 @@ export class WaveformService {
     });
 
     const read = ({ path, kind, size }: RecordingFile): ResultAsync<Recording, RecordingsError> =>
-      readCpapFile(this.ctx.config, path)
+      readCpapFile(this.config, path)
         .mapErr((error): RecordingsError => {
           if (isNotFound(error.cause)) {
             return { kind: "file_changed", path };
@@ -269,7 +268,7 @@ export class WaveformService {
   ): ResultAsync<WaveformLink, NightError | Unrecorded> {
     return this.night(range, signal).andThen(({ segments }) =>
       checkRecorded(range, segments).map(() => ({
-        link: new URL(waveformLink(range), this.ctx.config.publicUrl).href,
+        link: new URL(waveformLink(range), this.config.publicUrl).href,
       })),
     );
   }

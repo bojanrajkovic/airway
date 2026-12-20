@@ -1,4 +1,5 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
+import type { Channel } from "@airway/contract/author";
 import { Hono } from "hono";
 import type { AuthorEnv } from "../auth/middleware.ts";
 import type { AppContext } from "../runtime/context.ts";
@@ -13,7 +14,7 @@ import type { ToolServices } from "./tool.ts";
  * so the endpoint is stateless and a client keeps working after a restart without reconnecting.
  * `createApp` mounts `requireAuthor` in front of these routes.
  */
-export function routes(ctx: AppContext, services: ToolServices): Hono<AuthorEnv> {
+export function routes(ctx: AppContext, services: Record<Channel, ToolServices>): Hono<AuthorEnv> {
   const app = new Hono<AuthorEnv>();
   const log = ctx.logger.child({ module: "mcp" });
 
@@ -23,12 +24,11 @@ export function routes(ctx: AppContext, services: ToolServices): Hono<AuthorEnv>
       async () => {
         // A failed read is already logged, and the instructions then leave the device out.
         const { author } = c.var;
-        const imported = await services.imported[author.channel]
-          .read(signal)
-          .unwrapOr(NOTHING_IMPORTED);
+        const channel = services[author.channel];
+        const imported = await channel.imported.read(signal).unwrapOr(NOTHING_IMPORTED);
         const instructions = buildInstructions(toAppStatus(ctx, imported));
 
-        return buildServer({ services, author, logger: ctx.logger }, instructions);
+        return buildServer({ services: channel, author, logger: ctx.logger }, instructions);
       },
       {
         onerror: (error) => {

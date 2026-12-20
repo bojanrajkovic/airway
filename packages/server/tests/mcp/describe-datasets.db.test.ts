@@ -6,8 +6,7 @@ import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
 import { expect } from "vitest";
 import { z } from "zod";
-import { createApp } from "../../src/http/app.ts";
-import { alwaysReady, testContext } from "../support/context.ts";
+import { alwaysReady, testContext, testApp } from "../support/context.ts";
 import { call, connect } from "../support/mcp.ts";
 import { notesPools } from "../support/notes.ts";
 
@@ -25,7 +24,7 @@ const Described = z.object({ derived_version: z.number().nullable(), nights: z.u
 
 test("describe_datasets and the instructions report what was imported", async ({ databaseUrl }) => {
   const db = await notesPools(databaseUrl);
-  const app = createApp(testContext({ db }), { webRoot: undefined, readiness: alwaysReady });
+  const app = testApp(testContext({ db }), { webRoot: undefined, readiness: alwaysReady });
   const before = await connect(async (request) => await app.request(request));
   const empty = await call(before, "describe_datasets", {});
 

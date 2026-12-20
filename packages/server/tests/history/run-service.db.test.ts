@@ -52,13 +52,13 @@ async function runsOn(databaseUrl: string, fail: Fakes = {}): Promise<Harness> {
   const logger = pino({ level: "silent" });
   const history = new HistoryStore(pools.write.db, logger);
   const caps: number[] = [];
-  const query: RunServiceDependencies["query"][Channel] = {
+  const query: RunServiceDependencies["query"] = {
     run: () =>
       fail.query === undefined
         ? okAsync({ result: RESULT, derivedVersion: 1 })
         : errAsync(fail.query),
   };
-  const sql: RunServiceDependencies["sql"][Channel] = {
+  const sql: RunServiceDependencies["sql"] = {
     run: (_text, { cap }) => {
       caps.push(cap);
 
@@ -66,8 +66,8 @@ async function runsOn(databaseUrl: string, fail: Fakes = {}): Promise<Harness> {
     },
   };
   const runs = new RunService({
-    query: { [Channel.Web]: query, [Channel.Mcp]: query },
-    sql: { [Channel.Web]: sql, [Channel.Mcp]: sql },
+    query,
+    sql,
     links: new LinkStore(pools.write.db, new URL("https://airway.example.test"), logger),
     history,
   });

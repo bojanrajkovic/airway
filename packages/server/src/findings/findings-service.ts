@@ -95,26 +95,16 @@ export async function writeSnapshot(
 
 type Run = { snapshot: Snapshot; nights: QueryResult["nights"] };
 
-export type FindingsOptions = {
-  links: Pick<LinkStore, "resolve" | "shorten">;
-  query: Record<Channel, Pick<QueryService, "run">>;
-  clock: () => Temporal.Instant;
-  logger: Logger;
-};
-
 export class FindingsService {
-  private readonly links: FindingsOptions["links"];
-  private readonly query: FindingsOptions["query"];
-  private readonly clock: () => Temporal.Instant;
   private readonly log: Logger;
 
   constructor(
     private readonly db: NodePgDatabase,
-    { links, query, clock, logger }: FindingsOptions,
+    private readonly links: Pick<LinkStore, "resolve" | "shorten">,
+    private readonly query: Pick<QueryService, "run">,
+    private readonly clock: () => Temporal.Instant,
+    logger: Logger,
   ) {
-    this.links = links;
-    this.query = query;
-    this.clock = clock;
     this.log = logger.child({ module: "FindingsService" });
   }
 
@@ -150,13 +140,9 @@ export class FindingsService {
       });
   }
 
-  /** Runs the query on the channel's pool and returns its snapshot and the nights that it read. */
-  private run(
-    spec: QuerySpec,
-    channel: Channel,
-    signal: AbortSignal,
-  ): ResultAsync<Run, FindingError> {
-    return this.query[channel].run(spec, signal).map(({ result, derivedVersion }) => ({
+  /** Runs the query and returns its snapshot and the nights that it read. */
+  private run(spec: QuerySpec, signal: AbortSignal): ResultAsync<Run, FindingError> {
+    return this.query.run(spec, signal).map(({ result, derivedVersion }) => ({
       snapshot: { derivedVersion, ranAt: this.clock(), result: toSnapshotResult(result) },
       nights: result.nights,
     }));
@@ -179,7 +165,7 @@ export class FindingsService {
 
     return this.spec(shortCode)
       .andThen((spec) =>
-        this.run(spec, author.channel, signal).andThen(({ nights, snapshot }) => {
+        this.run(spec, signal).andThen(({ nights, snapshot }) => {
           const range = { from: nights.from.toString(), to: nights.to.toString() };
 
           return this.links
@@ -287,7 +273,7 @@ export class FindingsService {
       .andThen(([finding]) =>
         finding === undefined ? err(this.notFound()) : this.spec(finding.shortCode),
       )
-      .andThen((spec) => this.run(spec, channel, signal))
+      .andThen((spec) => this.run(spec, signal))
       .map(({ snapshot }) => {
         span.setAttributes({
           [ATTR_AIRWAY_FINDING_ROWS]: snapshot.result.rows.length,

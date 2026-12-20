@@ -22,8 +22,8 @@ export const SQL_ROW_LIMITS: Record<Channel, number> = {
 };
 
 export type RunServiceDependencies = {
-  query: Record<Channel, Pick<QueryService, "run">>;
-  sql: Record<Channel, Pick<SqlService, "run">>;
+  query: Pick<QueryService, "run">;
+  sql: Pick<SqlService, "run">;
   links: Pick<LinkStore, "shorten" | "forSpec" | "forSql">;
   history: Pick<HistoryStore, "record">;
 };
@@ -32,9 +32,9 @@ export class RunService {
   constructor(private readonly services: RunServiceDependencies) {}
 
   /**
-   * Stores the spec's short link, runs the spec on the author's channel, and records the run. The
-   * recorded row count is the number of groups plus the number of series rows. A run that fails or
-   * is cancelled records nothing.
+   * Stores the spec's short link, runs the spec, and records the run. The recorded row count is the
+   * number of groups plus the number of series rows. A run that fails or is cancelled records
+   * nothing.
    */
   runSpec(
     spec: QuerySpec,
@@ -44,7 +44,7 @@ export class RunService {
     const { query, links, history } = this.services;
 
     return links.shorten({ kind: ShortLinkKind.Spec, spec }).andThen((shortCode) =>
-      query[author.channel].run(spec, signal).andThen(({ result }) =>
+      query.run(spec, signal).andThen(({ result }) =>
         history
           .record(
             {
@@ -60,8 +60,8 @@ export class RunService {
   }
 
   /**
-   * Stores the statement's short link, runs it on the author's channel with that channel's row
-   * limit, and records the run. A run that fails or is cancelled records nothing.
+   * Stores the statement's short link, runs it with the row limit of the author's channel, and
+   * records the run. A run that fails or is cancelled records nothing.
    */
   runSql(
     text: string,
@@ -73,7 +73,7 @@ export class RunService {
     return links
       .shorten({ kind: ShortLinkKind.Sql, text })
       .andThen((shortCode) =>
-        sql[author.channel]
+        sql
           .run(text, { cap: SQL_ROW_LIMITS[author.channel], signal })
           .andThen((result) =>
             history

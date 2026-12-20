@@ -15,7 +15,6 @@ export const waveformRouter = router({
   night: procedure
     .input(WaveformNight)
     .query(
-      async ({ ctx, input }) =>
-        await toTRPC(ctx.services.waveform[ctx.author.channel].night(input, ctx.signal), code),
+      async ({ ctx, input }) => await toTRPC(ctx.services.waveform.night(input, ctx.signal), code),
     ),
 });

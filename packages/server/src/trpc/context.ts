@@ -15,24 +15,25 @@ import type { SummaryService } from "../trends/summary-service.ts";
 import type { WaveformService } from "../waveform/waveform-service.ts";
 
 /**
- * Lists the service methods that the procedures call. `createServices` returns objects with
- * these methods, and a router test passes fakes.
+ * Lists the service methods that the procedures call on one channel's services. `createServices`
+ * returns objects with these methods, and a router test passes fakes.
  */
 export type ApiServices = {
-  query: Record<Channel, Pick<QueryService, "run" | "rows">>;
+  query: Pick<QueryService, "run" | "rows">;
   runs: Pick<RunService, "runSpec" | "runSql">;
   links: Pick<LinkStore, "resolve">;
   history: Pick<HistoryStore, "list">;
   notes: Pick<NotesService, "list" | "get" | "add" | "update" | "remove" | "restore">;
   findings: Pick<FindingsService, "get" | "runNow">;
-  imported: Record<Channel, Pick<ImportedDataService, "read">>;
-  summary: Record<Channel, Pick<SummaryService, "range" | "lastNight" | "settingsChanges">>;
-  waveform: Record<Channel, Pick<WaveformService, "night">>;
+  imported: Pick<ImportedDataService, "read">;
+  summary: Pick<SummaryService, "range" | "lastNight" | "settingsChanges">;
+  waveform: Pick<WaveformService, "night">;
 };
 
 /** tRPC passes this to every procedure as `ctx`. */
 export type TrpcContext = {
   app: AppContext;
+  /** Holds the services of the caller's channel. */
   services: ApiServices;
   /** requireAuthor sets this to the caller before tRPC runs. */
   author: Author;
@@ -42,15 +43,18 @@ export type TrpcContext = {
   log: Logger;
 };
 
-/** Builds the tRPC context for a Hono request that requireAuthor has authenticated. */
+/**
+ * Builds the tRPC context for a Hono request that requireAuthor has authenticated, with the services
+ * of the caller's channel.
+ */
 export function createContext(
   app: AppContext,
-  services: ApiServices,
+  services: Record<Channel, ApiServices>,
   c: Context<AuthorEnv>,
 ): TrpcContext {
   return {
     app,
-    services,
+    services: services[c.var.author.channel],
     author: c.var.author,
     signal: c.req.raw.signal,
     log: app.logger.child({ module: "trpc" }),

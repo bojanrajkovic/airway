@@ -4,13 +4,15 @@ import type { SqlResult } from "@airway/contract/api/sql";
 import { Channel } from "@airway/contract/author";
 import { DatePrecision, NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import { TRPCError } from "@trpc/server";
+import type { Context } from "hono";
 import { errAsync, okAsync, type ResultAsync } from "neverthrow";
 import { describe, expect, it } from "vitest";
 import type { FindingError } from "../../src/findings/findings-service.ts";
 import type { RunServiceError } from "../../src/history/run-service.ts";
 import type { NoteError } from "../../src/notes/notes-service.ts";
 import type { NightError } from "../../src/waveform/waveform-service.ts";
-import type { ApiServices } from "../../src/trpc/context.ts";
+import type { AuthorEnv } from "../../src/auth/middleware.ts";
+import { createContext, type ApiServices } from "../../src/trpc/context.ts";
 import { appRouter } from "../../src/trpc/router.ts";
 import { testContext } from "../support/context.ts";
 
@@ -85,11 +87,11 @@ function harness(fail?: RunServiceError | NoteError | FindingError | NightError)
     return errAsync(fail) as unknown as ResultAsync<T, never>;
   };
 
-  const query: ApiServices["query"][Channel] = {
+  const query: ApiServices["query"] = {
     run: () => answer("query.run", { result: RESULT, derivedVersion: 1 }),
     rows: () => answer("query.rows", ROWS),
   };
-  const summary: ApiServices["summary"][Channel] = {
+  const summary: ApiServices["summary"] = {
     range: (range) => answer("summary.range", { ...range, buckets: [], link: "" }),
     lastNight: () =>
       answer("summary.lastNight", {
@@ -98,14 +100,14 @@ function harness(fail?: RunServiceError | NoteError | FindingError | NightError)
       }),
     settingsChanges: () => answer("summary.settingsChanges", []),
   };
-  const waveform: ApiServices["waveform"][Channel] = {
+  const waveform: ApiServices["waveform"] = {
     night: ({ night }) =>
       answer("waveform.night", { night, sessions: [], segments: [], events: [] }),
   };
   const services: ApiServices = {
-    waveform: { [Channel.Web]: waveform, [Channel.Mcp]: waveform },
-    summary: { [Channel.Web]: summary, [Channel.Mcp]: summary },
-    query: { [Channel.Web]: query, [Channel.Mcp]: query },
+    waveform,
+    summary,
+    query,
     runs: {
       runSpec: () => answer("runs.runSpec", { ...RESULT, ...LINKS }),
       runSql: () => answer("runs.runSql", { ...TABLE, shortLink: LINKS.shortLink }),
@@ -125,23 +127,25 @@ function harness(fail?: RunServiceError | NoteError | FindingError | NightError)
       remove: () => answer("notes.remove", NOTE),
       restore: () => answer("notes.restore", NOTE),
     },
-    imported: {
-      [Channel.Web]: { read: () => answer("imported.read on web", IMPORTED) },
-      [Channel.Mcp]: { read: () => answer("imported.read on mcp", IMPORTED) },
-    },
+    imported: { read: () => answer("imported.read on web", IMPORTED) },
     findings: {
       get: () => answer("findings.get", FINDING),
       runNow: (_id, channel) => answer(`findings.runNow on ${channel}`, SNAPSHOT),
     },
   };
-  const app = testContext();
-  const caller = appRouter.createCaller({
-    app,
-    services,
-    author: { email: "sam@example.test", name: "Sam", channel: Channel.Web },
-    signal: new AbortController().signal,
-    log: app.logger,
-  });
+  const agent: ApiServices = {
+    ...services,
+    imported: { read: () => answer("imported.read on mcp", IMPORTED) },
+  };
+  const author = { email: "sam@example.test", name: "Sam", channel: Channel.Web };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- createContext reads only the author and the request's signal
+  const request = {
+    var: { author },
+    req: { raw: { signal: new AbortController().signal } },
+  } as Context<AuthorEnv>;
+  const caller = appRouter.createCaller(
+    createContext(testContext(), { [Channel.Web]: services, [Channel.Mcp]: agent }, request),
+  );
 
   return { caller, calls };
 }

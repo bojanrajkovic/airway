@@ -55,7 +55,11 @@ async function service(databaseUrl: string): Promise<WaveformService> {
   await loading;
   pools ??= createPools({ databaseUrl }, logger);
 
-  return new WaveformService(new QueryRunner({ db: pools, logger }, "api"), testContext());
+  return new WaveformService(
+    new QueryRunner({ db: pools, logger }, "api"),
+    testContext().config,
+    logger,
+  );
 }
 
 afterAll(async () => {

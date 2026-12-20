@@ -18,7 +18,7 @@ export const queryRouter = router({
   tile: procedure.input(querySpec).query(
     async ({ ctx, input }) =>
       await toTRPC(
-        ctx.services.query[ctx.author.channel].run(input, ctx.signal).map(({ result }) => result),
+        ctx.services.query.run(input, ctx.signal).map(({ result }) => result),
         code,
       ),
   ),
@@ -26,7 +26,6 @@ export const queryRouter = router({
   rows: procedure
     .input(BucketSelection)
     .query(
-      async ({ ctx, input }) =>
-        await toTRPC(ctx.services.query[ctx.author.channel].rows(input, ctx.signal), code),
+      async ({ ctx, input }) => await toTRPC(ctx.services.query.rows(input, ctx.signal), code),
     ),
 });

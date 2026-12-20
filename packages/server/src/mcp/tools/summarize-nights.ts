@@ -99,13 +99,13 @@ export const summarizeNights = defineTool(
     input,
     access: "read",
   },
-  (args, { services, author, signal }) =>
+  (args, { services, signal }) =>
     checkArgs(args).asyncAndThen(({ range, metrics }) =>
-      services.imported[author.channel]
+      services.imported
         .read(signal)
         .mapErr(() => INTERNAL_ERROR)
         .andThen((imported) => checkImported(range, imported))
-        .andThen(() => services.summary[author.channel].range(range, signal).mapErr(toToolError))
+        .andThen(() => services.summary.range(range, signal).mapErr(toToolError))
         .map((summary) =>
           toolResult({ ...toSummaryTable(summary, metrics), truncated: false, link: summary.link }),
         ),

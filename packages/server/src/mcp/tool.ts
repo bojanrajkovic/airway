@@ -1,6 +1,6 @@
 // Defines an MCP tool and wraps each call in a span, a duration metric, and a log line.
 // docs/mcp.md (Tools) describes a tool call.
-import type { Author, Channel } from "@airway/contract/author";
+import type { Author } from "@airway/contract/author";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { ResultAsync } from "neverthrow";
 import type { z } from "zod";
@@ -37,12 +37,12 @@ export const INTERNAL_ERROR: ToolError = {
   message: "airway couldn't complete the call. Try again later.",
 };
 
-/** Holds the services that tools call. */
+/** Holds one channel's copy of the services that tools call. */
 export type ToolServices = {
   runs: Pick<RunService, "runSql" | "runSpec">;
-  imported: Record<Channel, Pick<ImportedDataService, "read">>;
-  summary: Record<Channel, Pick<SummaryService, "range">>;
-  waveform: Record<Channel, Pick<WaveformService, "open">>;
+  imported: Pick<ImportedDataService, "read">;
+  summary: Pick<SummaryService, "range">;
+  waveform: Pick<WaveformService, "open">;
   notes: Pick<NotesService, "list" | "add" | "link">;
   findings: Pick<FindingsService, "save">;
 };

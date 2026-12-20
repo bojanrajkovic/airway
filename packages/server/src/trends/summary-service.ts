@@ -241,27 +241,14 @@ export function toLastNight(
     : { night, status, deadline: dataDeadline(night, home) };
 }
 
-/** Holds what a `SummaryService` reads besides the database. */
-export type SummaryOptions = {
-  /** Links to the trends page start with `publicUrl`. */
-  publicUrl: URL;
-  clock: () => Temporal.Instant;
-  home: DataMissingHome;
-};
-
 export class SummaryService {
-  private readonly publicUrl: URL;
-  private readonly clock: () => Temporal.Instant;
-  private readonly home: DataMissingHome;
-
+  /** `publicUrl` is the base URL of the trends page links that the service returns. */
   constructor(
     private readonly runner: QueryRunner,
-    { publicUrl, clock, home }: SummaryOptions,
-  ) {
-    this.publicUrl = publicUrl;
-    this.clock = clock;
-    this.home = home;
-  }
+    private readonly publicUrl: URL,
+    private readonly clock: () => Temporal.Instant,
+    private readonly home: DataMissingHome,
+  ) {}
 
   /** Returns last night's status, and the night's values once its data has arrived. */
   @Traced()

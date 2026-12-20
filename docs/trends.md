@@ -222,7 +222,7 @@ Bucket values and sample percentiles are in display units, such as L/min for lea
 
 ## The summary service
 
-`SummaryService` in `packages/server/src/trends/summary-service.ts` implements the three procedures. `createServices` builds two: one on the `api` pool for the web app and one on the `agent` pool for agents.
+`SummaryService` in `packages/server/src/trends/summary-service.ts` implements the three procedures. `ChannelModule` builds two: one on the `api` pool for the web app and one on the `agent` pool for agents.
 
 ```mermaid
 flowchart TD
