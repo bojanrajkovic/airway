@@ -75,9 +75,11 @@ const NO_WAIT = Temporal.Duration.from({ seconds: 0 });
 type AfterPoll = { phase: Phase; wait: Temporal.Duration };
 
 /**
- * Decides the phase and the wait after a poll. A `derived_empty` poll moves to `starting` with no
- * wait, so ingest rebuilds derived. A `skipped` poll polls again after `LOCK_RETRY_INTERVAL`, and
- * any other poll after `POLL_INTERVAL`.
+ * Returns the loop's next phase and the wait before it, given the kind of the poll that just ended:
+ *
+ * - `derived_empty`: `starting` with no wait, so ingest rebuilds derived.
+ * - `skipped`: `polling` after `LOCK_RETRY_INTERVAL`.
+ * - any other kind: `polling` after `POLL_INTERVAL`.
  */
 export function afterPoll(kind: PollOutcome["kind"]): AfterPoll {
   if (kind === "derived_empty") {
@@ -98,10 +100,10 @@ export function afterPoll(kind: PollOutcome["kind"]): AfterPoll {
  *   `polling`. On `rebuild`, it rebuilds on the write pool, with `allowDroppedNights` false, and
  *   then moves to `polling`. A failed pass waits `RETRY` and decides again, so the loop picks up
  *   tables that another process swaps in, such as `airway rebuild --allow-dropped-nights`.
- * - `polling`: runs one poll, then waits as `afterPoll` decides. A poll that finds derived empty
- *   moves back to `starting`.
+ * - `polling`: runs one poll, then waits for the duration that `afterPoll` returns. After a poll
+ *   that finds derived empty, the loop moves to `starting`.
  *
- * The loop is polling exactly when `status()` is `ready`.
+ * The loop is in `polling` while `status()` returns `ready`, and in `starting` otherwise.
  *
  * `lockTimeout` sets how long a rebuild waits for the advisory lock. Tests shorten it.
  */

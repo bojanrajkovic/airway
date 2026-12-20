@@ -262,7 +262,7 @@ test("returns version_mismatch and leaves files and last_success empty when deri
   expect(await lastSuccess()).toEqual([]);
 });
 
-test("returns derived_empty, stops polling, and returns ingest to rebuilding when derived.meta has no row", async ({
+test("returns derived_empty, stops polling, and sets ingest's status to rebuilding when derived.meta has no row", async ({
   databaseUrl,
 }) => {
   const { ctx } = await polling(databaseUrl, 1);
@@ -303,7 +303,7 @@ test("returns derived_empty, stops polling, and returns ingest to rebuilding whe
   expect(await count(databaseUrl, "files")).toBe(0);
 });
 
-test("imports a night that failed in a rebuild after a derived_empty poll", async ({
+test("imports a night that failed in the rebuild that followed a derived_empty poll", async ({
   databaseUrl,
 }) => {
   let failing: string | null = null;
@@ -320,7 +320,7 @@ test("imports a night that failed in a rebuild after a derived_empty poll", asyn
   };
   (await rebuilder.run(rebuild))._unsafeUnwrap();
 
-  // This poll remembers every imported file.
+  // This poll adds every imported file to the poller's `seen` map.
   await poller.poll();
   failing = await firstNightFolder(databaseUrl);
   await withClient(databaseUrl, async (client) => {

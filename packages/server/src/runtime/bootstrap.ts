@@ -37,7 +37,7 @@ export class Server implements AsyncDisposable {
     this.nightPool = this.resources.use(new NightPool(config, this.core.logger, paths.nightWorker));
     this.ingest = new IngestModule(this.core, this.db.pools.write.pool, this.nightPool);
 
-    // Until `start()` starts ingest, ingest reports itself as rebuilding.
+    // Before `start()` runs, `ingest.ingest` reports `rebuilding`.
     const readiness = new ReadinessCheck(
       this.db.pools.api,
       this.nightPool,

@@ -95,9 +95,10 @@ const importedVersions = (client: pg.ClientBase): ResultAsync<ImportedFile[], Qu
 
 /**
  * Imports what changed in the CPAP data folder into derived, one poll per call to `poll()`. It
- * keeps the files it has seen, the poll count, and the last count of nights older than STR.edf
- * between polls. It forgets the files it has seen after a `derived_empty` poll, because ingest
- * rebuilds next. `Ingest` calls `poll()` and decides when to poll again.
+ * stores the files it has seen, the poll count, and the last poll's count of nights older than
+ * STR.edf's first used day between polls. After a `derived_empty` poll, it clears the files it has
+ * seen, because the rebuild that follows writes `files` rows only for the nights it imports.
+ * `Ingest` calls `poll()` and decides when to poll again.
  *
  * Each poll takes airway's advisory lock in try mode. When another session holds the lock, the poll
  * ends as `skipped`. When the poll takes the lock, it runs `importFolder` against derived. After
@@ -116,7 +117,10 @@ export class Poller {
   /** Stores the last poll's count of nights older than STR.edf's first used day. */
   private nightsBeforeStr: number | null = null;
 
-  /** Each poll logs through a child of `logger` with the poll number, and passes it to the importer. */
+  /**
+   * Each poll creates a child of `logger` with the poll number, and both the poll and the importer
+   * log through that child.
+   */
   constructor(
     private readonly logger: Logger,
     private readonly clock: () => Temporal.Instant,
@@ -191,8 +195,9 @@ export class Poller {
 
     if (outcome.kind === "derived_empty") {
       log.warn("derived.meta is missing or empty; skipping the import");
-      // Ingest rebuilds next. A night that fails in that rebuild has no files rows, so the next
-      // poll must not treat its remembered files as unchanged.
+      // Ingest rebuilds next. A night that fails in that rebuild has no `files` rows. If the
+      // night's files stayed in `seen`, later polls would treat them as unchanged and never import
+      // the night.
       this.seen.clear();
 
       return;

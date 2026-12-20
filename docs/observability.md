@@ -142,7 +142,7 @@ airway's own metrics are named `airway.<area>.<name>`, such as `airway.ingest.la
 
 If the queue wait grows during a rebuild, raise `AIRWAY_INGEST_WORKERS`.
 
-`ImportMetrics`, also in `ingest/metrics.ts`, records each import pass, its database writes, and its percentile recomputes. `importFolder` takes one as a parameter. The `Poller` creates one and keeps it, and each rebuild creates its own. `timed(record, step)` runs a `ResultAsync` step and passes its outcome and duration to `record`.
+`ImportMetrics`, also in `ingest/metrics.ts`, records each import pass, its database writes, and its percentile recomputes. `importFolder` takes one as a parameter. The `Poller` creates one `ImportMetrics` and reuses it for every poll, and each rebuild creates its own. `timed(record, step)` runs a `ResultAsync` step and passes its outcome and duration to `record`.
 
 | Metric | Type | Attributes | What it measures |
 |---|---|---|---|

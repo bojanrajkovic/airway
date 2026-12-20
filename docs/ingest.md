@@ -454,13 +454,13 @@ flowchart TD
   pass -- a night failed --> failed
   pass -- every night committed --> ok[ok: record last_success]
   skipped --> retry[schedule the next poll in 10 seconds]
-  empty --> startup[go back to startup with no wait]
+  empty --> startup[go back to the starting phase with no wait]
   mismatch & failed & waiting & ok --> next[schedule the next poll in 5 minutes]
 ```
 
 - Each poll takes the lock with `withAdvisoryLock` in try mode, on a client from the write pool. When a rebuild or a notes migration holds the lock, the poll ends with the outcome `skipped`, and the loop polls again 10 seconds later. The startup notes migration holds the lock for a few milliseconds while the first poll runs, so without the 10-second retry, a restart would delay the first import by 5 minutes.
-- With the lock held, the poll reads `derived.meta` through `readMeta`. When `derived.meta` stores a different `derived_version`, the poll ends as `version_mismatch` and skips the import. The check matters during a rolling update. The old pod keeps polling for a few seconds after the new pod swaps in its rebuild. Without the check, the old pod would write rows scored by the old code. When `meta` is missing or has no row, the poll ends as `derived_empty`, and the loop goes back to startup, which rebuilds. A Postgres crash or failover empties `meta`, along with every other UNLOGGED table, while airway keeps running. Both outcomes leave `last_success` unchanged.
-- The poll reads `imported` from the `files` table on the client that holds the lock. It passes `since: () => now`, so the 2-minute readiness wait for a new file version starts at the poll that first scans it. The `Poller` keeps one `seen` map and one `ImportMetrics`, and every poll reuses them. A `derived_empty` poll clears `seen`. Otherwise a night that fails in the rebuild that follows would keep its files in `seen` with no `files` rows, and later polls would treat those files as unchanged and never import the night.
+- With the lock held, the poll reads `derived.meta` through `readMeta`. When `derived.meta` stores a different `derived_version`, the poll ends as `version_mismatch` and skips the import. The check matters during a rolling update. The old pod keeps polling for a few seconds after the new pod swaps in its rebuild. Without the check, the old pod would write rows scored by the old code. When `meta` is missing or has no row, the poll ends as `derived_empty`. The loop then goes back to the starting phase, and the next pass rebuilds `derived`. A Postgres crash or failover empties `meta`, along with every other UNLOGGED table, while airway keeps running. Both outcomes leave `last_success` unchanged.
+- The poll reads `imported` from the `files` table on the client that holds the lock. It passes `since: () => now`, so the 2-minute readiness wait for a new file version starts at the poll that first scans it. The `Poller` creates one `seen` map and one `ImportMetrics`, and every poll reuses them. A `derived_empty` poll clears `seen`, because a night that fails in the rebuild that follows has no `files` rows. If that night's files stayed in `seen`, later polls would treat them as unchanged and never import the night.
 - A poll succeeds when STR.edf is ready and `importFolder` returns a summary with an empty `failed` list. An idle poll, where every ready file is already imported, also succeeds. A poll that finds STR.edf not ready ends as `waiting`, because the planner defers every night until STR.edf is ready. After a successful poll, the poller records the poll's start time in the `airway.ingest.last_success` gauge. While STR.edf stays unreadable, the gauge's value falls further behind the current time.
 - The poller logs a warning when `nightsBeforeStr`, the count of nights older than STR.edf's first used day, is above 0 and differs from the last poll's count. A rebuild doesn't reset the last count.
 - When a poll throws, the loop logs the error at `error` and polls again 5 minutes later.
@@ -528,7 +528,7 @@ Each count is an integer tally, so it's safe to print from real data.
 
 ## Startup
 
-`Ingest` runs ingest's loop, which has two phases. The starting phase decides whether `derived` needs a rebuild and rebuilds it if so. The polling phase runs the polls ([Polling](#polling)). `IngestModule` builds the `Ingest`, and the server starts it when it starts the notes migrations ([Server](server.md#startup-and-shutdown)). It runs in the background, so the HTTP listener accepts requests and `/healthz` responds during the rebuild. `/readyz` calls `queryable()` and `status()` on the `Ingest`.
+`Ingest` runs ingest's loop, which has two phases. The starting phase decides whether `derived` needs a rebuild and rebuilds it if so. The polling phase runs the polls ([Polling](#polling)). `IngestModule` builds the `Ingest`. The server starts the `Ingest` when it starts the notes migrations ([Server](server.md#startup-and-shutdown)). The loop runs in the background, so the HTTP listener accepts requests and `/healthz` responds during the rebuild. `/readyz` calls `queryable()` and `status()` on the `Ingest`.
 
 ```mermaid
 stateDiagram-v2
@@ -561,7 +561,7 @@ The startup rebuild runs on the write pool with `allowDroppedNights` false, and 
 - `lock_unavailable`: another session held the lock for 5 minutes.
 - `nights_dropped` and `nothing_imported`: a person has to fix the cause. Once `airway rebuild --allow-dropped-nights`, or any other rebuild, swaps in tables at the image's version, the next pass decides `none`.
 
-When a poll ends as `derived_empty`, the loop goes back to the starting phase with no wait, which decides again and rebuilds.
+When a poll ends as `derived_empty`, the loop goes back to the starting phase with no wait. The next pass decides again and rebuilds.
 
 `Ingest` has two methods for the readiness check:
 
