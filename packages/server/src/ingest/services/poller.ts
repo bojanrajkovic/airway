@@ -171,7 +171,7 @@ function report(
 async function poll(state: PollerState): Promise<PollOutcome["kind"]> {
   const { ctx } = state;
   state.polls += 1;
-  // importFolder logs through pollLogger, so its log lines include the poll number too.
+  // The importer logs through pollLogger, so its log lines include the poll number too.
   const pollLogger = ctx.logger.child({ poll: state.polls });
   const logger = pollLogger.child({ module: "ingest.poller" });
   const now = ctx.clock();

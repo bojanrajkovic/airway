@@ -160,11 +160,14 @@ function swap(client: pg.ClientBase, logger: Logger): ResultAsync<void, QueryErr
   );
 }
 
-/** Rebuilds the derived tables on the write pool from the CPAP data folder, and swaps them in. */
+/**
+ * Rebuilds the derived tables from the CPAP data folder and swaps them in. Every statement runs on
+ * the write pool.
+ */
 export class Rebuilder {
   private readonly log: Logger;
 
-  /** `logger` is the logger that the rebuild passes to the importer. */
+  /** The rebuild logs through a child of `logger` and passes `logger` itself to the importer. */
   constructor(
     private readonly logger: Logger,
     private readonly clock: () => Temporal.Instant,
@@ -289,7 +292,7 @@ export class Rebuilder {
     ]).map(() => undefined);
   }
 
-  /** Fills derived_next's `period_percentiles` with `PERCENTILE_PARTS` statements at the same time. */
+  /** Fills derived_next's `period_percentiles` by running `PERCENTILE_PARTS` statements at the same time. */
   @Traced()
   private writePercentiles(): ResultAsync<void, QueryError> {
     const parts = Array.from({ length: PERCENTILE_PARTS }, (_, part) =>

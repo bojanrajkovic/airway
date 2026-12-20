@@ -48,14 +48,15 @@ export type ImportError =
   | QueryError;
 
 /**
- * Names where a pass writes. `client` holds the advisory lock, and the night writes take
- * connections from `pool`.
+ * Defines the schema that a pass writes to and the connections that it uses. `client` holds the
+ * advisory lock, and each night write uses a connection from `pool`.
  */
 export type ImportTarget = { client: pg.ClientBase; pool: pg.Pool; schema: DerivedSchema };
 
 /**
- * Holds the file state that a pass reads. `since` returns the time at which a new file version
- * counts as first seen.
+ * Describes the file versions that a pass compares its scan with. `imported` lists the `files`
+ * rows, and `seen` stores what earlier scans found for each path. `since` returns the time at which
+ * a new file version counts as first seen.
  */
 export type ImportState = {
   imported: readonly ImportedFile[];
@@ -63,7 +64,10 @@ export type ImportState = {
   since: (file: ScannedFile) => Temporal.Instant;
 };
 
-/** Collects the steps that an import pass calls. */
+/**
+ * Collects the folder scanner, the file version check, the Identification.tgt reader, and the
+ * STR.edf writer that an import pass calls.
+ */
 export type ImportSteps = {
   scanner: Pick<FolderScanner, "scan">;
   versions: Pick<FileVersions, "check">;

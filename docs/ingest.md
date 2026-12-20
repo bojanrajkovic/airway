@@ -404,7 +404,7 @@ If a statement fails, the transaction rolls back and the night keeps its previou
 
 `Importer.importFolder({ client, pool, schema }, { imported, seen, since }, metrics, logger)` runs one import pass into `schema`. Polls run it against `derived`, with `imported` read from the `files` table.
 
-A pass runs three steps in order. `loadNights(pass, { imported, seen, since })` runs the steps up to and including the night writes. `recomputePercentiles(pass, loaded)` recomputes the percentiles of the nights that committed. `finishImport(pass, loaded)` runs the steps after the percentiles. `importFolder` runs the three in order inside `importPass`, which opens the pass's span and records the pass's duration. A [rebuild](#rebuild) calls `importPass` and runs `loadNights` and `finishImport` itself. Between them it builds the indexes, adds the foreign keys, and fills the percentiles on several connections. The rebuild's pass writes to `derived_next` and starts with an empty `imported`.
+A pass runs in three parts. `loadNights(pass, { imported, seen, since })` runs the steps up to and including the night writes. `recomputePercentiles(pass, loaded)` recomputes the percentiles of the nights that committed. `finishImport(pass, loaded)` runs the steps after the percentiles. `importFolder` runs the three in order inside `importPass`, which opens the pass's span and records the pass's duration. A [rebuild](#rebuild) calls `importPass` and runs `loadNights` and `finishImport` itself. Between them it builds the indexes, adds the foreign keys, and fills the percentiles on several connections. The rebuild's pass writes to `derived_next` and starts with an empty `imported`.
 
 ```mermaid
 flowchart TD
@@ -463,7 +463,7 @@ flowchart TD
 - A poll succeeds when STR.edf is ready and `importFolder` returns a summary with an empty `failed` list. An idle poll, where every ready file is already imported, also succeeds. A poll that finds STR.edf not ready ends as `waiting`, because the planner defers every night until STR.edf is ready. After a successful poll, the poller records the poll's start time in the `airway.ingest.last_success` gauge. While STR.edf stays unreadable, the gauge's value falls further behind the current time.
 - The poller logs a warning when `nightsBeforeStr`, the count of nights older than STR.edf's first used day, is above 0 and differs from the last poll's count.
 - The poll runs in an `ingest.poll` span with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. `importFolder` sets the night-count attributes on its `Importer.importPass` span, which is a child of `ingest.poll`. Only a poll that returns an error, such as a failed query, sets the span's status to error. A skipped poll's span ends with an unset status.
-- Each poll logs through a child logger with a `poll` number that counts up from 1. Skipped, waiting, and idle polls log only at `debug`.
+- During a poll, the poller and the importer log through a child logger with a `poll` number that counts up from 1. `FileVersions`, `EdfFiles`, and `StrWriter` are built once, before the first poll, so their lines include the poll's `trace_id` but not its `poll` number. Skipped, waiting, and idle polls log only at `debug`.
 
 ## Rebuild
 
@@ -504,7 +504,7 @@ The rebuild continues when a night fails to import. It has no `files` rows, so t
 
 ### Rebuild command
 
-`RebuildCommand.run(argv)` runs `Rebuilder.run` when you start a rebuild from the command line with `node dist/main.js rebuild` ([Operations](operations.md#rebuild-by-hand)). It accepts one flag, `--allow-dropped-nights`, which it passes to `Rebuilder.run`. It waits up to 5 minutes for the lock, which is long enough for a poll to finish. A startup rebuild can hold the lock longer. When it does, the command fails with `lock_unavailable`, and you can run it again once the startup rebuild finishes.
+`RebuildCommand.run(argv)` calls `Rebuilder.run` when you start a rebuild from the command line with `node dist/main.js rebuild` ([Operations](operations.md#rebuild-by-hand)). It accepts one flag, `--allow-dropped-nights`, which it passes to `Rebuilder.run`. It waits up to 5 minutes for the lock, which is long enough for a poll to finish. A startup rebuild can hold the lock longer. When it does, the command fails with `lock_unavailable`, and you can run it again once the startup rebuild finishes.
 
 It resolves to an exit code:
 

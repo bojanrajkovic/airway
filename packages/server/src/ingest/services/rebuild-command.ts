@@ -1,4 +1,4 @@
-// Runs `airway rebuild`: rebuilds derived by hand and logs what the rebuild produced.
+// Runs `main.js rebuild`: rebuilds derived by hand and logs what the rebuild produced.
 import { parseArgs } from "node:util";
 import { Result } from "neverthrow";
 import type pg from "pg";
@@ -24,7 +24,10 @@ const parseFlags = Result.fromThrowable(
   (error) => error,
 );
 
-/** Runs `main.js rebuild`. The rebuilder and the counts both use the write pool. */
+/**
+ * Runs `main.js rebuild`. After the rebuild, it counts the new tables on `write`, the same pool that
+ * the rebuilder uses.
+ */
 export class RebuildCommand {
   private readonly log: Logger;
 

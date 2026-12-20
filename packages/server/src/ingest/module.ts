@@ -12,8 +12,9 @@ import { StrWriter } from "./tables/write-str.ts";
 
 /**
  * Builds the importer, the rebuilder, and the rebuild command. They write through `write`, the
- * write pool. The caller builds and starts `nightPool`, so a test can pass one that computes nights
- * in its own thread. Building the module starts nothing.
+ * write pool. The constructor only builds these objects. A pass or a rebuild starts when a caller
+ * calls `importer.importFolder`, `rebuilder.run`, or `rebuildCommand.run`. The caller builds and
+ * starts `nightPool`, so a test can pass a night pool that computes nights in the test's thread.
  */
 export class IngestModule {
   readonly importer: Importer;
