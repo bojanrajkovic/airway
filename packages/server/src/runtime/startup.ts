@@ -1,12 +1,12 @@
-// Runs the server's startup work in the background: the notes migrations and ingest. It also
-// computes the /readyz response.
+// Computes the /readyz response from the database, the night pool, the notes migrator, and ingest.
 import { setTimeout as sleep } from "node:timers/promises";
 import { context } from "@opentelemetry/api";
 import { suppressTracing } from "@opentelemetry/core";
 import { ResultAsync } from "neverthrow";
-import { NotesMigrator, type MigrationStatus } from "../db/migrate.ts";
-import { startIngest, type IngestStatus } from "../ingest/startup.ts";
-import type { AppContext } from "./context.ts";
+import type pg from "pg";
+import type { MigrationStatus, NotesMigrator } from "../db/migrate.ts";
+import type { NightPool } from "../ingest/pool.ts";
+import type { Ingest, IngestStatus } from "../ingest/startup.ts";
 
 // Kubernetes probes /readyz every few seconds, so the check treats a database that takes longer
 // than this to respond as unreachable.
@@ -77,59 +77,41 @@ export function readinessReasons({
   return reasons;
 }
 
-/** Exposes readiness to /readyz. Disposing it stops the migration retries and ingest. */
-export type Startup = AsyncDisposable & { readiness: () => Promise<Readiness> };
+/** Computes the /readyz response. */
+export class ReadinessCheck {
+  constructor(
+    private readonly api: pg.Pool,
+    private readonly nightPool: Pick<NightPool, "ready">,
+    private readonly migrator: Pick<NotesMigrator, "status">,
+    private readonly ingest: Pick<Ingest, "queryable" | "status">,
+  ) {}
 
-/**
- * Starts ingest and the notes migrations in `migrationsFolder` at the same time, because derived
- * doesn't depend on notes. Both acquire the advisory lock, so only one of them runs its locked
- * steps at a time. `lockTimeout` sets how long the migrations and ingest wait for the advisory
- * lock. Tests shorten it.
- */
-export function startServer(
-  ctx: AppContext,
-  { migrationsFolder, ...locking }: { migrationsFolder: string; lockTimeout?: Temporal.Duration },
-): Startup {
-  const migrator = new NotesMigrator(
-    ctx.db.write.pool,
-    migrationsFolder,
-    ctx.logger,
-    locking.lockTimeout,
-  );
-  migrator.start();
-  const ingest = startIngest(ctx, locking);
+  /** Runs `select 1` on the `api` pool, then resolves to the /readyz body. */
+  async check(): Promise<Readiness> {
+    const database = await ResultAsync.fromPromise(
+      Promise.race([
+        // The HTTP instrumentation skips probe requests, so without suppression this query would start
+        // a root span on every probe.
+        context.with(
+          suppressTracing(context.active()),
+          async () => await this.api.query("select 1"),
+        ),
+        sleep(DATABASE_TIMEOUT_MS, undefined, { ref: false }).then(() => {
+          throw new Error("the database didn't answer in time");
+        }),
+      ]),
+      () => undefined,
+    ).match(
+      () => true,
+      () => false,
+    );
+    const reasons = readinessReasons({
+      database,
+      nightPoolReady: this.nightPool.ready,
+      migrations: this.migrator.status(),
+      ingest: { queryable: this.ingest.queryable(), status: this.ingest.status() },
+    });
 
-  return {
-    async readiness() {
-      const database = await ResultAsync.fromPromise(
-        Promise.race([
-          // The HTTP instrumentation skips probe requests, so without suppression this query would start
-          // a root span on every probe.
-          context.with(
-            suppressTracing(context.active()),
-            async () => await ctx.db.api.query("select 1"),
-          ),
-          sleep(DATABASE_TIMEOUT_MS, undefined, { ref: false }).then(() => {
-            throw new Error("the database didn't answer in time");
-          }),
-        ]),
-        () => undefined,
-      ).match(
-        () => true,
-        () => false,
-      );
-      const reasons = readinessReasons({
-        database,
-        nightPoolReady: ctx.nightPool.ready,
-        migrations: migrator.status(),
-        ingest: { queryable: ingest.queryable(), status: ingest.status() },
-      });
-
-      return reasons.length === 0 ? { status: "ready" } : { status: "not_ready", reasons };
-    },
-    async [Symbol.asyncDispose]() {
-      await migrator[Symbol.asyncDispose]();
-      await ingest[Symbol.asyncDispose]();
-    },
-  };
+    return reasons.length === 0 ? { status: "ready" } : { status: "not_ready", reasons };
+  }
 }

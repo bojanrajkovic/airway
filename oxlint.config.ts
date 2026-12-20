@@ -127,6 +127,8 @@ export default defineConfig({
       },
     },
     { files: ["packages/web/src/charts/echarts.ts"], rules: { "no-restricted-imports": "off" } },
+    // A server class's constructor has one parameter per dependency.
+    { files: ["packages/server/**/*.ts"], rules: { "max-params": ["error", { max: 6 }] } },
     // Lets each owner file cast to its own brands.
     ...BRAND_OWNERS.map((file) => ({
       files: [file],

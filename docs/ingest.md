@@ -360,13 +360,13 @@ Structured cloning copies the blocks' typed arrays directly. `encodeNight` lists
 
 ## Night pool
 
-`createNightPool(ctx, { filename })` in `packages/server/src/ingest/pool.ts` runs `computeNight` for each night in a worker thread from piscina, a worker pool library. Because worker threads compute the nights, a long import never blocks HTTP requests. `createAppContext` creates the pool as `ctx.nightPool` at startup, and shutdown closes it after the listener stops and before the database pools close. `ctx.nightPool.run(task)` computes one night.
+`NightPool` in `packages/server/src/ingest/pool.ts` runs `computeNight` for each night in a worker thread from piscina, a worker pool library. Because worker threads compute the nights, a long import never blocks HTTP requests. Its `start()` starts the threads. Shutdown closes the pool after the listener stops and before the database pools close. `ctx.nightPool.run(task)` computes one night.
 
 ```mermaid
 sequenceDiagram
   participant Main as main thread
   participant Worker as worker thread
-  Main->>Main: ingest.night span, encodeTask, traceparent
+  Main->>Main: NightPool.run span, encodeTask, traceparent
   Main->>Worker: { kind: night, task, traceparent }
   Worker->>Worker: ingest.compute span, computeNight
   Worker-->>Main: encodeNight result, buffers transferred
@@ -374,7 +374,7 @@ sequenceDiagram
 ```
 
 - The pool starts one thread immediately and adds threads, up to `AIRWAY_INGEST_WORKERS`, when tasks are waiting. A thread beyond the first stops after it has been idle for 60 s. With piscina's default of 0, the pool would stop that thread as soon as it went idle and start another for the next task. Each new thread loads the worker bundle and the telemetry preload again. Each worker deserializes its config from `workerData` and creates its logger once.
-- After the listener starts, `main.ts` runs a warm-up task, which checks that a worker can load the bundled `dist/night-worker.js`. `ready` becomes true when a worker returns `"ready"` for the warm-up. `/readyz` returns 503 while `ready` is false.
+- After the server starts the pool, the server runs a warm-up task, which checks that a worker can load the bundled `dist/night-worker.js`. `ready` becomes true when a worker returns `"ready"` for the warm-up. `/readyz` returns 503 while `ready` is false.
 - Each worker logs through its own root logger, which binds `thread` to the worker's thread ID. Each module in the worker adds its own `module` field, as it does on the main thread.
 - Workers wait for tasks with `Atomics.waitAsync` (`atomics: "async"`). A blocking wait would freeze an idle worker's event loop and stop its telemetry from exporting.
 - Workers run at a lower priority (`niceIncrement: 10`), so the main thread's requests run first when the CPUs are busy.
@@ -526,7 +526,7 @@ Each count is an integer tally, so it's safe to print from real data.
 
 ## Startup
 
-`startIngest(ctx)` in `ingest/startup.ts` decides whether `derived` needs a rebuild, rebuilds it if so, and then starts the poller. `startServer` calls it when it starts the notes migrations ([Server](server.md#startup-and-shutdown)). It runs in the background, so the HTTP listener accepts requests and `/healthz` responds during the rebuild. `/readyz` calls `queryable()` and `status()` on the `Ingest` that `startIngest` returns.
+`startIngest(ctx)` in `ingest/startup.ts` decides whether `derived` needs a rebuild, rebuilds it if so, and then starts the poller. The server calls it when it starts the notes migrations ([Server](server.md#startup-and-shutdown)). It runs in the background, so the HTTP listener accepts requests and `/healthz` responds during the rebuild. `/readyz` calls `queryable()` and `status()` on the `Ingest` that `startIngest` returns.
 
 ```mermaid
 stateDiagram-v2

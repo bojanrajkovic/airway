@@ -87,7 +87,7 @@ const readStrFile = (ctx: Pick<AppContext, "config">): ResultAsync<StrFile, EdfF
  * starts one more compute, which caps how many results wait for a writer.
  */
 function* computeAhead(
-  nightPool: NightPool,
+  nightPool: Pick<NightPool, "run">,
   tasks: readonly NightFiles[],
   ahead: number,
 ): Generator<ComputingNight> {

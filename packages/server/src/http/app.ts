@@ -24,7 +24,7 @@ export type AppOptions = {
    * server serves only the API.
    */
   webRoot: string | undefined;
-  /** Computes the /readyz response. main.ts passes the `readiness` that `startServer` returns. */
+  /** Computes the /readyz response. */
   readiness: () => Promise<Readiness>;
 };
 

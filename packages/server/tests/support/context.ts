@@ -2,7 +2,6 @@ import { pino } from "pino";
 import { LogLevel, type Config } from "../../src/config.ts";
 import { errAsync } from "neverthrow";
 import { createPools, type Pools } from "../../src/db/pools.ts";
-import type { NightPool } from "../../src/ingest/pool.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
 import type { Readiness } from "../../src/runtime/startup.ts";
 
@@ -24,15 +23,9 @@ const CONFIG: Config = {
 };
 
 /** Stubs the night pool for tests that don't compute nights. Its `run` returns `worker_failed`. */
-const noNightPool: NightPool = {
+const noNightPool: AppContext["nightPool"] = {
   ready: false,
-  warmUp: async () => {
-    await Promise.resolve();
-  },
   run: () => errAsync({ kind: "worker_failed", cause: new Error("tests have no night pool") }),
-  [Symbol.asyncDispose]: async () => {
-    await Promise.resolve();
-  },
 };
 
 /**

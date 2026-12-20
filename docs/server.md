@@ -7,40 +7,37 @@ The server in `packages/server` is one Node process, a Hono app that serves the 
 `main.ts` passes the command-line arguments to `parseCommand` from `src/runtime/command.ts` before it loads the config:
 
 - With no argument, it starts the server, as below.
-- `rebuild` runs the rebuild command with the remaining arguments and exits with its code ([Ingest](ingest.md#rebuild-command)). It builds the context and skips the listener and the notes migrations.
+- `rebuild` runs the rebuild command with the remaining arguments and exits with its code ([Ingest](ingest.md#rebuild-command)). It builds the same modules as the server and starts only the night pool.
 - With any other argument, `main.ts` writes the usage line `main.js [rebuild [--allow-dropped-nights]]` to stderr and exits with code 2.
 
 ```mermaid
 sequenceDiagram
   participant Main as main.ts
-  participant Startup as runtime/startup.ts
+  participant Server
   participant HTTP as HTTP listener
-  participant Stack as AsyncDisposableStack
   Main->>Main: loadConfig(), or exit 1
-  Main->>Stack: createAppContext(): pools, night pool
-  Main->>Startup: startServer()
-  Main->>HTTP: listen on PORT
-  HTTP->>Stack: register close()
-  Startup->>Stack: register dispose()
-  Main->>Main: night pool warm-up
+  Main->>Server: new Server(config, paths): modules, HTTP app
+  Main->>Server: start()
+  Server->>Server: start the night pool, run the warm-up task
+  Server->>HTTP: listen on PORT
   Note over HTTP: /healthz returns 200, /readyz returns 503
   par
-    Startup->>Startup: NotesMigrator: migrate, retry every 2 minutes on failure
+    Server->>Server: NotesMigrator: migrate, retry every 2 minutes on failure
   and
-    Startup->>Startup: startIngest(): rebuild if needed, then poll
+    Server->>Server: startIngest(): rebuild if needed, then poll
   end
   Note over HTTP: /readyz returns 200 once every check passes
-  Main->>Stack: SIGTERM or SIGINT: disposeAsync()
-  Stack->>Startup: stop the retries and ingest
-  Stack->>HTTP: close
-  Stack->>Stack: close the night pool, then the database pools
+  Main->>Server: SIGTERM or SIGINT: dispose
+  Server->>Server: stop ingest, then the migration retries
+  Server->>HTTP: close
+  Server->>Server: close the night pool, then the database pools
 ```
 
-`createAppContext(config, logger, { nightWorker })` in `src/runtime/context.ts` builds the context and returns it with an `AsyncDisposableStack` that disposes the pools and the night pool. The server adds the listener and the startup work to the same stack, so on SIGTERM or SIGINT the stack disposes them before the pools.
+The `Server` constructor only builds the modules and the HTTP app. `start()` starts the night pool, the listener, the notes migrations, and ingest, in that order. Disposing the server stops them in the reverse order and then closes the database pools.
 
-`startServer(ctx, { migrationsFolder })` starts a `NotesMigrator`, which applies the notes migrations in `dist/migrations/` ([Notes](notes.md#migrations)). `startServer` starts ingest ([Ingest](ingest.md#startup)) at the same time, because `derived` doesn't depend on `notes`. Both acquire airway's advisory lock, so only one of them runs its locked steps at a time. Ingest reads `derived.meta` without the lock, so it can decide that `derived` is current while a migration waits for the lock. The migrator retries a failed run after 2 minutes. After `unknown_migration`, the migrator stops retrying and logs an error, because a person has to deploy the newer image again.
+The notes migrations in `dist/migrations/` ([Notes](notes.md#migrations)) and ingest ([Ingest](ingest.md#startup)) run at the same time, because `derived` doesn't depend on `notes`. Both acquire airway's advisory lock, so only one of them runs its locked steps at a time. Ingest reads `derived.meta` without the lock, so it can decide that `derived` is current while a migration waits for the lock. The migrator retries a failed run after 2 minutes. After `unknown_migration`, the migrator stops retrying and logs an error, because a person has to deploy the newer image again.
 
-Disposing the startup work waits for a migration, poll, or rebuild in flight. A rebuild can outlast Kubernetes' termination grace period, and Kubernetes then ends it with SIGKILL. Killing a rebuild is safe, because the rebuild swaps in its tables only at its last step. The next pod starts the rebuild over.
+Disposing the server waits for a migration, poll, or rebuild in flight. A rebuild can outlast Kubernetes' termination grace period, and Kubernetes then ends it with SIGKILL. Killing a rebuild is safe, because the rebuild swaps in its tables only at its last step. The next pod starts the rebuild over.
 
 ### Readiness
 
@@ -64,11 +61,11 @@ Disposing the startup work waits for a migration, poll, or rebuild in flight. A 
 
 ## Shared dependencies
 
-`src/runtime/context.ts` defines `AppContext`: the config, the root logger, a clock, the database pools, and the night pool ([Ingest](ingest.md#night-pool)). `createAppContext` builds the context once, and `main.ts` passes the whole context to the code that needs it. A service takes the context plus its own arguments, and logs through `ctx.logger.child({ module })`. Tests build a context with `testContext()` from `tests/support/context.ts`. That context has synthetic config, a silent logger, a fixed clock, database pools that connect only when a test queries them, and a stub night pool whose `run` returns `worker_failed` for every night.
+`src/runtime/context.ts` defines `AppContext`: the config, the root logger, a clock, the database pools, and the night pool ([Ingest](ingest.md#night-pool)). `CoreModule` builds the config, the root logger, and the clock. `DbModule` builds the database pools and the notes migrator. The composition root builds an `AppContext` from these modules and the night pool, and ingest and the API receive the whole context. A service takes the context plus its own arguments, and logs through `ctx.logger.child({ module })`. Tests build a context with `testContext()` from `tests/support/context.ts`. That context has synthetic config, a silent logger, a fixed clock, database pools that connect only when a test queries them, and a stub night pool whose `run` returns `worker_failed` for every night.
 
 ## Database pools
 
-`createPools(config, logger)` in `src/db/pools.ts` creates three pools that connect to `DATABASE_URL`, and `main.ts` puts them on `ctx.db`:
+`createPools(config, logger)` in `src/db/pools.ts` creates three pools that connect to `DATABASE_URL`. `DbModule` builds them, and the composition root puts them on `ctx.db`:
 
 | Pool | Size | `statement_timeout` | `search_path` | Used for |
 |---|---|---|---|---|
