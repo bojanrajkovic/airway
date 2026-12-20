@@ -1,7 +1,8 @@
-// Attribute keys for the server's spans, span events, metrics, and resource. docs/observability.md
-// (Attribute keys) says how to name a new one. Dashboards and alert rules match these strings.
+// Attribute keys for the server's spans, span events, metrics, and resource. The "Attribute keys"
+// section of docs/observability.md says how to name the constant for a new key. Don't change an
+// existing string, because dashboards and alert rules match it.
 
-// Stable standard keys come from the package.
+// Re-exports the standard keys that the package's main entry point exports.
 export {
   ATTR_DB_QUERY_TEXT,
   ATTR_ERROR_TYPE,
@@ -11,8 +12,8 @@ export {
   ATTR_URL_QUERY,
 } from "@opentelemetry/semantic-conventions";
 
-// Standard keys that the package marks experimental. Its incubating entry point can change in a
-// minor release, so its README recommends copying them.
+// Copies the standard keys that only the package's incubating entry point exports. A minor release
+// can make breaking changes to that entry point, so the package's README recommends copying the keys.
 export const ATTR_GEN_AI_OPERATION_NAME = "gen_ai.operation.name";
 export const ATTR_GEN_AI_TOOL_NAME = "gen_ai.tool.name";
 export const ATTR_HTTP_RESPONSE_BODY_SIZE = "http.response.body.size";
@@ -123,7 +124,8 @@ export const ATTR_AIRWAY_WAVEFORM_POOL = "airway.waveform.pool";
 export const ATTR_AIRWAY_WAVEFORM_SESSIONS = "airway.waveform.sessions";
 export const ATTR_AIRWAY_WAVEFORM_UNCHANGED = "airway.waveform.unchanged";
 
-// Keys with a variable last part, built the way the package builds `http.request.header.<key>`.
+// Each function takes the variable last part of a key and returns the key, like the package's
+// `ATTR_HTTP_REQUEST_HEADER`.
 export const ATTR_AIRWAY_ROWS = (table: string): `airway.rows.${string}` => `airway.rows.${table}`;
 export const ATTR_AIRWAY_SKIPPED = (reason: string): `airway.skipped.${string}` =>
   `airway.skipped.${reason}`;
