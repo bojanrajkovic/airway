@@ -5,8 +5,8 @@ import { suppressTracing } from "@opentelemetry/core";
 import { ResultAsync } from "neverthrow";
 import type pg from "pg";
 import type { MigrationStatus, NotesMigrator } from "../db/migrate.ts";
-import type { NightPool } from "../ingest/pool.ts";
-import type { Ingest, IngestStatus } from "../ingest/startup.ts";
+import type { NightPool } from "../ingest/night/pool.ts";
+import type { Ingest, IngestStatus } from "../ingest/services/startup.ts";
 
 // Kubernetes probes /readyz every few seconds, so the check treats a database that takes longer
 // than this to respond as unreachable.

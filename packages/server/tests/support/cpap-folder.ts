@@ -16,20 +16,20 @@ import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { LogLevel } from "../../src/config.ts";
-import type { EveFile, NightEvents } from "../../src/ingest/events.ts";
-import { computeNight } from "../../src/ingest/night.ts";
-import { inNight, isEveFile, isSegmentFile, planTasks } from "../../src/ingest/planner.ts";
+import type { EveFile, NightEvents } from "../../src/ingest/night/events.ts";
+import { computeNight } from "../../src/ingest/night/night.ts";
+import { inNight, isEveFile, isSegmentFile, planTasks } from "../../src/ingest/night/planner.ts";
 import {
   planSegments,
   type NightFiles,
   type PlannedNight,
   type SegmentFile,
-} from "../../src/ingest/segments.ts";
-import { readStr } from "../../src/ingest/str.ts";
+} from "../../src/ingest/night/segments.ts";
+import { readStr } from "../../src/ingest/files/str.ts";
 import { createLogger, type Logger } from "../../src/logger.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
-import { nightFileKind, ROOT_FILES } from "../../src/ingest/scan.ts";
-import type { FileStates, RejectedFile } from "../../src/ingest/versions.ts";
+import { nightFileKind, ROOT_FILES } from "../../src/ingest/files/scan.ts";
+import type { FileStates, RejectedFile } from "../../src/ingest/files/versions.ts";
 import { withClient } from "@airway/testing/postgres";
 import { testContext } from "./context.ts";
 

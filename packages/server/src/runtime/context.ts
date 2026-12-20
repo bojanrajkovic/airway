@@ -1,6 +1,6 @@
 import type { Config } from "../config.ts";
 import type { Pools } from "../db/pools.ts";
-import type { NightPool } from "../ingest/pool.ts";
+import type { NightPool } from "../ingest/night/pool.ts";
 import type { Logger } from "../logger.ts";
 
 /**

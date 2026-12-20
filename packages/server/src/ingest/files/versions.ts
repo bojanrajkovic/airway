@@ -1,0 +1,352 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { ResultAsync } from "neverthrow";
+import pMap from "p-map";
+import type { FileRow } from "@airway/contract/derived/rows";
+import { FileKind } from "@airway/contract/derived/values";
+import { recordBytes, type EdfFileHeaders } from "@airway/edf/header";
+import {
+  ATTR_AIRWAY_FILES_READY,
+  ATTR_AIRWAY_FILES_REJECTED,
+  ATTR_AIRWAY_FILES_UNCHANGED,
+  ATTR_AIRWAY_FILES_WAITING,
+  ATTR_AIRWAY_FILE_PATH,
+} from "../../attributes.ts";
+import type { Logger } from "../../logger.ts";
+import type { AppContext } from "../../runtime/context.ts";
+import { inSpanAsync } from "../../telemetry.ts";
+import { readEdfHeader } from "./edf.ts";
+import { checkReadiness, type HeaderRead, type RejectReason, type SeenFile } from "./readiness.ts";
+import type { Scan, ScannedFile } from "./scan.ts";
+
+/** Identifies one version of an imported file. A new size or hash makes a new version. */
+export type FileVersion = Pick<FileRow, "path" | "size" | "sha256">;
+
+/** Describes a file that's ready to import, with its hash. `edf` is the header of an EDF file. */
+export type ReadyFile = ScannedFile & FileVersion & { edf: EdfFileHeaders | null };
+
+export type RejectedFile = ScannedFile & { reason: RejectReason };
+
+/** The path, size, ctime, and hash of a file as ingest imported it, read from its `files` row. */
+export type ImportedFile = FileVersion & Pick<FileRow, "ctime">;
+
+/**
+ * Describes a file in a night where every file matches its `files` row. Ingest hasn't read its
+ * header, so the planner can't build a task from it.
+ */
+export type UnchangedFile = ScannedFile & FileVersion;
+
+/** Groups the scanned files by readiness. */
+export type FileStates = {
+  ready: ReadyFile[];
+  waiting: ScannedFile[];
+  rejected: RejectedFile[];
+  unchanged: UnchangedFile[];
+};
+
+type HashError = { kind: "hash_failed"; path: string; cause: unknown };
+
+type Checked =
+  | { state: "ready"; file: ReadyFile }
+  | { state: "unchanged"; file: UnchangedFile }
+  | { state: "waiting"; file: ScannedFile }
+  | { state: "rejected"; file: RejectedFile };
+
+// A full rebuild reads every header and hashes every file. Checking 16 files at a time keeps the
+// open file count far below the process limit.
+const CONCURRENT_FILES = 16;
+
+/**
+ * Updates `seen` from this poll's scan and sorts the scanned files by readiness.
+ *
+ * - A file's header is read only when its size or ctime changed.
+ * - A ready file is hashed once per version.
+ * - A rejected file is logged once per version.
+ * - Paths missing from the scan are removed from `seen`.
+ *
+ * `imported` lists the `files` rows. When this process sees a file for the first time and the
+ * file's size and ctime match its row, `checkVersions` reuses the row's hash and skips the 2-minute
+ * wait. When every file in a night matches, `checkVersions` lists the night's files in `unchanged`
+ * and skips their header reads. The planner plans only nights with a new file, so it never reads
+ * those headers. After a restart, a poll of an unchanged folder reads only the headers of STR.edf
+ * and of nights that have a file without a row.
+ *
+ * `since(file)` returns the time at which a new size and ctime count as first seen. Polls pass
+ * `() => now`, so a file waits 2 minutes. A rebuild passes the file's ctime, so a file whose ctime
+ * is more than 2 minutes old is ready on the first check.
+ */
+export function checkVersions(
+  ctx: AppContext,
+  seen: Map<string, SeenFile>,
+  scan: Scan,
+  inputs: {
+    now: Temporal.Instant;
+    since: (file: ScannedFile) => Temporal.Instant;
+    imported: readonly ImportedFile[];
+  },
+): ResultAsync<FileStates, never> {
+  return inSpanAsync("ingest.readiness", (span) =>
+    ResultAsync.fromSafePromise(sort(ctx, seen, scan, inputs)).map((states) => {
+      span.setAttributes({
+        [ATTR_AIRWAY_FILES_READY]: states.ready.length,
+        [ATTR_AIRWAY_FILES_UNCHANGED]: states.unchanged.length,
+        [ATTR_AIRWAY_FILES_WAITING]: states.waiting.length,
+        [ATTR_AIRWAY_FILES_REJECTED]: states.rejected.length,
+      });
+
+      return states;
+    }),
+  );
+}
+
+async function sort(
+  ctx: AppContext,
+  seen: Map<string, SeenFile>,
+  scan: Scan,
+  {
+    now,
+    since,
+    imported,
+  }: {
+    now: Temporal.Instant;
+    since: (file: ScannedFile) => Temporal.Instant;
+    imported: readonly ImportedFile[];
+  },
+): Promise<FileStates> {
+  const logger = ctx.logger.child({ module: "ingest.readiness" });
+  const states: FileStates = { ready: [], waiting: [], rejected: [], unchanged: [] };
+  const scanned = new Set(scan.files.map(({ path }) => path));
+
+  for (const path of seen.keys()) {
+    if (!scanned.has(path)) {
+      seen.delete(path);
+    }
+  }
+
+  rememberImported(seen, scan, imported);
+
+  const unchanged = unchangedNights(seen, scan);
+
+  const check = async (file: ScannedFile): Promise<Checked> => {
+    const previous = seen.get(file.path);
+
+    if (previous?.sha256 != null && file.night !== null && unchanged.has(file.night.toString())) {
+      return { state: "unchanged", file: { ...file, sha256: previous.sha256 } };
+    }
+
+    const current = await update(ctx, previous, file, since);
+    seen.set(file.path, current);
+
+    const readiness = checkReadiness(previous, current, now);
+
+    if (readiness.state === "waiting") {
+      return { state: "waiting", file };
+    }
+
+    if (readiness.state === "rejected") {
+      if (!current.rejectionLogged) {
+        logRejection(logger, file, readiness.reason, current.header);
+        current.rejectionLogged = true;
+      }
+
+      return { state: "rejected", file: { ...file, reason: readiness.reason } };
+    }
+
+    // A file that can't be hashed is forgotten, so the next poll starts it over.
+    const hashed =
+      current.sha256 ??
+      (await hash(ctx, file.path).match(
+        (sha256) => sha256,
+        (error) => {
+          logger.warn({ error }, "file not hashed");
+
+          return null;
+        },
+      ));
+
+    if (hashed === null) {
+      seen.delete(file.path);
+
+      return { state: "waiting", file };
+    }
+
+    current.sha256 = hashed;
+    const edf = current.header.kind === "read" ? current.header.file : null;
+
+    return { state: "ready", file: { ...file, sha256: hashed, edf } };
+  };
+
+  // `pMap` returns the results in scan order, whichever file finishes first.
+  for (const checked of await pMap(scan.files, check, { concurrency: CONCURRENT_FILES })) {
+    if (checked.state === "ready") {
+      states.ready.push(checked.file);
+    } else if (checked.state === "unchanged") {
+      states.unchanged.push(checked.file);
+    } else if (checked.state === "rejected") {
+      states.rejected.push(checked.file);
+    } else {
+      states.waiting.push(checked.file);
+    }
+  }
+
+  return states;
+}
+
+const sameVersion = (
+  a: Pick<ScannedFile, "size" | "ctime">,
+  b: Pick<ScannedFile, "size" | "ctime">,
+): boolean =>
+  // `files.ctime` has microsecond precision and the scan's ctime has nanosecond precision, so
+  // ctimes less than a microsecond apart count as equal.
+  a.size === b.size &&
+  Temporal.Duration.compare(a.ctime.since(b.ctime).abs(), { microseconds: 1 }) < 0;
+
+// A file that matches its `files` row was stable when ingest imported it, so its `since` is the
+// epoch and it never waits.
+const IMPORTED_SINCE = Temporal.Instant.fromEpochMilliseconds(0);
+
+/**
+ * Adds an entry to `seen` for each scanned file that is missing from `seen` and matches its `files`
+ * row. The entry has the row's hash and an unread header.
+ */
+function rememberImported(
+  seen: Map<string, SeenFile>,
+  scan: Scan,
+  imported: readonly ImportedFile[],
+): void {
+  const rows = new Map(imported.map((row) => [row.path, row]));
+
+  for (const file of scan.files) {
+    const row = rows.get(file.path);
+
+    if (row !== undefined && !seen.has(file.path) && sameVersion(file, row)) {
+      seen.set(file.path, {
+        size: file.size,
+        ctime: file.ctime,
+        since: IMPORTED_SINCE,
+        header: { kind: "unread" },
+        sha256: row.sha256,
+        rejectionLogged: false,
+      });
+    }
+  }
+}
+
+/**
+ * Returns the nights where every scanned file has an unread header and the same size and ctime as
+ * its `seen` entry.
+ */
+function unchangedNights(seen: ReadonlyMap<string, SeenFile>, scan: Scan): Set<string> {
+  const changed = new Set<string>();
+  const nights = new Set<string>();
+
+  for (const file of scan.files) {
+    const night = file.night?.toString();
+    const entry = seen.get(file.path);
+
+    if (night !== undefined) {
+      nights.add(night);
+
+      if (entry?.header.kind !== "unread" || !sameVersion(file, entry)) {
+        changed.add(night);
+      }
+    }
+  }
+
+  return nights.difference(changed);
+}
+
+/**
+ * Returns the previous entry when the file's size and ctime are unchanged, and a new entry
+ * otherwise. When an I/O error stopped the header read, every poll reads the header again and
+ * keeps the entry's `since`. When an unchanged entry has an unread header, `update` reads the
+ * header and returns the entry with the same hash.
+ */
+async function update(
+  ctx: AppContext,
+  previous: SeenFile | undefined,
+  file: ScannedFile,
+  since: (file: ScannedFile) => Temporal.Instant,
+): Promise<SeenFile> {
+  const unchanged =
+    previous !== undefined && previous.size === file.size && previous.ctime.equals(file.ctime)
+      ? previous
+      : undefined;
+  const ioFailed =
+    unchanged?.header.kind === "failed" && unchanged.header.error.kind === "read_failed";
+
+  if (unchanged?.header.kind === "unread") {
+    return { ...unchanged, header: await readHeaderOf(ctx, file) };
+  }
+
+  if (unchanged !== undefined && !ioFailed) {
+    return unchanged;
+  }
+
+  return {
+    size: file.size,
+    ctime: file.ctime,
+    since: unchanged?.since ?? since(file),
+    header: await readHeaderOf(ctx, file),
+    sha256: null,
+    rejectionLogged: unchanged?.rejectionLogged ?? false,
+  };
+}
+
+async function readHeaderOf(ctx: AppContext, file: ScannedFile): Promise<HeaderRead> {
+  if (file.kind === FileKind.Identification || file.kind === FileKind.Crc) {
+    return { kind: "not_edf" };
+  }
+
+  return await readEdfHeader(ctx, file.path).match(
+    (edf): HeaderRead => ({ kind: "read", file: edf }),
+    (error): HeaderRead => {
+      if (error.kind === "read_failed") {
+        ctx.logger
+          .child({ module: "ingest.readiness" })
+          .warn({ path: file.path, error }, "header not read; retrying next poll");
+      }
+
+      return { kind: "failed", error };
+    },
+  );
+}
+
+function logRejection(
+  logger: Logger,
+  file: ScannedFile,
+  reason: RejectReason,
+  header: HeaderRead,
+): void {
+  const counts =
+    header.kind === "read"
+      ? {
+          declaredRecords: header.file.header.declaredRecords,
+          recordsOnDisk: Math.floor(
+            (file.size - header.file.header.headerBytes) / recordBytes(header.file),
+          ),
+        }
+      : {};
+  const error = header.kind === "failed" ? { error: header.error } : {};
+
+  logger.warn({ path: file.path, reason, size: file.size, ...counts, ...error }, "file rejected");
+}
+
+/**
+ * Reads a file from the CPAP data folder and returns its SHA-256 in hex.
+ *
+ * `crypto.subtle.digest` hashes on Node's thread pool, so the main thread stays free while a
+ * rebuild hashes every file on the card.
+ */
+function hash(ctx: AppContext, path: string): ResultAsync<string, HashError> {
+  return inSpanAsync("ingest.hash", (span) => {
+    span.setAttribute(ATTR_AIRWAY_FILE_PATH, path);
+
+    return ResultAsync.fromPromise(
+      readFile(join(ctx.config.cpapDataPath, path))
+        .then(async (bytes) => await crypto.subtle.digest("SHA-256", bytes))
+        .then((digest) => Buffer.from(digest).toString("hex")),
+      (cause): HashError => ({ kind: "hash_failed", path, cause }),
+    );
+  });
+}

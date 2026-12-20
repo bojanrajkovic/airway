@@ -1,7 +1,7 @@
 import type { BreathRow, SampleRow } from "@airway/contract/derived/rows";
 import { PLD_SAMPLE_COLUMNS } from "@airway/edf/columns";
-import type { BreathBlock } from "../../src/ingest/breaths.ts";
-import type { SampleBlock } from "../../src/ingest/samples.ts";
+import type { BreathBlock } from "../../src/ingest/night/breaths.ts";
+import type { SampleBlock } from "../../src/ingest/night/samples.ts";
 
 /** Converts sample blocks to the `SampleRow`s that `synthesize` returns, replacing NaN with null. */
 export function toSampleRows(

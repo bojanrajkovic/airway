@@ -57,5 +57,5 @@ const copyMigrations: Plugin = {
 export default defineConfig([
   { ...bundle("main", "src/main.ts"), plugins: [decorators, copyMigrations] },
   bundle("instrument", "src/instrument.ts"),
-  bundle("night-worker", "src/ingest/night-worker.ts"),
+  bundle("night-worker", "src/ingest/night/night-worker.ts"),
 ]);

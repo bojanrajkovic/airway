@@ -151,7 +151,7 @@ If the queue wait grows during a rebuild, raise `AIRWAY_INGEST_WORKERS`.
 | `airway.ingest.write.duration` | histogram, `s` | `airway.ingest.write` (`night`, `str`), `outcome` | Time one database write took |
 | `airway.ingest.percentiles.duration` | histogram, `s` | `outcome` | Time one recompute of the period percentiles took |
 
-`startPoller` in `ingest/poller.ts` creates one more gauge. An alert can fire when the gauge's value falls too far behind the current time, or when the gauge stops reporting because the process died.
+`startPoller` creates one more gauge. An alert can fire when the gauge's value falls too far behind the current time, or when the gauge stops reporting because the process died.
 
 | Metric | Type | Attributes | What it measures |
 |---|---|---|---|

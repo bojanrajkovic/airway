@@ -21,7 +21,7 @@ import {
   ATTR_AIRWAY_WAVEFORM_SESSIONS,
   ATTR_AIRWAY_WAVEFORM_UNCHANGED,
 } from "../attributes.ts";
-import { isNotFound, readCpapFile, type ReadFailed } from "../ingest/read.ts";
+import { isNotFound, readCpapFile, type ReadFailed } from "../ingest/files/read.ts";
 import type { Logger } from "../logger.ts";
 import type { QueryRunner, RunError } from "../query/run.ts";
 import type { AppContext } from "../runtime/context.ts";
