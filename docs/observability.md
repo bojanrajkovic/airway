@@ -45,13 +45,13 @@ typed:     select night, ahi from nights where ahi > 5
 recorded:  select night, ahi from nights where ahi > $1
 ```
 
-A class method gets its span from the `@Traced()` decorator in `packages/server/src/telemetry.ts`. The span's name is `Class.method`, such as `LinkService.resolve`, and the decorator reads the class name from the instance each time the method runs. `@Traced("name")` sets the span's name by hand. The method can return a plain value, a `Promise`, a `Result`, or a `ResultAsync`, and the span ends when that value settles. The method sets attributes on the span that `currentSpan()` returns:
+The `@Traced()` decorator runs a class method in a span. The span's name is `Class.method`, such as `LinkStore.resolve`. The decorator reads the class name from the instance each time the method runs, so an inherited method's span has the subclass's name. `@Traced("name")` sets the span's name to `name`. The method can return a plain value, a `Promise`, a `Result`, or a `ResultAsync`, and the span ends when that value settles. The method sets attributes on the span that `currentSpan()` returns. In a method without `@Traced()`, `currentSpan()` returns the caller's span:
 
 ```ts
 import { ATTR_AIRWAY_LINK_CODE } from "../attributes.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 
-export class LinkService {
+export class LinkStore {
   @Traced()
   resolve(code: string): ResultAsync<ShortLinkTarget, ResolveError> {
     currentSpan().setAttribute(ATTR_AIRWAY_LINK_CODE, code);
@@ -61,7 +61,7 @@ export class LinkService {
 }
 ```
 
-A plain function, or a closure passed to tRPC, Hono, or piscina, calls `inSpan` or `inSpanAsync` instead. Each helper runs its callback in a span with the name you pass, and passes the span to the callback:
+Use `inSpan` or `inSpanAsync` in a plain function, or in a closure passed to tRPC, Hono, or piscina. Each helper runs its callback in a span with the name you pass, and passes the span to the callback:
 
 ```ts
 import { ATTR_AIRWAY_NIGHT } from "../attributes.ts";

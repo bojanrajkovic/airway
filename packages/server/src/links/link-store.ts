@@ -45,7 +45,7 @@ export class LinkStore {
     private readonly publicUrl: URL,
     logger: Logger,
   ) {
-    this.log = logger.child({ module: "LinkService" });
+    this.log = logger.child({ module: "LinkStore" });
   }
 
   private attempt<T>(work: Promise<T>): ResultAsync<T, LinkError> {

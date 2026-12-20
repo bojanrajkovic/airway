@@ -39,8 +39,8 @@ const browser = (): BrowserConfigOptions => ({
 });
 
 export default defineConfig({
-  // Vite can't compile standard decorators, so the server's tests use the server build's Babel
-  // step.
+  // Vite can't compile standard decorators, so the `decorators` plugin from the server build
+  // compiles them with Babel.
   plugins: [decorators],
   test: {
     // Files and the tests in them run in a random order, so a test that relies on another having

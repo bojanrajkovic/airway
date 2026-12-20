@@ -1,3 +1,4 @@
+import proposalDecorators from "@babel/plugin-proposal-decorators";
 import babel, { defineRolldownBabelPreset } from "@rolldown/plugin-babel";
 import { cp } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -11,12 +12,13 @@ const EXTERNAL = Object.keys(pkg.dependencies).filter((name) => !name.startsWith
 // Paths resolve from this file, so web's Vite plugin can build the server from another directory.
 const here = (path: string): string => resolve(import.meta.dirname, path);
 
-// rolldown can't compile standard decorators, so Babel compiles the server files that use one.
-// The root vitest config runs the same plugin on the tests.
+// rolldown can't compile standard decorators, so Babel compiles the server files that contain a
+// decorator. The root vitest config runs the same plugin on the tests. The preset passes the Babel
+// plugin as an import, because Babel resolves a plugin's name from the working directory.
 export const decorators = babel({
   presets: [
     defineRolldownBabelPreset({
-      preset: () => ({ plugins: [["@babel/plugin-proposal-decorators", { version: "2023-11" }]] }),
+      preset: () => ({ plugins: [[proposalDecorators, { version: "2023-11" }]] }),
       rolldown: {
         filter: { id: /\/packages\/server\/(?:src|tests)\/.*\.ts$/v, code: /^\s*@[A-Za-z]/mv },
       },
@@ -35,6 +37,8 @@ export const bundle = (name: string, entry: string, dir = here("dist")): BuildOp
     dir,
     format: "esm",
     entryFileNames: "[name].js",
+    // `@Traced()` names a span after its class, so the bundle has each class's name from the source.
+    keepNames: true,
     // One file per entry; later subcommands such as `rebuild` share main.js.
     codeSplitting: false,
   },

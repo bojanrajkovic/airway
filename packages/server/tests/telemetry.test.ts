@@ -1,6 +1,8 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { currentSpan } from "../src/telemetry.ts";
 
-it("returns a non-recording span when no SDK is running", () => {
-  expect(currentSpan().isRecording()).toBe(false);
+describe("currentSpan", () => {
+  it("returns a non-recording span when no SDK is running", () => {
+    expect(currentSpan().isRecording()).toBe(false);
+  });
 });

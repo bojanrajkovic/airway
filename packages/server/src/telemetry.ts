@@ -57,17 +57,21 @@ export function inSpanAsync<T, E extends Tagged>(
 }
 
 /**
- * A method decorator that runs the method in an active span, as `inSpan` does. The method can
- * return a plain value, a `Promise`, a `Result`, or a `ResultAsync`, and the span ends when the
- * value settles. The method reaches its span through `currentSpan()`.
+ * Returns a method decorator that runs the method in an active span, as `inSpan` does. The method
+ * can return a plain value, a `Promise` or another thenable, a `Result`, or a `ResultAsync`, and
+ * the span ends when the value settles. A caller gets a `Promise` in place of another thenable.
+ * Inside the method, `currentSpan()` returns this span.
  *
- * `@Traced()` names the span `Class.method`, from the instance's class. `@Traced("name")` sets the
- * span's name by hand.
+ * `@Traced()` names the span `Class.method`, and reads the class name from the instance.
+ * `@Traced("name")` sets the span's name to `name`.
  */
 export function Traced(name?: string) {
   return <This extends object, Args extends unknown[], R>(
     method: (this: This, ...args: Args) => R,
-    context: ClassMethodDecoratorContext<This, (this: This, ...args: Args) => R>,
+    // A static method's `this` is the class, whose constructor is `Function`.
+    context: ClassMethodDecoratorContext<This, (this: This, ...args: Args) => R> & {
+      static: false;
+    },
   ) =>
     function (this: This, ...args: Args): R {
       const spanName = name ?? `${this.constructor.name}.${String(context.name)}`;
@@ -80,9 +84,9 @@ export function Traced(name?: string) {
             return new ResultAsync(settle(span, () => result)) as R;
           }
 
-          if (result instanceof Promise) {
-            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- R is this Promise's type
-            return settle(span, async () => await result) as R;
+          if (isThenable(result)) {
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- R is this thenable's type
+            return settle(span, () => result) as R;
           }
 
           return finish(span, result);
@@ -93,6 +97,12 @@ export function Traced(name?: string) {
     };
 }
 
+const isThenable = (value: unknown): value is PromiseLike<unknown> =>
+  typeof value === "object" &&
+  value !== null &&
+  "then" in value &&
+  typeof value.then === "function";
+
 const NON_RECORDING = trace.wrapSpanContext(INVALID_SPAN_CONTEXT);
 
 /** Returns the active span, or a non-recording span when no span is active. */
@@ -100,7 +110,10 @@ export function currentSpan(): Span {
   return trace.getActiveSpan() ?? NON_RECORDING;
 }
 
-/** Ends `span` when the value that `run` returns settles, as `finish` and `fail` do. */
+/**
+ * Awaits the value that `run` returns. Ends `span` with `finish` when the value resolves, and with
+ * `fail` when it rejects or `run` throws.
+ */
 async function settle<T>(span: Span, run: () => PromiseLike<T>): Promise<T> {
   try {
     return finish(span, await run());
