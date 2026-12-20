@@ -55,7 +55,7 @@ stateDiagram-v2
 - When an I/O error (`read_failed`) stops a header read, `FileVersions.check` logs the error and reads the header again on the next poll, and the 2-minute wait keeps running. A file whose header won't parse is rejected as `unreadable` until the file changes, because parsing the same bytes would fail the same way.
 - A rejected file is logged once per version at `warn`, with its path, reason, size, declared records, and records on disk.
 - `FileVersions.check` hashes a ready file once per version. It reads the whole file and hashes it with SHA-256 on Node's thread pool, inside a `FileVersions.hash` span. The main thread stays free while a rebuild hashes every file on the card. A file's version is its path, size, and hash.
-- `FileVersions.check` checks 16 files at a time. `ready`, `waiting`, and `rejected` each list their files in scan order.
+- `FileVersions.check` reads and hashes 16 files at a time. `ready`, `waiting`, and `rejected` each list their files in scan order.
 - When nothing in the folder changed, a poll runs the scan and skips the header reads and the hashing.
 - `FileVersions.check` drops a path from `seen` when the scan no longer lists it. When a file can't be hashed, `FileVersions.check` logs the failure and drops the file from `seen`, so the next poll treats it as a new file and it waits again.
 
@@ -245,7 +245,7 @@ The 90 s join can't be exact: the machine starts new BRP files inside one period
 
 `StrWriter.write(client, schema, input)` replaces the tables below in one transaction, inside a `StrWriter.write` span. If a statement fails, the transaction rolls back and the previous rows stay in place. Call `StrWriter.write` when the plan reports `rewriteStrTables` and both STR.edf and Identification.tgt are ready.
 
-- **`daily_usage`** has a row for every STR.edf day from the first used day on. `StrWriter.write` writes STR.edf's usage for each used day, including one with no DATALOG folder, and 0 hours for each unused day.
+- **`daily_usage`** has a row for every STR.edf day from the first used day on. `StrWriter.write` inserts STR.edf's usage for each used day, including one with no DATALOG folder, and 0 hours for each unused day.
 - **`settings_changes`** also starts on the first used day (see [Settings changes](#settings-changes)).
 - **`device`** holds the serial and model. `Identification.read()` reads them from Identification.tgt's `#SRN` and `#PNA` lines, and checks the file against Identification.crc. The check is `unchecked` when Identification.crc is missing.
 - **`files`**: STR.edf's row is `unchecked`, with `bad_records` set to the number of records whose Crc16 doesn't match. Identification.tgt's row records the result of the Identification.crc check, and Identification.crc's row is `unchecked`. Deleting a night's rows leaves these rows in place, because their `night` is null.
@@ -297,7 +297,7 @@ The samples table stores the PLD signals listed in `PLD_SAMPLE_COLUMNS`, one row
 
 A block stores its rows as columns, so a worker can transfer the arrays to the main thread without copying them. `readSamples` returns one block for each half of a split PLD file, both in the same segment. The second block's first row is 2 s after the first block's last row.
 
-`readSamples` runs in an `ingest.samples` span that records the night, the number of PLD files, and the number of rows. `EdfFiles.read` reads each file in its own `EdfFiles.read` span. If any PLD file fails to read, the night fails. The error includes that file's path.
+`readSamples` runs in an `ingest.samples` span that records the night, the number of PLD files, and the number of rows. `EdfFiles.read` reads each file in its own span. If any PLD file fails to read, the night fails. The error includes that file's path.
 
 ## Breaths
 

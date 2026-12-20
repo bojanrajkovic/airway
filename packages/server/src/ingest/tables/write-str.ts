@@ -19,7 +19,7 @@ import type { DeviceIdentification } from "../files/identification.ts";
 import type { StrFile } from "../files/str.ts";
 import type { ReadyFile } from "../files/versions.ts";
 
-/** Collects the parsed STR.edf, the device identification, and the root files' versions that `StrWriter.write` writes. */
+/** Collects the parsed STR.edf, the device identification, and the root files' versions for `StrWriter.write`. */
 export type StrInput = {
   str: StrFile;
   identification: DeviceIdentification;
@@ -27,7 +27,7 @@ export type StrInput = {
   files: readonly ReadyFile[];
 };
 
-/** Counts the rows that `StrWriter.write` wrote to each table. */
+/** Counts the rows that `StrWriter.write` inserted into each table. */
 type StrCounts = { daily_usage: number; settings_changes: number; files: number };
 
 /** Returns STR.edf's first used day, or undefined when the machine was never used. */
@@ -154,6 +154,7 @@ export class StrWriter {
    * reset. `write` has already deleted the usage of the days before the restart. Returns 0 when
    * STR.edf has no used day.
    */
+  @Traced()
   checkHistory(
     client: pg.ClientBase,
     schema: DerivedSchema,

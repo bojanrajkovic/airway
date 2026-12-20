@@ -43,14 +43,17 @@ export function parseIdentification(bytes: Uint8Array): Result<DeviceRow, Identi
     : ok({ serial, model });
 }
 
-/** Reads the device's identification from the CPAP data folder. */
+/**
+ * Reads the device row and the checksum result from Identification.tgt and Identification.crc in
+ * the CPAP data folder.
+ */
 export class Identification {
   constructor(private readonly config: Pick<Config, "cpapDataPath">) {}
 
   /**
    * Reads Identification.tgt and Identification.crc, and returns the device row and the checksum
-   * result. The checksum is `unchecked` when the `.crc` is missing. The span records the model and
-   * the checksum.
+   * result. The checksum is `unchecked` when the `.crc` is missing. The method's span records the
+   * model and the checksum.
    */
   @Traced()
   read(): ResultAsync<DeviceIdentification, ReadIdentificationError> {

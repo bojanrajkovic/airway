@@ -68,7 +68,8 @@ function warningAttributes({ kind, headerDate, startdate }: EdfWarning): Attribu
   };
 }
 
-// Adds an `edf.warning` span event and a warn log for each header warning of the file at `path`.
+// Adds an `edf.warning` span event for each header warning, and logs the warning at `warn` with
+// `path`.
 function reportWarnings(
   span: Span,
   logger: Logger,
@@ -130,7 +131,7 @@ function closeAfter<T, E>(handle: FileHandle, work: ResultAsync<T, E>): ResultAs
  */
 export type FileCheck = Pick<FileRow, "path" | "checksum" | "bad_records">;
 
-/** Pairs a file that `EdfFiles.read` read with its checksum checks. */
+/** Pairs a file that `EdfFiles.read` parsed with its checksum checks. */
 export type CheckedFile<T> = { file: T; check: FileCheck };
 
 // Reads the .crc beside the EDF file at `path`. Returns null when the file has no .crc, and an
@@ -163,9 +164,9 @@ export class EdfFiles {
   /**
    * Reads only the header of the EDF file at `path` and checks the file's size against it. `path`
    * is relative to the CPAP data folder. The method reads the first 256 bytes, which include the
-   * header's length, and then reads the rest of the header. The span records the path, the format,
-   * the size verdict, the number of whole records on disk, and the warning count. The method adds
-   * an `edf.warning` span event for each header warning and logs the warning at `warn`.
+   * header's length, and then reads the rest of the header. The method's span records the path, the
+   * format, the size verdict, the number of whole records on disk, and the warning count. The
+   * method adds an `edf.warning` span event for each header warning and logs the warning at `warn`.
    */
   @Traced()
   readHeader(path: string): ResultAsync<EdfFileHeaders, EdfFileError> {
@@ -199,11 +200,11 @@ export class EdfFiles {
    * Reads the whole EDF file at `path` and parses it with `readEdf` as `type`. It decodes the data
    * signals in `labels`, or every data signal of `type` when `labels` is left out. `path` is
    * relative to the CPAP data folder. It also compares the file with the `.crc` beside it, and sets
-   * the checksum to `unchecked` when the file has no `.crc`. The span records the path, the format,
-   * the number of whole records on disk, the warning count, the checksum result, and the number of
-   * bad records. This method only counts the header's warnings, because `readHeader` logged them
-   * when the readiness check read the header. It logs a `.crc` mismatch and the bad records at
-   * `warn`.
+   * the checksum to `unchecked` when the file has no `.crc`. The method's span records the path,
+   * the format, the number of whole records on disk, the warning count, the checksum result, and
+   * the number of bad records. This method only counts the header's warnings, because `readHeader`
+   * logged them when the readiness check read the header. It logs a `.crc` mismatch and the bad
+   * records at `warn`.
    *
    * Returns `read_failed`, with the path of the file that failed, when it can't read the file or
    * its `.crc`. Returns `readEdf`'s error for a file that doesn't match `type`.

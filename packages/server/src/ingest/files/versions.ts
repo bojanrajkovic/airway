@@ -56,7 +56,7 @@ type Checked =
 // open file count far below the process limit.
 const CONCURRENT_FILES = 16;
 
-/** Sorts the scanned files by readiness and remembers each file's version between polls. */
+/** Checks which scanned files are ready to import. It reads headers through `EdfFiles` and hashes the ready files. */
 export class FileVersions {
   private readonly log: Logger;
 
@@ -84,8 +84,8 @@ export class FileVersions {
    * and of nights that have a file without a row.
    *
    * `since(file)` returns the time at which a new size and ctime count as first seen. Polls pass
-   * `() => now`, so a file waits 2 minutes. A rebuild passes the file's ctime, so a file whose ctime
-   * is more than 2 minutes old is ready on the first check.
+   * `() => now`, so a file waits 2 minutes. A rebuild passes `lastChanged`, so a file that last
+   * changed more than 2 minutes ago is ready on the first check.
    */
   @Traced()
   check(
