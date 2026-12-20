@@ -45,7 +45,7 @@ type Harness = { findings: FindingsService; links: LinkStore; db: NodePgDatabase
 let loading: Promise<void> | undefined = undefined;
 
 /** Loads the synthetic nights once, empties the notes tables, and builds the service on real services. */
-async function harness(databaseUrl: string): Promise<Harness> {
+async function harness(databaseUrl: string, channel = AGENT.channel): Promise<Harness> {
   loading ??= withClient(databaseUrl, async (client) => {
     await loadDerived(client, rows, { builtAt: arrivedAt });
   });
@@ -56,7 +56,7 @@ async function harness(databaseUrl: string): Promise<Harness> {
   const { db } = pools.write;
   const links = new LinkStore(db, new URL("https://airway.example.test"), logger);
   const query = new QueryService(new QueryRunner({ db: pools, logger }, "agent"), () => NOW, ZONE);
-  const findings = new FindingsService(db, links, query, () => NOW, logger);
+  const findings = new FindingsService(db, links, query, () => NOW, logger, channel);
 
   return { findings, links, db };
 }
@@ -174,23 +174,23 @@ describe("FindingsService.get", { timeout: 30_000 }, () => {
 
 describe("FindingsService.runNow", { timeout: 30_000 }, () => {
   test("returns the live result without saving it", async ({ databaseUrl }) => {
-    const { findings, links, db } = await harness(databaseUrl);
+    const { findings, links, db } = await harness(databaseUrl, Channel.Web);
     const shortCode = await shorten(links, FIXED);
     const { note } = (
       await findings.save({ shortCode, body: BODY }, AGENT, never())
     )._unsafeUnwrap();
     const [stored] = (await findings.get(note.id))._unsafeUnwrap().snapshots;
 
-    const live = (await findings.runNow(note.id, Channel.Web, never()))._unsafeUnwrap();
+    const live = (await findings.runNow(note.id, never()))._unsafeUnwrap();
 
     expect(live).toEqual(stored);
     expect(await counts(db)).toEqual([1, 1, 1]);
   });
 
   test("returns not_found for an unknown ID", async ({ databaseUrl }) => {
-    const { findings } = await harness(databaseUrl);
+    const { findings } = await harness(databaseUrl, Channel.Web);
 
-    expect((await findings.runNow(404_404, Channel.Web, never()))._unsafeUnwrapErr()).toEqual({
+    expect((await findings.runNow(404_404, never()))._unsafeUnwrapErr()).toEqual({
       kind: "not_found",
     });
   });

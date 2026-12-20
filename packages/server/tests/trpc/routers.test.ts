@@ -1,10 +1,10 @@
 import type { BucketRows, Finding, Note, Snapshot } from "@airway/contract/api/procedures";
 import type { QueryResult } from "@airway/contract/api/query";
 import type { SqlResult } from "@airway/contract/api/sql";
-import { Channel } from "@airway/contract/author";
+import { Channel, type Author } from "@airway/contract/author";
 import { DatePrecision, NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import { TRPCError } from "@trpc/server";
-import type { Context } from "hono";
+import { Hono } from "hono";
 import { errAsync, okAsync, type ResultAsync } from "neverthrow";
 import { describe, expect, it } from "vitest";
 import type { FindingError } from "../../src/findings/findings-service.ts";
@@ -71,9 +71,15 @@ const IMPORTED = {
   derivedVersion: 1,
 };
 
-type Harness = { caller: ReturnType<typeof appRouter.createCaller>; calls: string[] };
+const AUTHOR: Author = { email: "sam@example.test", name: "Sam", channel: Channel.Web };
 
-/** Calls the router with services that record each call. When `fail` is set, every service returns `fail` as its error. */
+type Harness = {
+  caller: ReturnType<typeof appRouter.createCaller>;
+  calls: string[];
+  services: ApiServices;
+};
+
+/** Returns a router caller for a web author, with services that record each call. When `fail` is set, every service returns `fail` as its error. */
 function harness(fail?: RunServiceError | NoteError | FindingError | NightError): Harness {
   const calls: string[] = [];
   const answer = <T>(name: string, value: T): ResultAsync<T, never> => {
@@ -127,27 +133,22 @@ function harness(fail?: RunServiceError | NoteError | FindingError | NightError)
       remove: () => answer("notes.remove", NOTE),
       restore: () => answer("notes.restore", NOTE),
     },
-    imported: { read: () => answer("imported.read on web", IMPORTED) },
+    imported: { read: () => answer(`imported.read on ${AUTHOR.channel}`, IMPORTED) },
     findings: {
       get: () => answer("findings.get", FINDING),
-      runNow: (_id, channel) => answer(`findings.runNow on ${channel}`, SNAPSHOT),
+      runNow: () => answer(`findings.runNow on ${AUTHOR.channel}`, SNAPSHOT),
     },
   };
-  const agent: ApiServices = {
-    ...services,
-    imported: { read: () => answer("imported.read on mcp", IMPORTED) },
-  };
-  const author = { email: "sam@example.test", name: "Sam", channel: Channel.Web };
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- createContext reads only the author and the request's signal
-  const request = {
-    var: { author },
-    req: { raw: { signal: new AbortController().signal } },
-  } as Context<AuthorEnv>;
-  const caller = appRouter.createCaller(
-    createContext(testContext(), { [Channel.Web]: services, [Channel.Mcp]: agent }, request),
-  );
+  const app = testContext();
+  const caller = appRouter.createCaller({
+    app,
+    services,
+    author: AUTHOR,
+    signal: new AbortController().signal,
+    log: app.logger,
+  });
 
-  return { caller, calls };
+  return { caller, calls, services };
 }
 
 /** Returns the tRPC error that a call rejects with. */
@@ -371,4 +372,28 @@ describe("the findings router", () => {
     expect((await failure(caller.findings.get({ id: 7 }))).code).toBe(code);
     expect((await failure(caller.findings.runNow({ id: 7 }))).code).toBe(code);
   });
+});
+
+describe("createContext", () => {
+  it.each([Channel.Web, Channel.Mcp])(
+    "picks the services for an author on the %s channel",
+    async (channel) => {
+      const services = { [Channel.Web]: harness().services, [Channel.Mcp]: harness().services };
+      let picked: ApiServices | undefined = undefined;
+      const app = new Hono<AuthorEnv>()
+        .use(async (c, next) => {
+          c.set("author", { ...AUTHOR, channel });
+          await next();
+        })
+        .get("/", (c) => {
+          picked = createContext(testContext(), services, c).services;
+
+          return c.body(null);
+        });
+
+      await app.request("/");
+
+      expect(picked).toBe(services[channel]);
+    },
+  );
 });

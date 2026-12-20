@@ -127,7 +127,7 @@ Spans and logs leave out the note's body, which can hold medical details. When a
 |---|---|
 | `save({ shortCode, body }, author, signal)` | Runs the query and stores a finding note, its finding, and its first snapshot |
 | `get(id)` | Returns the note, the short code, and the snapshots, newest `derived_version` first |
-| `runNow(id, channel, signal)` | Runs the finding's query and returns the result as a snapshot |
+| `runNow(id, signal)` | Runs the finding's query and returns the result as a snapshot |
 
 ### Saving
 

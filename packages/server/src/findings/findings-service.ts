@@ -104,6 +104,7 @@ export class FindingsService {
     private readonly query: Pick<QueryService, "run">,
     private readonly clock: () => Temporal.Instant,
     logger: Logger,
+    private readonly channel: Channel,
   ) {
     this.log = logger.child({ module: "FindingsService" });
   }
@@ -161,7 +162,7 @@ export class FindingsService {
     signal: AbortSignal,
   ): ResultAsync<SavedFinding, FindingError> {
     const span = currentSpan();
-    span.setAttribute(ATTR_AIRWAY_CHANNEL, author.channel);
+    span.setAttribute(ATTR_AIRWAY_CHANNEL, this.channel);
 
     return this.spec(shortCode)
       .andThen((spec) =>
@@ -255,13 +256,12 @@ export class FindingsService {
   }
 
   /**
-   * Runs the finding's query on the channel's pool and returns the result as a snapshot
-   * without saving it.
+   * Runs the finding's query and returns the result as a snapshot without saving it.
    */
   @Traced()
-  runNow(id: number, channel: Channel, signal: AbortSignal): ResultAsync<Snapshot, FindingError> {
+  runNow(id: number, signal: AbortSignal): ResultAsync<Snapshot, FindingError> {
     const span = currentSpan();
-    span.setAttributes({ [ATTR_AIRWAY_NOTE_ID]: id, [ATTR_AIRWAY_CHANNEL]: channel });
+    span.setAttributes({ [ATTR_AIRWAY_NOTE_ID]: id, [ATTR_AIRWAY_CHANNEL]: this.channel });
 
     return this.attempt(
       this.db

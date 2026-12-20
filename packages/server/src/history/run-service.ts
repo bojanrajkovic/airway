@@ -29,7 +29,10 @@ export type RunServiceDependencies = {
 };
 
 export class RunService {
-  constructor(private readonly services: RunServiceDependencies) {}
+  constructor(
+    private readonly services: RunServiceDependencies,
+    private readonly channel: Channel,
+  ) {}
 
   /**
    * Stores the spec's short link, runs the spec, and records the run. The recorded row count is the
@@ -60,7 +63,7 @@ export class RunService {
   }
 
   /**
-   * Stores the statement's short link, runs it with the row limit of the author's channel, and
+   * Stores the statement's short link, runs it with the row limit of the service's channel, and
    * records the run. A run that fails or is cancelled records nothing.
    */
   runSql(
@@ -74,7 +77,7 @@ export class RunService {
       .shorten({ kind: ShortLinkKind.Sql, text })
       .andThen((shortCode) =>
         sql
-          .run(text, { cap: SQL_ROW_LIMITS[author.channel], signal })
+          .run(text, { cap: SQL_ROW_LIMITS[this.channel], signal })
           .andThen((result) =>
             history
               .record(

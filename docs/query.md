@@ -323,7 +323,7 @@ The tables hold [stored units](data-model.md#units), and a spec's numbers are in
 
 ## Running a query
 
-`QueryService.run(spec, signal)` in `packages/server/src/query/query-service.ts` runs a parsed spec and returns a `QueryResult` with the `derived_version` of the tables it read. `ChannelModule` in `packages/server/src/runtime/channel.ts` builds one `QueryService` on the `api` pool for the web app and one on the `agent` pool for agents.
+`QueryService.run(spec, signal)` in `packages/server/src/query/query-service.ts` runs a parsed spec and returns a `QueryResult` with the `derived_version` of the tables it read. `ChannelModule` builds one `QueryService` on the `api` pool for the web app and one on the `agent` pool for agents.
 
 ```mermaid
 flowchart TD

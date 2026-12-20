@@ -42,7 +42,7 @@ export class ChannelModule {
     });
     this.imported = new ImportedDataService(runner);
     this.waveform = new WaveformService(runner, config, logger);
-    this.findings = new FindingsService(pools.write.db, links, this.query, clock, logger);
-    this.runs = new RunService({ query: this.query, sql: this.sql, links, history });
+    this.findings = new FindingsService(pools.write.db, links, this.query, clock, logger, channel);
+    this.runs = new RunService({ query: this.query, sql: this.sql, links, history }, channel);
   }
 }

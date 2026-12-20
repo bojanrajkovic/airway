@@ -33,7 +33,7 @@ sequenceDiagram
   Server->>Server: close the night pool, then the database pools
 ```
 
-The `Server` constructor only builds `CoreModule`, `DbModule`, the night pool, `IngestModule`, and the HTTP app. `start()` starts the night pool, the listener, the notes migrations, and ingest, in that order. Disposing the server stops them in the reverse order and then closes the database pools.
+The `Server` constructor builds only the modules and the HTTP app. `start()` starts the night pool, the listener, the notes migrations, and ingest, in that order. Disposing the server stops them in the reverse order and then closes the database pools.
 
 The notes migrations in `dist/migrations/` ([Notes](notes.md#migrations)) and ingest ([Ingest](ingest.md#startup)) run at the same time, because `derived` doesn't depend on `notes`. Both acquire airway's advisory lock, so only one of them runs its locked steps at a time. Ingest reads `derived.meta` without the lock, so it can decide that `derived` is current while a migration waits for the lock. The migrator retries a failed run after 2 minutes. After `unknown_migration`, the migrator stops retrying and logs an error, because a person has to deploy the newer image again.
 
@@ -63,7 +63,7 @@ Disposing the server waits for a migration, poll, or rebuild in flight. A rebuil
 
 `src/runtime/context.ts` defines `AppContext`: the config, the root logger, a clock, the database pools, and the night pool ([Ingest](ingest.md#night-pool)). `CoreModule` receives the config, creates the root logger, and provides the clock. `DbModule` creates the database pools and the notes migrator. `IngestModule` builds the importer, the rebuilder, the rebuild command, and the `Ingest` loop from `CoreModule`, the write pool, and the night pool.
 
-`NotesModule` builds the notes service, `LinksModule` builds the link store, and `HistoryModule` builds the history store. All three write through the write pool. `ChannelModule` in `src/runtime/channel.ts` builds the services that run one channel's queries, on the `api` pool for the web channel and on the `agent` pool for the MCP channel. `Server` builds an `AppContext` from `CoreModule`, `DbModule`, and the night pool, and one `ChannelModule` per channel. It passes the context and each channel's services to `createApp`. A function that takes the context logs through `ctx.logger.child({ module })`. Classes receive each dependency as a constructor argument.
+`NotesModule` builds the notes service, `LinksModule` builds the link store, and `HistoryModule` builds the history store. All three write through the write pool. `ChannelModule` builds the services that run one channel's queries, on the `api` pool for the web channel and on the `agent` pool for the MCP channel. `Server` builds an `AppContext` from `CoreModule`, `DbModule`, and the night pool, and one `ChannelModule` per channel. It passes the context and each channel's services to `createApp`. A function that takes the context logs through `ctx.logger.child({ module })`. Classes receive each dependency as a constructor argument.
 
 Tests build a context with `testContext()` from `tests/support/context.ts`. That context has synthetic config, a silent logger, a fixed clock, database pools that connect only when a test queries them, and a stub night pool whose `run` returns `worker_failed` for every night. `testApp(ctx, options)` builds the HTTP app with the services that `testServices(ctx)` builds for each channel, as `Server` does.
 
