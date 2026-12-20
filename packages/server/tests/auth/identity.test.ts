@@ -31,7 +31,8 @@ describe("toAuthor", () => {
 
 describe("identifier with auth off", () => {
   it("returns the configured local person, on the request's channel, when the headers are empty", async () => {
-    const identify = identifier(testContext());
+    const { config, logger, clock } = testContext();
+    const identify = identifier(config, logger, clock);
 
     expect((await identify(new Headers(), Channel.Mcp))._unsafeUnwrap()).toEqual({
       name: "Sam Rivera",
@@ -51,14 +52,12 @@ describe("identifier with Pomerium", () => {
       },
     });
     const now = Temporal.Instant.from("2026-01-15T12:00:00Z");
-    const base = testContext({ clock: () => now, logger: pino(sink) });
-    const identify = identifier({
-      ...base,
-      config: {
-        ...base.config,
-        auth: { mode: "pomerium", mcpHost: MCP_HOST, jwksUrl: issuer.jwksUrl() },
-      },
-    });
+    const { config } = testContext();
+    const identify = identifier(
+      { ...config, auth: { mode: "pomerium", mcpHost: MCP_HOST, jwksUrl: issuer.jwksUrl() } },
+      pino(sink),
+      () => now,
+    );
     const token = await issuer.mint(now, {
       host: UI_HOST,
       expiresAt: now.subtract({ seconds: 1 }),

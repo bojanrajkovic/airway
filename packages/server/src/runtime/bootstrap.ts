@@ -11,7 +11,6 @@ import { NightPool } from "../ingest/night/pool.ts";
 import { LinksModule } from "../links/module.ts";
 import { NotesModule } from "../notes/module.ts";
 import { ChannelModule } from "./channel.ts";
-import type { AppContext } from "./context.ts";
 import { CoreModule } from "./core.ts";
 import { createServices, type Services } from "./services.ts";
 import { ReadinessCheck } from "./startup.ts";
@@ -63,7 +62,7 @@ export class Server implements AsyncDisposable {
       );
 
     this.app = createApp(
-      appContext(this.core, this.db, this.nightPool),
+      this.core,
       { [Channel.Web]: services(Channel.Web), [Channel.Mcp]: services(Channel.Mcp) },
       { webRoot: paths.webRoot, readiness: async () => await readiness.check() },
     );
@@ -137,15 +136,4 @@ export async function runRebuild(
   } finally {
     await resources.disposeAsync();
   }
-}
-
-// Builds the `AppContext` for the API from the modules and the night pool.
-function appContext(core: CoreModule, db: DbModule, nightPool: NightPool): AppContext {
-  return {
-    config: core.config,
-    logger: core.logger,
-    clock: core.clock,
-    db: db.pools,
-    nightPool,
-  };
 }

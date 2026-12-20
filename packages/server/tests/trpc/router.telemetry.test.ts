@@ -53,7 +53,7 @@ describe("procedure telemetry", () => {
       });
       const base = testContext();
       const caller = failing.createCaller({
-        app: base,
+        core: base,
         services: testServices(base)[Channel.Web],
         author: { email: "sam@example.test", name: "Sam", channel: Channel.Web },
         signal: new AbortController().signal,
