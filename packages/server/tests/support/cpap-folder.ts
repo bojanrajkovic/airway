@@ -138,7 +138,7 @@ export function usedDays(files: readonly CpapFile[]): UsedStrDay[] {
 }
 
 /**
- * Describes a synthetic edge case set up for `scoreNight`. `input` is the case's first imported
+ * Describes a synthetic edge case set up for `EventScorer.score`. `input` is the case's first imported
  * night, `files` is its CPAP data folder, and `rows` contains the expected derived rows.
  */
 export type CaseNight = { input: NightEvents; files: CpapFile[]; rows: DerivedRows };

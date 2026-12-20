@@ -187,6 +187,7 @@ export class Segmenter {
   @Traced()
   build(input: SegmentInputs): NightSegments {
     const night = input.night.toString();
+    const log = this.log.child({ night });
     const span = currentSpan();
     const planned = planSegments(input);
 
@@ -200,7 +201,7 @@ export class Segmenter {
 
     for (const warning of planned.warnings) {
       span.addEvent("ingest.segment_warning", warningAttributes(warning));
-      this.log.warn({ night, warning }, "Segment warning");
+      log.warn({ warning }, "Segment warning");
     }
 
     return planned;

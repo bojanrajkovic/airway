@@ -41,37 +41,38 @@ function build(data: WorkerData): NightComputation {
 
 /**
  * Computes the night in `message` in a `computeNight` span, whose parent is the caller's span.
- * Returns the encoded result.
+ * Builds the thread's classes inside the span on the first night. Returns the encoded result.
  */
 export async function computeNight(
-  message: WorkerMessage,
+  message: Extract<WorkerMessage, { kind: "night" }>,
   data: WorkerData,
-): Promise<"ready" | EncodedNight> {
-  if (message.kind === "warm_up") {
-    return "ready";
-  }
-
+): Promise<EncodedNight> {
   const task = decodeTask(message.task);
-  const nights = (computation ??= build(data));
   const result = await context.with(contextOf(message.traceparent), () =>
     inSpanAsync("computeNight", (span) => {
       span.setAttribute(ATTR_AIRWAY_NIGHT, task.night.toString());
+      computation ??= build(data);
 
-      return nights.compute(task);
+      return computation.compute(task);
     }),
   );
 
   return encodeNight(result);
 }
 
-/** Handles one message from the pool and moves the result's buffers back to the main thread. */
+/**
+ * Handles one message from the pool. Answers `warm_up` with `"ready"`. For a night, moves the
+ * result's buffers back to the main thread.
+ */
 export default async function run(message: WorkerMessage): Promise<unknown> {
+  if (message.kind === "warm_up") {
+    return "ready";
+  }
+
   // piscina's `workerData` is the value that the pool passed when it started this thread.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the pool always passes WorkerData
   const result = await computeNight(message, workerData as WorkerData);
   await flushSpans();
 
-  return result === "ready"
-    ? result
-    : move({ [transferableSymbol]: result.transfer, [valueSymbol]: result.wire });
+  return move({ [transferableSymbol]: result.transfer, [valueSymbol]: result.wire });
 }
