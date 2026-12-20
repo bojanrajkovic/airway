@@ -34,8 +34,8 @@ export function checkMigrations(
 }
 
 /**
- * Reports why `NotesMigrator.migrate` stopped. It returns `migration_failed` when the migrations folder is
- * missing or unreadable, or when Postgres rejects a migration.
+ * Reports why `NotesMigrator.migrate` stopped. `migrate` returns `migration_failed` when the
+ * migrations folder is missing or unreadable, or when Postgres rejects a migration.
  */
 export type MigrateError =
   | { kind: "unknown_migration"; hashes: string[] }
@@ -96,14 +96,14 @@ export class NotesMigrator implements AsyncDisposable {
     this.loop.start();
   }
 
-  /** Returns the state of the migrations, which /readyz reports. */
+  /** Returns the migration status that /readyz reports. */
   status(): MigrationStatus {
     return this.current;
   }
 
   /**
-   * Applies the migrations on the write pool. It waits up to the lock timeout for the advisory
-   * lock. If the database has applied a migration that the folder doesn't contain, it returns
+   * Applies the migrations on the write pool. It waits up to `lockTimeout` for the advisory
+   * lock. If the database has applied a migration that `folder` doesn't contain, it returns
    * `unknown_migration` before it applies any migration. Drizzle records each migration in
    * `drizzle.__drizzle_migrations`.
    */

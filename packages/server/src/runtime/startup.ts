@@ -81,7 +81,7 @@ export function readinessReasons({
 export type Startup = AsyncDisposable & { readiness: () => Promise<Readiness> };
 
 /**
- * Starts the notes migrations from `migrationsFolder` and ingest at the same time, because derived
+ * Starts ingest and the notes migrations in `migrationsFolder` at the same time, because derived
  * doesn't depend on notes. Both acquire the advisory lock, so only one of them runs its locked
  * steps at a time. `lockTimeout` sets how long the migrations and ingest wait for the advisory
  * lock. Tests shorten it.

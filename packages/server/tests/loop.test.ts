@@ -71,7 +71,7 @@ describe("Loop", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("passes a rejection to onThrow and waits for the duration that onThrow returns", async () => {
+  it("calls onThrow with the rejection and waits for the duration that onThrow returns", async () => {
     const error = new Error("pass failed");
     const pass = vi
       .fn<() => Promise<Next>>()
@@ -89,6 +89,19 @@ describe("Loop", () => {
 
     await vi.advanceTimersByTimeAsync(1);
     expect(pass).toHaveBeenCalledTimes(2);
+  });
+
+  it("calls onThrow when a pass throws before it returns a promise", async () => {
+    const error = new Error("pass failed");
+    const onThrow = vi.fn((): Next => "stop");
+    const loop = new Loop(() => {
+      throw error;
+    }, onThrow);
+
+    loop.start();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(onThrow).toHaveBeenCalledWith(error);
   });
 
   it("stops after a pass rejects when onThrow returns stop", async () => {

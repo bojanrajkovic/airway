@@ -1,11 +1,15 @@
-// Runs background work again and again on a timer, one pass at a time.
+// Runs background work repeatedly on a timer.
 
-/** Says what a loop does after a pass: wait this long and run again, or stop. */
+/**
+ * What a loop does after a pass. A duration sets the wait before the next pass, and `"stop"` stops
+ * the loop.
+ */
 export type Next = Temporal.Duration | "stop";
 
 /**
- * Runs `pass` on a timer, one pass at a time. The value that a pass resolves to sets the wait
- * before the next pass, or stops the loop. When a pass rejects, `onThrow` decides instead.
+ * Runs `pass` on a timer, one pass at a time. Each pass resolves to the wait before the next pass,
+ * or to `"stop"`. When a pass throws or rejects, the loop calls `onThrow` with the error and uses
+ * the `Next` that `onThrow` returns.
  */
 export class Loop implements AsyncDisposable {
   private stopped = false;
@@ -28,7 +32,7 @@ export class Loop implements AsyncDisposable {
     }
 
     this.timer = setTimeout(() => {
-      this.running = this.pass()
+      this.running = Promise.try(this.pass)
         .catch(this.onThrow)
         .then((next) => {
           if (next !== "stop") {
