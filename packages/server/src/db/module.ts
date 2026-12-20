@@ -3,9 +3,9 @@ import { NotesMigrator } from "./migrate.ts";
 import { createPools, type Pools } from "./pools.ts";
 
 /**
- * Builds the database pools and the notes migrator. A pool connects on its first query, and the
- * migrator runs only after its `start()`, so the rebuild command builds this module without
- * migrating. Disposing the module closes the pools.
+ * Builds the database pools and the notes migrator. A pool connects on its first query. The
+ * migrator runs only after a caller calls its `start()`, and the rebuild command never calls
+ * `start()`. Disposing the module closes the pools.
  */
 export class DbModule implements AsyncDisposable {
   readonly pools: Pools;

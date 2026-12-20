@@ -13,6 +13,5 @@ export class CoreModule {
     this.logger = createLogger(config.logLevel);
   }
 
-  /** Returns the current time. */
   readonly clock = (): Temporal.Instant => Temporal.Now.instant();
 }

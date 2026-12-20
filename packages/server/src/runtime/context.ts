@@ -4,9 +4,9 @@ import type { NightPool } from "../ingest/pool.ts";
 import type { Logger } from "../logger.ts";
 
 /**
- * `AppContext` is the context object that ingest and the API share. The composition root builds it
- * from its modules and passes the whole object to each service, along with the service's own
- * arguments. Each module logs through `logger.child({ module })`.
+ * `AppContext` is the context object that ingest and the API share. `Server` and `runRebuild` build
+ * it from `CoreModule`, `DbModule`, and the night pool, and pass the whole object to each service,
+ * along with the service's own arguments. Each module logs through `logger.child({ module })`.
  */
 export type AppContext = {
   config: Config;

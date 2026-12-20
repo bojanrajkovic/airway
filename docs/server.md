@@ -7,7 +7,7 @@ The server in `packages/server` is one Node process, a Hono app that serves the 
 `main.ts` passes the command-line arguments to `parseCommand` from `src/runtime/command.ts` before it loads the config:
 
 - With no argument, it starts the server, as below.
-- `rebuild` runs the rebuild command with the remaining arguments and exits with its code ([Ingest](ingest.md#rebuild-command)). It builds the same modules as the server and starts only the night pool.
+- `rebuild` runs the rebuild command with the remaining arguments and exits with its code ([Ingest](ingest.md#rebuild-command)). It builds `CoreModule`, `DbModule`, and `NightPool`, as the server does, but starts only the night pool.
 - With any other argument, `main.ts` writes the usage line `main.js [rebuild [--allow-dropped-nights]]` to stderr and exits with code 2.
 
 ```mermaid
@@ -33,7 +33,7 @@ sequenceDiagram
   Server->>Server: close the night pool, then the database pools
 ```
 
-The `Server` constructor only builds the modules and the HTTP app. `start()` starts the night pool, the listener, the notes migrations, and ingest, in that order. Disposing the server stops them in the reverse order and then closes the database pools.
+The `Server` constructor only builds `CoreModule`, `DbModule`, the night pool, and the HTTP app. `start()` starts the night pool, the listener, the notes migrations, and ingest, in that order. Disposing the server stops them in the reverse order and then closes the database pools.
 
 The notes migrations in `dist/migrations/` ([Notes](notes.md#migrations)) and ingest ([Ingest](ingest.md#startup)) run at the same time, because `derived` doesn't depend on `notes`. Both acquire airway's advisory lock, so only one of them runs its locked steps at a time. Ingest reads `derived.meta` without the lock, so it can decide that `derived` is current while a migration waits for the lock. The migrator retries a failed run after 2 minutes. After `unknown_migration`, the migrator stops retrying and logs an error, because a person has to deploy the newer image again.
 
@@ -61,11 +61,11 @@ Disposing the server waits for a migration, poll, or rebuild in flight. A rebuil
 
 ## Shared dependencies
 
-`src/runtime/context.ts` defines `AppContext`: the config, the root logger, a clock, the database pools, and the night pool ([Ingest](ingest.md#night-pool)). `CoreModule` builds the config, the root logger, and the clock. `DbModule` builds the database pools and the notes migrator. The composition root builds an `AppContext` from these modules and the night pool, and ingest and the API receive the whole context. A service takes the context plus its own arguments, and logs through `ctx.logger.child({ module })`. Tests build a context with `testContext()` from `tests/support/context.ts`. That context has synthetic config, a silent logger, a fixed clock, database pools that connect only when a test queries them, and a stub night pool whose `run` returns `worker_failed` for every night.
+`src/runtime/context.ts` defines `AppContext`: the config, the root logger, a clock, the database pools, and the night pool ([Ingest](ingest.md#night-pool)). `CoreModule` receives the config, creates the root logger, and provides the clock. `DbModule` creates the database pools and the notes migrator. `Server` and `runRebuild` build an `AppContext` from these modules and the night pool, and pass the whole context to ingest and the API. An ingest function or an API service receives the context plus its own arguments, and logs through `ctx.logger.child({ module })`. `NightPool`, `NotesMigrator`, and `ReadinessCheck` receive each dependency as a constructor argument. Tests build a context with `testContext()` from `tests/support/context.ts`. That context has synthetic config, a silent logger, a fixed clock, database pools that connect only when a test queries them, and a stub night pool whose `run` returns `worker_failed` for every night.
 
 ## Database pools
 
-`createPools(config, logger)` in `src/db/pools.ts` creates three pools that connect to `DATABASE_URL`. `DbModule` builds them, and the composition root puts them on `ctx.db`:
+`createPools(config, logger)` in `src/db/pools.ts` creates three pools that connect to `DATABASE_URL`. `DbModule` calls it, and `Server` and `runRebuild` put the pools on `ctx.db`:
 
 | Pool | Size | `statement_timeout` | `search_path` | Used for |
 |---|---|---|---|---|

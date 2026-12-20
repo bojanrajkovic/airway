@@ -33,7 +33,7 @@ describe("Server", () => {
 });
 
 describe("runRebuild", () => {
-  it("returns exit code 2 for a flag it doesn't know", async () => {
+  it("returns exit code 2 for an unknown flag", async () => {
     expect(await runRebuild(config, paths, ["--bogus"])).toBe(2);
   });
 });

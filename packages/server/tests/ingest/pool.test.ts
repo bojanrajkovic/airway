@@ -87,6 +87,13 @@ describe("NightPool", () => {
     });
   });
 
+  it("returns worker_failed before start", async () => {
+    const { config, logger } = testContext();
+    const nights = new NightPool(config, logger, await worker(ECHO));
+
+    expect((await nights.run(task))._unsafeUnwrapErr()).toMatchObject({ kind: "worker_failed" });
+  });
+
   it("returns worker_failed when the worker throws", async () => {
     const nights = pool(
       await worker(`export default async function () { throw new Error("crashed"); }`),

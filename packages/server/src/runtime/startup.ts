@@ -77,7 +77,6 @@ export function readinessReasons({
   return reasons;
 }
 
-/** Computes the /readyz response. */
 export class ReadinessCheck {
   constructor(
     private readonly api: pg.Pool,
@@ -86,7 +85,7 @@ export class ReadinessCheck {
     private readonly ingest: Pick<Ingest, "queryable" | "status">,
   ) {}
 
-  /** Runs `select 1` on the `api` pool, then resolves to the /readyz body. */
+  /** Runs `select 1` on the `api` pool, then resolves to the /readyz response. */
   async check(): Promise<Readiness> {
     const database = await ResultAsync.fromPromise(
       Promise.race([

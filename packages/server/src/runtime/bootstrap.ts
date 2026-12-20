@@ -12,15 +12,14 @@ import { CoreModule } from "./core.ts";
 import { ReadinessCheck } from "./startup.ts";
 
 /**
- * Lists the files next to main.js that the modules load. `webRoot` is undefined when there's no web
- * build.
+ * The paths next to main.js that the server loads: the night worker bundle, the migrations folder,
+ * and the web build. `webRoot` is undefined when there's no web build.
  */
 export type Paths = { nightWorker: string; migrationsFolder: string; webRoot: string | undefined };
 
 /**
- * Builds the server's modules and the HTTP app. The constructor only creates objects. `start()`
- * starts the night pool, the listener, the notes migrations, and ingest, in that order. Disposing
- * the server stops them in the reverse order and then closes the database pools.
+ * The constructor only builds the modules and the HTTP app. Disposing the server stops what
+ * `start()` started, in the reverse order, and then closes the database pools.
  */
 export class Server implements AsyncDisposable {
   readonly core: CoreModule;
@@ -53,8 +52,8 @@ export class Server implements AsyncDisposable {
 
   /**
    * Starts the night pool, the listener, the notes migrations, and ingest, in that order. The
-   * migrations and ingest run in the background, so the listener answers /healthz while they run.
-   * The migrations and ingest start at the same time, because derived doesn't depend on notes.
+   * migrations and ingest run in the background, so the listener responds to /healthz while they run.
+   * They run at the same time, because derived doesn't depend on notes.
    */
   start(): void {
     const { config, logger } = this.core;
@@ -120,7 +119,7 @@ export async function runRebuild(
   }
 }
 
-// Ingest and the API receive the whole context, which this function builds from the modules.
+// Builds the `AppContext` for ingest and the API from the modules and the night pool.
 function appContext(core: CoreModule, db: DbModule, nightPool: NightPool): AppContext {
   return {
     config: core.config,

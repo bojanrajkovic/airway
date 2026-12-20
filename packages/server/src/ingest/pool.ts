@@ -23,7 +23,8 @@ type Workers = Piscina<WorkerMessage, "ready" | NightWire>;
 const workerFailed = (cause: unknown): NightPoolError => ({ kind: "worker_failed", cause });
 
 /**
- * Runs nights in a pool of up to `config.ingestWorkers` threads that run the worker at `filename`.
+ * Computes nights in a pool of up to `config.ingestWorkers` threads, each of which runs the worker
+ * at `filename`.
  * The pool sends the whole config to each worker. Workers wait for tasks with `Atomics.waitAsync`,
  * because a blocking wait would freeze an idle worker's event loop and stop its telemetry from
  * exporting. The pool lowers their priority, so the main thread's requests run first when the CPUs
@@ -117,7 +118,8 @@ export class NightPool implements AsyncDisposable {
     await this.workers?.destroy();
   }
 
-  // Before `start()`, returns `worker_failed`, the error that a crashed worker returns.
+  // Sends `message` to a worker. Before `start()`, it returns `worker_failed`, the same error as for
+  // a crashed worker.
   private send(message: WorkerMessage): ResultAsync<"ready" | NightWire, NightPoolError> {
     return ResultAsync.fromPromise(
       this.workers?.run(message) ?? Promise.reject(new Error("the night pool hasn't started")),
