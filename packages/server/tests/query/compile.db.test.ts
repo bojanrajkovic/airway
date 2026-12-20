@@ -8,7 +8,7 @@ import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { pino } from "pino";
 import { afterAll, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
@@ -347,7 +347,7 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
   test("runs generated specs of every dataset without a SQL error", async ({ databaseUrl }) => {
     const { ctx } = await loaded(databaseUrl);
 
-    for (const spec of fc.sample(anySpec, { seed: 23, numRuns: 60 })) {
+    for (const spec of await fc.sample(anySpec, { seed: 23, numRuns: 60 })) {
       const { totals, series } = compile(spec, OPTIONS);
       const result = await runStatements(ctx, {
         pool: "api",

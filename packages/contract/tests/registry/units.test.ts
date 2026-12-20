@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   decimalsForStep,
@@ -65,7 +65,7 @@ describe("toDisplay and toStored", () => {
     expect(toDisplay(2.4, { unit: "sessions", decimals: 0 })).toBe(2.4);
   });
 
-  it("returns every value on the stored grid unchanged after a round trip", () => {
+  it("returns every value on the stored grid unchanged after a round trip", async () => {
     const onGrid = fc
       .record({
         unit: fc.constantFrom("L/s", "L", "cmH2O"),
@@ -77,7 +77,7 @@ describe("toDisplay and toStored", () => {
         value: steps / 10 ** decimals,
       }));
 
-    fc.assert(
+    await fc.assert(
       fc.property(onGrid, ({ stored, value }) => {
         expect(toStored(toDisplay(value, stored), stored)).toBe(value);
       }),

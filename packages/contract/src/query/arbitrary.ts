@@ -1,7 +1,7 @@
 // Generates random valid specs from the registry. Property tests check a property such as
 // "parsing a parsed spec changes nothing" against thousands of these specs instead of a few
 // written by hand. The tests cover a new column or operation without any new test code.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { isOneOf, valuesOf } from "../enum.ts";
 import { DATASETS } from "../registry/datasets.ts";
 import {

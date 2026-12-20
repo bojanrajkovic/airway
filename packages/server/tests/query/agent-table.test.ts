@@ -1,6 +1,6 @@
 import type { QueryResult } from "@airway/contract/api/query";
 import { Granularity } from "@airway/contract/registry/define";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { cutRows, toTable } from "../../src/query/agent-table.ts";
 
@@ -64,8 +64,8 @@ describe("toTable", () => {
     });
   });
 
-  it("returns one value per column in every row, for any number of groups and buckets", () => {
-    fc.assert(
+  it("returns one value per column in every row, for any number of groups and buckets", async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.nat({ max: 5 }), { maxLength: 8 }),
         fc.boolean(),

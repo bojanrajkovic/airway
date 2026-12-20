@@ -1,6 +1,6 @@
 import type { WaveformPiece } from "@airway/contract/api/waveform";
 import { signalView } from "@airway/edf/signals";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { downsample, type Buckets, type Run } from "../../src/waveform/downsample.ts";
 
@@ -70,8 +70,8 @@ function points(piece: WaveformPiece): Point[] {
 }
 
 describe("downsample", () => {
-  it("keeps every sample in the window between its bucket's lowest and highest value", () => {
-    fc.assert(
+  it("keeps every sample in the window between its bucket's lowest and highest value", async () => {
+    await fc.assert(
       fc.property(anyFile, anyWindow, (values, window) => {
         const piece = downsample(file(values), window);
         const plotted = piece === undefined ? [] : points(piece);
@@ -90,8 +90,8 @@ describe("downsample", () => {
     );
   });
 
-  it("returns raw samples when a bucket would hold two or fewer, and ranges otherwise", () => {
-    fc.assert(
+  it("returns raw samples when a bucket would hold two or fewer, and ranges otherwise", async () => {
+    await fc.assert(
       fc.property(anyFile, anyWindow, (values, window) => {
         const piece = downsample(file(values), window);
         const perBucket = (offset(window.to) - offset(window.from)) / STEP / window.buckets;
@@ -103,8 +103,8 @@ describe("downsample", () => {
     );
   });
 
-  it("returns at most two buckets more than the window asked for", () => {
-    fc.assert(
+  it("returns at most two buckets more than the window asked for", async () => {
+    await fc.assert(
       fc.property(anyFile, anyWindow, (values, window) => {
         const piece = downsample(file(values), window);
 
@@ -116,8 +116,8 @@ describe("downsample", () => {
     );
   });
 
-  it("returns the same buckets for the part that two windows of one length share", () => {
-    fc.assert(
+  it("returns the same buckets for the part that two windows of one length share", async () => {
+    await fc.assert(
       fc.property(
         anyFile,
         anyWindow,

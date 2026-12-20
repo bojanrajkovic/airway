@@ -1,5 +1,5 @@
 import { SummaryStep } from "@airway/contract/api/summary";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { expect, test } from "vitest";
 import { groupNights } from "../../src/trends/buckets.ts";
 
@@ -40,10 +40,10 @@ test("returns one cut bucket for a range inside one week", () => {
   ]);
 });
 
-test("places every night of the range in exactly one bucket, in order", () => {
+test("places every night of the range in exactly one bucket, in order", async () => {
   const day = fc.integer({ min: 0, max: 4000 });
 
-  fc.assert(
+  await fc.assert(
     fc.property(
       day,
       fc.integer({ min: 0, max: 800 }),

@@ -2,15 +2,15 @@ import { spec } from "@airway/contract/query/arbitrary";
 import { canonicalJson } from "@airway/contract/query/canonical";
 import { toExploreUrl } from "@airway/contract/query/link";
 import { defaultParseSearch } from "@tanstack/react-router";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { parseSearch, readExploreQuery, stringifySearch } from "../../src/explore/search.ts";
 
 const EVENTS = '{"v":1,"dataset":"events","nights":{"last":7}}';
 
 describe("stringifySearch and parseSearch", () => {
-  it("write the same search string as toExploreUrl and read back the same q", () => {
-    fc.assert(
+  it("write the same search string as toExploreUrl and read back the same q", async () => {
+    await fc.assert(
       fc.property(spec, (generated) => {
         const url = toExploreUrl(generated);
         // toExploreUrl rejects a spec that's too long for a link, so skip those.

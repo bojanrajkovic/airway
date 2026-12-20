@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { TimeRange } from "../../src/waveform/extent.ts";
 import {
@@ -89,10 +89,10 @@ describe("zoomWindow", () => {
     );
   });
 
-  it("returns a window that is inside the extent and at least 10 seconds long", () => {
+  it("returns a window that is inside the extent and at least 10 seconds long", async () => {
     const [start, end] = [EXTENT.from.epochMilliseconds, EXTENT.to.epochMilliseconds];
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.integer({ min: start, max: end - 10_000 }),
         fc.integer({ min: 10_000, max: end - start }),

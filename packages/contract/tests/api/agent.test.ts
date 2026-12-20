@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
 import {
@@ -43,11 +43,11 @@ describe("capForAgent", () => {
     expect(capForAgent(rows, 28).rows).toEqual(rows.slice(0, 1));
   });
 
-  it("keeps as many whole rows from the start as fit in the budget", () => {
+  it("keeps as many whole rows from the start as fit in the budget", async () => {
     const cell = fc.oneof(fc.integer(), fc.string(), fc.boolean(), fc.constant(null));
     const rows = fc.array(fc.array(cell, { maxLength: 5 }), { maxLength: 300 });
 
-    fc.assert(
+    await fc.assert(
       fc.property(rows, fc.nat(4000), (all, budget) => {
         const { rows: kept, truncated } = capForAgent(all, budget);
         const next = all.slice(0, kept.length + 1);
