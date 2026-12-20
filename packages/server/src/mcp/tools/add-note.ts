@@ -1,31 +1,25 @@
+import { agentInput } from "@airway/contract/api/agent";
+import { InstantString, PlainDateString } from "@airway/contract/dates";
 import { AddNote } from "@airway/contract/notes/api";
-import { DatePrecision } from "@airway/contract/notes/values";
-import { z } from "zod";
 import { defineTool } from "../tool.ts";
 import { toNoteToolError } from "./list-notes.ts";
 
-const time = z.iso.datetime({ offset: true });
-
-const input = z.strictObject({
-  first_night: z.iso
-    .date()
-    .describe(
-      "The night the note is about, or the first night of a range. Use the 1st for month precision and 1 January for year precision.",
-    ),
-  last_night: z.iso
-    .date()
-    .optional()
-    .describe(
-      "The last night of a range. Omit it when the note covers a single night, month, or year.",
-    ),
-  date_precision: z
-    .enum(DatePrecision)
-    .optional()
-    .describe("How precisely the date is known. The default is day."),
-  starts_at: time
-    .optional()
-    .describe("When the event started, with a UTC offset, such as 2030-01-15T22:30:00-05:00."),
-  ends_at: time.optional().describe("When the event ended. Send it together with starts_at."),
+const input = agentInput(AddNote, {
+  firstNight: PlainDateString.describe(
+    "The night the note is about, or the first night of a range. Use the 1st for month precision and 1 January for year precision.",
+  ),
+  lastNight: PlainDateString.optional().describe(
+    "The last night of a range. Omit it when the note covers a single night, month, or year.",
+  ),
+  datePrecision: AddNote.shape.datePrecision.describe(
+    "How precisely the date is known. The default is day.",
+  ),
+  startsAt: InstantString.optional().describe(
+    "When the event started, with a UTC offset, such as 2030-01-15T22:30:00-05:00.",
+  ),
+  endsAt: InstantString.optional().describe(
+    "When the event ended. Send it together with starts_at.",
+  ),
   category: AddNote.shape.category.describe("To record a finding, call save_finding."),
   body: AddNote.shape.body.describe("The note's text, in Markdown."),
 });
@@ -42,22 +36,7 @@ export const addNote = defineTool(
   { name: "add_note", title: "Add a note", description: DESCRIPTION, input, access: "write" },
   (args, { services, author }) =>
     services.notes
-      .add(
-        {
-          firstNight: Temporal.PlainDate.from(args.first_night),
-          ...(args.last_night === undefined
-            ? {}
-            : { lastNight: Temporal.PlainDate.from(args.last_night) }),
-          ...(args.date_precision === undefined ? {} : { datePrecision: args.date_precision }),
-          ...(args.starts_at === undefined
-            ? {}
-            : { startsAt: Temporal.Instant.from(args.starts_at) }),
-          ...(args.ends_at === undefined ? {} : { endsAt: Temporal.Instant.from(args.ends_at) }),
-          category: args.category,
-          body: args.body,
-        },
-        author,
-      )
+      .add(args, author)
       .map(({ id }) => JSON.stringify({ id, link: services.notes.link(id) }))
       .mapErr(toNoteToolError),
 );

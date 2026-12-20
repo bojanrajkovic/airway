@@ -1,6 +1,5 @@
-import { AGENT_ROW_LIMIT } from "@airway/contract/api/agent";
-import { SqlText } from "@airway/contract/api/procedures";
-import { z } from "zod";
+import { AGENT_ROW_LIMIT, agentInput } from "@airway/contract/api/agent";
+import { SqlStatement, SqlText } from "@airway/contract/api/procedures";
 import type { RunsError } from "../../history/runs.ts";
 import { toolResult } from "../result.ts";
 import { defineTool, INTERNAL_ERROR, type ToolError } from "../tool.ts";
@@ -35,9 +34,7 @@ export const runSql = defineTool(
       "`short_link` opens the statement in airway. Give it to the person with your answer.",
     ].join(" "),
     access: "read",
-    input: z.strictObject({
-      sql: SqlText.max(20_000).describe("One SELECT statement."),
-    }),
+    input: agentInput(SqlStatement, { sql: SqlText.max(20_000).describe("One SELECT statement.") }),
   },
   ({ sql }, { services, author, signal }) =>
     services.runs

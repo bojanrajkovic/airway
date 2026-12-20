@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, test } from "vitest";
-import { AddNote, findingNights, UpdateNote } from "../../src/notes/api.ts";
+import { AddNote, findingNights, ShortLink, UpdateNote } from "../../src/notes/api.ts";
 import type { notes } from "../../src/notes/schema.ts";
 import { NoteCategory } from "../../src/notes/values.ts";
 import { parseSpec, type QuerySpec } from "../../src/query/spec.ts";
@@ -64,5 +64,25 @@ describe("findingNights", () => {
 
   test("rejects a range relative to today", () => {
     expect(findingNights(spec({ last: 14 }))._unsafeUnwrapErr()).toBe("relative_nights");
+  });
+});
+
+const CODE = "0123456789";
+
+describe("ShortLink", () => {
+  test.each([
+    ["a short link", `https://airway.example.test/s/${CODE}`],
+    ["a bare code", CODE],
+    ["a code with spaces around it", ` ${CODE}\n`],
+  ])("returns the code of %s", (_name, link) => {
+    expect(ShortLink.parse(link)).toBe(CODE);
+  });
+
+  test.each([
+    ["an explorer link", "https://airway.example.test/explore?q=abc"],
+    ["a code with a letter outside the alphabet", "012345678u"],
+    ["an empty string", ""],
+  ])("refuses %s", (_name, link) => {
+    expect(ShortLink.safeParse(link).success).toBe(false);
   });
 });

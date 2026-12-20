@@ -9,7 +9,6 @@ import { describe, expect, it } from "vitest";
 import { SQL_QUERY_MESSAGE, type FindingError } from "../../src/findings/findings-service.ts";
 import { buildServer } from "../../src/mcp/server.ts";
 import type { ToolServices } from "../../src/mcp/tool.ts";
-import { ShortLink } from "../../src/mcp/tools/save-finding.ts";
 import { call, connect, FAILING_SERVICES } from "../support/mcp.ts";
 
 const AGENT: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Mcp };
@@ -41,24 +40,6 @@ async function clientWith(save: ToolServices["findings"]["save"]): Promise<Clien
 
   return await connect(handler.fetch);
 }
-
-describe("ShortLink", () => {
-  it.each([
-    ["a short link", `https://airway.example.test/s/${CODE}`],
-    ["a bare code", CODE],
-    ["a code with spaces around it", ` ${CODE}\n`],
-  ])("returns the code of %s", (_name, link) => {
-    expect(ShortLink.parse(link)).toBe(CODE);
-  });
-
-  it.each([
-    ["an explorer link", "https://airway.example.test/explore?q=abc"],
-    ["a code with a letter outside the alphabet", "012345678u"],
-    ["an empty string", ""],
-  ])("refuses %s", (_name, link) => {
-    expect(ShortLink.safeParse(link).success).toBe(false);
-  });
-});
 
 describe("save_finding", () => {
   it("saves the link's code as the agent's author and returns the finding", async () => {

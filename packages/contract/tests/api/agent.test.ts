@@ -1,6 +1,14 @@
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
-import { AGENT_HINT, AGENT_ROW_LIMIT, capForAgent, type AgentCell } from "../../src/api/agent.ts";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { z } from "zod";
+import {
+  AGENT_HINT,
+  AGENT_ROW_LIMIT,
+  agentInput,
+  capForAgent,
+  type AgentCell,
+} from "../../src/api/agent.ts";
+import { Instant, InstantString, PlainDate, PlainDateString } from "../../src/dates.ts";
 
 const rowsOf = (count: number): AgentCell[][] =>
   Array.from({ length: count }, (_, index) => [index, "2031-03-01"]);
@@ -50,5 +58,59 @@ describe("capForAgent", () => {
         expect(!truncated || kept.length === AGENT_ROW_LIMIT || lengthOf(next) > budget).toBe(true);
       }),
     );
+  });
+});
+
+describe("agentInput", () => {
+  const Range = z
+    .strictObject({ firstNight: PlainDate, startsAt: Instant.optional(), label: z.string() })
+    .refine(({ label }) => label !== "bad", { path: ["label"], error: "is bad" });
+  const input = agentInput(Range, {
+    firstNight: PlainDateString,
+    startsAt: InstantString.optional(),
+  });
+
+  it("takes snake_case strings and returns the contract's camelCase Temporal values", () => {
+    expect(
+      input.parse({
+        first_night: "2030-01-15",
+        starts_at: "2030-01-15T22:30:00-05:00",
+        label: "x",
+      }),
+    ).toEqual({
+      firstNight: Temporal.PlainDate.from("2030-01-15"),
+      startsAt: Temporal.Instant.from("2030-01-16T03:30:00Z"),
+      label: "x",
+    });
+  });
+
+  it("has the contract schema's output type and rejects a missing Temporal field or an unknown key in fields", () => {
+    expectTypeOf<z.output<typeof input>>().toEqualTypeOf<z.output<typeof Range>>();
+    // @ts-expect-error -- firstNight takes a Temporal.PlainDate, which JSON can't represent
+    agentInput(Range, { startsAt: InstantString.optional() });
+    // @ts-expect-error -- startAt isn't a field of Range
+    agentInput(Range, { firstNight: PlainDateString, startAt: InstantString.optional() });
+  });
+
+  it("runs the contract schema's checks", () => {
+    expect(
+      input.safeParse({ first_night: "2030-01-15", label: "bad" }).error?.issues[0],
+    ).toMatchObject({ path: ["label"], message: "is bad" });
+  });
+
+  it("rejects camelCase keys", () => {
+    expect(input.safeParse({ firstNight: "2030-01-15", label: "x" }).success).toBe(false);
+  });
+
+  it("publishes snake_case names and string dates as JSON Schema", () => {
+    expect(z.toJSONSchema(input, { io: "input" })).toMatchObject({
+      properties: {
+        first_night: { type: "string", format: "date" },
+        starts_at: { type: "string", format: "date-time" },
+        label: { type: "string" },
+      },
+      required: ["first_night", "label"],
+      additionalProperties: false,
+    });
   });
 });

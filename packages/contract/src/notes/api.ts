@@ -5,7 +5,15 @@ import type { QuerySpec } from "../query/spec.ts";
 import { ShortCode } from "./inputs.ts";
 import { queryHistory } from "./schema.ts";
 
-export { AddNote, ListNotes, NoteId, SaveFinding, ShortCode, UpdateNote } from "./inputs.ts";
+export {
+  AddNote,
+  ListNotes,
+  NoteId,
+  SaveFinding,
+  ShortCode,
+  ShortLink,
+  UpdateNote,
+} from "./inputs.ts";
 
 /** A finding covers the nights from `firstNight` through `lastNight`, and its note shows both. */
 export type FindingNights = { firstNight: Temporal.PlainDate; lastNight: Temporal.PlainDate };
