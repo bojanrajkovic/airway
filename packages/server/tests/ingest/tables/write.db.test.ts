@@ -4,10 +4,10 @@ import { z } from "zod";
 import { derivedIndexes, derivedKeys, derivedTables } from "@airway/contract/derived/ddl";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import { test, withClient } from "@airway/testing/postgres";
-import { computeNight } from "../../../src/ingest/night/night.ts";
 import type { NightFiles } from "../../../src/ingest/night/segments.ts";
 import { writeNight, type ComputedNight } from "../../../src/ingest/tables/write.ts";
 import {
+  computationFor,
   folderContext,
   nightTasks,
   synthesizedNights,
@@ -29,7 +29,7 @@ async function computed(): Promise<ComputedNight[]> {
   return await Promise.all(
     nightTasks(synthetic).map(async (task) => ({
       task,
-      result: (await computeNight(folder, task))._unsafeUnwrap(),
+      result: (await computationFor(folder).compute(task))._unsafeUnwrap(),
     })),
   );
 }

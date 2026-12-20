@@ -10,9 +10,8 @@ import {
   ATTR_AIRWAY_INGEST_ROWS,
   ATTR_AIRWAY_NIGHT,
 } from "../../attributes.ts";
-import type { AppContext } from "../../runtime/context.ts";
-import { inSpanAsync } from "../../telemetry.ts";
-import { EdfFiles, type EdfFileError, type FileCheck } from "../files/edf.ts";
+import { currentSpan, Traced } from "../../telemetry.ts";
+import type { EdfFileError, EdfFiles, FileCheck } from "../files/edf.ts";
 import type { PlannedNight } from "./segments.ts";
 
 /** Names a column of the samples table that holds a PLD signal. */
@@ -76,22 +75,22 @@ export function toSamples(
   return { ts, signals };
 }
 
-/**
- * Reads every PLD file attached to the night's segments and returns one `SampleBlock` per file,
- * with each file's checksum checks. Converts each header's device-clock start time to an instant
- * in `zone`. Runs in an `ingest.samples` span that records the night, the number of PLD files, and
- * the number of rows.
- */
-export function readSamples(
-  ctx: Pick<AppContext, "config" | "logger">,
-  { night, zone, segments }: PlannedNight,
-): ResultAsync<SampleBlocks, EdfFileError> {
-  const plds = segments.flatMap(({ segment, session, plds }) =>
-    plds.map((file) => ({ segment, session, path: file.path })),
-  );
-  const edf = new EdfFiles(ctx.config, ctx.logger);
+/** Reads a night's PLD files into sample blocks. */
+export class SampleReader {
+  constructor(private readonly edf: Pick<EdfFiles, "read">) {}
 
-  return inSpanAsync("ingest.samples", (span) => {
+  /**
+   * Reads every PLD file attached to the night's segments and returns one `SampleBlock` per file,
+   * with each file's checksum checks. Converts each header's device-clock start time to an instant
+   * in `zone`. The span records the night, the number of PLD files, and the number of rows.
+   */
+  @Traced()
+  read({ night, zone, segments }: PlannedNight): ResultAsync<SampleBlocks, EdfFileError> {
+    const plds = segments.flatMap(({ segment, session, plds }) =>
+      plds.map((file) => ({ segment, session, path: file.path })),
+    );
+    const span = currentSpan();
+
     span.setAttributes({
       [ATTR_AIRWAY_NIGHT]: night.toString(),
       [ATTR_AIRWAY_INGEST_FILES]: plds.length,
@@ -99,7 +98,7 @@ export function readSamples(
 
     return ResultAsync.combine(
       plds.map(({ segment, session, path }) =>
-        edf.read(path, AIRSENSE.pld).map(({ file, check }) => ({
+        this.edf.read(path, AIRSENSE.pld).map(({ file, check }) => ({
           block: {
             segment,
             session,
@@ -118,5 +117,5 @@ export function readSamples(
 
       return { blocks, checks: read.map(({ check }) => check) };
     });
-  });
+  }
 }

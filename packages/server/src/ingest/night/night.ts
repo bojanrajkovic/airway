@@ -1,16 +1,17 @@
-// Computes everything ingest writes for one night. A worker thread calls `computeNight`, and the
+// Computes everything ingest writes for one night. A worker thread runs `NightComputation`, and the
 // main thread writes the result to the database.
 import { err, ok, type Result, type ResultAsync } from "neverthrow";
 import { FileChecksum } from "@airway/contract/derived/values";
 import { transformer } from "@airway/contract/transformer";
-import type { AppContext } from "../../runtime/context.ts";
-import { readBreaths, type BreathBlock } from "./breaths.ts";
-import type { EdfFileError, FileCheck } from "../files/edf.ts";
-import { scoreNight, type ScoredEvents } from "./events.ts";
-import { readSamples, type SampleBlock } from "./samples.ts";
-import { buildNight, type NightFiles, type NightSegments } from "./segments.ts";
+import type { Config } from "../../config.ts";
+import type { Logger } from "../../logger.ts";
+import { BreathReader, type BreathBlock } from "./breaths.ts";
+import { EdfFiles, type EdfFileError, type FileCheck } from "../files/edf.ts";
+import { EventScorer, type ScoredEvents } from "./events.ts";
+import { SampleReader, type SampleBlock } from "./samples.ts";
+import { Segmenter, type NightFiles, type NightSegments } from "./segments.ts";
 
-/** Names the steps of `computeNight`, in the order it runs them. */
+/** Names the steps of `NightComputation.compute`, in the order it runs them. */
 export enum NightStep {
   Segments = "segments",
   Events = "events",
@@ -44,49 +45,75 @@ export function nightChecks(task: NightFiles, read: readonly FileCheck[]): FileC
   );
 }
 
+/** Computes everything ingest writes for one night from the night's files. */
+export class NightComputation {
+  constructor(
+    private readonly segmenter: Pick<Segmenter, "build">,
+    private readonly scorer: Pick<EventScorer, "score">,
+    private readonly samples: Pick<SampleReader, "read">,
+    private readonly breaths: Pick<BreathReader, "read">,
+  ) {}
+
+  /**
+   * Builds a night's segments and sessions, scores its events, and reads its samples and breaths,
+   * in that order. Times each step with `performance.now()`. Reads only the night's files, so a
+   * worker thread without database pools can run it.
+   */
+  compute(task: NightFiles): ResultAsync<NightResult, EdfFileError> {
+    let mark = performance.now();
+    const lap = (): number => {
+      const now = performance.now();
+      const seconds = (now - mark) / 1000;
+      mark = now;
+
+      return seconds;
+    };
+
+    const segments = this.segmenter.build(task);
+    const segmentsSeconds = lap();
+    const planned = { night: task.night, zone: task.zone, segments: segments.segments };
+
+    return this.scorer
+      .score({ ...task, files: task.eveFiles, sessions: segments })
+      .map(({ checks, ...scored }) => ({ scored, eveChecks: checks, events: lap() }))
+      .andThen((done) =>
+        this.samples.read(planned).map((samples) => ({ ...done, samples, samplesSeconds: lap() })),
+      )
+      .andThen((done) =>
+        this.breaths.read(planned).map((breaths): NightResult => ({
+          night: task.night,
+          segments,
+          scored: done.scored,
+          samples: done.samples.blocks,
+          breaths: breaths.blocks,
+          checks: nightChecks(task, [...done.eveChecks, ...done.samples.checks, ...breaths.checks]),
+          steps: {
+            [NightStep.Segments]: segmentsSeconds,
+            [NightStep.Events]: done.events,
+            [NightStep.Samples]: done.samplesSeconds,
+            [NightStep.Breaths]: lap(),
+          },
+        })),
+      );
+  }
+}
+
 /**
- * Builds a night's segments and sessions, scores its events, and reads its samples and breaths, in
- * that order. Times each step with `performance.now()`. Reads only the night's files, so a worker
- * thread without database pools can run it.
+ * Builds a `NightComputation` and its steps, which share one `EdfFiles`. Each worker thread calls
+ * it once, and so does a test that computes nights in its own thread.
  */
-export function computeNight(
-  ctx: Pick<AppContext, "config" | "logger">,
-  task: NightFiles,
-): ResultAsync<NightResult, EdfFileError> {
-  let mark = performance.now();
-  const lap = (): number => {
-    const now = performance.now();
-    const seconds = (now - mark) / 1000;
-    mark = now;
+export function nightComputation(
+  config: Pick<Config, "cpapDataPath" | "patient">,
+  logger: Logger,
+): NightComputation {
+  const edf = new EdfFiles(config, logger);
 
-    return seconds;
-  };
-
-  const segments = buildNight(ctx, task);
-  const segmentsSeconds = lap();
-  const planned = { night: task.night, zone: task.zone, segments: segments.segments };
-
-  return scoreNight(ctx, { ...task, files: task.eveFiles, sessions: segments })
-    .map(({ checks, ...scored }) => ({ scored, eveChecks: checks, events: lap() }))
-    .andThen((done) =>
-      readSamples(ctx, planned).map((samples) => ({ ...done, samples, samplesSeconds: lap() })),
-    )
-    .andThen((done) =>
-      readBreaths(ctx, planned).map((breaths): NightResult => ({
-        night: task.night,
-        segments,
-        scored: done.scored,
-        samples: done.samples.blocks,
-        breaths: breaths.blocks,
-        checks: nightChecks(task, [...done.eveChecks, ...done.samples.checks, ...breaths.checks]),
-        steps: {
-          [NightStep.Segments]: segmentsSeconds,
-          [NightStep.Events]: done.events,
-          [NightStep.Samples]: done.samplesSeconds,
-          [NightStep.Breaths]: lap(),
-        },
-      })),
-    );
+  return new NightComputation(
+    new Segmenter(logger),
+    new EventScorer(config, edf, logger),
+    new SampleReader(edf),
+    new BreathReader(edf),
+  );
 }
 
 type Serialized = ReturnType<typeof transformer.serialize>;

@@ -3,8 +3,13 @@ import { AIRSENSE, PLD_SAMPLE_SECONDS } from "@airway/edf/airsense";
 import { readEdf } from "@airway/edf/file";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import type { CpapFile } from "@airway/synthetic/cpap-data";
-import { readSamples, toSamples } from "../../../src/ingest/night/samples.ts";
-import { folderContext, synthesizedNights, writeFolder } from "../../support/cpap-folder.ts";
+import { toSamples } from "../../../src/ingest/night/samples.ts";
+import {
+  folderContext,
+  sampleReader,
+  synthesizedNights,
+  writeFolder,
+} from "../../support/cpap-folder.ts";
 import { toSampleRows } from "../../support/rows.ts";
 
 const pldOf = (files: readonly CpapFile[]): CpapFile => {
@@ -33,7 +38,7 @@ describe("toSamples", () => {
   });
 });
 
-describe("readSamples", () => {
+describe("SampleReader.read", () => {
   it.each<[string, EdgeCaseName[], number]>([
     ["plain nights", [], 2],
     ["a split PLD file", [EdgeCaseName.SplitFiles], 0],
@@ -42,7 +47,7 @@ describe("readSamples", () => {
     const ctx = folderContext(await writeFolder(files));
 
     for (const plan of planned) {
-      const { blocks } = (await readSamples(ctx, plan))._unsafeUnwrap();
+      const { blocks } = (await sampleReader(ctx).read(plan))._unsafeUnwrap();
 
       expect(toSampleRows(plan.night, blocks)).toEqual(
         rows.samples.filter((row) => row.night.equals(plan.night)),
@@ -59,7 +64,7 @@ describe("readSamples", () => {
       throw new Error("expected a segment with a split PLD file");
     }
 
-    const { blocks } = (await readSamples(ctx, split))._unsafeUnwrap();
+    const { blocks } = (await sampleReader(ctx).read(split))._unsafeUnwrap();
     const [first, second] = blocks.filter(({ segment }) =>
       split.segments.some((s) => s.segment === segment && s.plds.length === 2),
     );
@@ -77,7 +82,7 @@ describe("readSamples", () => {
     }
 
     const ctx = folderContext(await writeFolder(files.filter(({ path }) => path !== pld)));
-    const error = (await readSamples(ctx, first))._unsafeUnwrapErr();
+    const error = (await sampleReader(ctx).read(first))._unsafeUnwrapErr();
 
     expect(error).toMatchObject({ kind: "read_failed", path: pld });
   });

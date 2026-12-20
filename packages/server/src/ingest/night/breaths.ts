@@ -11,9 +11,8 @@ import {
   ATTR_AIRWAY_INGEST_ROWS,
   ATTR_AIRWAY_NIGHT,
 } from "../../attributes.ts";
-import type { AppContext } from "../../runtime/context.ts";
-import { inSpanAsync } from "../../telemetry.ts";
-import { EdfFiles, type EdfFileError, type FileCheck } from "../files/edf.ts";
+import { currentSpan, Traced } from "../../telemetry.ts";
+import type { EdfFileError, EdfFiles, FileCheck } from "../files/edf.ts";
 import type { PlannedNight } from "./segments.ts";
 
 /** A crossing counts once flow passes this many L/s, in either direction. */
@@ -242,19 +241,20 @@ export function toBreaths(
   };
 }
 
-/**
- * Detects the breaths in each segment's BRP file and returns one `BreathBlock` per file, with each
- * file's checksum checks. Detection never crosses a file boundary. Converts each header's
- * device-clock start time to an instant in `zone`. Runs in an `ingest.breaths` span that records
- * the night, the number of BRP files, and the number of breaths.
- */
-export function readBreaths(
-  ctx: Pick<AppContext, "config" | "logger">,
-  { night, zone, segments }: PlannedNight,
-): ResultAsync<BreathBlocks, EdfFileError> {
-  const edf = new EdfFiles(ctx.config, ctx.logger);
+/** Detects the breaths in a night's BRP files. */
+export class BreathReader {
+  constructor(private readonly edf: Pick<EdfFiles, "read">) {}
 
-  return inSpanAsync("ingest.breaths", (span) => {
+  /**
+   * Detects the breaths in each segment's BRP file and returns one `BreathBlock` per file, with
+   * each file's checksum checks. Detection never crosses a file boundary. Converts each header's
+   * device-clock start time to an instant in `zone`. The span records the night, the number of BRP
+   * files, and the number of breaths.
+   */
+  @Traced()
+  read({ night, zone, segments }: PlannedNight): ResultAsync<BreathBlocks, EdfFileError> {
+    const span = currentSpan();
+
     span.setAttributes({
       [ATTR_AIRWAY_NIGHT]: night.toString(),
       [ATTR_AIRWAY_INGEST_FILES]: segments.length,
@@ -262,7 +262,7 @@ export function readBreaths(
 
     return ResultAsync.combine(
       segments.map(({ segment, session, brp }) =>
-        edf.read(brp.path, AIRSENSE.brp, ["Flow.40ms"]).map(({ file, check }) => {
+        this.edf.read(brp.path, AIRSENSE.brp, ["Flow.40ms"]).map(({ file, check }) => {
           const signal = file.signals.find(({ label }) => label === "Flow.40ms");
           const block: BreathBlock = {
             segment,
@@ -287,5 +287,5 @@ export function readBreaths(
 
       return { blocks, checks: read.map(({ check }) => check) };
     });
-  });
+  }
 }

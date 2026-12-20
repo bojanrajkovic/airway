@@ -179,7 +179,7 @@ The machine writes a `.crc` for only some night files, and never for `STR.edf`.
 
 ```mermaid
 flowchart TD
-  read["computeNight's steps read the file?"] -->|no: header-only, or a PLD outside every segment| unread["unchecked, bad_records null"]
+  read["NightComputation's steps read the file?"] -->|no: header-only, or a PLD outside every segment| unread["unchecked, bad_records null"]
   read -->|yes| crc["a .crc beside it?"]
   crc -->|no| none["unchecked, bad_records counted"]
   crc -->|yes| compare["checkCompanion"]
@@ -215,7 +215,7 @@ flowchart TD
 - For a PLD file that doesn't overlap any segment, `planSegments` returns an `unattached_pld` warning with the file's start and end. One cause is a rejected BRP file.
 - The `files` row of each attached BRP or PLD file names the file's segment. `planSegments` builds segments only from BRP and PLD files.
 
-`buildNight(ctx, input)` runs `planSegments` inside an `ingest.segments` span. The span records the night, the number of segments, sessions, and warnings, and whether the sessions are approximate. Each warning becomes an `ingest.segment_warning` span event with its kind and the file's path. The event for an unattached PLD file also records the file's start and end. `buildNight` logs each warning at `warn` with the night.
+`Segmenter.build(input)` runs `planSegments` inside a `Segmenter.build` span. The span records the night, the number of segments, sessions, and warnings, and whether the sessions are approximate. Each warning becomes an `ingest.segment_warning` span event with its kind and the file's path. The event for an unattached PLD file also records the file's start and end. `Segmenter.build` logs each warning at `warn` with the night.
 
 ## Sessions
 
@@ -262,13 +262,13 @@ The comparison skips unused days and includes days with no DATALOG folder, so th
 
 ## Events
 
-EVE files hold the events that the machine scored, such as apneas and hypopneas. `scoreNight(ctx, input)` reads a night's EVE files, turns their annotations into `events` rows, builds the night's `nights` row, and runs the AHI (apnea-hypopnea index) check:
+EVE files hold the events that the machine scored, such as apneas and hypopneas. `EventScorer.score(input)` reads a night's EVE files, turns their annotations into `events` rows, builds the night's `nights` row, and runs the AHI (apnea-hypopnea index) check:
 
 ```mermaid
 flowchart LR
   eve["EVE files"] --> read["readEdf"]
   read --> toEvents
-  sessions["buildNight's sessions"] --> toEvents
+  sessions["Segmenter.build's sessions"] --> toEvents
   toEvents --> rows["events rows"]
   rows --> nightRow
   day["STR.edf day"] --> nightRow
@@ -281,7 +281,7 @@ flowchart LR
 - An onset marks the event's end, so an event starts at its onset minus its duration. The machine doesn't time hypopneas and arousals, so it writes a duration of 0 for them. `toEvents` stores that 0 as a null `duration`, and those events start at their onset.
 - `toEvents` merges the events from all of a night's EVE files in time order, and `assignEvents` places each event in a session.
 
-`scoreNight` then calls `nightRow` ([Scoring](scoring.md#night-rows)) with the rule set that `ruleSetFor` picks from the patient's birth date. `scoreNight` runs inside an `ingest.events` span, which records the night, the number of EVE files, the number of events, and `ahi_check`. For each unknown label in a file, `scoreNight` adds one `ingest.unknown_event_label` span event and writes one `warn` log. Both include the label, the file's path, and how many times the label appears in that file. An AHI mismatch adds an `ingest.ahi_mismatch` span event and a `warn` log. Both include airway's AHI in tenths, and the machine's AHI when STR.edf records an AHI for that night.
+`EventScorer.score` then calls `nightRow` ([Scoring](scoring.md#night-rows)) with the rule set that `ruleSetFor` picks from the patient's birth date. The `EventScorer.score` span records the night, the number of EVE files, the number of events, and `ahi_check`. For each unknown label in a file, `EventScorer.score` adds one `ingest.unknown_event_label` span event and writes one `warn` log. Both include the label, the file's path, and how many times the label appears in that file. An AHI mismatch adds an `ingest.ahi_mismatch` span event and a `warn` log. Both include airway's AHI in tenths, and the machine's AHI when STR.edf records an AHI for that night.
 
 An EVE file that fails to read or parse fails the night, because the AHI check would be wrong for a night with only some of its events. The failure adds an `ingest.event_file_failed` span event and an `error` log with the file's path and the error's kind.
 
@@ -289,19 +289,19 @@ Ingest skips CSL files, which hold the machine's Cheyne-Stokes respiration perio
 
 ## Samples
 
-The samples table stores the PLD signals listed in `PLD_SAMPLE_COLUMNS`, one row every 2 s, in the machine's units. `readSamples(ctx, { night, zone, segments })` reads every PLD file attached to the night's segments and returns one `SampleBlock` per file:
+The samples table stores the PLD signals listed in `PLD_SAMPLE_COLUMNS`, one row every 2 s, in the machine's units. `SampleReader.read({ night, zone, segments })` reads every PLD file attached to the night's segments and returns one `SampleBlock` per file:
 
 - `segment` and `session` identify the segment that the PLD file belongs to.
-- `ts` holds each row's time in milliseconds since the Unix epoch. The first row's time is the start time in the file's header. `readSamples` reads that time as device-clock time in the home time zone. Each later row is `PLD_SAMPLE_SECONDS` after the row before it.
+- `ts` holds each row's time in milliseconds since the Unix epoch. The first row's time is the start time in the file's header. `SampleReader.read` reads that time as device-clock time in the home time zone. Each later row is `PLD_SAMPLE_SECONDS` after the row before it.
 - `signals` holds one `Float64Array` per samples column, keyed by column name. `toSamples` rounds each value to the step in its signal's header, as `readStr` does. NaN marks a value that the machine didn't record.
 
-A block stores its rows as columns, so a worker can transfer the arrays to the main thread without copying them. `readSamples` returns one block for each half of a split PLD file, both in the same segment. The second block's first row is 2 s after the first block's last row.
+A block stores its rows as columns, so a worker can transfer the arrays to the main thread without copying them. `SampleReader.read` returns one block for each half of a split PLD file, both in the same segment. The second block's first row is 2 s after the first block's last row.
 
-`readSamples` runs in an `ingest.samples` span that records the night, the number of PLD files, and the number of rows. `EdfFiles.read` reads each file in its own span. If any PLD file fails to read, the night fails. The error includes that file's path.
+The `SampleReader.read` span records the night, the number of PLD files, and the number of rows. `EdfFiles.read` reads each file in its own span. If any PLD file fails to read, the night fails. The error includes that file's path.
 
 ## Breaths
 
-`readBreaths(ctx, { night, zone, segments })` detects the breaths in each segment's BRP flow and returns one `BreathBlock` per file. The filter, thresholds, and detector come from a breath-detection prototype. In the prototype, they produced a breath rate that matched the machine's respiratory rate. `readBreaths` detects the breaths in each BRP file separately.
+`BreathReader.read({ night, zone, segments })` detects the breaths in each segment's BRP flow and returns one `BreathBlock` per file. The filter, thresholds, and detector come from a breath-detection prototype. In the prototype, they produced a breath rate that matched the machine's respiratory rate. `BreathReader.read` detects the breaths in each BRP file separately.
 
 ```mermaid
 stateDiagram-v2
@@ -318,31 +318,31 @@ stateDiagram-v2
 - `amplitude` is the breath's peak-to-trough flow in L/s. `inspiratory_volume` is the trapezoid integral of positive raw flow from the onset to the out-breath's zero crossing, in litres. `detectBreaths` finds the onset and the zero crossing in the smoothed flow. Integrating the smoothed flow instead would lower volumes, because the moving average mixes the negative flow around each crossing into the in-breath. `toBreaths` rounds `amplitude` and `inspiratory_volume` to the flow signal's decimals.
 - `ts` stores each onset in milliseconds since the Unix epoch, and `duration` stores each breath's length in seconds.
 
-A block stores its rows as columns, like a `SampleBlock`. `readBreaths` runs in an `ingest.breaths` span that records the night, the number of BRP files, and the number of breaths. If any BRP file fails to read, the night fails, and the error includes that file's path.
+A block stores its rows as columns, like a `SampleBlock`. The `BreathReader.read` span records the night, the number of BRP files, and the number of breaths. If any BRP file fails to read, the night fails, and the error includes that file's path.
 
 ## Night task
 
-`computeNight(ctx, task)` computes everything that ingest writes for one night. Its input, a `NightFiles`, contains:
+`NightComputation.compute(task)` computes everything that ingest writes for one night. Its input, a `NightFiles`, contains:
 
 - the night
 - the home time zone
 - the night's STR.edf day
 - the night's ready BRP, PLD, and EVE files
 - the night's BRP, PLD, and EVE files that the readiness check rejected
-- the night's ready `.crc` files, which `computeNight` ignores
+- the night's ready `.crc` files, which `NightComputation.compute` ignores
 
-`computeNight` reads only the ready files, so a worker thread without database pools can run it.
+`NightComputation.compute` reads only the ready files, so a worker thread without database pools can run it.
 
 ```mermaid
 flowchart LR
-  task[NightFiles] --> segments["buildNight:<br/>segments and sessions"]
-  segments --> events["scoreNight:<br/>events and scoring"]
-  events --> samples["readSamples"]
-  samples --> breaths["readBreaths"]
+  task[NightFiles] --> segments["Segmenter.build:<br/>segments and sessions"]
+  segments --> events["EventScorer.score:<br/>events and scoring"]
+  events --> samples["SampleReader.read"]
+  samples --> breaths["BreathReader.read"]
   breaths --> result[NightResult]
 ```
 
-`computeNight` runs the steps in that order and times each one with `performance.now()`. A `NightResult` contains:
+`NightComputation.compute` runs the steps in that order and times each one with `performance.now()`. A `NightResult` contains:
 
 - the segments and sessions
 - the scored events
@@ -352,7 +352,7 @@ flowchart LR
 
 `possiblyCorrupted(result.checks, task.rejected.length)` computes a night's `possibly_corrupted`.
 
-If a step fails, `computeNight` returns that step's `EdfFileError`, which includes the failing file's path.
+If a step fails, `NightComputation.compute` returns that step's `EdfFileError`, which includes the failing file's path.
 
 Structured cloning can't copy Temporal values, so `encodeTask` and `encodeNight` serialize them with contract's superjson `transformer`. `encodeTask` serializes the whole task. `encodeNight` serializes everything in the result except the sample and breath blocks. On the receiving thread, `decodeTask` and `decodeNight` rebuild each Temporal value.
 
@@ -368,12 +368,12 @@ sequenceDiagram
   participant Worker as worker thread
   Main->>Main: NightPool.run span, encodeTask, traceparent
   Main->>Worker: { kind: night, task, traceparent }
-  Worker->>Worker: ingest.compute span, computeNight
+  Worker->>Worker: computeNight span, NightComputation.compute
   Worker-->>Main: encodeNight result, buffers transferred
   Main->>Main: decodeNight, IngestMetrics
 ```
 
-- The pool starts one thread immediately and adds threads, up to `AIRWAY_INGEST_WORKERS`, when tasks are waiting. A thread beyond the first stops after it has been idle for 60 s. With piscina's default of 0, the pool would stop that thread as soon as it went idle and start another for the next task. Each new thread loads the worker bundle and the telemetry preload again. Each worker deserializes its config from `workerData` and creates its logger once.
+- The pool starts one thread immediately and adds threads, up to `AIRWAY_INGEST_WORKERS`, when tasks are waiting. A thread beyond the first stops after it has been idle for 60 s. With piscina's default of 0, the pool would stop that thread as soon as it went idle and start another for the next task. Each new thread loads the worker bundle and the telemetry preload again. Each worker deserializes its config from `workerData` and builds its logger and its `NightComputation` once.
 - After the server starts the pool, it runs a warm-up task, which checks that a worker can load the bundled `dist/night-worker.js`. `ready` becomes true when a worker returns `"ready"` for the warm-up. `/readyz` returns 503 while `ready` is false.
 - Each worker logs through its own root logger, which binds `thread` to the worker's thread ID. Each module in the worker adds its own `module` field, as it does on the main thread.
 - Workers wait for tasks with `Atomics.waitAsync` (`atomics: "async"`). A blocking wait would freeze an idle worker's event loop and stop its telemetry from exporting.

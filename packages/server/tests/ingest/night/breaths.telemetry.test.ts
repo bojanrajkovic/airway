@@ -1,7 +1,11 @@
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { beforeEach, describe, expect, it } from "vitest";
-import { readBreaths } from "../../../src/ingest/night/breaths.ts";
-import { folderContext, synthesizedNights, writeFolder } from "../../support/cpap-folder.ts";
+import {
+  breathReader,
+  folderContext,
+  synthesizedNights,
+  writeFolder,
+} from "../../support/cpap-folder.ts";
 
 const { spans } = inMemoryTelemetry();
 
@@ -9,8 +13,8 @@ beforeEach(() => {
   spans.reset();
 });
 
-describe("readBreaths", () => {
-  it("records the night, file count, and breath count on an ingest.breaths span", async () => {
+describe("BreathReader.read", () => {
+  it("records the night, file count, and breath count on a BreathReader.read span", async () => {
     const { planned, files } = synthesizedNights([], 1);
     const [plan] = planned;
 
@@ -19,10 +23,10 @@ describe("readBreaths", () => {
     }
 
     const { blocks } = (
-      await readBreaths(folderContext(await writeFolder(files)), plan)
+      await breathReader(folderContext(await writeFolder(files))).read(plan)
     )._unsafeUnwrap();
 
-    const span = spans.getFinishedSpans().find(({ name }) => name === "ingest.breaths");
+    const span = spans.getFinishedSpans().find(({ name }) => name === "BreathReader.read");
     expect(span?.attributes).toEqual({
       "airway.night": plan.night.toString(),
       "airway.ingest.files": plan.segments.length,

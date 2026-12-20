@@ -7,9 +7,15 @@ import { move, transferableSymbol, valueSymbol, workerData } from "piscina";
 import { transformer } from "@airway/contract/transformer";
 import { ATTR_AIRWAY_NIGHT } from "../../attributes.ts";
 import type { Config } from "../../config.ts";
-import { createLogger, type Logger } from "../../logger.ts";
+import { CoreModule } from "../../runtime/core.ts";
 import { contextOf, flushSpans, inSpanAsync } from "../../telemetry.ts";
-import { computeNight, decodeTask, encodeNight, type EncodedNight } from "./night.ts";
+import {
+  decodeTask,
+  encodeNight,
+  nightComputation,
+  type EncodedNight,
+  type NightComputation,
+} from "./night.ts";
 
 type Serialized = ReturnType<typeof transformer.serialize>;
 
@@ -24,26 +30,20 @@ export type WorkerMessage =
 /** Resolves to the data that the pool passes to each worker thread at startup. */
 export type WorkerData = { config: Serialized };
 
-/** Resolves to the parts of AppContext that `computeNight` uses. */
-type WorkerContext = { config: Config; logger: Logger };
+let computation: NightComputation | undefined = undefined;
 
-let ctx: WorkerContext | undefined = undefined;
+// Builds the thread's night computation once, from the config that the pool passed in `workerData`.
+function build(data: WorkerData): NightComputation {
+  const core = new CoreModule(transformer.deserialize<Config>(data.config));
 
-// Builds the worker's context once, from the config that the pool passed in `workerData`.
-function workerContext(data: WorkerData): WorkerContext {
-  if (ctx === undefined) {
-    const config = transformer.deserialize<Config>(data.config);
-    ctx = { config, logger: createLogger(config.logLevel).child({ thread: threadId }) };
-  }
-
-  return ctx;
+  return nightComputation(core.config, core.logger.child({ thread: threadId }));
 }
 
 /**
- * Computes the night in `message` in an `ingest.compute` span, whose parent is the caller's span.
+ * Computes the night in `message` in a `computeNight` span, whose parent is the caller's span.
  * Returns the encoded result.
  */
-export async function handle(
+export async function computeNight(
   message: WorkerMessage,
   data: WorkerData,
 ): Promise<"ready" | EncodedNight> {
@@ -52,11 +52,12 @@ export async function handle(
   }
 
   const task = decodeTask(message.task);
+  const nights = (computation ??= build(data));
   const result = await context.with(contextOf(message.traceparent), () =>
-    inSpanAsync("ingest.compute", (span) => {
+    inSpanAsync("computeNight", (span) => {
       span.setAttribute(ATTR_AIRWAY_NIGHT, task.night.toString());
 
-      return computeNight(workerContext(data), task);
+      return nights.compute(task);
     }),
   );
 
@@ -67,7 +68,7 @@ export async function handle(
 export default async function run(message: WorkerMessage): Promise<unknown> {
   // piscina's `workerData` is the value that the pool passed when it started this thread.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the pool always passes WorkerData
-  const result = await handle(message, workerData as WorkerData);
+  const result = await computeNight(message, workerData as WorkerData);
   await flushSpans();
 
   return result === "ready"

@@ -17,8 +17,8 @@ import {
   ATTR_AIRWAY_SESSIONS,
   ATTR_AIRWAY_SESSIONS_APPROXIMATE,
 } from "../../attributes.ts";
-import type { AppContext } from "../../runtime/context.ts";
-import { inSpan } from "../../telemetry.ts";
+import type { Logger } from "../../logger.ts";
+import { currentSpan, Traced } from "../../telemetry.ts";
 import type { EveFile } from "./events.ts";
 import type { ReadyFile, RejectedFile } from "../files/versions.ts";
 
@@ -173,15 +173,21 @@ function warningAttributes(warning: SegmentWarning): Attributes {
 }
 
 /**
- * Runs `planSegments` inside an `ingest.segments` span, which records the night and its segment,
- * session, and warning counts. Each warning becomes an `ingest.segment_warning` span event and a
- * `warn` log.
+ * Plans a night's segments with `planSegments`, and records the night's counts and warnings. Each
+ * warning becomes an `ingest.segment_warning` span event and a `warn` log.
  */
-export function buildNight(ctx: Pick<AppContext, "logger">, input: SegmentInputs): NightSegments {
-  const night = input.night.toString();
-  const logger = ctx.logger.child({ module: "ingest.segments", night });
+export class Segmenter {
+  private readonly log: Logger;
 
-  return inSpan("ingest.segments", (span) => {
+  constructor(logger: Logger) {
+    this.log = logger.child({ module: "Segmenter" });
+  }
+
+  /** Runs `planSegments`. The span records the night and its segment, session, and warning counts. */
+  @Traced()
+  build(input: SegmentInputs): NightSegments {
+    const night = input.night.toString();
+    const span = currentSpan();
     const planned = planSegments(input);
 
     span.setAttributes({
@@ -194,9 +200,9 @@ export function buildNight(ctx: Pick<AppContext, "logger">, input: SegmentInputs
 
     for (const warning of planned.warnings) {
       span.addEvent("ingest.segment_warning", warningAttributes(warning));
-      logger.warn({ warning }, "Segment warning");
+      this.log.warn({ night, warning }, "Segment warning");
     }
 
     return planned;
-  });
+  }
 }

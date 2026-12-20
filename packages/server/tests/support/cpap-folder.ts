@@ -16,8 +16,11 @@ import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { LogLevel } from "../../src/config.ts";
-import type { EveFile, NightEvents } from "../../src/ingest/night/events.ts";
-import { computeNight } from "../../src/ingest/night/night.ts";
+import { EdfFiles } from "../../src/ingest/files/edf.ts";
+import { BreathReader } from "../../src/ingest/night/breaths.ts";
+import { EventScorer, type EveFile, type NightEvents } from "../../src/ingest/night/events.ts";
+import { nightComputation, type NightComputation } from "../../src/ingest/night/night.ts";
+import { SampleReader } from "../../src/ingest/night/samples.ts";
 import { inNight, isEveFile, isSegmentFile, planTasks } from "../../src/ingest/night/planner.ts";
 import {
   planSegments,
@@ -199,20 +202,40 @@ export function folderContext(root: string, overrides: Partial<AppContext> = {})
   return { ...ctx, config: { ...ctx.config, cpapDataPath: root } };
 }
 
+type FolderReader = Pick<AppContext, "config" | "logger">;
+
+/** Returns the `NightComputation` that a worker thread builds, reading `ctx`'s folder. */
+export const computationFor = (ctx: FolderReader): NightComputation =>
+  nightComputation(ctx.config, ctx.logger);
+
+/** Returns an `EventScorer` that reads `ctx`'s folder. */
+export const eventScorer = (ctx: FolderReader): EventScorer =>
+  new EventScorer(ctx.config, new EdfFiles(ctx.config, ctx.logger), ctx.logger);
+
+/** Returns a `SampleReader` that reads `ctx`'s folder. */
+export const sampleReader = (ctx: FolderReader): SampleReader =>
+  new SampleReader(new EdfFiles(ctx.config, ctx.logger));
+
+/** Returns a `BreathReader` that reads `ctx`'s folder. */
+export const breathReader = (ctx: FolderReader): BreathReader =>
+  new BreathReader(new EdfFiles(ctx.config, ctx.logger));
+
 /**
- * Returns a night pool that computes each night in the test's thread with `ctx`, and fails every
- * night that `fails` returns true for.
+ * Returns a night pool that computes each night in the test's thread with the same classes that a
+ * worker thread builds, and fails every night that `fails` returns true for.
  */
 export function inThreadNightPool(
   ctx: AppContext,
   fails: (night: Temporal.PlainDate) => boolean = () => false,
 ): AppContext["nightPool"] {
+  const computation = computationFor(ctx);
+
   return {
     ...ctx.nightPool,
     run: (task) =>
       fails(task.night)
         ? errAsync({ kind: "worker_failed", cause: new Error("synthetic failure") })
-        : computeNight(ctx, task),
+        : computation.compute(task),
   };
 }
 

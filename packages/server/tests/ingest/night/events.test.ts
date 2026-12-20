@@ -3,8 +3,14 @@ import type { Session } from "@airway/contract/derived/sessions";
 import { EventSource, SessionSource } from "@airway/contract/derived/values";
 import { readHeader } from "@airway/edf/header";
 import { EdgeCaseName } from "@airway/synthetic/cases";
-import { scoreNight, toEvents, type FileAnnotations } from "../../../src/ingest/night/events.ts";
-import { caseNight, editEve, folderContext, writeFolder } from "../../support/cpap-folder.ts";
+import { toEvents, type FileAnnotations } from "../../../src/ingest/night/events.ts";
+import {
+  caseNight,
+  editEve,
+  eventScorer,
+  folderContext,
+  writeFolder,
+} from "../../support/cpap-folder.ts";
 
 const night = Temporal.PlainDate.from("2030-01-07");
 const start = Temporal.Instant.from("2030-01-08T02:00:00Z");
@@ -93,14 +99,14 @@ describe("toEvents", () => {
   });
 });
 
-describe("scoreNight", () => {
+describe("EventScorer.score", () => {
   it("reads all three EVE files and builds the event rows and night row that the synthetic case expects", async () => {
     const { input, files, rows } = caseNight(EdgeCaseName.SplitFiles);
     const ctx = folderContext(await writeFolder(files));
 
     expect(input.files).toHaveLength(3);
 
-    const scored = (await scoreNight(ctx, input))._unsafeUnwrap();
+    const scored = (await eventScorer(ctx).score(input))._unsafeUnwrap();
     const expected = rows.nights.find(({ night: n }) => n.equals(input.night));
 
     expect(scored.events).toEqual(rows.events.filter((row) => row.night.equals(input.night)));
@@ -115,11 +121,12 @@ describe("scoreNight", () => {
   it("scores a night with a header-only EVE file the same as the night without that file", async () => {
     const { input, files } = caseNight(EdgeCaseName.SplitFiles);
     const wholeCtx = folderContext(await writeFolder(files));
-    const whole = (await scoreNight(wholeCtx, input))._unsafeUnwrap();
+    const whole = (await eventScorer(wholeCtx).score(input))._unsafeUnwrap();
     const counts = await Promise.all(
       input.files.map(
         async (file) =>
-          (await scoreNight(wholeCtx, { ...input, files: [file] }))._unsafeUnwrap().events.length,
+          (await eventScorer(wholeCtx).score({ ...input, files: [file] }))._unsafeUnwrap().events
+            .length,
       ),
     );
     // Picks an EVE file with events, so emptying it removes events from the night.
@@ -141,8 +148,8 @@ describe("scoreNight", () => {
     const ctx = folderContext(await writeFolder(emptied));
     const eveFiles =
       target === undefined ? rest : [{ ...target, edf: edf._unsafeUnwrap() }, ...rest];
-    const scored = (await scoreNight(ctx, { ...input, files: eveFiles }))._unsafeUnwrap();
-    const withoutIt = (await scoreNight(ctx, { ...input, files: rest }))._unsafeUnwrap();
+    const scored = (await eventScorer(ctx).score({ ...input, files: eveFiles }))._unsafeUnwrap();
+    const withoutIt = (await eventScorer(ctx).score({ ...input, files: rest }))._unsafeUnwrap();
 
     expect(edf._unsafeUnwrap().size.verdict).toBe("skip");
     expect(scored.events).toEqual(withoutIt.events);
@@ -163,7 +170,7 @@ describe("scoreNight", () => {
 
     const ctx = folderContext(await writeFolder(editEve(files, corrupt)));
 
-    expect((await scoreNight(ctx, input))._unsafeUnwrapErr()).toMatchObject({
+    expect((await eventScorer(ctx).score(input))._unsafeUnwrapErr()).toMatchObject({
       kind: "bad_annotation",
       path: input.files[0]?.path,
     });
