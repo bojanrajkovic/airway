@@ -7,7 +7,7 @@ import { TRPCError } from "@trpc/server";
 import { errAsync, okAsync, type ResultAsync } from "neverthrow";
 import { describe, expect, it } from "vitest";
 import type { FindingError } from "../../src/findings/findings-service.ts";
-import type { RunsError } from "../../src/history/runs.ts";
+import type { RunsError } from "../../src/history/run-service.ts";
 import type { NoteError } from "../../src/notes/notes-service.ts";
 import type { NightError } from "../../src/waveform/waveform-service.ts";
 import type { ApiServices } from "../../src/trpc/context.ts";
@@ -159,7 +159,7 @@ async function failure(call: Promise<unknown>): Promise<Pick<TRPCError, "code" |
 }
 
 describe("the query, sql, links, and history routers", () => {
-  it("records history through Runs for query.run and sql.run", async () => {
+  it("records history through RunService for query.run and sql.run", async () => {
     const { caller, calls } = harness();
 
     expect(await caller.query.run(SPEC)).toEqual({ ...RESULT, ...LINKS });

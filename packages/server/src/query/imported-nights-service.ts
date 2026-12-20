@@ -24,7 +24,7 @@ const text = (cell: unknown): string | null => (typeof cell === "string" ? cell 
 const date = (cell: unknown): Temporal.PlainDate | null =>
   cell instanceof Temporal.PlainDate ? cell : null;
 
-export class ImportedData {
+export class ImportedNightsService {
   constructor(private readonly runner: QueryRunner) {}
 
   /** Reads the device model, the night range, and `derived_version` in one statement. */

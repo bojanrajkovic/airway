@@ -2,7 +2,7 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 import type { AuthorEnv } from "../auth/middleware.ts";
 import type { AppContext } from "../runtime/context.ts";
-import { NOTHING_IMPORTED } from "../query/imported.ts";
+import { NOTHING_IMPORTED } from "../query/imported-nights-service.ts";
 import { toAppStatus } from "../status.ts";
 import { buildInstructions } from "./instructions.ts";
 import { buildServer } from "./server.ts";

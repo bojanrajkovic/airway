@@ -1,6 +1,6 @@
 import { AGENT_ROW_LIMIT, agentInput } from "@airway/contract/api/agent";
 import { SqlStatement, SqlText } from "@airway/contract/api/procedures";
-import type { RunsError } from "../../history/runs.ts";
+import type { RunsError } from "../../history/run-service.ts";
 import { toolResult } from "../result.ts";
 import { defineTool, INTERNAL_ERROR, type ToolError } from "../tool.ts";
 

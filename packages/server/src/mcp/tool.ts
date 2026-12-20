@@ -11,11 +11,11 @@ import {
   ATTR_MCP_METHOD_NAME,
 } from "../attributes.ts";
 import type { FindingsService } from "../findings/findings-service.ts";
-import type { Runs } from "../history/runs.ts";
+import type { RunService } from "../history/run-service.ts";
 import type { Logger } from "../logger.ts";
 import { HistogramMetric } from "../metrics.ts";
 import type { NotesService } from "../notes/notes-service.ts";
-import type { ImportedData } from "../query/imported.ts";
+import type { ImportedNightsService } from "../query/imported-nights-service.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import type { SummaryService } from "../trends/summary-service.ts";
 import type { WaveformService } from "../waveform/waveform-service.ts";
@@ -39,8 +39,8 @@ export const INTERNAL_ERROR: ToolError = {
 
 /** Holds the services that tools call. */
 export type ToolServices = {
-  runs: Pick<Runs, "runSql" | "runSpec">;
-  imported: Record<Channel, Pick<ImportedData, "read">>;
+  runs: Pick<RunService, "runSql" | "runSpec">;
+  imported: Record<Channel, Pick<ImportedNightsService, "read">>;
   summary: Record<Channel, Pick<SummaryService, "range">>;
   waveform: Record<Channel, Pick<WaveformService, "open">>;
   notes: Pick<NotesService, "list" | "add" | "link">;

@@ -229,7 +229,7 @@ MCP's `save_finding` calls the findings service directly, so the table lists onl
 |---|---|
 | `displayName`, `timeZone` | The config |
 | `age`, `ruleSet` | The config's birth date and today's date in the home time zone |
-| `deviceModel`, `nights`, `derivedVersion` | One statement, which `ImportedData` in `src/query/imported.ts` runs |
+| `deviceModel`, `nights`, `derivedVersion` | One statement, which `ImportedNightsService` runs |
 
 `age` holds whole years and months. It replaces the birth date, because a name and a birth date together identify a minor. Before the first import, `deviceModel`, `nights`, and `derivedVersion` are null.
 

@@ -1,7 +1,7 @@
 // Builds the values that app.status returns and the MCP instructions state.
 import type { AppStatus } from "@airway/contract/api/status";
 import { ruleSetFor } from "@airway/contract/profile";
-import type { Imported } from "./query/imported.ts";
+import type { Imported } from "./query/imported-nights-service.ts";
 import type { AppContext } from "./runtime/context.ts";
 
 /**

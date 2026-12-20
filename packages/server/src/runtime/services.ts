@@ -1,10 +1,10 @@
 import { Channel } from "@airway/contract/author";
 import { FindingsService } from "../findings/findings-service.ts";
-import { Runs } from "../history/runs.ts";
+import { RunService } from "../history/run-service.ts";
 import { HistoryStore } from "../history/store.ts";
-import { ShortLinks } from "../links/short-links.ts";
+import { LinkService } from "../links/link-service.ts";
 import { NotesService } from "../notes/notes-service.ts";
-import { ImportedData } from "../query/imported.ts";
+import { ImportedNightsService } from "../query/imported-nights-service.ts";
 import { QueryService } from "../query/query-service.ts";
 import { QueryRunner } from "../query/run.ts";
 import { SqlService } from "../sql/sql-service.ts";
@@ -21,14 +21,14 @@ export type Services = {
   sql: Record<Channel, SqlService>;
   summary: Record<Channel, SummaryService>;
   waveform: Record<Channel, WaveformService>;
-  links: ShortLinks;
+  links: LinkService;
   history: HistoryStore;
   notes: NotesService;
   findings: FindingsService;
   /** Reads the device, the night range, and the version. */
-  imported: Record<Channel, ImportedData>;
+  imported: Record<Channel, ImportedNightsService>;
   /** Runs a query and records it in the history. */
-  runs: Runs;
+  runs: RunService;
 };
 
 /** Builds every service once from the context's pools, logger, clock, and config. */
@@ -54,7 +54,7 @@ export function createServices(ctx: AppContext): Services {
       [Channel.Mcp]: new SqlService(runners[Channel.Mcp]),
     },
   };
-  const links = new ShortLinks(ctx.db.write.db, ctx.config.publicUrl, ctx.logger);
+  const links = new LinkService(ctx.db.write.db, ctx.config.publicUrl, ctx.logger);
   const history = new HistoryStore(ctx.db.write.db, ctx.logger);
 
   return {
@@ -74,13 +74,13 @@ export function createServices(ctx: AppContext): Services {
       logger: ctx.logger,
     }),
     imported: {
-      [Channel.Web]: new ImportedData(runners[Channel.Web]),
-      [Channel.Mcp]: new ImportedData(runners[Channel.Mcp]),
+      [Channel.Web]: new ImportedNightsService(runners[Channel.Web]),
+      [Channel.Mcp]: new ImportedNightsService(runners[Channel.Mcp]),
     },
     waveform: {
       [Channel.Web]: new WaveformService(runners[Channel.Web], ctx),
       [Channel.Mcp]: new WaveformService(runners[Channel.Mcp], ctx),
     },
-    runs: new Runs({ ...queries, links, history }),
+    runs: new RunService({ ...queries, links, history }),
   };
 }

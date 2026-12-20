@@ -1,5 +1,5 @@
 import type { TRPC_ERROR_CODE_KEY } from "@trpc/server";
-import type { RunsError } from "../../history/runs.ts";
+import type { RunsError } from "../../history/run-service.ts";
 
 /**
  * Returns the function that maps a run's error to a tRPC code. `sqlError` is the code for a

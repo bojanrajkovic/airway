@@ -28,6 +28,8 @@ You need [mise](https://mise.jdx.dev) and a container runtime, [Podman](https://
 
 Declare a class's private members with TypeScript's `private` modifier instead of a `#` prefix. When a constructor parameter becomes a field with the same type, declare it as a parameter property: `constructor(private readonly runner: QueryRunner) {}`. A parameter property can't declare a `#` field, so `private` gives every private member the same syntax.
 
+A class's name ends in its role. A `Service` runs a query or writes data for the API. A `Store`, such as `HistoryStore`, reads and writes its own tables. An ingest class is named for what it does.
+
 ## Workspace
 
 airway is a pnpm workspace. Each package lives in `packages/<name>/`, is private, and has the same version as every other package. Create a package only when you have code to put in it.

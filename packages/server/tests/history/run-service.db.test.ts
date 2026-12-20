@@ -7,9 +7,9 @@ import { test, withClient } from "@airway/testing/postgres";
 import { errAsync, okAsync } from "neverthrow";
 import { pino } from "pino";
 import { describe, expect } from "vitest";
-import { Runs, type RunsServices } from "../../src/history/runs.ts";
+import { RunService, type RunsServices } from "../../src/history/run-service.ts";
 import { HistoryStore } from "../../src/history/store.ts";
-import { ShortLinks } from "../../src/links/short-links.ts";
+import { LinkService } from "../../src/links/link-service.ts";
 import type { RunError } from "../../src/query/run.ts";
 import { notesPools } from "../support/notes.ts";
 
@@ -44,9 +44,9 @@ type Fakes = {
   sql?: RunError;
 };
 
-type Harness = { runs: Runs; history: HistoryStore; caps: number[] };
+type Harness = { runs: RunService; history: HistoryStore; caps: number[] };
 
-/** Builds `Runs` on real links and history, with query and SQL services that return fixed results. */
+/** Builds `RunService` on real links and history, with query and SQL services that return fixed results. */
 async function runsOn(databaseUrl: string, fail: Fakes = {}): Promise<Harness> {
   const pools = await notesPools(databaseUrl);
   const logger = pino({ level: "silent" });
@@ -65,10 +65,10 @@ async function runsOn(databaseUrl: string, fail: Fakes = {}): Promise<Harness> {
       return fail.sql === undefined ? okAsync(TABLE) : errAsync(fail.sql);
     },
   };
-  const runs = new Runs({
+  const runs = new RunService({
     query: { [Channel.Web]: query, [Channel.Mcp]: query },
     sql: { [Channel.Web]: sql, [Channel.Mcp]: sql },
-    links: new ShortLinks(pools.write.db, new URL("https://airway.example.test"), logger),
+    links: new LinkService(pools.write.db, new URL("https://airway.example.test"), logger),
     history,
   });
 
@@ -84,7 +84,7 @@ const count = async (databaseUrl: string, table: string): Promise<number> =>
     return result.rows[0]?.n ?? -1;
   });
 
-describe("Runs", () => {
+describe("RunService", () => {
   test("records one run of a spec with its author, short code, row count, and truncation", async ({
     databaseUrl,
   }) => {
