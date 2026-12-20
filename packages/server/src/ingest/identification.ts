@@ -3,10 +3,10 @@ import { err, errAsync, ok, okAsync, ResultAsync, type Result } from "neverthrow
 import type { DeviceRow } from "@airway/contract/derived/rows";
 import { FileChecksum } from "@airway/contract/derived/values";
 import { checkCompanion } from "@airway/edf/checksum";
+import { ATTR_AIRWAY_DEVICE_MODEL, ATTR_AIRWAY_FILE_CHECKSUM } from "../attributes.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { isNotFound, readCpapFile, type ReadFailed } from "./read.ts";
-import { ATTR_AIRWAY_DEVICE_MODEL, ATTR_AIRWAY_FILE_CHECKSUM } from "../attributes.ts";
 
 /** Reports an Identification.tgt that has no `#SRN` or no `#PNA` line. */
 export type IdentificationError = { kind: "missing_key"; key: "SRN" | "PNA" };

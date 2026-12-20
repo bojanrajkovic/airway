@@ -6,9 +6,6 @@ import { queryHistory, shortLinks } from "@airway/contract/notes/schema";
 import { desc, eq, lt } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { ResultAsync } from "neverthrow";
-import { targetOf } from "../links/short-links.ts";
-import type { Logger } from "../logger.ts";
-import { inSpanAsync } from "../telemetry.ts";
 import {
   ATTR_AIRWAY_CHANNEL,
   ATTR_AIRWAY_HISTORY_ENTRIES,
@@ -16,6 +13,9 @@ import {
   ATTR_AIRWAY_HISTORY_TRUNCATED,
   ATTR_AIRWAY_LINK_CODE,
 } from "../attributes.ts";
+import { targetOf } from "../links/short-links.ts";
+import type { Logger } from "../logger.ts";
+import { inSpanAsync } from "../telemetry.ts";
 
 /** The database couldn't be reached, or the statement failed. */
 export type StoreError = { kind: "unavailable"; cause: unknown };

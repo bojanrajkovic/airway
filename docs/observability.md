@@ -68,7 +68,7 @@ The helpers never log; see [Errors](#errors).
 
 ### Attribute keys
 
-Every attribute key that the server sets on a span, a span event, a metric, or the resource is a constant in `packages/server/src/attributes.ts`. Prometheus labels, alert rules, and dashboards match these strings, so a key's string never changes. Tests assert on the literal strings, not the constants, so a changed string fails a test.
+Every attribute key that the server sets on a span, a span event, a metric, or the resource is a constant in `packages/server/src/attributes.ts`. Prometheus labels, alert rules, and dashboards match these strings, so a key's string never changes. A test that checks a key uses the literal string, not the constant, so the test fails when the constant's string changes.
 
 A constant's name is `ATTR_` followed by the key in upper case, with each dot replaced by an underscore: `airway.ingest.poll.outcome` becomes `ATTR_AIRWAY_INGEST_POLL_OUTCOME`. This matches `@opentelemetry/semantic-conventions`.
 

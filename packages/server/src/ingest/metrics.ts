@@ -4,10 +4,6 @@ import { metrics, type Counter, type Gauge, type Histogram } from "@opentelemetr
 import type { ResultAsync } from "neverthrow";
 import { FileChecksum } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
-import { NightStep, type NightResult } from "./night.ts";
-import type { NightPoolError } from "./pool.ts";
-import type { NightFiles } from "./segments.ts";
-import type { ReadyFile } from "./versions.ts";
 import {
   ATTR_AIRWAY_FILE_CHECKSUM,
   ATTR_AIRWAY_FILE_KIND,
@@ -16,6 +12,10 @@ import {
   ATTR_AIRWAY_TABLE,
   ATTR_OUTCOME,
 } from "../attributes.ts";
+import { NightStep, type NightResult } from "./night.ts";
+import type { NightPoolError } from "./pool.ts";
+import type { NightFiles } from "./segments.ts";
+import type { ReadyFile } from "./versions.ts";
 
 const NIGHT_STEPS = valuesOf(NightStep);
 

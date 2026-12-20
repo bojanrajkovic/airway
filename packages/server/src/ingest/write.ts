@@ -10,12 +10,12 @@ import { possiblyCorrupted } from "@airway/contract/derived/nights";
 import { recomputePeriodPercentiles } from "@airway/contract/derived/percentiles";
 import type { FileRow } from "@airway/contract/derived/rows";
 import { FileChecksum } from "@airway/contract/derived/values";
+import { ATTR_AIRWAY_NIGHT, ATTR_AIRWAY_NIGHTS, ATTR_AIRWAY_ROWS } from "../attributes.ts";
 import { inTransaction, type WriteError } from "../db/transaction.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { binaryCopy, BREATH_COLUMNS, breathRows, SAMPLE_COLUMNS, sampleRows } from "./copy.ts";
 import type { NightResult } from "./night.ts";
 import type { NightFiles } from "./segments.ts";
-import { ATTR_AIRWAY_NIGHT, ATTR_AIRWAY_NIGHTS, ATTR_AIRWAY_ROWS } from "../attributes.ts";
 
 /**
  * Reports a night whose task lists zero ready files, so `arrivedAt` returns undefined. The planner

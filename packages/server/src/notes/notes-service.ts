@@ -11,14 +11,14 @@ import { DrizzleQueryError } from "drizzle-orm/errors";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
 import { DatabaseError } from "pg";
-import type { Logger } from "../logger.ts";
-import { inSpanAsync } from "../telemetry.ts";
 import {
   ATTR_AIRWAY_CHANNEL,
   ATTR_AIRWAY_NOTES_COUNT,
   ATTR_AIRWAY_NOTE_CATEGORY,
   ATTR_AIRWAY_NOTE_ID,
 } from "../attributes.ts";
+import type { Logger } from "../logger.ts";
+import { inSpanAsync } from "../telemetry.ts";
 
 /** Holds the fields of a note that `validateNote` checks. */
 export type CheckedNote = Pick<

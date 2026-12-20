@@ -9,9 +9,9 @@ import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
 import { eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
+import { ATTR_AIRWAY_LINK_CODE, ATTR_AIRWAY_LINK_KIND } from "../attributes.ts";
 import type { Logger } from "../logger.ts";
 import { inSpanAsync } from "../telemetry.ts";
-import { ATTR_AIRWAY_LINK_CODE, ATTR_AIRWAY_LINK_KIND } from "../attributes.ts";
 
 export type LinkError =
   /** Another query or statement already has this code. */

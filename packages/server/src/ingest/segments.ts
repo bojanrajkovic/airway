@@ -5,10 +5,6 @@ import type { UsedStrDay } from "@airway/contract/derived/str";
 import { FileKind } from "@airway/contract/derived/values";
 import type { EdfFileHeaders } from "@airway/edf/header";
 import type { FileSizeCheck } from "@airway/edf/size";
-import type { AppContext } from "../runtime/context.ts";
-import { inSpan } from "../telemetry.ts";
-import type { EveFile } from "./events.ts";
-import type { ReadyFile, RejectedFile } from "./versions.ts";
 import {
   ATTR_AIRWAY_FILE_KIND,
   ATTR_AIRWAY_FILE_PATH,
@@ -21,6 +17,10 @@ import {
   ATTR_AIRWAY_SESSIONS,
   ATTR_AIRWAY_SESSIONS_APPROXIMATE,
 } from "../attributes.ts";
+import type { AppContext } from "../runtime/context.ts";
+import { inSpan } from "../telemetry.ts";
+import type { EveFile } from "./events.ts";
+import type { ReadyFile, RejectedFile } from "./versions.ts";
 
 /**
  * Narrows `ReadyFile` to a BRP or PLD file whose header and size check the readiness check

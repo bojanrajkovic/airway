@@ -18,13 +18,6 @@ import { Granularity } from "@airway/contract/registry/define";
 import { desc, eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
-import type { LinkError, ShortLinks } from "../links/short-links.ts";
-import type { Logger } from "../logger.ts";
-import { describeFailure } from "../notes/notes-service.ts";
-import { cutRows, toTable } from "../query/agent-table.ts";
-import type { QueryService } from "../query/query-service.ts";
-import type { RunError } from "../query/run.ts";
-import { inSpanAsync } from "../telemetry.ts";
 import {
   ATTR_AIRWAY_CHANNEL,
   ATTR_AIRWAY_DERIVED_VERSION,
@@ -33,6 +26,13 @@ import {
   ATTR_AIRWAY_FINDING_TRUNCATED,
   ATTR_AIRWAY_NOTE_ID,
 } from "../attributes.ts";
+import type { LinkError, ShortLinks } from "../links/short-links.ts";
+import type { Logger } from "../logger.ts";
+import { describeFailure } from "../notes/notes-service.ts";
+import { cutRows, toTable } from "../query/agent-table.ts";
+import type { QueryService } from "../query/query-service.ts";
+import type { RunError } from "../query/run.ts";
+import { inSpanAsync } from "../telemetry.ts";
 
 /** Tells the caller to save a builder query when the short code holds a SQL statement. */
 export const SQL_QUERY_MESSAGE =

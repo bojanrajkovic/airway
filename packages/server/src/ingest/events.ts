@@ -11,11 +11,6 @@ import { ruleSetFor } from "@airway/contract/profile";
 import { AIRSENSE, EVENT_LABELS } from "@airway/edf/airsense";
 import type { EdfAnnotation } from "@airway/edf/annotations";
 import type { EdfFileHeaders } from "@airway/edf/header";
-import type { Logger } from "../logger.ts";
-import type { AppContext } from "../runtime/context.ts";
-import { inSpanAsync } from "../telemetry.ts";
-import { readEdfFile, type CheckedFile, type EdfFileError, type FileCheck } from "./edf.ts";
-import type { ReadyFile } from "./versions.ts";
 import {
   ATTR_AIRWAY_AHI_CHECK,
   ATTR_AIRWAY_AHI_COMPUTED_TENTHS,
@@ -28,6 +23,11 @@ import {
   ATTR_AIRWAY_NIGHT,
   ATTR_ERROR_TYPE,
 } from "../attributes.ts";
+import type { Logger } from "../logger.ts";
+import type { AppContext } from "../runtime/context.ts";
+import { inSpanAsync } from "../telemetry.ts";
+import { readEdfFile, type CheckedFile, type EdfFileError, type FileCheck } from "./edf.ts";
+import type { ReadyFile } from "./versions.ts";
 
 /**
  * Describes an EVE file that passed the readiness check. `edf` is the header that the check

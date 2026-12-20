@@ -12,11 +12,6 @@ import { isOneOf, valuesOf } from "@airway/contract/enum";
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
 import { err, errAsync, ok, okAsync, ResultAsync, type Result } from "neverthrow";
-import { isNotFound, readCpapFile, type ReadFailed } from "../ingest/read.ts";
-import type { Logger } from "../logger.ts";
-import type { QueryRunner, RunError } from "../query/run.ts";
-import type { AppContext } from "../runtime/context.ts";
-import { inSpanAsync } from "../telemetry.ts";
 import {
   ATTR_AIRWAY_WAVEFORM_BYTES_READ,
   ATTR_AIRWAY_WAVEFORM_EVENTS,
@@ -26,6 +21,11 @@ import {
   ATTR_AIRWAY_WAVEFORM_SESSIONS,
   ATTR_AIRWAY_WAVEFORM_UNCHANGED,
 } from "../attributes.ts";
+import { isNotFound, readCpapFile, type ReadFailed } from "../ingest/read.ts";
+import type { Logger } from "../logger.ts";
+import type { QueryRunner, RunError } from "../query/run.ts";
+import type { AppContext } from "../runtime/context.ts";
+import { inSpanAsync } from "../telemetry.ts";
 
 const NIGHT = `select 1 from derived.nights where night = $1::date`;
 

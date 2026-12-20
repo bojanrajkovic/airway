@@ -26,10 +26,6 @@ import {
   type EdfReadError,
   type EdfWarning,
 } from "@airway/edf/header";
-import type { Logger } from "../logger.ts";
-import type { AppContext } from "../runtime/context.ts";
-import { inSpanAsync } from "../telemetry.ts";
-import { isNotFound, readCpapFile, readFailed, type ReadFailed } from "./read.ts";
 import {
   ATTR_AIRWAY_FILE_PATH,
   ATTR_EDF_BAD_RECORDS,
@@ -43,6 +39,10 @@ import {
   ATTR_EDF_WARNING_KIND,
   ATTR_EDF_WARNING_STARTDATE,
 } from "../attributes.ts";
+import type { Logger } from "../logger.ts";
+import type { AppContext } from "../runtime/context.ts";
+import { inSpanAsync } from "../telemetry.ts";
+import { isNotFound, readCpapFile, readFailed, type ReadFailed } from "./read.ts";
 
 /**
  * Reports why a file in the CPAP data folder couldn't be read or parsed. `path` is the file's path

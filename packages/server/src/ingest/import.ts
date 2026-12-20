@@ -4,6 +4,12 @@ import { errAsync, okAsync, ResultAsync } from "neverthrow";
 import type pg from "pg";
 import type { DerivedSchema } from "@airway/contract/derived/ddl";
 import { FileKind } from "@airway/contract/derived/values";
+import {
+  ATTR_AIRWAY_INGEST_NIGHTS_COMMITTED,
+  ATTR_AIRWAY_INGEST_NIGHTS_FAILED,
+  ATTR_AIRWAY_INGEST_NIGHTS_PLANNED,
+  ATTR_AIRWAY_INGEST_NIGHTS_UNUSED,
+} from "../attributes.ts";
 import { query, type QueryError } from "../db/query.ts";
 import type { WriteError } from "../db/transaction.ts";
 import type { Logger } from "../logger.ts";
@@ -23,12 +29,6 @@ import { readStr, type StrFile } from "./str.ts";
 import { checkVersions, type FileStates, type ImportedFile } from "./versions.ts";
 import { checkStrHistory, writeStr } from "./write-str.ts";
 import { writeNight, writePercentiles } from "./write.ts";
-import {
-  ATTR_AIRWAY_INGEST_NIGHTS_COMMITTED,
-  ATTR_AIRWAY_INGEST_NIGHTS_FAILED,
-  ATTR_AIRWAY_INGEST_NIGHTS_PLANNED,
-  ATTR_AIRWAY_INGEST_NIGHTS_UNUSED,
-} from "../attributes.ts";
 
 /** Counts what one import pass did. */
 export type ImportSummary = {

@@ -5,12 +5,6 @@ import pMap from "p-map";
 import type { FileRow } from "@airway/contract/derived/rows";
 import { FileKind } from "@airway/contract/derived/values";
 import { recordBytes, type EdfFileHeaders } from "@airway/edf/header";
-import type { Logger } from "../logger.ts";
-import type { AppContext } from "../runtime/context.ts";
-import { inSpanAsync } from "../telemetry.ts";
-import { readEdfHeader } from "./edf.ts";
-import { checkReadiness, type HeaderRead, type RejectReason, type SeenFile } from "./readiness.ts";
-import type { Scan, ScannedFile } from "./scan.ts";
 import {
   ATTR_AIRWAY_FILES_READY,
   ATTR_AIRWAY_FILES_REJECTED,
@@ -18,6 +12,12 @@ import {
   ATTR_AIRWAY_FILES_WAITING,
   ATTR_AIRWAY_FILE_PATH,
 } from "../attributes.ts";
+import type { Logger } from "../logger.ts";
+import type { AppContext } from "../runtime/context.ts";
+import { inSpanAsync } from "../telemetry.ts";
+import { readEdfHeader } from "./edf.ts";
+import { checkReadiness, type HeaderRead, type RejectReason, type SeenFile } from "./readiness.ts";
+import type { Scan, ScannedFile } from "./scan.ts";
 
 /** Identifies one version of an imported file. A new size or hash makes a new version. */
 export type FileVersion = Pick<FileRow, "path" | "size" | "sha256">;

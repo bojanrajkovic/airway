@@ -4,13 +4,13 @@ import { transformer } from "@airway/contract/transformer";
 import { metrics, SpanStatusCode, trace, type Histogram } from "@opentelemetry/api";
 import { initTRPC } from "@trpc/server";
 import { getHTTPStatusCodeFromError } from "@trpc/server/http";
-import type { TrpcContext } from "./context.ts";
 import {
   ATTR_ERROR_TYPE,
   ATTR_RPC_METHOD,
   ATTR_RPC_SYSTEM,
   ATTR_TRPC_TYPE,
 } from "../attributes.ts";
+import type { TrpcContext } from "./context.ts";
 
 const t = initTRPC.context<TrpcContext>().create({ transformer });
 

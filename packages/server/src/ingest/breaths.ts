@@ -6,15 +6,15 @@ import { toInstant } from "@airway/contract/clock";
 import { decimalsForStep, round } from "@airway/contract/registry/units";
 import { AIRSENSE, FLOW, step } from "@airway/edf/airsense";
 import type { EdfSignalHeader } from "@airway/edf/header";
-import type { AppContext } from "../runtime/context.ts";
-import { inSpanAsync } from "../telemetry.ts";
-import { readEdfFile, type EdfFileError, type FileCheck } from "./edf.ts";
-import type { PlannedNight } from "./segments.ts";
 import {
   ATTR_AIRWAY_INGEST_FILES,
   ATTR_AIRWAY_INGEST_ROWS,
   ATTR_AIRWAY_NIGHT,
 } from "../attributes.ts";
+import type { AppContext } from "../runtime/context.ts";
+import { inSpanAsync } from "../telemetry.ts";
+import { readEdfFile, type EdfFileError, type FileCheck } from "./edf.ts";
+import type { PlannedNight } from "./segments.ts";
 
 /** A crossing counts once flow passes this many L/s, in either direction. */
 export const BREATH_THRESHOLD = 0.01;

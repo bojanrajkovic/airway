@@ -6,6 +6,11 @@ import type { DerivedSchema } from "@airway/contract/derived/ddl";
 import { settingsChanges } from "@airway/contract/derived/settings";
 import type { UsedStrDay } from "@airway/contract/derived/str";
 import { FileChecksum, FileKind } from "@airway/contract/derived/values";
+import {
+  ATTR_AIRWAY_DEVICE_MODEL,
+  ATTR_AIRWAY_DEVICE_SERIAL,
+  ATTR_AIRWAY_ROWS,
+} from "../attributes.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { query, type QueryError } from "../db/query.ts";
 import { inTransaction, type WriteError } from "../db/transaction.ts";
@@ -13,11 +18,6 @@ import { inSpanAsync } from "../telemetry.ts";
 import type { Identification } from "./identification.ts";
 import type { StrFile } from "./str.ts";
 import type { ReadyFile } from "./versions.ts";
-import {
-  ATTR_AIRWAY_DEVICE_MODEL,
-  ATTR_AIRWAY_DEVICE_SERIAL,
-  ATTR_AIRWAY_ROWS,
-} from "../attributes.ts";
 
 /** Collects the parsed STR.edf, the device identification, and the root files' versions that `writeStr` writes. */
 export type StrInput = {

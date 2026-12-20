@@ -1,10 +1,10 @@
 // Works out who a request is from. docs/auth.md describes each mode and every failure.
 import type { Author, Channel } from "@airway/contract/author";
 import { okAsync, type ResultAsync } from "neverthrow";
+import { ATTR_AIRWAY_AUTH_MODE, ATTR_AIRWAY_CHANNEL } from "../attributes.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { pomeriumVerifier } from "./pomerium.ts";
-import { ATTR_AIRWAY_AUTH_MODE, ATTR_AIRWAY_CHANNEL } from "../attributes.ts";
 
 /** Describes why identification failed. Only `provider_unavailable` is a server error. */
 export type IdentityFailure = {

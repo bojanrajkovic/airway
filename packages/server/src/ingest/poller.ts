@@ -3,6 +3,7 @@ import { metrics, type Gauge } from "@opentelemetry/api";
 import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
 import type pg from "pg";
+import { ATTR_AIRWAY_INGEST_POLL_OUTCOME } from "../attributes.ts";
 import { withAdvisoryLock, type LockFailure } from "../db/lock.ts";
 import { query, type QueryError } from "../db/query.ts";
 import type { Logger } from "../logger.ts";
@@ -13,7 +14,6 @@ import { readMeta, type StoredMeta } from "./meta.ts";
 import { ImportMetrics } from "./metrics.ts";
 import type { SeenFile } from "./readiness.ts";
 import type { ImportedFile } from "./versions.ts";
-import { ATTR_AIRWAY_INGEST_POLL_OUTCOME } from "../attributes.ts";
 
 /** Defines the wait between the end of one poll and the start of the next. */
 export const POLL_INTERVAL = Temporal.Duration.from({ minutes: 5 });

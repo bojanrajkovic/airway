@@ -5,10 +5,10 @@ import pMap from "p-map";
 import { FileKind } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
 import { nightFileType, NightFileType } from "@airway/edf/airsense";
+import { ATTR_AIRWAY_FILES, ATTR_AIRWAY_SKIPPED } from "../attributes.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { readFailed, type ReadFailed } from "./read.ts";
-import { ATTR_AIRWAY_FILES, ATTR_AIRWAY_SKIPPED } from "../attributes.ts";
 
 /**
  * Describes a file that ingest reads. `size`, `ctime`, and `mtime` come from one stat call. `path`

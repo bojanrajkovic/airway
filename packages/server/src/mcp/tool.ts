@@ -5,6 +5,12 @@ import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { metrics, type Histogram } from "@opentelemetry/api";
 import { ResultAsync } from "neverthrow";
 import type { z } from "zod";
+import {
+  ATTR_ERROR_TYPE,
+  ATTR_GEN_AI_OPERATION_NAME,
+  ATTR_GEN_AI_TOOL_NAME,
+  ATTR_MCP_METHOD_NAME,
+} from "../attributes.ts";
 import type { FindingsService } from "../findings/findings-service.ts";
 import type { Runs } from "../history/runs.ts";
 import type { Logger } from "../logger.ts";
@@ -13,12 +19,6 @@ import type { ImportedData } from "../query/imported.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import type { SummaryService } from "../trends/summary-service.ts";
 import type { WaveformService } from "../waveform/waveform-service.ts";
-import {
-  ATTR_ERROR_TYPE,
-  ATTR_GEN_AI_OPERATION_NAME,
-  ATTR_GEN_AI_TOOL_NAME,
-  ATTR_MCP_METHOD_NAME,
-} from "../attributes.ts";
 
 /**
  * Tells the agent why a call failed. `invalid_input` means the arguments broke a rule that the

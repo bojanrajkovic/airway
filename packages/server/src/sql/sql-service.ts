@@ -2,14 +2,14 @@
 // runs and what comes back.
 import type { ResultAsync } from "neverthrow";
 import type { SqlResult } from "@airway/contract/api/sql";
-import { kindOf } from "../db/pools.ts";
-import { capRows, wrapStatement, type QueryRunner, type RunError } from "../query/run.ts";
-import { inSpanAsync } from "../telemetry.ts";
 import {
   ATTR_AIRWAY_SQL_POOL,
   ATTR_AIRWAY_SQL_ROWS,
   ATTR_AIRWAY_SQL_TRUNCATED,
 } from "../attributes.ts";
+import { kindOf } from "../db/pools.ts";
+import { capRows, wrapStatement, type QueryRunner, type RunError } from "../query/run.ts";
+import { inSpanAsync } from "../telemetry.ts";
 
 export type RunSql = {
   /** Limits the result to this many rows. */

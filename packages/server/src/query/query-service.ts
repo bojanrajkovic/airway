@@ -3,13 +3,6 @@ import type { BucketRows, BucketSelection } from "@airway/contract/api/procedure
 import { WEB_ROW_LIMIT, type QueryResult } from "@airway/contract/api/query";
 import { nightCount, type QuerySpec } from "@airway/contract/query/spec";
 import { err, ok, type Result, type ResultAsync } from "neverthrow";
-import { inSpanAsync } from "../telemetry.ts";
-import { compile, type OutputColumn } from "./compile.ts";
-import { compileRows, ROW_LIMIT } from "./compile-rows.ts";
-import { resolveNights } from "./nights.ts";
-import { classifyGroups, toSeriesRows } from "./result.ts";
-import { capRows, type QueryRunner, type RunError, type Statement } from "./run.ts";
-import { toDisplayRows } from "./units.ts";
 import {
   ATTR_AIRWAY_DERIVED_VERSION,
   ATTR_AIRWAY_QUERY_BREAKDOWNS,
@@ -27,6 +20,13 @@ import {
   ATTR_AIRWAY_QUERY_SERIES_ROWS,
   ATTR_AIRWAY_QUERY_TRUNCATED,
 } from "../attributes.ts";
+import { inSpanAsync } from "../telemetry.ts";
+import { compile, type OutputColumn } from "./compile.ts";
+import { compileRows, ROW_LIMIT } from "./compile-rows.ts";
+import { resolveNights } from "./nights.ts";
+import { classifyGroups, toSeriesRows } from "./result.ts";
+import { capRows, type QueryRunner, type RunError, type Statement } from "./run.ts";
+import { toDisplayRows } from "./units.ts";
 
 const VERSION: Statement = { text: "select derived_version from derived.meta" };
 

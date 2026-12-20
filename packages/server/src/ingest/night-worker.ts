@@ -5,11 +5,11 @@ import { threadId } from "node:worker_threads";
 import { context } from "@opentelemetry/api";
 import { move, transferableSymbol, valueSymbol, workerData } from "piscina";
 import { transformer } from "@airway/contract/transformer";
+import { ATTR_AIRWAY_NIGHT } from "../attributes.ts";
 import type { Config } from "../config.ts";
 import { createLogger, type Logger } from "../logger.ts";
 import { contextOf, flushSpans, inSpanAsync } from "../telemetry.ts";
 import { computeNight, decodeTask, encodeNight, type EncodedNight } from "./night.ts";
-import { ATTR_AIRWAY_NIGHT } from "../attributes.ts";
 
 type Serialized = ReturnType<typeof transformer.serialize>;
 

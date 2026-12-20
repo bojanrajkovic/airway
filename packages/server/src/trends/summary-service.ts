@@ -24,11 +24,6 @@ import { isOneOf, valuesOf } from "@airway/contract/enum";
 import { samples } from "@airway/contract/registry/samples";
 import { toDisplay, type ColumnUnit } from "@airway/contract/registry/units";
 import type { ResultAsync } from "neverthrow";
-import type { QueryRunner, RunError } from "../query/run.ts";
-import { storedUnit } from "@airway/edf/columns";
-import { inSpanAsync } from "../telemetry.ts";
-import { groupNights, startOf, type NightBucket } from "./buckets.ts";
-import { combine, NIGHTS_METRICS } from "./combine.ts";
 import {
   ATTR_AIRWAY_SUMMARY_BUCKETS,
   ATTR_AIRWAY_SUMMARY_CHANGES,
@@ -38,6 +33,11 @@ import {
   ATTR_AIRWAY_SUMMARY_STATUS,
   ATTR_AIRWAY_SUMMARY_STEP,
 } from "../attributes.ts";
+import type { QueryRunner, RunError } from "../query/run.ts";
+import { storedUnit } from "@airway/edf/columns";
+import { inSpanAsync } from "../telemetry.ts";
+import { groupNights, startOf, type NightBucket } from "./buckets.ts";
+import { combine, NIGHTS_METRICS } from "./combine.ts";
 
 const NIGHTS = `
 select night, ${NIGHTS_METRICS.map(({ name }) => name).join(", ")}

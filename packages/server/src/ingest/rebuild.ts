@@ -9,6 +9,11 @@ import {
   type TableStatement,
   derivedTables,
 } from "@airway/contract/derived/ddl";
+import {
+  ATTR_AIRWAY_INGEST_NIGHTS_COMMITTED,
+  ATTR_AIRWAY_INGEST_NIGHTS_FAILED,
+  ATTR_AIRWAY_INGEST_NIGHTS_PLANNED,
+} from "../attributes.ts";
 import { withAdvisoryLock, type LockFailure } from "../db/lock.ts";
 import { query, type QueryError } from "../db/query.ts";
 import type { Logger } from "../logger.ts";
@@ -26,11 +31,6 @@ import { rebuildPercentilesPart } from "@airway/contract/derived/percentiles";
 import { DERIVED_SCHEMA_HASH } from "./meta.ts";
 import { ImportMetrics, timed, type Outcome } from "./metrics.ts";
 import { scanCpapData, type Scan, type ScannedFile, type ScanError } from "./scan.ts";
-import {
-  ATTR_AIRWAY_INGEST_NIGHTS_COMMITTED,
-  ATTR_AIRWAY_INGEST_NIGHTS_FAILED,
-  ATTR_AIRWAY_INGEST_NIGHTS_PLANNED,
-} from "../attributes.ts";
 
 type NightsDropped = { kind: "nights_dropped"; count: number };
 type RefusedRebuild = NightsDropped | { kind: "str_not_ready" } | { kind: "nothing_imported" };

@@ -3,6 +3,7 @@
 import { err, ResultAsync, type Result } from "neverthrow";
 import { Piscina } from "piscina";
 import { transformer } from "@airway/contract/transformer";
+import { ATTR_AIRWAY_NIGHT } from "../attributes.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { currentTraceparent, inSpanAsync } from "../telemetry.ts";
 import type { EdfFileError } from "./edf.ts";
@@ -10,7 +11,6 @@ import { IngestMetrics } from "./metrics.ts";
 import { decodeNight, encodeTask, type NightResult, type NightWire } from "./night.ts";
 import type { WorkerData, WorkerMessage } from "./night-worker.ts";
 import type { NightFiles } from "./segments.ts";
-import { ATTR_AIRWAY_NIGHT } from "../attributes.ts";
 
 /**
  * Resolves to a step's `EdfFileError`, or to `worker_failed` when a worker crashed or couldn't load.

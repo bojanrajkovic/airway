@@ -3,11 +3,11 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { readMigrationFiles, type MigrationMeta } from "drizzle-orm/migrator";
 import { errAsync, okAsync, ResultAsync, Result } from "neverthrow";
+import { ATTR_AIRWAY_NOTES_MIGRATIONS_APPLIED } from "../attributes.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { withAdvisoryLock, type LockFailure } from "./lock.ts";
 import { query, type Queryable, type QueryError } from "./query.ts";
-import { ATTR_AIRWAY_NOTES_MIGRATIONS_APPLIED } from "../attributes.ts";
 
 // When the lock wait times out, the migration fails with lock_unavailable, and startup tries again.
 const LOCK_TIMEOUT = Temporal.Duration.from({ minutes: 5 });
