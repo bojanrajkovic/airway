@@ -37,19 +37,19 @@ export function targetOf(row: Row): ShortLinkTarget | undefined {
 }
 
 export class ShortLinks {
-  readonly #db: NodePgDatabase;
-  readonly #publicUrl: URL;
-  readonly #log: Logger;
+  private readonly log: Logger;
 
-  constructor(db: NodePgDatabase, publicUrl: URL, logger: Logger) {
-    this.#db = db;
-    this.#publicUrl = publicUrl;
-    this.#log = logger.child({ module: "links" });
+  constructor(
+    private readonly db: NodePgDatabase,
+    private readonly publicUrl: URL,
+    logger: Logger,
+  ) {
+    this.log = logger.child({ module: "links" });
   }
 
-  #attempt<T>(work: Promise<T>): ResultAsync<T, LinkError> {
+  private attempt<T>(work: Promise<T>): ResultAsync<T, LinkError> {
     return ResultAsync.fromPromise(work, (cause): LinkError => {
-      this.#log.error({ err: cause }, "short link statement failed");
+      this.log.error({ err: cause }, "short link statement failed");
 
       return { kind: "unavailable", cause };
     });
@@ -64,7 +64,7 @@ export class ShortLinks {
     return inSpanAsync("links.shorten", (span) => {
       span.setAttribute("airway.link.kind", target.kind);
 
-      return this.#attempt(shortCode(target)).andThen((code) => {
+      return this.attempt(shortCode(target)).andThen((code) => {
         span.setAttribute("airway.link.code", code);
 
         const content =
@@ -72,13 +72,13 @@ export class ShortLinks {
             ? { spec: canonicalize(target.spec) }
             : { sql: target.text.trim() };
 
-        return this.#attempt(
-          this.#db
+        return this.attempt(
+          this.db
             .insert(shortLinks)
             .values({ code, kind: target.kind, ...content })
             .onConflictDoNothing()
             .then(
-              async () => await this.#db.select().from(shortLinks).where(eq(shortLinks.code, code)),
+              async () => await this.db.select().from(shortLinks).where(eq(shortLinks.code, code)),
             ),
         ).andThen(([row]): Result<string, LinkError> => {
           const stored = row === undefined ? undefined : targetOf(row);
@@ -87,7 +87,7 @@ export class ShortLinks {
             return ok(code);
           }
 
-          this.#log.error({ code }, "short code already holds a different target");
+          this.log.error({ code }, "short code already holds a different target");
 
           return err({
             kind: "code_collision",
@@ -103,8 +103,8 @@ export class ShortLinks {
     return inSpanAsync("links.resolve", (span) => {
       span.setAttribute("airway.link.code", code);
 
-      return this.#attempt(
-        this.#db.select().from(shortLinks).where(eq(shortLinks.code, code)),
+      return this.attempt(
+        this.db.select().from(shortLinks).where(eq(shortLinks.code, code)),
       ).andThen(([row]): Result<ShortLinkTarget, ResolveError> => {
         const target = row === undefined ? undefined : targetOf(row);
         if (target === undefined) {
@@ -118,8 +118,8 @@ export class ShortLinks {
     });
   }
 
-  #shortLink(code: string): string {
-    return new URL(`/s/${code}`, this.#publicUrl).href;
+  private shortLink(code: string): string {
+    return new URL(`/s/${code}`, this.publicUrl).href;
   }
 
   /**
@@ -129,14 +129,14 @@ export class ShortLinks {
   forSpec(spec: QuerySpec, code: string): RunLinks {
     return {
       link: toExploreUrl(spec)
-        .map((path): string | null => new URL(path, this.#publicUrl).href)
+        .map((path): string | null => new URL(path, this.publicUrl).href)
         .unwrapOr(null),
-      shortLink: this.#shortLink(code),
+      shortLink: this.shortLink(code),
     };
   }
 
   /** Returns a SQL statement's short link as an absolute URL. SQL has no explorer link. */
   forSql(code: string): Pick<RunLinks, "shortLink"> {
-    return { shortLink: this.#shortLink(code) };
+    return { shortLink: this.shortLink(code) };
   }
 }

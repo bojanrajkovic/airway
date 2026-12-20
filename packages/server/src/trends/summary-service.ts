@@ -241,26 +241,27 @@ export type SummaryOptions = {
 };
 
 export class SummaryService {
-  readonly #runner: QueryRunner;
-  readonly #publicUrl: URL;
-  readonly #clock: () => Temporal.Instant;
-  readonly #home: DataMissingHome;
+  private readonly publicUrl: URL;
+  private readonly clock: () => Temporal.Instant;
+  private readonly home: DataMissingHome;
 
-  constructor(runner: QueryRunner, { publicUrl, clock, home }: SummaryOptions) {
-    this.#runner = runner;
-    this.#publicUrl = publicUrl;
-    this.#clock = clock;
-    this.#home = home;
+  constructor(
+    private readonly runner: QueryRunner,
+    { publicUrl, clock, home }: SummaryOptions,
+  ) {
+    this.publicUrl = publicUrl;
+    this.clock = clock;
+    this.home = home;
   }
 
   /** Returns last night's status, and the night's values once its data has arrived. */
   lastNight(signal: AbortSignal): ResultAsync<LastNightSummary, RunError> {
     return inSpanAsync("summary.lastNight", (span) => {
-      const now = this.#clock();
-      const night = lastNightKey(now, this.#home.zone);
+      const now = this.clock();
+      const night = lastNightKey(now, this.home.zone);
       const values = [night.toString()];
 
-      return this.#runner
+      return this.runner
         .run(
           [
             { text: LAST_NIGHT, values },
@@ -282,7 +283,7 @@ export class SummaryService {
               strDay: used === null ? undefined : { usage: used },
             },
             now,
-            this.#home,
+            this.home,
           );
 
           span.setAttribute("airway.summary.status", summary.status);
@@ -298,7 +299,7 @@ export class SummaryService {
     signal: AbortSignal,
   ): ResultAsync<SettingChange[], RunError> {
     return inSpanAsync("summary.settingsChanges", (span) =>
-      this.#runner
+      this.runner
         .run([{ text: SETTINGS_CHANGES, values: [from.toString(), to.toString()] }], signal)
         .map(([{ rows }]) => {
           const changes = rows.flatMap(([night, setting, oldValue, newValue]): SettingChange[] =>
@@ -328,14 +329,14 @@ export class SummaryService {
       const bounds = [from.toString(), to.toString()];
 
       span.setAttributes({
-        "airway.summary.pool": this.#runner.pool,
+        "airway.summary.pool": this.runner.pool,
         "airway.summary.step": step,
         "airway.summary.nights": from.until(to).days + 1,
         "airway.summary.buckets": buckets.length,
         "airway.summary.recomputed": cutBuckets.length,
       });
 
-      return this.#runner
+      return this.runner
         .run(
           [
             { text: NIGHTS, values: bounds },
@@ -365,7 +366,7 @@ export class SummaryService {
             stored: toPercentileRows(stored.rows),
             cut: toPercentileRows(cut.rows),
           }),
-          link: new URL(trendsLink(range), this.#publicUrl).href,
+          link: new URL(trendsLink(range), this.publicUrl).href,
         }));
     });
   }

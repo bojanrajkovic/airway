@@ -72,6 +72,8 @@ airway's own rules include:
 - Don't cast a value to a type that the compiler can't verify. Parse, narrow, or brand the value instead.
 - Only the file that owns a branded type creates it. Its constructor casts behind a `typescript/no-unsafe-type-assertion` disable comment that says why. When you add a brand, add it to `BRANDS` in `oxlint.config.ts`, so no other file can create the brand, even with that comment.
 
+A class marks its private members with TypeScript's `private` modifier instead of a `#` prefix, and declares each constructor dependency once, as a parameter property: `constructor(private readonly runner: QueryRunner) {}`.
+
 Oxlint runs some rules through JavaScript plugins it marks as alpha. `tests/fixtures/lint/violations.ts` breaks a set of rules on purpose, including every rule that runs as an alpha plugin. `tests/lint.test.ts` lints that file and checks the exact count of violations per rule.
 
 Oxfmt formats TypeScript, JSON, and YAML at a width of 100. It skips Markdown.

@@ -95,56 +95,61 @@ export type FindingsOptions = {
 };
 
 export class FindingsService {
-  readonly #db: NodePgDatabase;
-  readonly #links: FindingsOptions["links"];
-  readonly #query: FindingsOptions["query"];
-  readonly #clock: () => Temporal.Instant;
-  readonly #log: Logger;
+  private readonly links: FindingsOptions["links"];
+  private readonly query: FindingsOptions["query"];
+  private readonly clock: () => Temporal.Instant;
+  private readonly log: Logger;
 
-  constructor(db: NodePgDatabase, { links, query, clock, logger }: FindingsOptions) {
-    this.#db = db;
-    this.#links = links;
-    this.#query = query;
-    this.#clock = clock;
-    this.#log = logger.child({ module: "findings" });
+  constructor(
+    private readonly db: NodePgDatabase,
+    { links, query, clock, logger }: FindingsOptions,
+  ) {
+    this.links = links;
+    this.query = query;
+    this.clock = clock;
+    this.log = logger.child({ module: "findings" });
   }
 
-  #attempt<T>(work: Promise<T>): ResultAsync<T, FindingError> {
+  private attempt<T>(work: Promise<T>): ResultAsync<T, FindingError> {
     return ResultAsync.fromPromise(work, (error): FindingError => {
       const { cause, failure } = describeFailure(error);
 
-      this.#log.error({ failure }, "findings statement failed");
+      this.log.error({ failure }, "findings statement failed");
 
       return { kind: "unavailable", cause };
     });
   }
 
-  readonly #notFound = (): FindingError => {
-    this.#log.info("finding not found");
+  private readonly notFound = (): FindingError => {
+    this.log.info("finding not found");
 
     return { kind: "not_found" };
   };
 
   /** Returns the builder query stored under `code`. */
-  #spec(code: string): ResultAsync<QuerySpec, FindingError> {
-    return this.#links
+  private spec(code: string): ResultAsync<QuerySpec, FindingError> {
+    return this.links
       .resolve(code)
-      .mapErr((error) => (error.kind === "not_found" ? this.#notFound() : error))
+      .mapErr((error) => (error.kind === "not_found" ? this.notFound() : error))
       .andThen((target): Result<QuerySpec, FindingError> => {
         if (target.kind === ShortLinkKind.Spec) {
           return ok(target.spec);
         }
 
-        this.#log.info({ code }, "finding refused: the short code holds SQL");
+        this.log.info({ code }, "finding refused: the short code holds SQL");
 
         return err({ kind: "invalid", message: SQL_QUERY_MESSAGE });
       });
   }
 
   /** Runs the query on the channel's pool and returns its snapshot and the nights that it read. */
-  #run(spec: QuerySpec, channel: Channel, signal: AbortSignal): ResultAsync<Run, FindingError> {
-    return this.#query[channel].run(spec, signal).map(({ result, derivedVersion }) => ({
-      snapshot: { derivedVersion, ranAt: this.#clock(), result: toSnapshotResult(result) },
+  private run(
+    spec: QuerySpec,
+    channel: Channel,
+    signal: AbortSignal,
+  ): ResultAsync<Run, FindingError> {
+    return this.query[channel].run(spec, signal).map(({ result, derivedVersion }) => ({
+      snapshot: { derivedVersion, ranAt: this.clock(), result: toSnapshotResult(result) },
       nights: result.nights,
     }));
   }
@@ -163,19 +168,19 @@ export class FindingsService {
     return inSpanAsync("findings.save", (span) => {
       span.setAttribute("airway.channel", author.channel);
 
-      return this.#spec(shortCode)
+      return this.spec(shortCode)
         .andThen((spec) =>
-          this.#run(spec, author.channel, signal).andThen(({ nights, snapshot }) => {
+          this.run(spec, author.channel, signal).andThen(({ nights, snapshot }) => {
             const range = { from: nights.from.toString(), to: nights.to.toString() };
 
-            return this.#links
+            return this.links
               .shorten({ kind: ShortLinkKind.Spec, spec: { ...spec, nights: range } })
               .map((code) => ({ code, nights, snapshot }));
           }),
         )
         .andThen(({ code, nights, snapshot }) =>
-          this.#attempt(
-            this.#db.transaction(async (tx) => {
+          this.attempt(
+            this.db.transaction(async (tx) => {
               const [note] = await tx
                 .insert(notes)
                 .values({
@@ -224,14 +229,14 @@ export class FindingsService {
     return inSpanAsync("findings.get", (span) => {
       span.setAttribute("airway.note.id", id);
 
-      return this.#attempt(
+      return this.attempt(
         Promise.all([
-          this.#db
+          this.db
             .select({ note: notes, shortCode: findings.shortCode })
             .from(findings)
             .innerJoin(notes, eq(notes.id, findings.noteId))
             .where(eq(findings.noteId, id)),
-          this.#db
+          this.db
             .select()
             .from(findingSnapshots)
             .where(eq(findingSnapshots.noteId, id))
@@ -245,7 +250,7 @@ export class FindingsService {
         }));
 
         if (finding === undefined || newest === undefined) {
-          return err(this.#notFound());
+          return err(this.notFound());
         }
 
         span.setAttribute("airway.finding.snapshots", rows.length);
@@ -263,17 +268,17 @@ export class FindingsService {
     return inSpanAsync("findings.runNow", (span) => {
       span.setAttributes({ "airway.note.id": id, "airway.channel": channel });
 
-      return this.#attempt(
-        this.#db
+      return this.attempt(
+        this.db
           .select({ shortCode: findings.shortCode })
           .from(findings)
           .where(eq(findings.noteId, id))
           .then((rows) => rows),
       )
         .andThen(([finding]) =>
-          finding === undefined ? err(this.#notFound()) : this.#spec(finding.shortCode),
+          finding === undefined ? err(this.notFound()) : this.spec(finding.shortCode),
         )
-        .andThen((spec) => this.#run(spec, channel, signal))
+        .andThen((spec) => this.run(spec, channel, signal))
         .map(({ snapshot }) => {
           span.setAttributes({
             "airway.finding.rows": snapshot.result.rows.length,

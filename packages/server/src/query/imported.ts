@@ -25,16 +25,12 @@ const date = (cell: unknown): Temporal.PlainDate | null =>
   cell instanceof Temporal.PlainDate ? cell : null;
 
 export class ImportedData {
-  readonly #runner: QueryRunner;
-
-  constructor(runner: QueryRunner) {
-    this.#runner = runner;
-  }
+  constructor(private readonly runner: QueryRunner) {}
 
   /** Reads the device model, the night range, and `derived_version` in one statement. */
   read(signal: AbortSignal): ResultAsync<Imported, RunError> {
     return inSpanAsync("imported.read", () =>
-      this.#runner
+      this.runner
         .run([{ text: STATEMENT }], signal)
         .map(([{ rows }]): Imported => {
           const [model, from, to, version] = rows[0] ?? [];

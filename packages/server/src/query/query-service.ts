@@ -28,15 +28,11 @@ const described = (columns: readonly OutputColumn[]): QueryResult["columns"] =>
   );
 
 export class QueryService {
-  readonly #runner: QueryRunner;
-  readonly #clock: () => Temporal.Instant;
-  readonly #zone: string;
-
-  constructor(runner: QueryRunner, clock: () => Temporal.Instant, zone: string) {
-    this.#runner = runner;
-    this.#clock = clock;
-    this.#zone = zone;
-  }
+  constructor(
+    private readonly runner: QueryRunner,
+    private readonly clock: () => Temporal.Instant,
+    private readonly zone: string,
+  ) {}
 
   /**
    * Runs a parsed spec and returns its groups and its series, in display units, with the
@@ -45,8 +41,8 @@ export class QueryService {
    */
   run(spec: QuerySpec, signal: AbortSignal): ResultAsync<VersionedResult, RunError> {
     return inSpanAsync("query.run", (span) => {
-      const nights = resolveNights(spec.nights, this.#clock(), this.#zone);
-      const { totals, series, columns } = compile(spec, { zone: this.#zone, nights });
+      const nights = resolveNights(spec.nights, this.clock(), this.zone);
+      const { totals, series, columns } = compile(spec, { zone: this.zone, nights });
       // The series statement ends with its `order by`, so the limit keeps the first rows.
       const capped: Statement =
         series === undefined
@@ -57,7 +53,7 @@ export class QueryService {
             };
 
       span.setAttributes({
-        "airway.query.pool": this.#runner.pool,
+        "airway.query.pool": this.runner.pool,
         "airway.query.dataset": spec.dataset,
         "airway.query.nights": nightCount(spec.nights),
         "airway.query.filters": spec.filters.length,
@@ -70,7 +66,7 @@ export class QueryService {
 
       const statements = [totals, capped, VERSION] as const;
 
-      return this.#runner.run(statements, signal).andThen((results): Versioned => {
+      return this.runner.run(statements, signal).andThen((results): Versioned => {
         const [totalRows, seriesRows, versions] = results;
         const derivedVersion = versions.rows[0]?.[0];
         // Every rebuild writes this row.
@@ -121,18 +117,18 @@ export class QueryService {
   rows(selection: BucketSelection, signal: AbortSignal): ResultAsync<BucketRows, RunError> {
     return inSpanAsync("query.rows", (span) => {
       const { spec } = selection;
-      const nights = resolveNights(spec.nights, this.#clock(), this.#zone);
-      const { statement, columns } = compileRows(selection, { zone: this.#zone, nights });
+      const nights = resolveNights(spec.nights, this.clock(), this.zone);
+      const { statement, columns } = compileRows(selection, { zone: this.zone, nights });
 
       span.setAttributes({
-        "airway.query.pool": this.#runner.pool,
+        "airway.query.pool": this.runner.pool,
         "airway.query.dataset": spec.dataset,
         "airway.query.filters": spec.filters.length,
         "airway.query.breakdowns": spec.breakdowns.length,
         "airway.query.in_bucket": selection.bucket !== undefined,
       });
 
-      return this.#runner.run([statement], signal).map(([result]) => {
+      return this.runner.run([statement], signal).map(([result]) => {
         const { rows, truncated } = capRows(result.rows, ROW_LIMIT);
 
         span.setAttributes({

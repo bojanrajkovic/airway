@@ -44,7 +44,7 @@ export const samplesFor = <F extends EdfSignalFileType>(
 /** Fills a header with fixed-width text fields, left-aligned and padded with spaces. */
 class HeaderBuilder {
   readonly bytes: Uint8Array;
-  #offset = 0;
+  private offset = 0;
 
   constructor(length: number) {
     this.bytes = new Uint8Array(length).fill(0x20);
@@ -58,8 +58,8 @@ class HeaderBuilder {
       return err({ kind: "field_too_long", field: name, value });
     }
 
-    this.bytes.set(encoded, this.#offset);
-    this.#offset += width;
+    this.bytes.set(encoded, this.offset);
+    this.offset += width;
 
     return ok(undefined);
   }
