@@ -47,7 +47,7 @@ catalog:
   drizzle-kit: 0.31.11
   drizzle-orm: 0.45.4
   drizzle-zod: 0.8.3
-  fast-check: 4.11.0
+  fast-check: 4.11.1
   hono: 5.0.3
   jose: 6.3.1
   libpg-query: 18.3.0
