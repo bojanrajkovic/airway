@@ -115,7 +115,7 @@ Any other failed statement returns `unavailable`.
 
 ### Logs and spans
 
-Each method runs in a span named after it, such as `notes.add`. Each span sets the note's ID as an attribute. `notes.add` and `notes.update` also set the category, and `notes.list` sets the number of notes.
+Each method runs in a span named after it, such as `NotesService.add`. Each span sets the note's ID as an attribute. `add` and `update` also set the category, and `list` sets the number of notes.
 
 Spans and logs leave out the note's body, which can hold medical details. When a statement fails, the service logs only the Postgres error's name, code, constraint, and message, because Drizzle's error message and Postgres's `detail` field both include the row's values.
 
@@ -156,7 +156,7 @@ flowchart TD
 
 `runNow` runs the finding's query on the caller's pool and returns a snapshot with the current `derived_version` and time. It doesn't save the result, so a finding keeps the rows that its text describes.
 
-Each method runs in a span named after it, such as `findings.save`, and sets the note's ID as an attribute. `save` and `runNow` also set the row count, `truncated`, and `derived_version`.
+Each method runs in a span named after it, such as `FindingsService.save`, and sets the note's ID as an attribute. `save` and `runNow` also set the row count, `truncated`, and `derived_version`.
 
 ## Web pages
 

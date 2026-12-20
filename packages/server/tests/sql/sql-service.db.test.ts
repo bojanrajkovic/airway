@@ -151,7 +151,7 @@ describe("SqlService.run", () => {
 
     await runSql(ctx, "select n from generate_series(1, 5) as n", options(3));
 
-    const [span] = spans.getFinishedSpans().filter(({ name }) => name === "sql.run");
+    const [span] = spans.getFinishedSpans().filter(({ name }) => name === "SqlService.run");
     expect(span?.attributes).toEqual({
       "airway.sql.pool": "api",
       "airway.sql.rows": 3,
@@ -164,7 +164,7 @@ describe("SqlService.run", () => {
 
     await runSql(ctx, "select nothing", options());
 
-    const [span] = spans.getFinishedSpans().filter(({ name }) => name === "sql.run");
+    const [span] = spans.getFinishedSpans().filter(({ name }) => name === "SqlService.run");
     expect(span?.attributes).toMatchObject({ "error.type": "sql_error" });
   });
 });

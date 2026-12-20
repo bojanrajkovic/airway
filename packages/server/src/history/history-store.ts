@@ -15,7 +15,7 @@ import {
 } from "../attributes.ts";
 import { targetOf } from "../links/link-store.ts";
 import type { Logger } from "../logger.ts";
-import { inSpanAsync } from "../telemetry.ts";
+import { currentSpan, Traced } from "../telemetry.ts";
 
 /** The database couldn't be reached, or the statement failed. */
 export type StoreError = { kind: "unavailable"; cause: unknown };
@@ -27,7 +27,7 @@ export class HistoryStore {
     private readonly db: NodePgDatabase,
     logger: Logger,
   ) {
-    this.log = logger.child({ module: "history" });
+    this.log = logger.child({ module: "HistoryStore" });
   }
 
   private attempt<T>(work: Promise<T>): ResultAsync<T, StoreError> {
@@ -39,27 +39,26 @@ export class HistoryStore {
   }
 
   /** Writes one run. Postgres sets the run's time. */
+  @Traced()
   record(entry: HistoryEntry, author: Author): ResultAsync<void, StoreError> {
-    return inSpanAsync("history.record", (span) => {
-      span.setAttributes({
-        [ATTR_AIRWAY_LINK_CODE]: entry.shortCode,
-        [ATTR_AIRWAY_CHANNEL]: author.channel,
-        [ATTR_AIRWAY_HISTORY_ROWS]: entry.rowCount,
-        [ATTR_AIRWAY_HISTORY_TRUNCATED]: entry.truncated,
-      });
-
-      return this.attempt(
-        this.db
-          .insert(queryHistory)
-          .values({
-            ...entry,
-            authorEmail: author.email,
-            authorName: author.name,
-            authorChannel: author.channel,
-          })
-          .then(() => undefined),
-      );
+    currentSpan().setAttributes({
+      [ATTR_AIRWAY_LINK_CODE]: entry.shortCode,
+      [ATTR_AIRWAY_CHANNEL]: author.channel,
+      [ATTR_AIRWAY_HISTORY_ROWS]: entry.rowCount,
+      [ATTR_AIRWAY_HISTORY_TRUNCATED]: entry.truncated,
     });
+
+    return this.attempt(
+      this.db
+        .insert(queryHistory)
+        .values({
+          ...entry,
+          authorEmail: author.email,
+          authorName: author.name,
+          authorChannel: author.channel,
+        })
+        .then(() => undefined),
+    );
   }
 
   /**
@@ -67,7 +66,9 @@ export class HistoryStore {
    * the last entry's id when older runs remain. A run whose stored spec no longer parses is left
    * out of the page.
    */
+  @Traced()
   list({ before, limit }: ListHistory): ResultAsync<HistoryPage, StoreError> {
+    const span = currentSpan();
     const rows = this.db
       .select()
       .from(queryHistory)
@@ -77,40 +78,38 @@ export class HistoryStore {
       // One row past the limit shows that older runs remain.
       .limit(limit + 1);
 
-    return inSpanAsync("history.list", (span) =>
-      this.attempt(rows.then((found) => found)).map((found) => {
-        const page = found.slice(0, limit);
-        const entries = page.flatMap(
-          ({ query_history: run, short_links: link }): HistoryEntryView[] => {
-            const target = targetOf(link);
+    return this.attempt(rows.then((found) => found)).map((found) => {
+      const page = found.slice(0, limit);
+      const entries = page.flatMap(
+        ({ query_history: run, short_links: link }): HistoryEntryView[] => {
+          const target = targetOf(link);
 
-            return target === undefined
-              ? []
-              : [
-                  {
-                    id: run.id,
-                    shortCode: run.shortCode,
-                    target,
-                    author: {
-                      email: run.authorEmail,
-                      name: run.authorName,
-                      channel: run.authorChannel,
-                    },
-                    ranAt: run.ranAt,
-                    rowCount: run.rowCount,
-                    truncated: run.truncated,
+          return target === undefined
+            ? []
+            : [
+                {
+                  id: run.id,
+                  shortCode: run.shortCode,
+                  target,
+                  author: {
+                    email: run.authorEmail,
+                    name: run.authorName,
+                    channel: run.authorChannel,
                   },
-                ];
-          },
-        );
+                  ranAt: run.ranAt,
+                  rowCount: run.rowCount,
+                  truncated: run.truncated,
+                },
+              ];
+        },
+      );
 
-        span.setAttribute(ATTR_AIRWAY_HISTORY_ENTRIES, entries.length);
+      span.setAttribute(ATTR_AIRWAY_HISTORY_ENTRIES, entries.length);
 
-        return {
-          entries,
-          before: found.length > limit ? (page.at(-1)?.query_history.id ?? null) : null,
-        };
-      }),
-    );
+      return {
+        entries,
+        before: found.length > limit ? (page.at(-1)?.query_history.id ?? null) : null,
+      };
+    });
   }
 }

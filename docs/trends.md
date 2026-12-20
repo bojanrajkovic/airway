@@ -241,7 +241,7 @@ flowchart TD
 
 The four statements run in one transaction, so they read the same snapshot. A bucket's counts and values come from the same data even if an import finishes during the call. At most two buckets are cut, the first and the last.
 
-The `summary.range` span records the pool, the step, the night count, the bucket count, and how many buckets it computed percentiles for. The `summary.lastNight` span records the status, and the `summary.settingsChanges` span records the number of changes.
+The `SummaryService.range` span records the pool, the step, the night count, the bucket count, and how many buckets it computed percentiles for. The `SummaryService.lastNight` span records the status, and the `SummaryService.settingsChanges` span records the number of changes.
 
 `summary.settingsChanges` returns the rows of `settings_changes` for the nights in the range, ordered by night and then by setting. [Ingest](ingest.md) writes these rows from STR.edf.
 

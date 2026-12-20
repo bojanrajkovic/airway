@@ -60,15 +60,15 @@ function verifierFor(ctx: AppContext): Verifier {
 
 /**
  * Builds the function that identifies this server's requests, using the verifier for
- * `config.auth`. The function runs each check in an `auth.identify` span, and logs a refusal at
+ * `config.auth`. The function runs each check in a `requireAuthor` span, and logs a refusal at
  * warn with the failure's kind and cause.
  */
 export function identifier(ctx: AppContext): Identify {
   const verify = verifierFor(ctx);
-  const log = ctx.logger.child({ module: "auth" });
+  const log = ctx.logger.child({ module: "requireAuthor" });
 
   return (headers, channel) =>
-    inSpanAsync("auth.identify", (span) => {
+    inSpanAsync("requireAuthor", (span) => {
       span.setAttributes({
         [ATTR_AIRWAY_CHANNEL]: channel,
         [ATTR_AIRWAY_AUTH_MODE]: ctx.config.auth.mode,

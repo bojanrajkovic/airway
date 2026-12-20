@@ -12,7 +12,7 @@ flowchart LR
 
 The server logs JSON lines to stdout with pino, through the root logger from `packages/server/src/logger.ts`. Each line includes `service: "airway"` and writes its level as a name, such as `"info"`, so log queries can filter on the level. `LOG_LEVEL` sets the lowest level logged. A line written inside a span also carries `trace_id` and `span_id`. When a logged `error` has a `cause` that is an `Error`, the logger writes the cause with its type, code, message, and stack.
 
-Each module logs through a child logger bound to the module's name, such as `ctx.logger.child({ module: "http" })`. The module adds the IDs of the work it's doing.
+Each class logs through a child logger whose `module` is the class name, such as `logger.child({ module: "NotesService" })`. A function that logs sets `module` to its own name, such as `requireAuthor`. The tRPC, MCP, and HTTP loggers set `module` to `trpc`, `mcp`, and `http`. Each logger adds the IDs of the work it's doing. A class's `module` matches the first part of its [span names](#span-names), so a search for `NotesService` finds the class's logs and spans.
 
 `pnpm dev` prints the server's logs through pino-pretty; production logs stay JSON.
 
@@ -68,7 +68,7 @@ import { ATTR_AIRWAY_NIGHT } from "../attributes.ts";
 import { inSpanAsync } from "../telemetry.ts";
 
 function loadNight(ctx: AppContext, night: Temporal.PlainDate): ResultAsync<Night, NightsError> {
-  return inSpanAsync("nights.load", (span) => {
+  return inSpanAsync("loadNight", (span) => {
     span.setAttribute(ATTR_AIRWAY_NIGHT, night.toString());
 
     return readNight(ctx, night);
@@ -83,6 +83,10 @@ function loadNight(ctx: AppContext, night: Temporal.PlainDate): ResultAsync<Nigh
 - A throw sets the status to error, records the exception (its message and stack) with its class as `error.type`, and rethrows.
 
 The helpers never log; see [Errors](#errors).
+
+### Span names
+
+A span on a class method is named `Class.method`, such as `NotesService.add`. A span in a plain function, or in a closure passed to a framework, is named after the function, such as `requireAuthor`. The tRPC and MCP spans follow OpenTelemetry's naming conventions instead: a tRPC span is named `trpc.` and the procedure's path, such as `trpc.notes.add`, and an MCP span is named `tools/call` and the tool's name, such as `tools/call run_query`. Tests assert a span's name as a literal string, so renaming a class or a method fails a test.
 
 ### Attribute keys
 

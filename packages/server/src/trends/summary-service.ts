@@ -35,7 +35,7 @@ import {
 } from "../attributes.ts";
 import type { QueryRunner, RunError } from "../query/run.ts";
 import { storedUnit } from "@airway/edf/columns";
-import { inSpanAsync } from "../telemetry.ts";
+import { currentSpan, Traced } from "../telemetry.ts";
 import { groupNights, startOf, type NightBucket } from "./buckets.ts";
 import { combine, NIGHTS_METRICS } from "./combine.ts";
 
@@ -264,119 +264,120 @@ export class SummaryService {
   }
 
   /** Returns last night's status, and the night's values once its data has arrived. */
+  @Traced()
   lastNight(signal: AbortSignal): ResultAsync<LastNightSummary, RunError> {
-    return inSpanAsync("summary.lastNight", (span) => {
-      const now = this.clock();
-      const night = lastNightKey(now, this.home.zone);
-      const values = [night.toString()];
+    const span = currentSpan();
+    const now = this.clock();
+    const night = lastNightKey(now, this.home.zone);
+    const values = [night.toString()];
 
-      return this.runner
-        .run(
-          [
-            { text: LAST_NIGHT, values },
-            { text: LAST_NIGHT_USAGE, values },
-          ],
-          signal,
-        )
-        .map(([nights, usage]) => {
-          const [arrivedAt, ...cells] = nights.rows[0] ?? [];
-          const used = number(usage.rows[0]?.[0]);
+    return this.runner
+      .run(
+        [
+          { text: LAST_NIGHT, values },
+          { text: LAST_NIGHT_USAGE, values },
+        ],
+        signal,
+      )
+      .map(([nights, usage]) => {
+        const [arrivedAt, ...cells] = nights.rows[0] ?? [];
+        const used = number(usage.rows[0]?.[0]);
 
-          const summary = toLastNight(
-            {
-              night,
-              arrived:
-                arrivedAt instanceof Temporal.Instant
-                  ? { arrivedAt, values: metricValues(cells) }
-                  : undefined,
-              strDay: used === null ? undefined : { usage: used },
-            },
-            now,
-            this.home,
-          );
+        const summary = toLastNight(
+          {
+            night,
+            arrived:
+              arrivedAt instanceof Temporal.Instant
+                ? { arrivedAt, values: metricValues(cells) }
+                : undefined,
+            strDay: used === null ? undefined : { usage: used },
+          },
+          now,
+          this.home,
+        );
 
-          span.setAttribute(ATTR_AIRWAY_SUMMARY_STATUS, summary.status);
+        span.setAttribute(ATTR_AIRWAY_SUMMARY_STATUS, summary.status);
 
-          return summary;
-        });
-    });
+        return summary;
+      });
   }
 
   /** Lists the machine settings that changed on the nights of the range, in the device's units. */
+  @Traced()
   settingsChanges(
     { from, to }: NightRange,
     signal: AbortSignal,
   ): ResultAsync<SettingChange[], RunError> {
-    return inSpanAsync("summary.settingsChanges", (span) =>
-      this.runner
-        .run([{ text: SETTINGS_CHANGES, values: [from.toString(), to.toString()] }], signal)
-        .map(([{ rows }]) => {
-          const changes = rows.flatMap(([night, setting, oldValue, newValue]): SettingChange[] =>
-            night instanceof Temporal.PlainDate && typeof setting === "string"
-              ? [{ night, setting, oldValue: number(oldValue), newValue: number(newValue) }]
-              : [],
-          );
+    const span = currentSpan();
 
-          span.setAttribute(ATTR_AIRWAY_SUMMARY_CHANGES, changes.length);
+    return this.runner
+      .run([{ text: SETTINGS_CHANGES, values: [from.toString(), to.toString()] }], signal)
+      .map(([{ rows }]) => {
+        const changes = rows.flatMap(([night, setting, oldValue, newValue]): SettingChange[] =>
+          night instanceof Temporal.PlainDate && typeof setting === "string"
+            ? [{ night, setting, oldValue: number(oldValue), newValue: number(newValue) }]
+            : [],
+        );
 
-          return changes;
-        }),
-    );
+        span.setAttribute(ATTR_AIRWAY_SUMMARY_CHANGES, changes.length);
+
+        return changes;
+      });
   }
 
   /**
    * Returns a bucket for every night, week, or month of the range. The statements run in one
    * transaction, so they all read the same snapshot even if an import finishes during the call.
    */
+  @Traced()
   range(range: SummaryRange, signal: AbortSignal): ResultAsync<RangeSummary, RunError> {
-    return inSpanAsync("summary.range", (span) => {
-      const { from, to, step } = range;
-      const buckets = groupNights(range);
-      const cutBuckets = step === SummaryStep.Night ? [] : buckets.filter(({ whole }) => !whole);
-      const dates = (pick: (bucket: NightBucket) => Temporal.PlainDate): string[] =>
-        cutBuckets.map((bucket) => pick(bucket).toString());
-      const bounds = [from.toString(), to.toString()];
+    const span = currentSpan();
+    const { from, to, step } = range;
+    const buckets = groupNights(range);
+    const cutBuckets = step === SummaryStep.Night ? [] : buckets.filter(({ whole }) => !whole);
+    const dates = (pick: (bucket: NightBucket) => Temporal.PlainDate): string[] =>
+      cutBuckets.map((bucket) => pick(bucket).toString());
+    const bounds = [from.toString(), to.toString()];
 
-      span.setAttributes({
-        [ATTR_AIRWAY_SUMMARY_POOL]: this.runner.pool,
-        [ATTR_AIRWAY_SUMMARY_STEP]: step,
-        [ATTR_AIRWAY_SUMMARY_NIGHTS]: from.until(to).days + 1,
-        [ATTR_AIRWAY_SUMMARY_BUCKETS]: buckets.length,
-        [ATTR_AIRWAY_SUMMARY_RECOMPUTED]: cutBuckets.length,
-      });
-
-      return this.runner
-        .run(
-          [
-            { text: NIGHTS, values: bounds },
-            { text: USED_DAYS, values: bounds },
-            {
-              text: STORED_PERCENTILES,
-              values: [step, startOf(from, step).toString(), to.toString()],
-            },
-            {
-              text: CUT_PERCENTILES,
-              values: [
-                dates(({ start }) => start),
-                dates((bucket) => bucket.from),
-                dates((bucket) => bucket.to),
-              ],
-            },
-          ],
-          signal,
-        )
-        .map(([nights, usedDays, stored, cut]): RangeSummary => ({
-          ...range,
-          buckets: toBuckets(buckets, step, {
-            nights: toNightValues(nights.rows),
-            usedDays: usedDays.rows.flatMap(([day]) =>
-              day instanceof Temporal.PlainDate ? [day] : [],
-            ),
-            stored: toPercentileRows(stored.rows),
-            cut: toPercentileRows(cut.rows),
-          }),
-          link: new URL(trendsLink(range), this.publicUrl).href,
-        }));
+    span.setAttributes({
+      [ATTR_AIRWAY_SUMMARY_POOL]: this.runner.pool,
+      [ATTR_AIRWAY_SUMMARY_STEP]: step,
+      [ATTR_AIRWAY_SUMMARY_NIGHTS]: from.until(to).days + 1,
+      [ATTR_AIRWAY_SUMMARY_BUCKETS]: buckets.length,
+      [ATTR_AIRWAY_SUMMARY_RECOMPUTED]: cutBuckets.length,
     });
+
+    return this.runner
+      .run(
+        [
+          { text: NIGHTS, values: bounds },
+          { text: USED_DAYS, values: bounds },
+          {
+            text: STORED_PERCENTILES,
+            values: [step, startOf(from, step).toString(), to.toString()],
+          },
+          {
+            text: CUT_PERCENTILES,
+            values: [
+              dates(({ start }) => start),
+              dates((bucket) => bucket.from),
+              dates((bucket) => bucket.to),
+            ],
+          },
+        ],
+        signal,
+      )
+      .map(([nights, usedDays, stored, cut]): RangeSummary => ({
+        ...range,
+        buckets: toBuckets(buckets, step, {
+          nights: toNightValues(nights.rows),
+          usedDays: usedDays.rows.flatMap(([day]) =>
+            day instanceof Temporal.PlainDate ? [day] : [],
+          ),
+          stored: toPercentileRows(stored.rows),
+          cut: toPercentileRows(cut.rows),
+        }),
+        link: new URL(trendsLink(range), this.publicUrl).href,
+      }));
   }
 }

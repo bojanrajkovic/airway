@@ -340,7 +340,7 @@ flowchart TD
 - **Series cap.** `run` adds a limit of 10,001 rows (`WEB_ROW_LIMIT` + 1) to the series statement. When the statement returns the extra row, `run` drops it and marks the result truncated. The rows are in rank order, so the dropped rows are buckets of the lowest-ranked groups.
 - **Units.** `run` converts the totals and the series values to display units.
 
-The `query.run` span records the pool, the dataset, the number of nights, the number of filters, breakdowns, calculations, havings, and orders, the granularity, the number of groups and series rows, `truncated`, and `derived_version`. It never records a filter's or a having's value.
+The `QueryService.run` span records the pool, the dataset, the number of nights, the number of filters, breakdowns, calculations, havings, and orders, the granularity, the number of groups and series rows, `truncated`, and `derived_version`. It never records a filter's or a having's value.
 
 ### Bucket rows
 
@@ -365,7 +365,7 @@ limit $7::int4
 - **Bucket.** With a bucket, the statement compares the series' [bucket expression](#series) with the bucket's start. The two 01:00 hours of a fall-back night start at different instants, so each lists only its own rows. `compileRows` also narrows the night range to the nights that can hold the bucket: the night of the bucket's date and the one before for an instant, and the bucket's own nights for a date. Without a bucket, the rows come from the whole night range.
 - **Order and limit.** Rows are ordered by `ts`, or by `night` for the `nights` dataset. The statement returns up to 101 rows. `rows` keeps 100 and marks the result truncated when there was one more.
 
-`rows` returns a `BucketRows`. Each row has its values in display units, its `night`, and its `ts`. A row of the `nights` dataset covers a whole night, so its `ts` is null. The `query.rows` span records the pool, the dataset, the number of filters and breakdowns, whether the selection had a bucket, the number of rows, and `truncated`.
+`rows` returns a `BucketRows`. Each row has its values in display units, its `night`, and its `ts`. A row of the `nights` dataset covers a whole night, so its `ts` is null. The `QueryService.rows` span records the pool, the dataset, the number of filters and breakdowns, whether the selection had a bucket, the number of rows, and `truncated`.
 
 ## Running SQL
 
@@ -459,7 +459,7 @@ Each result column has a name and a kind. The kind comes from the column's Postg
 
 A builder query converts its numbers to display units. `SqlService.run` returns them in [stored units](data-model.md#units), as the tables hold them.
 
-Each call runs in a `sql.run` span with these attributes:
+Each call runs in a `SqlService.run` span with these attributes:
 
 | Attribute | Value |
 |---|---|
@@ -506,7 +506,7 @@ The short-link and history methods each run in a span:
 |---|---|
 | `LinkStore.shorten` | `airway.link.kind` (`spec` or `sql`) and `airway.link.code` |
 | `LinkStore.resolve` | `airway.link.code`, and `airway.link.kind` when the code has a link |
-| `history.record` | `airway.link.code`, `airway.channel`, `airway.history.rows`, and `airway.history.truncated` |
-| `history.list` | `airway.history.entries`, the number of runs on the page |
+| `HistoryStore.record` | `airway.link.code`, `airway.channel`, `airway.history.rows`, and `airway.history.truncated` |
+| `HistoryStore.list` | `airway.history.entries`, the number of runs on the page |
 
 A span that fails has the error's kind as `error.type`, such as `code_collision`, `not_found`, or `unavailable`.

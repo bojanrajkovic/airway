@@ -18,7 +18,7 @@ import {
   ATTR_AIRWAY_NOTE_ID,
 } from "../attributes.ts";
 import type { Logger } from "../logger.ts";
-import { inSpanAsync } from "../telemetry.ts";
+import { currentSpan, Traced } from "../telemetry.ts";
 
 /** Holds the fields of a note that `validateNote` checks. */
 export type CheckedNote = Pick<
@@ -146,7 +146,7 @@ export class NotesService {
     private readonly db: NodePgDatabase,
     { logger, timeZone, publicUrl }: NotesOptions,
   ) {
-    this.log = logger.child({ module: "notes" });
+    this.log = logger.child({ module: "NotesService" });
     this.zone = timeZone;
     this.publicUrl = publicUrl;
   }
@@ -203,58 +203,57 @@ export class NotesService {
   }
 
   /** Writes a note with `author` as its author. Postgres sets the ID and the creation time. */
+  @Traced()
   add(input: AddNote, author: Author): ResultAsync<Note, NoteError> {
-    return inSpanAsync("notes.add", (span) => {
-      span.setAttributes({
-        [ATTR_AIRWAY_NOTE_CATEGORY]: input.category,
-        [ATTR_AIRWAY_CHANNEL]: author.channel,
-      });
-
-      const note = {
-        firstNight: input.firstNight,
-        lastNight: input.lastNight ?? null,
-        datePrecision: input.datePrecision ?? DatePrecision.Day,
-        startsAt: input.startsAt ?? null,
-        endsAt: input.endsAt ?? null,
-        category: input.category,
-      };
-
-      return this.validate(note)
-        .asyncAndThen(() =>
-          this.attempt(
-            this.db
-              .insert(notes)
-              .values({
-                ...input,
-                authorEmail: author.email,
-                authorName: author.name,
-                authorChannel: author.channel,
-              })
-              .returning(),
-          ),
-        )
-        .andThen(this.first)
-        .map((note) => {
-          span.setAttribute(ATTR_AIRWAY_NOTE_ID, note.id);
-
-          return note;
-        });
+    const span = currentSpan();
+    span.setAttributes({
+      [ATTR_AIRWAY_NOTE_CATEGORY]: input.category,
+      [ATTR_AIRWAY_CHANNEL]: author.channel,
     });
+
+    const note = {
+      firstNight: input.firstNight,
+      lastNight: input.lastNight ?? null,
+      datePrecision: input.datePrecision ?? DatePrecision.Day,
+      startsAt: input.startsAt ?? null,
+      endsAt: input.endsAt ?? null,
+      category: input.category,
+    };
+
+    return this.validate(note)
+      .asyncAndThen(() =>
+        this.attempt(
+          this.db
+            .insert(notes)
+            .values({
+              ...input,
+              authorEmail: author.email,
+              authorName: author.name,
+              authorChannel: author.channel,
+            })
+            .returning(),
+        ),
+      )
+      .andThen(this.first)
+      .map((note) => {
+        span.setAttribute(ATTR_AIRWAY_NOTE_ID, note.id);
+
+        return note;
+      });
   }
 
   /** Returns the note with this ID. A deleted note has `deletedAt` set. */
+  @Traced()
   get(id: number): ResultAsync<Note, NoteError> {
-    return inSpanAsync("notes.get", (span) => {
-      span.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
+    currentSpan().setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
-      return this.attempt(
-        this.db
-          .select()
-          .from(notes)
-          .where(eq(notes.id, id))
-          .then((rows) => rows),
-      ).andThen(this.first);
-    });
+    return this.attempt(
+      this.db
+        .select()
+        .from(notes)
+        .where(eq(notes.id, id))
+        .then((rows) => rows),
+    ).andThen(this.first);
   }
 
   /**
@@ -262,28 +261,29 @@ export class NotesService {
    * first. It leaves out deleted notes. A note dated to a month or year overlaps every night in
    * that period.
    */
+  @Traced()
   list({ from, to, category }: ListNotes): ResultAsync<Note[], NoteError> {
-    return inSpanAsync("notes.list", (span) =>
-      this.attempt(
-        this.db
-          .select()
-          .from(notes)
-          .where(
-            and(
-              isNull(notes.deletedAt),
-              category === undefined ? undefined : eq(notes.category, category),
-              from === undefined ? undefined : sql`${periodEnd} >= ${from.toString()}::date`,
-              to === undefined ? undefined : lte(notes.firstNight, to),
-            ),
-          )
-          .orderBy(desc(notes.firstNight), desc(notes.id))
-          .then((rows) => rows),
-      ).map((found) => {
-        span.setAttribute(ATTR_AIRWAY_NOTES_COUNT, found.length);
+    const span = currentSpan();
 
-        return found;
-      }),
-    );
+    return this.attempt(
+      this.db
+        .select()
+        .from(notes)
+        .where(
+          and(
+            isNull(notes.deletedAt),
+            category === undefined ? undefined : eq(notes.category, category),
+            from === undefined ? undefined : sql`${periodEnd} >= ${from.toString()}::date`,
+            to === undefined ? undefined : lte(notes.firstNight, to),
+          ),
+        )
+        .orderBy(desc(notes.firstNight), desc(notes.id))
+        .then((rows) => rows),
+    ).map((found) => {
+      span.setAttribute(ATTR_AIRWAY_NOTES_COUNT, found.length);
+
+      return found;
+    });
   }
 
   /**
@@ -291,70 +291,67 @@ export class NotesService {
    * as it will be after the change. It returns `not_found` for a deleted note until the note is
    * restored.
    */
+  @Traced()
   update({ id, ...patch }: UpdateNote, author: Author): ResultAsync<Note, NoteError> {
-    return inSpanAsync("notes.update", (span) => {
-      span.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
+    const span = currentSpan();
+    span.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
-      // The row lock makes a second edit of the same note wait, so each edit checks the fields that
-      // the edit before it saved.
-      const edit = this.db.transaction(async (tx) => {
-        const rows = await tx
-          .select()
-          .from(notes)
-          .where(and(eq(notes.id, id), isNull(notes.deletedAt)))
-          .for("update");
+    // The row lock makes a second edit of the same note wait, so each edit checks the fields that
+    // the edit before it saved.
+    const edit = this.db.transaction(async (tx) => {
+      const rows = await tx
+        .select()
+        .from(notes)
+        .where(and(eq(notes.id, id), isNull(notes.deletedAt)))
+        .for("update");
 
-        return await this.first(rows)
-          .andThen((stored) => this.validate(merge(stored, patch), stored))
-          .asyncAndThen(() =>
-            ResultAsync.fromSafePromise(
-              tx
-                .update(notes)
-                .set({
-                  ...patch,
-                  updatedAt: sql`now()`,
-                  updatedByEmail: author.email,
-                  updatedByName: author.name,
-                })
-                .where(eq(notes.id, id))
-                .returning(),
-            ),
-          )
-          .andThen(this.first);
-      });
-
-      return this.attempt(edit)
-        .andThen((edited) => edited)
-        .map((note) => {
-          span.setAttribute(ATTR_AIRWAY_NOTE_CATEGORY, note.category);
-
-          return note;
-        });
+      return await this.first(rows)
+        .andThen((stored) => this.validate(merge(stored, patch), stored))
+        .asyncAndThen(() =>
+          ResultAsync.fromSafePromise(
+            tx
+              .update(notes)
+              .set({
+                ...patch,
+                updatedAt: sql`now()`,
+                updatedByEmail: author.email,
+                updatedByName: author.name,
+              })
+              .where(eq(notes.id, id))
+              .returning(),
+          ),
+        )
+        .andThen(this.first);
     });
+
+    return this.attempt(edit)
+      .andThen((edited) => edited)
+      .map((note) => {
+        span.setAttribute(ATTR_AIRWAY_NOTE_CATEGORY, note.category);
+
+        return note;
+      });
   }
 
   /** Marks the note deleted and returns it. A second call leaves `deleted_at` at the first time. */
+  @Traced()
   remove(id: number): ResultAsync<Note, NoteError> {
-    return this.setDeleted("notes.remove", id, sql`coalesce(${notes.deletedAt}, now())`);
+    return this.setDeleted(id, sql`coalesce(${notes.deletedAt}, now())`);
   }
 
   /** Sets `deleted_at` to null and returns the note. It returns a live note unchanged. */
+  @Traced()
   restore(id: number): ResultAsync<Note, NoteError> {
-    return this.setDeleted("notes.restore", id, null);
+    return this.setDeleted(id, null);
   }
 
-  private setDeleted(
-    span: string,
-    id: number,
-    deletedAt: SQL | null,
-  ): ResultAsync<Note, NoteError> {
-    return inSpanAsync(span, (active) => {
-      active.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
+  /** Sets the note's `deleted_at`, returns the note, and records its ID on the caller's span. */
+  private setDeleted(id: number, deletedAt: SQL | null): ResultAsync<Note, NoteError> {
+    currentSpan().setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
-      return this.attempt(
-        this.db.update(notes).set({ deletedAt }).where(eq(notes.id, id)).returning(),
-      ).andThen(this.first);
-    });
+    return this.attempt(
+      this.db.update(notes).set({ deletedAt }).where(eq(notes.id, id)).returning(),
+    ).andThen(this.first);
   }
 }
 

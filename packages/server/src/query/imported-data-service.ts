@@ -1,6 +1,6 @@
 // Reads the device model, the night range, and the version that the last import wrote to derived.
 import { errAsync, okAsync, type ResultAsync } from "neverthrow";
-import { inSpanAsync } from "../telemetry.ts";
+import { Traced } from "../telemetry.ts";
 import type { QueryRunner, RunError } from "./run.ts";
 
 /** Describes the imported data. Every field is null until the first import finishes. */
@@ -28,8 +28,9 @@ export class ImportedDataService {
   constructor(private readonly runner: QueryRunner) {}
 
   /** Reads the device model, the night range, and `derived_version` in one statement. */
+  @Traced()
   read(signal: AbortSignal): ResultAsync<Imported, RunError> {
-    return inSpanAsync("imported.read", () =>
+    return (
       this.runner
         .run([{ text: STATEMENT }], signal)
         .map(([{ rows }]): Imported => {
@@ -46,7 +47,7 @@ export class ImportedDataService {
         // Before the first rebuild, the derived tables don't exist and the statement fails.
         .orElse((error) =>
           error.kind === "sql_error" ? okAsync(NOTHING_IMPORTED) : errAsync(error),
-        ),
+        )
     );
   }
 }
