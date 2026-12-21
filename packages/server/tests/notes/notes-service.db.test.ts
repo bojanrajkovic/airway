@@ -1,4 +1,3 @@
-import { Writable } from "node:stream";
 import { Channel, type Author } from "@airway/contract/author";
 import type { AddNote } from "@airway/contract/notes/api";
 import { notes as notesTable } from "@airway/contract/notes/schema";
@@ -8,6 +7,7 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { pino, type Logger } from "pino";
 import { describe, expect } from "vitest";
 import { NotesService } from "../../src/notes/notes-service.ts";
+import { capturingLogger } from "../support/cpap-folder.ts";
 import { notesPools } from "../support/notes.ts";
 
 const SAM: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Web };
@@ -103,14 +103,8 @@ describe("NotesService.add", () => {
   });
 
   test("logs a failed insert's constraint and leaves the body out", async ({ databaseUrl }) => {
-    const lines: string[] = [];
-    const sink = new Writable({
-      write(chunk: Buffer, _encoding, done) {
-        lines.push(chunk.toString());
-        done();
-      },
-    });
-    const notes = await notesOn(databaseUrl, pino(sink));
+    const { logger, lines } = capturingLogger();
+    const notes = await notesOn(databaseUrl, logger);
     // The input schema refuses a body this long, so the service receives one only through a bug.
     const body = "marker-text ".repeat(MAX_BODY_LENGTH);
 
@@ -118,8 +112,8 @@ describe("NotesService.add", () => {
 
     expect(error.kind).toBe("unavailable");
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('"constraint":"notes_body_length"');
-    expect(lines[0]).not.toContain("marker-text");
+    expect(lines[0]).toMatchObject({ failure: { constraint: "notes_body_length" } });
+    expect(JSON.stringify(lines[0])).not.toContain("marker-text");
   });
 });
 

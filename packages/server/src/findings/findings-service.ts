@@ -28,7 +28,7 @@ import {
 } from "../attributes.ts";
 import type { LinkError, LinkStore } from "../links/link-store.ts";
 import type { Logger } from "../logger.ts";
-import { describeFailure } from "../notes/notes-service.ts";
+import { noteRow } from "../notes/notes-service.ts";
 import { cutRows, toTable } from "../query/agent-table.ts";
 import type { QueryService } from "../query/query-service.ts";
 import type { RunError } from "../query/run.ts";
@@ -110,10 +110,8 @@ export class FindingsService {
   }
 
   private attempt<T>(work: Promise<T>): ResultAsync<T, FindingError> {
-    return ResultAsync.fromPromise(work, (error): FindingError => {
-      const { cause, failure } = describeFailure(error);
-
-      this.log.error({ failure }, "findings statement failed");
+    return ResultAsync.fromPromise(work, (cause): FindingError => {
+      this.log.error({ failure: cause }, "findings statement failed");
 
       return { kind: "unavailable", cause };
     });
@@ -179,15 +177,17 @@ export class FindingsService {
           this.db.transaction(async (tx) => {
             const [note] = await tx
               .insert(notes)
-              .values({
-                firstNight: nights.from,
-                lastNight: nights.from.equals(nights.to) ? null : nights.to,
-                category: NoteCategory.Finding,
-                body,
-                authorEmail: author.email,
-                authorName: author.name,
-                authorChannel: author.channel,
-              })
+              .values(
+                noteRow(
+                  {
+                    firstNight: nights.from,
+                    lastNight: nights.from.equals(nights.to) ? null : nights.to,
+                    category: NoteCategory.Finding,
+                    body,
+                  },
+                  author,
+                ),
+              )
               .returning();
             if (note === undefined) {
               // Throwing rolls the transaction back.
