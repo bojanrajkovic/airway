@@ -21,7 +21,7 @@ catalog:
   "@opentelemetry/sdk-metrics": 3.2.0
   "@opentelemetry/sdk-node": 0.303.0
   "@opentelemetry/sdk-trace": 3.2.0
-  "@playwright/test": 1.66.0
+  "@playwright/test": 1.66.1
   "@rolldown/plugin-babel": 0.3.2
   "@stylistic/eslint-plugin": 6.1.0
   "@tanstack/react-query": 5.108.8
@@ -62,7 +62,7 @@ catalog:
   pino: 10.4.0
   piscina: 5.4.0
   pino-pretty: 13.2.0
-  playwright: 1.66.0
+  playwright: 1.66.1
   postcss: 8.5.35
   react: 19.3.1
   react-aria-components: 1.23.0
