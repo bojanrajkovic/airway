@@ -114,7 +114,7 @@ const invalid = (reason: keyof typeof MESSAGES): NoteError => ({
 const periodEnd = sql`(date_trunc(${notes.datePrecision}, coalesce(${notes.lastNight}, ${notes.firstNight})::timestamp)
   + ('1 ' || ${notes.datePrecision})::interval)::date - 1`;
 
-/** Returns the row to insert for `note`, with `author` in its three author columns. */
+/** Returns the row to insert for `note`, with the three author columns set from `author`. */
 export const noteRow = (
   note: Omit<typeof notes.$inferInsert, "authorEmail" | "authorName" | "authorChannel">,
   author: Author,
