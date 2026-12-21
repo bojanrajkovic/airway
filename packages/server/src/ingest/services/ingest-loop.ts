@@ -128,7 +128,7 @@ export function afterPoll(kind: PollOutcome["kind"]): AfterPoll {
  *
  * `lockTimeout` sets how long a rebuild waits for the advisory lock. Tests shorten it.
  */
-export class Ingest implements AsyncDisposable {
+export class IngestLoop implements AsyncDisposable {
   private readonly log: Logger;
   private readonly loop = new Loop(
     async () => await this.pass(),
@@ -144,7 +144,7 @@ export class Ingest implements AsyncDisposable {
     private readonly poller: Pick<Poller, "poll">,
     private readonly lockTimeout = LOCK_TIMEOUT,
   ) {
-    this.log = logger.child({ module: "Ingest" });
+    this.log = logger.child({ module: "IngestLoop" });
   }
 
   /** Schedules the first pass for the next timer tick. */

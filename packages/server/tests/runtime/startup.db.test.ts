@@ -5,10 +5,9 @@ import { fileURLToPath } from "node:url";
 import { poolsForFakeTimers, testApp } from "../support/core.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import { test, withClient } from "@airway/testing/postgres";
-import { NotesMigrator } from "../../src/db/migrate.ts";
+import { MIGRATION_RETRY, NotesMigrator } from "../../src/db/migrate.ts";
 import { databaseReasons } from "../../src/db/module.ts";
 import type { Pools } from "../../src/db/pools.ts";
-import { RETRY } from "../../src/ingest/services/startup.ts";
 import { ReadinessCheck } from "../../src/runtime/startup.ts";
 import { folderImport, syntheticFolder, type FolderImport } from "../support/cpap-folder.ts";
 import { testIngestLoop } from "../support/ingest.ts";
@@ -139,7 +138,7 @@ test("retries a failed migration run after the retry wait", async ({ databaseUrl
   });
 
   await cp(migrationsFolder, folder, { recursive: true });
-  await vi.advanceTimersByTimeAsync(RETRY.total("milliseconds"));
+  await vi.advanceTimersByTimeAsync(MIGRATION_RETRY.total("milliseconds"));
   await vi.waitFor(
     async () => {
       expect(await (await fetch("/readyz")).json()).toEqual({ status: "ready" });

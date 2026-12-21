@@ -98,7 +98,7 @@ const importedVersions = (client: pg.ClientBase): ResultAsync<ImportedFile[], Qu
  * stores the files it has seen, the poll count, and the last poll's count of nights older than
  * STR.edf's first used day between polls. After a `derived_empty` poll, it clears the files it has
  * seen, because the rebuild that follows writes `files` rows only for the nights it imports.
- * `Ingest` calls `poll()` and decides when to poll again.
+ * `IngestLoop` calls `poll()` and decides when to poll again.
  *
  * Each poll takes airway's advisory lock in try mode. When another session holds the lock, the poll
  * ends as `skipped`. When the poll takes the lock, it runs `importFolder` against derived. After
