@@ -66,6 +66,27 @@ export type IngestStatus =
   | { kind: "ready" }
   | { kind: "blocked"; reason: StartupError["kind"] | "pass_threw" };
 
+/** A reason that /readyz reports while queries can't read derived. */
+export type IngestNotReady =
+  | { kind: "derived_rebuilding" }
+  | { kind: "derived_blocked"; reason: Extract<IngestStatus, { kind: "blocked" }>["reason"] };
+
+/**
+ * Returns the reason that /readyz reports for the ingest loop. A loop that is blocked while queries
+ * read the old tables is ready, so it returns an empty list whenever `queryable` is true.
+ */
+export function ingestReasons(queryable: boolean, status: IngestStatus): IngestNotReady[] {
+  if (queryable) {
+    return [];
+  }
+
+  return [
+    status.kind === "blocked"
+      ? { kind: "derived_blocked", reason: status.reason }
+      : { kind: "derived_rebuilding" },
+  ];
+}
+
 /** Names what the ingest loop does on its next pass: decide and rebuild, or poll. */
 type Phase = "starting" | "polling";
 
@@ -138,6 +159,11 @@ export class Ingest implements AsyncDisposable {
 
   status(): IngestStatus {
     return this.current;
+  }
+
+  /** Returns the reason that /readyz reports while queries can't read derived. */
+  notReady(): IngestNotReady[] {
+    return ingestReasons(this.serving, this.current);
   }
 
   /** Reads derived.meta, decides whether to rebuild, and rebuilds if so. */

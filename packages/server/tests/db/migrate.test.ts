@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkMigrations } from "../../src/db/migrate.ts";
+import { checkMigrations, migrationReasons } from "../../src/db/migrate.ts";
 
 describe("checkMigrations", () => {
   it.each([
@@ -18,5 +18,20 @@ describe("checkMigrations", () => {
     },
   ])("returns $expected.kind when $name", ({ applied, known, expected }) => {
     expect(checkMigrations(applied, known)).toEqual(expected);
+  });
+});
+
+describe("migrationReasons", () => {
+  it.each([
+    { name: "a run succeeded", kind: "done", expected: [] },
+    { name: "a run is in flight", kind: "migrating", expected: [{ kind: "notes_migrating" }] },
+    { name: "a migration failed", kind: "failed", expected: [{ kind: "migration_failed" }] },
+    {
+      name: "the database has a migration from a newer image",
+      kind: "unknown",
+      expected: [{ kind: "unknown_migration" }],
+    },
+  ] as const)("returns the unmet check when $name", ({ kind, expected }) => {
+    expect(migrationReasons({ kind })).toEqual(expected);
   });
 });

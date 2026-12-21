@@ -6,6 +6,7 @@ import { poolsForFakeTimers, testApp } from "../support/core.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import { test, withClient } from "@airway/testing/postgres";
 import { NotesMigrator } from "../../src/db/migrate.ts";
+import { databaseReasons } from "../../src/db/module.ts";
 import type { Pools } from "../../src/db/pools.ts";
 import { RETRY } from "../../src/ingest/services/startup.ts";
 import { ReadinessCheck } from "../../src/runtime/startup.ts";
@@ -43,7 +44,7 @@ async function fresh(databaseUrl: string): Promise<Fresh> {
     await db[Symbol.asyncDispose]();
   });
 
-  return { folder: { ...base, nightPool: { ...base.nightPool, ready: true } }, pools: db };
+  return { folder: { ...base, nightPool: { ...base.nightPool, notReady: () => [] } }, pools: db };
 }
 
 /** Starts the server's startup work and returns a function that fetches `path` from its app. */
@@ -59,7 +60,12 @@ function started(
     await migrator[Symbol.asyncDispose]();
     await ingest[Symbol.asyncDispose]();
   });
-  const readiness = new ReadinessCheck(pools.api, folder.nightPool, migrator, ingest);
+  const readiness = new ReadinessCheck([
+    { notReady: async () => await databaseReasons(pools.api) },
+    folder.nightPool,
+    migrator,
+    ingest,
+  ]);
   const app = testApp(folder.core, pools, {
     webRoot: undefined,
     readiness: async () => await readiness.check(),

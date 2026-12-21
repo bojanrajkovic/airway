@@ -225,7 +225,7 @@ export const breathReader = (core: FolderReader): BreathReader =>
 /**
  * Returns a night pool that computes each night of `core`'s folder in the test's thread. It builds
  * the same classes that a worker thread builds, and fails every night for which `fails` returns
- * true. Its `ready` is false.
+ * true. It reports `night_pool_not_ready`.
  */
 export function inThreadNightPool(
   core: FolderReader,

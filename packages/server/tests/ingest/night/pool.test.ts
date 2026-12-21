@@ -61,20 +61,20 @@ export default async function (message) {
 `;
 
 describe("NightPool", () => {
-  it('sets ready after a worker returns "ready" for the warm-up', async () => {
+  it('reports night_pool_not_ready until a worker returns "ready" for the warm-up', async () => {
     const nights = pool(await worker(ECHO));
 
-    expect(nights.ready).toBe(false);
+    expect(nights.notReady()).toEqual([{ kind: "night_pool_not_ready" }]);
     await nights.warmUp();
-    expect(nights.ready).toBe(true);
+    expect(nights.notReady()).toEqual([]);
   });
 
-  it("leaves ready false when the worker can't load", async () => {
+  it("keeps reporting night_pool_not_ready when the worker can't load", async () => {
     const nights = pool(await worker(`throw new Error("can't load");`));
 
     await nights.warmUp();
 
-    expect(nights.ready).toBe(false);
+    expect(nights.notReady()).toEqual([{ kind: "night_pool_not_ready" }]);
   });
 
   it("sends the task to a worker and decodes its result", async () => {
@@ -141,7 +141,7 @@ export default async function () {
     await nights.warmUp();
     const result = (await nights.run(night))._unsafeUnwrap();
 
-    expect(nights.ready).toBe(true);
+    expect(nights.notReady()).toEqual([]);
     expect(result.night.equals(night.night)).toBe(true);
     expect(result.scored.events).toHaveLength(
       synthetic.rows.events.filter((row) => row.night.equals(night.night)).length,

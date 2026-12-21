@@ -13,6 +13,9 @@ import { decodeNight, encodeTask, type NightResult, type NightWire } from "./nig
 import type { WorkerData, WorkerMessage } from "./night-worker.ts";
 import type { NightFiles } from "./segments.ts";
 
+/** The reason that /readyz reports until the pool's warm-up succeeds. */
+export type NightPoolNotReady = { kind: "night_pool_not_ready" };
+
 /**
  * Resolves to a step's `EdfFileError`, or to `worker_failed` when a worker crashed or couldn't load.
  */
@@ -44,9 +47,9 @@ export class NightPool implements AsyncDisposable {
     this.log = logger.child({ module: "NightPool" });
   }
 
-  /** Becomes true when a worker returns `"ready"` for the warm-up. */
-  get ready(): boolean {
-    return this.warm;
+  /** Returns `night_pool_not_ready` until a worker returns `"ready"` for the warm-up. */
+  notReady(): NightPoolNotReady[] {
+    return this.warm ? [] : [{ kind: "night_pool_not_ready" }];
   }
 
   /** Starts the pool's first thread. */
@@ -73,8 +76,8 @@ export class NightPool implements AsyncDisposable {
   }
 
   /**
-   * Runs a warm-up task, which checks that a worker loads. On failure, it logs the error and leaves
-   * `ready` false.
+   * Runs a warm-up task, which checks that a worker loads. On failure, it logs the error, and
+   * `notReady()` keeps returning `night_pool_not_ready`.
    */
   async warmUp(): Promise<void> {
     await this.send({ kind: "warm_up" }).match(

@@ -34,8 +34,8 @@ const CONFIG: Config = {
 /** Holds the config, logger, and clock that a test passes to the class or module it builds. */
 export type TestCore = Pick<CoreModule, "config" | "logger" | "clock">;
 
-/** Holds the members of `NightPool` that tests use, `ready` and `run`. */
-export type TestNightPool = Pick<NightPool, "ready" | "run">;
+/** Holds the members of `NightPool` that tests use, `notReady` and `run`. */
+export type TestNightPool = Pick<NightPool, "notReady" | "run">;
 
 /** Returns a test core with a synthetic config, a silent logger, and a fixed clock. */
 export function testCore(overrides: Partial<TestCore> = {}): TestCore {
@@ -55,7 +55,7 @@ export const testPools = (): Pools => createPools(CONFIG, pino({ level: "silent"
 
 /** Stubs the night pool for tests that don't compute nights. Its `run` returns `worker_failed`. */
 export const noNightPool: TestNightPool = {
-  ready: false,
+  notReady: () => [{ kind: "night_pool_not_ready" }],
   run: () => errAsync({ kind: "worker_failed", cause: new Error("tests have no night pool") }),
 };
 

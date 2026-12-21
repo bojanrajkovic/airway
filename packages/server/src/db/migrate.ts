@@ -63,6 +63,21 @@ const readFolder = Result.fromThrowable(
  */
 export type MigrationStatus = { kind: "migrating" | "done" | "failed" | "unknown" };
 
+/** A reason that /readyz reports until the notes migrations finish. */
+export type MigrationNotReady = {
+  kind: "notes_migrating" | "migration_failed" | "unknown_migration";
+};
+
+const NOT_READY = {
+  migrating: "notes_migrating",
+  failed: "migration_failed",
+  unknown: "unknown_migration",
+} as const satisfies Record<Exclude<MigrationStatus["kind"], "done">, MigrationNotReady["kind"]>;
+
+/** Returns the reason that /readyz reports for `status`, and an empty list once a run succeeded. */
+export const migrationReasons = ({ kind }: MigrationStatus): MigrationNotReady[] =>
+  kind === "done" ? [] : [{ kind: NOT_READY[kind] }];
+
 /**
  * Runs the notes migrations in `folder` in the background until a run succeeds. It retries a failed
  * run after `RETRY`. After `unknown_migration`, it stops retrying, because a person has to deploy
@@ -96,9 +111,9 @@ export class NotesMigrator implements AsyncDisposable {
     this.loop.start();
   }
 
-  /** Returns the migration status that /readyz reports. */
-  status(): MigrationStatus {
-    return this.current;
+  /** Returns the reason that /readyz reports until a run succeeds. */
+  notReady(): MigrationNotReady[] {
+    return migrationReasons(this.current);
   }
 
   /**

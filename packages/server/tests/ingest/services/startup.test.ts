@@ -5,6 +5,8 @@ import { LOCK_RETRY_INTERVAL, POLL_INTERVAL } from "../../../src/ingest/services
 import {
   afterPoll,
   decideStartupRebuild,
+  ingestReasons,
+  type IngestStatus,
   type StartupDecision,
 } from "../../../src/ingest/services/startup.ts";
 
@@ -78,5 +80,31 @@ describe("afterPoll", () => {
 
     expect(next.phase).toBe(phase);
     expect(Temporal.Duration.compare(next.wait, wait)).toBe(0);
+  });
+});
+
+describe("ingestReasons", () => {
+  test.each<{ name: string; queryable: boolean; status: IngestStatus; expected: unknown[] }>([
+    { name: "derived is current", queryable: true, status: { kind: "ready" }, expected: [] },
+    {
+      name: "a rebuild is running and derived can't be queried",
+      queryable: false,
+      status: { kind: "rebuilding" },
+      expected: [{ kind: "derived_rebuilding" }],
+    },
+    {
+      name: "the ingest loop is blocked",
+      queryable: false,
+      status: { kind: "blocked", reason: "nights_dropped" },
+      expected: [{ kind: "derived_blocked", reason: "nights_dropped" }],
+    },
+    {
+      name: "the ingest loop is blocked while queries read the old tables",
+      queryable: true,
+      status: { kind: "blocked", reason: "nights_dropped" },
+      expected: [],
+    },
+  ])("returns the unmet check when $name", ({ queryable, status, expected }) => {
+    expect(ingestReasons(queryable, status)).toEqual(expected);
   });
 });
