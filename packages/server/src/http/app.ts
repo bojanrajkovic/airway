@@ -9,7 +9,7 @@ import { Hono, type Context } from "hono";
 import { requireAuthor, type AuthorEnv } from "../auth/middleware.ts";
 import { routes as mcpRoutes } from "../mcp/routes.ts";
 import type { AppContext } from "../runtime/context.ts";
-import { createServices } from "../runtime/services.ts";
+import type { Services } from "../runtime/services.ts";
 import type { Readiness } from "../runtime/startup.ts";
 import { createContext } from "../trpc/context.ts";
 import { appRouter } from "../trpc/router.ts";
@@ -35,10 +35,13 @@ const PUBLIC_FILE = "/:file{[\\w-]+\\.(?:png|svg|webmanifest)}";
  * Builds airway's HTTP app. To add a module that serves HTTP, mount its sub-app here with
  * `app.route(path, routes(ctx))`, before the deep-link fallback.
  */
-export function createApp(ctx: AppContext, { webRoot, readiness }: AppOptions): Hono {
+export function createApp(
+  ctx: AppContext,
+  services: Record<Channel, Services>,
+  { webRoot, readiness }: AppOptions,
+): Hono {
   const app = new Hono();
   const log = ctx.logger.child({ module: "http" });
-  const services = createServices(ctx);
 
   app.use(httpRoute);
   // Sets the header after the handler runs, so 404 and error responses include the policy too. The

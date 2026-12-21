@@ -30,7 +30,7 @@ async function clientWith(
       {
         services: {
           ...FAILING_SERVICES,
-          waveform: { [Channel.Web]: waveform, [Channel.Mcp]: waveform },
+          waveform,
         },
         author: AGENT,
         logger: pino({ level: "silent" }),

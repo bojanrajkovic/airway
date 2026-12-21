@@ -11,18 +11,9 @@ export const FAILING_SERVICES: ToolServices = {
     runSql: () => errAsync({ kind: "cancelled" }),
     runSpec: () => errAsync({ kind: "cancelled" }),
   },
-  imported: {
-    web: { read: () => errAsync({ kind: "cancelled" }) },
-    mcp: { read: () => errAsync({ kind: "cancelled" }) },
-  },
-  summary: {
-    web: { range: () => errAsync({ kind: "cancelled" }) },
-    mcp: { range: () => errAsync({ kind: "cancelled" }) },
-  },
-  waveform: {
-    web: { open: () => errAsync({ kind: "cancelled" }) },
-    mcp: { open: () => errAsync({ kind: "cancelled" }) },
-  },
+  imported: { read: () => errAsync({ kind: "cancelled" }) },
+  summary: { range: () => errAsync({ kind: "cancelled" }) },
+  waveform: { open: () => errAsync({ kind: "cancelled" }) },
   notes: {
     list: () => errAsync({ kind: "unavailable", cause: null }),
     add: () => errAsync({ kind: "unavailable", cause: null }),

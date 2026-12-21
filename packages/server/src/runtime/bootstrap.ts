@@ -1,13 +1,19 @@
 // Builds the process's long-lived objects for the server and for the rebuild command.
+import { Channel } from "@airway/contract/author";
 import { serve } from "@hono/node-server";
 import type { Hono } from "hono";
 import type { Config } from "../config.ts";
 import { DbModule } from "../db/module.ts";
+import { HistoryModule } from "../history/module.ts";
 import { createApp } from "../http/app.ts";
 import { IngestModule } from "../ingest/module.ts";
 import { NightPool } from "../ingest/night/pool.ts";
+import { LinksModule } from "../links/module.ts";
+import { NotesModule } from "../notes/module.ts";
+import { ChannelModule } from "./channel.ts";
 import type { AppContext } from "./context.ts";
 import { CoreModule } from "./core.ts";
+import { createServices, type Services } from "./services.ts";
 import { ReadinessCheck } from "./startup.ts";
 
 /**
@@ -44,10 +50,23 @@ export class Server implements AsyncDisposable {
       this.db.migrator,
       this.ingest.ingest,
     );
-    this.app = createApp(appContext(this.core, this.db, this.nightPool), {
-      webRoot: paths.webRoot,
-      readiness: async () => await readiness.check(),
-    });
+    const { pools } = this.db;
+    const links = new LinksModule(this.core, pools);
+    const history = new HistoryModule(this.core, pools);
+    const notes = new NotesModule(this.core, pools);
+    const services = (channel: Channel): Services =>
+      createServices(
+        new ChannelModule(this.core, pools, links, history, channel),
+        links,
+        history,
+        notes,
+      );
+
+    this.app = createApp(
+      appContext(this.core, this.db, this.nightPool),
+      { [Channel.Web]: services(Channel.Web), [Channel.Mcp]: services(Channel.Mcp) },
+      { webRoot: paths.webRoot, readiness: async () => await readiness.check() },
+    );
   }
 
   /**

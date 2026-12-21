@@ -2,8 +2,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../../src/http/app.ts";
-import { alwaysReady, testContext } from "../support/context.ts";
+import type { Hono } from "hono";
+import { alwaysReady, testContext, testApp } from "../support/context.ts";
 import { MCP_HOST, testIssuer, UI_HOST, type MintOptions } from "../support/tokens.ts";
 
 const issuer = testIssuer();
@@ -24,10 +24,10 @@ afterAll(async () => {
  * Builds the app with Pomerium checks on. The app fetches its keys from `jwksUrl`, which defaults
  * to the test issuer's JWKS.
  */
-function pomeriumApp(jwksUrl = issuer.jwksUrl()): ReturnType<typeof createApp> {
+function pomeriumApp(jwksUrl = issuer.jwksUrl()): Hono {
   const base = testContext({ clock: () => NOW });
 
-  return createApp(
+  return testApp(
     {
       ...base,
       config: {
@@ -130,7 +130,7 @@ describe("requireAuthor with Pomerium", () => {
 
 describe("requireAuthor with auth off", () => {
   it("lets a request with no token through", async () => {
-    const response = await createApp(testContext(), { webRoot, readiness: alwaysReady }).request(
+    const response = await testApp(testContext(), { webRoot, readiness: alwaysReady }).request(
       "/trpc/ping",
     );
 

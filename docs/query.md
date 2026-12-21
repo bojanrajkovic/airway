@@ -323,7 +323,7 @@ The tables hold [stored units](data-model.md#units), and a spec's numbers are in
 
 ## Running a query
 
-`QueryService.run(spec, signal)` in `packages/server/src/query/query-service.ts` runs a parsed spec and returns a `QueryResult` with the `derived_version` of the tables it read. `createServices` builds one `QueryService` on the `api` pool for the web app and one on the `agent` pool for agents.
+`QueryService.run(spec, signal)` in `packages/server/src/query/query-service.ts` runs a parsed spec and returns a `QueryResult` with the `derived_version` of the tables it read. `ChannelModule` builds one `QueryService` on the `api` pool for the web app and one on the `agent` pool for agents.
 
 ```mermaid
 flowchart TD
@@ -439,7 +439,7 @@ A connection goes back to its pool after a `sql_error` or a `timeout`, because b
 
 ### Raw SQL
 
-`SqlService.run(text, { cap, signal })` in `packages/server/src/sql/sql-service.ts` runs one statement from the SQL view or an agent, and returns a `SqlResult`. `createServices` in `packages/server/src/runtime/services.ts` builds one `SqlService` on the `api` pool for the web app and one on the `agent` pool for agents.
+`SqlService.run(text, { cap, signal })` in `packages/server/src/sql/sql-service.ts` runs one statement from the SQL view or an agent, and returns a `SqlResult`. `ChannelModule` builds one `SqlService` on the `api` pool for the web app and one on the `agent` pool for agents.
 
 `run` removes white space and semicolons from the end of the text, wraps it with `wrapStatement`, and runs it with `runStatements`. Only a statement that works inside `select * from (...)` runs: `SELECT`, `WITH ... SELECT`, `VALUES`, and `TABLE`. `EXPLAIN` and `SHOW` return Postgres's syntax error as a `sql_error`.
 

@@ -26,6 +26,6 @@ export const findingsRouter = router({
     .input(NoteId)
     .mutation(
       async ({ ctx, input }) =>
-        await toTRPC(ctx.services.findings.runNow(input.id, ctx.author.channel, ctx.signal), code),
+        await toTRPC(ctx.services.findings.runNow(input.id, ctx.signal), code),
     ),
 });

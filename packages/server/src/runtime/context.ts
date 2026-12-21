@@ -4,9 +4,9 @@ import type { NightPool } from "../ingest/night/pool.ts";
 import type { Logger } from "../logger.ts";
 
 /**
- * `AppContext` is the context object that ingest and the API share. `Server` and `runRebuild` build
- * it from `CoreModule`, `DbModule`, and the night pool, and pass the whole object to each service,
- * along with the service's own arguments. Each module logs through `logger.child({ module })`.
+ * The HTTP code reads the config, the logger, the clock, the database pools, and the night pool from
+ * `AppContext`. `Server` builds it from `CoreModule`, `DbModule`, and the night pool, and passes it
+ * to `createApp`. A function that takes the context logs through `ctx.logger.child({ module })`.
  */
 export type AppContext = {
   config: Config;

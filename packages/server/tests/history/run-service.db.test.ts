@@ -44,33 +44,33 @@ type Fakes = {
   sql?: RunError;
 };
 
-type Harness = { runs: RunService; history: HistoryStore; caps: number[] };
+type Harness = { runs: Record<Channel, RunService>; history: HistoryStore; caps: number[] };
 
-/** Builds `RunService` on real links and history, with query and SQL services that return fixed results. */
+/** Builds a `RunService` for each channel with real links and history, and with query and SQL services that return fixed results. */
 async function runsOn(databaseUrl: string, fail: Fakes = {}): Promise<Harness> {
   const pools = await notesPools(databaseUrl);
   const logger = pino({ level: "silent" });
   const history = new HistoryStore(pools.write.db, logger);
   const caps: number[] = [];
-  const query: RunServiceDependencies["query"][Channel] = {
+  const query: RunServiceDependencies["query"] = {
     run: () =>
       fail.query === undefined
         ? okAsync({ result: RESULT, derivedVersion: 1 })
         : errAsync(fail.query),
   };
-  const sql: RunServiceDependencies["sql"][Channel] = {
+  const sql: RunServiceDependencies["sql"] = {
     run: (_text, { cap }) => {
       caps.push(cap);
 
       return fail.sql === undefined ? okAsync(TABLE) : errAsync(fail.sql);
     },
   };
-  const runs = new RunService({
-    query: { [Channel.Web]: query, [Channel.Mcp]: query },
-    sql: { [Channel.Web]: sql, [Channel.Mcp]: sql },
-    links: new LinkStore(pools.write.db, new URL("https://airway.example.test"), logger),
-    history,
-  });
+  const links = new LinkStore(pools.write.db, new URL("https://airway.example.test"), logger);
+  const dependencies = { query, sql, links, history };
+  const runs = {
+    [Channel.Web]: new RunService(dependencies, Channel.Web),
+    [Channel.Mcp]: new RunService(dependencies, Channel.Mcp),
+  };
 
   return { runs, history, caps };
 }
@@ -90,7 +90,7 @@ describe("RunService", () => {
   }) => {
     const { runs, history } = await runsOn(databaseUrl);
 
-    const result = (await runs.runSpec(SPEC, SAM, never()))._unsafeUnwrap();
+    const result = (await runs[SAM.channel].runSpec(SPEC, SAM, never()))._unsafeUnwrap();
     const { entries } = (await history.list({ limit: 50 }))._unsafeUnwrap();
 
     expect(result.groups).toEqual(RESULT.groups);
@@ -113,8 +113,10 @@ describe("RunService", () => {
   }) => {
     const { runs, history, caps } = await runsOn(databaseUrl);
 
-    const result = (await runs.runSql("select n from numbers", AGENT, never()))._unsafeUnwrap();
-    await runs.runSql("select n from numbers", SAM, never());
+    const result = (
+      await runs[AGENT.channel].runSql("select n from numbers", AGENT, never())
+    )._unsafeUnwrap();
+    await runs[SAM.channel].runSql("select n from numbers", SAM, never());
     const { entries } = (await history.list({ limit: 50 }))._unsafeUnwrap();
 
     expect(result.rows).toEqual(TABLE.rows);
@@ -134,8 +136,12 @@ describe("RunService", () => {
     async (error, { databaseUrl }) => {
       const { runs } = await runsOn(databaseUrl, { query: error, sql: error });
 
-      expect((await runs.runSpec(SPEC, SAM, never()))._unsafeUnwrapErr()).toEqual(error);
-      expect((await runs.runSql("select 1", SAM, never()))._unsafeUnwrapErr()).toEqual(error);
+      expect((await runs[SAM.channel].runSpec(SPEC, SAM, never()))._unsafeUnwrapErr()).toEqual(
+        error,
+      );
+      expect((await runs[SAM.channel].runSql("select 1", SAM, never()))._unsafeUnwrapErr()).toEqual(
+        error,
+      );
       expect(await count(databaseUrl, "query_history")).toBe(0);
     },
   );
@@ -146,9 +152,9 @@ describe("HistoryStore.list", () => {
     databaseUrl,
   }) => {
     const { runs, history } = await runsOn(databaseUrl);
-    await runs.runSql("select 1", SAM, never());
-    await runs.runSpec(SPEC, SAM, never());
-    await runs.runSql("select 3", SAM, never());
+    await runs[SAM.channel].runSql("select 1", SAM, never());
+    await runs[SAM.channel].runSpec(SPEC, SAM, never());
+    await runs[SAM.channel].runSql("select 3", SAM, never());
 
     const first = (await history.list({ limit: 2 }))._unsafeUnwrap();
     const second = (

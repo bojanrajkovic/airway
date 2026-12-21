@@ -8,9 +8,8 @@ import { getRequestListener } from "@hono/node-server";
 import { SpanKind } from "@opentelemetry/api";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createApp } from "../../src/http/app.ts";
 import { instrumentations } from "../../src/instrument.ts";
-import { alwaysReady, testContext } from "../support/context.ts";
+import { alwaysReady, testContext, testApp } from "../support/context.ts";
 
 const { spans } = inMemoryTelemetry({ instrumentations: await instrumentations() });
 
@@ -19,7 +18,7 @@ let webRoot = "";
 
 /** Serves `createApp` on a free port and resolves to the server's origin. */
 async function serve(root: string | undefined): Promise<string> {
-  const app = createApp(testContext(), { webRoot: root, readiness: alwaysReady });
+  const app = testApp(testContext(), { webRoot: root, readiness: alwaysReady });
   const listener = getRequestListener(app.fetch);
   const server = http.createServer((request, response) => void listener(request, response));
   servers.push(server);

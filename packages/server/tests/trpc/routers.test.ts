@@ -1,16 +1,18 @@
 import type { BucketRows, Finding, Note, Snapshot } from "@airway/contract/api/procedures";
 import type { QueryResult } from "@airway/contract/api/query";
 import type { SqlResult } from "@airway/contract/api/sql";
-import { Channel } from "@airway/contract/author";
+import { Channel, type Author } from "@airway/contract/author";
 import { DatePrecision, NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import { TRPCError } from "@trpc/server";
+import { Hono } from "hono";
 import { errAsync, okAsync, type ResultAsync } from "neverthrow";
 import { describe, expect, it } from "vitest";
 import type { FindingError } from "../../src/findings/findings-service.ts";
 import type { RunServiceError } from "../../src/history/run-service.ts";
 import type { NoteError } from "../../src/notes/notes-service.ts";
 import type { NightError } from "../../src/waveform/waveform-service.ts";
-import type { ApiServices } from "../../src/trpc/context.ts";
+import type { AuthorEnv } from "../../src/auth/middleware.ts";
+import { createContext, type ApiServices } from "../../src/trpc/context.ts";
 import { appRouter } from "../../src/trpc/router.ts";
 import { testContext } from "../support/context.ts";
 
@@ -69,9 +71,15 @@ const IMPORTED = {
   derivedVersion: 1,
 };
 
-type Harness = { caller: ReturnType<typeof appRouter.createCaller>; calls: string[] };
+const AUTHOR: Author = { email: "sam@example.test", name: "Sam", channel: Channel.Web };
 
-/** Calls the router with services that record each call. When `fail` is set, every service returns `fail` as its error. */
+type Harness = {
+  caller: ReturnType<typeof appRouter.createCaller>;
+  calls: string[];
+  services: ApiServices;
+};
+
+/** Returns a router caller for a web author, with services that record each call. When `fail` is set, every service returns `fail` as its error. */
 function harness(fail?: RunServiceError | NoteError | FindingError | NightError): Harness {
   const calls: string[] = [];
   const answer = <T>(name: string, value: T): ResultAsync<T, never> => {
@@ -85,11 +93,11 @@ function harness(fail?: RunServiceError | NoteError | FindingError | NightError)
     return errAsync(fail) as unknown as ResultAsync<T, never>;
   };
 
-  const query: ApiServices["query"][Channel] = {
+  const query: ApiServices["query"] = {
     run: () => answer("query.run", { result: RESULT, derivedVersion: 1 }),
     rows: () => answer("query.rows", ROWS),
   };
-  const summary: ApiServices["summary"][Channel] = {
+  const summary: ApiServices["summary"] = {
     range: (range) => answer("summary.range", { ...range, buckets: [], link: "" }),
     lastNight: () =>
       answer("summary.lastNight", {
@@ -98,14 +106,14 @@ function harness(fail?: RunServiceError | NoteError | FindingError | NightError)
       }),
     settingsChanges: () => answer("summary.settingsChanges", []),
   };
-  const waveform: ApiServices["waveform"][Channel] = {
+  const waveform: ApiServices["waveform"] = {
     night: ({ night }) =>
       answer("waveform.night", { night, sessions: [], segments: [], events: [] }),
   };
   const services: ApiServices = {
-    waveform: { [Channel.Web]: waveform, [Channel.Mcp]: waveform },
-    summary: { [Channel.Web]: summary, [Channel.Mcp]: summary },
-    query: { [Channel.Web]: query, [Channel.Mcp]: query },
+    waveform,
+    summary,
+    query,
     runs: {
       runSpec: () => answer("runs.runSpec", { ...RESULT, ...LINKS }),
       runSql: () => answer("runs.runSql", { ...TABLE, shortLink: LINKS.shortLink }),
@@ -125,25 +133,22 @@ function harness(fail?: RunServiceError | NoteError | FindingError | NightError)
       remove: () => answer("notes.remove", NOTE),
       restore: () => answer("notes.restore", NOTE),
     },
-    imported: {
-      [Channel.Web]: { read: () => answer("imported.read on web", IMPORTED) },
-      [Channel.Mcp]: { read: () => answer("imported.read on mcp", IMPORTED) },
-    },
+    imported: { read: () => answer(`imported.read on ${AUTHOR.channel}`, IMPORTED) },
     findings: {
       get: () => answer("findings.get", FINDING),
-      runNow: (_id, channel) => answer(`findings.runNow on ${channel}`, SNAPSHOT),
+      runNow: () => answer(`findings.runNow on ${AUTHOR.channel}`, SNAPSHOT),
     },
   };
   const app = testContext();
   const caller = appRouter.createCaller({
     app,
     services,
-    author: { email: "sam@example.test", name: "Sam", channel: Channel.Web },
+    author: AUTHOR,
     signal: new AbortController().signal,
     log: app.logger,
   });
 
-  return { caller, calls };
+  return { caller, calls, services };
 }
 
 /** Returns the tRPC error that a call rejects with. */
@@ -367,4 +372,28 @@ describe("the findings router", () => {
     expect((await failure(caller.findings.get({ id: 7 }))).code).toBe(code);
     expect((await failure(caller.findings.runNow({ id: 7 }))).code).toBe(code);
   });
+});
+
+describe("createContext", () => {
+  it.each([Channel.Web, Channel.Mcp])(
+    "picks the services for an author on the %s channel",
+    async (channel) => {
+      const services = { [Channel.Web]: harness().services, [Channel.Mcp]: harness().services };
+      let picked: ApiServices | undefined = undefined;
+      const app = new Hono<AuthorEnv>()
+        .use(async (c, next) => {
+          c.set("author", { ...AUTHOR, channel });
+          await next();
+        })
+        .get("/", (c) => {
+          picked = createContext(testContext(), services, c).services;
+
+          return c.body(null);
+        });
+
+      await app.request("/");
+
+      expect(picked).toBe(services[channel]);
+    },
+  );
 });

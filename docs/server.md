@@ -33,7 +33,7 @@ sequenceDiagram
   Server->>Server: close the night pool, then the database pools
 ```
 
-The `Server` constructor only builds `CoreModule`, `DbModule`, the night pool, `IngestModule`, and the HTTP app. `start()` starts the night pool, the listener, the notes migrations, and ingest, in that order. Disposing the server stops them in the reverse order and then closes the database pools.
+The `Server` constructor builds only the modules and the HTTP app. `start()` starts the night pool, the listener, the notes migrations, and ingest, in that order. Disposing the server stops them in the reverse order and then closes the database pools.
 
 The notes migrations in `dist/migrations/` ([Notes](notes.md#migrations)) and ingest ([Ingest](ingest.md#startup)) run at the same time, because `derived` doesn't depend on `notes`. Both acquire airway's advisory lock, so only one of them runs its locked steps at a time. Ingest reads `derived.meta` without the lock, so it can decide that `derived` is current while a migration waits for the lock. The migrator retries a failed run after 2 minutes. After `unknown_migration`, the migrator stops retrying and logs an error, because a person has to deploy the newer image again.
 
@@ -61,7 +61,11 @@ Disposing the server waits for a migration, poll, or rebuild in flight. A rebuil
 
 ## Shared dependencies
 
-`src/runtime/context.ts` defines `AppContext`: the config, the root logger, a clock, the database pools, and the night pool ([Ingest](ingest.md#night-pool)). `CoreModule` receives the config, creates the root logger, and provides the clock. `DbModule` creates the database pools and the notes migrator. `IngestModule` builds the importer, the rebuilder, the rebuild command, and the `Ingest` loop from `CoreModule`, the write pool, and the night pool. `Server` builds an `AppContext` from `CoreModule`, `DbModule`, and the night pool, and passes it to the API. A function or an API service that takes the context logs through `ctx.logger.child({ module })`. Other classes, such as `NightPool` and `Importer`, receive each dependency as a constructor argument instead. Tests build a context with `testContext()` from `tests/support/context.ts`. That context has synthetic config, a silent logger, a fixed clock, database pools that connect only when a test queries them, and a stub night pool whose `run` returns `worker_failed` for every night.
+`src/runtime/context.ts` defines `AppContext`: the config, the root logger, a clock, the database pools, and the night pool ([Ingest](ingest.md#night-pool)). `CoreModule` receives the config, creates the root logger, and provides the clock. `DbModule` creates the database pools and the notes migrator. `IngestModule` builds the importer, the rebuilder, the rebuild command, and the `Ingest` loop from `CoreModule`, the write pool, and the night pool.
+
+`NotesModule` builds the notes service, `LinksModule` builds the link store, and `HistoryModule` builds the history store. All three write through the write pool. `ChannelModule` builds the services that run one channel's queries, on the `api` pool for the web channel and on the `agent` pool for the MCP channel. `Server` builds an `AppContext` from `CoreModule`, `DbModule`, and the night pool, and one `ChannelModule` per channel. It passes the context and each channel's services to `createApp`. A function that takes the context logs through `ctx.logger.child({ module })`. Classes receive each dependency as a constructor argument.
+
+Tests build a context with `testContext()` from `tests/support/context.ts`. That context has synthetic config, a silent logger, a fixed clock, database pools that connect only when a test queries them, and a stub night pool whose `run` returns `worker_failed` for every night. `testApp(ctx, options)` builds the HTTP app with the services that `testServices(ctx)` builds for each channel, as `Server` does.
 
 ## Database pools
 
@@ -98,7 +102,7 @@ Each pool sets its own parsers and leaves pg's global `types` unchanged, so othe
 
 ## Routes
 
-`createApp(ctx, { webRoot, readiness })` in `src/http/app.ts` builds the app:
+`createApp(ctx, services, { webRoot, readiness })` in `src/http/app.ts` builds the app from the context and each channel's services:
 
 - `createApp` sets the Content-Security-Policy header from `@airway/contract/csp` on every response that doesn't already have one, including 404s and errors. The handler that serves `index.html` sets its own policy with a fresh style nonce ([Content-Security-Policy](web.md#content-security-policy)).
 - `GET /healthz` answers `{"status":"ok"}`.
@@ -108,7 +112,7 @@ Each pool sets its own parsers and leaves pg's global `types` unchanged, so othe
 - Any other `GET` returns `index.html` with a fresh nonce in place of the placeholder. A deep link such as `/explore?q=…` loads the web app, which reads the URL.
 - The `onError` handler logs an unhandled error and returns a plain-text 500 response without the error's details.
 
-Each module that serves HTTP exports `routes(ctx): Hono` from its own folder. `createApp` mounts each module's routes with `app.route(path, routes(ctx))` before it adds the deep-link fallback. MCP's `routes(ctx, services)` in `src/mcp/routes.ts` also takes the services, and `createApp` mounts it at `/mcp` ([MCP](mcp.md)). The waveform module's `routes(services)` in `src/waveform/routes.ts` takes only the services, and `createApp` mounts it at `/recordings` ([Waveforms](waveforms.md#recording-files)). A module's middleware stays inside its own sub-app. The one exception is `requireAuthor`. `createApp` itself mounts `requireAuthor` on `/trpc/*`, `/recordings/*`, and `/mcp`, so every route under those paths runs it ([Auth](auth.md)).
+Each module that serves HTTP exports `routes(ctx): Hono` from its own folder. `createApp` mounts each module's routes with `app.route(path, routes(ctx))` before it adds the deep-link fallback. MCP's `routes(ctx, services)` in `src/mcp/routes.ts` also takes each channel's services, and `createApp` mounts it at `/mcp` ([MCP](mcp.md)). The waveform module's `routes(services)` in `src/waveform/routes.ts` takes only the services, and `createApp` mounts it at `/recordings` ([Waveforms](waveforms.md#recording-files)). A module's middleware stays inside its own sub-app. The one exception is `requireAuthor`. `createApp` itself mounts `requireAuthor` on `/trpc/*`, `/recordings/*`, and `/mcp`, so every route under those paths runs it ([Auth](auth.md)).
 
 ## tRPC
 
@@ -121,7 +125,7 @@ The `zstd` middleware in `src/http/zstd.ts` compresses tRPC responses and a nigh
 Every procedure builds on `procedure` from `src/trpc/init.ts`. Its `ctx` has:
 
 - `app`: the `AppContext`
-- `services`: the query, run, summary, link, history, notes, findings, and imported-data services that `createServices` in `src/runtime/services.ts` builds once
+- `services`: the query, run, summary, link, history, notes, findings, and imported-data services of the caller's channel
 - `author`: the caller, which `requireAuthor` identifies
 - `signal`: a signal that aborts when the client disconnects
 - `log`: a child logger bound to `module: "trpc"` and the procedure's path

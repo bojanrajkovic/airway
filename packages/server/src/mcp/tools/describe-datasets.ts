@@ -58,8 +58,8 @@ export const describeDatasetsTool = defineTool(
     access: "read",
     input: z.strictObject({}),
   },
-  (_args, { services, author, signal }) =>
-    services.imported[author.channel]
+  (_args, { services, signal }) =>
+    services.imported
       .read(signal)
       .map(describeDatasets)
       .mapErr(() => INTERNAL_ERROR),

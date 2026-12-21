@@ -2,11 +2,10 @@ import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { poolsForFakeTimers } from "../support/context.ts";
+import { poolsForFakeTimers, testApp } from "../support/context.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import { test, withClient } from "@airway/testing/postgres";
 import { NotesMigrator } from "../../src/db/migrate.ts";
-import { createApp } from "../../src/http/app.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
 import { RETRY } from "../../src/ingest/services/startup.ts";
 import { ReadinessCheck } from "../../src/runtime/startup.ts";
@@ -55,7 +54,7 @@ function started(ctx: AppContext, folder = migrationsFolder): (path: string) => 
     await ingest[Symbol.asyncDispose]();
   });
   const readiness = new ReadinessCheck(ctx.db.api, ctx.nightPool, migrator, ingest);
-  const app = createApp(ctx, {
+  const app = testApp(ctx, {
     webRoot: undefined,
     readiness: async () => await readiness.check(),
   });

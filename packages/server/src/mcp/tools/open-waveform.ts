@@ -53,8 +53,8 @@ export const openWaveform = defineTool(
     input,
     access: "read",
   },
-  (range, { services, author, signal }) =>
-    services.waveform[author.channel]
+  (range, { services, signal }) =>
+    services.waveform
       .open(range, signal)
       .map((opened) => JSON.stringify(opened))
       .mapErr((error) => toOpenToolError(range, error)),

@@ -59,11 +59,12 @@ async function service(databaseUrl: string, now = "2030-01-16T12:00:00Z"): Promi
   await loading;
   pools ??= createPools({ databaseUrl }, logger);
 
-  return new SummaryService(new QueryRunner({ db: pools, logger }, "api"), {
-    publicUrl: new URL("https://airway.example.test"),
-    clock: () => Temporal.Instant.from(now),
-    home: HOME,
-  });
+  return new SummaryService(
+    new QueryRunner({ db: pools, logger }, "api"),
+    new URL("https://airway.example.test"),
+    () => Temporal.Instant.from(now),
+    HOME,
+  );
 }
 
 afterAll(async () => {

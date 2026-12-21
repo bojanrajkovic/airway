@@ -1,8 +1,16 @@
+import { Channel } from "@airway/contract/author";
+import type { Hono } from "hono";
 import { pino } from "pino";
 import { LogLevel, type Config } from "../../src/config.ts";
 import { errAsync } from "neverthrow";
 import { createPools, type Pools } from "../../src/db/pools.ts";
+import { HistoryModule } from "../../src/history/module.ts";
+import { createApp, type AppOptions } from "../../src/http/app.ts";
+import { LinksModule } from "../../src/links/module.ts";
+import { NotesModule } from "../../src/notes/module.ts";
+import { ChannelModule } from "../../src/runtime/channel.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
+import { createServices, type Services } from "../../src/runtime/services.ts";
 import type { Readiness } from "../../src/runtime/startup.ts";
 
 const CONFIG: Config = {
@@ -44,6 +52,21 @@ export function testContext(overrides: Partial<AppContext> = {}): AppContext {
     ...overrides,
   };
 }
+
+/** Builds each channel's services from `ctx`'s config, logger, clock, and pools, as `Server` does. */
+export function testServices(ctx: AppContext): Record<Channel, Services> {
+  const links = new LinksModule(ctx, ctx.db);
+  const history = new HistoryModule(ctx, ctx.db);
+  const notes = new NotesModule(ctx, ctx.db);
+  const services = (channel: Channel): Services =>
+    createServices(new ChannelModule(ctx, ctx.db, links, history, channel), links, history, notes);
+
+  return { [Channel.Web]: services(Channel.Web), [Channel.Mcp]: services(Channel.Mcp) };
+}
+
+/** Builds the HTTP app from `ctx` with the services that `testServices` builds. */
+export const testApp = (ctx: AppContext, options: AppOptions): Hono =>
+  createApp(ctx, testServices(ctx), options);
 
 /** Resolves to `{ status: "ready" }`, for tests of routes other than /readyz. */
 export const alwaysReady = async (): Promise<Readiness> =>
