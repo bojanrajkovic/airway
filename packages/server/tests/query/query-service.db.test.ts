@@ -164,7 +164,7 @@ describe("QueryService.run", { timeout: 30_000 }, () => {
       never(),
     );
 
-    const [span] = spans.getFinishedSpans().filter(({ name }) => name === "query.run");
+    const [span] = spans.getFinishedSpans().filter(({ name }) => name === "QueryService.run");
     expect(span?.attributes).toEqual({
       "airway.query.pool": "api",
       "airway.query.dataset": "samples",

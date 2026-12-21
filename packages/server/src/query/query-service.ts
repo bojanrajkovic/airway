@@ -20,7 +20,7 @@ import {
   ATTR_AIRWAY_QUERY_SERIES_ROWS,
   ATTR_AIRWAY_QUERY_TRUNCATED,
 } from "../attributes.ts";
-import { inSpanAsync } from "../telemetry.ts";
+import { currentSpan, Traced } from "../telemetry.ts";
 import { compile, type OutputColumn } from "./compile.ts";
 import { compileRows, ROW_LIMIT } from "./compile-rows.ts";
 import { resolveNights } from "./nights.ts";
@@ -56,74 +56,74 @@ export class QueryService {
    * `derived_version` of the tables. The statements read one snapshot, so each series row's group
    * is in `groups`. The series has at most `WEB_ROW_LIMIT` rows.
    */
+  @Traced()
   run(spec: QuerySpec, signal: AbortSignal): ResultAsync<VersionedResult, RunError> {
-    return inSpanAsync("query.run", (span) => {
-      const nights = resolveNights(spec.nights, this.clock(), this.zone);
-      const { totals, series, columns } = compile(spec, { zone: this.zone, nights });
-      // The series statement ends with its `order by`, so the limit keeps the first rows.
-      const capped: Statement =
-        series === undefined
-          ? NO_SERIES
-          : {
-              text: `${series.statement.text}\nlimit ${String(WEB_ROW_LIMIT + 1)}`,
-              values: series.statement.values ?? [],
-            };
+    const span = currentSpan();
+    const nights = resolveNights(spec.nights, this.clock(), this.zone);
+    const { totals, series, columns } = compile(spec, { zone: this.zone, nights });
+    // The series statement ends with its `order by`, so the limit keeps the first rows.
+    const capped: Statement =
+      series === undefined
+        ? NO_SERIES
+        : {
+            text: `${series.statement.text}\nlimit ${String(WEB_ROW_LIMIT + 1)}`,
+            values: series.statement.values ?? [],
+          };
+
+    span.setAttributes({
+      [ATTR_AIRWAY_QUERY_POOL]: this.runner.pool,
+      [ATTR_AIRWAY_QUERY_DATASET]: spec.dataset,
+      [ATTR_AIRWAY_QUERY_NIGHTS]: nightCount(spec.nights),
+      [ATTR_AIRWAY_QUERY_FILTERS]: spec.filters.length,
+      [ATTR_AIRWAY_QUERY_BREAKDOWNS]: spec.breakdowns.length,
+      [ATTR_AIRWAY_QUERY_CALCULATIONS]: spec.calculations.length,
+      [ATTR_AIRWAY_QUERY_HAVINGS]: spec.havings.length,
+      [ATTR_AIRWAY_QUERY_ORDERS]: spec.orders.length,
+      [ATTR_AIRWAY_QUERY_GRANULARITY]: series?.granularity ?? "none",
+    });
+
+    const statements = [totals, capped, VERSION] as const;
+
+    return this.runner.run(statements, signal).andThen((results): Versioned => {
+      const [totalRows, seriesRows, versions] = results;
+      const derivedVersion = versions.rows[0]?.[0];
+      // Every rebuild writes this row.
+      if (typeof derivedVersion !== "number") {
+        return err({ kind: "sql_error", message: "derived.meta is empty" });
+      }
+
+      const groups = classifyGroups(toDisplayRows(totalRows.rows, columns), {
+        breakdowns: spec.breakdowns.length,
+        limit: spec.limit,
+      });
+      const buckets = capRows(seriesRows.rows, WEB_ROW_LIMIT);
+      // A series row has the rank and the bucket before its calculations.
+      const calculations = [{}, {}, ...columns.slice(spec.breakdowns.length)];
+      const truncated = groups.truncated || buckets.truncated;
 
       span.setAttributes({
-        [ATTR_AIRWAY_QUERY_POOL]: this.runner.pool,
-        [ATTR_AIRWAY_QUERY_DATASET]: spec.dataset,
-        [ATTR_AIRWAY_QUERY_NIGHTS]: nightCount(spec.nights),
-        [ATTR_AIRWAY_QUERY_FILTERS]: spec.filters.length,
-        [ATTR_AIRWAY_QUERY_BREAKDOWNS]: spec.breakdowns.length,
-        [ATTR_AIRWAY_QUERY_CALCULATIONS]: spec.calculations.length,
-        [ATTR_AIRWAY_QUERY_HAVINGS]: spec.havings.length,
-        [ATTR_AIRWAY_QUERY_ORDERS]: spec.orders.length,
-        [ATTR_AIRWAY_QUERY_GRANULARITY]: series?.granularity ?? "none",
+        [ATTR_AIRWAY_QUERY_GROUPS]: groups.groups.length,
+        [ATTR_AIRWAY_QUERY_SERIES_ROWS]: buckets.rows.length,
+        [ATTR_AIRWAY_QUERY_TRUNCATED]: truncated,
+        [ATTR_AIRWAY_DERIVED_VERSION]: derivedVersion,
       });
 
-      const statements = [totals, capped, VERSION] as const;
+      const result: QueryResult = {
+        columns: described(columns),
+        groups: groups.groups,
+        ...(series === undefined
+          ? {}
+          : {
+              series: {
+                granularity: series.granularity,
+                rows: toSeriesRows(toDisplayRows(buckets.rows, calculations)),
+              },
+            }),
+        nights,
+        truncated,
+      };
 
-      return this.runner.run(statements, signal).andThen((results): Versioned => {
-        const [totalRows, seriesRows, versions] = results;
-        const derivedVersion = versions.rows[0]?.[0];
-        // Every rebuild writes this row.
-        if (typeof derivedVersion !== "number") {
-          return err({ kind: "sql_error", message: "derived.meta is empty" });
-        }
-
-        const groups = classifyGroups(toDisplayRows(totalRows.rows, columns), {
-          breakdowns: spec.breakdowns.length,
-          limit: spec.limit,
-        });
-        const buckets = capRows(seriesRows.rows, WEB_ROW_LIMIT);
-        // A series row has the rank and the bucket before its calculations.
-        const calculations = [{}, {}, ...columns.slice(spec.breakdowns.length)];
-        const truncated = groups.truncated || buckets.truncated;
-
-        span.setAttributes({
-          [ATTR_AIRWAY_QUERY_GROUPS]: groups.groups.length,
-          [ATTR_AIRWAY_QUERY_SERIES_ROWS]: buckets.rows.length,
-          [ATTR_AIRWAY_QUERY_TRUNCATED]: truncated,
-          [ATTR_AIRWAY_DERIVED_VERSION]: derivedVersion,
-        });
-
-        const result: QueryResult = {
-          columns: described(columns),
-          groups: groups.groups,
-          ...(series === undefined
-            ? {}
-            : {
-                series: {
-                  granularity: series.granularity,
-                  rows: toSeriesRows(toDisplayRows(buckets.rows, calculations)),
-                },
-              }),
-          nights,
-          truncated,
-        };
-
-        return ok({ result, derivedVersion });
-      });
+      return ok({ result, derivedVersion });
     });
   }
 
@@ -131,45 +131,45 @@ export class QueryService {
    * Lists up to `ROW_LIMIT` rows of the group that `selection` names, oldest first and in display
    * units. With a bucket, the rows are in that time bucket of the query's series.
    */
+  @Traced()
   rows(selection: BucketSelection, signal: AbortSignal): ResultAsync<BucketRows, RunError> {
-    return inSpanAsync("query.rows", (span) => {
-      const { spec } = selection;
-      const nights = resolveNights(spec.nights, this.clock(), this.zone);
-      const { statement, columns } = compileRows(selection, { zone: this.zone, nights });
+    const span = currentSpan();
+    const { spec } = selection;
+    const nights = resolveNights(spec.nights, this.clock(), this.zone);
+    const { statement, columns } = compileRows(selection, { zone: this.zone, nights });
+
+    span.setAttributes({
+      [ATTR_AIRWAY_QUERY_POOL]: this.runner.pool,
+      [ATTR_AIRWAY_QUERY_DATASET]: spec.dataset,
+      [ATTR_AIRWAY_QUERY_FILTERS]: spec.filters.length,
+      [ATTR_AIRWAY_QUERY_BREAKDOWNS]: spec.breakdowns.length,
+      [ATTR_AIRWAY_QUERY_IN_BUCKET]: selection.bucket !== undefined,
+    });
+
+    return this.runner.run([statement], signal).map(([result]) => {
+      const { rows, truncated } = capRows(result.rows, ROW_LIMIT);
 
       span.setAttributes({
-        [ATTR_AIRWAY_QUERY_POOL]: this.runner.pool,
-        [ATTR_AIRWAY_QUERY_DATASET]: spec.dataset,
-        [ATTR_AIRWAY_QUERY_FILTERS]: spec.filters.length,
-        [ATTR_AIRWAY_QUERY_BREAKDOWNS]: spec.breakdowns.length,
-        [ATTR_AIRWAY_QUERY_IN_BUCKET]: selection.bucket !== undefined,
+        [ATTR_AIRWAY_QUERY_ROWS]: rows.length,
+        [ATTR_AIRWAY_QUERY_TRUNCATED]: truncated,
       });
 
-      return this.runner.run([statement], signal).map(([result]) => {
-        const { rows, truncated } = capRows(result.rows, ROW_LIMIT);
+      // Every dataset has a `night` column. The `nights` dataset has no `ts` column.
+      const nightAt = columns.findIndex(({ key }) => key === "night");
+      const instantAt = columns.findIndex(({ key }) => key === "ts");
 
-        span.setAttributes({
-          [ATTR_AIRWAY_QUERY_ROWS]: rows.length,
-          [ATTR_AIRWAY_QUERY_TRUNCATED]: truncated,
-        });
+      return {
+        columns: described(columns),
+        rows: toDisplayRows(rows, columns).flatMap((values) => {
+          const night = values[nightAt];
+          const ts = values[instantAt];
 
-        // Every dataset has a `night` column. The `nights` dataset has no `ts` column.
-        const nightAt = columns.findIndex(({ key }) => key === "night");
-        const instantAt = columns.findIndex(({ key }) => key === "ts");
-
-        return {
-          columns: described(columns),
-          rows: toDisplayRows(rows, columns).flatMap((values) => {
-            const night = values[nightAt];
-            const ts = values[instantAt];
-
-            return night instanceof Temporal.PlainDate
-              ? [{ night, ts: ts instanceof Temporal.Instant ? ts : null, values }]
-              : [];
-          }),
-          truncated,
-        };
-      });
+          return night instanceof Temporal.PlainDate
+            ? [{ night, ts: ts instanceof Temporal.Instant ? ts : null, values }]
+            : [];
+        }),
+        truncated,
+      };
     });
   }
 }

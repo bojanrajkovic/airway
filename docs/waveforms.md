@@ -313,7 +313,7 @@ For a failed request, the server returns `{ "error": "<kind>" }` with the status
 | `unavailable` | 503 | The server couldn't reach the database |
 | `unreadable` | 500 | The server can't read a file. The service logs the cause. |
 
-The `waveform.recordings` span records the night, the pool, the number of files, whether the request's `If-None-Match` matched the version, and the bytes read.
+The `WaveformService.recordings` span records the night, the pool, the number of files, whether the request's `If-None-Match` matched the version, and the bytes read.
 
 ## Downsampling
 

@@ -25,7 +25,7 @@ import { isNotFound, readCpapFile, type ReadFailed } from "../ingest/read.ts";
 import type { Logger } from "../logger.ts";
 import type { QueryRunner, RunError } from "../query/run.ts";
 import type { AppContext } from "../runtime/context.ts";
-import { inSpanAsync } from "../telemetry.ts";
+import { currentSpan, Traced } from "../telemetry.ts";
 
 const NIGHT = `select 1 from derived.nights where night = $1::date`;
 
@@ -183,7 +183,7 @@ export class WaveformService {
     ctx: Pick<AppContext, "config" | "logger">,
   ) {
     this.ctx = ctx;
-    this.logger = ctx.logger.child({ module: "waveform" });
+    this.logger = ctx.logger.child({ module: "WaveformService" });
   }
 
   /**
@@ -192,71 +192,71 @@ export class WaveformService {
    *
    * Returns `file_changed` when a file is gone or its size differs from its size at import.
    */
+  @Traced()
   recordings(
     { night }: WaveformNight,
     known: string | null,
     signal: AbortSignal,
   ): ResultAsync<NightRecordings, RecordingsError> {
-    return inSpanAsync("waveform.recordings", (span) => {
-      const values = [night.toString()];
+    const span = currentSpan();
+    const values = [night.toString()];
 
-      span.setAttributes({
-        [ATTR_AIRWAY_WAVEFORM_POOL]: this.runner.pool,
-        [ATTR_AIRWAY_WAVEFORM_NIGHT]: night.toString(),
-      });
+    span.setAttributes({
+      [ATTR_AIRWAY_WAVEFORM_POOL]: this.runner.pool,
+      [ATTR_AIRWAY_WAVEFORM_NIGHT]: night.toString(),
+    });
 
-      const read = ({ path, kind, size }: RecordingFile): ResultAsync<Recording, RecordingsError> =>
-        readCpapFile(this.ctx, path)
-          .mapErr((error): RecordingsError => {
-            if (isNotFound(error.cause)) {
-              return { kind: "file_changed", path };
-            }
+    const read = ({ path, kind, size }: RecordingFile): ResultAsync<Recording, RecordingsError> =>
+      readCpapFile(this.ctx, path)
+        .mapErr((error): RecordingsError => {
+          if (isNotFound(error.cause)) {
+            return { kind: "file_changed", path };
+          }
 
-            this.logger.error({ error, night: night.toString() }, "recording file is unreadable");
+          this.logger.error({ error, night: night.toString() }, "recording file is unreadable");
 
-            return { kind: "unreadable", cause: error };
-          })
-          .andThen((bytes) =>
-            bytes.byteLength === size
-              ? ok({ kind, name: basename(path), bytes })
-              : err<never, RecordingsError>({ kind: "file_changed", path }),
+          return { kind: "unreadable", cause: error };
+        })
+        .andThen((bytes) =>
+          bytes.byteLength === size
+            ? ok({ kind, name: basename(path), bytes })
+            : err<never, RecordingsError>({ kind: "file_changed", path }),
+        );
+
+    return this.runner
+      .run(
+        [
+          { text: NIGHT, values },
+          { text: RECORDING_FILES, values },
+        ],
+        signal,
+      )
+      .andThen(([nights, listed]): ResultAsync<NightRecordings, RecordingsError> => {
+        if (nights.rows.length === 0) {
+          return errAsync({ kind: "not_found" });
+        }
+
+        const files = toRecordingFiles(listed.rows);
+        const version = recordingsVersion(files);
+
+        span.setAttributes({
+          [ATTR_AIRWAY_WAVEFORM_FILES]: files.length,
+          [ATTR_AIRWAY_WAVEFORM_UNCHANGED]: version === known,
+        });
+
+        if (version === known) {
+          return okAsync({ kind: "unchanged", version });
+        }
+
+        return ResultAsync.combine(files.map(read)).map((recordings) => {
+          span.setAttribute(
+            ATTR_AIRWAY_WAVEFORM_BYTES_READ,
+            recordings.reduce((total, { bytes }) => total + bytes.byteLength, 0),
           );
 
-      return this.runner
-        .run(
-          [
-            { text: NIGHT, values },
-            { text: RECORDING_FILES, values },
-          ],
-          signal,
-        )
-        .andThen(([nights, listed]): ResultAsync<NightRecordings, RecordingsError> => {
-          if (nights.rows.length === 0) {
-            return errAsync({ kind: "not_found" });
-          }
-
-          const files = toRecordingFiles(listed.rows);
-          const version = recordingsVersion(files);
-
-          span.setAttributes({
-            [ATTR_AIRWAY_WAVEFORM_FILES]: files.length,
-            [ATTR_AIRWAY_WAVEFORM_UNCHANGED]: version === known,
-          });
-
-          if (version === known) {
-            return okAsync({ kind: "unchanged", version });
-          }
-
-          return ResultAsync.combine(files.map(read)).map((recordings) => {
-            span.setAttribute(
-              ATTR_AIRWAY_WAVEFORM_BYTES_READ,
-              recordings.reduce((total, { bytes }) => total + bytes.byteLength, 0),
-            );
-
-            return { kind: "changed", version, files: recordings };
-          });
+          return { kind: "changed", version, files: recordings };
         });
-    });
+      });
   }
 
   /**
@@ -279,44 +279,44 @@ export class WaveformService {
    * time order. The statements run in one transaction, so they all read the same snapshot even if
    * an import finishes during the call.
    */
+  @Traced()
   night({ night }: WaveformNight, signal: AbortSignal): ResultAsync<WaveformOverview, NightError> {
-    return inSpanAsync("waveform.night", (span) => {
-      const values = [night.toString()];
+    const span = currentSpan();
+    const values = [night.toString()];
 
-      span.setAttributes({
-        [ATTR_AIRWAY_WAVEFORM_POOL]: this.runner.pool,
-        [ATTR_AIRWAY_WAVEFORM_NIGHT]: night.toString(),
-      });
-
-      return this.runner
-        .run(
-          [
-            { text: NIGHT, values },
-            { text: SESSIONS, values },
-            { text: SEGMENTS, values },
-            { text: EVENTS, values },
-          ],
-          signal,
-        )
-        .andThen(([nights, sessions, segments, events]) => {
-          if (nights.rows.length === 0) {
-            return err({ kind: "not_found" as const });
-          }
-
-          const overview: WaveformOverview = {
-            night,
-            sessions: toRanges(sessions.rows),
-            segments: toRanges(segments.rows),
-            events: toEvents(events.rows),
-          };
-
-          span.setAttributes({
-            [ATTR_AIRWAY_WAVEFORM_SESSIONS]: overview.sessions.length,
-            [ATTR_AIRWAY_WAVEFORM_EVENTS]: overview.events.length,
-          });
-
-          return ok(overview);
-        });
+    span.setAttributes({
+      [ATTR_AIRWAY_WAVEFORM_POOL]: this.runner.pool,
+      [ATTR_AIRWAY_WAVEFORM_NIGHT]: night.toString(),
     });
+
+    return this.runner
+      .run(
+        [
+          { text: NIGHT, values },
+          { text: SESSIONS, values },
+          { text: SEGMENTS, values },
+          { text: EVENTS, values },
+        ],
+        signal,
+      )
+      .andThen(([nights, sessions, segments, events]) => {
+        if (nights.rows.length === 0) {
+          return err({ kind: "not_found" as const });
+        }
+
+        const overview: WaveformOverview = {
+          night,
+          sessions: toRanges(sessions.rows),
+          segments: toRanges(segments.rows),
+          events: toEvents(events.rows),
+        };
+
+        span.setAttributes({
+          [ATTR_AIRWAY_WAVEFORM_SESSIONS]: overview.sessions.length,
+          [ATTR_AIRWAY_WAVEFORM_EVENTS]: overview.events.length,
+        });
+
+        return ok(overview);
+      });
   }
 }

@@ -9,7 +9,7 @@ import {
 } from "../attributes.ts";
 import { kindOf } from "../db/pools.ts";
 import { capRows, wrapStatement, type QueryRunner, type RunError } from "../query/run.ts";
-import { inSpanAsync } from "../telemetry.ts";
+import { currentSpan, Traced } from "../telemetry.ts";
 
 export type RunSql = {
   /** Limits the result to this many rows. */
@@ -24,28 +24,28 @@ export class SqlService {
    * Runs `text` read-only and returns at most `cap` rows, in stored units. Only a statement that
    * works inside `select * from (...)` runs, so EXPLAIN and SHOW return Postgres's syntax error.
    */
+  @Traced()
   run(text: string, { cap, signal }: RunSql): ResultAsync<SqlResult, RunError> {
-    return inSpanAsync("sql.run", (span) => {
-      span.setAttribute(ATTR_AIRWAY_SQL_POOL, this.runner.pool);
+    const span = currentSpan();
+    span.setAttribute(ATTR_AIRWAY_SQL_POOL, this.runner.pool);
 
-      // A trailing semicolon would end the subquery that wrapStatement puts the text in.
-      const sql = text.replace(/[\s;]+$/v, "");
+    // A trailing semicolon would end the subquery that wrapStatement puts the text in.
+    const sql = text.replace(/[\s;]+$/v, "");
 
-      return this.runner.run([{ text: wrapStatement(sql, cap) }], signal).map(([result]) => {
-        const { rows, truncated } = capRows(result.rows, cap);
+    return this.runner.run([{ text: wrapStatement(sql, cap) }], signal).map(([result]) => {
+      const { rows, truncated } = capRows(result.rows, cap);
 
-        span.setAttribute(ATTR_AIRWAY_SQL_ROWS, rows.length);
-        span.setAttribute(ATTR_AIRWAY_SQL_TRUNCATED, truncated);
+      span.setAttribute(ATTR_AIRWAY_SQL_ROWS, rows.length);
+      span.setAttribute(ATTR_AIRWAY_SQL_TRUNCATED, truncated);
 
-        return {
-          columns: result.fields.map(({ name, dataTypeID }) => ({
-            name,
-            kind: kindOf(dataTypeID),
-          })),
-          rows,
-          truncated,
-        };
-      });
+      return {
+        columns: result.fields.map(({ name, dataTypeID }) => ({
+          name,
+          kind: kindOf(dataTypeID),
+        })),
+        rows,
+        truncated,
+      };
     });
   }
 }

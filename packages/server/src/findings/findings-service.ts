@@ -32,7 +32,7 @@ import { describeFailure } from "../notes/notes-service.ts";
 import { cutRows, toTable } from "../query/agent-table.ts";
 import type { QueryService } from "../query/query-service.ts";
 import type { RunError } from "../query/run.ts";
-import { inSpanAsync } from "../telemetry.ts";
+import { currentSpan, Traced } from "../telemetry.ts";
 
 /** Tells the caller to save a builder query when the short code holds a SQL statement. */
 export const SQL_QUERY_MESSAGE =
@@ -115,7 +115,7 @@ export class FindingsService {
     this.links = links;
     this.query = query;
     this.clock = clock;
-    this.log = logger.child({ module: "findings" });
+    this.log = logger.child({ module: "FindingsService" });
   }
 
   private attempt<T>(work: Promise<T>): ResultAsync<T, FindingError> {
@@ -168,63 +168,63 @@ export class FindingsService {
    * nights. The note, the finding, and the snapshot are written in one transaction. A SQL code, an
    * unknown code, or a failed run saves nothing.
    */
+  @Traced()
   save(
     { shortCode, body }: SaveFinding,
     author: Author,
     signal: AbortSignal,
   ): ResultAsync<SavedFinding, FindingError> {
-    return inSpanAsync("findings.save", (span) => {
-      span.setAttribute(ATTR_AIRWAY_CHANNEL, author.channel);
+    const span = currentSpan();
+    span.setAttribute(ATTR_AIRWAY_CHANNEL, author.channel);
 
-      return this.spec(shortCode)
-        .andThen((spec) =>
-          this.run(spec, author.channel, signal).andThen(({ nights, snapshot }) => {
-            const range = { from: nights.from.toString(), to: nights.to.toString() };
+    return this.spec(shortCode)
+      .andThen((spec) =>
+        this.run(spec, author.channel, signal).andThen(({ nights, snapshot }) => {
+          const range = { from: nights.from.toString(), to: nights.to.toString() };
 
-            return this.links
-              .shorten({ kind: ShortLinkKind.Spec, spec: { ...spec, nights: range } })
-              .map((code) => ({ code, nights, snapshot }));
+          return this.links
+            .shorten({ kind: ShortLinkKind.Spec, spec: { ...spec, nights: range } })
+            .map((code) => ({ code, nights, snapshot }));
+        }),
+      )
+      .andThen(({ code, nights, snapshot }) =>
+        this.attempt(
+          this.db.transaction(async (tx) => {
+            const [note] = await tx
+              .insert(notes)
+              .values({
+                firstNight: nights.from,
+                lastNight: nights.from.equals(nights.to) ? null : nights.to,
+                category: NoteCategory.Finding,
+                body,
+                authorEmail: author.email,
+                authorName: author.name,
+                authorChannel: author.channel,
+              })
+              .returning();
+            if (note === undefined) {
+              // Throwing rolls the transaction back.
+              throw new Error("the note insert returned no row");
+            }
+
+            await tx.insert(findings).values({ noteId: note.id, shortCode: code });
+            await writeSnapshot(tx, note.id, snapshot);
+
+            return note;
           }),
-        )
-        .andThen(({ code, nights, snapshot }) =>
-          this.attempt(
-            this.db.transaction(async (tx) => {
-              const [note] = await tx
-                .insert(notes)
-                .values({
-                  firstNight: nights.from,
-                  lastNight: nights.from.equals(nights.to) ? null : nights.to,
-                  category: NoteCategory.Finding,
-                  body,
-                  authorEmail: author.email,
-                  authorName: author.name,
-                  authorChannel: author.channel,
-                })
-                .returning();
-              if (note === undefined) {
-                // Throwing rolls the transaction back.
-                throw new Error("the note insert returned no row");
-              }
+        ).map((note): SavedFinding => {
+          const { rows, truncated } = snapshot.result;
 
-              await tx.insert(findings).values({ noteId: note.id, shortCode: code });
-              await writeSnapshot(tx, note.id, snapshot);
+          span.setAttributes({
+            [ATTR_AIRWAY_NOTE_ID]: note.id,
+            [ATTR_AIRWAY_FINDING_ROWS]: rows.length,
+            [ATTR_AIRWAY_FINDING_TRUNCATED]: truncated,
+            [ATTR_AIRWAY_DERIVED_VERSION]: snapshot.derivedVersion,
+          });
 
-              return note;
-            }),
-          ).map((note): SavedFinding => {
-            const { rows, truncated } = snapshot.result;
-
-            span.setAttributes({
-              [ATTR_AIRWAY_NOTE_ID]: note.id,
-              [ATTR_AIRWAY_FINDING_ROWS]: rows.length,
-              [ATTR_AIRWAY_FINDING_TRUNCATED]: truncated,
-              [ATTR_AIRWAY_DERIVED_VERSION]: snapshot.derivedVersion,
-            });
-
-            return { note, rowCount: rows.length, truncated };
-          }),
-        );
-    });
+          return { note, rowCount: rows.length, truncated };
+        }),
+      );
   }
 
   /**
@@ -233,38 +233,38 @@ export class FindingsService {
    * in another category, and for a finding without a snapshot, although `save` writes every finding
    * with its first snapshot.
    */
+  @Traced()
   get(id: number): ResultAsync<Finding, FindingError> {
-    return inSpanAsync("findings.get", (span) => {
-      span.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
+    const span = currentSpan();
+    span.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
-      return this.attempt(
-        Promise.all([
-          this.db
-            .select({ note: notes, shortCode: findings.shortCode })
-            .from(findings)
-            .innerJoin(notes, eq(notes.id, findings.noteId))
-            .where(eq(findings.noteId, id)),
-          this.db
-            .select()
-            .from(findingSnapshots)
-            .where(eq(findingSnapshots.noteId, id))
-            .orderBy(desc(findingSnapshots.derivedVersion)),
-        ]),
-      ).andThen(([[finding], rows]): Result<Finding, FindingError> => {
-        const [newest, ...older] = rows.map(({ derivedVersion, ranAt, result }): Snapshot => ({
-          derivedVersion,
-          ranAt,
-          result,
-        }));
+    return this.attempt(
+      Promise.all([
+        this.db
+          .select({ note: notes, shortCode: findings.shortCode })
+          .from(findings)
+          .innerJoin(notes, eq(notes.id, findings.noteId))
+          .where(eq(findings.noteId, id)),
+        this.db
+          .select()
+          .from(findingSnapshots)
+          .where(eq(findingSnapshots.noteId, id))
+          .orderBy(desc(findingSnapshots.derivedVersion)),
+      ]),
+    ).andThen(([[finding], rows]): Result<Finding, FindingError> => {
+      const [newest, ...older] = rows.map(({ derivedVersion, ranAt, result }): Snapshot => ({
+        derivedVersion,
+        ranAt,
+        result,
+      }));
 
-        if (finding === undefined || newest === undefined) {
-          return err(this.notFound());
-        }
+      if (finding === undefined || newest === undefined) {
+        return err(this.notFound());
+      }
 
-        span.setAttribute(ATTR_AIRWAY_FINDING_SNAPSHOTS, rows.length);
+      span.setAttribute(ATTR_AIRWAY_FINDING_SNAPSHOTS, rows.length);
 
-        return ok({ ...finding, snapshots: [newest, ...older] });
-      });
+      return ok({ ...finding, snapshots: [newest, ...older] });
     });
   }
 
@@ -272,30 +272,30 @@ export class FindingsService {
    * Runs the finding's query on the channel's pool and returns the result as a snapshot
    * without saving it.
    */
+  @Traced()
   runNow(id: number, channel: Channel, signal: AbortSignal): ResultAsync<Snapshot, FindingError> {
-    return inSpanAsync("findings.runNow", (span) => {
-      span.setAttributes({ [ATTR_AIRWAY_NOTE_ID]: id, [ATTR_AIRWAY_CHANNEL]: channel });
+    const span = currentSpan();
+    span.setAttributes({ [ATTR_AIRWAY_NOTE_ID]: id, [ATTR_AIRWAY_CHANNEL]: channel });
 
-      return this.attempt(
-        this.db
-          .select({ shortCode: findings.shortCode })
-          .from(findings)
-          .where(eq(findings.noteId, id))
-          .then((rows) => rows),
+    return this.attempt(
+      this.db
+        .select({ shortCode: findings.shortCode })
+        .from(findings)
+        .where(eq(findings.noteId, id))
+        .then((rows) => rows),
+    )
+      .andThen(([finding]) =>
+        finding === undefined ? err(this.notFound()) : this.spec(finding.shortCode),
       )
-        .andThen(([finding]) =>
-          finding === undefined ? err(this.notFound()) : this.spec(finding.shortCode),
-        )
-        .andThen((spec) => this.run(spec, channel, signal))
-        .map(({ snapshot }) => {
-          span.setAttributes({
-            [ATTR_AIRWAY_FINDING_ROWS]: snapshot.result.rows.length,
-            [ATTR_AIRWAY_FINDING_TRUNCATED]: snapshot.result.truncated,
-            [ATTR_AIRWAY_DERIVED_VERSION]: snapshot.derivedVersion,
-          });
-
-          return snapshot;
+      .andThen((spec) => this.run(spec, channel, signal))
+      .map(({ snapshot }) => {
+        span.setAttributes({
+          [ATTR_AIRWAY_FINDING_ROWS]: snapshot.result.rows.length,
+          [ATTR_AIRWAY_FINDING_TRUNCATED]: snapshot.result.truncated,
+          [ATTR_AIRWAY_DERIVED_VERSION]: snapshot.derivedVersion,
         });
-    });
+
+        return snapshot;
+      });
   }
 }
