@@ -11,9 +11,8 @@ import { ImportMetrics } from "../../../src/ingest/metrics.ts";
 import type { SeenFile } from "../../../src/ingest/files/readiness.ts";
 import type { ScannedFile } from "../../../src/ingest/files/scan.ts";
 import type { ImportedFile } from "../../../src/ingest/files/versions.ts";
-import type { AppContext } from "../../../src/runtime/context.ts";
-import { importContext, syntheticFolder } from "../../support/cpap-folder.ts";
-import { testIngest } from "../../support/ingest.ts";
+import { IngestModule } from "../../../src/ingest/module.ts";
+import { folderImport, syntheticFolder, type FolderImport } from "../../support/cpap-folder.ts";
 
 // The tests in this file share one database, so each test drops and recreates the `derived` schema.
 const FRESH = `drop schema if exists derived cascade; ${derivedTables("derived")} ${derivedIndexes("derived")} ${derivedKeys("derived")}`;
@@ -28,14 +27,21 @@ function poolFor(databaseUrl: string): pg.Pool {
   return pool;
 }
 
-/** Runs one import pass with the importer that `IngestModule` builds from `ctx`. */
+/**
+ * Builds an `IngestModule` from `core` and `nightPool`, and runs one import pass with its importer.
+ */
 const importFolder = (
-  ctx: AppContext,
+  { core, nightPool }: FolderImport,
   target: ImportTarget,
   state: ImportState,
   metrics: ImportMetrics,
 ): ReturnType<Importer["importFolder"]> =>
-  testIngest(ctx, target.pool).importer.importFolder(target, state, metrics, ctx.logger);
+  new IngestModule(core, target.pool, nightPool).importer.importFolder(
+    target,
+    state,
+    metrics,
+    core.logger,
+  );
 
 const byCtime = (file: ScannedFile): Temporal.Instant => file.ctime;
 const metrics = new ImportMetrics();
@@ -62,13 +68,13 @@ async function count(client: pg.ClientBase, table: string): Promise<number> {
 test("imports every night, the STR.edf tables, and the period percentiles", async ({
   databaseUrl,
 }) => {
-  const ctx = await importContext(syntheticFolder(3));
+  const folder = await folderImport(syntheticFolder(3));
 
   const { summary, nights, percentiles, usage } = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
     const summary = (
       await importFolder(
-        ctx,
+        folder,
         { client, pool: poolFor(databaseUrl), schema: "derived" },
         { imported: [], seen: new Map(), since: byCtime },
         metrics,
@@ -93,13 +99,13 @@ test("lists a night that fails in `failed` and commits the other nights", async 
   databaseUrl,
 }) => {
   const asked: Temporal.PlainDate[] = [];
-  const ctx = await importContext(syntheticFolder(3), (night) => asked.push(night) === 2);
+  const folder = await folderImport(syntheticFolder(3), (night) => asked.push(night) === 2);
 
   const { summary, imported } = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
     const summary = (
       await importFolder(
-        ctx,
+        folder,
         { client, pool: poolFor(databaseUrl), schema: "derived" },
         { imported: [], seen: new Map(), since: byCtime },
         metrics,
@@ -121,8 +127,8 @@ test("lists a night that fails in `failed` and commits the other nights", async 
 test("imports nothing and returns a null STR.edf count while STR.edf isn't ready", async ({
   databaseUrl,
 }) => {
-  const ctx = await importContext(syntheticFolder(2));
-  const now = ctx.clock();
+  const folder = await folderImport(syntheticFolder(2));
+  const now = folder.core.clock();
 
   const summary = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
@@ -130,7 +136,7 @@ test("imports nothing and returns a null STR.edf count while STR.edf isn't ready
     // A poll's first look at a file makes it wait 2 minutes.
     return (
       await importFolder(
-        ctx,
+        folder,
         { client, pool: poolFor(databaseUrl), schema: "derived" },
         { imported: [], seen: new Map(), since: () => now },
         metrics,
@@ -144,14 +150,14 @@ test("imports nothing and returns a null STR.edf count while STR.edf isn't ready
 test("plans zero nights on a second pass that reads `imported` from the files table", async ({
   databaseUrl,
 }) => {
-  const ctx = await importContext(syntheticFolder(2));
+  const folder = await folderImport(syntheticFolder(2));
   const seen = new Map<string, SeenFile>();
 
   const second = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
     (
       await importFolder(
-        ctx,
+        folder,
         { client, pool: poolFor(databaseUrl), schema: "derived" },
         { imported: [], seen: seen, since: byCtime },
         metrics,
@@ -160,7 +166,7 @@ test("plans zero nights on a second pass that reads `imported` from the files ta
 
     return (
       await importFolder(
-        ctx,
+        folder,
         { client, pool: poolFor(databaseUrl), schema: "derived" },
         { imported: await importedVersions(client), seen: seen, since: byCtime },
         metrics,
@@ -174,13 +180,13 @@ test("plans zero nights on a second pass that reads `imported` from the files ta
 test("deletes a pass's files rows when the percentile recompute fails, so the next pass imports those nights again", async ({
   databaseUrl,
 }) => {
-  const ctx = await importContext(syntheticFolder(2));
+  const folder = await folderImport(syntheticFolder(2));
 
   const { error, files, second } = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
     await client.query("alter table derived.period_percentiles rename to hidden");
     const first = await importFolder(
-      ctx,
+      folder,
       { client, pool: poolFor(databaseUrl), schema: "derived" },
       { imported: [], seen: new Map(), since: byCtime },
       metrics,
@@ -193,7 +199,7 @@ test("deletes a pass's files rows when the percentile recompute fails, so the ne
       files: files.rowCount,
       second: (
         await importFolder(
-          ctx,
+          folder,
           { client, pool: poolFor(databaseUrl), schema: "derived" },
           { imported: await importedVersions(client), seen: new Map(), since: byCtime },
           metrics,
@@ -210,8 +216,8 @@ test("deletes a pass's files rows when the percentile recompute fails, so the ne
 test("skips the STR.edf tables while Identification.tgt is missing, and writes them on a later pass", async ({
   databaseUrl,
 }) => {
-  const ctx = await importContext(syntheticFolder(2));
-  const root = ctx.config.cpapDataPath;
+  const folder = await folderImport(syntheticFolder(2));
+  const root = folder.core.config.cpapDataPath;
   const identification = await readFile(join(root, "Identification.tgt"));
   await rm(join(root, "Identification.tgt"));
 
@@ -219,7 +225,7 @@ test("skips the STR.edf tables while Identification.tgt is missing, and writes t
     await client.query(FRESH);
     (
       await importFolder(
-        ctx,
+        folder,
         { client, pool: poolFor(databaseUrl), schema: "derived" },
         { imported: [], seen: new Map(), since: byCtime },
         metrics,
@@ -229,7 +235,7 @@ test("skips the STR.edf tables while Identification.tgt is missing, and writes t
     await writeFile(join(root, "Identification.tgt"), identification);
     (
       await importFolder(
-        ctx,
+        folder,
         { client, pool: poolFor(databaseUrl), schema: "derived" },
         { imported: await importedVersions(client), seen: new Map(), since: byCtime },
         metrics,
@@ -244,7 +250,7 @@ test("skips the STR.edf tables while Identification.tgt is missing, and writes t
 });
 
 test("writes the nights on four connections from the pool", async ({ databaseUrl }) => {
-  const ctx = await importContext(syntheticFolder(4));
+  const folder = await folderImport(syntheticFolder(4));
   const pool = poolFor(databaseUrl);
   let acquired = 0;
   pool.on("acquire", () => {
@@ -256,7 +262,7 @@ test("writes the nights on four connections from the pool", async ({ databaseUrl
 
     return (
       await importFolder(
-        ctx,
+        folder,
         { client, pool, schema: "derived" },
         { imported: [], seen: new Map(), since: byCtime },
         metrics,
@@ -271,16 +277,16 @@ test("writes the nights on four connections from the pool", async ({ databaseUrl
 test("keeps at most two nights per worker computing or waiting for a write", async ({
   databaseUrl,
 }) => {
-  const base = await importContext(syntheticFolder(9));
-  // testContext sets one worker, so the window is 2 nights.
-  const window = base.config.ingestWorkers * 2;
+  const base = await folderImport(syntheticFolder(9));
+  // testCore sets one worker, so the window is 2 nights.
+  const window = base.core.config.ingestWorkers * 2;
   const counter = new pg.Client(databaseUrl);
   await counter.connect();
   onTestFinished(async () => {
     await counter.end();
   });
   const committedAtStart: number[] = [];
-  const ctx = {
+  const folder = {
     ...base,
     nightPool: {
       ...base.nightPool,
@@ -301,7 +307,7 @@ test("keeps at most two nights per worker computing or waiting for a write", asy
     await client.query(FRESH);
     (
       await importFolder(
-        ctx,
+        folder,
         { client, pool: poolFor(databaseUrl), schema: "derived" },
         { imported: [], seen: new Map(), since: byCtime },
         metrics,

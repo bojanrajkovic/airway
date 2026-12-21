@@ -6,7 +6,7 @@ import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
 import { expect } from "vitest";
 import { z } from "zod";
-import { alwaysReady, testContext, testApp } from "../support/context.ts";
+import { alwaysReady, testApp, testCore } from "../support/core.ts";
 import { notesPools } from "../support/notes.ts";
 
 const ZONE = "America/Chicago";
@@ -34,7 +34,7 @@ test(
     await withClient(databaseUrl, async (client) => {
       await loadDerived(client, rows, { builtAt: arrivedAt });
     });
-    const app = testApp(testContext({ db }), { webRoot: undefined, readiness: alwaysReady });
+    const app = testApp(testCore(), db, { webRoot: undefined, readiness: alwaysReady });
 
     const response = await app.request("/trpc/query.run", {
       method: "POST",

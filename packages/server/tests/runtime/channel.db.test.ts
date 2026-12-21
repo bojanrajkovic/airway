@@ -5,23 +5,23 @@ import { createPools } from "../../src/db/pools.ts";
 import { HistoryModule } from "../../src/history/module.ts";
 import { LinksModule } from "../../src/links/module.ts";
 import { ChannelModule } from "../../src/runtime/channel.ts";
-import { testContext } from "../support/context.ts";
+import { testCore } from "../support/core.ts";
 
 /**
  * Runs a query through a channel's `SqlService` and returns the rows, which hold the connection's
  * application name.
  */
 async function poolOf(databaseUrl: string, channel: Channel): Promise<unknown> {
-  const ctx = testContext();
-  const pools = createPools({ databaseUrl }, ctx.logger);
+  const core = testCore();
+  const pools = createPools({ databaseUrl }, core.logger);
   onTestFinished(async () => {
     await pools[Symbol.asyncDispose]();
   });
   const { sql } = new ChannelModule(
-    ctx,
+    core,
     pools,
-    new LinksModule(ctx, pools),
-    new HistoryModule(ctx, pools),
+    new LinksModule(core, pools),
+    new HistoryModule(core, pools),
     channel,
   );
 

@@ -8,7 +8,7 @@ import type { NightFiles } from "../../../src/ingest/night/segments.ts";
 import { writeNight, type ComputedNight } from "../../../src/ingest/tables/write.ts";
 import {
   computationFor,
-  folderContext,
+  folderCore,
   nightTasks,
   synthesizedNights,
   writeFolder,
@@ -24,7 +24,7 @@ const synthetic = synthesizedNights(
 
 /** Computes every night of the synthetic folder. */
 async function computed(): Promise<ComputedNight[]> {
-  const folder = folderContext(await writeFolder(synthetic.files));
+  const folder = folderCore(await writeFolder(synthetic.files));
 
   return await Promise.all(
     nightTasks(synthetic).map(async (task) => ({

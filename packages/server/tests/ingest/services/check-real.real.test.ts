@@ -7,9 +7,9 @@ import { test } from "@airway/testing/postgres";
 import { parseConfig } from "../../../src/config.ts";
 import { createPools } from "../../../src/db/pools.ts";
 import { countDerived } from "../../../src/ingest/tables/counts.ts";
+import { IngestModule } from "../../../src/ingest/module.ts";
 import { inThreadNightPool } from "../../support/cpap-folder.ts";
-import { testContext } from "../../support/context.ts";
-import { testIngest } from "../../support/ingest.ts";
+import { testCore } from "../../support/core.ts";
 
 // Loads the settings the way `pnpm dev` does. process.loadEnvFile skips a variable that's already set, so shell values override .env, and
 // .env overrides .env.example.
@@ -37,11 +37,10 @@ test(
     onTestFinished(async () => {
       await db[Symbol.asyncDispose]();
     });
-    const base = testContext({ config, db, clock: () => Temporal.Now.instant() });
-    const ctx = { ...base, nightPool: inThreadNightPool(base) };
+    const core = testCore({ config, clock: () => Temporal.Now.instant() });
 
-    const summary = await testIngest(ctx, db.write.pool)
-      .rebuilder.run({
+    const summary = await new IngestModule(core, db.write.pool, inThreadNightPool(core)).rebuilder
+      .run({
         allowDroppedNights: false,
         lockTimeout: Temporal.Duration.from({ seconds: 1 }),
       })

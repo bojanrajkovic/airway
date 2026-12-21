@@ -2,10 +2,10 @@ import net from "node:net";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { LogLevel } from "../../src/config.ts";
 import { runRebuild, Server, type Paths } from "../../src/runtime/bootstrap.ts";
-import { testContext } from "../support/context.ts";
+import { testCore } from "../support/core.ts";
 
 // The fatal level silences the logger that the modules create.
-const config = { ...testContext().config, logLevel: LogLevel.Fatal };
+const config = { ...testCore().config, logLevel: LogLevel.Fatal };
 const paths: Paths = {
   nightWorker: "/no-worker.js",
   migrationsFolder: "/no-migrations",

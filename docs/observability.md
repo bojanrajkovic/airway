@@ -67,11 +67,11 @@ Use `inSpan` or `inSpanAsync` in a plain function, or in a closure passed to tRP
 import { ATTR_AIRWAY_NIGHT } from "../attributes.ts";
 import { inSpanAsync } from "../telemetry.ts";
 
-function loadNight(ctx: AppContext, night: Temporal.PlainDate): ResultAsync<Night, NightsError> {
+function loadNight(pool: pg.Pool, night: Temporal.PlainDate): ResultAsync<Night, NightsError> {
   return inSpanAsync("loadNight", (span) => {
     span.setAttribute(ATTR_AIRWAY_NIGHT, night.toString());
 
-    return readNight(ctx, night);
+    return readNight(pool, night);
   });
 }
 ```

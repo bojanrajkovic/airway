@@ -5,12 +5,12 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import { bundle } from "../../../rolldown.config.ts";
 import { NightPool } from "../../../src/ingest/night/pool.ts";
 import {
-  folderContext,
+  folderCore,
   nightTasks,
   synthesizedNights,
   writeFolder,
 } from "../../support/cpap-folder.ts";
-import { testContext } from "../../support/context.ts";
+import { testCore } from "../../support/core.ts";
 
 // The tests write workers under the package directory, so a bundled worker resolves its
 // dependencies from the package's node_modules.
@@ -35,8 +35,8 @@ async function worker(source: string): Promise<string> {
 }
 
 // Starts a pool on `filename` and closes it when the test finishes.
-function pool(filename: string, ctx = testContext()): NightPool {
-  const started = new NightPool(ctx.config, ctx.logger, filename);
+function pool(filename: string, core = testCore()): NightPool {
+  const started = new NightPool(core.config, core.logger, filename);
   started.start();
   onTestFinished(async () => {
     await started[Symbol.asyncDispose]();
@@ -88,7 +88,7 @@ describe("NightPool", () => {
   });
 
   it("returns worker_failed before start", async () => {
-    const { config, logger } = testContext();
+    const { config, logger } = testCore();
     const nights = new NightPool(config, logger, await worker(ECHO));
 
     expect((await nights.run(task))._unsafeUnwrapErr()).toMatchObject({ kind: "worker_failed" });
@@ -136,8 +136,8 @@ export default async function () {
       throw new Error("expected a synthetic night");
     }
 
-    const ctx = folderContext(await writeFolder(synthetic.files));
-    const nights = pool(join(dir, "night-worker.js"), ctx);
+    const core = folderCore(await writeFolder(synthetic.files));
+    const nights = pool(join(dir, "night-worker.js"), core);
     await nights.warmUp();
     const result = (await nights.run(night))._unsafeUnwrap();
 

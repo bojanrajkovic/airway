@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { CSP, CSP_NONCE } from "@airway/contract/csp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { alwaysReady, testContext, testApp } from "../support/context.ts";
+import { alwaysReady, testApp, testCore, testPools } from "../support/core.ts";
 
 let webRoot = "";
 
@@ -23,7 +23,7 @@ afterAll(async () => {
 });
 
 const get = async (url: string): Promise<Response> =>
-  await testApp(testContext(), { webRoot, readiness: alwaysReady }).request(url);
+  await testApp(testCore(), testPools(), { webRoot, readiness: alwaysReady }).request(url);
 
 /** Resolves to the style nonce in a response's CSP header and the `nonce` attribute in the response body. */
 type Nonces = { header: string; page: string };

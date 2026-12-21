@@ -9,7 +9,7 @@ import { computeNight } from "../../../src/ingest/night/night-worker.ts";
 import { currentTraceparent } from "../../../src/telemetry.ts";
 import {
   computationFor,
-  folderContext,
+  folderCore,
   nightTasks,
   synthesizedNights,
   writeFolder,
@@ -43,14 +43,14 @@ async function points(name: string): Promise<Point[]> {
 
 describe("the night worker", () => {
   it("opens the computeNight span as a child of the caller's span", async () => {
-    const ctx = folderContext(await writeFolder(synthetic.files));
+    const core = folderCore(await writeFolder(synthetic.files));
     const parent = trace.getTracer("test").startSpan("NightPool.run");
     const traceparent = context.with(trace.setSpan(context.active(), parent), currentTraceparent);
     parent.end();
 
     await computeNight(
       { kind: "night", task: encodeTask(task), traceparent },
-      { config: transformer.serialize(ctx.config) },
+      { config: transformer.serialize(core.config) },
     );
 
     const compute = spans.getFinishedSpans().find(({ name }) => name === "computeNight");
@@ -70,8 +70,8 @@ describe("the night worker", () => {
 
 describe("IngestMetrics", () => {
   it("records a computed night's rows, files read, steps, queue wait, and duration", async () => {
-    const ctx = folderContext(await writeFolder(synthetic.files));
-    const night = (await computationFor(ctx).compute(task))._unsafeUnwrap();
+    const core = folderCore(await writeFolder(synthetic.files));
+    const night = (await computationFor(core).compute(task))._unsafeUnwrap();
     await metricReader.collect();
 
     new IngestMetrics().succeeded(task, night, 30);

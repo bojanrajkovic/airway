@@ -5,7 +5,7 @@ import { EdgeCaseName } from "@airway/synthetic/cases";
 import { BREATH_THRESHOLD, detectBreaths, filterFlow } from "../../../src/ingest/night/breaths.ts";
 import {
   breathReader,
-  folderContext,
+  folderCore,
   synthesizedNights,
   writeFolder,
 } from "../../support/cpap-folder.ts";
@@ -155,10 +155,10 @@ describe("BreathReader.read", () => {
     ["a night with many mask-on periods", [EdgeCaseName.ManyPeriods], 0],
   ])("matches synthesize's breath rows for %s", async (_, cases, nights) => {
     const { planned, files, rows } = synthesizedNights(cases, nights);
-    const ctx = folderContext(await writeFolder(files));
+    const core = folderCore(await writeFolder(files));
 
     for (const plan of planned) {
-      const { blocks } = (await breathReader(ctx).read(plan))._unsafeUnwrap();
+      const { blocks } = (await breathReader(core).read(plan))._unsafeUnwrap();
 
       expectNear(
         toBreathRows(plan.night, blocks),
@@ -176,9 +176,9 @@ describe("BreathReader.read", () => {
       throw new Error("expected a night with a BRP file");
     }
 
-    const ctx = folderContext(await writeFolder(files.filter(({ path }) => path !== brp)));
+    const core = folderCore(await writeFolder(files.filter(({ path }) => path !== brp)));
 
-    expect((await breathReader(ctx).read(first))._unsafeUnwrapErr()).toMatchObject({
+    expect((await breathReader(core).read(first))._unsafeUnwrapErr()).toMatchObject({
       kind: "read_failed",
       path: brp,
     });

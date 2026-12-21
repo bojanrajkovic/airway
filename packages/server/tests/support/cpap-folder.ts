@@ -30,11 +30,10 @@ import {
 } from "../../src/ingest/night/segments.ts";
 import { readStr } from "../../src/ingest/files/str.ts";
 import { createLogger, type Logger } from "../../src/logger.ts";
-import type { AppContext } from "../../src/runtime/context.ts";
 import { nightFileKind, ROOT_FILES } from "../../src/ingest/files/scan.ts";
 import type { FileStates, RejectedFile } from "../../src/ingest/files/versions.ts";
 import { withClient } from "@airway/testing/postgres";
-import { testContext } from "./context.ts";
+import { noNightPool, testCore, type TestCore, type TestNightPool } from "./core.ts";
 
 /**
  * Returns the files of a synthetic CPAP data folder. The folder has `nights` plain nights from seed 3,
@@ -195,46 +194,47 @@ export async function writeFolder(files: readonly CpapFile[]): Promise<string> {
   return root;
 }
 
-/** Returns `testContext(overrides)` with `cpapDataPath` set to `root`. */
-export function folderContext(root: string, overrides: Partial<AppContext> = {}): AppContext {
-  const ctx = testContext(overrides);
+/** Returns `testCore(overrides)` with `cpapDataPath` set to `root`. */
+export function folderCore(root: string, overrides: Partial<TestCore> = {}): TestCore {
+  const core = testCore(overrides);
 
-  return { ...ctx, config: { ...ctx.config, cpapDataPath: root } };
+  return { ...core, config: { ...core.config, cpapDataPath: root } };
 }
 
-type FolderReader = Pick<AppContext, "config" | "logger">;
+type FolderReader = Pick<TestCore, "config" | "logger">;
 
 /**
  * Calls `nightComputation`, as a worker thread does, and returns a `NightComputation` that reads
- * `ctx`'s folder.
+ * `core`'s folder.
  */
-export const computationFor = (ctx: FolderReader): NightComputation =>
-  nightComputation(ctx.config, ctx.logger);
+export const computationFor = (core: FolderReader): NightComputation =>
+  nightComputation(core.config, core.logger);
 
-/** Returns an `EventScorer` that reads `ctx`'s folder. */
-export const eventScorer = (ctx: FolderReader): EventScorer =>
-  new EventScorer(ctx.config, new EdfFiles(ctx.config, ctx.logger), ctx.logger);
+/** Returns an `EventScorer` that reads `core`'s folder. */
+export const eventScorer = (core: FolderReader): EventScorer =>
+  new EventScorer(core.config, new EdfFiles(core.config, core.logger), core.logger);
 
-/** Returns a `SampleReader` that reads `ctx`'s folder. */
-export const sampleReader = (ctx: FolderReader): SampleReader =>
-  new SampleReader(new EdfFiles(ctx.config, ctx.logger));
+/** Returns a `SampleReader` that reads `core`'s folder. */
+export const sampleReader = (core: FolderReader): SampleReader =>
+  new SampleReader(new EdfFiles(core.config, core.logger));
 
-/** Returns a `BreathReader` that reads `ctx`'s folder. */
-export const breathReader = (ctx: FolderReader): BreathReader =>
-  new BreathReader(new EdfFiles(ctx.config, ctx.logger));
+/** Returns a `BreathReader` that reads `core`'s folder. */
+export const breathReader = (core: FolderReader): BreathReader =>
+  new BreathReader(new EdfFiles(core.config, core.logger));
 
 /**
- * Returns a night pool that computes each night in the test's thread with the same classes that a
- * worker thread builds, and fails every night that `fails` returns true for.
+ * Returns a night pool that computes each night of `core`'s folder in the test's thread. It builds
+ * the same classes that a worker thread builds, and fails every night for which `fails` returns
+ * true. Its `ready` is false.
  */
 export function inThreadNightPool(
-  ctx: AppContext,
+  core: FolderReader,
   fails: (night: Temporal.PlainDate) => boolean = () => false,
-): AppContext["nightPool"] {
-  const computation = computationFor(ctx);
+): TestNightPool {
+  const computation = computationFor(core);
 
   return {
-    ...ctx.nightPool,
+    ...noNightPool,
     run: (task) =>
       fails(task.night)
         ? errAsync({ kind: "worker_failed", cause: new Error("synthetic failure") })
@@ -243,19 +243,25 @@ export function inThreadNightPool(
 }
 
 /**
- * Writes `files` to a new folder and returns a context for importing it. The context's clock runs
- * 3 minutes ahead, so every file has already passed the 2-minute wait. Its night pool computes
- * nights in the test's thread, and fails every night that `fails` returns true for.
+ * Holds a test core that reads a synthetic folder, and a night pool that computes the folder's
+ * nights.
  */
-export async function importContext(
+export type FolderImport = { core: TestCore; nightPool: TestNightPool };
+
+/**
+ * Writes `files` to a new folder and returns a core and a night pool for importing it. The core's
+ * clock runs 3 minutes ahead of the system clock, so every file has already passed the 2-minute
+ * wait. The night pool is `inThreadNightPool(core, fails)`.
+ */
+export async function folderImport(
   files: readonly CpapFile[],
   fails: (night: Temporal.PlainDate) => boolean = () => false,
-): Promise<AppContext> {
-  const ctx = folderContext(await writeFolder(files), {
+): Promise<FolderImport> {
+  const core = folderCore(await writeFolder(files), {
     clock: () => Temporal.Now.instant().add({ minutes: 3 }),
   });
 
-  return { ...ctx, nightPool: inThreadNightPool(ctx, fails) };
+  return { core, nightPool: inThreadNightPool(core, fails) };
 }
 
 /** Pairs a logger with the parsed JSON of each line it has written. */

@@ -7,7 +7,7 @@ import {
   caseNight,
   editEve,
   eventScorer,
-  folderContext,
+  folderCore,
   writeFolder,
 } from "../../support/cpap-folder.ts";
 
@@ -41,7 +41,7 @@ describe("EventScorer.score", () => {
   it("records the night, its file and event counts, and the AHI check on an EventScorer.score span", async () => {
     const { input, files } = caseNight(EdgeCaseName.SplitFiles);
     const scored = (
-      await eventScorer(folderContext(await writeFolder(files))).score(input)
+      await eventScorer(folderCore(await writeFolder(files))).score(input)
     )._unsafeUnwrap();
 
     expect(eventsSpan()?.attributes).toMatchObject({
@@ -57,7 +57,7 @@ describe("EventScorer.score", () => {
     const { input, files } = caseNight(EdgeCaseName.AhiRounding);
     const edited = editEve(files, (bytes) => replaceText(bytes, "Hypopnea", "Hypopnex"));
 
-    await eventScorer(folderContext(await writeFolder(edited), { logger })).score(input);
+    await eventScorer(folderCore(await writeFolder(edited), { logger })).score(input);
 
     const labels = eventsSpan()?.events.filter(({ name }) => name === "ingest.unknown_event_label");
 
@@ -83,7 +83,7 @@ describe("EventScorer.score", () => {
     const { input, files } = caseNight(EdgeCaseName.AhiRounding);
     const day = { ...input.day, signals: { ...input.day.signals, ahi: 2.8 } };
 
-    await eventScorer(folderContext(await writeFolder(files), { logger })).score({ ...input, day });
+    await eventScorer(folderCore(await writeFolder(files), { logger })).score({ ...input, day });
 
     expect(eventsSpan()?.attributes["airway.ahi_check"]).toBe("mismatch");
     expect(
@@ -99,14 +99,11 @@ describe("EventScorer.score", () => {
   it("fails the span, and adds a span event and an error log, when an EVE file can't be read", async () => {
     const { logger, lines } = capturingLogger();
     const { input, files } = caseNight(EdgeCaseName.SplitFiles);
-    const ctx = folderContext(
-      await writeFolder(files.filter((f) => !f.path.endsWith("_EVE.edf"))),
-      {
-        logger,
-      },
-    );
+    const core = folderCore(await writeFolder(files.filter((f) => !f.path.endsWith("_EVE.edf"))), {
+      logger,
+    });
 
-    await eventScorer(ctx).score(input);
+    await eventScorer(core).score(input);
 
     const span = eventsSpan();
 

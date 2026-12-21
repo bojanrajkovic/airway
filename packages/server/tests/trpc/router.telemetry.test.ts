@@ -4,10 +4,10 @@ import { SpanStatusCode } from "@opentelemetry/api";
 import { TRPCError } from "@trpc/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { procedure, router } from "../../src/trpc/init.ts";
-import { alwaysReady, testContext, testApp, testServices } from "../support/context.ts";
+import { alwaysReady, testApp, testCore, testPools, testServices } from "../support/core.ts";
 
 const { spans, metricReader } = inMemoryTelemetry();
-const app = testApp(testContext(), { webRoot: undefined, readiness: alwaysReady });
+const app = testApp(testCore(), testPools(), { webRoot: undefined, readiness: alwaysReady });
 
 beforeEach(() => {
   spans.reset();
@@ -51,10 +51,10 @@ describe("procedure telemetry", () => {
           throw new TRPCError({ code });
         }),
       });
-      const base = testContext();
+      const base = testCore();
       const caller = failing.createCaller({
         core: base,
-        services: testServices(base)[Channel.Web],
+        services: testServices(base, testPools())[Channel.Web],
         author: { email: "sam@example.test", name: "Sam", channel: Channel.Web },
         signal: new AbortController().signal,
         log: base.logger,

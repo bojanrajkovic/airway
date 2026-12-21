@@ -6,10 +6,11 @@ import { errAsync } from "neverthrow";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 import { HistoryModule } from "../../src/history/module.ts";
 import { createApp, type AppOptions } from "../../src/http/app.ts";
+import type { NightPool } from "../../src/ingest/night/pool.ts";
 import { LinksModule } from "../../src/links/module.ts";
 import { NotesModule } from "../../src/notes/module.ts";
 import { ChannelModule } from "../../src/runtime/channel.ts";
-import type { AppContext } from "../../src/runtime/context.ts";
+import type { CoreModule } from "../../src/runtime/core.ts";
 import { createServices, type Services } from "../../src/runtime/services.ts";
 import type { Readiness } from "../../src/runtime/startup.ts";
 
@@ -30,43 +31,48 @@ const CONFIG: Config = {
   auth: { mode: "none", author: { name: "Sam Rivera", email: "sam@example.test" } },
 };
 
-/** Stubs the night pool for tests that don't compute nights. Its `run` returns `worker_failed`. */
-const noNightPool: AppContext["nightPool"] = {
-  ready: false,
-  run: () => errAsync({ kind: "worker_failed", cause: new Error("tests have no night pool") }),
-};
+/** Holds the config, logger, and clock that a test passes to the class or module it builds. */
+export type TestCore = Pick<CoreModule, "config" | "logger" | "clock">;
 
-/**
- * Returns an AppContext for tests with synthetic config, a silent logger, a fixed clock, and
- * database pools. A pool connects to its synthetic URL only when a test runs a query.
- */
-export function testContext(overrides: Partial<AppContext> = {}): AppContext {
-  const logger = pino({ level: "silent" });
+/** Holds the members of `NightPool` that tests use, `ready` and `run`. */
+export type TestNightPool = Pick<NightPool, "ready" | "run">;
 
+/** Returns a test core with a synthetic config, a silent logger, and a fixed clock. */
+export function testCore(overrides: Partial<TestCore> = {}): TestCore {
   return {
     config: CONFIG,
-    logger,
+    logger: pino({ level: "silent" }),
     clock: () => Temporal.Instant.from("2026-01-15T12:00:00Z"),
-    db: createPools(CONFIG, logger),
-    nightPool: noNightPool,
     ...overrides,
   };
 }
 
-/** Builds each channel's services from `ctx`'s config, logger, clock, and pools, as `Server` does. */
-export function testServices(ctx: AppContext): Record<Channel, Services> {
-  const links = new LinksModule(ctx, ctx.db);
-  const history = new HistoryModule(ctx, ctx.db);
-  const notes = new NotesModule(ctx, ctx.db);
+/**
+ * Returns the server's pools for the synthetic config's database URL. A pool connects only when a
+ * test runs a query.
+ */
+export const testPools = (): Pools => createPools(CONFIG, pino({ level: "silent" }));
+
+/** Stubs the night pool for tests that don't compute nights. Its `run` returns `worker_failed`. */
+export const noNightPool: TestNightPool = {
+  ready: false,
+  run: () => errAsync({ kind: "worker_failed", cause: new Error("tests have no night pool") }),
+};
+
+/** Builds each channel's services from `core` and `pools`, as `Server` does. */
+export function testServices(core: TestCore, pools: Pools): Record<Channel, Services> {
+  const links = new LinksModule(core, pools);
+  const history = new HistoryModule(core, pools);
+  const notes = new NotesModule(core, pools);
   const services = (channel: Channel): Services =>
-    createServices(new ChannelModule(ctx, ctx.db, links, history, channel), links, history, notes);
+    createServices(new ChannelModule(core, pools, links, history, channel), links, history, notes);
 
   return { [Channel.Web]: services(Channel.Web), [Channel.Mcp]: services(Channel.Mcp) };
 }
 
-/** Builds the HTTP app from `ctx` with the services that `testServices` builds. */
-export const testApp = (ctx: AppContext, options: AppOptions): Hono =>
-  createApp(ctx, testServices(ctx), options);
+/** Builds the HTTP app from `core`, with the services that `testServices(core, pools)` returns. */
+export const testApp = (core: TestCore, pools: Pools, options: AppOptions): Hono =>
+  createApp(core, testServices(core, pools), options);
 
 /** Resolves to `{ status: "ready" }`, for tests of routes other than /readyz. */
 export const alwaysReady = async (): Promise<Readiness> =>

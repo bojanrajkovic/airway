@@ -12,10 +12,10 @@ import { afterAll, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 import { QueryRunner } from "../../src/query/run.ts";
 import { WaveformService } from "../../src/waveform/waveform-service.ts";
-import { testContext } from "../support/context.ts";
-import { folderContext, writeFolder } from "../support/cpap-folder.ts";
+import { testCore } from "../support/core.ts";
+import { folderCore, writeFolder } from "../support/cpap-folder.ts";
 
-const ZONE = testContext().config.timeZone;
+const ZONE = testCore().config.timeZone;
 const { nights } = syntheticNights({
   seed: 31,
   nights: 2,
@@ -55,7 +55,7 @@ async function reader(databaseUrl: string): Promise<Read> {
   const root = await writeFolder(files);
   const service = new WaveformService(
     new QueryRunner({ db: pools, logger }, "api"),
-    folderContext(root).config,
+    folderCore(root).config,
     logger,
   );
 

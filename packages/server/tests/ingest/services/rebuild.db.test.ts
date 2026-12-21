@@ -7,9 +7,13 @@ import { DERIVED_VERSION, derivedIndexStatements } from "@airway/contract/derive
 import { edgeCaseNames } from "@airway/synthetic/cases";
 import { test } from "@airway/testing/postgres";
 import type { Rebuilder } from "../../../src/ingest/services/rebuild.ts";
-import type { AppContext } from "../../../src/runtime/context.ts";
-import { importContext, synthesizedNights, syntheticFolder } from "../../support/cpap-folder.ts";
-import { testIngest } from "../../support/ingest.ts";
+import { IngestModule } from "../../../src/ingest/module.ts";
+import {
+  folderImport,
+  synthesizedNights,
+  syntheticFolder,
+  type FolderImport,
+} from "../../support/cpap-folder.ts";
 
 const lockTimeout = Temporal.Duration.from({ seconds: 1 });
 const INDEX_NAMES = derivedIndexStatements("derived").map(
@@ -30,11 +34,11 @@ async function cleanPool(databaseUrl: string): Promise<pg.Pool> {
 }
 
 const run = (
-  ctx: AppContext,
+  { core, nightPool }: FolderImport,
   pool: pg.Pool,
   allowDroppedNights = false,
 ): ReturnType<Rebuilder["run"]> =>
-  testIngest(ctx, pool).rebuilder.run({ allowDroppedNights, lockTimeout });
+  new IngestModule(core, pool, nightPool).rebuilder.run({ allowDroppedNights, lockTimeout });
 
 async function count(pool: pg.Pool | pg.Client, table: string): Promise<number> {
   const { rows } = await pool.query(`select count(*)::int as n from ${table}`);
@@ -74,7 +78,7 @@ test(
     const pool = await cleanPool(databaseUrl);
     const { files, rows } = synthesizedNights(edgeCaseNames("all"), 2);
 
-    const summary = (await run(await importContext(files), pool))._unsafeUnwrap();
+    const summary = (await run(await folderImport(files), pool))._unsafeUnwrap();
 
     expect(summary.failed).toEqual([]);
     for (const table of [
@@ -97,7 +101,7 @@ test(
 test("builds every index and adds the foreign keys after the load", async ({ databaseUrl }) => {
   const pool = await cleanPool(databaseUrl);
 
-  (await run(await importContext(syntheticFolder(1)), pool))._unsafeUnwrap();
+  (await run(await folderImport(syntheticFolder(1)), pool))._unsafeUnwrap();
 
   const { rows: indexes } = await pool.query(
     "select indexname from pg_indexes where schemaname = 'derived' and indexname = any($1)",
@@ -121,8 +125,8 @@ test("lets a query that started before the swap finish on the old tables, and ru
   databaseUrl,
 }) => {
   const pool = await cleanPool(databaseUrl);
-  const ctx = await importContext(syntheticFolder(3));
-  (await run(ctx, pool))._unsafeUnwrap();
+  const folder = await folderImport(syntheticFolder(3));
+  (await run(folder, pool))._unsafeUnwrap();
   // Leaves the old tables one night short, so the two builds differ.
   await pool.query(
     "delete from derived.nights where night = (select min(night) from derived.nights)",
@@ -135,7 +139,7 @@ test("lets a query that started before the swap finish on the old tables, and ru
 
   await reader.query("begin");
   const before = await count(reader, "derived.nights");
-  const pending = run(ctx, pool);
+  const pending = run(folder, pool);
   await until(async () => (await count(pool, "derived.nights")) === 3);
   const oldWhileOpen = await count(reader, "derived_old.nights");
   await reader.query("commit");
@@ -151,12 +155,15 @@ test("fails with str_not_ready while STR.edf is in its 2-minute wait, and keeps 
   databaseUrl,
 }) => {
   const pool = await cleanPool(databaseUrl);
-  const ctx = await importContext(syntheticFolder(2));
-  (await run(ctx, pool))._unsafeUnwrap();
-  const str = join(ctx.config.cpapDataPath, "STR.edf");
+  const folder = await folderImport(syntheticFolder(2));
+  (await run(folder, pool))._unsafeUnwrap();
+  const str = join(folder.core.config.cpapDataPath, "STR.edf");
   await writeFile(str, await readFile(str));
 
-  const result = await run({ ...ctx, clock: () => Temporal.Now.instant() }, pool);
+  const result = await run(
+    { ...folder, core: { ...folder.core, clock: () => Temporal.Now.instant() } },
+    pool,
+  );
 
   expect(result._unsafeUnwrapErr()).toEqual({ kind: "str_not_ready" });
   expect(await count(pool, "derived.nights")).toBe(2);
@@ -167,8 +174,8 @@ test("rebuilds a fresh copy at once when the copy preserved the files' old mtime
   databaseUrl,
 }) => {
   const pool = await cleanPool(databaseUrl);
-  const ctx = await importContext(syntheticFolder(2));
-  const root = ctx.config.cpapDataPath;
+  const folder = await folderImport(syntheticFolder(2));
+  const root = folder.core.config.cpapDataPath;
   const dayAgo = new Date(Date.now() - 86_400_000);
 
   // Writing the folder set every ctime to now. Set every mtime to a day ago, as a copy that
@@ -179,7 +186,10 @@ test("rebuilds a fresh copy at once when the copy preserved the files' old mtime
     }
   }
 
-  const result = await run({ ...ctx, clock: () => Temporal.Now.instant() }, pool);
+  const result = await run(
+    { ...folder, core: { ...folder.core, clock: () => Temporal.Now.instant() } },
+    pool,
+  );
 
   expect(result.isOk()).toBe(true);
   expect(await count(pool, "derived.nights")).toBe(2);
@@ -190,9 +200,9 @@ test("fails with nothing_imported when every night fails, and keeps derived", as
 }) => {
   const pool = await cleanPool(databaseUrl);
   const files = syntheticFolder(2);
-  (await run(await importContext(files), pool))._unsafeUnwrap();
+  (await run(await folderImport(files), pool))._unsafeUnwrap();
 
-  const result = await run(await importContext(files, () => true), pool);
+  const result = await run(await folderImport(files, () => true), pool);
 
   expect(result._unsafeUnwrapErr()).toEqual({ kind: "nothing_imported" });
   expect(await count(pool, "derived.nights")).toBe(2);
@@ -203,14 +213,14 @@ test("fails with nights_dropped when a night's folder is gone, and swaps when al
   databaseUrl,
 }) => {
   const pool = await cleanPool(databaseUrl);
-  const ctx = await importContext(syntheticFolder(3));
-  (await run(ctx, pool))._unsafeUnwrap();
-  const datalog = join(ctx.config.cpapDataPath, "DATALOG");
+  const folder = await folderImport(syntheticFolder(3));
+  (await run(folder, pool))._unsafeUnwrap();
+  const datalog = join(folder.core.config.cpapDataPath, "DATALOG");
   const [first] = (await readdir(datalog)).toSorted((a, b) => a.localeCompare(b));
   await rm(join(datalog, first ?? ""), { recursive: true });
 
-  const refused = await run(ctx, pool);
-  const allowed = await run(ctx, pool, true);
+  const refused = await run(folder, pool);
+  const allowed = await run(folder, pool, true);
 
   expect(refused._unsafeUnwrapErr()).toEqual({ kind: "nights_dropped", count: 1 });
   expect(allowed.isOk()).toBe(true);
@@ -223,7 +233,7 @@ test("rebuilds after a crashed rebuild left derived_old and derived_next behind"
   const pool = await cleanPool(databaseUrl);
   await pool.query("create schema derived_old; create schema derived_next");
 
-  const result = await run(await importContext(syntheticFolder(2)), pool);
+  const result = await run(await folderImport(syntheticFolder(2)), pool);
 
   expect(result._unsafeUnwrap()).toMatchObject({ planned: 2, committed: 2 });
   expect(await schemas(pool)).toEqual(["derived"]);

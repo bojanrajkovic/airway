@@ -3,7 +3,7 @@ import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { Channel } from "@airway/contract/author";
 import { identifier, toAuthor } from "../../src/auth/identity.ts";
-import { testContext } from "../support/context.ts";
+import { testCore } from "../support/core.ts";
 import { MCP_HOST, testIssuer, UI_HOST } from "../support/tokens.ts";
 
 const issuer = testIssuer();
@@ -31,7 +31,7 @@ describe("toAuthor", () => {
 
 describe("identifier with auth off", () => {
   it("returns the configured local person, on the request's channel, when the headers are empty", async () => {
-    const { config, logger, clock } = testContext();
+    const { config, logger, clock } = testCore();
     const identify = identifier(config, logger, clock);
 
     expect((await identify(new Headers(), Channel.Mcp))._unsafeUnwrap()).toEqual({
@@ -52,7 +52,7 @@ describe("identifier with Pomerium", () => {
       },
     });
     const now = Temporal.Instant.from("2026-01-15T12:00:00Z");
-    const { config } = testContext();
+    const { config } = testCore();
     const identify = identifier(
       { ...config, auth: { mode: "pomerium", mcpHost: MCP_HOST, jwksUrl: issuer.jwksUrl() } },
       pino(sink),

@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
-import { testContext } from "../../support/context.ts";
-import { testIngest } from "../../support/ingest.ts";
+import { IngestModule } from "../../../src/ingest/module.ts";
+import { noNightPool, testCore, testPools } from "../../support/core.ts";
 
 test("returns 2 for an unknown flag before it touches the database", async () => {
-  const ctx = testContext();
+  const { rebuildCommand } = new IngestModule(testCore(), testPools().write.pool, noNightPool);
 
-  expect(await testIngest(ctx, ctx.db.write.pool).rebuildCommand.run(["--force"])).toBe(2);
+  expect(await rebuildCommand.run(["--force"])).toBe(2);
 });

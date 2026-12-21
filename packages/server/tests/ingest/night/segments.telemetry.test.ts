@@ -6,7 +6,7 @@ import { cpapData } from "@airway/synthetic/cpap-data";
 import { Segmenter, type SegmentInputs } from "../../../src/ingest/night/segments.ts";
 import { readStr } from "../../../src/ingest/files/str.ts";
 import { capturingLogger, segmentFiles } from "../../support/cpap-folder.ts";
-import { testContext } from "../../support/context.ts";
+import { testCore } from "../../support/core.ts";
 
 const { spans } = inMemoryTelemetry();
 
@@ -38,7 +38,7 @@ function damagedNight(): SegmentInputs {
 describe("Segmenter.build", () => {
   it("records the night's counts on a Segmenter.build span", () => {
     const input = damagedNight();
-    const planned = new Segmenter(testContext().logger).build(input);
+    const planned = new Segmenter(testCore().logger).build(input);
     const [span] = spans.getFinishedSpans().filter(({ name }) => name === "Segmenter.build");
 
     expect(span?.attributes).toMatchObject({

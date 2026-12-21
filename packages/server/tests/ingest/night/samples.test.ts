@@ -5,7 +5,7 @@ import { EdgeCaseName } from "@airway/synthetic/cases";
 import type { CpapFile } from "@airway/synthetic/cpap-data";
 import { toSamples } from "../../../src/ingest/night/samples.ts";
 import {
-  folderContext,
+  folderCore,
   sampleReader,
   synthesizedNights,
   writeFolder,
@@ -44,10 +44,10 @@ describe("SampleReader.read", () => {
     ["a split PLD file", [EdgeCaseName.SplitFiles], 0],
   ])("matches synthesize's sample rows for %s", async (_, cases, nights) => {
     const { planned, files, rows } = synthesizedNights(cases, nights);
-    const ctx = folderContext(await writeFolder(files));
+    const core = folderCore(await writeFolder(files));
 
     for (const plan of planned) {
-      const { blocks } = (await sampleReader(ctx).read(plan))._unsafeUnwrap();
+      const { blocks } = (await sampleReader(core).read(plan))._unsafeUnwrap();
 
       expect(toSampleRows(plan.night, blocks)).toEqual(
         rows.samples.filter((row) => row.night.equals(plan.night)),
@@ -57,14 +57,14 @@ describe("SampleReader.read", () => {
 
   it("returns a block for each half of a split PLD file, with the second starting one step after the first ends", async () => {
     const { planned, files } = synthesizedNights([EdgeCaseName.SplitFiles]);
-    const ctx = folderContext(await writeFolder(files));
+    const core = folderCore(await writeFolder(files));
     const split = planned.find(({ segments }) => segments.some(({ plds }) => plds.length === 2));
 
     if (split === undefined) {
       throw new Error("expected a segment with a split PLD file");
     }
 
-    const { blocks } = (await sampleReader(ctx).read(split))._unsafeUnwrap();
+    const { blocks } = (await sampleReader(core).read(split))._unsafeUnwrap();
     const [first, second] = blocks.filter(({ segment }) =>
       split.segments.some((s) => s.segment === segment && s.plds.length === 2),
     );
@@ -81,8 +81,8 @@ describe("SampleReader.read", () => {
       throw new Error("expected a night with a PLD file");
     }
 
-    const ctx = folderContext(await writeFolder(files.filter(({ path }) => path !== pld)));
-    const error = (await sampleReader(ctx).read(first))._unsafeUnwrapErr();
+    const core = folderCore(await writeFolder(files.filter(({ path }) => path !== pld)));
+    const error = (await sampleReader(core).read(first))._unsafeUnwrapErr();
 
     expect(error).toMatchObject({ kind: "read_failed", path: pld });
   });

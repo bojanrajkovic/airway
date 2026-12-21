@@ -5,7 +5,7 @@ import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
 import { expect } from "vitest";
-import { alwaysReady, testContext, testApp } from "../support/context.ts";
+import { alwaysReady, testApp, testCore } from "../support/core.ts";
 import { call, connect } from "../support/mcp.ts";
 import { notesPools } from "../support/notes.ts";
 
@@ -27,7 +27,7 @@ test(
     await withClient(databaseUrl, async (client) => {
       await loadDerived(client, rows, { builtAt: arrivedAt });
     });
-    const app = testApp(testContext({ db }), { webRoot: undefined, readiness: alwaysReady });
+    const app = testApp(testCore(), db, { webRoot: undefined, readiness: alwaysReady });
     const client = await connect(async (request) => await app.request(request));
 
     const { text, isError } = await call(client, "run_query", {

@@ -9,7 +9,7 @@ import { SpanKind } from "@opentelemetry/api";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { instrumentations } from "../../src/instrument.ts";
-import { alwaysReady, testContext, testApp } from "../support/context.ts";
+import { alwaysReady, testApp, testCore, testPools } from "../support/core.ts";
 
 const { spans } = inMemoryTelemetry({ instrumentations: await instrumentations() });
 
@@ -18,7 +18,7 @@ let webRoot = "";
 
 /** Serves `createApp` on a free port and resolves to the server's origin. */
 async function serve(root: string | undefined): Promise<string> {
-  const app = testApp(testContext(), { webRoot: root, readiness: alwaysReady });
+  const app = testApp(testCore(), testPools(), { webRoot: root, readiness: alwaysReady });
   const listener = getRequestListener(app.fetch);
   const server = http.createServer((request, response) => void listener(request, response));
   servers.push(server);

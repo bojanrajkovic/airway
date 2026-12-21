@@ -1,8 +1,9 @@
+import type pg from "pg";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { SpanStatusCode } from "@opentelemetry/api";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
 import { errAsync, okAsync, ResultAsync } from "neverthrow";
-import { poolsForFakeTimers } from "../../support/context.ts";
+import { poolsForFakeTimers } from "../../support/core.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import {
   DERIVED_VERSION,
@@ -16,9 +17,14 @@ import { DERIVED_SCHEMA_HASH } from "../../../src/ingest/tables/meta.ts";
 import { LOCK_RETRY_INTERVAL, POLL_INTERVAL, Poller } from "../../../src/ingest/services/poller.ts";
 import type { Rebuilder } from "../../../src/ingest/services/rebuild.ts";
 import { Ingest } from "../../../src/ingest/services/startup.ts";
-import type { AppContext } from "../../../src/runtime/context.ts";
-import { firstNightFolder, importContext, syntheticFolder } from "../../support/cpap-folder.ts";
-import { testIngest, testIngestLoop, testPoller } from "../../support/ingest.ts";
+import { IngestModule } from "../../../src/ingest/module.ts";
+import {
+  firstNightFolder,
+  folderImport,
+  syntheticFolder,
+  type FolderImport,
+} from "../../support/cpap-folder.ts";
+import { testIngestLoop, testPoller } from "../../support/ingest.ts";
 
 const { spans, metricReader } = inMemoryTelemetry();
 
@@ -38,12 +44,13 @@ afterEach(() => {
 });
 
 /**
- * Bundles a context whose clock returns the instant that `setNow` last set. `clockReads` returns how
- * many times the clock was called. A poll reads the clock before its first await, so the count goes
- * up as soon as a poll starts.
+ * Pairs a synthetic folder's import with the write pool. The import's core has a clock that returns
+ * the instant that `setNow` last set. `clockReads` returns how many times the clock was called. A
+ * poll reads the clock before its first await, so the count goes up as soon as a poll starts.
  */
 type Polling = {
-  ctx: AppContext;
+  folder: FolderImport;
+  write: pg.Pool;
   setNow: (instant: Temporal.Instant) => void;
   clockReads: () => number;
 };
@@ -59,22 +66,25 @@ async function polling(
 
   let now = START;
   let reads = 0;
-  const base = await importContext(syntheticFolder(nights), fails);
+  const base = await folderImport(syntheticFolder(nights), fails);
   const db = poolsForFakeTimers(databaseUrl);
   onTestFinished(async () => {
     await db[Symbol.asyncDispose]();
   });
 
   return {
-    ctx: {
+    folder: {
       ...base,
-      db,
-      clock: () => {
-        reads += 1;
+      core: {
+        ...base.core,
+        clock: () => {
+          reads += 1;
 
-        return now;
+          return now;
+        },
       },
     },
+    write: db.write.pool,
     setNow: (instant) => {
       now = instant;
     },
@@ -123,10 +133,10 @@ async function count(databaseUrl: string, table: string): Promise<number> {
 test("waits 2 minutes on new files, imports them on the next poll, and stops when disposed", async ({
   databaseUrl,
 }) => {
-  const { ctx, setNow, clockReads } = await polling(databaseUrl, 2);
+  const { folder, write, setNow, clockReads } = await polling(databaseUrl, 2);
   await lastSuccess();
 
-  const ingest = testIngestLoop(ctx, ctx.db.write.pool);
+  const ingest = testIngestLoop(folder, write);
   ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   const waiting = pollSpans()[0];
@@ -165,9 +175,9 @@ test("waits 2 minutes on new files, imports them on the next poll, and stops whe
 });
 
 test("nests the import's scan and readiness spans under the poll span", async ({ databaseUrl }) => {
-  const { ctx } = await polling(databaseUrl, 1);
+  const { folder, write } = await polling(databaseUrl, 1);
 
-  const ingest = testIngestLoop(ctx, ctx.db.write.pool);
+  const ingest = testIngestLoop(folder, write);
   ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await ingest[Symbol.asyncDispose]();
@@ -193,10 +203,10 @@ test("returns `failed` while nights fail to import, and records last_success onc
   databaseUrl,
 }) => {
   let failing = true;
-  const { ctx, setNow } = await polling(databaseUrl, 2, () => failing);
+  const { folder, write, setNow } = await polling(databaseUrl, 2, () => failing);
   await lastSuccess();
 
-  const ingest = testIngestLoop(ctx, ctx.db.write.pool);
+  const ingest = testIngestLoop(folder, write);
   ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await lastSuccess();
@@ -218,18 +228,18 @@ test("returns `failed` while nights fail to import, and records last_success onc
 test("returns `skipped`, leaves the span status unset, and records no last_success while another session holds the lock, then polls again 10 seconds later", async ({
   databaseUrl,
 }) => {
-  const { ctx } = await polling(databaseUrl, 1);
+  const { folder, write } = await polling(databaseUrl, 1);
   await lastSuccess();
   const held = Promise.withResolvers<undefined>();
   const released = Promise.withResolvers<undefined>();
-  const holding = withAdvisoryLock(ctx.db.write.pool, { kind: "try" }, () => {
+  const holding = withAdvisoryLock(write, { kind: "try" }, () => {
     held.resolve(undefined);
 
     return ResultAsync.fromSafePromise(released.promise).andThen(() => okAsync(undefined));
   });
   await held.promise;
 
-  const ingest = testIngestLoop(ctx, ctx.db.write.pool);
+  const ingest = testIngestLoop(folder, write);
   ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   released.resolve(undefined);
@@ -248,14 +258,14 @@ test("returns `skipped`, leaves the span status unset, and records no last_succe
 test("returns version_mismatch and leaves files and last_success empty when derived.meta stores another version", async ({
   databaseUrl,
 }) => {
-  const { ctx } = await polling(databaseUrl, 1);
+  const { folder, write } = await polling(databaseUrl, 1);
   await withClient(databaseUrl, async (client) => {
     await client.query("update derived.meta set derived_version = $1", [DERIVED_VERSION + 1]);
   });
   await lastSuccess();
 
   // Calls poll() directly, because ingest's starting phase rebuilds a derived of another version.
-  await testPoller(ctx, ctx.db.write.pool).poll();
+  await testPoller(folder, write).poll();
 
   expect(lastOutcome()).toBe("version_mismatch");
   expect(await count(databaseUrl, "files")).toBe(0);
@@ -265,7 +275,7 @@ test("returns version_mismatch and leaves files and last_success empty when deri
 test("returns derived_empty, stops polling, and sets ingest's status to rebuilding when derived.meta has no row", async ({
   databaseUrl,
 }) => {
-  const { ctx } = await polling(databaseUrl, 1);
+  const { folder, write } = await polling(databaseUrl, 1);
   await withClient(databaseUrl, async (client) => {
     await client.query("truncate derived.meta");
   });
@@ -283,12 +293,7 @@ test("returns derived_empty, stops polling, and sets ingest's status to rebuildi
       ),
   };
 
-  const ingest = new Ingest(
-    ctx.logger,
-    ctx.db.write.pool,
-    rebuilder,
-    testPoller(ctx, ctx.db.write.pool),
-  );
+  const ingest = new Ingest(folder.core.logger, write, rebuilder, testPoller(folder, write));
   ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await vi.waitFor(() => {
@@ -307,13 +312,13 @@ test("imports a night that failed in the rebuild that followed a derived_empty p
   databaseUrl,
 }) => {
   let failing: string | null = null;
-  const { ctx, setNow } = await polling(
+  const { folder, write, setNow } = await polling(
     databaseUrl,
     2,
     (night) => night.toString().replaceAll("-", "") === failing,
   );
-  const { importer, rebuilder } = testIngest(ctx, ctx.db.write.pool);
-  const poller = new Poller(ctx.logger, ctx.clock, ctx.db.write.pool, importer);
+  const { importer, rebuilder } = new IngestModule(folder.core, write, folder.nightPool);
+  const poller = new Poller(folder.core.logger, folder.core.clock, write, importer);
   const rebuild = {
     allowDroppedNights: false,
     lockTimeout: Temporal.Duration.from({ seconds: 5 }),
