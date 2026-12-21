@@ -16,6 +16,7 @@ import { NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { Granularity } from "@airway/contract/registry/define";
 import { desc, eq } from "drizzle-orm";
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
 import {
@@ -110,10 +111,13 @@ export class FindingsService {
   }
 
   private attempt<T>(work: Promise<T>): ResultAsync<T, FindingError> {
-    return ResultAsync.fromPromise(work, (cause): FindingError => {
-      this.log.error({ failure: cause }, "findings statement failed");
+    return ResultAsync.fromPromise(work, (error): FindingError => {
+      this.log.error({ failure: error }, "findings statement failed");
 
-      return { kind: "unavailable", cause };
+      return {
+        kind: "unavailable",
+        cause: error instanceof DrizzleQueryError ? error.cause : error,
+      };
     });
   }
 
