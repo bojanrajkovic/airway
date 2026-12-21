@@ -34,7 +34,7 @@ describe("readSamples", () => {
       "airway.ingest.files": plan.segments.flatMap(({ plds }) => plds).length,
       "airway.ingest.rows": blocks.reduce((sum, { ts }) => sum + ts.length, 0),
     });
-    expect(spans.getFinishedSpans().filter(({ name }) => name === "edf.read_file")).toHaveLength(
+    expect(spans.getFinishedSpans().filter(({ name }) => name === "EdfFiles.read")).toHaveLength(
       blocks.length,
     );
   });

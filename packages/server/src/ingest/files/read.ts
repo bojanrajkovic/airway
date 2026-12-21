@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ResultAsync } from "neverthrow";
-import type { AppContext } from "../../runtime/context.ts";
+import type { Config } from "../../config.ts";
 
 /**
  * Reports that the file system couldn't read a file or folder. `path` is the file's path relative
@@ -22,7 +22,7 @@ export const isNotFound = (cause: unknown): boolean =>
 
 /** Reads the whole file at `path`, relative to the CPAP data folder. */
 export const readCpapFile = (
-  ctx: Pick<AppContext, "config">,
+  config: Pick<Config, "cpapDataPath">,
   path: string,
 ): ResultAsync<Uint8Array<ArrayBuffer>, ReadFailed> =>
-  ResultAsync.fromPromise(readFile(join(ctx.config.cpapDataPath, path)), readFailed(path));
+  ResultAsync.fromPromise(readFile(join(config.cpapDataPath, path)), readFailed(path));

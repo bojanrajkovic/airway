@@ -2,16 +2,16 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FileKind } from "@airway/contract/derived/values";
-import { scanCpapData, type Scan, SkipReason } from "../../../src/ingest/files/scan.ts";
-import { folderContext, syntheticFolder, writeFolder } from "../../support/cpap-folder.ts";
+import { FolderScanner, type Scan, SkipReason } from "../../../src/ingest/files/scan.ts";
+import { syntheticFolder, writeFolder } from "../../support/cpap-folder.ts";
 
 const byText = (a: string, b: string): number => a.localeCompare(b);
 
 async function scan(root: string): Promise<Scan> {
-  return (await scanCpapData(folderContext(root)))._unsafeUnwrap();
+  return (await new FolderScanner({ cpapDataPath: root }).scan())._unsafeUnwrap();
 }
 
-describe("scanCpapData", () => {
+describe("FolderScanner.scan", () => {
   it("lists the root files and each night's BRP, PLD, and EVE files with their .crc, and counts the rest", async () => {
     const files = syntheticFolder(2);
     const { files: scanned, skipped } = await scan(await writeFolder(files));
@@ -83,7 +83,7 @@ describe("scanCpapData", () => {
   });
 
   it("fails when the CPAP data folder can't be read", async () => {
-    const result = await scanCpapData(folderContext("/nonexistent/cpap-data"));
+    const result = await new FolderScanner({ cpapDataPath: "/nonexistent/cpap-data" }).scan();
 
     expect(result._unsafeUnwrapErr()).toMatchObject({
       kind: "read_failed",

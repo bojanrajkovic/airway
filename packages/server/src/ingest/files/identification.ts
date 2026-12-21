@@ -4,8 +4,8 @@ import type { DeviceRow } from "@airway/contract/derived/rows";
 import { FileChecksum } from "@airway/contract/derived/values";
 import { checkCompanion } from "@airway/edf/checksum";
 import { ATTR_AIRWAY_DEVICE_MODEL, ATTR_AIRWAY_FILE_CHECKSUM } from "../../attributes.ts";
-import type { AppContext } from "../../runtime/context.ts";
-import { inSpanAsync } from "../../telemetry.ts";
+import type { Config } from "../../config.ts";
+import { currentSpan, Traced } from "../../telemetry.ts";
 import { isNotFound, readCpapFile, type ReadFailed } from "./read.ts";
 
 /** Reports an Identification.tgt that has no `#SRN` or no `#PNA` line. */
@@ -15,7 +15,7 @@ export type IdentificationError = { kind: "missing_key"; key: "SRN" | "PNA" };
 export type ReadIdentificationError = (IdentificationError & { path: string }) | ReadFailed;
 
 /** Pairs the device row with the result of checking Identification.tgt against its `.crc`. */
-export type Identification = { device: DeviceRow; check: FileChecksum };
+export type DeviceIdentification = { device: DeviceRow; check: FileChecksum };
 
 /**
  * Parses Identification.tgt's `#KEY value` lines and returns the serial from `#SRN` and the model
@@ -44,20 +44,27 @@ export function parseIdentification(bytes: Uint8Array): Result<DeviceRow, Identi
 }
 
 /**
- * Reads Identification.tgt and Identification.crc from the CPAP data folder in an
- * `ingest.identification` span, and returns the device row and the checksum result. The checksum
- * is `unchecked` when the `.crc` is missing. The span records the model and the checksum.
+ * Reads the device row and the checksum result from Identification.tgt and Identification.crc in
+ * the CPAP data folder.
  */
-export function readIdentification(
-  ctx: Pick<AppContext, "config">,
-): ResultAsync<Identification, ReadIdentificationError> {
-  return inSpanAsync("ingest.identification", (span) =>
-    readCpapFile(ctx, "Identification.tgt")
+export class Identification {
+  constructor(private readonly config: Pick<Config, "cpapDataPath">) {}
+
+  /**
+   * Reads Identification.tgt and Identification.crc, and returns the device row and the checksum
+   * result. The checksum is `unchecked` when the `.crc` is missing. The method's span records the
+   * model and the checksum.
+   */
+  @Traced()
+  read(): ResultAsync<DeviceIdentification, ReadIdentificationError> {
+    const span = currentSpan();
+
+    return readCpapFile(this.config, "Identification.tgt")
       .andThen((tgt) =>
         parseIdentification(tgt)
           .mapErr((error) => ({ ...error, path: "Identification.tgt" }))
           .asyncAndThen((device) =>
-            readCpapFile(ctx, "Identification.crc")
+            readCpapFile(this.config, "Identification.crc")
               .map((crc): FileChecksum => checkCompanion(tgt, crc))
               .orElse((error) =>
                 isNotFound(error.cause) ? okAsync(FileChecksum.Unchecked) : errAsync(error),
@@ -72,6 +79,6 @@ export function readIdentification(
         });
 
         return identification;
-      }),
-  );
+      });
+  }
 }

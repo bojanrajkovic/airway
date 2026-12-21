@@ -1,3 +1,4 @@
+import { pino } from "pino";
 import { expect } from "vitest";
 import { z } from "zod";
 import { derivedIndexes, derivedKeys, derivedTables } from "@airway/contract/derived/ddl";
@@ -6,9 +7,8 @@ import { EdgeCaseName } from "@airway/synthetic/cases";
 import { test, withClient } from "@airway/testing/postgres";
 import { parseIdentification } from "../../../src/ingest/files/identification.ts";
 import { readStr } from "../../../src/ingest/files/str.ts";
-import { checkStrHistory, writeStr, type StrInput } from "../../../src/ingest/tables/write-str.ts";
+import { StrWriter, type StrInput } from "../../../src/ingest/tables/write-str.ts";
 import { fileStates, synthesizedNights } from "../../support/cpap-folder.ts";
-import { testContext } from "../../support/context.ts";
 
 const { files, rows } = synthesizedNights([
   EdgeCaseName.FolderlessDay,
@@ -25,7 +25,7 @@ const input: StrInput = {
   },
   files: fileStates(files).ready.filter(({ night }) => night === null),
 };
-const ctx = testContext();
+const writer = new StrWriter(pino({ level: "silent" }));
 
 // The tests in this file share one database, so each test drops and recreates the `derived` schema.
 const FRESH = `drop schema if exists derived cascade; ${derivedTables("derived")} ${derivedIndexes("derived")} ${derivedKeys("derived")}`;
@@ -36,8 +36,8 @@ test("writes the STR.edf tables, the device row, and the root files' `files` row
   const written = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
     // A second write must replace the first one's rows.
-    (await writeStr(ctx, client, "derived", input))._unsafeUnwrap();
-    (await writeStr(ctx, client, "derived", input))._unsafeUnwrap();
+    (await writer.write(client, "derived", input))._unsafeUnwrap();
+    (await writer.write(client, "derived", input))._unsafeUnwrap();
 
     const query = async <T extends z.ZodType>(schema: T, sql: string): Promise<z.infer<T>[]> =>
       z.array(schema).parse((await client.query(sql)).rows);
@@ -102,7 +102,7 @@ test("counts the nights older than STR.edf's first used day", async ({ databaseU
   const [before, after] = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
     const counted = async (): Promise<number> =>
-      (await checkStrHistory(ctx, client, "derived", input.str))._unsafeUnwrap();
+      (await writer.checkHistory(client, "derived", input.str))._unsafeUnwrap();
     const none = await counted();
     const first = input.str.days.find(({ used }) => used)?.day.subtract({ days: 30 });
 

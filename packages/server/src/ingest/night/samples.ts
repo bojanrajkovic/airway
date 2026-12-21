@@ -12,7 +12,7 @@ import {
 } from "../../attributes.ts";
 import type { AppContext } from "../../runtime/context.ts";
 import { inSpanAsync } from "../../telemetry.ts";
-import { readEdfFile, type EdfFileError, type FileCheck } from "../files/edf.ts";
+import { EdfFiles, type EdfFileError, type FileCheck } from "../files/edf.ts";
 import type { PlannedNight } from "./segments.ts";
 
 /** Names a column of the samples table that holds a PLD signal. */
@@ -89,6 +89,7 @@ export function readSamples(
   const plds = segments.flatMap(({ segment, session, plds }) =>
     plds.map((file) => ({ segment, session, path: file.path })),
   );
+  const edf = new EdfFiles(ctx.config, ctx.logger);
 
   return inSpanAsync("ingest.samples", (span) => {
     span.setAttributes({
@@ -98,7 +99,7 @@ export function readSamples(
 
     return ResultAsync.combine(
       plds.map(({ segment, session, path }) =>
-        readEdfFile(ctx, path, AIRSENSE.pld).map(({ file, check }) => ({
+        edf.read(path, AIRSENSE.pld).map(({ file, check }) => ({
           block: {
             segment,
             session,

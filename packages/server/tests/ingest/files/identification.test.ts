@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { FileChecksum } from "@airway/contract/derived/values";
 import { DEVICE } from "@airway/synthetic/files";
-import {
-  parseIdentification,
-  readIdentification,
-} from "../../../src/ingest/files/identification.ts";
-import { folderContext, syntheticFolder, writeFolder } from "../../support/cpap-folder.ts";
+import { Identification, parseIdentification } from "../../../src/ingest/files/identification.ts";
+import { syntheticFolder, writeFolder } from "../../support/cpap-folder.ts";
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -27,11 +24,11 @@ describe("parseIdentification", () => {
   });
 });
 
-describe("readIdentification", () => {
+describe("Identification.read", () => {
   it("checks Identification.tgt against Identification.crc", async () => {
     const root = await writeFolder(syntheticFolder(1));
 
-    expect((await readIdentification(folderContext(root)))._unsafeUnwrap()).toEqual({
+    expect((await new Identification({ cpapDataPath: root }).read())._unsafeUnwrap()).toEqual({
       device: { serial: DEVICE.serial, model: DEVICE.model },
       check: FileChecksum.Match,
     });
@@ -41,7 +38,7 @@ describe("readIdentification", () => {
     const files = syntheticFolder(1).filter(({ path }) => path !== "Identification.crc");
     const root = await writeFolder(files);
 
-    expect((await readIdentification(folderContext(root)))._unsafeUnwrap().check).toBe(
+    expect((await new Identification({ cpapDataPath: root }).read())._unsafeUnwrap().check).toBe(
       FileChecksum.Unchecked,
     );
   });

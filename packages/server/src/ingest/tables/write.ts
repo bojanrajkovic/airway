@@ -102,7 +102,7 @@ async function copyRows(
 }
 
 /**
- * Replaces one night's rows in one transaction, in an `ingest.write_night` span. It deletes the
+ * Replaces one night's rows in one transaction, in a `writeNight` span. It deletes the
  * night's samples, breaths, and `nights` row, and the delete cascades to the night's other tables.
  * It then inserts the nights, sessions, segments, events, and `files` rows, and COPYs the samples
  * and breaths. A failed statement rolls back the whole night.
@@ -143,7 +143,7 @@ export function writeNight(
     breaths: result.breaths.reduce((sum, { ts }) => sum + ts.length, 0),
   };
 
-  return inSpanAsync("ingest.write_night", (span) => {
+  return inSpanAsync("writeNight", (span) => {
     span.setAttribute(ATTR_AIRWAY_NIGHT, night);
 
     return inTransaction(client, schema, async () => {
@@ -269,7 +269,7 @@ export function writeNight(
 
 /**
  * Recomputes the period percentiles of each week and month that `nights` fall in. It runs in one
- * transaction inside an `ingest.write_percentiles` span, and sets the span's `airway.nights`
+ * transaction inside a `writePercentiles` span, and sets the span's `airway.nights`
  * attribute to the number of nights.
  */
 export function writePercentiles(
@@ -277,7 +277,7 @@ export function writePercentiles(
   schema: DerivedSchema,
   nights: readonly [Temporal.PlainDate, ...Temporal.PlainDate[]],
 ): ResultAsync<void, WriteError> {
-  return inSpanAsync("ingest.write_percentiles", (span) => {
+  return inSpanAsync("writePercentiles", (span) => {
     span.setAttribute(ATTR_AIRWAY_NIGHTS, nights.length);
 
     return inTransaction(client, schema, async () => {

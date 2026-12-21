@@ -26,7 +26,7 @@ import {
 import type { Logger } from "../../logger.ts";
 import type { AppContext } from "../../runtime/context.ts";
 import { inSpanAsync } from "../../telemetry.ts";
-import { readEdfFile, type CheckedFile, type EdfFileError, type FileCheck } from "../files/edf.ts";
+import { EdfFiles, type CheckedFile, type EdfFileError, type FileCheck } from "../files/edf.ts";
 import type { ReadyFile } from "../files/versions.ts";
 
 /**
@@ -133,13 +133,13 @@ export function toEvents(
 
 // Reads one EVE file's annotations. `readEdf` returns an empty list for a header-only file.
 function readEve(
-  ctx: Pick<AppContext, "config" | "logger">,
+  edf: EdfFiles,
   zone: string,
   file: EveFile,
 ): ResultAsync<CheckedFile<FileAnnotations>, EdfFileError> {
   const { path } = file;
 
-  return readEdfFile(ctx, path, AIRSENSE.eve).map(({ file: { header, annotations }, check }) => ({
+  return edf.read(path, AIRSENSE.eve).map(({ file: { header, annotations }, check }) => ({
     file: { path, start: toInstant(header.start, zone), annotations },
     check,
   }));
@@ -181,6 +181,7 @@ export function scoreNight(
 ): ResultAsync<ScoredEvents, EdfFileError> {
   const { night, zone, day, files, sessions } = input;
   const logger = ctx.logger.child({ module: "ingest.events", night: night.toString() });
+  const edf = new EdfFiles(ctx.config, ctx.logger);
 
   return inSpanAsync("ingest.events", (span) => {
     span.setAttributes({
@@ -188,7 +189,7 @@ export function scoreNight(
       [ATTR_AIRWAY_EVENT_FILES]: files.length,
     });
 
-    return ResultAsync.combine(files.map((file) => readEve(ctx, zone, file)))
+    return ResultAsync.combine(files.map((file) => readEve(edf, zone, file)))
       .orElse((error) => {
         span.addEvent("ingest.event_file_failed", {
           [ATTR_AIRWAY_FILE_PATH]: error.path,

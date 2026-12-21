@@ -86,7 +86,7 @@ The helpers never log; see [Errors](#errors).
 
 ### Span names
 
-A span that `@Traced()` opens in a class method is named `Class.method`, such as `NotesService.add`. The identity check's span is named `requireAuthor`, after the middleware that runs the check. Other function spans have a dotted name for the area and the step, such as `ingest.scan`.
+A span that `@Traced()` opens in a class method is named `Class.method`, such as `NotesService.add`. Some function spans are named after their function, such as `requireAuthor` for the identity check and `writeNight` for the night write. Other function spans have a dotted name for the area and the step, such as `ingest.read_str`.
 
 The tRPC and MCP spans follow OpenTelemetry's naming conventions instead. A tRPC span's name is `trpc.` followed by the procedure's path, such as `trpc.notes.add`. An MCP span's name is `tools/call` followed by the tool's name, such as `tools/call run_query`.
 

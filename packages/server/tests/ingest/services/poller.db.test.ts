@@ -182,7 +182,7 @@ test("nests the import's scan and readiness spans under the poll span", async ({
     return span;
   };
 
-  for (const name of ["ingest.import", "ingest.scan", "ingest.readiness"]) {
+  for (const name of ["ingest.import", "FolderScanner.scan", "FileVersions.check"]) {
     expect(pollOf(name), name).toBe(pollSpans()[0]);
   }
 });

@@ -6,8 +6,8 @@ import { FileKind } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
 import { nightFileType, NightFileType } from "@airway/edf/airsense";
 import { ATTR_AIRWAY_FILES, ATTR_AIRWAY_SKIPPED } from "../../attributes.ts";
-import type { AppContext } from "../../runtime/context.ts";
-import { inSpanAsync } from "../../telemetry.ts";
+import type { Config } from "../../config.ts";
+import { currentSpan, Traced } from "../../telemetry.ts";
 import { readFailed, type ReadFailed } from "./read.ts";
 
 /**
@@ -98,35 +98,40 @@ function nightOf(name: string): Temporal.PlainDate | null {
   }
 }
 
-/**
- * Lists the files that ingest reads in the CPAP data folder, each with its .crc file:
- *
- * - STR.edf
- * - Identification.tgt
- * - the BRP, PLD, and EVE files in each DATALOG/YYYYMMDD folder
- *
- * The scan reads only each file's size, ctime, and mtime, with one stat call per file. It treats a missing
- * DATALOG folder as empty. Any read error fails the scan, and the next poll tries again.
- *
- * The scan skips and counts these entries:
- *
- * - SAD and CSL files and their .crc files
- * - DATALOG folders whose names aren't dates
- * - every other entry
- */
-export function scanCpapData(ctx: AppContext): ResultAsync<Scan, ScanError> {
-  const root = ctx.config.cpapDataPath;
+/** Scans the CPAP data folder for the files that ingest reads. */
+export class FolderScanner {
+  constructor(private readonly config: Pick<Config, "cpapDataPath">) {}
 
-  return inSpanAsync("ingest.scan", (span) =>
-    ResultAsync.fromPromise(walk(root), readFailed(root)).map((scan) => {
+  /**
+   * Lists the files that ingest reads in the CPAP data folder, each with its .crc file:
+   *
+   * - STR.edf
+   * - Identification.tgt
+   * - the BRP, PLD, and EVE files in each DATALOG/YYYYMMDD folder
+   *
+   * The scan reads only each file's size, ctime, and mtime, with one stat call per file. It treats
+   * a missing DATALOG folder as empty. Any read error fails the scan, and the next poll tries again.
+   *
+   * The scan skips and counts these entries:
+   *
+   * - SAD and CSL files and their .crc files
+   * - DATALOG folders whose names aren't dates
+   * - every other entry
+   */
+  @Traced()
+  scan(): ResultAsync<Scan, ScanError> {
+    const span = currentSpan();
+    const root = this.config.cpapDataPath;
+
+    return ResultAsync.fromPromise(walk(root), readFailed(root)).map((scan) => {
       span.setAttribute(ATTR_AIRWAY_FILES, scan.files.length);
       for (const reason of valuesOf(SkipReason)) {
         span.setAttribute(ATTR_AIRWAY_SKIPPED(reason), scan.skipped[reason]);
       }
 
       return scan;
-    }),
-  );
+    });
+  }
 }
 
 // One `stat` call per file makes the scan the slowest step of an idle poll, so the scan reads 16

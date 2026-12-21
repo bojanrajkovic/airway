@@ -6,7 +6,7 @@ The importer isn't finished. This page describes the parts that are built, and t
 
 ## Scanning
 
-Each poll starts with `scanCpapData(ctx)`. It reads 16 night folders at a time. It lists the files that ingest reads from the CPAP data folder (`AIRWAY_CPAP_DATA_PATH`) in the order that `readdir` returns them, without opening any of them:
+Each poll starts with `FolderScanner.scan()`. It reads 16 night folders at a time. It lists the files that ingest reads from the CPAP data folder (`AIRWAY_CPAP_DATA_PATH`) in the order that `readdir` returns them, without opening any of them:
 
 ```
 STR.edf, Identification.tgt,         night = null
@@ -19,12 +19,12 @@ DATALOG/YYYYMMDD/*_{BRP,PLD,EVE}.crc
 
 Each `ScannedFile` has its path relative to the folder, its kind, its night, and the size, ctime, and mtime from one `stat` call. A poll uses ctime only to detect a change. It times the 2-minute wait on airway's clock, because the folder's clock can differ from airway's. A rebuild also uses mtime, as [Readiness](#readiness) explains.
 
-`nightFileType(name)` in `@airway/edf/airsense` reads a night file's type from the end of its name, such as `_BRP.edf` or `_BRP.crc`. The scan decides which types to list and which to skip. A `.crc` file holds the checksums of the file it's named after. The scan keeps the `.crc` of each file it lists, so import can verify the checksums. When a `.crc` arrives late, ingest plans that file's night again. The scan skips everything else and counts the skips by reason: SAD and CSL files and their `.crc` files, other entries, and folders whose names aren't real dates. The `ingest.scan` span records the file count and each skip count. The scan finds nights only after the CPAP data folder has a `DATALOG` folder. Any read error fails the scan with `read_failed`, and the next poll tries again.
+`nightFileType(name)` in `@airway/edf/airsense` reads a night file's type from the end of its name, such as `_BRP.edf` or `_BRP.crc`. The scan decides which types to list and which to skip. A `.crc` file holds the checksums of the file it's named after. The scan keeps the `.crc` of each file it lists, so import can verify the checksums. When a `.crc` arrives late, ingest plans that file's night again. The scan skips everything else and counts the skips by reason: SAD and CSL files and their `.crc` files, other entries, and folders whose names aren't real dates. The `FolderScanner.scan` span records the file count and each skip count. The scan finds nights only after the CPAP data folder has a `DATALOG` folder. Any read error fails the scan with `read_failed`, and the next poll tries again.
 
 Ingest's EDF readers read each file from disk in its own span. `@airway/edf` only parses bytes. Each reader takes a path relative to the CPAP data folder, and every error they return includes that path. When the file system can't read a file, the error is `read_failed`, with the file system's error in `cause`.
 
-- `readEdfHeader(ctx, path)` reads only a file's header and checks the file's size against it, in an `edf.read_header` span. A header's length depends on its signal count: a BRP header is 1,024 bytes, and `STR.edf`'s is about 21 KB. `readEdfHeader` reads the first 256 bytes, which include the header's length, and then reads the rest of the header. It skips the records because the readiness check reads every file's header. The span records the path, the format, the size verdict, the number of whole records on disk, and the warning count.
-- `readEdfFile(ctx, path, type, labels?)` reads a whole file and parses it with `readEdf`, in an `edf.read_file` span. It passes `labels` to `readEdf`. It also runs both [checksum checks](#checksums) and returns their results with the file. The EVE, PLD, and BRP readers use it. The BRP reader asks for `Flow.40ms` only, because breath detection reads only flow and decoding `Press.40ms` too would double the time spent decoding samples. The span records:
+- `EdfFiles.readHeader(path)` reads only a file's header and checks the file's size against it, in an `EdfFiles.readHeader` span. A header's length depends on its signal count: a BRP header is 1,024 bytes, and `STR.edf`'s is about 21 KB. `readHeader` reads the first 256 bytes, which include the header's length, and then reads the rest of the header. It skips the records because the readiness check reads every file's header. The span records the path, the format, the size verdict, the number of whole records on disk, and the warning count.
+- `EdfFiles.read(path, type, labels?)` reads a whole file and parses it with `readEdf`, in an `EdfFiles.read` span. It passes `labels` to `readEdf`. It also runs both [checksum checks](#checksums) and returns their results with the file. The EVE, PLD, and BRP readers use it. The BRP reader asks for `Flow.40ms` only, because breath detection reads only flow and decoding `Press.40ms` too would double the time spent decoding samples. The span records:
 
   - the path
   - the format
@@ -33,11 +33,11 @@ Ingest's EDF readers read each file from disk in its own span. `@airway/edf` onl
   - the checksum result
   - the number of bad records
 
-`readEdfHeader` turns each header warning, such as a `startdate_mismatch`, into an `edf.warning` span event with the warning's kind and details, and logs the warning at `warn` with the file's path. `readEdfFile` only counts the warnings, because `readEdfHeader` logged them when the readiness check read the header.
+`EdfFiles.readHeader` turns each header warning, such as a `startdate_mismatch`, into an `edf.warning` span event with the warning's kind and details, and logs the warning at `warn` with the file's path. `EdfFiles.read` only counts the warnings, because `readHeader` logged them when the readiness check read the header.
 
 ## Readiness
 
-Files in the CPAP data folder can change while airway polls, so a file can be half-written. `checkVersions(ctx, seen, scan, { now, since, imported })` sorts each scanned file into ready, waiting, rejected, or unchanged. The poller keeps `seen` between polls, with one `SeenFile` per path. A `SeenFile` holds the file's size, its ctime, the time when that size and ctime were first seen, the parsed header, and the hash.
+Files in the CPAP data folder can change while airway polls, so a file can be half-written. `FileVersions.check(seen, scan, { now, since, imported })` sorts each scanned file into ready, waiting, rejected, or unchanged. The poller keeps `seen` between polls, with one `SeenFile` per path. A `SeenFile` holds the file's size, its ctime, the time when that size and ctime were first seen, the parsed header, and the hash.
 
 ```mermaid
 stateDiagram-v2
@@ -51,25 +51,25 @@ stateDiagram-v2
 
 - A file waits until its size and ctime have held for 2 minutes, measured on airway's clock. `checkReadiness`, a pure function, decides whether a file has waited long enough.
 - `since(file)` returns the time at which a new size and ctime count as first seen. A poll passes `() => now`, so the 2 minutes start when the poll first sees the version. A rebuild passes `lastChanged(file)`, the earlier of the file's mtime and ctime, so a file that changed more than 2 minutes ago is ready on the first check. Copying the folder resets every ctime to the time of the copy. A copy that preserves file times writes each file's data and then sets the copy's mtime to the original's. A fresh copy of an old card therefore rebuilds at once. A file still being written has a current mtime and waits. A copy from a host with a skewed clock can set an mtime in the future. `lastChanged` then returns ctime.
-- `checkVersions` reads a file's header through `readEdfHeader` only when the file's size or ctime changed, and the size check then decides whether the file is ready or rejected. Identification.tgt and `.crc` files aren't EDF, so `checkVersions` skips the header read, and they're ready once their size and ctime have held for 2 minutes.
-- When an I/O error (`read_failed`) stops a header read, `checkVersions` logs the error and reads the header again on the next poll, and the 2-minute wait keeps running. A file whose header won't parse is rejected as `unreadable` until the file changes, because parsing the same bytes would fail the same way.
+- `FileVersions.check` reads a file's header through `EdfFiles.readHeader` only when the file's size or ctime changed, and the size check then decides whether the file is ready or rejected. Identification.tgt and `.crc` files aren't EDF, so `FileVersions.check` skips the header read, and they're ready once their size and ctime have held for 2 minutes.
+- When an I/O error (`read_failed`) stops a header read, `FileVersions.check` logs the error and reads the header again on the next poll, and the 2-minute wait keeps running. A file whose header won't parse is rejected as `unreadable` until the file changes, because parsing the same bytes would fail the same way.
 - A rejected file is logged once per version at `warn`, with its path, reason, size, declared records, and records on disk.
-- `checkVersions` hashes a ready file once per version. It reads the whole file and hashes it with SHA-256 on Node's thread pool, inside an `ingest.hash` span. The main thread stays free while a rebuild hashes every file on the card. A file's version is its path, size, and hash.
-- `checkVersions` checks 16 files at a time. `ready`, `waiting`, and `rejected` each list their files in scan order.
+- `FileVersions.check` hashes a ready file once per version. It reads the whole file and hashes it with SHA-256 on Node's thread pool, inside a `FileVersions.hash` span. The main thread stays free while a rebuild hashes every file on the card. A file's version is its path, size, and hash.
+- `FileVersions.check` reads and hashes 16 files at a time. `ready`, `waiting`, and `rejected` each list their files in scan order.
 - When nothing in the folder changed, a poll runs the scan and skips the header reads and the hashing.
-- `checkVersions` drops a path from `seen` when the scan no longer lists it. When a file can't be hashed, `checkVersions` logs the failure and drops the file from `seen`, so the next poll treats it as a new file and it waits again.
+- `FileVersions.check` drops a path from `seen` when the scan no longer lists it. When a file can't be hashed, `FileVersions.check` logs the failure and drops the file from `seen`, so the next poll treats it as a new file and it waits again.
 
-The `ingest.readiness` span records how many files are ready, unchanged, waiting, and rejected.
+The `FileVersions.check` span records how many files are ready, unchanged, waiting, and rejected.
 
 ### Files that are already imported
 
-After a restart, `seen` starts empty. Without the `files` rows, the first poll would read every header, every file would wait 2 minutes again, and the second poll would hash every file. `checkVersions` skips that work when it has `imported`, the `files` rows that the poller reads at the start of each poll. Each row has the path, size, ctime, and hash of a file as ingest imported it.
+After a restart, `seen` starts empty. Without the `files` rows, the first poll would read every header, every file would wait 2 minutes again, and the second poll would hash every file. `FileVersions.check` skips that work when it has `imported`, the `files` rows that the poller reads at the start of each poll. Each row has the path, size, ctime, and hash of a file as ingest imported it.
 
-- A scanned file **matches** when `seen` has no entry for it and its size and ctime equal its row's. `files.ctime` has microsecond precision, so the comparison ignores differences below a microsecond. `checkVersions` adds a `seen` entry for a matched file, with the row's hash and an unread header. The file was stable when ingest imported it, so the file skips the 2-minute wait.
-- When every file in a night has an unread header and still has the size and ctime in its `seen` entry, `checkVersions` lists the night's files in `unchanged` and skips the header reads and the hashing for that night.
-- When a night also has a file that doesn't match, such as a new file or a rejected one, `checkVersions` reads the headers of the night's matched files and lists those files in `ready` with their rows' hashes. The new file waits 2 minutes as usual.
+- A scanned file **matches** when `seen` has no entry for it and its size and ctime equal its row's. `files.ctime` has microsecond precision, so the comparison ignores differences below a microsecond. `FileVersions.check` adds a `seen` entry for a matched file, with the row's hash and an unread header. The file was stable when ingest imported it, so the file skips the 2-minute wait.
+- When every file in a night has an unread header and still has the size and ctime in its `seen` entry, `FileVersions.check` lists the night's files in `unchanged` and skips the header reads and the hashing for that night.
+- When a night also has a file that doesn't match, such as a new file or a rejected one, `FileVersions.check` reads the headers of the night's matched files and lists those files in `ready` with their rows' hashes. The new file waits 2 minutes as usual.
 - STR.edf and Identification.tgt are never `unchanged`, because the planner reads STR.edf's header on every poll. A matched root file is ready at once with its row's hash.
-- When the files' ctimes differ from their rows', every file is new to `checkVersions`, and the first two polls read every header and hash every file.
+- When the files' ctimes differ from their rows', every file is new to `FileVersions.check`, and the first two polls read every header and hash every file.
 - A rebuild passes an empty `imported`.
 
 Ingest hasn't read an `unchanged` file's header, and `UnchangedFile` omits the `edf` field, so the planner can't build a night's task from it. The planner plans only nights that have a new or changed ready file, so it never plans an unchanged night.
@@ -109,7 +109,7 @@ readEdf(bytes, AIRSENSE.brp).map(({ header, signals, records, samples }) => {
 - `readEdf` returns `format_mismatch` when the file's format differs from the type's, `record_length_mismatch` when the record length differs, and `missing_signal` when the file lacks one of the type's signals. A file may declare signals that the type doesn't list.
 - `readEdf` returns `size_rejected` for a file that `checkFileSize` rejects. `readEdf` reads a file that holds only a header as a file with no records.
 
-`readStr` and the server's `readEdfFile` call `readEdf`. Each function in the next sections reads one part of a file.
+`readStr` and the server's `EdfFiles.read` call `readEdf`. Each function in the next sections reads one part of a file.
 
 ### Headers
 
@@ -175,7 +175,7 @@ The machine writes two kinds of checksum to the card, and `@airway/edf/checksum`
 
 The machine writes a `.crc` for only some night files, and never for `STR.edf`.
 
-`readEdfFile` runs both checks on every BRP, PLD, and EVE file that ingest reads. It finds the `.crc` by replacing `.edf` with `.crc` in the file's path. A file without a `.crc` is `unchecked`. `readEdfFile` logs a `.crc` mismatch and the bad records' numbers at `warn`, with the file's path. The night still imports when a file has a mismatch or bad records.
+`EdfFiles.read` runs both checks on every BRP, PLD, and EVE file that ingest reads. It finds the `.crc` by replacing `.edf` with `.crc` in the file's path. A file without a `.crc` is `unchecked`. `EdfFiles.read` logs a `.crc` mismatch and the bad records' numbers at `warn`, with the file's path. The night still imports when a file has a mismatch or bad records.
 
 ```mermaid
 flowchart TD
@@ -243,16 +243,16 @@ The 90 s join can't be exact: the machine starts new BRP files inside one period
 
 ## STR.edf tables
 
-`writeStr(ctx, client, schema, input)` replaces the tables below in one transaction, inside an `ingest.write_str` span. If a statement fails, the transaction rolls back and the previous rows stay in place. Call `writeStr` when the plan reports `rewriteStrTables` and both STR.edf and Identification.tgt are ready.
+`StrWriter.write(client, schema, input)` replaces the tables below in one transaction, inside a `StrWriter.write` span. If a statement fails, the transaction rolls back and the previous rows stay in place. Call `StrWriter.write` when the plan reports `rewriteStrTables` and both STR.edf and Identification.tgt are ready.
 
-- **`daily_usage`** has a row for every STR.edf day from the first used day on. `writeStr` writes STR.edf's usage for each used day, including one with no DATALOG folder, and 0 hours for each unused day.
+- **`daily_usage`** has a row for every STR.edf day from the first used day on. `StrWriter.write` inserts STR.edf's usage for each used day, including one with no DATALOG folder, and 0 hours for each unused day.
 - **`settings_changes`** also starts on the first used day (see [Settings changes](#settings-changes)).
-- **`device`** holds the serial and model. `readIdentification(ctx)` reads them from Identification.tgt's `#SRN` and `#PNA` lines, and checks the file against Identification.crc. The check is `unchecked` when Identification.crc is missing.
+- **`device`** holds the serial and model. `Identification.read()` reads them from Identification.tgt's `#SRN` and `#PNA` lines, and checks the file against Identification.crc. The check is `unchecked` when Identification.crc is missing.
 - **`files`**: STR.edf's row is `unchecked`, with `bad_records` set to the number of records whose Crc16 doesn't match. Identification.tgt's row records the result of the Identification.crc check, and Identification.crc's row is `unchecked`. Deleting a night's rows leaves these rows in place, because their `night` is null.
 
-`writeStr` logs STR.edf's bad records and `date_mismatch` warnings at `warn`.
+`StrWriter.write` logs STR.edf's bad records and `date_mismatch` warnings at `warn`.
 
-`checkStrHistory(ctx, client, schema, str)` returns how many `nights` rows are older than STR.edf's first used day, and logs a `warn` when there are any. Nights older than STR.edf's first used day mean that STR.edf restarted its history, after a new SD card or a machine reset. `writeStr` then rebuilds `daily_usage` from the new STR.edf, which deletes the usage of the days before the restart.
+`StrWriter.checkHistory(client, schema, str)` returns how many `nights` rows are older than STR.edf's first used day, and logs a `warn` when there are any. Nights older than STR.edf's first used day mean that STR.edf restarted its history, after a new SD card or a machine reset. `StrWriter.write` then rebuilds `daily_usage` from the new STR.edf, which deletes the usage of the days before the restart.
 
 ## Settings changes
 
@@ -297,7 +297,7 @@ The samples table stores the PLD signals listed in `PLD_SAMPLE_COLUMNS`, one row
 
 A block stores its rows as columns, so a worker can transfer the arrays to the main thread without copying them. `readSamples` returns one block for each half of a split PLD file, both in the same segment. The second block's first row is 2 s after the first block's last row.
 
-`readSamples` runs in an `ingest.samples` span that records the night, the number of PLD files, and the number of rows. `readEdfFile` reads each file in its own `edf.read_file` span. If any PLD file fails to read, the night fails. The error includes that file's path.
+`readSamples` runs in an `ingest.samples` span that records the night, the number of PLD files, and the number of rows. `EdfFiles.read` reads each file in its own span. If any PLD file fails to read, the night fails. The error includes that file's path.
 
 ## Breaths
 
@@ -383,7 +383,7 @@ sequenceDiagram
 
 ## Night writes
 
-`writeNight(client, schema, { task, result })` replaces one night's rows in one transaction, inside an `ingest.write_night` span. It sets `search_path` to `schema` for the transaction, so the same code writes `derived` and `derived_next`.
+`writeNight(client, schema, { task, result })` replaces one night's rows in one transaction, inside a `writeNight` span. It sets `search_path` to `schema` for the transaction, so the same code writes `derived` and `derived_next`.
 
 1. It deletes the night's `nights` row, and the delete cascades to the night's rows in the other tables.
 2. It inserts the `nights` row, then the sessions, segments, and events, each table in one `unnest` statement.
@@ -398,7 +398,7 @@ If a statement fails, the transaction rolls back and the night keeps its previou
 
 `copy.ts` encodes each sample and breath block as tuples in Postgres's [binary COPY format](https://www.postgresql.org/docs/current/sql-copy.html), in the column order that `SAMPLE_COLUMNS` and `BREATH_COLUMNS` list. `binaryCopy` yields the format's header, then a table's blocks, then the format's trailer. Binary rows load faster than COPY text, because text makes the main thread format every number and timestamp as a string and makes Postgres parse each one back. Postgres stores each double exactly as the worker rounded it, so a stored `leak` of 0.4 matches `leak = 0.4`. `copy.ts` writes NaN as null.
 
-`writePercentiles(client, schema, nights)` recomputes the [period percentiles](data-model.md#period-percentiles) of the weeks and months that a pass's nights fall in, in an `ingest.write_percentiles` span. Call it once per import pass, after the night writes, with the nights that committed. A night and its percentiles commit in separate transactions, so a query can briefly return a new night before its week's and month's percentiles are recomputed.
+`writePercentiles(client, schema, nights)` recomputes the [period percentiles](data-model.md#period-percentiles) of the weeks and months that a pass's nights fall in, in a `writePercentiles` span. Call it once per import pass, after the night writes, with the nights that committed. A night and its percentiles commit in separate transactions, so a query can briefly return a new night before its week's and month's percentiles are recomputed.
 
 ## Import pass
 
@@ -408,7 +408,7 @@ A pass runs three functions in order. `loadNights(pass, { imported, seen, since 
 
 ```mermaid
 flowchart TD
-  scan[scanCpapData] --> versions["checkVersions(seen, since)"]
+  scan["FolderScanner.scan"] --> versions["FileVersions.check(seen, since)"]
   versions --> plan["planNights(imported)"]
   plan --> strReady{STR.edf ready?}
   strReady -- no --> done[finishImport returns a summary, nightsBeforeStr null]
@@ -416,8 +416,8 @@ flowchart TD
   tasks --> nights["night pool computes each task; writeNight writes on 4 connections"]
   nights -- "loadNights ends" --> pct[recomputePercentiles: writePercentiles for committed nights]
   pct -- "finishImport starts" --> strTables{"rewriteStrTables and Identification.tgt ready?"}
-  strTables -- yes --> writeStr[readIdentification, writeStr] --> history
-  strTables -- no --> history[checkStrHistory]
+  strTables -- yes --> writeStr["Identification.read, StrWriter.write"] --> history
+  strTables -- no --> history["StrWriter.checkHistory"]
   history --> summary[return ImportSummary]
 ```
 
@@ -429,10 +429,10 @@ flowchart TD
   - scanning the folder
   - reading STR.edf or Identification.tgt
   - `writePercentiles`
-  - `writeStr`
-  - `checkStrHistory`
+  - `StrWriter.write`
+  - `StrWriter.checkHistory`
 
-`ImportSummary` counts the nights planned and committed, lists the nights that failed, and includes the count that `checkStrHistory` returns. That count is null when STR.edf isn't ready, because the planner then holds back every night.
+`ImportSummary` counts the nights planned and committed, lists the nights that failed, and includes the count that `StrWriter.checkHistory` returns. That count is null when STR.edf isn't ready, because the planner then holds back every night.
 
 The pass runs in an `ingest.import` span with `airway.ingest.nights_planned`, `airway.ingest.nights_unused`, `airway.ingest.nights_committed`, and `airway.ingest.nights_failed`. `importFolder` reads STR.edf in an `ingest.read_str` span. `importFolder` logs the unused nights at `debug`. [Observability](observability.md#metrics) lists the metrics that `ImportMetrics` records.
 
