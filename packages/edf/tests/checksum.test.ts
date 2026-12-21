@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { FileChecksum } from "@airway/contract/derived/values";
 import { badRecords, checkCompanion } from "../src/checksum.ts";
 import { readHeader, type EdfFileHeaders } from "../src/header.ts";
-import { file, plain, withSamples } from "./bytes.ts";
+import * as fc from "fast-check";
+import { crc16 as crc16Signal, file, flow, plain, withSamples } from "./bytes.ts";
 
 // plain() records hold two Flow samples and a Crc16, so each record is 6 bytes.
 const RECORD_BYTES = 6;
@@ -52,6 +53,70 @@ describe("badRecords", () => {
     const bytes = withSamples(plain({ records: "1" }), [[1, 2, 0]]);
 
     expect(badRecords(bytes, headersOf(bytes))).toEqual([0]);
+  });
+
+  it("reports the same records as a check that computes each record's CRC in one call, for records of any size", async () => {
+    // A record holds `samples` 2-byte Flow samples and a Crc16. simdkit folds a record's
+    // whole 16-byte blocks, and `badRecords` computes the CRC of the remaining bytes in JavaScript.
+    // simdkit processes 1,024 bytes at a time, so the long records reach code that the short
+    // ones don't. A record with no samples holds only its Crc16.
+    const anyFile = fc
+      .record({
+        samples: fc.oneof(fc.integer({ min: 0, max: 40 }), fc.integer({ min: 2040, max: 2100 })),
+        records: fc.integer({ min: 1, max: 12 }),
+      })
+      .chain(({ samples, records }) =>
+        fc.record({
+          samples: fc.constant(samples),
+          values: fc.array(
+            fc.array(fc.integer({ min: -32_768, max: 32_767 }), {
+              minLength: samples + 1,
+              maxLength: samples + 1,
+            }),
+            { minLength: records, maxLength: records },
+          ),
+          // Each entry flips one bit of the body. The bit can be in a Crc16.
+          flips: fc.array(fc.nat({ max: records * (2 * samples + 2) * 8 - 1 }), { maxLength: 3 }),
+        }),
+      );
+
+    await fc.assert(
+      fc.property(anyFile, ({ samples, values, flips }) => {
+        const size = 2 * samples + 2;
+        const bytes = withSamples(
+          plain({
+            records: values.length.toString(),
+            signals:
+              samples === 0
+                ? [crc16Signal]
+                : [{ ...flow, samples: samples.toString() }, crc16Signal],
+          }),
+          values,
+        );
+        const first = bytes.length - size * values.length;
+        const view = new DataView(bytes.buffer);
+
+        for (let start = first; start < bytes.length; start += size) {
+          view.setUint16(start + size - 2, crc16(bytes.subarray(start, start + size - 2)), true);
+        }
+
+        for (const bit of flips) {
+          const at = first + Math.floor(bit / 8);
+
+          bytes[at] = (bytes[at] ?? 0) ^ (1 << (bit % 8));
+        }
+
+        const expected = values
+          .map((_, record) => first + record * size)
+          .map((start) => ({
+            crc: crc16(bytes.subarray(start, start + size - 2)),
+            stored: view.getUint16(start + size - 2, true),
+          }))
+          .flatMap(({ crc, stored }, record) => (crc === stored ? [] : [record]));
+
+        expect(badRecords(bytes, headersOf(bytes))).toEqual(expected);
+      }),
+    );
   });
 
   it("returns an empty list for a header-only file", () => {

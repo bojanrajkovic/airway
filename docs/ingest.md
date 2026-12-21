@@ -171,7 +171,7 @@ EVE and CSL are EDF+D files. Their records last 0 s and hold an `EDF Annotations
 
 The machine writes two kinds of checksum to the card, and `@airway/edf/checksum` checks both:
 
-- Every record ends with a Crc16 sample, which stores the CRC-16/CCITT-FALSE of the record's other bytes as a little-endian number. `badRecords(bytes, headers)` returns the 0-based numbers of the records whose Crc16 doesn't match, and `readEdf` returns them as `badRecords`.
+- Every record ends with a Crc16 sample, which stores the CRC-16/CCITT-FALSE of the record's other bytes as a little-endian number. `badRecords(bytes, headers)` returns the 0-based numbers of the records whose Crc16 doesn't match, and `readEdf` returns them as `badRecords`. simdkit runs once per file. For each record, it reduces the bytes that fill whole 16-byte blocks to 16 bytes, with carry-less multiply instructions. `crc16`, the table-driven CRC, then computes the CRC of those 16 bytes and continues it over the record's remaining bytes.
 - Some files have a `.crc` file beside them. `checkCompanion(bytes, crc)` compares a file with its `.crc` and returns `match` or `mismatch`. A night file's `.crc` is 8 bytes long and contains two little-endian CRC-32s, one of the file's first 256 bytes and one of the rest. Identification.tgt's `.crc` is 4 bytes long and contains one CRC-32 of the whole file. `checkCompanion` returns `mismatch` for a `.crc` of any other length.
 
 The machine writes a `.crc` for only some night files, and never for `STR.edf`.
