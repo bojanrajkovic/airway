@@ -1,14 +1,13 @@
-// Polls the CPAP data folder every 5 minutes and imports what changed into derived.
+// Polls the CPAP data folder and imports what changed into derived.
 import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
-import { err, ok, ResultAsync, type Result } from "neverthrow";
+import { err, ok, type ResultAsync, type Result } from "neverthrow";
 import type pg from "pg";
 import { ATTR_AIRWAY_INGEST_POLL_OUTCOME } from "../../attributes.ts";
 import { withAdvisoryLock, type LockFailure } from "../../db/lock.ts";
 import { query, type QueryError } from "../../db/query.ts";
 import type { Logger } from "../../logger.ts";
 import { GaugeMetric } from "../../metrics.ts";
-import type { AppContext } from "../../runtime/context.ts";
-import { inSpanAsync } from "../../telemetry.ts";
+import { currentSpan, Traced } from "../../telemetry.ts";
 import type { Importer, ImportError, ImportSummary } from "./import.ts";
 import { readMeta, type StoredMeta } from "../tables/meta.ts";
 import { ImportMetrics } from "../metrics.ts";
@@ -87,18 +86,6 @@ export function pollOutcome(
     });
 }
 
-/** Stores the state that the poller reuses across polls. */
-type PollerState = {
-  ctx: AppContext;
-  importer: Pick<Importer, "importFolder">;
-  seen: Map<string, SeenFile>;
-  metrics: ImportMetrics;
-  lastSuccess: GaugeMetric;
-  polls: number;
-  /** Stores the last poll's count of nights older than STR.edf's first used day. */
-  nightsBeforeStr: number | null;
-};
-
 // Reads size as float8, because pg returns a bigint column as a string.
 const importedVersions = (client: pg.ClientBase): ResultAsync<ImportedFile[], QueryError> =>
   query<ImportedFile>(
@@ -106,88 +93,61 @@ const importedVersions = (client: pg.ClientBase): ResultAsync<ImportedFile[], Qu
     "select path, size::float8 as size, sha256, ctime from derived.files",
   ).map(({ rows }) => rows);
 
-function report(
-  state: PollerState,
-  logger: Logger,
-  now: Temporal.Instant,
-  outcome: PollOutcome,
-): void {
-  if (outcome.kind === "skipped") {
-    logger.debug("poll skipped; lock held");
-
-    return;
-  }
-
-  if (outcome.kind === "waiting") {
-    logger.debug("poll waiting for STR.edf");
-
-    return;
-  }
-
-  if (outcome.kind === "version_mismatch") {
-    logger.warn(
-      { stored: outcome.stored, expected: DERIVED_VERSION },
-      "derived.meta stores another derived_version; skipping the import",
-    );
-
-    return;
-  }
-
-  if (outcome.kind === "derived_empty") {
-    logger.warn("derived.meta is missing or empty; skipping the import");
-
-    return;
-  }
-
-  const { planned, committed, failed, nightsBeforeStr } = outcome.summary;
-
-  if (outcome.kind === "failed") {
-    logger.warn(
-      { planned, committed, failed: failed.map(String) },
-      "poll finished with failed nights",
-    );
-  } else {
-    state.lastSuccess.setInstant(now, {});
-
-    if (planned === 0) {
-      logger.debug("poll idle");
-    } else {
-      logger.info({ planned, committed }, "poll imported nights");
-    }
-  }
-
-  // Warns only when the count changes, because it stays the same on every poll until STR.edf changes.
-  if (nightsBeforeStr > 0 && nightsBeforeStr !== state.nightsBeforeStr) {
-    logger.warn({ nightsBeforeStr }, "found nights older than STR.edf's first used day");
-  }
-
-  state.nightsBeforeStr = nightsBeforeStr;
-}
-
 /**
- * Runs one poll: takes the lock, imports into derived, and records the outcome. Resolves to the
- * outcome's kind, or to `failed` when a step returned an error.
+ * Imports what changed in the CPAP data folder into derived, one poll per call to `poll()`. It
+ * stores the files it has seen, the poll count, and the last poll's count of nights older than
+ * STR.edf's first used day between polls. After a `derived_empty` poll, it clears the files it has
+ * seen, because the rebuild that follows writes `files` rows only for the nights it imports.
+ * `Ingest` calls `poll()` and decides when to poll again.
+ *
+ * Each poll takes airway's advisory lock in try mode. When another session holds the lock, the poll
+ * ends as `skipped`. When the poll takes the lock, it runs `importFolder` against derived. After
+ * each `ok` poll, it records the poll's start time in the `airway.ingest.last_success` gauge.
  */
-async function poll(state: PollerState): Promise<PollOutcome["kind"]> {
-  const { ctx } = state;
-  state.polls += 1;
-  // The importer logs through pollLogger, so its log lines include the poll number too.
-  const pollLogger = ctx.logger.child({ poll: state.polls });
-  const logger = pollLogger.child({ module: "ingest.poller" });
-  const now = ctx.clock();
-  const { pool } = ctx.db.write;
+export class Poller {
+  private readonly seen = new Map<string, SeenFile>();
+  private readonly metrics = new ImportMetrics();
+  private readonly lastSuccess = new GaugeMetric({
+    meter: "airway/ingest",
+    name: "airway.ingest.last_success",
+    description: "Unix time of the last successful poll.",
+    unit: "s",
+  });
+  private polls = 0;
+  /** Stores the last poll's count of nights older than STR.edf's first used day. */
+  private nightsBeforeStr: number | null = null;
 
-  return await inSpanAsync("ingest.poll", (span) =>
-    pollOutcome(
-      withAdvisoryLock(pool, { kind: "try" }, (client) =>
+  /**
+   * Each poll creates a child of `logger` with the poll number, and both the poll and the importer
+   * log through that child.
+   */
+  constructor(
+    private readonly logger: Logger,
+    private readonly clock: () => Temporal.Instant,
+    private readonly write: pg.Pool,
+    private readonly importer: Pick<Importer, "importFolder">,
+  ) {}
+
+  /** Runs one poll: takes the lock, imports into derived, and logs the outcome. */
+  @Traced()
+  poll(): ResultAsync<PollOutcome, StepError> {
+    const span = currentSpan();
+    this.polls += 1;
+    // The importer logs through pollLogger, so its log lines include the poll number too.
+    const pollLogger = this.logger.child({ poll: this.polls });
+    const log = pollLogger.child({ module: "Poller" });
+    const now = this.clock();
+
+    return pollOutcome(
+      withAdvisoryLock(this.write, { kind: "try" }, (client) =>
         readMeta(client)
           .andThen(checkMeta)
           .andThen(() => importedVersions(client))
           .andThen((imported) =>
-            state.importer.importFolder(
-              { client, pool, schema: "derived" },
-              { imported, seen: state.seen, since: () => now },
-              state.metrics,
+            this.importer.importFolder(
+              { client, pool: this.write, schema: "derived" },
+              { imported, seen: this.seen, since: () => now },
+              this.metrics,
               pollLogger,
             ),
           ),
@@ -198,88 +158,73 @@ async function poll(state: PollerState): Promise<PollOutcome["kind"]> {
       })
       .orTee(() => {
         span.setAttribute(ATTR_AIRWAY_INGEST_POLL_OUTCOME, "failed");
-      }),
-  ).match(
-    (outcome) => {
-      report(state, logger, now, outcome);
+      })
+      .map((outcome) => {
+        this.report(log, now, outcome);
 
-      return outcome.kind;
-    },
-    (error) => {
-      logger.warn({ error }, "poll failed");
+        return outcome;
+      })
+      .mapErr((error) => {
+        log.warn({ error }, "poll failed");
 
-      return "failed" as const;
-    },
-  );
-}
+        return error;
+      });
+  }
 
-/**
- * Polls the CPAP data folder immediately, then again after each poll ends, so polls never overlap.
- * The wait is `POLL_INTERVAL`, or `LOCK_RETRY_INTERVAL` after a skipped poll. Disposing the result cancels the next poll and waits for the poll in flight.
- *
- * Each poll takes airway's advisory lock in try mode. When another session holds the lock, the poll
- * ends as `skipped`, and the poller polls again after `LOCK_RETRY_INTERVAL`. The retry is short
- * because the startup notes migration holds the lock for a few milliseconds while the first poll
- * runs. When the poll takes the lock, it runs `importFolder` against derived. After each `ok` poll,
- * it records the poll's start time in the `airway.ingest.last_success` gauge.
- *
- * When a poll ends as `derived_empty`, the poller stops and calls `onDerivedEmpty`, so the caller
- * can rebuild derived.
- */
-export function startPoller(
-  ctx: AppContext,
-  importer: Pick<Importer, "importFolder">,
-  { onDerivedEmpty }: { onDerivedEmpty: () => void },
-): AsyncDisposable {
-  const lastSuccess = new GaugeMetric({
-    meter: "airway/ingest",
-    name: "airway.ingest.last_success",
-    description: "Unix time of the last successful poll.",
-    unit: "s",
-  });
-  const state: PollerState = {
-    ctx,
-    importer,
-    seen: new Map(),
-    metrics: new ImportMetrics(),
-    lastSuccess,
-    polls: 0,
-    nightsBeforeStr: null,
-  };
-  const logger = ctx.logger.child({ module: "ingest.poller" });
+  private report(log: Logger, now: Temporal.Instant, outcome: PollOutcome): void {
+    if (outcome.kind === "skipped") {
+      log.debug("poll skipped; lock held");
 
-  let stopped = false;
-  let timer: NodeJS.Timeout | undefined = undefined;
-  let running: Promise<void> = Promise.resolve();
+      return;
+    }
 
-  const schedule = (delay: number): void => {
-    timer = setTimeout(() => {
-      running = poll(state)
-        .catch((error: unknown) => {
-          logger.error({ err: error }, "poll threw");
+    if (outcome.kind === "waiting") {
+      log.debug("poll waiting for STR.edf");
 
-          return "failed" as const;
-        })
-        .then((kind) => {
-          if (kind === "derived_empty") {
-            stopped = true;
-            onDerivedEmpty();
-          } else if (!stopped) {
-            const delay = kind === "skipped" ? LOCK_RETRY_INTERVAL : POLL_INTERVAL;
+      return;
+    }
 
-            schedule(delay.total("milliseconds"));
-          }
-        });
-    }, delay);
-  };
+    if (outcome.kind === "version_mismatch") {
+      log.warn(
+        { stored: outcome.stored, expected: DERIVED_VERSION },
+        "derived.meta stores another derived_version; skipping the import",
+      );
 
-  schedule(0);
+      return;
+    }
 
-  return {
-    async [Symbol.asyncDispose]() {
-      stopped = true;
-      clearTimeout(timer);
-      await running;
-    },
-  };
+    if (outcome.kind === "derived_empty") {
+      log.warn("derived.meta is missing or empty; skipping the import");
+      // Ingest rebuilds next. A night that fails in that rebuild has no `files` rows. If the
+      // night's files stayed in `seen`, later polls would treat them as unchanged and never import
+      // the night.
+      this.seen.clear();
+
+      return;
+    }
+
+    const { planned, committed, failed, nightsBeforeStr } = outcome.summary;
+
+    if (outcome.kind === "failed") {
+      log.warn(
+        { planned, committed, failed: failed.map(String) },
+        "poll finished with failed nights",
+      );
+    } else {
+      this.lastSuccess.setInstant(now, {});
+
+      if (planned === 0) {
+        log.debug("poll idle");
+      } else {
+        log.info({ planned, committed }, "poll imported nights");
+      }
+    }
+
+    // Warns only when the count changes, because it stays the same on every poll until STR.edf changes.
+    if (nightsBeforeStr > 0 && nightsBeforeStr !== this.nightsBeforeStr) {
+      log.warn({ nightsBeforeStr }, "found nights older than STR.edf's first used day");
+    }
+
+    this.nightsBeforeStr = nightsBeforeStr;
+  }
 }

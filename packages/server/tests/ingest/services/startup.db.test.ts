@@ -8,10 +8,10 @@ import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../../src/db/lock.ts";
 import { POLL_INTERVAL } from "../../../src/ingest/services/poller.ts";
-import { RETRY, startIngest } from "../../../src/ingest/services/startup.ts";
+import { RETRY } from "../../../src/ingest/services/startup.ts";
 import type { AppContext } from "../../../src/runtime/context.ts";
 import { firstNightFolder, importContext, syntheticFolder } from "../../support/cpap-folder.ts";
-import { testIngest } from "../../support/ingest.ts";
+import { testIngest, testIngestLoop } from "../../support/ingest.ts";
 
 const lockTimeout = Temporal.Duration.from({ seconds: 5 });
 
@@ -68,7 +68,8 @@ test("rebuilds an empty derived, writes meta, and then reports ready", async ({ 
   });
   await sql(databaseUrl, "truncate derived.meta");
 
-  const ingest = startIngest(ctx, testIngest(ctx, ctx.db.write.pool), { lockTimeout });
+  const ingest = testIngestLoop(ctx, ctx.db.write.pool, lockTimeout);
+  ingest.start();
   onTestFinished(async () => {
     await ingest[Symbol.asyncDispose]();
   });
@@ -105,7 +106,8 @@ test("serves the old tables while it rebuilds a version with the same schema", a
   });
   await held.promise;
 
-  const ingest = startIngest(ctx, testIngest(ctx, ctx.db.write.pool), { lockTimeout });
+  const ingest = testIngestLoop(ctx, ctx.db.write.pool, lockTimeout);
+  ingest.start();
   onTestFinished(async () => {
     await ingest[Symbol.asyncDispose]();
   });
@@ -138,7 +140,8 @@ test("stays blocked on nights_dropped until another rebuild with allowDroppedNig
     recursive: true,
   });
 
-  const ingest = startIngest(ctx, testIngest(ctx, ctx.db.write.pool), { lockTimeout });
+  const ingest = testIngestLoop(ctx, ctx.db.write.pool, lockTimeout);
+  ingest.start();
   onTestFinished(async () => {
     await ingest[Symbol.asyncDispose]();
   });
@@ -161,7 +164,8 @@ test("rebuilds when a running poller finds derived.meta empty", async ({ databas
     lockTimeout,
   });
 
-  const ingest = startIngest(ctx, testIngest(ctx, ctx.db.write.pool), { lockTimeout });
+  const ingest = testIngestLoop(ctx, ctx.db.write.pool, lockTimeout);
+  ingest.start();
   onTestFinished(async () => {
     await ingest[Symbol.asyncDispose]();
   });

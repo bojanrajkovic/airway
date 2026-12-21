@@ -6,20 +6,24 @@ import { FolderScanner } from "./files/scan.ts";
 import { FileVersions } from "./files/versions.ts";
 import type { NightPool } from "./night/pool.ts";
 import { Importer } from "./services/import.ts";
+import { Poller } from "./services/poller.ts";
 import { RebuildCommand } from "./services/rebuild-command.ts";
 import { Rebuilder } from "./services/rebuild.ts";
+import { Ingest } from "./services/startup.ts";
 import { StrWriter } from "./tables/write-str.ts";
 
 /**
- * Builds the importer, the rebuilder, and the rebuild command. They write through `write`, the
- * write pool. The constructor only builds these objects. A pass or a rebuild starts when a caller
- * calls `importer.importFolder`, `rebuilder.run`, or `rebuildCommand.run`. The caller builds and
- * starts `nightPool`, so a test can pass a night pool that computes nights in the test's thread.
+ * Builds the importer, the rebuilder, the rebuild command, and the ingest loop. They write through
+ * `write`, the write pool. The constructor only builds these objects. Work starts when a caller
+ * calls `ingest.start`, `importer.importFolder`, `rebuilder.run`, or `rebuildCommand.run`. The
+ * caller builds and starts `nightPool`, so a test can pass a night pool that computes nights in the
+ * test's thread.
  */
 export class IngestModule {
   readonly importer: Importer;
   readonly rebuilder: Rebuilder;
   readonly rebuildCommand: RebuildCommand;
+  readonly ingest: Ingest;
 
   constructor(
     core: Pick<CoreModule, "config" | "logger" | "clock">,
@@ -37,5 +41,11 @@ export class IngestModule {
     });
     this.rebuilder = new Rebuilder(logger, clock, write, scanner, this.importer);
     this.rebuildCommand = new RebuildCommand(logger, write, this.rebuilder);
+    this.ingest = new Ingest(
+      logger,
+      write,
+      this.rebuilder,
+      new Poller(logger, clock, write, this.importer),
+    );
   }
 }

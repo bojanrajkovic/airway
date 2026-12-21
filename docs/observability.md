@@ -12,7 +12,7 @@ flowchart LR
 
 The server logs JSON lines to stdout with pino, through the root logger from `packages/server/src/logger.ts`. Each line includes `service: "airway"` and writes its level as a name, such as `"info"`, so log queries can filter on the level. `LOG_LEVEL` sets the lowest level logged. A line written inside a span also carries `trace_id` and `span_id`. When a logged `error` has a `cause` that is an `Error`, the logger writes the cause with its type, code, message, and stack.
 
-Each class logs through a child logger, such as `logger.child({ module: "NotesService" })`, whose `module` is the class name. The identity check's `module` is `requireAuthor`, the middleware that runs the check. The tRPC logger's `module` is `trpc`, the MCP logger's is `mcp`, and the HTTP logger's is `http`. Other code uses a lowercase name for its area, such as `ingest.poller` or `db`. The code that creates a logger also binds the IDs of the work it's doing, such as the night or the tool's name. A class's `module` matches the first part of its [span names](#span-names), so a search for `NotesService` finds the class's logs and spans.
+Each class logs through a child logger, such as `logger.child({ module: "NotesService" })`, whose `module` is the class name. The identity check's `module` is `requireAuthor`, the middleware that runs the check. The tRPC logger's `module` is `trpc`, the MCP logger's is `mcp`, and the HTTP logger's is `http`. Other code uses a lowercase name for its area, such as `ingest.segments` or `db`. The code that creates a logger also binds the IDs of the work it's doing, such as the night or the tool's name. A class's `module` matches the first part of its [span names](#span-names), so a search for `NotesService` finds the class's logs and spans.
 
 `pnpm dev` prints the server's logs through pino-pretty; production logs stay JSON.
 
@@ -110,7 +110,7 @@ Each night pool worker exports its own spans. Worker threads inherit the main th
 
 ### Sampling ingest traces
 
-Ingest polls the CPAP data folder every 5 minutes, and every poll sends a trace, idle ones included. Each trace's root span is `ingest.poll`, with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. An idle poll's trace contains the scan and readiness spans under `Importer.importPass`. The first poll after a restart reads every header, and the second hashes every file, so their traces have a span per file. A long history makes that thousands of spans.
+Ingest polls the CPAP data folder every 5 minutes, and every poll sends a trace, idle ones included. Each trace's root span is `Poller.poll`, with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. An idle poll's trace contains the scan and readiness spans under `Importer.importPass`. The first poll after a restart reads every header, and the second hashes every file, so their traces have a span per file. A long history makes that thousands of spans.
 
 Sample those traces in your collector with tail sampling, which keeps or drops each trace whole. Keep these traces:
 
@@ -142,7 +142,7 @@ airway's own metrics are named `airway.<area>.<name>`, such as `airway.ingest.la
 
 If the queue wait grows during a rebuild, raise `AIRWAY_INGEST_WORKERS`.
 
-`ImportMetrics`, also in `ingest/metrics.ts`, records each import pass, its database writes, and its percentile recomputes. `importFolder` takes one as a parameter. The poller creates one when it starts, and each rebuild creates its own. `timed(record, step)` runs a `ResultAsync` step and passes its outcome and duration to `record`.
+`ImportMetrics`, also in `ingest/metrics.ts`, records each import pass, its database writes, and its percentile recomputes. `importFolder` takes one as a parameter. The `Poller` creates one `ImportMetrics` and reuses it for every poll, and each rebuild creates its own. `timed(record, step)` runs a `ResultAsync` step and passes its outcome and duration to `record`.
 
 | Metric | Type | Attributes | What it measures |
 |---|---|---|---|
@@ -151,7 +151,7 @@ If the queue wait grows during a rebuild, raise `AIRWAY_INGEST_WORKERS`.
 | `airway.ingest.write.duration` | histogram, `s` | `airway.ingest.write` (`night`, `str`), `outcome` | Time one database write took |
 | `airway.ingest.percentiles.duration` | histogram, `s` | `outcome` | Time one recompute of the period percentiles took |
 
-`startPoller` creates one more gauge. An alert can fire when the gauge's value falls too far behind the current time, or when the gauge stops reporting because the process died.
+The `Poller` creates one more gauge. An alert can fire when the gauge's value falls too far behind the current time, or when the gauge stops reporting because the process died.
 
 | Metric | Type | Attributes | What it measures |
 |---|---|---|---|
