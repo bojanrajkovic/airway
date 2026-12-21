@@ -166,14 +166,15 @@ export type RecordingsError = NightError | FileChanged | { kind: "unreadable"; c
 export type WaveformLink = { link: string };
 
 export class WaveformService {
-  readonly #runner: QueryRunner;
-  readonly #ctx: Pick<AppContext, "config">;
-  readonly #logger: Logger;
+  private readonly ctx: Pick<AppContext, "config">;
+  private readonly logger: Logger;
 
-  constructor(runner: QueryRunner, ctx: Pick<AppContext, "config" | "logger">) {
-    this.#runner = runner;
-    this.#ctx = ctx;
-    this.#logger = ctx.logger.child({ module: "waveform" });
+  constructor(
+    private readonly runner: QueryRunner,
+    ctx: Pick<AppContext, "config" | "logger">,
+  ) {
+    this.ctx = ctx;
+    this.logger = ctx.logger.child({ module: "waveform" });
   }
 
   /**
@@ -191,18 +192,18 @@ export class WaveformService {
       const values = [night.toString()];
 
       span.setAttributes({
-        "airway.waveform.pool": this.#runner.pool,
+        "airway.waveform.pool": this.runner.pool,
         "airway.waveform.night": night.toString(),
       });
 
       const read = ({ path, kind, size }: RecordingFile): ResultAsync<Recording, RecordingsError> =>
-        readCpapFile(this.#ctx, path)
+        readCpapFile(this.ctx, path)
           .mapErr((error): RecordingsError => {
             if (isNotFound(error.cause)) {
               return { kind: "file_changed", path };
             }
 
-            this.#logger.error({ error, night: night.toString() }, "recording file is unreadable");
+            this.logger.error({ error, night: night.toString() }, "recording file is unreadable");
 
             return { kind: "unreadable", cause: error };
           })
@@ -212,7 +213,7 @@ export class WaveformService {
               : err<never, RecordingsError>({ kind: "file_changed", path }),
           );
 
-      return this.#runner
+      return this.runner
         .run(
           [
             { text: NIGHT, values },
@@ -259,7 +260,7 @@ export class WaveformService {
   ): ResultAsync<WaveformLink, NightError | Unrecorded> {
     return this.night(range, signal).andThen(({ segments }) =>
       checkRecorded(range, segments).map(() => ({
-        link: new URL(waveformLink(range), this.#ctx.config.publicUrl).href,
+        link: new URL(waveformLink(range), this.ctx.config.publicUrl).href,
       })),
     );
   }
@@ -274,11 +275,11 @@ export class WaveformService {
       const values = [night.toString()];
 
       span.setAttributes({
-        "airway.waveform.pool": this.#runner.pool,
+        "airway.waveform.pool": this.runner.pool,
         "airway.waveform.night": night.toString(),
       });
 
-      return this.#runner
+      return this.runner
         .run(
           [
             { text: NIGHT, values },

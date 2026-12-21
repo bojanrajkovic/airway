@@ -132,28 +132,29 @@ export function describeFailure(error: unknown): StatementFailure {
 export type NotesOptions = { logger: Logger; timeZone: string; publicUrl: URL };
 
 export class NotesService {
-  readonly #db: NodePgDatabase;
-  readonly #log: Logger;
-  readonly #zone: string;
-  readonly #publicUrl: URL;
+  private readonly log: Logger;
+  private readonly zone: string;
+  private readonly publicUrl: URL;
 
-  constructor(db: NodePgDatabase, { logger, timeZone, publicUrl }: NotesOptions) {
-    this.#db = db;
-    this.#log = logger.child({ module: "notes" });
-    this.#zone = timeZone;
-    this.#publicUrl = publicUrl;
+  constructor(
+    private readonly db: NodePgDatabase,
+    { logger, timeZone, publicUrl }: NotesOptions,
+  ) {
+    this.log = logger.child({ module: "notes" });
+    this.zone = timeZone;
+    this.publicUrl = publicUrl;
   }
 
   /** Returns the URL that opens the note in the web app. */
   link(id: number): string {
-    return new URL(`/notes/${String(id)}`, this.#publicUrl).href;
+    return new URL(`/notes/${String(id)}`, this.publicUrl).href;
   }
 
   /**
    * Runs a statement. It maps a broken CHECK constraint that has an entry in `MESSAGES` to
    * `invalid`, and any other failure to `unavailable`.
    */
-  #attempt<T>(work: Promise<T>): ResultAsync<T, NoteError> {
+  private attempt<T>(work: Promise<T>): ResultAsync<T, NoteError> {
     return ResultAsync.fromPromise(work, (error): NoteError => {
       const { cause, failure } = describeFailure(error);
 
@@ -162,21 +163,21 @@ export class NotesService {
         cause.code === CHECK_VIOLATION &&
         isReason(cause.constraint)
       ) {
-        this.#log.info({ reason: cause.constraint }, "note refused");
+        this.log.info({ reason: cause.constraint }, "note refused");
 
         return invalid(cause.constraint);
       }
 
-      this.#log.error({ failure }, "notes statement failed");
+      this.log.error({ failure }, "notes statement failed");
 
       return { kind: "unavailable", cause };
     });
   }
 
   /** Returns the first row, or `not_found` when the statement returned no rows. */
-  readonly #first = ([note]: Note[]): Result<Note, NoteError> => {
+  private readonly first = ([note]: Note[]): Result<Note, NoteError> => {
     if (note === undefined) {
-      this.#log.info("note not found");
+      this.log.info("note not found");
 
       return err({ kind: "not_found" });
     }
@@ -184,13 +185,13 @@ export class NotesService {
     return ok(note);
   };
 
-  #validate(note: CheckedNote, stored?: CheckedNote): Result<void, NoteError> {
-    const validity = validateNote(note, this.#zone, stored);
+  private validate(note: CheckedNote, stored?: CheckedNote): Result<void, NoteError> {
+    const validity = validateNote(note, this.zone, stored);
     if (validity.kind === "ok") {
       return ok();
     }
 
-    this.#log.info({ reason: validity.reason }, "note refused");
+    this.log.info({ reason: validity.reason }, "note refused");
 
     return err(invalid(validity.reason));
   }
@@ -212,10 +213,10 @@ export class NotesService {
         category: input.category,
       };
 
-      return this.#validate(note)
+      return this.validate(note)
         .asyncAndThen(() =>
-          this.#attempt(
-            this.#db
+          this.attempt(
+            this.db
               .insert(notes)
               .values({
                 ...input,
@@ -226,7 +227,7 @@ export class NotesService {
               .returning(),
           ),
         )
-        .andThen(this.#first)
+        .andThen(this.first)
         .map((note) => {
           span.setAttribute("airway.note.id", note.id);
 
@@ -240,13 +241,13 @@ export class NotesService {
     return inSpanAsync("notes.get", (span) => {
       span.setAttribute("airway.note.id", id);
 
-      return this.#attempt(
-        this.#db
+      return this.attempt(
+        this.db
           .select()
           .from(notes)
           .where(eq(notes.id, id))
           .then((rows) => rows),
-      ).andThen(this.#first);
+      ).andThen(this.first);
     });
   }
 
@@ -257,8 +258,8 @@ export class NotesService {
    */
   list({ from, to, category }: ListNotes): ResultAsync<Note[], NoteError> {
     return inSpanAsync("notes.list", (span) =>
-      this.#attempt(
-        this.#db
+      this.attempt(
+        this.db
           .select()
           .from(notes)
           .where(
@@ -290,15 +291,15 @@ export class NotesService {
 
       // The row lock makes a second edit of the same note wait, so each edit checks the fields that
       // the edit before it saved.
-      const edit = this.#db.transaction(async (tx) => {
+      const edit = this.db.transaction(async (tx) => {
         const rows = await tx
           .select()
           .from(notes)
           .where(and(eq(notes.id, id), isNull(notes.deletedAt)))
           .for("update");
 
-        return await this.#first(rows)
-          .andThen((stored) => this.#validate(merge(stored, patch), stored))
+        return await this.first(rows)
+          .andThen((stored) => this.validate(merge(stored, patch), stored))
           .asyncAndThen(() =>
             ResultAsync.fromSafePromise(
               tx
@@ -313,10 +314,10 @@ export class NotesService {
                 .returning(),
             ),
           )
-          .andThen(this.#first);
+          .andThen(this.first);
       });
 
-      return this.#attempt(edit)
+      return this.attempt(edit)
         .andThen((edited) => edited)
         .map((note) => {
           span.setAttribute("airway.note.category", note.category);
@@ -328,21 +329,25 @@ export class NotesService {
 
   /** Marks the note deleted and returns it. A second call leaves `deleted_at` at the first time. */
   remove(id: number): ResultAsync<Note, NoteError> {
-    return this.#setDeleted("notes.remove", id, sql`coalesce(${notes.deletedAt}, now())`);
+    return this.setDeleted("notes.remove", id, sql`coalesce(${notes.deletedAt}, now())`);
   }
 
   /** Sets `deleted_at` to null and returns the note. It returns a live note unchanged. */
   restore(id: number): ResultAsync<Note, NoteError> {
-    return this.#setDeleted("notes.restore", id, null);
+    return this.setDeleted("notes.restore", id, null);
   }
 
-  #setDeleted(span: string, id: number, deletedAt: SQL | null): ResultAsync<Note, NoteError> {
+  private setDeleted(
+    span: string,
+    id: number,
+    deletedAt: SQL | null,
+  ): ResultAsync<Note, NoteError> {
     return inSpanAsync(span, (active) => {
       active.setAttribute("airway.note.id", id);
 
-      return this.#attempt(
-        this.#db.update(notes).set({ deletedAt }).where(eq(notes.id, id)).returning(),
-      ).andThen(this.#first);
+      return this.attempt(
+        this.db.update(notes).set({ deletedAt }).where(eq(notes.id, id)).returning(),
+      ).andThen(this.first);
     });
   }
 }

@@ -13,11 +13,7 @@ export type RunSql = {
 };
 
 export class SqlService {
-  readonly #runner: QueryRunner;
-
-  constructor(runner: QueryRunner) {
-    this.#runner = runner;
-  }
+  constructor(private readonly runner: QueryRunner) {}
 
   /**
    * Runs `text` read-only and returns at most `cap` rows, in stored units. Only a statement that
@@ -25,12 +21,12 @@ export class SqlService {
    */
   run(text: string, { cap, signal }: RunSql): ResultAsync<SqlResult, RunError> {
     return inSpanAsync("sql.run", (span) => {
-      span.setAttribute("airway.sql.pool", this.#runner.pool);
+      span.setAttribute("airway.sql.pool", this.runner.pool);
 
       // A trailing semicolon would end the subquery that wrapStatement puts the text in.
       const sql = text.replace(/[\s;]+$/v, "");
 
-      return this.#runner.run([{ text: wrapStatement(sql, cap) }], signal).map(([result]) => {
+      return this.runner.run([{ text: wrapStatement(sql, cap) }], signal).map(([result]) => {
         const { rows, truncated } = capRows(result.rows, cap);
 
         span.setAttribute("airway.sql.rows", rows.length);

@@ -254,19 +254,16 @@ export function runStatements<const S extends readonly Statement[]>(
 
 /** Runs statements on one pool. A service takes a `QueryRunner` instead of the pools. */
 export class QueryRunner {
-  readonly pool: QueryPool;
-  readonly #ctx: RunContext;
-
-  constructor(ctx: RunContext, pool: QueryPool) {
-    this.#ctx = ctx;
-    this.pool = pool;
-  }
+  constructor(
+    private readonly ctx: RunContext,
+    readonly pool: QueryPool,
+  ) {}
 
   /** Runs `statements` as `runStatements` does, on this runner's pool. */
   run<const S extends readonly Statement[]>(
     statements: S,
     signal: AbortSignal,
   ): ResultAsync<Results<S>, RunError> {
-    return runStatements(this.#ctx, { pool: this.pool, statements, signal });
+    return runStatements(this.ctx, { pool: this.pool, statements, signal });
   }
 }

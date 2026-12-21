@@ -125,14 +125,14 @@ type NumberKind = "integer" | "decimal";
 
 /** Reads a header's fixed-width, space-padded text fields in order. */
 class FieldReader {
-  #offset = 0;
+  private offset = 0;
 
   constructor(readonly bytes: Uint8Array) {}
 
   readString(width: number): string {
-    const value = decoder.decode(this.bytes.subarray(this.#offset, this.#offset + width)).trim();
+    const value = decoder.decode(this.bytes.subarray(this.offset, this.offset + width)).trim();
 
-    this.#offset += width;
+    this.offset += width;
 
     return value;
   }

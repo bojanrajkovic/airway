@@ -14,17 +14,18 @@ import { inSpanAsync } from "../telemetry.ts";
 export type StoreError = { kind: "unavailable"; cause: unknown };
 
 export class HistoryStore {
-  readonly #db: NodePgDatabase;
-  readonly #log: Logger;
+  private readonly log: Logger;
 
-  constructor(db: NodePgDatabase, logger: Logger) {
-    this.#db = db;
-    this.#log = logger.child({ module: "history" });
+  constructor(
+    private readonly db: NodePgDatabase,
+    logger: Logger,
+  ) {
+    this.log = logger.child({ module: "history" });
   }
 
-  #attempt<T>(work: Promise<T>): ResultAsync<T, StoreError> {
+  private attempt<T>(work: Promise<T>): ResultAsync<T, StoreError> {
     return ResultAsync.fromPromise(work, (cause): StoreError => {
-      this.#log.error({ err: cause }, "history statement failed");
+      this.log.error({ err: cause }, "history statement failed");
 
       return { kind: "unavailable", cause };
     });
@@ -40,8 +41,8 @@ export class HistoryStore {
         "airway.history.truncated": entry.truncated,
       });
 
-      return this.#attempt(
-        this.#db
+      return this.attempt(
+        this.db
           .insert(queryHistory)
           .values({
             ...entry,
@@ -60,7 +61,7 @@ export class HistoryStore {
    * out of the page.
    */
   list({ before, limit }: ListHistory): ResultAsync<HistoryPage, StoreError> {
-    const rows = this.#db
+    const rows = this.db
       .select()
       .from(queryHistory)
       .innerJoin(shortLinks, eq(queryHistory.shortCode, shortLinks.code))
@@ -70,7 +71,7 @@ export class HistoryStore {
       .limit(limit + 1);
 
     return inSpanAsync("history.list", (span) =>
-      this.#attempt(rows.then((found) => found)).map((found) => {
+      this.attempt(rows.then((found) => found)).map((found) => {
         const page = found.slice(0, limit);
         const entries = page.flatMap(
           ({ query_history: run, short_links: link }): HistoryEntryView[] => {

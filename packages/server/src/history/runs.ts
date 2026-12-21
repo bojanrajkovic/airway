@@ -29,11 +29,7 @@ export type RunsServices = {
 };
 
 export class Runs {
-  readonly #services: RunsServices;
-
-  constructor(services: RunsServices) {
-    this.#services = services;
-  }
+  constructor(private readonly services: RunsServices) {}
 
   /**
    * Stores the spec's short link, runs the spec on the author's channel, and records the run. The
@@ -45,7 +41,7 @@ export class Runs {
     author: Author,
     signal: AbortSignal,
   ): ResultAsync<QueryResult & RunLinks, RunsError> {
-    const { query, links, history } = this.#services;
+    const { query, links, history } = this.services;
 
     return links.shorten({ kind: ShortLinkKind.Spec, spec }).andThen((shortCode) =>
       query[author.channel].run(spec, signal).andThen(({ result }) =>
@@ -72,7 +68,7 @@ export class Runs {
     author: Author,
     signal: AbortSignal,
   ): ResultAsync<SqlResult & Pick<RunLinks, "shortLink">, RunsError> {
-    const { sql, links, history } = this.#services;
+    const { sql, links, history } = this.services;
 
     return links
       .shorten({ kind: ShortLinkKind.Sql, text })
