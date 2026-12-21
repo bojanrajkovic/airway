@@ -26,17 +26,18 @@ export class IngestModule {
   readonly loop: IngestLoop;
 
   constructor(
-    core: Pick<CoreModule, "config" | "logger" | "clock">,
+    core: Pick<CoreModule, "config" | "logger" | "clock" | "folder">,
     write: pg.Pool,
     nightPool: Pick<NightPool, "run">,
   ) {
-    const { config, logger, clock } = core;
-    const scanner = new FolderScanner(config);
+    const { config, logger, clock, folder } = core;
+    const scanner = new FolderScanner(folder);
 
     this.importer = new Importer(config, clock, nightPool, {
+      folder,
       scanner,
-      versions: new FileVersions(config, new EdfFiles(config, logger), logger),
-      identification: new Identification(config),
+      versions: new FileVersions(folder, new EdfFiles(folder, logger), logger),
+      identification: new Identification(folder),
       str: new StrWriter(logger),
     });
     this.rebuilder = new Rebuilder(logger, clock, write, scanner, this.importer);

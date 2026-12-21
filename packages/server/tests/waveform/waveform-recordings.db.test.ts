@@ -53,9 +53,11 @@ async function reader(databaseUrl: string): Promise<Read> {
   pools ??= createPools({ databaseUrl }, logger);
 
   const root = await writeFolder(files);
+  const { folder, config } = folderCore(root);
   const service = new WaveformService(
     new QueryRunner({ db: pools, logger }, "api"),
-    folderCore(root).config,
+    folder,
+    config,
     logger,
   );
 

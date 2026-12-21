@@ -12,7 +12,7 @@ The server in `packages/server` is one Node process, a Hono app that serves the 
 
 ```mermaid
 flowchart TD
-  core["CoreModule: config, logger, clock"]
+  core["CoreModule: config, logger, clock, CPAP data folder"]
   db["DbModule: pools, migrator"]
   night["NightPool"]
   ingest["IngestModule"]

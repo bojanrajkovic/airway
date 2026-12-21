@@ -16,6 +16,7 @@ import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { LogLevel } from "../../src/config.ts";
+import { CpapFolder } from "../../src/cpap-folder.ts";
 import { EdfFiles } from "../../src/ingest/files/edf.ts";
 import { BreathReader } from "../../src/ingest/night/breaths.ts";
 import { EventScorer, type EveFile, type NightEvents } from "../../src/ingest/night/events.ts";
@@ -194,33 +195,40 @@ export async function writeFolder(files: readonly CpapFile[]): Promise<string> {
   return root;
 }
 
-/** Returns `testCore(overrides)` with `cpapDataPath` set to `root`. */
+/**
+ * Returns `testCore(overrides)` with `cpapDataPath` set to `root` and a `CpapFolder` that reads
+ * `root`.
+ */
 export function folderCore(root: string, overrides: Partial<TestCore> = {}): TestCore {
   const core = testCore(overrides);
 
-  return { ...core, config: { ...core.config, cpapDataPath: root } };
+  return {
+    ...core,
+    config: { ...core.config, cpapDataPath: root },
+    folder: new CpapFolder(root),
+  };
 }
 
-type FolderReader = Pick<TestCore, "config" | "logger">;
+type FolderReader = Pick<TestCore, "config" | "logger" | "folder">;
 
 /**
  * Calls `nightComputation`, as a worker thread does, and returns a `NightComputation` that reads
  * `core`'s folder.
  */
 export const computationFor = (core: FolderReader): NightComputation =>
-  nightComputation(core.config, core.logger);
+  nightComputation(core.folder, core.config, core.logger);
 
 /** Returns an `EventScorer` that reads `core`'s folder. */
 export const eventScorer = (core: FolderReader): EventScorer =>
-  new EventScorer(core.config, new EdfFiles(core.config, core.logger), core.logger);
+  new EventScorer(core.config, new EdfFiles(core.folder, core.logger), core.logger);
 
 /** Returns a `SampleReader` that reads `core`'s folder. */
 export const sampleReader = (core: FolderReader): SampleReader =>
-  new SampleReader(new EdfFiles(core.config, core.logger));
+  new SampleReader(new EdfFiles(core.folder, core.logger));
 
 /** Returns a `BreathReader` that reads `core`'s folder. */
 export const breathReader = (core: FolderReader): BreathReader =>
-  new BreathReader(new EdfFiles(core.config, core.logger));
+  new BreathReader(new EdfFiles(core.folder, core.logger));
 
 /**
  * Returns a night pool that computes each night of `core`'s folder in the test's thread. It builds

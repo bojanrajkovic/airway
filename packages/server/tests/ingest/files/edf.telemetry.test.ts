@@ -5,6 +5,7 @@ import type { ReadableSpan } from "@opentelemetry/sdk-trace";
 import { AIRSENSE } from "@airway/edf/airsense";
 import { readHeader } from "@airway/edf/header";
 import type { CpapFile } from "@airway/synthetic/cpap-data";
+import { CpapFolder } from "../../../src/cpap-folder.ts";
 import { EdfFiles } from "../../../src/ingest/files/edf.ts";
 import { capturingLogger, syntheticFolder, writeFolder } from "../../support/cpap-folder.ts";
 
@@ -47,7 +48,7 @@ function withStartdateMismatch(file: CpapFile): CpapFile {
 describe("EdfFiles.readHeader", () => {
   it("sets the path, format, verdict, and record count on the EdfFiles.readHeader span", async () => {
     const file = brp();
-    const edf = new EdfFiles({ cpapDataPath: await writeFolder([file]) }, silent);
+    const edf = new EdfFiles(new CpapFolder(await writeFolder([file])), silent);
     const { size } = (await edf.readHeader(file.path))._unsafeUnwrap();
 
     expect(size.verdict).toBe("read");
@@ -64,7 +65,7 @@ describe("EdfFiles.readHeader", () => {
   it("records a rejected file's verdict without a record count", async () => {
     const file = brp();
     const cut = { ...file, bytes: file.bytes.subarray(0, file.bytes.length - 100) };
-    await new EdfFiles({ cpapDataPath: await writeFolder([cut]) }, silent).readHeader(file.path);
+    await new EdfFiles(new CpapFolder(await writeFolder([cut])), silent).readHeader(file.path);
 
     const span = spanNamed("EdfFiles.readHeader");
     expect(span?.attributes["edf.verdict"]).toBe("reject");
@@ -74,7 +75,7 @@ describe("EdfFiles.readHeader", () => {
   it("logs each header warning with the file's path", async () => {
     const file = withStartdateMismatch(brp());
     const { logger, lines } = capturingLogger();
-    await new EdfFiles({ cpapDataPath: await writeFolder([file]) }, logger).readHeader(file.path);
+    await new EdfFiles(new CpapFolder(await writeFolder([file])), logger).readHeader(file.path);
 
     const [warning] = readHeader(file.bytes)._unsafeUnwrap().warnings;
     const span = spanNamed("EdfFiles.readHeader");
@@ -99,7 +100,7 @@ describe("EdfFiles.readHeader", () => {
   });
 
   it("marks the span failed when the file can't be read", async () => {
-    await new EdfFiles({ cpapDataPath: "/cpap-data" }, silent).readHeader(
+    await new EdfFiles(new CpapFolder("/cpap-data"), silent).readHeader(
       "DATALOG/20300101/missing_BRP.edf",
     );
 
@@ -110,7 +111,7 @@ describe("EdfFiles.readHeader", () => {
 describe("EdfFiles.read", () => {
   it("sets the path, format, record count, and checksum results on the EdfFiles.read span", async () => {
     const file = brp();
-    const edf = new EdfFiles({ cpapDataPath: await writeFolder([file]) }, silent);
+    const edf = new EdfFiles(new CpapFolder(await writeFolder([file])), silent);
     const read = (await edf.read(file.path, AIRSENSE.brp))._unsafeUnwrap();
 
     expect(spanNamed("EdfFiles.read")?.attributes).toEqual({
@@ -126,7 +127,7 @@ describe("EdfFiles.read", () => {
   it("counts header warnings without logging them again", async () => {
     const file = withStartdateMismatch(brp());
     const { logger, lines } = capturingLogger();
-    await new EdfFiles({ cpapDataPath: await writeFolder([file]) }, logger).read(
+    await new EdfFiles(new CpapFolder(await writeFolder([file])), logger).read(
       file.path,
       AIRSENSE.brp,
     );
@@ -136,7 +137,7 @@ describe("EdfFiles.read", () => {
   });
 
   it("marks the span failed with the error's kind", async () => {
-    await new EdfFiles({ cpapDataPath: "/cpap-data" }, silent).read(
+    await new EdfFiles(new CpapFolder("/cpap-data"), silent).read(
       "DATALOG/20300101/missing_BRP.edf",
       AIRSENSE.brp,
     );

@@ -4,6 +4,7 @@ import { err, ok, type Result, type ResultAsync } from "neverthrow";
 import { FileChecksum } from "@airway/contract/derived/values";
 import { transformer } from "@airway/contract/transformer";
 import type { Config } from "../../config.ts";
+import type { CpapFolder } from "../../cpap-folder.ts";
 import type { Logger } from "../../logger.ts";
 import { BreathReader, type BreathBlock } from "./breaths.ts";
 import { EdfFiles, type EdfFileError, type FileCheck } from "../files/edf.ts";
@@ -104,10 +105,11 @@ export class NightComputation {
  * the same classes as a worker.
  */
 export function nightComputation(
-  config: Pick<Config, "cpapDataPath" | "patient">,
+  folder: Pick<CpapFolder, "read" | "open">,
+  config: Pick<Config, "patient">,
   logger: Logger,
 ): NightComputation {
-  const edf = new EdfFiles(config, logger);
+  const edf = new EdfFiles(folder, logger);
 
   return new NightComputation(
     new Segmenter(logger),

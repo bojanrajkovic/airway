@@ -36,7 +36,7 @@ let computation: NightComputation | undefined = undefined;
 function build(data: WorkerData): NightComputation {
   const core = new CoreModule(transformer.deserialize<Config>(data.config));
 
-  return nightComputation(core.config, core.logger.child({ thread: threadId }));
+  return nightComputation(core.folder, core.config, core.logger.child({ thread: threadId }));
 }
 
 /**

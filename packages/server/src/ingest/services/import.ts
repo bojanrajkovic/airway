@@ -13,6 +13,7 @@ import {
 import { query, type QueryError } from "../../db/query.ts";
 import type { WriteError } from "../../db/transaction.ts";
 import type { Config } from "../../config.ts";
+import type { CpapFolder } from "../../cpap-folder.ts";
 import type { Logger } from "../../logger.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
 import type { EdfFileError } from "../files/edf.ts";
@@ -21,7 +22,6 @@ import { timed, WriteKind, type ImportMetrics, type Outcome } from "../metrics.t
 import type { NightResult } from "../night/night.ts";
 import { planNights, planTasks, type NightPlan } from "../night/planner.ts";
 import type { NightPool, NightPoolError } from "../night/pool.ts";
-import { readCpapFile } from "../files/read.ts";
 import type { SeenFile } from "../files/readiness.ts";
 import type { FolderScanner, ScanError, ScannedFile } from "../files/scan.ts";
 import type { NightFiles } from "../night/segments.ts";
@@ -65,10 +65,11 @@ export type ImportState = {
 };
 
 /**
- * Collects the folder scanner, the file version check, the Identification.tgt reader, and the
- * STR.edf writer that an import pass calls.
+ * Collects the objects that an import pass calls: the CPAP data folder, the folder scanner, the
+ * file version check, the Identification.tgt reader, and the STR.edf writer.
  */
 export type ImportSteps = {
+  folder: Pick<CpapFolder, "read">;
   scanner: Pick<FolderScanner, "scan">;
   versions: Pick<FileVersions, "check">;
   identification: Pick<Identification, "read">;
@@ -207,7 +208,7 @@ export function recomputePercentiles(
 /** Runs import passes over the CPAP data folder, for polls and rebuilds. */
 export class Importer {
   constructor(
-    private readonly config: Pick<Config, "cpapDataPath" | "ingestWorkers" | "timeZone">,
+    private readonly config: Pick<Config, "ingestWorkers" | "timeZone">,
     private readonly clock: () => Temporal.Instant,
     private readonly nightPool: Pick<NightPool, "run">,
     private readonly steps: ImportSteps,
@@ -314,9 +315,11 @@ export class Importer {
 
   @Traced()
   private readStrFile(): ResultAsync<StrFile, EdfFileError> {
-    return readCpapFile(this.config, "STR.edf").andThen((bytes) =>
-      readStr(bytes).mapErr((error): EdfFileError => ({ ...error, path: "STR.edf" })),
-    );
+    return this.steps.folder
+      .read("STR.edf")
+      .andThen((bytes) =>
+        readStr(bytes).mapErr((error): EdfFileError => ({ ...error, path: "STR.edf" })),
+      );
   }
 
   /** Computes and writes the planned nights. */
