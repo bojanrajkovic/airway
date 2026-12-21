@@ -8,8 +8,9 @@ import type { IngestNotReady } from "../ingest/services/startup.ts";
 export type NotReady = DatabaseNotReady | NightPoolNotReady | MigrationNotReady | IngestNotReady;
 
 /**
- * A component that /readyz asks for the checks it hasn't passed. An empty list means the component
- * is ready. A source turns its own failures into reasons, and sets its own timeout if it waits.
+ * A component that `ReadinessCheck` calls for its /readyz reasons. An empty list means the component
+ * is ready. A component returns its own failures as reasons, and sets its own timeout on anything it
+ * awaits.
  */
 export type ReadinessSource = { notReady: () => NotReady[] | Promise<NotReady[]> };
 
@@ -19,7 +20,10 @@ export type Readiness = { status: "ready" } | { status: "not_ready"; reasons: No
 export class ReadinessCheck {
   constructor(private readonly sources: readonly ReadinessSource[]) {}
 
-  /** Asks every source, and resolves to the /readyz response with the reasons in the sources' order. */
+  /**
+   * Calls every source's `notReady()` and resolves to the /readyz response, with the reasons in the
+   * sources' order.
+   */
   async check(): Promise<Readiness> {
     const answers = await Promise.all(this.sources.map(async (source) => await source.notReady()));
     const reasons = answers.flat();

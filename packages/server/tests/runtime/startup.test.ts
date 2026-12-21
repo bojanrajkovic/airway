@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ReadinessCheck } from "../../src/runtime/startup.ts";
 
 describe("ReadinessCheck", () => {
-  it("returns ready when no source reports a reason", async () => {
+  it("returns ready when every source returns an empty list", async () => {
     const readiness = new ReadinessCheck([
       { notReady: () => [] },
       { notReady: async () => await Promise.resolve([]) },
@@ -11,7 +11,7 @@ describe("ReadinessCheck", () => {
     expect(await readiness.check()).toEqual({ status: "ready" });
   });
 
-  it("lists the reasons in the sources' order, whichever source answers first", async () => {
+  it("lists the reasons in the sources' order, whichever source resolves first", async () => {
     const readiness = new ReadinessCheck([
       { notReady: async () => await Promise.resolve([{ kind: "database_unreachable" }]) },
       { notReady: () => [] },

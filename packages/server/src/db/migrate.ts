@@ -74,7 +74,7 @@ const NOT_READY = {
   unknown: "unknown_migration",
 } as const satisfies Record<Exclude<MigrationStatus["kind"], "done">, MigrationNotReady["kind"]>;
 
-/** Returns the reason that /readyz reports for `status`, and an empty list once a run succeeded. */
+/** Returns the reason that /readyz reports for `status`, or an empty list when the status is `done`. */
 export const migrationReasons = ({ kind }: MigrationStatus): MigrationNotReady[] =>
   kind === "done" ? [] : [{ kind: NOT_READY[kind] }];
 

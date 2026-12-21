@@ -73,7 +73,7 @@ Disposing the server waits for a migration, poll, or rebuild in flight. A rebuil
 | `derived_rebuilding` | Ingest is deciding whether to rebuild, or a rebuild is running and queries can't read the old tables. |
 | `derived_blocked` | Ingest's startup loop is blocked. The `reason` field contains the loop's error, such as `nights_dropped`. |
 
-`DbModule`, the night pool, the notes migrator, and ingest each report their own reasons from a `notReady()` method. `ReadinessCheck` asks them in that order and joins their lists. `/readyz` runs the database check on each request, so Kubernetes stops sending traffic to a pod that loses its database. Both endpoints skip authentication and tracing.
+`DbModule`, the night pool, the notes migrator, and ingest each report their own reasons from a `notReady()` method. `ReadinessCheck` calls them in that order and concatenates their lists. `/readyz` runs the database check on each request, so Kubernetes stops sending traffic to a pod that loses its database. Both endpoints skip authentication and tracing.
 
 ## Ingest flow
 

@@ -52,7 +52,7 @@ export class DbModule implements AsyncDisposable {
     this.migrator = new NotesMigrator(this.pools.write.pool, migrationsFolder, core.logger);
   }
 
-  /** Checks the `api` pool for /readyz. The migrator reports its own reasons. */
+  /** Returns `database_unreachable` when `select 1` on the `api` pool fails or times out. */
   async notReady(): Promise<DatabaseNotReady[]> {
     return await databaseReasons(this.pools.api);
   }

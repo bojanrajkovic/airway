@@ -6,6 +6,7 @@ import {
   afterPoll,
   decideStartupRebuild,
   ingestReasons,
+  type IngestNotReady,
   type IngestStatus,
   type StartupDecision,
 } from "../../../src/ingest/services/startup.ts";
@@ -84,7 +85,12 @@ describe("afterPoll", () => {
 });
 
 describe("ingestReasons", () => {
-  test.each<{ name: string; queryable: boolean; status: IngestStatus; expected: unknown[] }>([
+  test.each<{
+    name: string;
+    queryable: boolean;
+    status: IngestStatus;
+    expected: IngestNotReady[];
+  }>([
     { name: "derived is current", queryable: true, status: { kind: "ready" }, expected: [] },
     {
       name: "a rebuild is running and derived can't be queried",
@@ -104,7 +110,7 @@ describe("ingestReasons", () => {
       status: { kind: "blocked", reason: "nights_dropped" },
       expected: [],
     },
-  ])("returns the unmet check when $name", ({ queryable, status, expected }) => {
+  ])("returns the reasons when $name", ({ queryable, status, expected }) => {
     expect(ingestReasons(queryable, status)).toEqual(expected);
   });
 });

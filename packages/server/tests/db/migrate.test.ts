@@ -31,7 +31,7 @@ describe("migrationReasons", () => {
       kind: "unknown",
       expected: [{ kind: "unknown_migration" }],
     },
-  ] as const)("returns the unmet check when $name", ({ kind, expected }) => {
+  ] as const)("returns the reasons when $name", ({ kind, expected }) => {
     expect(migrationReasons({ kind })).toEqual(expected);
   });
 });
