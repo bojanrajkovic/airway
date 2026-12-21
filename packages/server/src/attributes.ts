@@ -7,6 +7,7 @@ export {
   ATTR_DB_QUERY_TEXT,
   ATTR_ERROR_TYPE,
   ATTR_RPC_METHOD,
+  ATTR_RPC_SYSTEM_NAME,
   ATTR_SERVICE_INSTANCE_ID,
   ATTR_SERVICE_VERSION,
   ATTR_URL_QUERY,
@@ -18,9 +19,6 @@ export const ATTR_GEN_AI_OPERATION_NAME = "gen_ai.operation.name";
 export const ATTR_GEN_AI_TOOL_NAME = "gen_ai.tool.name";
 export const ATTR_HTTP_RESPONSE_BODY_SIZE = "http.response.body.size";
 export const ATTR_MCP_METHOD_NAME = "mcp.method.name";
-// The package marks `rpc.system` deprecated in favor of `rpc.system.name`. The server keeps it,
-// because dashboards and alert rules match it.
-export const ATTR_RPC_SYSTEM = "rpc.system";
 export const ATTR_VCS_REF_HEAD_REVISION = "vcs.ref.head.revision";
 
 // airway's own keys.

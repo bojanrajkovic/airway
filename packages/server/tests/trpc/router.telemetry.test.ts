@@ -31,12 +31,12 @@ describe("procedure telemetry", () => {
 
     const [span] = spans.getFinishedSpans().filter((ended) => ended.name === "trpc.ping");
     expect(span?.attributes).toEqual({
-      "rpc.system": "trpc",
+      "rpc.system.name": "trpc",
       "rpc.method": "ping",
       "trpc.type": "query",
     });
     expect(span?.status.code).toBe(SpanStatusCode.UNSET);
-    expect(await callDurations()).toEqual([{ "rpc.system": "trpc", "rpc.method": "ping" }]);
+    expect(await callDurations()).toEqual([{ "rpc.system.name": "trpc", "rpc.method": "ping" }]);
   });
 
   it.each([
@@ -66,7 +66,7 @@ describe("procedure telemetry", () => {
       expect(span?.attributes["error.type"]).toBe(code);
       expect(span?.status.code).toBe(status);
       expect(await callDurations()).toEqual([
-        { "rpc.system": "trpc", "rpc.method": "fail", "error.type": code },
+        { "rpc.system.name": "trpc", "rpc.method": "fail", "error.type": code },
       ]);
     },
   );
