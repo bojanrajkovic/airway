@@ -3,6 +3,7 @@ import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
 import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
 import type { BrowserCommand, BrowserConfigOptions } from "vitest/node";
+import { decorators } from "./packages/server/rolldown.config.ts";
 import { reactPlugins } from "./packages/web/vite.config.ts";
 
 const UNIT = ["tests/**/*.test.ts", "packages/*/tests/**/*.test.{ts,tsx}"];
@@ -38,6 +39,9 @@ const browser = (): BrowserConfigOptions => ({
 });
 
 export default defineConfig({
+  // Vite can't compile standard decorators, so the `decorators` plugin from the server build
+  // compiles them with Babel.
+  plugins: [decorators],
   test: {
     // Files and the tests in them run in a random order, so a test that relies on another having
     // run first fails. A failing run prints its seed; `--sequence.seed=<seed>` replays that order.
