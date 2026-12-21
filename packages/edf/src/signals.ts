@@ -1,94 +1,8 @@
-import { err, ok, Result } from "neverthrow";
-import { step } from "./airsense.ts";
-import {
-  coversRecords,
-  recordBytes,
-  type EdfFileHeaders,
-  type EdfReadError,
-  type EdfSignalHeader,
-  type ReadableEdfFileHeaders,
-} from "./header.ts";
+import type { Result } from "neverthrow";
+import type { EdfFileHeaders, EdfReadError } from "./header.ts";
+import { layoutOf, signalReader, type Layout } from "./layout.ts";
 
-/**
- * Selects the records to read. Records are numbered from 0, and the range ends just before
- * `toRecord`, as in `Array.slice`.
- */
-export type RecordRange = { fromRecord?: number; toRecord?: number };
-
-/** Maps each signal label to that signal's samples in physical units, across every record. */
-export type EdfSamples<L extends string> = Readonly<Record<L, Float64Array>>;
-
-/**
- * Reads the samples of the signals named in `labels` and returns them in physical units, one
- * array per label.
- *
- * Reads every whole record on disk by default, including records past the header's count. The
- * machine marks a missing sample with a digital value outside the signal's digital range.
- * `readSignals` returns NaN for any such value. It skips the signals that aren't in `labels`, such
- * as Crc16.
- */
-export function readSignals<L extends string>(
-  bytes: Uint8Array,
-  file: ReadableEdfFileHeaders,
-  labels: readonly L[],
-  range: RecordRange = {},
-): Result<EdfSamples<L>, EdfReadError> {
-  const { records } = file.size;
-  const { fromRecord = 0, toRecord = records } = range;
-
-  if (
-    !Number.isInteger(fromRecord) ||
-    !Number.isInteger(toRecord) ||
-    fromRecord < 0 ||
-    fromRecord > toRecord ||
-    toRecord > records
-  ) {
-    return err({ kind: "range_out_of_bounds", fromRecord, toRecord, records });
-  }
-
-  const record = (n: number): number => file.header.headerBytes + n * recordBytes(file);
-
-  return coversRecords(bytes, file, toRecord).andThen(() =>
-    readRecords(bytes.subarray(record(fromRecord), record(toRecord)), file, labels),
-  );
-}
-
-// Describes where one signal's samples are in a record and how a digital value scales to a
-// physical one.
-type Layout = {
-  /** `stride` is the number of bytes in one record. */
-  stride: number;
-  /** `offset` is the byte position of the signal's first sample in a record. */
-  offset: number;
-  perRecord: number;
-  digitalMin: number;
-  digitalMax: number;
-  physicalMin: number;
-  scale: number;
-};
-
-function layoutOf(
-  signals: readonly EdfSignalHeader[],
-  label: string,
-): Result<Layout, EdfReadError> {
-  const index = signals.findIndex((signal) => signal.label === label);
-  const signal = signals[index];
-
-  return signal === undefined
-    ? err({ kind: "missing_signal", label })
-    : ok({
-        stride: recordBytes({ signals }),
-        // A record stores the signals' samples back to back, in header order.
-        offset: signals
-          .slice(0, index)
-          .reduce((sum, { samplesPerRecord }) => sum + 2 * samplesPerRecord, 0),
-        perRecord: signal.samplesPerRecord,
-        digitalMin: signal.digitalMin,
-        digitalMax: signal.digitalMax,
-        physicalMin: Number(signal.physicalMin),
-        scale: step(signal),
-      });
-}
+export type { EdfSamples, RecordRange } from "./layout.ts";
 
 // Decodes one signal's samples from `view`, for the records from `fromRecord` up to `toRecord`.
 // Returns the samples in physical units, with NaN for a value outside the signal's digital range.
@@ -142,29 +56,15 @@ function decode(
   return values;
 }
 
-/**
- * Reads the samples of the signals named in `labels` from `bytes`, which holds only records and
- * starts at the first byte of a record. The function decodes every whole record in `bytes`, as
- * `readSignals` does.
- */
-export function readRecords<L extends string>(
-  bytes: Uint8Array,
-  { signals }: Pick<EdfFileHeaders, "signals">,
-  labels: readonly L[],
-): Result<EdfSamples<L>, EdfReadError> {
-  const records = Math.floor(bytes.length / recordBytes({ signals }));
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-
-  return Result.combine(
-    labels.map((label) =>
-      layoutOf(signals, label).map((layout) => [label, decode(view, layout, 0, records)] as const),
-    ),
-  ).map(
-    (entries) =>
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `entries` has one entry for every label
-      Object.fromEntries(entries) as EdfSamples<L>,
-  );
-}
+// A browser bundle loads these functions. Node loads the ones in signals.node.ts.
+export const { readSignals, readRecords } = signalReader((bytes, layout) =>
+  decode(
+    new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+    layout,
+    0,
+    Math.floor(bytes.length / layout.stride),
+  ),
+);
 
 /** Holds the lowest and highest value of each bucket, in physical units. */
 export type SampleExtents = { min: number[]; max: number[] };

@@ -18,7 +18,7 @@ import {
   type EdfSignalHeader,
   type EdfWarning,
 } from "./header.ts";
-import { readSignals, type EdfSamples } from "./signals.ts";
+import { readSignals, type EdfSamples } from "./signals.node.ts";
 
 /** Lists the fields that `readEdf` returns for every file, both signal files and annotation files. */
 type EdfFileBase = {
