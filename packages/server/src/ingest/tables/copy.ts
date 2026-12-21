@@ -1,0 +1,105 @@
+// Encodes a night's sample and breath blocks in Postgres's binary COPY format.
+import { PLD_SAMPLE_COLUMNS } from "@airway/edf/columns";
+import type { BreathBlock } from "../night/breaths.ts";
+import type { SampleBlock } from "../night/samples.ts";
+
+/** Lists the samples table's columns in the order that `sampleLines` writes them. */
+export const SAMPLE_COLUMNS = [
+  "night",
+  "segment",
+  "session",
+  "ts",
+  ...PLD_SAMPLE_COLUMNS.map(([, column]) => column),
+] as const;
+
+/** Lists the breaths table's columns in the order that `breathLines` writes them. */
+export const BREATH_COLUMNS = [
+  "night",
+  "segment",
+  "session",
+  "ts",
+  "duration",
+  "amplitude",
+  "inspiratory_volume",
+] as const;
+
+// Binary COPY stores a date as days since 2000-01-01, and a timestamp as microseconds since
+// 2000-01-01 UTC.
+const PG_EPOCH = Temporal.PlainDate.from("2000-01-01");
+const PG_EPOCH_MS = Date.UTC(2000, 0, 1);
+// A row starts with a 2-byte field count. Each field is a 4-byte length and then its bytes.
+const KEY_BYTES = 2 + (4 + 4) + (4 + 2) + (4 + 2) + (4 + 8);
+const DOUBLE_BYTES = 4 + 8;
+
+type Block = Pick<SampleBlock, "segment" | "session" | "ts">;
+
+/**
+ * Returns the rows of `block` as binary COPY tuples: the night, segment, session, and time, then
+ * one double from each of `columns`.
+ *
+ * A full rebuild loads its nights about a third faster from binary rows than from COPY text,
+ * because text makes the main thread format every number and timestamp as a string and makes
+ * Postgres parse each one back.
+ */
+function encode(night: Temporal.PlainDate, block: Block, columns: readonly Float64Array[]): Buffer {
+  const { days } = PG_EPOCH.until(night);
+  const rows = Buffer.allocUnsafe(block.ts.length * (KEY_BYTES + columns.length * DOUBLE_BYTES));
+  let at = 0;
+
+  for (const [i, ts] of block.ts.entries()) {
+    // `Math.trunc` drops a fraction of a millisecond, as `new Date(ts)` does.
+    const micros = (Math.trunc(ts) - PG_EPOCH_MS) * 1000;
+
+    at = rows.writeInt16BE(4 + columns.length, at);
+    at = rows.writeInt32BE(4, at);
+    at = rows.writeInt32BE(days, at);
+    at = rows.writeInt32BE(2, at);
+    at = rows.writeInt16BE(block.segment, at);
+    at = rows.writeInt32BE(2, at);
+    at = rows.writeInt16BE(block.session, at);
+    at = rows.writeInt32BE(8, at);
+    // Writes the 64-bit integer as two 32-bit halves, because `writeBigInt64BE` would allocate a
+    // BigInt per row.
+    at = rows.writeInt32BE(Math.floor(micros / 2 ** 32), at);
+    at = rows.writeUInt32BE(micros >>> 0, at);
+
+    for (const column of columns) {
+      const value = column[i] ?? Number.NaN;
+
+      if (Number.isNaN(value)) {
+        at = rows.writeInt32BE(-1, at);
+      } else {
+        at = rows.writeInt32BE(8, at);
+        at = rows.writeDoubleBE(value, at);
+      }
+    }
+  }
+
+  return rows.subarray(0, at);
+}
+
+/** Returns a sample block's rows as binary COPY tuples, in `SAMPLE_COLUMNS` order. Writes NaN as null. */
+export function sampleRows(night: Temporal.PlainDate, block: SampleBlock): Buffer {
+  return encode(
+    night,
+    block,
+    PLD_SAMPLE_COLUMNS.map(([, column]) => block.signals[column]),
+  );
+}
+
+/** Returns a breath block's rows as binary COPY tuples, in `BREATH_COLUMNS` order. Writes NaN as null. */
+export function breathRows(night: Temporal.PlainDate, block: BreathBlock): Buffer {
+  return encode(night, block, [block.duration, block.amplitude, block.inspiratory_volume]);
+}
+
+// The signature, then a 4-byte flags field and a 4-byte header extension length, both zero.
+const HEADER = Buffer.concat([Buffer.from("PGCOPY\n\u00FF\r\n\0", "latin1"), Buffer.alloc(8)]);
+// A field count of -1 ends the data.
+const TRAILER = Buffer.from([0xff, 0xff]);
+
+/** Yields a binary COPY stream: the format's header, each buffer of tuples in `rows`, and the trailer. */
+export function* binaryCopy(rows: Iterable<Buffer>): Generator<Buffer> {
+  yield HEADER;
+  yield* rows;
+  yield TRAILER;
+}

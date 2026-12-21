@@ -8,7 +8,7 @@ import { test, withClient } from "@airway/testing/postgres";
 import { NotesMigrator } from "../../src/db/migrate.ts";
 import { createApp } from "../../src/http/app.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
-import { RETRY, startIngest } from "../../src/ingest/startup.ts";
+import { RETRY, startIngest } from "../../src/ingest/services/startup.ts";
 import { ReadinessCheck } from "../../src/runtime/startup.ts";
 import { importContext, syntheticFolder } from "../support/cpap-folder.ts";
 

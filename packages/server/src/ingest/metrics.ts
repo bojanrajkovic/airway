@@ -12,10 +12,10 @@ import {
   ATTR_OUTCOME,
 } from "../attributes.ts";
 import { CounterMetric, GaugeMetric, HistogramMetric } from "../metrics.ts";
-import { NightStep, type NightResult } from "./night.ts";
-import type { NightPoolError } from "./pool.ts";
-import type { NightFiles } from "./segments.ts";
-import type { ReadyFile } from "./versions.ts";
+import { NightStep, type NightResult } from "./night/night.ts";
+import type { NightPoolError } from "./night/pool.ts";
+import type { NightFiles } from "./night/segments.ts";
+import type { ReadyFile } from "./files/versions.ts";
 
 const METER = "airway/ingest";
 const NIGHT_STEPS = valuesOf(NightStep);

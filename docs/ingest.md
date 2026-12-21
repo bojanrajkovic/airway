@@ -6,7 +6,7 @@ The importer isn't finished. This page describes the parts that are built, and t
 
 ## Scanning
 
-Each poll starts with `scanCpapData(ctx)` in `packages/server/src/ingest/scan.ts`. It reads 16 night folders at a time. It lists the files that ingest reads from the CPAP data folder (`AIRWAY_CPAP_DATA_PATH`) in the order that `readdir` returns them, without opening any of them:
+Each poll starts with `scanCpapData(ctx)`. It reads 16 night folders at a time. It lists the files that ingest reads from the CPAP data folder (`AIRWAY_CPAP_DATA_PATH`) in the order that `readdir` returns them, without opening any of them:
 
 ```
 STR.edf, Identification.tgt,         night = null
@@ -21,7 +21,7 @@ Each `ScannedFile` has its path relative to the folder, its kind, its night, and
 
 `nightFileType(name)` in `@airway/edf/airsense` reads a night file's type from the end of its name, such as `_BRP.edf` or `_BRP.crc`. The scan decides which types to list and which to skip. A `.crc` file holds the checksums of the file it's named after. The scan keeps the `.crc` of each file it lists, so import can verify the checksums. When a `.crc` arrives late, ingest plans that file's night again. The scan skips everything else and counts the skips by reason: SAD and CSL files and their `.crc` files, other entries, and folders whose names aren't real dates. The `ingest.scan` span records the file count and each skip count. The scan finds nights only after the CPAP data folder has a `DATALOG` folder. Any read error fails the scan with `read_failed`, and the next poll tries again.
 
-`ingest/edf.ts` reads EDF files from disk and runs each read in its own span. `@airway/edf` only parses bytes. Each reader takes a path relative to the CPAP data folder, and every error they return includes that path. When the file system can't read a file, the error is `read_failed`, with the file system's error in `cause`.
+Ingest's EDF readers read each file from disk in its own span. `@airway/edf` only parses bytes. Each reader takes a path relative to the CPAP data folder, and every error they return includes that path. When the file system can't read a file, the error is `read_failed`, with the file system's error in `cause`.
 
 - `readEdfHeader(ctx, path)` reads only a file's header and checks the file's size against it, in an `edf.read_header` span. A header's length depends on its signal count: a BRP header is 1,024 bytes, and `STR.edf`'s is about 21 KB. `readEdfHeader` reads the first 256 bytes, which include the header's length, and then reads the rest of the header. It skips the records because the readiness check reads every file's header. The span records the path, the format, the size verdict, the number of whole records on disk, and the warning count.
 - `readEdfFile(ctx, path, type, labels?)` reads a whole file and parses it with `readEdf`, in an `edf.read_file` span. It passes `labels` to `readEdf`. It also runs both [checksum checks](#checksums) and returns their results with the file. The EVE, PLD, and BRP readers use it. The BRP reader asks for `Flow.40ms` only, because breath detection reads only flow and decoding `Press.40ms` too would double the time spent decoding samples. The span records:
@@ -37,7 +37,7 @@ Each `ScannedFile` has its path relative to the folder, its kind, its night, and
 
 ## Readiness
 
-Files in the CPAP data folder can change while airway polls, so a file can be half-written. `checkVersions(ctx, seen, scan, { now, since, imported })` in `ingest/versions.ts` sorts each scanned file into ready, waiting, rejected, or unchanged. The poller keeps `seen` between polls, with one `SeenFile` per path. A `SeenFile` holds the file's size, its ctime, the time when that size and ctime were first seen, the parsed header, and the hash.
+Files in the CPAP data folder can change while airway polls, so a file can be half-written. `checkVersions(ctx, seen, scan, { now, since, imported })` sorts each scanned file into ready, waiting, rejected, or unchanged. The poller keeps `seen` between polls, with one `SeenFile` per path. A `SeenFile` holds the file's size, its ctime, the time when that size and ctime were first seen, the parsed header, and the hash.
 
 ```mermaid
 stateDiagram-v2
@@ -49,7 +49,7 @@ stateDiagram-v2
   rejected --> waiting: size or ctime changed
 ```
 
-- A file waits until its size and ctime have held for 2 minutes, measured on airway's clock. `checkReadiness`, a pure function in `ingest/readiness.ts`, decides whether a file has waited long enough.
+- A file waits until its size and ctime have held for 2 minutes, measured on airway's clock. `checkReadiness`, a pure function, decides whether a file has waited long enough.
 - `since(file)` returns the time at which a new size and ctime count as first seen. A poll passes `() => now`, so the 2 minutes start when the poll first sees the version. A rebuild passes `lastChanged(file)`, the earlier of the file's mtime and ctime, so a file that changed more than 2 minutes ago is ready on the first check. Copying the folder resets every ctime to the time of the copy. A copy that preserves file times writes each file's data and then sets the copy's mtime to the original's. A fresh copy of an old card therefore rebuilds at once. A file still being written has a current mtime and waits. A copy from a host with a skewed clock can set an mtime in the future. `lastChanged` then returns ctime.
 - `checkVersions` reads a file's header through `readEdfHeader` only when the file's size or ctime changed, and the size check then decides whether the file is ready or rejected. Identification.tgt and `.crc` files aren't EDF, so `checkVersions` skips the header read, and they're ready once their size and ctime have held for 2 minutes.
 - When an I/O error (`read_failed`) stops a header read, `checkVersions` logs the error and reads the header again on the next poll, and the 2-minute wait keeps running. A file whose header won't parse is rejected as `unreadable` until the file changes, because parsing the same bytes would fail the same way.
@@ -76,7 +76,7 @@ Ingest hasn't read an `unchanged` file's header, and `UnchangedFile` omits the `
 
 ## Planning
 
-`planNights(states, imported)` in `ingest/planner.ts` turns the files' readiness into a `NightPlan`. `imported` holds the versions in `derived.files`: path, size, and SHA-256.
+`planNights(states, imported)` turns the files' readiness into a `NightPlan`. `imported` holds the versions in `derived.files`: path, size, and SHA-256.
 
 - **A whole night waits** while any of its files waits, so ingest never imports a night from only some of its files. The night also waits until STR.edf is ready and has a record for that night. STR.edf's header names the day of its first record, and each whole record after that is the next day.
 - **A night that isn't waiting is imported** when one of its ready files is new or has a different size or hash. Ingest skips a night whose files are all [`unchanged`](#files-that-are-already-imported).
@@ -196,7 +196,7 @@ A night is possibly corrupted when one of its files:
 
 ## Segments
 
-A segment is the stretch of time that one BRP file recorded. The machine sometimes starts a new BRP file in the middle of a mask-on period, so a session can hold several segments. `planSegments` in `packages/server/src/ingest/segments.ts` builds a night's segments from the night's ready BRP and PLD files, and then builds the night's sessions:
+A segment is the stretch of time that one BRP file recorded. The machine sometimes starts a new BRP file in the middle of a mask-on period, so a session can hold several segments. `planSegments` builds a night's segments from the night's ready BRP and PLD files, and then builds the night's sessions:
 
 ```mermaid
 flowchart TD
@@ -232,7 +232,7 @@ The 90 s join can't be exact: the machine starts new BRP files inside one period
 
 ## STR.edf
 
-`STR.edf` is the machine's daily summary, with one 86,400 s record per day. `readStr(bytes)` in `packages/server/src/ingest/str.ts` reads it into one `StrDay` per record, oldest first. `StrDay` is defined in `@airway/contract/derived/str`, because the synthetic data generator builds the same days from its model.
+`STR.edf` is the machine's daily summary, with one 86,400 s record per day. `readStr(bytes)` reads it into one `StrDay` per record, oldest first. `StrDay` is defined in `@airway/contract/derived/str`, because the synthetic data generator builds the same days from its model.
 
 - A day's date is the header's start date plus the record's index. When the `Date` signal disagrees, `readStr` returns a `date_mismatch` warning with both dates, and the caller logs it.
 - `readStr` also returns the numbers of the records whose Crc16 doesn't match, as `badRecords`, and the caller logs them. `possiblyCorrupted` looks only at a night's BRP, PLD, and EVE files, because `STR.edf` covers every night.
@@ -243,11 +243,11 @@ The 90 s join can't be exact: the machine starts new BRP files inside one period
 
 ## STR.edf tables
 
-`writeStr(ctx, client, schema, input)` in `ingest/write-str.ts` replaces the tables below in one transaction, inside an `ingest.write_str` span. If a statement fails, the transaction rolls back and the previous rows stay in place. Call `writeStr` when the plan reports `rewriteStrTables` and both STR.edf and Identification.tgt are ready.
+`writeStr(ctx, client, schema, input)` replaces the tables below in one transaction, inside an `ingest.write_str` span. If a statement fails, the transaction rolls back and the previous rows stay in place. Call `writeStr` when the plan reports `rewriteStrTables` and both STR.edf and Identification.tgt are ready.
 
 - **`daily_usage`** has a row for every STR.edf day from the first used day on. `writeStr` writes STR.edf's usage for each used day, including one with no DATALOG folder, and 0 hours for each unused day.
 - **`settings_changes`** also starts on the first used day (see [Settings changes](#settings-changes)).
-- **`device`** holds the serial and model. `readIdentification(ctx)` in `ingest/identification.ts` reads them from Identification.tgt's `#SRN` and `#PNA` lines, and checks the file against Identification.crc. The check is `unchecked` when Identification.crc is missing.
+- **`device`** holds the serial and model. `readIdentification(ctx)` reads them from Identification.tgt's `#SRN` and `#PNA` lines, and checks the file against Identification.crc. The check is `unchecked` when Identification.crc is missing.
 - **`files`**: STR.edf's row is `unchecked`, with `bad_records` set to the number of records whose Crc16 doesn't match. Identification.tgt's row records the result of the Identification.crc check, and Identification.crc's row is `unchecked`. Deleting a night's rows leaves these rows in place, because their `night` is null.
 
 `writeStr` logs STR.edf's bad records and `date_mismatch` warnings at `warn`.
@@ -262,7 +262,7 @@ The comparison skips unused days and includes days with no DATALOG folder, so th
 
 ## Events
 
-EVE files hold the events that the machine scored, such as apneas and hypopneas. `scoreNight(ctx, input)` in `ingest/events.ts` reads a night's EVE files, turns their annotations into `events` rows, builds the night's `nights` row, and runs the AHI (apnea-hypopnea index) check:
+EVE files hold the events that the machine scored, such as apneas and hypopneas. `scoreNight(ctx, input)` reads a night's EVE files, turns their annotations into `events` rows, builds the night's `nights` row, and runs the AHI (apnea-hypopnea index) check:
 
 ```mermaid
 flowchart LR
@@ -289,7 +289,7 @@ Ingest skips CSL files, which hold the machine's Cheyne-Stokes respiration perio
 
 ## Samples
 
-The samples table stores the PLD signals listed in `PLD_SAMPLE_COLUMNS`, one row every 2 s, in the machine's units. `readSamples(ctx, { night, zone, segments })` in `packages/server/src/ingest/samples.ts` reads every PLD file attached to the night's segments and returns one `SampleBlock` per file:
+The samples table stores the PLD signals listed in `PLD_SAMPLE_COLUMNS`, one row every 2 s, in the machine's units. `readSamples(ctx, { night, zone, segments })` reads every PLD file attached to the night's segments and returns one `SampleBlock` per file:
 
 - `segment` and `session` identify the segment that the PLD file belongs to.
 - `ts` holds each row's time in milliseconds since the Unix epoch. The first row's time is the start time in the file's header. `readSamples` reads that time as device-clock time in the home time zone. Each later row is `PLD_SAMPLE_SECONDS` after the row before it.
@@ -301,7 +301,7 @@ A block stores its rows as columns, so a worker can transfer the arrays to the m
 
 ## Breaths
 
-`readBreaths(ctx, { night, zone, segments })` in `packages/server/src/ingest/breaths.ts` detects the breaths in each segment's BRP flow and returns one `BreathBlock` per file. The filter, thresholds, and detector come from a breath-detection prototype. In the prototype, they produced a breath rate that matched the machine's respiratory rate. `readBreaths` detects the breaths in each BRP file separately.
+`readBreaths(ctx, { night, zone, segments })` detects the breaths in each segment's BRP flow and returns one `BreathBlock` per file. The filter, thresholds, and detector come from a breath-detection prototype. In the prototype, they produced a breath rate that matched the machine's respiratory rate. `readBreaths` detects the breaths in each BRP file separately.
 
 ```mermaid
 stateDiagram-v2
@@ -322,7 +322,7 @@ A block stores its rows as columns, like a `SampleBlock`. `readBreaths` runs in 
 
 ## Night task
 
-`computeNight(ctx, task)` in `packages/server/src/ingest/night.ts` computes everything ingest writes for one night. Its input, a `NightFiles`, contains:
+`computeNight(ctx, task)` computes everything that ingest writes for one night. Its input, a `NightFiles`, contains:
 
 - the night
 - the home time zone
@@ -360,7 +360,7 @@ Structured cloning copies the blocks' typed arrays directly. `encodeNight` lists
 
 ## Night pool
 
-`NightPool` in `packages/server/src/ingest/pool.ts` runs `computeNight` for each night in a worker thread from piscina, a worker pool library. Because worker threads compute the nights, a long import never blocks HTTP requests. `NightPool.start()` starts the pool's first thread. Shutdown closes the pool after the listener stops and before the database pools close. `ctx.nightPool.run(task)` computes one night.
+`NightPool` runs `computeNight` for each night in a worker thread from piscina, a worker pool library. Because worker threads compute the nights, a long import never blocks HTTP requests. `NightPool.start()` starts the pool's first thread. Shutdown closes the pool after the listener stops and before the database pools close. `ctx.nightPool.run(task)` computes one night.
 
 ```mermaid
 sequenceDiagram
@@ -383,7 +383,7 @@ sequenceDiagram
 
 ## Night writes
 
-`writeNight(client, schema, { task, result })` in `ingest/write.ts` replaces one night's rows in one transaction, inside an `ingest.write_night` span. It sets `search_path` to `schema` for the transaction, so the same code writes `derived` and `derived_next`.
+`writeNight(client, schema, { task, result })` replaces one night's rows in one transaction, inside an `ingest.write_night` span. It sets `search_path` to `schema` for the transaction, so the same code writes `derived` and `derived_next`.
 
 1. It deletes the night's `nights` row, and the delete cascades to the night's rows in the other tables.
 2. It inserts the `nights` row, then the sessions, segments, and events, each table in one `unnest` statement.
@@ -402,7 +402,7 @@ If a statement fails, the transaction rolls back and the night keeps its previou
 
 ## Import pass
 
-`importFolder(ctx, { client, pool, schema }, { imported, seen, since }, metrics)` in `ingest/import.ts` runs one import pass into `schema`. Polls run it against `derived`, with `imported` read from the `files` table.
+`importFolder(ctx, { client, pool, schema }, { imported, seen, since }, metrics)` runs one import pass into `schema`. Polls run it against `derived`, with `imported` read from the `files` table.
 
 A pass runs three functions in order. `loadNights(pass, { imported, seen, since })` runs the steps up to and including the night writes. `recomputePercentiles(pass, loaded)` recomputes the percentiles of the nights that committed. `finishImport(pass, loaded)` runs the steps after the percentiles. `importFolder` runs the three in order inside `importPass`, which opens the pass's span and records the pass's duration. A [rebuild](#rebuild) calls `importPass` and runs `loadNights` and `finishImport` itself. Between them it builds the indexes, adds the foreign keys, and fills the percentiles on several connections. The rebuild's pass writes to `derived_next` and starts with an empty `imported`.
 
@@ -438,7 +438,7 @@ The pass runs in an `ingest.import` span with `airway.ingest.nights_planned`, `a
 
 ## Polling
 
-`startPoller(ctx)` in `ingest/poller.ts` runs a poll immediately, then starts each later poll 5 minutes after the previous one ends, or 10 seconds after a skipped one, so polls never overlap. It returns an `AsyncDisposable`. Disposing it cancels the next poll and waits for the poll in flight.
+`startPoller(ctx)` runs a poll immediately, then starts each later poll 5 minutes after the previous one ends, or 10 seconds after a skipped one, so polls never overlap. It returns an `AsyncDisposable`. Disposing it cancels the next poll and waits for the poll in flight.
 
 ```mermaid
 flowchart TD
@@ -458,7 +458,7 @@ flowchart TD
 ```
 
 - Each poll takes the lock with `withAdvisoryLock` in try mode, on a client from the write pool. When a rebuild or a notes migration holds the lock, the poll ends with the outcome `skipped`, and the poller polls again 10 seconds later. The startup notes migration holds the lock for a few milliseconds while the first poll runs, so without the 10-second retry, a restart would delay the first import by 5 minutes.
-- With the lock held, the poll reads `derived.meta` with `readMeta` from `ingest/meta.ts`. When `derived.meta` stores a different `derived_version`, the poll ends as `version_mismatch` and skips the import. The check matters during a rolling update. The old pod keeps polling for a few seconds after the new pod swaps in its rebuild. Without the check, the old pod would write rows scored by the old code. When `meta` is missing or has no row, the poll ends as `derived_empty`. A Postgres crash or failover empties `meta`, along with every other UNLOGGED table, while airway keeps running. Both outcomes leave `last_success` unchanged.
+- With the lock held, the poll reads `derived.meta` through `readMeta`. When `derived.meta` stores a different `derived_version`, the poll ends as `version_mismatch` and skips the import. The check matters during a rolling update. The old pod keeps polling for a few seconds after the new pod swaps in its rebuild. Without the check, the old pod would write rows scored by the old code. When `meta` is missing or has no row, the poll ends as `derived_empty`. A Postgres crash or failover empties `meta`, along with every other UNLOGGED table, while airway keeps running. Both outcomes leave `last_success` unchanged.
 - The poll reads `imported` from the `files` table on the client that holds the lock. It passes `since: () => now`, so the 2-minute readiness wait for a new file version starts at the poll that first scans it. The poller creates one `seen` map and one `ImportMetrics` when it starts, and every poll reuses them.
 - A poll succeeds when STR.edf is ready and `importFolder` returns a summary with an empty `failed` list. An idle poll, where every ready file is already imported, also succeeds. A poll that finds STR.edf not ready ends as `waiting`, because the planner defers every night until STR.edf is ready. After a successful poll, the poller records the poll's start time in the `airway.ingest.last_success` gauge. While STR.edf stays unreadable, the gauge's value falls further behind the current time.
 - The poller logs a warning when `nightsBeforeStr`, the count of nights older than STR.edf's first used day, is above 0 and differs from the last poll's count.
@@ -467,7 +467,7 @@ flowchart TD
 
 ## Rebuild
 
-`rebuild(ctx, pool, { allowDroppedNights, lockTimeout })` in `ingest/rebuild.ts` builds every derived table again from the CPAP data folder. It runs when `DERIVED_VERSION` changes, or when a crash has emptied the UNLOGGED tables. Queries keep reading `derived` while the rebuild loads `derived_next`, and the rebuild swaps the two schemas when the load finishes.
+`rebuild(ctx, pool, { allowDroppedNights, lockTimeout })` builds every derived table again from the CPAP data folder. It runs when `DERIVED_VERSION` changes, or when a crash has emptied the UNLOGGED tables. Queries keep reading `derived` while the rebuild loads `derived_next`, and the rebuild swaps the two schemas when the load finishes.
 
 The rebuild holds airway's advisory lock for its whole run. `withAdvisoryLock(pool, mode, fn)` in `db/lock.ts` takes the lock on one pooled client and runs `fn` with that client, and the rebuild holds that client until it finishes. The rebuild also writes nights, builds indexes, adds foreign keys, and fills the percentiles on other pooled connections. It releases the lock after all of those statements finish. A poll uses try mode and skips when another session holds the lock. A rebuild uses wait mode and gives up after `lockTimeout`. Notes migrations take the same lock.
 
@@ -504,7 +504,7 @@ The rebuild continues when a night fails to import. It has no `files` rows, so t
 
 ### Rebuild command
 
-`runRebuildCommand(ctx, argv)` in `ingest/rebuild-command.ts` runs `rebuild` on the write pool when you start a rebuild from the command line with `node dist/main.js rebuild` ([Operations](operations.md#rebuild-by-hand)). It accepts one flag, `--allow-dropped-nights`, which it passes to `rebuild`. It waits up to 5 minutes for the lock, which is long enough for a poll to finish. A startup rebuild can hold the lock longer. When it does, the command fails with `lock_unavailable`, and you can run it again once the startup rebuild finishes.
+`runRebuildCommand(ctx, argv)` runs `rebuild` on the write pool when you start a rebuild from the command line with `node dist/main.js rebuild` ([Operations](operations.md#rebuild-by-hand)). It accepts one flag, `--allow-dropped-nights`, which it passes to `rebuild`. It waits up to 5 minutes for the lock, which is long enough for a poll to finish. A startup rebuild can hold the lock longer. When it does, the command fails with `lock_unavailable`, and you can run it again once the startup rebuild finishes.
 
 It resolves to an exit code:
 
@@ -514,7 +514,7 @@ It resolves to an exit code:
 | 1 | The rebuild failed | "rebuild failed" with the error. For `nights_dropped`, the error includes how many nights the rebuild would delete |
 | 2 | `argv` contains a flag other than `--allow-dropped-nights` | "invalid arguments" with the usage line |
 
-The command logs JSON through airway's logger. Pipe the output through `pino-pretty` to read it. `countDerived(client, schema)` in `ingest/counts.ts` computes the counts in one query:
+The command logs JSON through airway's logger. Pipe the output through `pino-pretty` to read it. `countDerived(client, schema)` computes the counts in one query:
 
 - nights, segments, and sessions
 - nights whose session count equals `expected_sessions`
@@ -526,7 +526,7 @@ Each count is an integer tally, so it's safe to print from real data.
 
 ## Startup
 
-`startIngest(ctx)` in `ingest/startup.ts` decides whether `derived` needs a rebuild, rebuilds it if so, and then starts the poller. The server calls `startIngest` when it starts the notes migrations ([Server](server.md#startup-and-shutdown)). It runs in the background, so the HTTP listener accepts requests and `/healthz` responds during the rebuild. `/readyz` calls `queryable()` and `status()` on the `Ingest` that `startIngest` returns.
+`startIngest(ctx)` decides whether `derived` needs a rebuild, rebuilds it if so, and then starts the poller. The server calls `startIngest` when it starts the notes migrations ([Server](server.md#startup-and-shutdown)). It runs in the background, so the HTTP listener accepts requests and `/healthz` responds during the rebuild. `/readyz` calls `queryable()` and `status()` on the `Ingest` that `startIngest` returns.
 
 ```mermaid
 stateDiagram-v2
@@ -550,7 +550,7 @@ stateDiagram-v2
 | another version, same schema hash | `rebuild`, reason `version_differs` | served from the old tables |
 | another version, another schema hash | `rebuild`, reason `version_differs` | not served |
 
-The stored version can be newer or older than the image's, so startup also rebuilds after a rollback. `DERIVED_SCHEMA_HASH` in `ingest/meta.ts` is a SHA-256 of the SQL from `derivedTables`, `derivedIndexes`, and `derivedKeys`. Two versions with the same hash have the same tables, so the new image's queries can read the old tables while the rebuild runs. Until the swap, those queries return the numbers that the old version computed. The hashed SQL includes the check constraints, so adding an enum value changes the hash.
+The stored version can be newer or older than the image's, so startup also rebuilds after a rollback. `DERIVED_SCHEMA_HASH` is a SHA-256 of the SQL from `derivedTables`, `derivedIndexes`, and `derivedKeys`. Two versions with the same hash have the same tables, so the new image's queries can read the old tables while the rebuild runs. Until the swap, those queries return the numbers that the old version computed. The hashed SQL includes the check constraints, so adding an enum value changes the hash.
 
 The startup rebuild runs on the write pool with `allowDroppedNights` false, and it waits up to 5 minutes for the lock. A failed pass logs a warning, waits 2 minutes, and decides again. Startup retries every failure this way:
 

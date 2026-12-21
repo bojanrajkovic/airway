@@ -5,7 +5,7 @@ import { migrate as applyMigrations } from "drizzle-orm/node-postgres/migrator";
 import { readMigrationFiles, type MigrationMeta } from "drizzle-orm/migrator";
 import { errAsync, okAsync, ResultAsync, Result } from "neverthrow";
 import { ATTR_AIRWAY_NOTES_MIGRATIONS_APPLIED } from "../attributes.ts";
-import { RETRY } from "../ingest/startup.ts";
+import { RETRY } from "../ingest/services/startup.ts";
 import type { Logger } from "../logger.ts";
 import { Loop, type Next } from "../loop.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
