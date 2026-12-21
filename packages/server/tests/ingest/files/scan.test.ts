@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FileKind } from "@airway/contract/derived/values";
@@ -90,6 +90,23 @@ describe("FolderScanner.scan", () => {
       kind: "read_failed",
       path: ".",
       cause: { code: "ENOENT" },
+    });
+  });
+
+  it("fails with the path of a night folder that can't be read", async () => {
+    const files = syntheticFolder(2);
+    const root = await writeFolder(files);
+    const night = files.find(({ path }) => path.startsWith("DATALOG/"))?.path.slice(0, 16) ?? "";
+    await chmod(join(root, night), 0o000);
+
+    const result = await new FolderScanner(new CpapFolder(root)).scan();
+    // Vitest can't remove a folder that it can't read.
+    await chmod(join(root, night), 0o755);
+
+    expect(result._unsafeUnwrapErr()).toMatchObject({
+      kind: "read_failed",
+      path: night,
+      cause: { code: "EACCES" },
     });
   });
 });

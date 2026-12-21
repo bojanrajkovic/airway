@@ -21,7 +21,7 @@ Each `ScannedFile` has its path relative to the folder, its kind, its night, and
 
 `nightFileType(name)` in `@airway/edf/airsense` reads a night file's type from the end of its name, such as `_BRP.edf` or `_BRP.crc`. The scan decides which types to list and which to skip. A `.crc` file holds the checksums of the file it's named after. The scan keeps the `.crc` of each file it lists, so import can verify the checksums. When a `.crc` arrives late, ingest plans that file's night again. The scan skips everything else and counts the skips by reason: SAD and CSL files and their `.crc` files, other entries, and folders whose names aren't real dates. The `FolderScanner.scan` span records the file count and each skip count. The scan finds nights only after the CPAP data folder has a `DATALOG` folder. Any read error fails the scan with `read_failed`, and the next poll tries again.
 
-`CpapFolder` makes every read in the CPAP data folder. Its methods take a path relative to that folder. When the file system can't read a file or folder, they return `read_failed` with the relative path that failed and the file system's error in `cause`. The path is `.` when the folder itself can't be read.
+`CpapFolder` is the only class that knows where the CPAP data folder is. It reads, opens, and stats files, and lists folders. Its methods take a path relative to that folder. When the file system can't read a file or folder, they return `read_failed` with the relative path that failed and the file system's error in `cause`. The path is `.` when the folder itself can't be read.
 
 Ingest's EDF readers read each file in its own span. `@airway/edf` only parses bytes. Each reader takes a relative path too, and every error it returns includes that path.
 
