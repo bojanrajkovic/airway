@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { emptyNotes } from "@airway/testing/database";
 import { pino } from "pino";
 import { onTestFinished } from "vitest";
-import { migrateNotes } from "../../src/db/migrate.ts";
+import { NotesMigrator } from "../../src/db/migrate.ts";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 
 const folder = fileURLToPath(new URL("../../../contract/drizzle", import.meta.url));
@@ -13,12 +13,13 @@ const folder = fileURLToPath(new URL("../../../contract/drizzle", import.meta.ur
  * emptying the tables.
  */
 export async function notesPools(databaseUrl: string): Promise<Pools> {
-  const db = createPools({ databaseUrl }, pino({ level: "silent" }));
+  const logger = pino({ level: "silent" });
+  const db = createPools({ databaseUrl }, logger);
   onTestFinished(async () => {
     await db[Symbol.asyncDispose]();
   });
 
-  (await migrateNotes({ db }, { folder }))._unsafeUnwrap();
+  (await new NotesMigrator(db.write.pool, folder, logger).migrate())._unsafeUnwrap();
   await emptyNotes(databaseUrl);
 
   return db;
