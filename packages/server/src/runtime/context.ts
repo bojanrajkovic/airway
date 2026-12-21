@@ -4,9 +4,8 @@ import type { NightPool } from "../ingest/night/pool.ts";
 import type { Logger } from "../logger.ts";
 
 /**
- * The HTTP code reads the config, the logger, the clock, the database pools, and the night pool from
- * `AppContext`. `Server` builds it from `CoreModule`, `DbModule`, and the night pool, and passes it
- * to `createApp`. A function that takes the context logs through `ctx.logger.child({ module })`.
+ * Holds the config, the logger, the clock, the database pools, and the night pool. Only tests build
+ * one, with `testContext()`.
  */
 export type AppContext = {
   config: Config;

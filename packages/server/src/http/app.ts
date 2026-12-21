@@ -8,7 +8,7 @@ import { trpcServer } from "@hono/trpc-server";
 import { Hono, type Context } from "hono";
 import { requireAuthor, type AuthorEnv } from "../auth/middleware.ts";
 import { routes as mcpRoutes } from "../mcp/routes.ts";
-import type { AppContext } from "../runtime/context.ts";
+import type { CoreModule } from "../runtime/core.ts";
 import type { Services } from "../runtime/services.ts";
 import type { Readiness } from "../runtime/startup.ts";
 import { createContext } from "../trpc/context.ts";
@@ -33,15 +33,16 @@ const PUBLIC_FILE = "/:file{[\\w-]+\\.(?:png|svg|webmanifest)}";
 
 /**
  * Builds airway's HTTP app. To add a module that serves HTTP, mount its sub-app here with
- * `app.route(path, routes(ctx))`, before the deep-link fallback.
+ * `app.route(path, routes(…))`, before the deep-link fallback.
  */
 export function createApp(
-  ctx: AppContext,
+  core: CoreModule,
   services: Record<Channel, Services>,
   { webRoot, readiness }: AppOptions,
 ): Hono {
   const app = new Hono();
-  const log = ctx.logger.child({ module: "http" });
+  const { config, logger, clock } = core;
+  const log = logger.child({ module: "http" });
 
   app.use(httpRoute);
   // Sets the header after the handler runs, so 404 and error responses include the policy too. The
@@ -69,9 +70,9 @@ export function createApp(
 
   // requireAuthor is mounted here, rather than in each module, so it covers every route under these
   // paths.
-  app.use("/trpc/*", requireAuthor(ctx, Channel.Web));
-  app.use("/recordings/*", requireAuthor(ctx, Channel.Web));
-  app.use("/mcp", requireAuthor(ctx, Channel.Mcp));
+  app.use("/trpc/*", requireAuthor(config, logger, clock, Channel.Web));
+  app.use("/recordings/*", requireAuthor(config, logger, clock, Channel.Web));
+  app.use("/mcp", requireAuthor(config, logger, clock, Channel.Mcp));
 
   // zstd runs only on /trpc/* and /recordings/*, so /mcp responses stay uncompressed.
   app.use("/trpc/*", zstd);
@@ -83,11 +84,11 @@ export function createApp(
       endpoint: "/trpc",
       // Explorer queries can be long, so the client may send them as POST.
       allowMethodOverride: true,
-      createContext: (_options, c: Context<AuthorEnv>) => createContext(ctx, services, c),
+      createContext: (_options, c: Context<AuthorEnv>) => createContext(core, services, c),
     }),
   );
 
-  app.route("/mcp", mcpRoutes(ctx, services));
+  app.route("/mcp", mcpRoutes(core, services));
   app.route("/recordings", waveformRoutes(services));
 
   if (webRoot !== undefined) {

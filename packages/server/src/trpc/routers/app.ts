@@ -11,7 +11,7 @@ export const statusRouter = router({
   status: procedure.query(
     async ({ ctx }) =>
       await toTRPC(
-        ctx.services.imported.read(ctx.signal).map((imported) => toAppStatus(ctx.app, imported)),
+        ctx.services.imported.read(ctx.signal).map((imported) => toAppStatus(ctx.core, imported)),
         code,
       ),
   ),

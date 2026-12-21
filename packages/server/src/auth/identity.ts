@@ -2,7 +2,8 @@
 import type { Author, Channel } from "@airway/contract/author";
 import { okAsync, type ResultAsync } from "neverthrow";
 import { ATTR_AIRWAY_AUTH_MODE, ATTR_AIRWAY_CHANNEL } from "../attributes.ts";
-import type { AppContext } from "../runtime/context.ts";
+import type { Config } from "../config.ts";
+import type { Logger } from "../logger.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { pomeriumVerifier } from "./pomerium.ts";
 
@@ -30,6 +31,9 @@ export type Verifier = (
   channel: Channel,
 ) => ResultAsync<Identity, IdentityFailure>;
 
+/** The config fields that `identifier` reads. */
+export type AuthSettings = Pick<Config, "auth" | "publicUrl">;
+
 /** Finds the author of a request from its headers. */
 export type Identify = (headers: Headers, channel: Channel) => ResultAsync<Author, IdentityFailure>;
 
@@ -45,15 +49,15 @@ export function toAuthor({ email, name = "" }: Identity, channel: Channel): Auth
 }
 
 /** Returns the verifier for the mode set in `config.auth`. */
-function verifierFor(ctx: AppContext): Verifier {
-  const { auth } = ctx.config;
+function verifierFor(config: AuthSettings, clock: () => Temporal.Instant): Verifier {
+  const { auth } = config;
   switch (auth.mode) {
     case "none": {
       return () => okAsync(auth.author);
     }
 
     case "pomerium": {
-      return pomeriumVerifier(auth, ctx.config.publicUrl, ctx.clock);
+      return pomeriumVerifier(auth, config.publicUrl, clock);
     }
   }
 }
@@ -63,15 +67,19 @@ function verifierFor(ctx: AppContext): Verifier {
  * `config.auth`. The function runs each check in a `requireAuthor` span, and logs a refusal at
  * warn with the failure's kind and cause.
  */
-export function identifier(ctx: AppContext): Identify {
-  const verify = verifierFor(ctx);
-  const log = ctx.logger.child({ module: "requireAuthor" });
+export function identifier(
+  config: AuthSettings,
+  logger: Logger,
+  clock: () => Temporal.Instant,
+): Identify {
+  const verify = verifierFor(config, clock);
+  const log = logger.child({ module: "requireAuthor" });
 
   return (headers, channel) =>
     inSpanAsync("requireAuthor", (span) => {
       span.setAttributes({
         [ATTR_AIRWAY_CHANNEL]: channel,
-        [ATTR_AIRWAY_AUTH_MODE]: ctx.config.auth.mode,
+        [ATTR_AIRWAY_AUTH_MODE]: config.auth.mode,
       });
 
       return verify(headers, channel)

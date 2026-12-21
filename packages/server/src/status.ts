@@ -2,7 +2,7 @@
 import type { AppStatus } from "@airway/contract/api/status";
 import { ruleSetFor } from "@airway/contract/profile";
 import type { Imported } from "./query/imported-data-service.ts";
-import type { AppContext } from "./runtime/context.ts";
+import type { Config } from "./config.ts";
 
 /**
  * Combines the configured patient and home time zone with the imported data. It calculates the age
@@ -10,9 +10,10 @@ import type { AppContext } from "./runtime/context.ts";
  * birth date.
  */
 export function toAppStatus(
-  { config, clock }: Pick<AppContext, "config" | "clock">,
+  core: { config: Pick<Config, "patient" | "timeZone">; clock: () => Temporal.Instant },
   { deviceModel, nights, derivedVersion }: Imported,
 ): AppStatus {
+  const { config, clock } = core;
   const today = clock().toZonedDateTimeISO(config.timeZone).toPlainDate();
   const { birthDate } = config.patient;
   const { years, months } = birthDate.until(today, { largestUnit: "years" });

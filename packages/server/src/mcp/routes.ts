@@ -2,8 +2,8 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import type { Channel } from "@airway/contract/author";
 import { Hono } from "hono";
 import type { AuthorEnv } from "../auth/middleware.ts";
-import type { AppContext } from "../runtime/context.ts";
 import { NOTHING_IMPORTED } from "../query/imported-data-service.ts";
+import type { CoreModule } from "../runtime/core.ts";
 import { toAppStatus } from "../status.ts";
 import { buildInstructions } from "./instructions.ts";
 import { buildServer } from "./server.ts";
@@ -14,9 +14,9 @@ import type { ToolServices } from "./tool.ts";
  * so the endpoint is stateless and a client keeps working after a restart without reconnecting.
  * `createApp` mounts `requireAuthor` in front of these routes.
  */
-export function routes(ctx: AppContext, services: Record<Channel, ToolServices>): Hono<AuthorEnv> {
+export function routes(core: CoreModule, services: Record<Channel, ToolServices>): Hono<AuthorEnv> {
   const app = new Hono<AuthorEnv>();
-  const log = ctx.logger.child({ module: "mcp" });
+  const log = core.logger.child({ module: "mcp" });
 
   app.all("/", async (c) => {
     const { signal } = c.req.raw;
@@ -26,9 +26,9 @@ export function routes(ctx: AppContext, services: Record<Channel, ToolServices>)
         const { author } = c.var;
         const channel = services[author.channel];
         const imported = await channel.imported.read(signal).unwrapOr(NOTHING_IMPORTED);
-        const instructions = buildInstructions(toAppStatus(ctx, imported));
+        const instructions = buildInstructions(toAppStatus(core, imported));
 
-        return buildServer({ services: channel, author, logger: ctx.logger }, instructions);
+        return buildServer({ services: channel, author, logger: core.logger }, instructions);
       },
       {
         onerror: (error) => {

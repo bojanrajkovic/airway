@@ -139,13 +139,13 @@ function harness(fail?: RunServiceError | NoteError | FindingError | NightError)
       runNow: () => answer(`findings.runNow on ${AUTHOR.channel}`, SNAPSHOT),
     },
   };
-  const app = testContext();
+  const core = testContext();
   const caller = appRouter.createCaller({
-    app,
+    core,
     services,
     author: AUTHOR,
     signal: new AbortController().signal,
-    log: app.logger,
+    log: core.logger,
   });
 
   return { caller, calls, services };

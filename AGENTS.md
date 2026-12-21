@@ -21,7 +21,7 @@ When a doc or issue states how the machine behaves, cite papers, clinical guides
 - Each workspace package lives in `packages/<name>/`. Its code goes in `src/`, and its tests go in `tests/` with the same layout as `src/`.
 - Test helpers that more than one package uses go in `@airway/testing`.
 - Every dependency's version lives in the catalog in `pnpm-workspace.yaml`.
-- Server code reads its config, logger, and clock from the `AppContext` or the constructor arguments passed to it, never from `process.env` or globals. A module that serves HTTP, such as MCP, exports `routes(ctx): Hono` from its folder.
+- Server code reads its config, logger, and clock from the arguments passed to it, never from `process.env` or globals. A module that serves HTTP, such as MCP, exports `routes(…): Hono` from its folder. `routes(…)` takes the modules and services that the module's routes use.
 - A night is a `Temporal.PlainDate`.
 - A function that can fail returns neverthrow's `Result` (or `ResultAsync`) instead of throwing. Handle it with `map`, `andThen`, `orElse`, and `match`, so the compiler checks both outcomes. Don't branch on `isErr()` and then read `.error`. Call `_unsafeUnwrap()` only in tests.
 - The code uses every TypeScript feature, including enums and parameter properties, so Node can't run the `.ts` source directly. Each script or CLI builds with rolldown, like `packages/synthetic/rolldown.config.ts`.

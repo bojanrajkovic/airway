@@ -2,7 +2,7 @@ import type { Author } from "@airway/contract/author";
 import type { Context } from "hono";
 import type { AuthorEnv } from "../auth/middleware.ts";
 import type { Logger } from "../logger.ts";
-import type { AppContext } from "../runtime/context.ts";
+import type { CoreModule } from "../runtime/core.ts";
 import type { Channel } from "@airway/contract/author";
 import type { FindingsService } from "../findings/findings-service.ts";
 import type { RunService } from "../history/run-service.ts";
@@ -32,7 +32,8 @@ export type ApiServices = {
 
 /** tRPC passes this to every procedure as `ctx`. */
 export type TrpcContext = {
-  app: AppContext;
+  /** Holds the config and clock that app.status reads. */
+  core: Pick<CoreModule, "config" | "clock">;
   /** Holds the services of the caller's channel. */
   services: ApiServices;
   /** requireAuthor sets this to the caller before tRPC runs. */
@@ -48,15 +49,15 @@ export type TrpcContext = {
  * of the caller's channel.
  */
 export function createContext(
-  app: AppContext,
+  core: CoreModule,
   services: Record<Channel, ApiServices>,
   c: Context<AuthorEnv>,
 ): TrpcContext {
   return {
-    app,
+    core,
     services: services[c.var.author.channel],
     author: c.var.author,
     signal: c.req.raw.signal,
-    log: app.logger.child({ module: "trpc" }),
+    log: core.logger.child({ module: "trpc" }),
   };
 }
