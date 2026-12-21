@@ -43,12 +43,12 @@ export class Server implements AsyncDisposable {
     this.ingest = new IngestModule(this.core, this.db.pools.write.pool, this.nightPool);
 
     // Before `start()` runs, `ingest.ingest` reports `rebuilding`.
-    const readiness = new ReadinessCheck(
-      this.db.pools.api,
+    const readiness = new ReadinessCheck([
+      this.db,
       this.nightPool,
       this.db.migrator,
       this.ingest.ingest,
-    );
+    ]);
     const { pools } = this.db;
     const links = new LinksModule(this.core, pools);
     const history = new HistoryModule(this.core, pools);
