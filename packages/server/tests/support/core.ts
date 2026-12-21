@@ -42,8 +42,8 @@ export type TestCore = Pick<CoreModule, "config" | "logger" | "clock" | "folder"
 export type TestNightPool = Pick<NightPool, "notReady" | "run">;
 
 /**
- * Returns a test core with a synthetic config, a silent logger, a fixed clock, and the folder at the
- * config's `cpapDataPath`.
+ * Returns a test core with a synthetic config, a silent logger, a fixed clock, and a `CpapFolder`
+ * that reads the config's `cpapDataPath`.
  */
 export function testCore(overrides: Partial<TestCore> = {}): TestCore {
   const config = overrides.config ?? CONFIG;

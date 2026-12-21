@@ -65,8 +65,8 @@ export type ImportState = {
 };
 
 /**
- * Collects the objects that an import pass calls: the CPAP data folder, the folder scanner, the
- * file version check, the Identification.tgt reader, and the STR.edf writer.
+ * Collects the `CpapFolder`, the folder scanner, the file version check, the Identification.tgt
+ * reader, and the STR.edf writer that an import pass calls.
  */
 export type ImportSteps = {
   folder: Pick<CpapFolder, "read">;

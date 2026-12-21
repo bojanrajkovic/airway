@@ -36,12 +36,12 @@ export class CpapFolder {
     return ResultAsync.fromPromise(open(join(this.root, path), "r"), readFailed(path));
   }
 
-  /** Returns the size and nanosecond times of the file at `path`. */
+  /** Returns the size of the file at `path` and its timestamps in nanoseconds. */
   stat(path: string): ResultAsync<BigIntStats, ReadFailed> {
     return ResultAsync.fromPromise(stat(join(this.root, path), { bigint: true }), readFailed(path));
   }
 
-  /** Lists the entries of the folder at `path`. `.` lists the CPAP data folder itself. */
+  /** Lists the entries of the folder at `path`, or of the CPAP data folder when `path` is `.`. */
   list(path: string): ResultAsync<Dirent[], ReadFailed> {
     return ResultAsync.fromPromise(
       readdir(join(this.root, path), { withFileTypes: true }),

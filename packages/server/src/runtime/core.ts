@@ -5,7 +5,7 @@ import { createLogger, type Logger } from "../logger.ts";
 /**
  * Creates the root logger and the `CpapFolder` from the config, and provides the clock. The server,
  * the rebuild command, and each worker thread in the night pool build their own `CoreModule` and
- * pass its members to the classes that they build. Worker threads leave `clock` unused.
+ * pass its members to the classes that they build. Worker threads don't use `clock`.
  */
 export class CoreModule {
   readonly logger: Logger;
