@@ -5,8 +5,8 @@ import { AhiOutcome, FileChecksum } from "@airway/contract/derived/values";
 import { edgeCaseNames } from "@airway/synthetic/cases";
 import { test } from "@airway/testing/postgres";
 import { countDerived, type DerivedCounts } from "../../../src/ingest/tables/counts.ts";
-import { rebuild } from "../../../src/ingest/services/rebuild.ts";
 import { importContext, synthesizedNights } from "../../support/cpap-folder.ts";
+import { testIngest } from "../../support/ingest.ts";
 
 const tally = <T>(items: readonly T[], pick: (item: T) => string, value: string): number =>
   items.filter((item) => pick(item) === value).length;
@@ -47,7 +47,7 @@ test(
     });
     const { files, rows } = synthesizedNights(edgeCaseNames("all"), 2);
     (
-      await rebuild(await importContext(files), pool, {
+      await testIngest(await importContext(files), pool).rebuilder.run({
         allowDroppedNights: false,
         lockTimeout: Temporal.Duration.from({ seconds: 1 }),
       })

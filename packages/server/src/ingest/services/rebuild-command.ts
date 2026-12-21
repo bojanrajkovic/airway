@@ -1,10 +1,10 @@
-// Runs `airway rebuild`: rebuilds derived by hand and logs what the rebuild produced.
+// Runs `main.js rebuild`: rebuilds derived by hand and logs what the rebuild produced.
 import { parseArgs } from "node:util";
 import { Result } from "neverthrow";
+import type pg from "pg";
 import type { Logger } from "../../logger.ts";
-import type { AppContext } from "../../runtime/context.ts";
 import { countDerived } from "../tables/counts.ts";
-import { rebuild } from "./rebuild.ts";
+import type { Rebuilder } from "./rebuild.ts";
 
 // shortcut: 5 minutes is long enough for a poll to finish, but a startup rebuild can hold the lock
 // longer.
@@ -12,34 +12,6 @@ import { rebuild } from "./rebuild.ts";
 const LOCK_TIMEOUT = Temporal.Duration.from({ minutes: 5 });
 
 const USAGE = "usage: main.js rebuild [--allow-dropped-nights]";
-
-/**
- * Rebuilds derived on the write pool and resolves to the process's exit code:
- *
- * - 0: the swap succeeded. The command logs the new tables' counts and how many nights failed to
- *   import. The next poll retries those nights.
- * - 1: the rebuild failed. The command logs the error, which for `nights_dropped` includes how many
- *   nights the rebuild would delete.
- * - 2: `argv` contains a flag other than `--allow-dropped-nights`.
- *
- * `lockTimeout` sets how long the command waits for airway's advisory lock. Tests shorten it.
- */
-export async function runRebuildCommand(
-  ctx: AppContext,
-  argv: string[],
-  { lockTimeout = LOCK_TIMEOUT }: { lockTimeout?: Temporal.Duration } = {},
-): Promise<number> {
-  const logger = ctx.logger.child({ module: "ingest.rebuild_command" });
-
-  return await parseFlags(argv).match(
-    async (allowDroppedNights) => await run(ctx, logger, { allowDroppedNights, lockTimeout }),
-    (error) => {
-      logger.error({ err: error, usage: USAGE }, "invalid arguments");
-
-      return 2;
-    },
-  );
-}
 
 // parseArgs throws on a flag it doesn't know.
 const parseFlags = Result.fromThrowable(
@@ -52,32 +24,70 @@ const parseFlags = Result.fromThrowable(
   (error) => error,
 );
 
-async function run(
-  ctx: AppContext,
-  logger: Logger,
-  options: { allowDroppedNights: boolean; lockTimeout: Temporal.Duration },
-): Promise<number> {
-  const { pool } = ctx.db.write;
+/**
+ * Runs `main.js rebuild`. After the rebuild, it counts the new tables on `write`, the same pool that
+ * the rebuilder uses.
+ */
+export class RebuildCommand {
+  private readonly log: Logger;
 
-  return await rebuild(ctx, pool, options).match(
-    async ({ failed }) =>
-      await countDerived(pool, "derived").match(
-        (counts) => {
-          logger.info({ failedNights: failed.length, counts }, "rebuild counts");
+  constructor(
+    logger: Logger,
+    private readonly write: pg.Pool,
+    private readonly rebuilder: Pick<Rebuilder, "run">,
+  ) {
+    this.log = logger.child({ module: "RebuildCommand" });
+  }
 
-          return 0;
-        },
-        (error) => {
-          // The swap committed, so the rebuild succeeded even though the count query failed.
-          logger.warn({ error }, "rebuild succeeded, but counting the tables failed");
+  /**
+   * Rebuilds derived and resolves to the process's exit code:
+   *
+   * - 0: the swap succeeded. The command logs the new tables' counts and how many nights failed to
+   *   import. The next poll retries those nights.
+   * - 1: the rebuild failed. The command logs the error, which for `nights_dropped` includes how many
+   *   nights the rebuild would delete.
+   * - 2: `argv` contains a flag other than `--allow-dropped-nights`.
+   *
+   * `lockTimeout` sets how long the command waits for airway's advisory lock. Tests shorten it.
+   */
+  async run(
+    argv: string[],
+    { lockTimeout = LOCK_TIMEOUT }: { lockTimeout?: Temporal.Duration } = {},
+  ): Promise<number> {
+    return await parseFlags(argv).match(
+      async (allowDroppedNights) => await this.rebuild({ allowDroppedNights, lockTimeout }),
+      (error) => {
+        this.log.error({ err: error, usage: USAGE }, "invalid arguments");
 
-          return 0;
-        },
-      ),
-    (error) => {
-      logger.error({ error }, "rebuild failed");
+        return 2;
+      },
+    );
+  }
 
-      return 1;
-    },
-  );
+  private async rebuild(options: {
+    allowDroppedNights: boolean;
+    lockTimeout: Temporal.Duration;
+  }): Promise<number> {
+    return await this.rebuilder.run(options).match(
+      async ({ failed }) =>
+        await countDerived(this.write, "derived").match(
+          (counts) => {
+            this.log.info({ failedNights: failed.length, counts }, "rebuild counts");
+
+            return 0;
+          },
+          (error) => {
+            // The swap committed, so the rebuild succeeded even though the count query failed.
+            this.log.warn({ error }, "rebuild succeeded, but counting the tables failed");
+
+            return 0;
+          },
+        ),
+      (error) => {
+        this.log.error({ error }, "rebuild failed");
+
+        return 1;
+      },
+    );
+  }
 }

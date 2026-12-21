@@ -9,8 +9,9 @@ import type { QueryError } from "../../db/query.ts";
 import type { AppContext } from "../../runtime/context.ts";
 import { inSpanAsync } from "../../telemetry.ts";
 import { DERIVED_SCHEMA_HASH, readMeta, type StoredMeta } from "../tables/meta.ts";
+import type { Importer } from "./import.ts";
 import { startPoller } from "./poller.ts";
-import { rebuild, type RebuildError } from "./rebuild.ts";
+import type { Rebuilder, RebuildError } from "./rebuild.ts";
 
 /** Defines the wait before the startup loop decides again after a failed pass. */
 export const RETRY = Temporal.Duration.from({ minutes: 2 });
@@ -79,6 +80,10 @@ export type Ingest = AsyncDisposable & {
  */
 export function startIngest(
   ctx: AppContext,
+  {
+    importer,
+    rebuilder,
+  }: { importer: Pick<Importer, "importFolder">; rebuilder: Pick<Rebuilder, "run"> },
   { lockTimeout = LOCK_TIMEOUT }: { lockTimeout?: Temporal.Duration } = {},
 ): Ingest {
   const logger = ctx.logger.child({ module: "ingest.startup" });
@@ -107,9 +112,7 @@ export function startIngest(
           status = { kind: "rebuilding" };
           queryable = decision.serveOld;
 
-          return rebuild(ctx, pool, { allowDroppedNights: false, lockTimeout }).map(
-            () => undefined,
-          );
+          return rebuilder.run({ allowDroppedNights: false, lockTimeout }).map(() => undefined);
         }),
     );
 
@@ -129,7 +132,7 @@ export function startIngest(
           queryable = true;
 
           if (!stopped) {
-            poller = startPoller(ctx, { onDerivedEmpty });
+            poller = startPoller(ctx, importer, { onDerivedEmpty });
           }
         },
         (error) => {

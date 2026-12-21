@@ -11,6 +11,7 @@ import type { AppContext } from "../../src/runtime/context.ts";
 import { RETRY, startIngest } from "../../src/ingest/services/startup.ts";
 import { ReadinessCheck } from "../../src/runtime/startup.ts";
 import { importContext, syntheticFolder } from "../support/cpap-folder.ts";
+import { testIngest } from "../support/ingest.ts";
 
 const migrationsFolder = fileURLToPath(new URL("../../../contract/drizzle", import.meta.url));
 const lockTimeout = Temporal.Duration.from({ seconds: 5 });
@@ -47,7 +48,7 @@ async function freshContext(databaseUrl: string): Promise<AppContext> {
 function started(ctx: AppContext, folder = migrationsFolder): (path: string) => Promise<Response> {
   const migrator = new NotesMigrator(ctx.db.write.pool, folder, ctx.logger, lockTimeout);
   migrator.start();
-  const ingest = startIngest(ctx, { lockTimeout });
+  const ingest = startIngest(ctx, testIngest(ctx, ctx.db.write.pool), { lockTimeout });
   onTestFinished(async () => {
     await migrator[Symbol.asyncDispose]();
     await ingest[Symbol.asyncDispose]();

@@ -6,9 +6,10 @@ import { z } from "zod";
 import { DERIVED_VERSION, derivedIndexStatements } from "@airway/contract/derived/ddl";
 import { edgeCaseNames } from "@airway/synthetic/cases";
 import { test } from "@airway/testing/postgres";
-import { rebuild } from "../../../src/ingest/services/rebuild.ts";
+import type { Rebuilder } from "../../../src/ingest/services/rebuild.ts";
 import type { AppContext } from "../../../src/runtime/context.ts";
 import { importContext, synthesizedNights, syntheticFolder } from "../../support/cpap-folder.ts";
+import { testIngest } from "../../support/ingest.ts";
 
 const lockTimeout = Temporal.Duration.from({ seconds: 1 });
 const INDEX_NAMES = derivedIndexStatements("derived").map(
@@ -32,7 +33,8 @@ const run = (
   ctx: AppContext,
   pool: pg.Pool,
   allowDroppedNights = false,
-): ReturnType<typeof rebuild> => rebuild(ctx, pool, { allowDroppedNights, lockTimeout });
+): ReturnType<Rebuilder["run"]> =>
+  testIngest(ctx, pool).rebuilder.run({ allowDroppedNights, lockTimeout });
 
 async function count(pool: pg.Pool | pg.Client, table: string): Promise<number> {
   const { rows } = await pool.query(`select count(*)::int as n from ${table}`);

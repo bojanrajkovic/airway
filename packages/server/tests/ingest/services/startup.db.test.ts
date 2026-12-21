@@ -8,10 +8,10 @@ import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../../src/db/lock.ts";
 import { POLL_INTERVAL } from "../../../src/ingest/services/poller.ts";
-import { rebuild } from "../../../src/ingest/services/rebuild.ts";
 import { RETRY, startIngest } from "../../../src/ingest/services/startup.ts";
 import type { AppContext } from "../../../src/runtime/context.ts";
 import { firstNightFolder, importContext, syntheticFolder } from "../../support/cpap-folder.ts";
+import { testIngest } from "../../support/ingest.ts";
 
 const lockTimeout = Temporal.Duration.from({ seconds: 5 });
 
@@ -62,10 +62,13 @@ const metaVersions = async (databaseUrl: string): Promise<unknown[]> =>
 
 test("rebuilds an empty derived, writes meta, and then reports ready", async ({ databaseUrl }) => {
   const ctx = await startupContext(databaseUrl, 1);
-  await rebuild(ctx, ctx.db.write.pool, { allowDroppedNights: false, lockTimeout });
+  await testIngest(ctx, ctx.db.write.pool).rebuilder.run({
+    allowDroppedNights: false,
+    lockTimeout,
+  });
   await sql(databaseUrl, "truncate derived.meta");
 
-  const ingest = startIngest(ctx, { lockTimeout });
+  const ingest = startIngest(ctx, testIngest(ctx, ctx.db.write.pool), { lockTimeout });
   onTestFinished(async () => {
     await ingest[Symbol.asyncDispose]();
   });
@@ -86,7 +89,10 @@ test("serves the old tables while it rebuilds a version with the same schema", a
   databaseUrl,
 }) => {
   const ctx = await startupContext(databaseUrl, 1);
-  await rebuild(ctx, ctx.db.write.pool, { allowDroppedNights: false, lockTimeout });
+  await testIngest(ctx, ctx.db.write.pool).rebuilder.run({
+    allowDroppedNights: false,
+    lockTimeout,
+  });
   await sql(databaseUrl, "update derived.meta set derived_version = $1", [DERIVED_VERSION - 1]);
 
   // Holds the lock, so the rebuild waits while the test checks queryable().
@@ -99,7 +105,7 @@ test("serves the old tables while it rebuilds a version with the same schema", a
   });
   await held.promise;
 
-  const ingest = startIngest(ctx, { lockTimeout });
+  const ingest = startIngest(ctx, testIngest(ctx, ctx.db.write.pool), { lockTimeout });
   onTestFinished(async () => {
     await ingest[Symbol.asyncDispose]();
   });
@@ -123,13 +129,16 @@ test("stays blocked on nights_dropped until another rebuild with allowDroppedNig
   databaseUrl,
 }) => {
   const ctx = await startupContext(databaseUrl, 2);
-  await rebuild(ctx, ctx.db.write.pool, { allowDroppedNights: false, lockTimeout });
+  await testIngest(ctx, ctx.db.write.pool).rebuilder.run({
+    allowDroppedNights: false,
+    lockTimeout,
+  });
   await sql(databaseUrl, "update derived.meta set derived_version = $1", [DERIVED_VERSION - 1]);
   await rm(join(ctx.config.cpapDataPath, "DATALOG", await firstNightFolder(databaseUrl)), {
     recursive: true,
   });
 
-  const ingest = startIngest(ctx, { lockTimeout });
+  const ingest = startIngest(ctx, testIngest(ctx, ctx.db.write.pool), { lockTimeout });
   onTestFinished(async () => {
     await ingest[Symbol.asyncDispose]();
   });
@@ -138,7 +147,7 @@ test("stays blocked on nights_dropped until another rebuild with allowDroppedNig
     expect(ingest.status()).toEqual({ kind: "blocked", reason: "nights_dropped" });
   }, SLOW_RUNNER);
 
-  await rebuild(ctx, ctx.db.write.pool, { allowDroppedNights: true, lockTimeout });
+  await testIngest(ctx, ctx.db.write.pool).rebuilder.run({ allowDroppedNights: true, lockTimeout });
   await vi.advanceTimersByTimeAsync(RETRY.total("milliseconds"));
   await vi.waitFor(() => {
     expect(ingest.status()).toEqual({ kind: "ready" });
@@ -147,9 +156,12 @@ test("stays blocked on nights_dropped until another rebuild with allowDroppedNig
 
 test("rebuilds when a running poller finds derived.meta empty", async ({ databaseUrl }) => {
   const ctx = await startupContext(databaseUrl, 1);
-  await rebuild(ctx, ctx.db.write.pool, { allowDroppedNights: false, lockTimeout });
+  await testIngest(ctx, ctx.db.write.pool).rebuilder.run({
+    allowDroppedNights: false,
+    lockTimeout,
+  });
 
-  const ingest = startIngest(ctx, { lockTimeout });
+  const ingest = startIngest(ctx, testIngest(ctx, ctx.db.write.pool), { lockTimeout });
   onTestFinished(async () => {
     await ingest[Symbol.asyncDispose]();
   });

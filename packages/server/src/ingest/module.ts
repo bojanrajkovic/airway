@@ -1,0 +1,41 @@
+import type pg from "pg";
+import type { CoreModule } from "../runtime/core.ts";
+import { EdfFiles } from "./files/edf.ts";
+import { Identification } from "./files/identification.ts";
+import { FolderScanner } from "./files/scan.ts";
+import { FileVersions } from "./files/versions.ts";
+import type { NightPool } from "./night/pool.ts";
+import { Importer } from "./services/import.ts";
+import { RebuildCommand } from "./services/rebuild-command.ts";
+import { Rebuilder } from "./services/rebuild.ts";
+import { StrWriter } from "./tables/write-str.ts";
+
+/**
+ * Builds the importer, the rebuilder, and the rebuild command. They write through `write`, the
+ * write pool. The constructor only builds these objects. A pass or a rebuild starts when a caller
+ * calls `importer.importFolder`, `rebuilder.run`, or `rebuildCommand.run`. The caller builds and
+ * starts `nightPool`, so a test can pass a night pool that computes nights in the test's thread.
+ */
+export class IngestModule {
+  readonly importer: Importer;
+  readonly rebuilder: Rebuilder;
+  readonly rebuildCommand: RebuildCommand;
+
+  constructor(
+    core: Pick<CoreModule, "config" | "logger" | "clock">,
+    write: pg.Pool,
+    nightPool: Pick<NightPool, "run">,
+  ) {
+    const { config, logger, clock } = core;
+    const scanner = new FolderScanner(config);
+
+    this.importer = new Importer(config, clock, nightPool, {
+      scanner,
+      versions: new FileVersions(config, new EdfFiles(config, logger), logger),
+      identification: new Identification(config),
+      str: new StrWriter(logger),
+    });
+    this.rebuilder = new Rebuilder(logger, clock, write, scanner, this.importer);
+    this.rebuildCommand = new RebuildCommand(logger, write, this.rebuilder);
+  }
+}

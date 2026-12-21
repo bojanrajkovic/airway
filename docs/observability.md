@@ -12,7 +12,7 @@ flowchart LR
 
 The server logs JSON lines to stdout with pino, through the root logger from `packages/server/src/logger.ts`. Each line includes `service: "airway"` and writes its level as a name, such as `"info"`, so log queries can filter on the level. `LOG_LEVEL` sets the lowest level logged. A line written inside a span also carries `trace_id` and `span_id`. When a logged `error` has a `cause` that is an `Error`, the logger writes the cause with its type, code, message, and stack.
 
-Each class logs through a child logger, such as `logger.child({ module: "NotesService" })`, whose `module` is the class name. The identity check's `module` is `requireAuthor`, the middleware that runs the check. The tRPC logger's `module` is `trpc`, the MCP logger's is `mcp`, and the HTTP logger's is `http`. Other code uses a lowercase name for its area, such as `ingest.rebuild` or `db`. The code that creates a logger also binds the IDs of the work it's doing, such as the night or the tool's name. A class's `module` matches the first part of its [span names](#span-names), so a search for `NotesService` finds the class's logs and spans.
+Each class logs through a child logger, such as `logger.child({ module: "NotesService" })`, whose `module` is the class name. The identity check's `module` is `requireAuthor`, the middleware that runs the check. The tRPC logger's `module` is `trpc`, the MCP logger's is `mcp`, and the HTTP logger's is `http`. Other code uses a lowercase name for its area, such as `ingest.poller` or `db`. The code that creates a logger also binds the IDs of the work it's doing, such as the night or the tool's name. A class's `module` matches the first part of its [span names](#span-names), so a search for `NotesService` finds the class's logs and spans.
 
 `pnpm dev` prints the server's logs through pino-pretty; production logs stay JSON.
 
@@ -86,7 +86,7 @@ The helpers never log; see [Errors](#errors).
 
 ### Span names
 
-A span that `@Traced()` opens in a class method is named `Class.method`, such as `NotesService.add`. Some function spans are named after their function, such as `requireAuthor` for the identity check and `writeNight` for the night write. Other function spans have a dotted name for the area and the step, such as `ingest.read_str`.
+A span that `@Traced()` opens in a class method is named `Class.method`, such as `NotesService.add`. Some function spans are named after their function, such as `requireAuthor` for the identity check and `writeNight` for the night write. Other function spans have a dotted name for the area and the step, such as `ingest.segments`.
 
 The tRPC and MCP spans follow OpenTelemetry's naming conventions instead. A tRPC span's name is `trpc.` followed by the procedure's path, such as `trpc.notes.add`. An MCP span's name is `tools/call` followed by the tool's name, such as `tools/call run_query`.
 
@@ -110,11 +110,11 @@ Each night pool worker exports its own spans. Worker threads inherit the main th
 
 ### Sampling ingest traces
 
-Ingest polls the CPAP data folder every 5 minutes, and every poll sends a trace, idle ones included. Each trace's root span is `ingest.poll`, with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. An idle poll's trace contains the scan and readiness spans under `ingest.import`. The first poll after a restart reads every header, and the second hashes every file, so their traces have a span per file. A long history makes that thousands of spans.
+Ingest polls the CPAP data folder every 5 minutes, and every poll sends a trace, idle ones included. Each trace's root span is `ingest.poll`, with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. An idle poll's trace contains the scan and readiness spans under `Importer.importPass`. The first poll after a restart reads every header, and the second hashes every file, so their traces have a span per file. A long history makes that thousands of spans.
 
 Sample those traces in your collector with tail sampling, which keeps or drops each trace whole. Keep these traces:
 
-- every trace whose `ingest.import` span has `airway.ingest.nights_planned` above 0
+- every trace whose `Importer.importPass` span has `airway.ingest.nights_planned` above 0
 - every trace whose `airway.ingest.poll.outcome` is anything but `ok`
 - a share of the rest
 

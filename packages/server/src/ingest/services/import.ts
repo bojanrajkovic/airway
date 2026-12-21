@@ -12,22 +12,22 @@ import {
 } from "../../attributes.ts";
 import { query, type QueryError } from "../../db/query.ts";
 import type { WriteError } from "../../db/transaction.ts";
+import type { Config } from "../../config.ts";
 import type { Logger } from "../../logger.ts";
-import type { AppContext } from "../../runtime/context.ts";
-import { inSpanAsync, type Tagged } from "../../telemetry.ts";
-import { EdfFiles, type EdfFileError } from "../files/edf.ts";
-import { Identification, type ReadIdentificationError } from "../files/identification.ts";
-import { ImportMetrics, timed, WriteKind, type Outcome } from "../metrics.ts";
+import { currentSpan, Traced } from "../../telemetry.ts";
+import type { EdfFileError } from "../files/edf.ts";
+import type { Identification, ReadIdentificationError } from "../files/identification.ts";
+import { timed, WriteKind, type ImportMetrics, type Outcome } from "../metrics.ts";
 import type { NightResult } from "../night/night.ts";
 import { planNights, planTasks, type NightPlan } from "../night/planner.ts";
 import type { NightPool, NightPoolError } from "../night/pool.ts";
 import { readCpapFile } from "../files/read.ts";
 import type { SeenFile } from "../files/readiness.ts";
-import { FolderScanner, type ScanError, type ScannedFile } from "../files/scan.ts";
+import type { FolderScanner, ScanError, ScannedFile } from "../files/scan.ts";
 import type { NightFiles } from "../night/segments.ts";
 import { readStr, type StrFile } from "../files/str.ts";
-import { FileVersions, type FileStates, type ImportedFile } from "../files/versions.ts";
-import { StrWriter } from "../tables/write-str.ts";
+import type { FileStates, FileVersions, ImportedFile } from "../files/versions.ts";
+import type { StrWriter } from "../tables/write-str.ts";
 import { writeNight, writePercentiles } from "../tables/write.ts";
 
 /** Counts what one import pass did. */
@@ -47,16 +47,36 @@ export type ImportError =
   | WriteError
   | QueryError;
 
-/** Collects the context, connections, and telemetry that every step of one import pass reads. */
-export type ImportPass = {
-  ctx: AppContext;
-  client: pg.ClientBase;
-  pool: pg.Pool;
-  schema: DerivedSchema;
-  metrics: ImportMetrics;
-  logger: Logger;
-  span: Span;
+/**
+ * Defines the schema that a pass writes to and the connections that it uses. `client` holds the
+ * advisory lock, and each night write uses a connection from `pool`.
+ */
+export type ImportTarget = { client: pg.ClientBase; pool: pg.Pool; schema: DerivedSchema };
+
+/**
+ * Describes the file versions that a pass compares its scan with. `imported` lists the `files`
+ * rows, and `seen` stores what earlier scans found for each path. `since` returns the time at which
+ * a new file version counts as first seen.
+ */
+export type ImportState = {
+  imported: readonly ImportedFile[];
+  seen: Map<string, SeenFile>;
+  since: (file: ScannedFile) => Temporal.Instant;
 };
+
+/**
+ * Collects the folder scanner, the file version check, the Identification.tgt reader, and the
+ * STR.edf writer that an import pass calls.
+ */
+export type ImportSteps = {
+  scanner: Pick<FolderScanner, "scan">;
+  versions: Pick<FileVersions, "check">;
+  identification: Pick<Identification, "read">;
+  str: Pick<StrWriter, "write" | "checkHistory">;
+};
+
+/** Collects the connections and telemetry that every step of one import pass reads. */
+export type ImportPass = ImportTarget & { metrics: ImportMetrics; logger: Logger; span: Span };
 
 /** Groups the plan, file states, and STR.edf that the steps after planning read. */
 type Planned = { plan: NightPlan; states: FileStates; str: StrFile };
@@ -74,13 +94,6 @@ type ComputingNight = { task: NightFiles; result: ResultAsync<NightResult, Night
 // A full rebuild loads its nights about 5 s faster on 4 write connections than on 2. Writing on 6
 // takes as long as on 4, because the main thread, which encodes the rows, is then the bottleneck.
 const WRITERS = 4;
-
-const readStrFile = (ctx: Pick<AppContext, "config">): ResultAsync<StrFile, EdfFileError> =>
-  inSpanAsync("ingest.read_str", () =>
-    readCpapFile(ctx.config, "STR.edf").andThen((bytes) =>
-      readStr(bytes).mapErr((error): EdfFileError => ({ ...error, path: "STR.edf" })),
-    ),
-  );
 
 /**
  * Yields each task with its pending result, in order, while `ahead` more tasks compute. Each yield
@@ -156,32 +169,6 @@ async function writeNights(
 }
 
 /**
- * Computes `tasks` in the night pool and writes them on one pooled connection per task, up
- * to `WRITERS` connections. Logs each night that fails and lists it in `failed`.
- */
-async function importNights(
-  pass: ImportPass,
-  tasks: readonly NightFiles[],
-): Promise<NightOutcomes> {
-  // Computing further ahead made a full rebuild about 15% slower, because the main thread spent its
-  // time decoding results.
-  const nights = computeAhead(pass.ctx.nightPool, tasks, pass.ctx.config.ingestWorkers * 2);
-  const outcomes: NightOutcomes = { committed: [], failed: [] };
-
-  const writers = Array.from({ length: Math.min(WRITERS, tasks.length) }, async () => {
-    await writeNights(pass, nights, outcomes);
-  });
-  await Promise.all(writers);
-
-  // Writers take nights in order. When no write connection opens, the remaining nights count as
-  // failed.
-  const handled = outcomes.committed.length + outcomes.failed.length;
-  outcomes.failed.push(...tasks.slice(handled).map(({ night }) => night));
-
-  return outcomes;
-}
-
-/**
  * Runs step 4 of an import pass: recomputes the period percentiles of the committed nights
  * in `loaded`. If that fails, deletes those nights' `files` rows so the next poll imports them again
  * and retries.
@@ -217,174 +204,192 @@ export function recomputePercentiles(
   );
 }
 
-/** Rewrites the STR.edf tables when `plan.rewriteStrTables` is set and Identification.tgt is ready. */
-function rewriteStrTables(
-  pass: ImportPass,
-  { plan, states, str }: Planned,
-): ResultAsync<void, ReadIdentificationError | WriteError> {
-  if (
-    !plan.rewriteStrTables ||
-    !states.ready.some(({ kind }) => kind === FileKind.Identification)
-  ) {
-    return okAsync(undefined);
+/** Runs import passes over the CPAP data folder, for polls and rebuilds. */
+export class Importer {
+  constructor(
+    private readonly config: Pick<Config, "cpapDataPath" | "ingestWorkers" | "timeZone">,
+    private readonly clock: () => Temporal.Instant,
+    private readonly nightPool: Pick<NightPool, "run">,
+    private readonly steps: ImportSteps,
+  ) {}
+
+  /**
+   * Runs one import pass into `target.schema` by calling `loadNights`, `recomputePercentiles`, and
+   * `finishImport`. A poll calls it. A rebuild calls `loadNights` and `finishImport` itself, because
+   * between them it builds the indexes and fills the percentiles on several connections.
+   */
+  importFolder(
+    target: ImportTarget,
+    state: ImportState,
+    metrics: ImportMetrics,
+    logger: Logger,
+  ): ResultAsync<ImportSummary, ImportError> {
+    return this.importPass(target, metrics, logger, (pass) =>
+      this.loadNights(pass, state)
+        .andThen((loaded) => recomputePercentiles(pass, loaded).map(() => loaded))
+        .andThen((loaded) => this.finishImport(pass, loaded)),
+    );
   }
 
-  const record = (outcome: Outcome, seconds: number): void => {
-    pass.metrics.wrote(WriteKind.Str, outcome, seconds);
-  };
+  /**
+   * Runs `run` as one import pass into `target.schema`, and records the pass's duration in
+   * `metrics`. `logger` is the logger of the poll or rebuild that runs the pass.
+   */
+  @Traced()
+  importPass(
+    target: ImportTarget,
+    metrics: ImportMetrics,
+    logger: Logger,
+    run: (pass: ImportPass) => ResultAsync<ImportSummary, ImportError>,
+  ): ResultAsync<ImportSummary, ImportError> {
+    const log = logger.child({ module: "Importer", schema: target.schema });
+    const span = currentSpan();
+    const record = (outcome: Outcome, seconds: number): void => {
+      metrics.imported(outcome, seconds);
+    };
 
-  const files = states.ready.filter(({ night }) => night === null);
-
-  return new Identification(pass.ctx.config)
-    .read()
-    .andThen((identification) =>
-      timed(record, () =>
-        new StrWriter(pass.ctx.logger).write(pass.client, pass.schema, {
-          str,
-          identification,
-          files,
-        }),
-      ),
-    )
-    .map(() => undefined);
-}
-
-/** Computes and writes the planned nights. */
-function loadPlanned(pass: ImportPass, planned: Planned): ResultAsync<LoadedNights, never> {
-  const { plan, states, str } = planned;
-  const { tasks, unused } = planTasks(plan.nights, states, str.days, pass.ctx.config.timeZone);
-
-  if (unused.length > 0) {
-    pass.logger.debug({ nights: unused.map(String) }, "nights unused in STR.edf");
+    return timed(record, () => run({ ...target, metrics, logger: log, span }));
   }
 
-  pass.metrics.nightsUnused(unused.length);
-  pass.span.setAttributes({
-    [ATTR_AIRWAY_INGEST_NIGHTS_PLANNED]: tasks.length,
-    [ATTR_AIRWAY_INGEST_NIGHTS_UNUSED]: unused.length,
-  });
+  /**
+   * Runs the first steps of an import pass:
+   *
+   * 1. Scans the CPAP data folder and checks each file's version against `seen`. `since` returns the
+   *    time at which a new version counts as first seen.
+   * 2. Plans the nights whose ready files differ from `imported`.
+   * 3. Reads STR.edf, computes each planned night in the night pool, and writes it.
+   *
+   * Records a failed night and continues. Returns `str_not_ready` without planning when STR.edf isn't
+   * ready, because the planner waits for STR.edf before it plans any night.
+   */
+  loadNights(
+    pass: ImportPass,
+    { imported, seen, since }: ImportState,
+  ): ResultAsync<LoadedNights, ImportError> {
+    const { scanner, versions } = this.steps;
 
-  return ResultAsync.fromSafePromise(importNights(pass, tasks)).map((outcomes): LoadedNights => ({
-    kind: "loaded",
-    planned,
-    tasks: tasks.length,
-    outcomes,
-  }));
-}
+    return scanner
+      .scan()
+      .andThen((scan) => versions.check(seen, scan, { now: this.clock(), since, imported }))
+      .andThen((states): ResultAsync<LoadedNights, ImportError> => {
+        if (!states.ready.some(({ kind }) => kind === FileKind.Str)) {
+          pass.span.setAttribute(ATTR_AIRWAY_INGEST_NIGHTS_PLANNED, 0);
 
-/**
- * Runs the first steps of an import pass:
- *
- * 1. Scans the CPAP data folder and checks each file's version against `seen`. `since` returns the
- *    time at which a new version counts as first seen.
- * 2. Plans the nights whose ready files differ from `imported`.
- * 3. Reads STR.edf, computes each planned night in the night pool, and writes it.
- *
- * Records a failed night and continues. Returns `str_not_ready` without planning when STR.edf isn't
- * ready, because the planner waits for STR.edf before it plans any night.
- */
-export function loadNights(
-  pass: ImportPass,
-  {
-    imported,
-    seen,
-    since,
-  }: {
-    imported: readonly ImportedFile[];
-    seen: Map<string, SeenFile>;
-    since: (file: ScannedFile) => Temporal.Instant;
-  },
-): ResultAsync<LoadedNights, ImportError> {
-  const { ctx } = pass;
-  const versions = new FileVersions(ctx.config, new EdfFiles(ctx.config, ctx.logger), ctx.logger);
+          return okAsync({ kind: "str_not_ready" });
+        }
 
-  return new FolderScanner(ctx.config)
-    .scan()
-    .andThen((scan) => versions.check(seen, scan, { now: ctx.clock(), since, imported }))
-    .andThen((states): ResultAsync<LoadedNights, ImportError> => {
-      if (!states.ready.some(({ kind }) => kind === FileKind.Str)) {
-        pass.span.setAttribute(ATTR_AIRWAY_INGEST_NIGHTS_PLANNED, 0);
+        const plan = planNights(states, imported);
 
-        return okAsync({ kind: "str_not_ready" });
-      }
-
-      const plan = planNights(states, imported);
-
-      return readStrFile(ctx).andThen((str) => loadPlanned(pass, { plan, states, str }));
-    });
-}
-
-/**
- * Runs the last steps of an import pass, after the percentiles are recomputed:
- *
- * 5. Rewrites the STR.edf tables when STR.edf or Identification.tgt changed.
- * 6. Counts the nights older than STR.edf's first used day.
- *
- * When a step fails, the pass stops and returns that step's error.
- */
-export function finishImport(
-  pass: ImportPass,
-  loaded: LoadedNights,
-): ResultAsync<ImportSummary, ImportError> {
-  if (loaded.kind === "str_not_ready") {
-    return okAsync({ planned: 0, committed: 0, failed: [], nightsBeforeStr: null });
-  }
-
-  const { planned, tasks, outcomes } = loaded;
-  const { committed, failed } = outcomes;
-
-  return rewriteStrTables(pass, planned)
-    .andThen(() =>
-      new StrWriter(pass.ctx.logger).checkHistory(pass.client, pass.schema, planned.str),
-    )
-    .map((nightsBeforeStr) => {
-      pass.span.setAttributes({
-        [ATTR_AIRWAY_INGEST_NIGHTS_COMMITTED]: committed.length,
-        [ATTR_AIRWAY_INGEST_NIGHTS_FAILED]: failed.length,
+        return this.readStrFile().andThen((str) => this.loadPlanned(pass, { plan, states, str }));
       });
+  }
 
-      return { planned: tasks, committed: committed.length, failed, nightsBeforeStr };
+  /**
+   * Runs the last steps of an import pass, after the percentiles are recomputed:
+   *
+   * 5. Rewrites the STR.edf tables when STR.edf or Identification.tgt changed.
+   * 6. Counts the nights older than STR.edf's first used day.
+   *
+   * When a step fails, the pass stops and returns that step's error.
+   */
+  finishImport(pass: ImportPass, loaded: LoadedNights): ResultAsync<ImportSummary, ImportError> {
+    if (loaded.kind === "str_not_ready") {
+      return okAsync({ planned: 0, committed: 0, failed: [], nightsBeforeStr: null });
+    }
+
+    const { planned, tasks, outcomes } = loaded;
+    const { committed, failed } = outcomes;
+
+    return this.rewriteStrTables(pass, planned)
+      .andThen(() => this.steps.str.checkHistory(pass.client, pass.schema, planned.str))
+      .map((nightsBeforeStr) => {
+        pass.span.setAttributes({
+          [ATTR_AIRWAY_INGEST_NIGHTS_COMMITTED]: committed.length,
+          [ATTR_AIRWAY_INGEST_NIGHTS_FAILED]: failed.length,
+        });
+
+        return { planned: tasks, committed: committed.length, failed, nightsBeforeStr };
+      });
+  }
+
+  @Traced()
+  private readStrFile(): ResultAsync<StrFile, EdfFileError> {
+    return readCpapFile(this.config, "STR.edf").andThen((bytes) =>
+      readStr(bytes).mapErr((error): EdfFileError => ({ ...error, path: "STR.edf" })),
+    );
+  }
+
+  /** Computes and writes the planned nights. */
+  private loadPlanned(pass: ImportPass, planned: Planned): ResultAsync<LoadedNights, never> {
+    const { plan, states, str } = planned;
+    const { tasks, unused } = planTasks(plan.nights, states, str.days, this.config.timeZone);
+
+    if (unused.length > 0) {
+      pass.logger.debug({ nights: unused.map(String) }, "nights unused in STR.edf");
+    }
+
+    pass.metrics.nightsUnused(unused.length);
+    pass.span.setAttributes({
+      [ATTR_AIRWAY_INGEST_NIGHTS_PLANNED]: tasks.length,
+      [ATTR_AIRWAY_INGEST_NIGHTS_UNUSED]: unused.length,
     });
-}
 
-/**
- * Runs `run` as one import pass into `target.schema`. Opens an `ingest.import` span around `run`
- * and records the pass's duration in `metrics`.
- */
-export function importPass<E extends Tagged>(
-  ctx: AppContext,
-  target: { client: pg.ClientBase; pool: pg.Pool; schema: DerivedSchema },
-  metrics: ImportMetrics,
-  run: (pass: ImportPass) => ResultAsync<ImportSummary, E>,
-): ResultAsync<ImportSummary, E> {
-  const logger = ctx.logger.child({ module: "ingest.import", schema: target.schema });
-  const record = (outcome: Outcome, seconds: number): void => {
-    metrics.imported(outcome, seconds);
-  };
+    return ResultAsync.fromSafePromise(this.importNights(pass, tasks)).map(
+      (outcomes): LoadedNights => ({ kind: "loaded", planned, tasks: tasks.length, outcomes }),
+    );
+  }
 
-  return timed(record, () =>
-    inSpanAsync("ingest.import", (span) => run({ ctx, ...target, metrics, logger, span })),
-  );
-}
+  /**
+   * Computes `tasks` in the night pool and writes them on one pooled connection per task, up
+   * to `WRITERS` connections. Logs each night that fails and lists it in `failed`.
+   */
+  private async importNights(
+    pass: ImportPass,
+    tasks: readonly NightFiles[],
+  ): Promise<NightOutcomes> {
+    // Computing further ahead made a full rebuild about 15% slower, because the main thread spent its
+    // time decoding results.
+    const nights = computeAhead(this.nightPool, tasks, this.config.ingestWorkers * 2);
+    const outcomes: NightOutcomes = { committed: [], failed: [] };
 
-/**
- * Runs one import pass into `target.schema` by calling `loadNights`, `recomputePercentiles`, and
- * `finishImport`. A poll calls it. A rebuild calls `loadNights` and `finishImport` itself, because
- * between them it builds the indexes and fills the percentiles on several connections.
- */
-export function importFolder(
-  ctx: AppContext,
-  target: { client: pg.ClientBase; pool: pg.Pool; schema: DerivedSchema },
-  state: {
-    imported: readonly ImportedFile[];
-    seen: Map<string, SeenFile>;
-    since: (file: ScannedFile) => Temporal.Instant;
-  },
-  metrics: ImportMetrics,
-): ResultAsync<ImportSummary, ImportError> {
-  return importPass(ctx, target, metrics, (pass) =>
-    loadNights(pass, state)
-      .andThen((loaded) => recomputePercentiles(pass, loaded).map(() => loaded))
-      .andThen((loaded) => finishImport(pass, loaded)),
-  );
+    const writers = Array.from({ length: Math.min(WRITERS, tasks.length) }, async () => {
+      await writeNights(pass, nights, outcomes);
+    });
+    await Promise.all(writers);
+
+    // Writers take nights in order. When no write connection opens, the remaining nights count as
+    // failed.
+    const handled = outcomes.committed.length + outcomes.failed.length;
+    outcomes.failed.push(...tasks.slice(handled).map(({ night }) => night));
+
+    return outcomes;
+  }
+
+  /** Rewrites the STR.edf tables when `plan.rewriteStrTables` is set and Identification.tgt is ready. */
+  private rewriteStrTables(
+    pass: ImportPass,
+    { plan, states, str }: Planned,
+  ): ResultAsync<void, ReadIdentificationError | WriteError> {
+    if (
+      !plan.rewriteStrTables ||
+      !states.ready.some(({ kind }) => kind === FileKind.Identification)
+    ) {
+      return okAsync(undefined);
+    }
+
+    const record = (outcome: Outcome, seconds: number): void => {
+      pass.metrics.wrote(WriteKind.Str, outcome, seconds);
+    };
+
+    const files = states.ready.filter(({ night }) => night === null);
+
+    return this.steps.identification
+      .read()
+      .andThen((identification) =>
+        timed(record, () =>
+          this.steps.str.write(pass.client, pass.schema, { str, identification, files }),
+        ),
+      )
+      .map(() => undefined);
+  }
 }

@@ -9,7 +9,7 @@ import type { Logger } from "../../logger.ts";
 import { GaugeMetric } from "../../metrics.ts";
 import type { AppContext } from "../../runtime/context.ts";
 import { inSpanAsync } from "../../telemetry.ts";
-import { importFolder, type ImportError, type ImportSummary } from "./import.ts";
+import type { Importer, ImportError, ImportSummary } from "./import.ts";
 import { readMeta, type StoredMeta } from "../tables/meta.ts";
 import { ImportMetrics } from "../metrics.ts";
 import type { SeenFile } from "../files/readiness.ts";
@@ -90,6 +90,7 @@ export function pollOutcome(
 /** Stores the state that the poller reuses across polls. */
 type PollerState = {
   ctx: AppContext;
+  importer: Pick<Importer, "importFolder">;
   seen: Map<string, SeenFile>;
   metrics: ImportMetrics;
   lastSuccess: GaugeMetric;
@@ -170,9 +171,9 @@ function report(
 async function poll(state: PollerState): Promise<PollOutcome["kind"]> {
   const { ctx } = state;
   state.polls += 1;
-  // importFolder logs through pollCtx, so its log lines include the poll number too.
-  const pollCtx = { ...ctx, logger: ctx.logger.child({ poll: state.polls }) };
-  const logger = pollCtx.logger.child({ module: "ingest.poller" });
+  // The importer logs through pollLogger, so its log lines include the poll number too.
+  const pollLogger = ctx.logger.child({ poll: state.polls });
+  const logger = pollLogger.child({ module: "ingest.poller" });
   const now = ctx.clock();
   const { pool } = ctx.db.write;
 
@@ -183,11 +184,11 @@ async function poll(state: PollerState): Promise<PollOutcome["kind"]> {
           .andThen(checkMeta)
           .andThen(() => importedVersions(client))
           .andThen((imported) =>
-            importFolder(
-              pollCtx,
+            state.importer.importFolder(
               { client, pool, schema: "derived" },
               { imported, seen: state.seen, since: () => now },
               state.metrics,
+              pollLogger,
             ),
           ),
       ),
@@ -227,6 +228,7 @@ async function poll(state: PollerState): Promise<PollOutcome["kind"]> {
  */
 export function startPoller(
   ctx: AppContext,
+  importer: Pick<Importer, "importFolder">,
   { onDerivedEmpty }: { onDerivedEmpty: () => void },
 ): AsyncDisposable {
   const lastSuccess = new GaugeMetric({
@@ -237,6 +239,7 @@ export function startPoller(
   });
   const state: PollerState = {
     ctx,
+    importer,
     seen: new Map(),
     metrics: new ImportMetrics(),
     lastSuccess,
