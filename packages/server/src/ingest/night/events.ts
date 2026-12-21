@@ -24,9 +24,9 @@ import {
   ATTR_ERROR_TYPE,
 } from "../../attributes.ts";
 import type { Logger } from "../../logger.ts";
-import type { AppContext } from "../../runtime/context.ts";
-import { inSpanAsync } from "../../telemetry.ts";
-import { EdfFiles, type CheckedFile, type EdfFileError, type FileCheck } from "../files/edf.ts";
+import type { Config } from "../../config.ts";
+import { currentSpan, Traced } from "../../telemetry.ts";
+import type { CheckedFile, EdfFileError, EdfFiles, FileCheck } from "../files/edf.ts";
 import type { ReadyFile } from "../files/versions.ts";
 
 /**
@@ -35,7 +35,7 @@ import type { ReadyFile } from "../files/versions.ts";
  */
 export type EveFile = ReadyFile & { kind: FileKind.Eve; edf: EdfFileHeaders };
 
-/** Describes one night's input to `scoreNight`. `buildNight` produces `sessions`. */
+/** Describes one night's input to `EventScorer.score`. `Segmenter.build` produces `sessions`. */
 export type NightEvents = {
   night: Temporal.PlainDate;
   /** `toInstant` reads each EVE header's device-clock start in this home time zone. */
@@ -133,7 +133,7 @@ export function toEvents(
 
 // Reads one EVE file's annotations. `readEdf` returns an empty list for a header-only file.
 function readEve(
-  edf: EdfFiles,
+  edf: Pick<EdfFiles, "read">,
   zone: string,
   file: EveFile,
 ): ResultAsync<CheckedFile<FileAnnotations>, EdfFileError> {
@@ -167,35 +167,43 @@ function report(span: OtelSpan, logger: Logger, placed: PlacedEvents, scored: Sc
   }
 }
 
-/**
- * Reads a night's EVE files, places the events in the night's sessions, and builds the night's
- * row, all inside an `ingest.events` span. The span records the night, the number of EVE files, the
- * number of events, and the result of the AHI check. `scoreNight` adds a span event and logs a
- * warning for each unknown label and for an AHI mismatch. If an EVE file fails to read or parse,
- * `scoreNight` returns an `EdfFileError`, adds an `ingest.event_file_failed` span event, and logs
- * the error.
- */
-export function scoreNight(
-  ctx: Pick<AppContext, "config" | "logger">,
-  input: NightEvents,
-): ResultAsync<ScoredEvents, EdfFileError> {
-  const { night, zone, day, files, sessions } = input;
-  const logger = ctx.logger.child({ module: "ingest.events", night: night.toString() });
-  const edf = new EdfFiles(ctx.config, ctx.logger);
+/** Scores a night from its EVE files. */
+export class EventScorer {
+  private readonly log: Logger;
 
-  return inSpanAsync("ingest.events", (span) => {
+  constructor(
+    private readonly config: Pick<Config, "patient">,
+    private readonly edf: Pick<EdfFiles, "read">,
+    logger: Logger,
+  ) {
+    this.log = logger.child({ module: "EventScorer" });
+  }
+
+  /**
+   * Reads a night's EVE files, places the events in the night's sessions, and builds the night's
+   * row. Adds a span event and logs a warning for each unknown label and for an AHI mismatch. The
+   * method's span records the night, the number of EVE files, the number of events, and the result
+   * of the AHI check. If an EVE file fails to read or parse, `score` returns an `EdfFileError`,
+   * adds an `ingest.event_file_failed` span event, and logs the error.
+   */
+  @Traced()
+  score(input: NightEvents): ResultAsync<ScoredEvents, EdfFileError> {
+    const { night, zone, day, files, sessions } = input;
+    const log = this.log.child({ night: night.toString() });
+    const span = currentSpan();
+
     span.setAttributes({
       [ATTR_AIRWAY_NIGHT]: night.toString(),
       [ATTR_AIRWAY_EVENT_FILES]: files.length,
     });
 
-    return ResultAsync.combine(files.map((file) => readEve(edf, zone, file)))
+    return ResultAsync.combine(files.map((file) => readEve(this.edf, zone, file)))
       .orElse((error) => {
         span.addEvent("ingest.event_file_failed", {
           [ATTR_AIRWAY_FILE_PATH]: error.path,
           [ATTR_ERROR_TYPE]: error.kind,
         });
-        logger.error({ error }, "EVE file failed to read or parse");
+        log.error({ error }, "EVE file failed to read or parse");
 
         return errAsync(error);
       })
@@ -209,16 +217,16 @@ export function scoreNight(
           day,
           sessions,
           events: placed.events,
-          ruleSet: ruleSetFor(night, ctx.config.patient),
+          ruleSet: ruleSetFor(night, this.config.patient),
         });
 
         span.setAttributes({
           [ATTR_AIRWAY_EVENTS]: placed.events.length,
           [ATTR_AIRWAY_AHI_CHECK]: scored.ahi.outcome,
         });
-        report(span, logger, placed, scored);
+        report(span, log, placed, scored);
 
         return { ...scored, events: placed.events, checks: read.map(({ check }) => check) };
       });
-  });
+  }
 }

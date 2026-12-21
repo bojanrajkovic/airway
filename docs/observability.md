@@ -12,7 +12,7 @@ flowchart LR
 
 The server logs JSON lines to stdout with pino, through the root logger from `packages/server/src/logger.ts`. Each line includes `service: "airway"` and writes its level as a name, such as `"info"`, so log queries can filter on the level. `LOG_LEVEL` sets the lowest level logged. A line written inside a span also carries `trace_id` and `span_id`. When a logged `error` has a `cause` that is an `Error`, the logger writes the cause with its type, code, message, and stack.
 
-Each class logs through a child logger, such as `logger.child({ module: "NotesService" })`, whose `module` is the class name. The identity check's `module` is `requireAuthor`, the middleware that runs the check. The tRPC logger's `module` is `trpc`, the MCP logger's is `mcp`, and the HTTP logger's is `http`. Other code uses a lowercase name for its area, such as `ingest.segments` or `db`. The code that creates a logger also binds the IDs of the work it's doing, such as the night or the tool's name. A class's `module` matches the first part of its [span names](#span-names), so a search for `NotesService` finds the class's logs and spans.
+Each class logs through a child logger, such as `logger.child({ module: "NotesService" })`, whose `module` is the class name. The identity check's `module` is `requireAuthor`, the middleware that runs the check. The tRPC logger's `module` is `trpc`, the MCP logger's is `mcp`, and the HTTP logger's is `http`. Other code uses a lowercase name for its area, such as `db`. The code that creates a logger also binds the IDs of the work it's doing, such as the night or the tool's name. A class's `module` matches the first part of its [span names](#span-names), so a search for `NotesService` finds the class's logs and spans.
 
 `pnpm dev` prints the server's logs through pino-pretty; production logs stay JSON.
 
@@ -86,7 +86,7 @@ The helpers never log; see [Errors](#errors).
 
 ### Span names
 
-A span that `@Traced()` opens in a class method is named `Class.method`, such as `NotesService.add`. Some function spans are named after their function, such as `requireAuthor` for the identity check and `writeNight` for the night write. Other function spans have a dotted name for the area and the step, such as `ingest.segments`.
+A span that `@Traced()` opens in a class method is named `Class.method`, such as `NotesService.add`. Function spans are named after their function, such as `requireAuthor` for the identity check and `writeNight` for the night write.
 
 The tRPC and MCP spans follow OpenTelemetry's naming conventions instead. A tRPC span's name is `trpc.` followed by the procedure's path, such as `trpc.notes.add`. An MCP span's name is `tools/call` followed by the tool's name, such as `tools/call run_query`.
 
@@ -104,7 +104,7 @@ For a key with a variable last part, such as `airway.skipped.<reason>`, the cons
 
 Each night pool worker exports its own spans. Worker threads inherit the main thread's `--import` option, so every worker loads the same `instrument.js` preload.
 
-- **Parent span.** The pool's `run` opens a `NightPool.run` span and puts its W3C `traceparent` in the task. The worker starts `ingest.compute` as that span's child, so a night's spans join the caller's trace.
+- **Parent span.** The pool's `run` opens a `NightPool.run` span and puts its W3C `traceparent` in the task. The worker opens a `computeNight` span as that span's child, so a night's spans join the caller's trace.
 - **Propagator.** `OTEL_PROPAGATORS=none` makes the global propagator a no-op, so `currentTraceparent` and `contextOf` in `telemetry.ts` call `W3CTraceContextPropagator` directly.
 - **Flushing.** A worker exports its spans after each task. On the main thread, the SDK flushes on `beforeExit`, but piscina terminates workers, and a terminated worker never emits `beforeExit`.
 

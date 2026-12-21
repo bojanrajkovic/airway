@@ -4,10 +4,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { FileKind } from "@airway/contract/derived/values";
 import { transformer } from "@airway/contract/transformer";
 import { IngestMetrics } from "../../../src/ingest/metrics.ts";
-import { computeNight, encodeTask } from "../../../src/ingest/night/night.ts";
-import { handle } from "../../../src/ingest/night/night-worker.ts";
+import { encodeTask } from "../../../src/ingest/night/night.ts";
+import { computeNight } from "../../../src/ingest/night/night-worker.ts";
 import { currentTraceparent } from "../../../src/telemetry.ts";
 import {
+  computationFor,
   folderContext,
   nightTasks,
   synthesizedNights,
@@ -41,18 +42,18 @@ async function points(name: string): Promise<Point[]> {
 }
 
 describe("the night worker", () => {
-  it("runs ingest.compute as a child of the caller's span", async () => {
+  it("opens the computeNight span as a child of the caller's span", async () => {
     const ctx = folderContext(await writeFolder(synthetic.files));
     const parent = trace.getTracer("test").startSpan("NightPool.run");
     const traceparent = context.with(trace.setSpan(context.active(), parent), currentTraceparent);
     parent.end();
 
-    await handle(
+    await computeNight(
       { kind: "night", task: encodeTask(task), traceparent },
       { config: transformer.serialize(ctx.config) },
     );
 
-    const compute = spans.getFinishedSpans().find(({ name }) => name === "ingest.compute");
+    const compute = spans.getFinishedSpans().find(({ name }) => name === "computeNight");
     expect(compute?.parentSpanContext?.spanId).toBe(parent.spanContext().spanId);
     expect(compute?.spanContext().traceId).toBe(parent.spanContext().traceId);
     expect(compute?.attributes["airway.night"]).toBe(task.night.toString());
@@ -63,14 +64,14 @@ describe("the night worker", () => {
           ({ parentSpanContext }) => parentSpanContext?.spanId === compute?.spanContext().spanId,
         )
         .map(({ name }) => name),
-    ).toEqual(["ingest.segments", "ingest.events", "ingest.samples", "ingest.breaths"]);
+    ).toEqual(["Segmenter.build", "EventScorer.score", "SampleReader.read", "BreathReader.read"]);
   });
 });
 
 describe("IngestMetrics", () => {
   it("records a computed night's rows, files read, steps, queue wait, and duration", async () => {
     const ctx = folderContext(await writeFolder(synthetic.files));
-    const night = (await computeNight(ctx, task))._unsafeUnwrap();
+    const night = (await computationFor(ctx).compute(task))._unsafeUnwrap();
     await metricReader.collect();
 
     new IngestMetrics().succeeded(task, night, 30);

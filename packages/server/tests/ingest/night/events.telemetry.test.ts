@@ -2,11 +2,11 @@ import { EdgeCaseName } from "@airway/synthetic/cases";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { SpanStatusCode } from "@opentelemetry/api";
 import { beforeEach, describe, expect, it } from "vitest";
-import { scoreNight } from "../../../src/ingest/night/events.ts";
 import {
   capturingLogger,
   caseNight,
   editEve,
+  eventScorer,
   folderContext,
   writeFolder,
 } from "../../support/cpap-folder.ts";
@@ -20,7 +20,7 @@ beforeEach(() => {
 type FinishedSpan = ReturnType<typeof spans.getFinishedSpans>[number];
 
 const eventsSpan = (): FinishedSpan | undefined =>
-  spans.getFinishedSpans().find(({ name }) => name === "ingest.events");
+  spans.getFinishedSpans().find(({ name }) => name === "EventScorer.score");
 const encoder = new TextEncoder();
 
 // Returns a copy of `bytes` with every `from` replaced by `to`, which must be as long as `from`.
@@ -37,11 +37,11 @@ function replaceText(bytes: Uint8Array, from: string, to: string): Uint8Array {
   return copy;
 }
 
-describe("scoreNight", () => {
-  it("records the night, its file and event counts, and the AHI check on an ingest.events span", async () => {
+describe("EventScorer.score", () => {
+  it("records the night, its file and event counts, and the AHI check on an EventScorer.score span", async () => {
     const { input, files } = caseNight(EdgeCaseName.SplitFiles);
     const scored = (
-      await scoreNight(folderContext(await writeFolder(files)), input)
+      await eventScorer(folderContext(await writeFolder(files))).score(input)
     )._unsafeUnwrap();
 
     expect(eventsSpan()?.attributes).toMatchObject({
@@ -57,7 +57,7 @@ describe("scoreNight", () => {
     const { input, files } = caseNight(EdgeCaseName.AhiRounding);
     const edited = editEve(files, (bytes) => replaceText(bytes, "Hypopnea", "Hypopnex"));
 
-    await scoreNight(folderContext(await writeFolder(edited), { logger }), input);
+    await eventScorer(folderContext(await writeFolder(edited), { logger })).score(input);
 
     const labels = eventsSpan()?.events.filter(({ name }) => name === "ingest.unknown_event_label");
 
@@ -71,7 +71,7 @@ describe("scoreNight", () => {
     expect(lines.filter(({ msg }) => msg === "Unknown event label")).toHaveLength(1);
     expect(lines.find(({ msg }) => msg === "Unknown event label")).toMatchObject({
       level: "warn",
-      module: "ingest.events",
+      module: "EventScorer",
       night: input.night.toString(),
       label: "Hypopnex",
       count: 18,
@@ -83,7 +83,7 @@ describe("scoreNight", () => {
     const { input, files } = caseNight(EdgeCaseName.AhiRounding);
     const day = { ...input.day, signals: { ...input.day.signals, ahi: 2.8 } };
 
-    await scoreNight(folderContext(await writeFolder(files), { logger }), { ...input, day });
+    await eventScorer(folderContext(await writeFolder(files), { logger })).score({ ...input, day });
 
     expect(eventsSpan()?.attributes["airway.ahi_check"]).toBe("mismatch");
     expect(
@@ -106,7 +106,7 @@ describe("scoreNight", () => {
       },
     );
 
-    await scoreNight(ctx, input);
+    await eventScorer(ctx).score(input);
 
     const span = eventsSpan();
 

@@ -23,7 +23,7 @@ import type { NightFiles } from "../night/segments.ts";
  */
 export type NoReadyFiles = { kind: "no_ready_files"; night: Temporal.PlainDate };
 
-/** Pairs a night's task with the result that `computeNight` returned for it. */
+/** Pairs a night's task with the result that `NightComputation.compute` returned for it. */
 export type ComputedNight = { task: NightFiles; result: NightResult };
 
 /** Counts the rows that `writeNight` wrote to each table. */

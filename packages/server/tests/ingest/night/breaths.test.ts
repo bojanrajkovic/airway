@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { BreathRow } from "@airway/contract/derived/rows";
 import { FLOW } from "@airway/edf/airsense";
 import { EdgeCaseName } from "@airway/synthetic/cases";
+import { BREATH_THRESHOLD, detectBreaths, filterFlow } from "../../../src/ingest/night/breaths.ts";
 import {
-  BREATH_THRESHOLD,
-  detectBreaths,
-  filterFlow,
-  readBreaths,
-} from "../../../src/ingest/night/breaths.ts";
-import { folderContext, synthesizedNights, writeFolder } from "../../support/cpap-folder.ts";
+  breathReader,
+  folderContext,
+  synthesizedNights,
+  writeFolder,
+} from "../../support/cpap-folder.ts";
 import { toBreathRows } from "../../support/rows.ts";
 
 const HZ = 25;
@@ -149,7 +149,7 @@ function expectNear(actual: readonly BreathRow[], expected: readonly BreathRow[]
   }
 }
 
-describe("readBreaths", () => {
+describe("BreathReader.read", () => {
   it.each<[string, EdgeCaseName[], number]>([
     ["plain nights", [], 2],
     ["a night with many mask-on periods", [EdgeCaseName.ManyPeriods], 0],
@@ -158,7 +158,7 @@ describe("readBreaths", () => {
     const ctx = folderContext(await writeFolder(files));
 
     for (const plan of planned) {
-      const { blocks } = (await readBreaths(ctx, plan))._unsafeUnwrap();
+      const { blocks } = (await breathReader(ctx).read(plan))._unsafeUnwrap();
 
       expectNear(
         toBreathRows(plan.night, blocks),
@@ -178,7 +178,7 @@ describe("readBreaths", () => {
 
     const ctx = folderContext(await writeFolder(files.filter(({ path }) => path !== brp)));
 
-    expect((await readBreaths(ctx, first))._unsafeUnwrapErr()).toMatchObject({
+    expect((await breathReader(ctx).read(first))._unsafeUnwrapErr()).toMatchObject({
       kind: "read_failed",
       path: brp,
     });
