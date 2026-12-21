@@ -18,7 +18,6 @@ import { synthesize } from "@airway/synthetic/synthesize";
 import { LogLevel } from "../../src/config.ts";
 import type { EveFile, NightEvents } from "../../src/ingest/events.ts";
 import { computeNight } from "../../src/ingest/night.ts";
-import type { NightPool } from "../../src/ingest/pool.ts";
 import { inNight, isEveFile, isSegmentFile, planTasks } from "../../src/ingest/planner.ts";
 import {
   planSegments,
@@ -207,7 +206,7 @@ export function folderContext(root: string, overrides: Partial<AppContext> = {})
 export function inThreadNightPool(
   ctx: AppContext,
   fails: (night: Temporal.PlainDate) => boolean = () => false,
-): NightPool {
+): AppContext["nightPool"] {
   return {
     ...ctx.nightPool,
     run: (task) =>

@@ -5,10 +5,11 @@ import { fileURLToPath } from "node:url";
 import { poolsForFakeTimers } from "../support/context.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import { test, withClient } from "@airway/testing/postgres";
+import { NotesMigrator } from "../../src/db/migrate.ts";
 import { createApp } from "../../src/http/app.ts";
 import type { AppContext } from "../../src/runtime/context.ts";
-import { RETRY } from "../../src/ingest/startup.ts";
-import { startServer } from "../../src/runtime/startup.ts";
+import { RETRY, startIngest } from "../../src/ingest/startup.ts";
+import { ReadinessCheck } from "../../src/runtime/startup.ts";
 import { importContext, syntheticFolder } from "../support/cpap-folder.ts";
 
 const migrationsFolder = fileURLToPath(new URL("../../../contract/drizzle", import.meta.url));
@@ -44,11 +45,18 @@ async function freshContext(databaseUrl: string): Promise<AppContext> {
 
 /** Starts the server's startup work and returns a function that fetches `path` from its app. */
 function started(ctx: AppContext, folder = migrationsFolder): (path: string) => Promise<Response> {
-  const startup = startServer(ctx, { migrationsFolder: folder, lockTimeout });
+  const migrator = new NotesMigrator(ctx.db.write.pool, folder, ctx.logger, lockTimeout);
+  migrator.start();
+  const ingest = startIngest(ctx, { lockTimeout });
   onTestFinished(async () => {
-    await startup[Symbol.asyncDispose]();
+    await migrator[Symbol.asyncDispose]();
+    await ingest[Symbol.asyncDispose]();
   });
-  const app = createApp(ctx, { webRoot: undefined, readiness: startup.readiness });
+  const readiness = new ReadinessCheck(ctx.db.api, ctx.nightPool, migrator, ingest);
+  const app = createApp(ctx, {
+    webRoot: undefined,
+    readiness: async () => await readiness.check(),
+  });
 
   return async (path) => await app.request(path);
 }

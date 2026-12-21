@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { build } from "rolldown";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { bundle } from "../../rolldown.config.ts";
-import { createNightPool, type NightPool } from "../../src/ingest/pool.ts";
+import { NightPool } from "../../src/ingest/pool.ts";
 import {
   folderContext,
   nightTasks,
@@ -36,7 +36,8 @@ async function worker(source: string): Promise<string> {
 
 // Starts a pool on `filename` and closes it when the test finishes.
 function pool(filename: string, ctx = testContext()): NightPool {
-  const started = createNightPool(ctx, { filename });
+  const started = new NightPool(ctx.config, ctx.logger, filename);
+  started.start();
   onTestFinished(async () => {
     await started[Symbol.asyncDispose]();
   });
@@ -59,7 +60,7 @@ export default async function (message) {
 }
 `;
 
-describe("createNightPool", () => {
+describe("NightPool", () => {
   it('sets ready after a worker returns "ready" for the warm-up', async () => {
     const nights = pool(await worker(ECHO));
 
@@ -84,6 +85,13 @@ describe("createNightPool", () => {
       path: task.night.toString(),
       cause: null,
     });
+  });
+
+  it("returns worker_failed before start", async () => {
+    const { config, logger } = testContext();
+    const nights = new NightPool(config, logger, await worker(ECHO));
+
+    expect((await nights.run(task))._unsafeUnwrapErr()).toMatchObject({ kind: "worker_failed" });
   });
 
   it("returns worker_failed when the worker throws", async () => {
