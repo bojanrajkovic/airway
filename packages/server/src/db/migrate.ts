@@ -14,7 +14,7 @@ import { query, type Queryable, type QueryError } from "./query.ts";
 // When the lock wait times out, the migration fails with lock_unavailable, and the migrator tries again.
 const LOCK_TIMEOUT = Temporal.Duration.from({ minutes: 5 });
 
-/** Defines the wait before the migrator runs again after a failed run. */
+/** Defines how long the migrator waits before it retries a failed run. */
 export const MIGRATION_RETRY = Temporal.Duration.from({ minutes: 2 });
 
 /**

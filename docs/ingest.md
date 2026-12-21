@@ -564,11 +564,11 @@ The startup rebuild runs on the write pool with `allowDroppedNights` false, and 
 
 When a poll ends as `derived_empty`, the loop goes back to the starting phase with no wait. The next pass decides again and rebuilds.
 
-`/readyz` reports nothing for ingest in the polling phase, or during a rebuild whose old tables have the image's schema, because queries can read `derived` in both. Otherwise it reports one of two reasons:
+Ingest is ready whenever queries can read `derived`, which they can in the polling phase and during a rebuild whose old tables have the image's schema. Otherwise, `/readyz` reports one of two reasons:
 
 - `derived_rebuilding`: the loop is deciding or rebuilding. The loop enters this state as soon as a poll finds `derived` empty.
 - `derived_blocked`: the last starting pass failed. `reason` is the error's `kind`, or `pass_threw` when the pass threw.
 
-After a pass throws, the loop retries after the same wait. Disposing the `IngestLoop` cancels the next pass and waits for the pass in flight.
+When a starting pass throws, the loop waits 2 minutes and decides again. Disposing the `IngestLoop` cancels the next pass and waits for the pass in flight.
 
 Each starting pass runs in an `IngestLoop.startUp` span, which sets `airway.ingest.startup.decision` (`none` or `rebuild`) and, for a rebuild, `airway.ingest.startup.reason`. The `Rebuilder.run` span is a child of `IngestLoop.startUp`.
