@@ -2,7 +2,6 @@
 // docs/mcp.md (Tools) describes a tool call.
 import type { Author, Channel } from "@airway/contract/author";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
-import { metrics, type Histogram } from "@opentelemetry/api";
 import { ResultAsync } from "neverthrow";
 import type { z } from "zod";
 import {
@@ -14,6 +13,7 @@ import {
 import type { FindingsService } from "../findings/findings-service.ts";
 import type { Runs } from "../history/runs.ts";
 import type { Logger } from "../logger.ts";
+import { HistogramMetric } from "../metrics.ts";
 import type { NotesService } from "../notes/notes-service.ts";
 import type { ImportedData } from "../query/imported.ts";
 import { inSpanAsync } from "../telemetry.ts";
@@ -86,16 +86,16 @@ const HINTS = {
 
 const METHOD = "tools/call";
 
-// The histogram is created on first use, because a histogram created before the SDK starts never records.
-let callDuration: Histogram | undefined = undefined;
-
-function recordDuration(seconds: number, attributes: Record<string, string>): void {
-  callDuration ??= metrics.getMeter("airway/mcp").createHistogram("mcp.server.operation.duration", {
-    description: "How long each MCP tool call took, by tool and error type.",
-    unit: "s",
-  });
-  callDuration.record(seconds, attributes);
-}
+const callDuration = new HistogramMetric<{
+  [ATTR_MCP_METHOD_NAME]: typeof METHOD;
+  [ATTR_GEN_AI_TOOL_NAME]: string;
+  [ATTR_ERROR_TYPE]?: ToolError["kind"];
+}>({
+  meter: "airway/mcp",
+  name: "mcp.server.operation.duration",
+  description: "How long each MCP tool call took, by tool and error type.",
+  unit: "s",
+});
 
 /**
  * Defines a tool from its spec and its handler. The handler returns the text for the agent, or a
@@ -114,7 +114,10 @@ export function defineTool<Input extends z.ZodType<object>>(
     spec,
     register(server, { services, author, logger }) {
       const log = logger.child({ module: "mcp", tool: spec.name });
-      const attributes = { [ATTR_MCP_METHOD_NAME]: METHOD, [ATTR_GEN_AI_TOOL_NAME]: spec.name };
+      const attributes = {
+        [ATTR_MCP_METHOD_NAME]: METHOD,
+        [ATTR_GEN_AI_TOOL_NAME]: spec.name,
+      } as const;
       // With the generic `Input`, TypeScript can't resolve the type of the callback's arguments.
       const inputSchema: z.ZodType<object> = spec.input;
 
@@ -133,7 +136,7 @@ export function defineTool<Input extends z.ZodType<object>>(
             const failed = errorType === undefined ? {} : { [ATTR_ERROR_TYPE]: errorType };
             const seconds = (performance.now() - started) / 1000;
 
-            recordDuration(seconds, { ...attributes, ...failed });
+            callDuration.record(seconds, { ...attributes, ...failed });
             log.info({ outcome: errorType ?? "ok", seconds }, "tool call finished");
 
             return { content: [{ type: "text", text }], isError: errorType !== undefined };

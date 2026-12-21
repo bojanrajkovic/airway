@@ -1,8 +1,7 @@
 // `IngestMetrics` records each night's result, and `ImportMetrics` records each import pass and its
 // database writes.
-import { metrics, type Counter, type Gauge, type Histogram } from "@opentelemetry/api";
 import type { ResultAsync } from "neverthrow";
-import { FileChecksum } from "@airway/contract/derived/values";
+import { FileChecksum, type FileKind } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
 import {
   ATTR_AIRWAY_FILE_CHECKSUM,
@@ -12,11 +11,13 @@ import {
   ATTR_AIRWAY_TABLE,
   ATTR_OUTCOME,
 } from "../attributes.ts";
+import { CounterMetric, GaugeMetric, HistogramMetric } from "../metrics.ts";
 import { NightStep, type NightResult } from "./night.ts";
 import type { NightPoolError } from "./pool.ts";
 import type { NightFiles } from "./segments.ts";
 import type { ReadyFile } from "./versions.ts";
 
+const METER = "airway/ingest";
 const NIGHT_STEPS = valuesOf(NightStep);
 
 /** Names the data that a database write stores, as the value of the `airway.ingest.write` attribute. */
@@ -32,28 +33,45 @@ export type Outcome = "ok" | "error";
 const filesOf = ({ files, eveFiles }: NightFiles): ReadyFile[] => [...files, ...eveFiles];
 
 /**
- * Creates ingest's counters and histograms. `createNightPool` constructs one after the SDK starts,
- * because a meter created before the SDK starts stays a no-op.
+ * Counts the rows and files of each night, and records how long the night waited for a worker, how
+ * long each step took, and how long the whole night took.
  */
 export class IngestMetrics {
-  readonly #meter = metrics.getMeter("airway/ingest");
-  readonly #rows: Counter = this.#meter.createCounter("airway.ingest.rows", {
+  private readonly rows = new CounterMetric<{ [ATTR_AIRWAY_TABLE]: string }>({
+    meter: METER,
+    name: "airway.ingest.rows",
     description: "Rows that ingest computed, by table.",
     unit: "{row}",
   });
-  readonly #filesRead: Counter = this.#meter.createCounter("airway.ingest.files_read", {
+  // Only an `ok` read includes a checksum, because the checksums come from the night's result.
+  private readonly filesRead = new CounterMetric<
+    | {
+        [ATTR_AIRWAY_FILE_KIND]: FileKind;
+        [ATTR_AIRWAY_FILE_CHECKSUM]: FileChecksum;
+        [ATTR_OUTCOME]: "ok";
+      }
+    | { [ATTR_AIRWAY_FILE_KIND]: FileKind; [ATTR_OUTCOME]: "error" }
+  >({
+    meter: METER,
+    name: "airway.ingest.files_read",
     description: "BRP, PLD, and EVE files that ingest read, by kind and outcome.",
     unit: "{file}",
   });
-  readonly #nightDuration: Histogram = this.#meter.createHistogram("airway.ingest.night.duration", {
+  private readonly nightDuration = new HistogramMetric<{ [ATTR_OUTCOME]: Outcome }>({
+    meter: METER,
+    name: "airway.ingest.night.duration",
     description: "Time from asking the pool for a night to its result, by outcome.",
     unit: "s",
   });
-  readonly #stepDuration: Histogram = this.#meter.createHistogram("airway.ingest.step.duration", {
+  private readonly stepDuration = new HistogramMetric<{ [ATTR_AIRWAY_INGEST_STEP]: NightStep }>({
+    meter: METER,
+    name: "airway.ingest.step.duration",
     description: "Time each step of a night's computation took, by step.",
     unit: "s",
   });
-  readonly #queueDuration: Histogram = this.#meter.createHistogram("airway.ingest.queue.duration", {
+  private readonly queueDuration = new HistogramMetric({
+    meter: METER,
+    name: "airway.ingest.queue.duration",
     description: "Time a night waited for a free worker.",
     unit: "s",
   });
@@ -69,13 +87,13 @@ export class IngestMetrics {
     };
 
     for (const [table, count] of Object.entries(rows)) {
-      this.#rows.add(count, { [ATTR_AIRWAY_TABLE]: table });
+      this.rows.add(count, { [ATTR_AIRWAY_TABLE]: table });
     }
 
     const checksums = new Map(night.checks.map(({ path, checksum }) => [path, checksum]));
 
     for (const { kind, path } of filesOf(task)) {
-      this.#filesRead.add(1, {
+      this.filesRead.increment({
         [ATTR_AIRWAY_FILE_KIND]: kind,
         [ATTR_AIRWAY_FILE_CHECKSUM]: checksums.get(path) ?? FileChecksum.Unchecked,
         [ATTR_OUTCOME]: "ok",
@@ -83,12 +101,12 @@ export class IngestMetrics {
     }
 
     for (const step of NIGHT_STEPS) {
-      this.#stepDuration.record(night.steps[step], { [ATTR_AIRWAY_INGEST_STEP]: step });
+      this.stepDuration.record(night.steps[step], { [ATTR_AIRWAY_INGEST_STEP]: step });
     }
 
     const computing = NIGHT_STEPS.reduce((sum, step) => sum + night.steps[step], 0);
-    this.#queueDuration.record(Math.max(0, seconds - computing));
-    this.#nightDuration.record(seconds, { [ATTR_OUTCOME]: "ok" });
+    this.queueDuration.record(Math.max(0, seconds - computing), {});
+    this.nightDuration.record(seconds, { [ATTR_OUTCOME]: "ok" });
   }
 
   /**
@@ -102,10 +120,13 @@ export class IngestMetrics {
         : filesOf(task).find(({ path }) => path === error.path);
 
     if (failedFile !== undefined) {
-      this.#filesRead.add(1, { [ATTR_AIRWAY_FILE_KIND]: failedFile.kind, [ATTR_OUTCOME]: "error" });
+      this.filesRead.increment({
+        [ATTR_AIRWAY_FILE_KIND]: failedFile.kind,
+        [ATTR_OUTCOME]: "error",
+      });
     }
 
-    this.#nightDuration.record(seconds, { [ATTR_OUTCOME]: "error" });
+    this.nightDuration.record(seconds, { [ATTR_OUTCOME]: "error" });
   }
 }
 
@@ -128,45 +149,49 @@ export function timed<T, E>(
     });
 }
 
-/**
- * Creates the instruments that record each import pass, its database writes, and its percentile
- * recomputes. A meter that `getMeter` returns before the OpenTelemetry SDK starts is a no-op.
- */
+/** Records each import pass, its database writes, and its percentile recomputes. */
 export class ImportMetrics {
-  readonly #meter = metrics.getMeter("airway/ingest");
-  readonly #importDuration: Histogram = this.#meter.createHistogram(
-    "airway.ingest.import.duration",
-    { description: "Time one import pass took, by outcome.", unit: "s" },
-  );
-  readonly #nightsUnused: Gauge = this.#meter.createGauge("airway.ingest.nights_unused", {
+  private readonly importDuration = new HistogramMetric<{ [ATTR_OUTCOME]: Outcome }>({
+    meter: METER,
+    name: "airway.ingest.import.duration",
+    description: "Time one import pass took, by outcome.",
+    unit: "s",
+  });
+  private readonly unusedNights = new GaugeMetric({
+    meter: METER,
+    name: "airway.ingest.nights_unused",
     description: "Nights in the last import pass that STR.edf marks unused.",
     unit: "{night}",
   });
-  readonly #writeDuration: Histogram = this.#meter.createHistogram("airway.ingest.write.duration", {
+  private readonly writeDuration = new HistogramMetric<{
+    [ATTR_AIRWAY_INGEST_WRITE]: WriteKind;
+    [ATTR_OUTCOME]: Outcome;
+  }>({
+    meter: METER,
+    name: "airway.ingest.write.duration",
     description: "Time one database write took, by kind and outcome.",
     unit: "s",
   });
-  readonly #percentilesDuration: Histogram = this.#meter.createHistogram(
-    "airway.ingest.percentiles.duration",
-    {
-      description: "Time one recompute of the period percentiles took, by outcome.",
-      unit: "s",
-    },
-  );
+  private readonly percentilesDuration = new HistogramMetric<{ [ATTR_OUTCOME]: Outcome }>({
+    meter: METER,
+    name: "airway.ingest.percentiles.duration",
+    description: "Time one recompute of the period percentiles took, by outcome.",
+    unit: "s",
+  });
 
   /** Records how long one import pass took, by outcome. */
   imported(outcome: Outcome, seconds: number): void {
-    this.#importDuration.record(seconds, { [ATTR_OUTCOME]: outcome });
+    this.importDuration.record(seconds, { [ATTR_OUTCOME]: outcome });
   }
 
   /** Records how many nights the last import pass found unused. */
   nightsUnused(count: number): void {
-    this.#nightsUnused.record(count);
+    this.unusedNights.set(count, {});
   }
 
   /** Records how long a database write took, by kind and outcome. */
   wrote(write: WriteKind, outcome: Outcome, seconds: number): void {
-    this.#writeDuration.record(seconds, {
+    this.writeDuration.record(seconds, {
       [ATTR_AIRWAY_INGEST_WRITE]: write,
       [ATTR_OUTCOME]: outcome,
     });
@@ -174,6 +199,6 @@ export class ImportMetrics {
 
   /** Records how long one recompute of the period percentiles took, by outcome. */
   recomputedPercentiles(outcome: Outcome, seconds: number): void {
-    this.#percentilesDuration.record(seconds, { [ATTR_OUTCOME]: outcome });
+    this.percentilesDuration.record(seconds, { [ATTR_OUTCOME]: outcome });
   }
 }

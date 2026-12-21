@@ -133,12 +133,17 @@ If the queue wait grows during a rebuild, raise `AIRWAY_INGEST_WORKERS`.
 |---|---|---|---|
 | `airway.ingest.last_success` | gauge, `s` | none | Unix time of the last poll that read STR.edf and imported every planned night. Only an `ok` poll updates it |
 
-A module creates its instruments when its service is built, not when the module loads:
+`CounterMetric`, `GaugeMetric`, and `HistogramMetric` each wrap one OpenTelemetry instrument. A metric creates its instrument the first time it records a value, so code can build a metric before the SDK starts. If a metric records a value before the SDK starts, it creates a no-op instrument and reuses that instrument, which discards every value. Two metrics with the same meter, name, type, and unit record to one series.
+
+The type parameter lists the attributes that a metric takes, so the compiler reports a wrong or missing key:
 
 ```ts
-export class IngestMetrics {
-  // The metrics API has no proxy, so a meter taken before the SDK starts stays a no-op.
-  readonly #meter = metrics.getMeter("airway/ingest");
-  readonly #rows = this.#meter.createCounter("airway.ingest.rows", { unit: "{row}" });
+export class ImportMetrics {
+  private readonly importDuration = new HistogramMetric<{ [ATTR_OUTCOME]: Outcome }>({
+    meter: "airway/ingest",
+    name: "airway.ingest.import.duration",
+    description: "Time one import pass took, by outcome.",
+    unit: "s",
+  });
 }
 ```

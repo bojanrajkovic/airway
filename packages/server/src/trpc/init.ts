@@ -1,8 +1,8 @@
 // Creates the tRPC instance that every router builds on. docs/server.md (tRPC) describes procedures
 // and errors.
 import { transformer } from "@airway/contract/transformer";
-import { metrics, SpanStatusCode, trace, type Histogram } from "@opentelemetry/api";
-import { initTRPC } from "@trpc/server";
+import { SpanStatusCode, trace } from "@opentelemetry/api";
+import { initTRPC, type TRPCError } from "@trpc/server";
 import { getHTTPStatusCodeFromError } from "@trpc/server/http";
 import {
   ATTR_ERROR_TYPE,
@@ -10,22 +10,31 @@ import {
   ATTR_RPC_SYSTEM,
   ATTR_TRPC_TYPE,
 } from "../attributes.ts";
+import { HistogramMetric } from "../metrics.ts";
 import type { TrpcContext } from "./context.ts";
 
 const t = initTRPC.context<TrpcContext>().create({ transformer });
 
 const tracer = trace.getTracer("airway");
 
-// The histogram is created on first use, because a histogram created before the SDK starts never records.
-let callDuration: Histogram | undefined = undefined;
+type CallAttributes = {
+  [ATTR_RPC_SYSTEM]: "trpc";
+  [ATTR_RPC_METHOD]: string;
+  [ATTR_ERROR_TYPE]?: TRPCError["code"];
+};
 
-function recordDuration(seconds: number, attributes: Record<string, string>): void {
-  callDuration ??= metrics.getMeter("airway/trpc").createHistogram("rpc.server.call.duration", {
-    description: "How long each tRPC procedure took, by procedure and error type.",
-    unit: "s",
-  });
-  callDuration.record(seconds, attributes);
-}
+const callDuration = new HistogramMetric<CallAttributes>({
+  meter: "airway/trpc",
+  name: "rpc.server.call.duration",
+  description: "How long each tRPC procedure took, by procedure and error type.",
+  unit: "s",
+});
+
+// Returns the `error.type` attribute for a failed call, and an empty object for a successful call.
+const failure = (
+  result: { ok: true } | { ok: false; error: TRPCError },
+): Pick<CallAttributes, typeof ATTR_ERROR_TYPE> =>
+  result.ok ? {} : { [ATTR_ERROR_TYPE]: result.error.code };
 
 /**
  * Runs each procedure in a span named `trpc.<path>` and records its duration. When a procedure
@@ -34,22 +43,22 @@ function recordDuration(seconds: number, attributes: Record<string, string>): vo
  * queries and note text.
  */
 const observed = t.middleware(async ({ path, type, ctx, next }) => {
-  const started = performance.now();
-  const attributes = { [ATTR_RPC_SYSTEM]: "trpc", [ATTR_RPC_METHOD]: path };
+  const attributes = { [ATTR_RPC_SYSTEM]: "trpc", [ATTR_RPC_METHOD]: path } as const;
 
   return await tracer.startActiveSpan(`trpc.${path}`, async (span) => {
     span.setAttributes({ ...attributes, [ATTR_TRPC_TYPE]: type });
 
-    const result = await next({ ctx: { log: ctx.log.child({ path }) } });
+    const result = await callDuration.time(
+      async () => await next({ ctx: { log: ctx.log.child({ path }) } }),
+      (settled) => ({ ...attributes, ...failure(settled) }),
+    );
 
-    const failed = result.ok ? {} : { [ATTR_ERROR_TYPE]: result.error.code };
-    span.setAttributes(failed);
+    span.setAttributes(failure(result));
     if (!result.ok && getHTTPStatusCodeFromError(result.error) >= 500) {
       span.setStatus({ code: SpanStatusCode.ERROR });
     }
 
     span.end();
-    recordDuration((performance.now() - started) / 1000, { ...attributes, ...failed });
 
     return result;
   });
