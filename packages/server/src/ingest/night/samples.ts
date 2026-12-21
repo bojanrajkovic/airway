@@ -1,7 +1,7 @@
 // Reads each night's PLD files into columns for the samples table.
 import { ResultAsync } from "neverthrow";
 import { toInstant } from "@airway/contract/clock";
-import { decimalsForStep, round } from "@airway/contract/registry/units";
+import { decimalsForStep } from "@airway/contract/registry/units";
 import { AIRSENSE, PLD_SAMPLE_SECONDS, step, type DataLabel } from "@airway/edf/airsense";
 import { PLD_SAMPLE_COLUMNS } from "@airway/edf/columns";
 import type { EdfSignalFile } from "@airway/edf/file";
@@ -12,6 +12,7 @@ import {
 } from "../../attributes.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
 import type { EdfFileError, EdfFiles, FileCheck } from "../files/edf.ts";
+import { roundAll } from "./round.ts";
 import type { PlannedNight } from "./segments.ts";
 
 /** Names a column of the samples table that holds a PLD signal. */
@@ -52,11 +53,7 @@ export function toSamples(
     const header = headers.get(label);
     const decimals = header === undefined ? 0 : decimalsForStep(step(header));
 
-    for (let i = 0; i < values.length; i += 1) {
-      values[i] = round(values[i] ?? Number.NaN, decimals);
-    }
-
-    return values;
+    return roundAll(values, decimals, values);
   };
 
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- PLD_SAMPLE_COLUMNS lists every SampleColumn, but Object.fromEntries types its keys as string

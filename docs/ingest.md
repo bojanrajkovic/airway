@@ -294,7 +294,7 @@ The samples table stores the PLD signals listed in `PLD_SAMPLE_COLUMNS`, one row
 
 - `segment` and `session` identify the segment that the PLD file belongs to.
 - `ts` holds each row's time in milliseconds since the Unix epoch. The first row's time is the start time in the file's header. `SampleReader.read` reads that time as device-clock time in the home time zone. Each later row is `PLD_SAMPLE_SECONDS` after the row before it.
-- `signals` holds one `Float64Array` per samples column, keyed by column name. `toSamples` rounds each value to the step in its signal's header, as `readStr` does. NaN marks a value that the machine didn't record.
+- `signals` holds one `Float64Array` per samples column, keyed by column name. `toSamples` rounds each value to the step in its signal's header, as `readStr` does. It rounds a whole column in one call to `roundAll`, which runs a simdkit plan and returns the same bits as `round`. NaN marks a value that the machine didn't record.
 
 A block stores its rows as columns, so a worker can transfer the arrays to the main thread without copying them. `SampleReader.read` returns one block for each half of a split PLD file, both in the same segment. The second block's first row is 2 s after the first block's last row.
 

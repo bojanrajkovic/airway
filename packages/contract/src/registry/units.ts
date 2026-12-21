@@ -25,7 +25,10 @@ const GUARD_DECIMALS = 6;
  * an average or a filter bound.
  */
 export const round = (value: number, decimals: number): number =>
-  Math.round(value * 10 ** (decimals + GUARD_DECIMALS)) / 10 ** (decimals + GUARD_DECIMALS);
+  Math.round(value * roundScale(decimals)) / roundScale(decimals);
+
+/** Returns the number that `round` multiplies a value by before it rounds to an integer. */
+export const roundScale = (decimals: number): number => 10 ** (decimals + GUARD_DECIMALS);
 
 /**
  * Returns the number of decimals needed to write every multiple of `step`, an EDF signal's
