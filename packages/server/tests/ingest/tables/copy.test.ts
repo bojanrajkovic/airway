@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { PLD_SAMPLE_COLUMNS } from "@airway/edf/columns";
 import type { BreathBlock } from "../../../src/ingest/night/breaths.ts";
@@ -104,6 +105,58 @@ describe("breathRows", () => {
     const [row = []] = tuples(breathRows(night, block));
 
     expect(row[3]?.readBigInt64BE()).toBe(micros("2030-01-08T02:00:00Z"));
+  });
+});
+
+describe("breathRows and sampleRows", () => {
+  // `encode` uses one function for a block without a NaN and another for a block with a NaN.
+  const anyValue = fc.oneof(
+    { weight: 20, arbitrary: fc.double({ noNaN: true }) },
+    { weight: 1, arbitrary: fc.constant(Number.NaN) },
+  );
+  // simdkit processes 1,024 values at a time, so the long blocks reach its second pass.
+  const anyCount = fc.oneof(fc.integer({ min: 0, max: 40 }), fc.integer({ min: 1100, max: 1300 }));
+  const anyBlock = anyCount.chain((count) => {
+    const column = (value: fc.Arbitrary<number>): fc.Arbitrary<Float64Array> =>
+      fc.array(value, { minLength: count, maxLength: count }).map((v) => Float64Array.from(v));
+
+    return fc.record({
+      segment: fc.integer({ min: 0, max: 32_767 }),
+      session: fc.integer({ min: 0, max: 32_767 }),
+      // Times from 1970 to 2100, some with a fraction of a millisecond.
+      ts: column(fc.double({ min: 0, max: 4.1e12, noNaN: true })),
+      duration: column(fc.double({ noNaN: true })),
+      amplitude: column(anyValue),
+      inspiratory_volume: column(anyValue),
+    });
+  });
+  const nullIfNaN = (value: number): number | null => (Number.isNaN(value) ? null : value);
+
+  it("writes every row's key and doubles, with NaN as null, for any block", async () => {
+    await fc.assert(
+      fc.property(anyBlock, (block) => {
+        const rows = tuples(breathRows(night, block));
+
+        expect(rows.map(key)).toEqual(
+          Array.from(block.ts, (ms) => [
+            days("2030-01-07"),
+            block.segment,
+            block.session,
+            BigInt(Math.trunc(ms) - 946_684_800_000) * 1000n,
+          ]),
+        );
+        // `toEqual` compares numbers with `Object.is`, so -0 differs from 0.
+        expect(
+          rows.map((row) => row.slice(4).map((field) => field?.readDoubleBE() ?? null)),
+        ).toEqual(
+          Array.from(block.ts, (_, i) => [
+            block.duration[i],
+            nullIfNaN(block.amplitude[i] ?? Number.NaN),
+            nullIfNaN(block.inspiratory_volume[i] ?? Number.NaN),
+          ]),
+        );
+      }),
+    );
   });
 });
 
