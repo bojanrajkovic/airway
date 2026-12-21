@@ -1,5 +1,5 @@
 import type { TRPC_ERROR_CODE_KEY } from "@trpc/server";
-import type { RunsError } from "../../history/runs.ts";
+import type { RunServiceError } from "../../history/run-service.ts";
 
 /**
  * Returns the function that maps a run's error to a tRPC code. `sqlError` is the code for a
@@ -8,7 +8,7 @@ import type { RunsError } from "../../history/runs.ts";
  */
 export const runCode =
   (sqlError: "BAD_REQUEST" | "INTERNAL_SERVER_ERROR") =>
-  (error: RunsError): TRPC_ERROR_CODE_KEY => {
+  (error: RunServiceError): TRPC_ERROR_CODE_KEY => {
     switch (error.kind) {
       case "sql_error":
         return sqlError;

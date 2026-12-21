@@ -1,11 +1,11 @@
 import { AGENT_ROW_LIMIT, agentInput } from "@airway/contract/api/agent";
 import { SqlStatement, SqlText } from "@airway/contract/api/procedures";
-import type { RunsError } from "../../history/runs.ts";
+import type { RunServiceError } from "../../history/run-service.ts";
 import { toolResult } from "../result.ts";
 import { defineTool, INTERNAL_ERROR, type ToolError } from "../tool.ts";
 
 /** Returns the error that tells an agent why a query or a statement didn't run. */
-export function toToolError(error: RunsError): ToolError {
+export function toToolError(error: RunServiceError): ToolError {
   switch (error.kind) {
     case "sql_error":
       return { kind: "query_error", message: error.message };

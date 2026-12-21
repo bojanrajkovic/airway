@@ -4,15 +4,15 @@ import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
 import { test, withClient } from "@airway/testing/postgres";
 import { pino } from "pino";
 import { describe, expect } from "vitest";
-import { ShortLinks } from "../../src/links/short-links.ts";
+import { LinkStore } from "../../src/links/link-store.ts";
 import { notesPools } from "../support/notes.ts";
 
 const PUBLIC_URL = new URL("https://airway.example.test");
 
-async function linksOn(databaseUrl: string): Promise<ShortLinks> {
+async function linksOn(databaseUrl: string): Promise<LinkStore> {
   const pools = await notesPools(databaseUrl);
 
-  return new ShortLinks(pools.write.db, PUBLIC_URL, pino({ level: "silent" }));
+  return new LinkStore(pools.write.db, PUBLIC_URL, pino({ level: "silent" }));
 }
 
 const parsed = (clauses: Record<string, unknown>): QuerySpec =>
@@ -29,7 +29,7 @@ const storedRows = async (databaseUrl: string): Promise<StoredLink[]> =>
     return result.rows;
   });
 
-describe("ShortLinks", () => {
+describe("LinkStore", () => {
   test("gives the same spec written in two key orders one code and one row", async ({
     databaseUrl,
   }) => {

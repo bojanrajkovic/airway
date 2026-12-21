@@ -1,6 +1,6 @@
 import { RuleSet } from "@airway/contract/profile";
 import { describe, expect, it } from "vitest";
-import { NOTHING_IMPORTED, type Imported } from "../src/query/imported.ts";
+import { NOTHING_IMPORTED, type Imported } from "../src/query/imported-data-service.ts";
 import { toAppStatus } from "../src/status.ts";
 import { testContext } from "./support/context.ts";
 

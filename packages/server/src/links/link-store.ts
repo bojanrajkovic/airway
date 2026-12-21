@@ -37,7 +37,7 @@ export function targetOf(row: Row): ShortLinkTarget | undefined {
     .unwrapOr(undefined);
 }
 
-export class ShortLinks {
+export class LinkStore {
   private readonly log: Logger;
 
   constructor(

@@ -7,13 +7,13 @@ import { Channel, type Author } from "@airway/contract/author";
 import { ShortLinkKind } from "@airway/contract/notes/values";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import type { ResultAsync } from "neverthrow";
-import type { LinkError, ShortLinks } from "../links/short-links.ts";
+import type { LinkError, LinkStore } from "../links/link-store.ts";
 import type { QueryService } from "../query/query-service.ts";
 import type { RunError } from "../query/run.ts";
 import type { SqlService } from "../sql/sql-service.ts";
-import type { HistoryStore } from "./store.ts";
+import type { HistoryStore } from "./history-store.ts";
 
-export type RunsError = RunError | LinkError;
+export type RunServiceError = RunError | LinkError;
 
 /** Caps a SQL result's rows for each channel. */
 export const SQL_ROW_LIMITS: Record<Channel, number> = {
@@ -21,15 +21,15 @@ export const SQL_ROW_LIMITS: Record<Channel, number> = {
   [Channel.Mcp]: AGENT_ROW_LIMIT,
 };
 
-export type RunsServices = {
+export type RunServiceDependencies = {
   query: Record<Channel, Pick<QueryService, "run">>;
   sql: Record<Channel, Pick<SqlService, "run">>;
-  links: Pick<ShortLinks, "shorten" | "forSpec" | "forSql">;
+  links: Pick<LinkStore, "shorten" | "forSpec" | "forSql">;
   history: Pick<HistoryStore, "record">;
 };
 
-export class Runs {
-  constructor(private readonly services: RunsServices) {}
+export class RunService {
+  constructor(private readonly services: RunServiceDependencies) {}
 
   /**
    * Stores the spec's short link, runs the spec on the author's channel, and records the run. The
@@ -40,7 +40,7 @@ export class Runs {
     spec: QuerySpec,
     author: Author,
     signal: AbortSignal,
-  ): ResultAsync<QueryResult & RunLinks, RunsError> {
+  ): ResultAsync<QueryResult & RunLinks, RunServiceError> {
     const { query, links, history } = this.services;
 
     return links.shorten({ kind: ShortLinkKind.Spec, spec }).andThen((shortCode) =>
@@ -67,7 +67,7 @@ export class Runs {
     text: string,
     author: Author,
     signal: AbortSignal,
-  ): ResultAsync<SqlResult & Pick<RunLinks, "shortLink">, RunsError> {
+  ): ResultAsync<SqlResult & Pick<RunLinks, "shortLink">, RunServiceError> {
     const { sql, links, history } = this.services;
 
     return links

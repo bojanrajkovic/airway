@@ -86,7 +86,7 @@ An agent calls `describe_datasets` before it queries. The result is JSON text bu
 - A metric has a `stored_unit`, which `run_sql` reads, and a `display_unit`, which the app shows. They differ for flow (L/s and L/min), volume (L and mL), and pressure (cmH2O and cmH₂O).
 - An enum column lists its `values`.
 - `filter_operations` lists the filter operations once for each kind of column, so the result stays under the 25,000-character cap.
-- `nights` and `derived_version` come from `ImportedData` in `src/query/imported.ts`, which reads them in one statement on the `agent` pool. Both are null before the first import.
+- `nights` and `derived_version` come from `ImportedDataService`, which reads them in one statement on the `agent` pool. Both are null before the first import.
 
 ### run_query
 
@@ -98,7 +98,7 @@ The handler checks the arguments with `parseSpec`. A wrong name returns `invalid
 breakdowns[0]: Invalid option: expected one of "night"|"session"|"hour_of_night"|"type"|"source"|"outside_mask_on"
 ```
 
-The handler then calls `Runs.runSpec` with the agent's author, the same call that tRPC's `query.run` makes. `toTable` in `src/query/agent-table.ts` flattens the result into one table:
+The handler then calls `RunService.runSpec` with the agent's author, the same call that tRPC's `query.run` makes. `toTable` in `src/query/agent-table.ts` flattens the result into one table:
 
 - A query without a granularity returns one row per group, with the breakdowns and then the totals.
 - A query with a granularity returns one row per group and time bucket, with the bucket's start, the group's breakdowns, and the bucket's values. The rows are ordered by group rank and then by time.

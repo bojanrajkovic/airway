@@ -13,7 +13,7 @@ import {
   ATTR_AIRWAY_HISTORY_TRUNCATED,
   ATTR_AIRWAY_LINK_CODE,
 } from "../attributes.ts";
-import { targetOf } from "../links/short-links.ts";
+import { targetOf } from "../links/link-store.ts";
 import type { Logger } from "../logger.ts";
 import { inSpanAsync } from "../telemetry.ts";
 

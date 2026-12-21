@@ -4,7 +4,7 @@ import { PlainDateString } from "@airway/contract/dates";
 import { LIMITS } from "@airway/contract/query/spec";
 import { err, ok, type Result } from "neverthrow";
 import { z } from "zod";
-import type { Imported } from "../../query/imported.ts";
+import type { Imported } from "../../query/imported-data-service.ts";
 import { NIGHTS_METRICS } from "../../trends/combine.ts";
 import { toSummaryTable } from "../../trends/summary-table.ts";
 import { toolResult } from "../result.ts";

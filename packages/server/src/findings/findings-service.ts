@@ -26,7 +26,7 @@ import {
   ATTR_AIRWAY_FINDING_TRUNCATED,
   ATTR_AIRWAY_NOTE_ID,
 } from "../attributes.ts";
-import type { LinkError, ShortLinks } from "../links/short-links.ts";
+import type { LinkError, LinkStore } from "../links/link-store.ts";
 import type { Logger } from "../logger.ts";
 import { describeFailure } from "../notes/notes-service.ts";
 import { cutRows, toTable } from "../query/agent-table.ts";
@@ -96,7 +96,7 @@ export async function writeSnapshot(
 type Run = { snapshot: Snapshot; nights: QueryResult["nights"] };
 
 export type FindingsOptions = {
-  links: Pick<ShortLinks, "resolve" | "shorten">;
+  links: Pick<LinkStore, "resolve" | "shorten">;
   query: Record<Channel, Pick<QueryService, "run">>;
   clock: () => Temporal.Instant;
   logger: Logger;
