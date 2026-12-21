@@ -2,6 +2,11 @@
 // runs and what comes back.
 import type { ResultAsync } from "neverthrow";
 import type { SqlResult } from "@airway/contract/api/sql";
+import {
+  ATTR_AIRWAY_SQL_POOL,
+  ATTR_AIRWAY_SQL_ROWS,
+  ATTR_AIRWAY_SQL_TRUNCATED,
+} from "../attributes.ts";
 import { kindOf } from "../db/pools.ts";
 import { capRows, wrapStatement, type QueryRunner, type RunError } from "../query/run.ts";
 import { inSpanAsync } from "../telemetry.ts";
@@ -21,7 +26,7 @@ export class SqlService {
    */
   run(text: string, { cap, signal }: RunSql): ResultAsync<SqlResult, RunError> {
     return inSpanAsync("sql.run", (span) => {
-      span.setAttribute("airway.sql.pool", this.runner.pool);
+      span.setAttribute(ATTR_AIRWAY_SQL_POOL, this.runner.pool);
 
       // A trailing semicolon would end the subquery that wrapStatement puts the text in.
       const sql = text.replace(/[\s;]+$/v, "");
@@ -29,8 +34,8 @@ export class SqlService {
       return this.runner.run([{ text: wrapStatement(sql, cap) }], signal).map(([result]) => {
         const { rows, truncated } = capRows(result.rows, cap);
 
-        span.setAttribute("airway.sql.rows", rows.length);
-        span.setAttribute("airway.sql.truncated", truncated);
+        span.setAttribute(ATTR_AIRWAY_SQL_ROWS, rows.length);
+        span.setAttribute(ATTR_AIRWAY_SQL_TRUNCATED, truncated);
 
         return {
           columns: result.fields.map(({ name, dataTypeID }) => ({

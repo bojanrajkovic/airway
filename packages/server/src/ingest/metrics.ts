@@ -4,6 +4,14 @@ import { metrics, type Counter, type Gauge, type Histogram } from "@opentelemetr
 import type { ResultAsync } from "neverthrow";
 import { FileChecksum } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
+import {
+  ATTR_AIRWAY_FILE_CHECKSUM,
+  ATTR_AIRWAY_FILE_KIND,
+  ATTR_AIRWAY_INGEST_STEP,
+  ATTR_AIRWAY_INGEST_WRITE,
+  ATTR_AIRWAY_TABLE,
+  ATTR_OUTCOME,
+} from "../attributes.ts";
 import { NightStep, type NightResult } from "./night.ts";
 import type { NightPoolError } from "./pool.ts";
 import type { NightFiles } from "./segments.ts";
@@ -61,26 +69,26 @@ export class IngestMetrics {
     };
 
     for (const [table, count] of Object.entries(rows)) {
-      this.#rows.add(count, { "airway.table": table });
+      this.#rows.add(count, { [ATTR_AIRWAY_TABLE]: table });
     }
 
     const checksums = new Map(night.checks.map(({ path, checksum }) => [path, checksum]));
 
     for (const { kind, path } of filesOf(task)) {
       this.#filesRead.add(1, {
-        "airway.file.kind": kind,
-        "airway.file.checksum": checksums.get(path) ?? FileChecksum.Unchecked,
-        outcome: "ok",
+        [ATTR_AIRWAY_FILE_KIND]: kind,
+        [ATTR_AIRWAY_FILE_CHECKSUM]: checksums.get(path) ?? FileChecksum.Unchecked,
+        [ATTR_OUTCOME]: "ok",
       });
     }
 
     for (const step of NIGHT_STEPS) {
-      this.#stepDuration.record(night.steps[step], { "airway.ingest.step": step });
+      this.#stepDuration.record(night.steps[step], { [ATTR_AIRWAY_INGEST_STEP]: step });
     }
 
     const computing = NIGHT_STEPS.reduce((sum, step) => sum + night.steps[step], 0);
     this.#queueDuration.record(Math.max(0, seconds - computing));
-    this.#nightDuration.record(seconds, { outcome: "ok" });
+    this.#nightDuration.record(seconds, { [ATTR_OUTCOME]: "ok" });
   }
 
   /**
@@ -94,10 +102,10 @@ export class IngestMetrics {
         : filesOf(task).find(({ path }) => path === error.path);
 
     if (failedFile !== undefined) {
-      this.#filesRead.add(1, { "airway.file.kind": failedFile.kind, outcome: "error" });
+      this.#filesRead.add(1, { [ATTR_AIRWAY_FILE_KIND]: failedFile.kind, [ATTR_OUTCOME]: "error" });
     }
 
-    this.#nightDuration.record(seconds, { outcome: "error" });
+    this.#nightDuration.record(seconds, { [ATTR_OUTCOME]: "error" });
   }
 }
 
@@ -148,7 +156,7 @@ export class ImportMetrics {
 
   /** Records how long one import pass took, by outcome. */
   imported(outcome: Outcome, seconds: number): void {
-    this.#importDuration.record(seconds, { outcome });
+    this.#importDuration.record(seconds, { [ATTR_OUTCOME]: outcome });
   }
 
   /** Records how many nights the last import pass found unused. */
@@ -158,11 +166,14 @@ export class ImportMetrics {
 
   /** Records how long a database write took, by kind and outcome. */
   wrote(write: WriteKind, outcome: Outcome, seconds: number): void {
-    this.#writeDuration.record(seconds, { "airway.ingest.write": write, outcome });
+    this.#writeDuration.record(seconds, {
+      [ATTR_AIRWAY_INGEST_WRITE]: write,
+      [ATTR_OUTCOME]: outcome,
+    });
   }
 
   /** Records how long one recompute of the period percentiles took, by outcome. */
   recomputedPercentiles(outcome: Outcome, seconds: number): void {
-    this.#percentilesDuration.record(seconds, { outcome });
+    this.#percentilesDuration.record(seconds, { [ATTR_OUTCOME]: outcome });
   }
 }

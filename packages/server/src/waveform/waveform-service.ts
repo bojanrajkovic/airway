@@ -12,6 +12,15 @@ import { isOneOf, valuesOf } from "@airway/contract/enum";
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
 import { err, errAsync, ok, okAsync, ResultAsync, type Result } from "neverthrow";
+import {
+  ATTR_AIRWAY_WAVEFORM_BYTES_READ,
+  ATTR_AIRWAY_WAVEFORM_EVENTS,
+  ATTR_AIRWAY_WAVEFORM_FILES,
+  ATTR_AIRWAY_WAVEFORM_NIGHT,
+  ATTR_AIRWAY_WAVEFORM_POOL,
+  ATTR_AIRWAY_WAVEFORM_SESSIONS,
+  ATTR_AIRWAY_WAVEFORM_UNCHANGED,
+} from "../attributes.ts";
 import { isNotFound, readCpapFile, type ReadFailed } from "../ingest/read.ts";
 import type { Logger } from "../logger.ts";
 import type { QueryRunner, RunError } from "../query/run.ts";
@@ -192,8 +201,8 @@ export class WaveformService {
       const values = [night.toString()];
 
       span.setAttributes({
-        "airway.waveform.pool": this.runner.pool,
-        "airway.waveform.night": night.toString(),
+        [ATTR_AIRWAY_WAVEFORM_POOL]: this.runner.pool,
+        [ATTR_AIRWAY_WAVEFORM_NIGHT]: night.toString(),
       });
 
       const read = ({ path, kind, size }: RecordingFile): ResultAsync<Recording, RecordingsError> =>
@@ -230,8 +239,8 @@ export class WaveformService {
           const version = recordingsVersion(files);
 
           span.setAttributes({
-            "airway.waveform.files": files.length,
-            "airway.waveform.unchanged": version === known,
+            [ATTR_AIRWAY_WAVEFORM_FILES]: files.length,
+            [ATTR_AIRWAY_WAVEFORM_UNCHANGED]: version === known,
           });
 
           if (version === known) {
@@ -240,7 +249,7 @@ export class WaveformService {
 
           return ResultAsync.combine(files.map(read)).map((recordings) => {
             span.setAttribute(
-              "airway.waveform.bytes_read",
+              ATTR_AIRWAY_WAVEFORM_BYTES_READ,
               recordings.reduce((total, { bytes }) => total + bytes.byteLength, 0),
             );
 
@@ -275,8 +284,8 @@ export class WaveformService {
       const values = [night.toString()];
 
       span.setAttributes({
-        "airway.waveform.pool": this.runner.pool,
-        "airway.waveform.night": night.toString(),
+        [ATTR_AIRWAY_WAVEFORM_POOL]: this.runner.pool,
+        [ATTR_AIRWAY_WAVEFORM_NIGHT]: night.toString(),
       });
 
       return this.runner
@@ -302,8 +311,8 @@ export class WaveformService {
           };
 
           span.setAttributes({
-            "airway.waveform.sessions": overview.sessions.length,
-            "airway.waveform.events": overview.events.length,
+            [ATTR_AIRWAY_WAVEFORM_SESSIONS]: overview.sessions.length,
+            [ATTR_AIRWAY_WAVEFORM_EVENTS]: overview.events.length,
           });
 
           return ok(overview);

@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { readMigrationFiles, type MigrationMeta } from "drizzle-orm/migrator";
 import { errAsync, okAsync, ResultAsync, Result } from "neverthrow";
+import { ATTR_AIRWAY_NOTES_MIGRATIONS_APPLIED } from "../attributes.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { withAdvisoryLock, type LockFailure } from "./lock.ts";
@@ -86,7 +87,7 @@ export function migrateNotes(
         ),
       )
       .map((migrated) => {
-        span.setAttribute("airway.notes.migrations_applied", migrated.applied);
+        span.setAttribute(ATTR_AIRWAY_NOTES_MIGRATIONS_APPLIED, migrated.applied);
 
         return migrated;
       }),

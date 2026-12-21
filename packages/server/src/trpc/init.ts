@@ -4,6 +4,12 @@ import { transformer } from "@airway/contract/transformer";
 import { metrics, SpanStatusCode, trace, type Histogram } from "@opentelemetry/api";
 import { initTRPC } from "@trpc/server";
 import { getHTTPStatusCodeFromError } from "@trpc/server/http";
+import {
+  ATTR_ERROR_TYPE,
+  ATTR_RPC_METHOD,
+  ATTR_RPC_SYSTEM,
+  ATTR_TRPC_TYPE,
+} from "../attributes.ts";
 import type { TrpcContext } from "./context.ts";
 
 const t = initTRPC.context<TrpcContext>().create({ transformer });
@@ -29,14 +35,14 @@ function recordDuration(seconds: number, attributes: Record<string, string>): vo
  */
 const observed = t.middleware(async ({ path, type, ctx, next }) => {
   const started = performance.now();
-  const attributes = { "rpc.system": "trpc", "rpc.method": path };
+  const attributes = { [ATTR_RPC_SYSTEM]: "trpc", [ATTR_RPC_METHOD]: path };
 
   return await tracer.startActiveSpan(`trpc.${path}`, async (span) => {
-    span.setAttributes({ ...attributes, "trpc.type": type });
+    span.setAttributes({ ...attributes, [ATTR_TRPC_TYPE]: type });
 
     const result = await next({ ctx: { log: ctx.log.child({ path }) } });
 
-    const failed = result.ok ? {} : { "error.type": result.error.code };
+    const failed = result.ok ? {} : { [ATTR_ERROR_TYPE]: result.error.code };
     span.setAttributes(failed);
     if (!result.ok && getHTTPStatusCodeFromError(result.error) >= 500) {
       span.setStatus({ code: SpanStatusCode.ERROR });

@@ -13,6 +13,7 @@ import {
 } from "@opentelemetry/api";
 import { W3CTraceContextPropagator } from "@opentelemetry/core";
 import { Err, ResultAsync, type Result } from "neverthrow";
+import { ATTR_ERROR_TYPE } from "./attributes.ts";
 
 // The trace API returns a proxy, so a tracer created at module load works once the SDK starts.
 const tracer = trace.getTracer("airway");
@@ -66,7 +67,7 @@ const isFailure = (value: unknown): value is Err<unknown, Tagged> => value insta
 function finish<T>(span: Span, value: T): T {
   if (isFailure(value)) {
     span.setStatus({ code: SpanStatusCode.ERROR });
-    span.setAttribute("error.type", value.error.kind);
+    span.setAttribute(ATTR_ERROR_TYPE, value.error.kind);
   }
 
   span.end();
@@ -81,7 +82,10 @@ function finish<T>(span: Span, value: T): T {
 function fail(span: Span, error: unknown): never {
   span.recordException(error instanceof Error ? error : String(error));
   span.setStatus({ code: SpanStatusCode.ERROR });
-  span.setAttribute("error.type", error instanceof Error ? error.constructor.name : typeof error);
+  span.setAttribute(
+    ATTR_ERROR_TYPE,
+    error instanceof Error ? error.constructor.name : typeof error,
+  );
   span.end();
 
   throw error;

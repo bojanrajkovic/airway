@@ -3,6 +3,23 @@ import type { BucketRows, BucketSelection } from "@airway/contract/api/procedure
 import { WEB_ROW_LIMIT, type QueryResult } from "@airway/contract/api/query";
 import { nightCount, type QuerySpec } from "@airway/contract/query/spec";
 import { err, ok, type Result, type ResultAsync } from "neverthrow";
+import {
+  ATTR_AIRWAY_DERIVED_VERSION,
+  ATTR_AIRWAY_QUERY_BREAKDOWNS,
+  ATTR_AIRWAY_QUERY_CALCULATIONS,
+  ATTR_AIRWAY_QUERY_DATASET,
+  ATTR_AIRWAY_QUERY_FILTERS,
+  ATTR_AIRWAY_QUERY_GRANULARITY,
+  ATTR_AIRWAY_QUERY_GROUPS,
+  ATTR_AIRWAY_QUERY_HAVINGS,
+  ATTR_AIRWAY_QUERY_IN_BUCKET,
+  ATTR_AIRWAY_QUERY_NIGHTS,
+  ATTR_AIRWAY_QUERY_ORDERS,
+  ATTR_AIRWAY_QUERY_POOL,
+  ATTR_AIRWAY_QUERY_ROWS,
+  ATTR_AIRWAY_QUERY_SERIES_ROWS,
+  ATTR_AIRWAY_QUERY_TRUNCATED,
+} from "../attributes.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { compile, type OutputColumn } from "./compile.ts";
 import { compileRows, ROW_LIMIT } from "./compile-rows.ts";
@@ -53,15 +70,15 @@ export class QueryService {
             };
 
       span.setAttributes({
-        "airway.query.pool": this.runner.pool,
-        "airway.query.dataset": spec.dataset,
-        "airway.query.nights": nightCount(spec.nights),
-        "airway.query.filters": spec.filters.length,
-        "airway.query.breakdowns": spec.breakdowns.length,
-        "airway.query.calculations": spec.calculations.length,
-        "airway.query.havings": spec.havings.length,
-        "airway.query.orders": spec.orders.length,
-        "airway.query.granularity": series?.granularity ?? "none",
+        [ATTR_AIRWAY_QUERY_POOL]: this.runner.pool,
+        [ATTR_AIRWAY_QUERY_DATASET]: spec.dataset,
+        [ATTR_AIRWAY_QUERY_NIGHTS]: nightCount(spec.nights),
+        [ATTR_AIRWAY_QUERY_FILTERS]: spec.filters.length,
+        [ATTR_AIRWAY_QUERY_BREAKDOWNS]: spec.breakdowns.length,
+        [ATTR_AIRWAY_QUERY_CALCULATIONS]: spec.calculations.length,
+        [ATTR_AIRWAY_QUERY_HAVINGS]: spec.havings.length,
+        [ATTR_AIRWAY_QUERY_ORDERS]: spec.orders.length,
+        [ATTR_AIRWAY_QUERY_GRANULARITY]: series?.granularity ?? "none",
       });
 
       const statements = [totals, capped, VERSION] as const;
@@ -84,10 +101,10 @@ export class QueryService {
         const truncated = groups.truncated || buckets.truncated;
 
         span.setAttributes({
-          "airway.query.groups": groups.groups.length,
-          "airway.query.series_rows": buckets.rows.length,
-          "airway.query.truncated": truncated,
-          "airway.derived_version": derivedVersion,
+          [ATTR_AIRWAY_QUERY_GROUPS]: groups.groups.length,
+          [ATTR_AIRWAY_QUERY_SERIES_ROWS]: buckets.rows.length,
+          [ATTR_AIRWAY_QUERY_TRUNCATED]: truncated,
+          [ATTR_AIRWAY_DERIVED_VERSION]: derivedVersion,
         });
 
         const result: QueryResult = {
@@ -121,19 +138,19 @@ export class QueryService {
       const { statement, columns } = compileRows(selection, { zone: this.zone, nights });
 
       span.setAttributes({
-        "airway.query.pool": this.runner.pool,
-        "airway.query.dataset": spec.dataset,
-        "airway.query.filters": spec.filters.length,
-        "airway.query.breakdowns": spec.breakdowns.length,
-        "airway.query.in_bucket": selection.bucket !== undefined,
+        [ATTR_AIRWAY_QUERY_POOL]: this.runner.pool,
+        [ATTR_AIRWAY_QUERY_DATASET]: spec.dataset,
+        [ATTR_AIRWAY_QUERY_FILTERS]: spec.filters.length,
+        [ATTR_AIRWAY_QUERY_BREAKDOWNS]: spec.breakdowns.length,
+        [ATTR_AIRWAY_QUERY_IN_BUCKET]: selection.bucket !== undefined,
       });
 
       return this.runner.run([statement], signal).map(([result]) => {
         const { rows, truncated } = capRows(result.rows, ROW_LIMIT);
 
         span.setAttributes({
-          "airway.query.rows": rows.length,
-          "airway.query.truncated": truncated,
+          [ATTR_AIRWAY_QUERY_ROWS]: rows.length,
+          [ATTR_AIRWAY_QUERY_TRUNCATED]: truncated,
         });
 
         // Every dataset has a `night` column. The `nights` dataset has no `ts` column.

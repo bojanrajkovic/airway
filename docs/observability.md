@@ -48,11 +48,12 @@ recorded:  select night, ahi from nights where ahi > $1
 Services add their own spans with `inSpan` and `inSpanAsync` from `packages/server/src/telemetry.ts`:
 
 ```ts
+import { ATTR_AIRWAY_NIGHT } from "../attributes.ts";
 import { inSpanAsync } from "../telemetry.ts";
 
 function loadNight(ctx: AppContext, night: Temporal.PlainDate): ResultAsync<Night, NightsError> {
   return inSpanAsync("nights.load", (span) => {
-    span.setAttribute("airway.night", night.toString());
+    span.setAttribute(ATTR_AIRWAY_NIGHT, night.toString());
 
     return readNight(ctx, night);
   });
@@ -64,6 +65,16 @@ function loadNight(ctx: AppContext, night: Temporal.PlainDate): ResultAsync<Nigh
 - A throw sets the status to error, records the exception (its message and stack) with its class as `error.type`, and rethrows.
 
 The helpers never log; see [Errors](#errors).
+
+### Attribute keys
+
+Every attribute key that the server sets on a span, a span event, a metric, or the resource is a constant in `packages/server/src/attributes.ts`. Prometheus labels, alert rules, and dashboards match the keys, so don't change a constant's string. A test that checks a key uses the literal string, not the constant, so the test fails when the constant's string changes.
+
+A constant's name is `ATTR_` followed by the key in upper case, with each dot replaced by an underscore: `airway.ingest.poll.outcome` becomes `ATTR_AIRWAY_INGEST_POLL_OUTCOME`. `@opentelemetry/semantic-conventions` names its constants in the same format.
+
+For a standard OpenTelemetry key, re-export the package's constant when its main entry point exports it. When only the package's `incubating` entry point exports the key, such as `gen_ai.tool.name`, copy the key as a string constant. A minor release can make breaking changes to that entry point, so the package's README recommends copying from it.
+
+For a key with a variable last part, such as `airway.skipped.<reason>`, the constant is a function that takes the last part and returns the key.
 
 ### Worker traces
 

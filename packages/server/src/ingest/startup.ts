@@ -1,6 +1,10 @@
 // Decides at startup whether derived needs a rebuild, rebuilds it if so, and then starts the poller.
 import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
 import { okAsync, type ResultAsync } from "neverthrow";
+import {
+  ATTR_AIRWAY_INGEST_STARTUP_DECISION,
+  ATTR_AIRWAY_INGEST_STARTUP_REASON,
+} from "../attributes.ts";
 import type { QueryError } from "../db/query.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
@@ -92,14 +96,14 @@ export function startIngest(
       readMeta(pool)
         .map((meta) => decideStartupRebuild(meta, DERIVED_SCHEMA_HASH))
         .andThen((decision) => {
-          span.setAttribute("airway.ingest.startup.decision", decision.kind);
+          span.setAttribute(ATTR_AIRWAY_INGEST_STARTUP_DECISION, decision.kind);
           logger.info({ decision }, "startup decision");
 
           if (decision.kind === "none") {
             return okAsync(undefined);
           }
 
-          span.setAttribute("airway.ingest.startup.reason", decision.reason);
+          span.setAttribute(ATTR_AIRWAY_INGEST_STARTUP_REASON, decision.reason);
           status = { kind: "rebuilding" };
           queryable = decision.serveOld;
 

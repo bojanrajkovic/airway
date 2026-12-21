@@ -2,6 +2,10 @@ import { promisify } from "node:util";
 import { zstdCompress } from "node:zlib";
 import { trace } from "@opentelemetry/api";
 import type { MiddlewareHandler } from "hono";
+import {
+  ATTR_AIRWAY_HTTP_RESPONSE_UNCOMPRESSED_SIZE,
+  ATTR_HTTP_RESPONSE_BODY_SIZE,
+} from "../attributes.ts";
 
 const compress = promisify(zstdCompress);
 // A body under 1 KB already fits in one packet, so the middleware leaves it uncompressed.
@@ -54,7 +58,7 @@ export const zstd: MiddlewareHandler = async (c, next) => {
   }
 
   trace.getActiveSpan()?.setAttributes({
-    "http.response.body.size": body.byteLength,
-    "airway.http.response.uncompressed_size": plain.byteLength,
+    [ATTR_HTTP_RESPONSE_BODY_SIZE]: body.byteLength,
+    [ATTR_AIRWAY_HTTP_RESPONSE_UNCOMPRESSED_SIZE]: plain.byteLength,
   });
 };

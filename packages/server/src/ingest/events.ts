@@ -11,6 +11,18 @@ import { ruleSetFor } from "@airway/contract/profile";
 import { AIRSENSE, EVENT_LABELS } from "@airway/edf/airsense";
 import type { EdfAnnotation } from "@airway/edf/annotations";
 import type { EdfFileHeaders } from "@airway/edf/header";
+import {
+  ATTR_AIRWAY_AHI_CHECK,
+  ATTR_AIRWAY_AHI_COMPUTED_TENTHS,
+  ATTR_AIRWAY_AHI_MACHINE_TENTHS,
+  ATTR_AIRWAY_EVENTS,
+  ATTR_AIRWAY_EVENT_COUNT,
+  ATTR_AIRWAY_EVENT_FILES,
+  ATTR_AIRWAY_EVENT_LABEL,
+  ATTR_AIRWAY_FILE_PATH,
+  ATTR_AIRWAY_NIGHT,
+  ATTR_ERROR_TYPE,
+} from "../attributes.ts";
 import type { Logger } from "../logger.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
@@ -137,9 +149,9 @@ function readEve(
 function report(span: OtelSpan, logger: Logger, placed: PlacedEvents, scored: ScoredNight): void {
   for (const { label, path, count } of placed.unknownLabels) {
     span.addEvent("ingest.unknown_event_label", {
-      "airway.event.label": label,
-      "airway.file.path": path,
-      "airway.event.count": count,
+      [ATTR_AIRWAY_EVENT_LABEL]: label,
+      [ATTR_AIRWAY_FILE_PATH]: path,
+      [ATTR_AIRWAY_EVENT_COUNT]: count,
     });
     logger.warn({ label, path, count }, "Unknown event label");
   }
@@ -148,8 +160,8 @@ function report(span: OtelSpan, logger: Logger, placed: PlacedEvents, scored: Sc
     const { computed, machine } = scored.ahi;
 
     span.addEvent("ingest.ahi_mismatch", {
-      "airway.ahi.computed_tenths": computed,
-      ...(machine === null ? {} : { "airway.ahi.machine_tenths": machine }),
+      [ATTR_AIRWAY_AHI_COMPUTED_TENTHS]: computed,
+      ...(machine === null ? {} : { [ATTR_AIRWAY_AHI_MACHINE_TENTHS]: machine }),
     });
     logger.warn({ computed, machine }, "AHI mismatch");
   }
@@ -171,13 +183,16 @@ export function scoreNight(
   const logger = ctx.logger.child({ module: "ingest.events", night: night.toString() });
 
   return inSpanAsync("ingest.events", (span) => {
-    span.setAttributes({ "airway.night": night.toString(), "airway.event_files": files.length });
+    span.setAttributes({
+      [ATTR_AIRWAY_NIGHT]: night.toString(),
+      [ATTR_AIRWAY_EVENT_FILES]: files.length,
+    });
 
     return ResultAsync.combine(files.map((file) => readEve(ctx, zone, file)))
       .orElse((error) => {
         span.addEvent("ingest.event_file_failed", {
-          "airway.file.path": error.path,
-          "error.type": error.kind,
+          [ATTR_AIRWAY_FILE_PATH]: error.path,
+          [ATTR_ERROR_TYPE]: error.kind,
         });
         logger.error({ error }, "EVE file failed to read or parse");
 
@@ -197,8 +212,8 @@ export function scoreNight(
         });
 
         span.setAttributes({
-          "airway.events": placed.events.length,
-          "airway.ahi_check": scored.ahi.outcome,
+          [ATTR_AIRWAY_EVENTS]: placed.events.length,
+          [ATTR_AIRWAY_AHI_CHECK]: scored.ahi.outcome,
         });
         report(span, logger, placed, scored);
 

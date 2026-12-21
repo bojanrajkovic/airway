@@ -5,6 +5,7 @@ import pMap from "p-map";
 import { FileKind } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
 import { nightFileType, NightFileType } from "@airway/edf/airsense";
+import { ATTR_AIRWAY_FILES, ATTR_AIRWAY_SKIPPED } from "../attributes.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { readFailed, type ReadFailed } from "./read.ts";
@@ -118,9 +119,9 @@ export function scanCpapData(ctx: AppContext): ResultAsync<Scan, ScanError> {
 
   return inSpanAsync("ingest.scan", (span) =>
     ResultAsync.fromPromise(walk(root), readFailed(root)).map((scan) => {
-      span.setAttribute("airway.files", scan.files.length);
+      span.setAttribute(ATTR_AIRWAY_FILES, scan.files.length);
       for (const reason of valuesOf(SkipReason)) {
-        span.setAttribute(`airway.skipped.${reason}`, scan.skipped[reason]);
+        span.setAttribute(ATTR_AIRWAY_SKIPPED(reason), scan.skipped[reason]);
       }
 
       return scan;

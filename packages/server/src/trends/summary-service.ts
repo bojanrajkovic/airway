@@ -24,6 +24,15 @@ import { isOneOf, valuesOf } from "@airway/contract/enum";
 import { samples } from "@airway/contract/registry/samples";
 import { toDisplay, type ColumnUnit } from "@airway/contract/registry/units";
 import type { ResultAsync } from "neverthrow";
+import {
+  ATTR_AIRWAY_SUMMARY_BUCKETS,
+  ATTR_AIRWAY_SUMMARY_CHANGES,
+  ATTR_AIRWAY_SUMMARY_NIGHTS,
+  ATTR_AIRWAY_SUMMARY_POOL,
+  ATTR_AIRWAY_SUMMARY_RECOMPUTED,
+  ATTR_AIRWAY_SUMMARY_STATUS,
+  ATTR_AIRWAY_SUMMARY_STEP,
+} from "../attributes.ts";
 import type { QueryRunner, RunError } from "../query/run.ts";
 import { storedUnit } from "@airway/edf/columns";
 import { inSpanAsync } from "../telemetry.ts";
@@ -286,7 +295,7 @@ export class SummaryService {
             this.home,
           );
 
-          span.setAttribute("airway.summary.status", summary.status);
+          span.setAttribute(ATTR_AIRWAY_SUMMARY_STATUS, summary.status);
 
           return summary;
         });
@@ -308,7 +317,7 @@ export class SummaryService {
               : [],
           );
 
-          span.setAttribute("airway.summary.changes", changes.length);
+          span.setAttribute(ATTR_AIRWAY_SUMMARY_CHANGES, changes.length);
 
           return changes;
         }),
@@ -329,11 +338,11 @@ export class SummaryService {
       const bounds = [from.toString(), to.toString()];
 
       span.setAttributes({
-        "airway.summary.pool": this.runner.pool,
-        "airway.summary.step": step,
-        "airway.summary.nights": from.until(to).days + 1,
-        "airway.summary.buckets": buckets.length,
-        "airway.summary.recomputed": cutBuckets.length,
+        [ATTR_AIRWAY_SUMMARY_POOL]: this.runner.pool,
+        [ATTR_AIRWAY_SUMMARY_STEP]: step,
+        [ATTR_AIRWAY_SUMMARY_NIGHTS]: from.until(to).days + 1,
+        [ATTR_AIRWAY_SUMMARY_BUCKETS]: buckets.length,
+        [ATTR_AIRWAY_SUMMARY_RECOMPUTED]: cutBuckets.length,
       });
 
       return this.runner

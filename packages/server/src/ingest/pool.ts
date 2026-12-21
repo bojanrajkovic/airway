@@ -3,6 +3,7 @@
 import { err, ResultAsync, type Result } from "neverthrow";
 import { Piscina } from "piscina";
 import { transformer } from "@airway/contract/transformer";
+import { ATTR_AIRWAY_NIGHT } from "../attributes.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { currentTraceparent, inSpanAsync } from "../telemetry.ts";
 import type { EdfFileError } from "./edf.ts";
@@ -81,7 +82,7 @@ export function createNightPool(
 
     run(task) {
       return inSpanAsync("ingest.night", (span) => {
-        span.setAttribute("airway.night", task.night.toString());
+        span.setAttribute(ATTR_AIRWAY_NIGHT, task.night.toString());
         const started = performance.now();
         const message: WorkerMessage = {
           kind: "night",

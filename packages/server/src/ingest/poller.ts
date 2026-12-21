@@ -3,6 +3,7 @@ import { metrics, type Gauge } from "@opentelemetry/api";
 import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
 import type pg from "pg";
+import { ATTR_AIRWAY_INGEST_POLL_OUTCOME } from "../attributes.ts";
 import { withAdvisoryLock, type LockFailure } from "../db/lock.ts";
 import { query, type QueryError } from "../db/query.ts";
 import type { Logger } from "../logger.ts";
@@ -192,10 +193,10 @@ async function poll(state: PollerState): Promise<PollOutcome["kind"]> {
       ),
     )
       .andTee(({ kind }) => {
-        span.setAttribute("airway.ingest.poll.outcome", kind);
+        span.setAttribute(ATTR_AIRWAY_INGEST_POLL_OUTCOME, kind);
       })
       .orTee(() => {
-        span.setAttribute("airway.ingest.poll.outcome", "failed");
+        span.setAttribute(ATTR_AIRWAY_INGEST_POLL_OUTCOME, "failed");
       }),
   ).match(
     (outcome) => {

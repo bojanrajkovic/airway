@@ -18,6 +18,14 @@ import { Granularity } from "@airway/contract/registry/define";
 import { desc, eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
+import {
+  ATTR_AIRWAY_CHANNEL,
+  ATTR_AIRWAY_DERIVED_VERSION,
+  ATTR_AIRWAY_FINDING_ROWS,
+  ATTR_AIRWAY_FINDING_SNAPSHOTS,
+  ATTR_AIRWAY_FINDING_TRUNCATED,
+  ATTR_AIRWAY_NOTE_ID,
+} from "../attributes.ts";
 import type { LinkError, ShortLinks } from "../links/short-links.ts";
 import type { Logger } from "../logger.ts";
 import { describeFailure } from "../notes/notes-service.ts";
@@ -166,7 +174,7 @@ export class FindingsService {
     signal: AbortSignal,
   ): ResultAsync<SavedFinding, FindingError> {
     return inSpanAsync("findings.save", (span) => {
-      span.setAttribute("airway.channel", author.channel);
+      span.setAttribute(ATTR_AIRWAY_CHANNEL, author.channel);
 
       return this.spec(shortCode)
         .andThen((spec) =>
@@ -207,10 +215,10 @@ export class FindingsService {
             const { rows, truncated } = snapshot.result;
 
             span.setAttributes({
-              "airway.note.id": note.id,
-              "airway.finding.rows": rows.length,
-              "airway.finding.truncated": truncated,
-              "airway.derived_version": snapshot.derivedVersion,
+              [ATTR_AIRWAY_NOTE_ID]: note.id,
+              [ATTR_AIRWAY_FINDING_ROWS]: rows.length,
+              [ATTR_AIRWAY_FINDING_TRUNCATED]: truncated,
+              [ATTR_AIRWAY_DERIVED_VERSION]: snapshot.derivedVersion,
             });
 
             return { note, rowCount: rows.length, truncated };
@@ -227,7 +235,7 @@ export class FindingsService {
    */
   get(id: number): ResultAsync<Finding, FindingError> {
     return inSpanAsync("findings.get", (span) => {
-      span.setAttribute("airway.note.id", id);
+      span.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
       return this.attempt(
         Promise.all([
@@ -253,7 +261,7 @@ export class FindingsService {
           return err(this.notFound());
         }
 
-        span.setAttribute("airway.finding.snapshots", rows.length);
+        span.setAttribute(ATTR_AIRWAY_FINDING_SNAPSHOTS, rows.length);
 
         return ok({ ...finding, snapshots: [newest, ...older] });
       });
@@ -266,7 +274,7 @@ export class FindingsService {
    */
   runNow(id: number, channel: Channel, signal: AbortSignal): ResultAsync<Snapshot, FindingError> {
     return inSpanAsync("findings.runNow", (span) => {
-      span.setAttributes({ "airway.note.id": id, "airway.channel": channel });
+      span.setAttributes({ [ATTR_AIRWAY_NOTE_ID]: id, [ATTR_AIRWAY_CHANNEL]: channel });
 
       return this.attempt(
         this.db
@@ -281,9 +289,9 @@ export class FindingsService {
         .andThen((spec) => this.run(spec, channel, signal))
         .map(({ snapshot }) => {
           span.setAttributes({
-            "airway.finding.rows": snapshot.result.rows.length,
-            "airway.finding.truncated": snapshot.result.truncated,
-            "airway.derived_version": snapshot.derivedVersion,
+            [ATTR_AIRWAY_FINDING_ROWS]: snapshot.result.rows.length,
+            [ATTR_AIRWAY_FINDING_TRUNCATED]: snapshot.result.truncated,
+            [ATTR_AIRWAY_DERIVED_VERSION]: snapshot.derivedVersion,
           });
 
           return snapshot;

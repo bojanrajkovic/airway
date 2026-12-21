@@ -9,6 +9,11 @@ import {
   type TableStatement,
   derivedTables,
 } from "@airway/contract/derived/ddl";
+import {
+  ATTR_AIRWAY_INGEST_NIGHTS_COMMITTED,
+  ATTR_AIRWAY_INGEST_NIGHTS_FAILED,
+  ATTR_AIRWAY_INGEST_NIGHTS_PLANNED,
+} from "../attributes.ts";
 import { withAdvisoryLock, type LockFailure } from "../db/lock.ts";
 import { query, type QueryError } from "../db/query.ts";
 import type { Logger } from "../logger.ts";
@@ -270,9 +275,9 @@ export function rebuild(
         .andThen((summary) => swap(client, logger).map(() => summary)),
     ).map((summary) => {
       span.setAttributes({
-        "airway.ingest.nights_planned": summary.planned,
-        "airway.ingest.nights_committed": summary.committed,
-        "airway.ingest.nights_failed": summary.failed.length,
+        [ATTR_AIRWAY_INGEST_NIGHTS_PLANNED]: summary.planned,
+        [ATTR_AIRWAY_INGEST_NIGHTS_COMMITTED]: summary.committed,
+        [ATTR_AIRWAY_INGEST_NIGHTS_FAILED]: summary.failed.length,
       });
       logger.info({ ...summary, failed: summary.failed.map(String) }, "derived rebuilt");
 

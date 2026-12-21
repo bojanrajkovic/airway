@@ -10,6 +10,7 @@ import { possiblyCorrupted } from "@airway/contract/derived/nights";
 import { recomputePeriodPercentiles } from "@airway/contract/derived/percentiles";
 import type { FileRow } from "@airway/contract/derived/rows";
 import { FileChecksum } from "@airway/contract/derived/values";
+import { ATTR_AIRWAY_NIGHT, ATTR_AIRWAY_NIGHTS, ATTR_AIRWAY_ROWS } from "../attributes.ts";
 import { inTransaction, type WriteError } from "../db/transaction.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { binaryCopy, BREATH_COLUMNS, breathRows, SAMPLE_COLUMNS, sampleRows } from "./copy.ts";
@@ -143,7 +144,7 @@ export function writeNight(
   };
 
   return inSpanAsync("ingest.write_night", (span) => {
-    span.setAttribute("airway.night", night);
+    span.setAttribute(ATTR_AIRWAY_NIGHT, night);
 
     return inTransaction(client, schema, async () => {
       const columns = Object.keys(nightRow);
@@ -257,7 +258,7 @@ export function writeNight(
     }).map((written) => {
       span.setAttributes(
         Object.fromEntries(
-          Object.entries(written).map(([table, n]) => [`airway.rows.${table}`, n]),
+          Object.entries(written).map(([table, n]) => [ATTR_AIRWAY_ROWS(table), n]),
         ),
       );
 
@@ -277,7 +278,7 @@ export function writePercentiles(
   nights: readonly [Temporal.PlainDate, ...Temporal.PlainDate[]],
 ): ResultAsync<void, WriteError> {
   return inSpanAsync("ingest.write_percentiles", (span) => {
-    span.setAttribute("airway.nights", nights.length);
+    span.setAttribute(ATTR_AIRWAY_NIGHTS, nights.length);
 
     return inTransaction(client, schema, async () => {
       await client.query(recomputePeriodPercentiles(schema, nights));

@@ -3,6 +3,7 @@ import { err, errAsync, ok, okAsync, ResultAsync, type Result } from "neverthrow
 import type { DeviceRow } from "@airway/contract/derived/rows";
 import { FileChecksum } from "@airway/contract/derived/values";
 import { checkCompanion } from "@airway/edf/checksum";
+import { ATTR_AIRWAY_DEVICE_MODEL, ATTR_AIRWAY_FILE_CHECKSUM } from "../attributes.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { isNotFound, readCpapFile, type ReadFailed } from "./read.ts";
@@ -66,8 +67,8 @@ export function readIdentification(
       )
       .map((identification) => {
         span.setAttributes({
-          "airway.device.model": identification.device.model,
-          "airway.file.checksum": identification.check,
+          [ATTR_AIRWAY_DEVICE_MODEL]: identification.device.model,
+          [ATTR_AIRWAY_FILE_CHECKSUM]: identification.check,
         });
 
         return identification;

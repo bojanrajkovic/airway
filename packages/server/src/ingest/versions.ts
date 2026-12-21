@@ -5,6 +5,13 @@ import pMap from "p-map";
 import type { FileRow } from "@airway/contract/derived/rows";
 import { FileKind } from "@airway/contract/derived/values";
 import { recordBytes, type EdfFileHeaders } from "@airway/edf/header";
+import {
+  ATTR_AIRWAY_FILES_READY,
+  ATTR_AIRWAY_FILES_REJECTED,
+  ATTR_AIRWAY_FILES_UNCHANGED,
+  ATTR_AIRWAY_FILES_WAITING,
+  ATTR_AIRWAY_FILE_PATH,
+} from "../attributes.ts";
 import type { Logger } from "../logger.ts";
 import type { AppContext } from "../runtime/context.ts";
 import { inSpanAsync } from "../telemetry.ts";
@@ -81,10 +88,10 @@ export function checkVersions(
   return inSpanAsync("ingest.readiness", (span) =>
     ResultAsync.fromSafePromise(sort(ctx, seen, scan, inputs)).map((states) => {
       span.setAttributes({
-        "airway.files.ready": states.ready.length,
-        "airway.files.unchanged": states.unchanged.length,
-        "airway.files.waiting": states.waiting.length,
-        "airway.files.rejected": states.rejected.length,
+        [ATTR_AIRWAY_FILES_READY]: states.ready.length,
+        [ATTR_AIRWAY_FILES_UNCHANGED]: states.unchanged.length,
+        [ATTR_AIRWAY_FILES_WAITING]: states.waiting.length,
+        [ATTR_AIRWAY_FILES_REJECTED]: states.rejected.length,
       });
 
       return states;
@@ -333,7 +340,7 @@ function logRejection(
  */
 function hash(ctx: AppContext, path: string): ResultAsync<string, HashError> {
   return inSpanAsync("ingest.hash", (span) => {
-    span.setAttribute("airway.file.path", path);
+    span.setAttribute(ATTR_AIRWAY_FILE_PATH, path);
 
     return ResultAsync.fromPromise(
       readFile(join(ctx.config.cpapDataPath, path))
