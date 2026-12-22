@@ -1,7 +1,7 @@
 // Runs read-only SQL for builder queries and raw SQL. docs/query.md (Running SQL) describes the
 // transaction, cancellation, and the errors.
 import { trace } from "@opentelemetry/api";
-import { err, ok, ResultAsync, type Result } from "neverthrow";
+import { err, ok, ResultAsync } from "neverthrow";
 import pg from "pg";
 import type { Cell } from "@airway/contract/api/query";
 import { ATTR_DB_CLIENT_CONNECTION_POOL_NAME } from "../attributes.ts";
@@ -18,31 +18,37 @@ export type QueryPool = "api" | "agent";
 /** Holds the rows of one statement, each an array with one cell per field. */
 export type StatementResult = pg.QueryArrayResult<Cell[]>;
 
-export type RunError =
-  /** Postgres rejected or failed a statement. `message` is safe to show to the caller. */
-  | { kind: "sql_error"; message: string }
+/** Holds the result of a run that succeeded. */
+export type Ran<T> = { kind: "ran"; result: T };
+
+/** Holds one result per statement. For two statements, `results` is a pair. */
+export type Results<S extends readonly Statement[]> = {
+  kind: "ran";
+  results: { [K in keyof S]: StatementResult };
+};
+
+/** Reports why a run has no result. `QueryRunner` logs each `RunRefused` before returning it. */
+export type RunRefused =
+  /**
+   * Postgres rejected or failed a statement, or returned a value that its type can't represent.
+   * `message` is safe to show to the caller. `code` is Postgres's SQLSTATE. It's undefined when the
+   * error is about a value that its type can't represent.
+   */
+  | { kind: "sql_error"; code: string | undefined; message: string }
   /** A statement ran past the pool's statement timeout. */
   | { kind: "timeout" }
   /** The caller's signal aborted. */
-  | { kind: "cancelled" }
-  /**
-   * The query failed for one of these reasons:
-   *
-   * - The pool couldn't provide a connection.
-   * - The connection dropped.
-   * - Postgres ended the session.
-   * - Postgres ran out of connection slots.
-   * - A standby cancelled the query.
-   *
-   * `UNAVAILABLE` in `query.ts` matches the SQLSTATE codes.
-   */
-  | { kind: "unavailable"; cause: unknown };
+  | { kind: "cancelled" };
 
 // Postgres reports a statement timeout with this code.
 const QUERY_CANCELED = "57014";
 
-/** Returns the `RunError` for an error that a statement threw. */
-export function classify(error: unknown, aborted: boolean): RunError {
+/**
+ * Returns the `RunRefused` for an error that a statement threw. Throws when the database is
+ * unavailable. The error is `ConnectionFailed` if the connection closed, or Postgres's own error
+ * otherwise.
+ */
+export function classify(error: unknown, aborted: boolean): RunRefused {
   if (aborted) {
     return { kind: "cancelled" };
   }
@@ -52,18 +58,21 @@ export function classify(error: unknown, aborted: boolean): RunError {
       return { kind: "timeout" };
     }
 
-    return errorKind(error) === "unavailable"
-      ? { kind: "unavailable", cause: error }
-      : { kind: "sql_error", message: error.message };
+    if (errorKind(error) === "unavailable") {
+      throw error;
+    }
+
+    return { kind: "sql_error", code: error.code, message: error.message };
   }
 
   // A parser in pools.ts throws this for a value that its type can't represent, such as
   // `infinity`. Casting the column to text returns the value as text.
   if (error instanceof RangeError) {
-    return { kind: "sql_error", message: error.message };
+    return { kind: "sql_error", code: undefined, message: error.message };
   }
 
-  return { kind: "unavailable", cause: error };
+  // pg throws a plain `Error` when the connection closes during a statement.
+  throw new ConnectionFailed("connection_lost", { cause: error });
 }
 
 /**
@@ -79,24 +88,16 @@ export type Capped<Row> = { rows: Row[]; truncated: boolean };
 export const capRows = <Row>(rows: Row[], cap: number): Capped<Row> =>
   rows.length > cap ? { rows: rows.slice(0, cap), truncated: true } : { rows, truncated: false };
 
-function logError(log: Logger, error: RunError): void {
-  switch (error.kind) {
+function logRefused(log: Logger, refused: RunRefused): void {
+  switch (refused.kind) {
     case "sql_error":
-      log.info({ reason: error.message }, "statement failed");
+      log.info({ code: refused.code, reason: refused.message }, "statement failed");
       break;
     case "cancelled":
       log.info("query cancelled");
       break;
     case "timeout":
       log.warn("statement timed out");
-      break;
-    case "unavailable":
-      log.error(
-        { err: error.cause },
-        error.cause instanceof ConnectionFailed && error.cause.reason === "no_free_connection"
-          ? "no free connection"
-          : "database unavailable",
-      );
       break;
   }
 }
@@ -105,13 +106,10 @@ function logError(log: Logger, error: RunError): void {
 // check and keeps it narrowed across an await.
 const isAborted = (signal: AbortSignal): boolean => signal.aborted;
 
-/** Borrows a connection from `pool`, or returns `cancelled` once `signal` aborts. */
-async function borrow(
-  pool: pg.Pool,
-  signal: AbortSignal,
-): Promise<Result<pg.PoolClient, RunError>> {
+/** Borrows a connection from `pool`, or returns undefined once `signal` aborts. */
+async function borrow(pool: pg.Pool, signal: AbortSignal): Promise<pg.PoolClient | undefined> {
   if (isAborted(signal)) {
-    return err({ kind: "cancelled" });
+    return undefined;
   }
 
   const connecting = pool.connect();
@@ -128,10 +126,8 @@ async function borrow(
   try {
     const client = await Promise.race([connecting, aborted]);
     if (client !== undefined && !isAborted(signal)) {
-      return ok(client);
+      return client;
     }
-  } catch (cause) {
-    return err({ kind: "unavailable", cause });
   } finally {
     waiting.abort();
   }
@@ -144,7 +140,7 @@ async function borrow(
     () => undefined,
   );
 
-  return err({ kind: "cancelled" });
+  return undefined;
 }
 
 /**
@@ -154,7 +150,7 @@ async function borrow(
 async function transact(
   client: pg.PoolClient,
   { statements, signal }: { statements: readonly Statement[]; signal: AbortSignal },
-): Promise<Result<StatementResult[], RunError>> {
+): Promise<Results<readonly Statement[]> | RunRefused> {
   // The abort listener runs outside this call's context, so take the span now.
   const span = trace.getActiveSpan();
   // If a statement is running, `client.end()` destroys the socket, so `client.query` rejects at once.
@@ -173,7 +169,7 @@ async function transact(
     const results: StatementResult[] = [];
     for (const { text, values = [] } of statements) {
       if (isAborted(signal)) {
-        return err({ kind: "cancelled" });
+        return { kind: "cancelled" };
       }
 
       // The extended protocol rejects a text that contains more than one statement. pg reads
@@ -188,9 +184,9 @@ async function transact(
       results.push(await client.query<Cell[]>(config));
     }
 
-    return isAborted(signal) ? err({ kind: "cancelled" }) : ok(results);
+    return isAborted(signal) ? { kind: "cancelled" } : { kind: "ran", results };
   } catch (error) {
-    return err(classify(error, isAborted(signal)));
+    return classify(error, isAborted(signal));
   } finally {
     signal.removeEventListener("abort", close);
 
@@ -207,9 +203,6 @@ async function transact(
     client.release(isAborted(signal) || !healthy);
   }
 }
-
-/** Resolves to one result per statement, so a call with two statements returns a pair. */
-type Results<S extends readonly Statement[]> = { [K in keyof S]: StatementResult };
 
 /** Runs statements on one read pool. A service takes a `QueryRunner` instead of the pools. */
 export class QueryRunner {
@@ -230,21 +223,39 @@ export class QueryRunner {
    *
    * When `signal` aborts, `run` closes the connection and returns `cancelled`. Postgres ends the
    * running statement within about a second.
+   *
+   * `run` logs each `RunRefused` that it returns. When the database is unavailable, it throws
+   * without logging, and the code that catches the error logs it.
    */
-  run<const S extends readonly Statement[]>(
+  async run<const S extends readonly Statement[]>(
     statements: S,
     signal: AbortSignal,
-  ): ResultAsync<Results<S>, RunError> {
+  ): Promise<Results<S> | RunRefused> {
     currentSpan().setAttribute(ATTR_DB_CLIENT_CONNECTION_POOL_NAME, this.name);
 
-    return (
-      new ResultAsync(borrow(this.pool, signal))
-        .andThen((client) => new ResultAsync(transact(client, { statements, signal })))
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- transact returns one result per statement
-        .map((results) => results as Results<S>)
-        .orTee((error) => {
-          logError(this.logger, error);
-        })
-    );
+    const client = await borrow(this.pool, signal);
+    const outcome =
+      client === undefined
+        ? ({ kind: "cancelled" } as const)
+        : await transact(client, { statements, signal });
+
+    if (outcome.kind !== "ran") {
+      logRefused(this.logger, outcome);
+
+      return outcome;
+    }
+
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- transact returns one result per statement
+    return outcome as Results<S>;
   }
 }
+
+/** Calls `runner.run` and converts the outcome to a `Result`. A `RunRefused` becomes an `Err`. */
+export const runAsResult = <const S extends readonly Statement[]>(
+  runner: QueryRunner,
+  statements: S,
+  signal: AbortSignal,
+): ResultAsync<Results<S>["results"], RunRefused> =>
+  ResultAsync.fromSafePromise(runner.run(statements, signal)).andThen((outcome) =>
+    outcome.kind === "ran" ? ok(outcome.results) : err(outcome),
+  );

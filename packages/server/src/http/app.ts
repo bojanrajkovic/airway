@@ -6,6 +6,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { trpcServer } from "@hono/trpc-server";
 import { Hono, type Context } from "hono";
 import { requireAuthor, type AuthorEnv } from "../auth/middleware.ts";
+import { errorKind } from "../db/query.ts";
 import { routes as mcpRoutes } from "../mcp/routes.ts";
 import type { McpChannel, WebChannel } from "../runtime/channel.ts";
 import type { CoreModule } from "../runtime/core.ts";
@@ -64,7 +65,9 @@ export function createApp(
   app.onError((error, c) => {
     log.error({ err: error, method: c.req.method }, "request failed");
 
-    return c.text("Internal Server Error", 500);
+    return errorKind(error) === "unavailable"
+      ? c.text("Service Unavailable", 503)
+      : c.text("Internal Server Error", 500);
   });
 
   app.get("/healthz", (c) => c.json({ status: "ok" }));

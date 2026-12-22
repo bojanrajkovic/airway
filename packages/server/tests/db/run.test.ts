@@ -1,6 +1,7 @@
 import pg from "pg";
 import { describe, expect, test } from "vitest";
-import { capRows, classify, wrapStatement, type RunError } from "../../src/db/run.ts";
+import { ConnectionFailed } from "../../src/db/query.ts";
+import { capRows, classify, wrapStatement, type RunRefused } from "../../src/db/run.ts";
 
 /** Builds the error that pg throws for a Postgres error with `code`. */
 function databaseError(message: string, code: string): pg.DatabaseError {
@@ -33,73 +34,68 @@ describe("capRows", () => {
 
 describe("classify", () => {
   const dropped = new Error("Connection terminated unexpectedly");
-  const terminated = databaseError("terminating connection due to administrator command", "57P01");
-  const full = databaseError("sorry, too many clients already", "53300");
-  const conflict = databaseError("canceling statement due to conflict with recovery", "40001");
-  const deadlock = databaseError("canceling statement due to conflict with recovery", "40P01");
 
-  test.for<[string, unknown, boolean, RunError]>([
+  test.for<[string, unknown, boolean, RunRefused]>([
     [
-      "a Postgres error is a SQL error with its message",
+      "returns a SQL error with the code and message of a Postgres error",
       databaseError('relation "nigths" does not exist', "42P01"),
       false,
-      { kind: "sql_error", message: 'relation "nigths" does not exist' },
+      { kind: "sql_error", code: "42P01", message: 'relation "nigths" does not exist' },
     ],
     [
-      "a cancelled statement is a timeout when the caller didn't abort",
+      "returns a timeout for a cancelled statement when the caller didn't abort",
       databaseError("canceling statement due to statement timeout", "57014"),
       false,
       { kind: "timeout" },
     ],
     [
-      "a dropped connection is cancelled when the caller aborted",
+      "returns cancelled for a dropped connection when the caller aborted",
       dropped,
       true,
       { kind: "cancelled" },
     ],
     [
-      "a value that a parser refuses is a SQL error",
+      "returns a SQL error without a code for a value that a parser rejects",
       new RangeError("int8 value is outside JavaScript's safe integer range"),
       false,
-      { kind: "sql_error", message: "int8 value is outside JavaScript's safe integer range" },
+      {
+        kind: "sql_error",
+        code: undefined,
+        message: "int8 value is outside JavaScript's safe integer range",
+      },
     ],
     [
-      "a terminated backend is unavailable",
-      terminated,
-      false,
-      { kind: "unavailable", cause: terminated },
-    ],
-    [
-      "a server with no connection slots left is unavailable",
-      full,
-      false,
-      { kind: "unavailable", cause: full },
-    ],
-    [
-      "an out-of-memory error is a SQL error with Postgres's message",
+      "returns a SQL error with Postgres's message for an out-of-memory error",
       databaseError("out of memory", "53200"),
       false,
-      { kind: "sql_error", message: "out of memory" },
-    ],
-    [
-      "a query that a standby cancels is unavailable",
-      conflict,
-      false,
-      { kind: "unavailable", cause: conflict },
-    ],
-    [
-      "a query that a standby cancels to end a deadlock is unavailable",
-      deadlock,
-      false,
-      { kind: "unavailable", cause: deadlock },
-    ],
-    [
-      "a dropped connection is unavailable",
-      dropped,
-      false,
-      { kind: "unavailable", cause: dropped },
+      { kind: "sql_error", code: "53200", message: "out of memory" },
     ],
   ])("%s", ([, error, aborted, expected]) => {
     expect(classify(error, aborted)).toEqual(expected);
+  });
+
+  test.for([
+    ["a terminated backend", "terminating connection due to administrator command", "57P01"],
+    ["a server with no connection slots left", "sorry, too many clients already", "53300"],
+    [
+      "a query that a standby cancels",
+      "canceling statement due to conflict with recovery",
+      "40001",
+    ],
+    [
+      "a query that a standby cancels to end a deadlock",
+      "canceling statement due to conflict with recovery",
+      "40P01",
+    ],
+  ] as const)("throws Postgres's error for %s", ([, message, code]) => {
+    const error = databaseError(message, code);
+
+    expect(() => classify(error, false)).toThrow(error);
+  });
+
+  test("throws ConnectionFailed for a dropped connection", () => {
+    expect(() => classify(dropped, false)).toThrow(
+      new ConnectionFailed("connection_lost", { cause: dropped }),
+    );
   });
 });

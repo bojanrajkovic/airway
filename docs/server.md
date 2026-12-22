@@ -178,7 +178,7 @@ Each pool sets its own parsers and leaves pg's global `types` unchanged, so othe
 - `/assets/*` serves the web build's hashed files and returns 404 for a file that's missing.
 - `GET` for a root-level `.png`, `.svg`, or `.webmanifest` file, such as `/icon-192.png`, serves the file from the web app's `public/` folder and returns 404 for a file that's missing ([Home screen](web.md#home-screen)).
 - Any other `GET` returns `index.html` with a fresh nonce in place of the placeholder. A deep link such as `/explore?q=…` loads the web app, which reads the URL.
-- The `onError` handler logs an unhandled error and returns a plain-text 500 response without the error's details.
+- The `onError` handler logs an unhandled error and returns a plain-text response without the error's details. The status is 503 if `errorKind(error)` returns `unavailable`, or 500 for any other error.
 
 Each module that serves HTTP exports `routes(…): Hono` from its own folder. `routes(…)` takes the services and other values that the module's routes use. `createApp` mounts each module's routes with `app.route(path, routes(…))` before it adds the deep-link fallback. MCP's `routes(logger, services)` in `src/mcp/routes.ts` takes the root logger and the MCP channel's services, and `createApp` mounts it at `/mcp` ([MCP](mcp.md)). The waveform module's `routes(services)` in `src/waveform/routes.ts` takes the web channel's services, and `createApp` mounts it at `/recordings` ([Waveforms](waveforms.md#recording-files)). A module's middleware stays inside its own sub-app. The one exception is `requireAuthor`. `createApp` itself mounts `requireAuthor` on `/trpc/*`, `/recordings/*`, and `/mcp`, so every route under those paths runs it ([Auth](auth.md)).
 
@@ -197,7 +197,7 @@ Every procedure builds on `procedure` from `src/trpc/init.ts`. Its `ctx` has:
 - `signal`: a signal that aborts when the client disconnects
 - `log`: a child logger bound to `module: "trpc"` and the procedure's path
 
-A procedure is a controller: it parses input, calls a service, and maps the result. The link, history, and notes services don't depend on tRPC, so the procedure maps their outcomes. A method that can refuse a call or find nothing returns a union of outcomes, and each outcome has a `kind`. When the method succeeds, the procedure returns the data. For any other outcome, it throws a `TRPCError`:
+A procedure is a controller: it parses input, calls a service, and maps the result. A service doesn't depend on tRPC, so the procedure maps the service's outcomes. A method that can refuse a call or find nothing returns a union of outcomes, and each outcome has a `kind`. When the method succeeds, the procedure returns the data. For any other outcome, it throws a `TRPCError`:
 
 ```ts
 export const linksRouter = router({
@@ -212,21 +212,20 @@ export const linksRouter = router({
 });
 ```
 
-Each of the other services returns a `Result` with its own error union. `toTRPC(result, codeFor)` in `src/trpc/errors.ts` returns the `Ok` value, or throws a `TRPCError` with the code that `codeFor` returns for the error. Each service has one `codeFor` that covers its whole union, so the build fails on a new error case until `codeFor` maps that case.
+The run, findings, and waveform services return a `Result` instead, and each has its own error union. `toTRPC(result, codeFor)` in `src/trpc/errors.ts` returns the `Ok` value, or throws a `TRPCError` with the code that `codeFor` returns for the error. Each service has one `codeFor` that covers its whole union, so the build fails on a new error case until `codeFor` maps that case.
 
 If the error has a `message`, `toTRPC` copies it into the `TRPCError`, and tRPC sends it to the client. For a SQL error, the message is the one that Postgres returned. For an error that has no `message`, the client receives only the code. The service has already logged the failure ([Observability](observability.md#errors)).
 
 When a procedure throws an error that isn't a `TRPCError`, a middleware in `src/trpc/init.ts` logs the error with the message "procedure failed". It responds with `SERVICE_UNAVAILABLE` if `errorKind(error)` returns `unavailable`, or with `INTERNAL_SERVER_ERROR` for any other error. The client receives only the code.
 
-The query, SQL, and link procedures map their services' errors to these codes:
+The query, SQL, summary, link, and status procedures map their services' outcomes to these codes:
 
-| Error | Code |
+| Outcome | Code |
 |---|---|
 | `sql_error` from `sql.run`, whose SQL the caller wrote | `BAD_REQUEST` |
 | `sql_error` from a builder query, whose SQL the server compiled | `INTERNAL_SERVER_ERROR` |
 | `timeout` | `TIMEOUT` |
 | `cancelled` | `CLIENT_CLOSED_REQUEST` |
-| `unavailable` | `SERVICE_UNAVAILABLE` |
 | an unknown short code | `NOT_FOUND` |
 
 The notes procedures map the notes service's outcomes ([Notes](notes.md#checks)):
@@ -242,6 +241,7 @@ The findings procedures map the findings service's errors ([Notes](notes.md#find
 |---|---|
 | `invalid`, with the service's message | `BAD_REQUEST` |
 | `not_found` | `NOT_FOUND` |
+| `unavailable` | `SERVICE_UNAVAILABLE` |
 
 `waveform.night` maps the waveform service's `not_found` to `NOT_FOUND` ([Waveforms](waveforms.md#night-overview)). Query errors map as in the first table, with `INTERNAL_SERVER_ERROR` for `sql_error`.
 
@@ -297,7 +297,7 @@ MCP's `save_finding` calls the findings service directly, so the table lists onl
 
 `age` holds whole years and months. It replaces the birth date, because a name and a birth date together identify a minor. Before the first import, `deviceModel`, `nights`, and `derivedVersion` are null.
 
-The MCP instructions state the same name, age, rule set, and device model ([MCP](mcp.md#instructions)). When airway can't read the imported data, `app.status` returns an error, and the instructions tell the agent that the read failed.
+The MCP instructions state the same name, age, rule set, and device model ([MCP](mcp.md#instructions)). When airway can't read the imported data, `app.status` returns an error. The instructions tell the agent that the read failed. If the read threw an error, `StatusService.readForAgent` logs it. A missing table (`42P01`) or a missing schema (`3F000`) means that nothing has been imported yet, and any other Postgres error is a failed read.
 
 ## The web build
 

@@ -13,6 +13,10 @@ const code = (error: FindingError): TRPC_ERROR_CODE_KEY => {
     return "BAD_REQUEST";
   }
 
+  if (error.kind === "unavailable") {
+    return "SERVICE_UNAVAILABLE";
+  }
+
   return error.kind === "not_found" ? "NOT_FOUND" : runError(error);
 };
 

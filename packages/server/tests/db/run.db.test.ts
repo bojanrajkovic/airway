@@ -1,8 +1,12 @@
+import { once } from "node:events";
+import { connect, createServer } from "node:net";
 import { test } from "@airway/testing/postgres";
 import { pino } from "pino";
-import { afterEach, describe, expect } from "vitest";
+import { afterEach, describe, expect, onTestFinished } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
+import { ConnectionFailed, errorKind } from "../../src/db/query.ts";
 import { QueryRunner, type Statement } from "../../src/db/run.ts";
+import { ran } from "../support/run.ts";
 
 type Harness = { db: Pools; runner: QueryRunner; lines: unknown[] };
 
@@ -27,13 +31,46 @@ afterEach(async () => {
   pools = undefined;
 });
 
+/**
+ * Listens on a local port and forwards each connection to `databaseUrl`'s server. Closes a
+ * connection when its client sends `pg_sleep`. Returns `databaseUrl` with the proxy's host and port.
+ */
+async function droppingProxy(databaseUrl: string): Promise<string> {
+  const { hostname, port } = new URL(databaseUrl);
+  const server = createServer((client) => {
+    const upstream = connect(Number(port), hostname);
+    client.on("data", (bytes) => {
+      if (bytes.includes("pg_sleep")) {
+        client.destroy();
+        upstream.destroy();
+      } else {
+        upstream.write(bytes);
+      }
+    });
+    upstream.pipe(client);
+    client.on("error", () => undefined);
+    upstream.on("error", () => undefined);
+  }).listen(0, "127.0.0.1");
+  onTestFinished(() => {
+    server.close();
+  });
+  await once(server, "listening");
+
+  const address = server.address();
+  const url = new URL(databaseUrl);
+  url.hostname = "127.0.0.1";
+  url.port = typeof address === "object" && address !== null ? String(address.port) : "";
+
+  return url.href;
+}
+
 const never = (): AbortSignal => new AbortController().signal;
 
 /** Runs `statements` and returns each statement's rows, or throws on an error. */
 async function rowsOf(runner: QueryRunner, ...statements: Statement[]): Promise<unknown[][][]> {
-  const results = await runner.run(statements, never());
+  const { results } = ran(await runner.run(statements, never()));
 
-  return results._unsafeUnwrap().map((result) => result.rows);
+  return results.map((result) => result.rows);
 }
 
 /** Returns the backend process ID of the api pool's connection. */
@@ -87,8 +124,9 @@ describe("QueryRunner.run", () => {
       never(),
     );
 
-    expect(result._unsafeUnwrapErr()).toEqual({
+    expect(result).toEqual({
       kind: "sql_error",
+      code: "25006",
       message: "cannot execute INSERT in a read-only transaction",
     });
     expect(await rowsOf(runner, { text: "select count(*) from public.scratch" })).toEqual([[[0]]]);
@@ -99,8 +137,9 @@ describe("QueryRunner.run", () => {
 
     const result = await runner.run([{ text: "select 1; select 2" }], never());
 
-    expect(result._unsafeUnwrapErr()).toEqual({
+    expect(result).toEqual({
       kind: "sql_error",
+      code: "42601",
       message: "cannot insert multiple commands into a prepared statement",
     });
   });
@@ -131,7 +170,7 @@ describe("QueryRunner.run", () => {
 
     const result = await runner.run([{ text: "select pg_sleep(5)" }], never());
 
-    expect(result._unsafeUnwrapErr()).toEqual({ kind: "timeout" });
+    expect(result).toEqual({ kind: "timeout" });
     expect(await backendOf(runner)).toBe(backend);
   });
 
@@ -143,7 +182,7 @@ describe("QueryRunner.run", () => {
 
     const result = await runner.run([{ text: "select pg_sleep(30)" }], AbortSignal.timeout(100));
 
-    expect(result._unsafeUnwrapErr()).toEqual({ kind: "cancelled" });
+    expect(result).toEqual({ kind: "cancelled" });
     // Postgres checks for a closed connection once a second, so the backend can take up to a second
     // to exit.
     await expect
@@ -169,7 +208,7 @@ describe("QueryRunner.run", () => {
 
     const result = await runner.run([{ text: "select 1" }], AbortSignal.abort());
 
-    expect(result._unsafeUnwrapErr()).toEqual({ kind: "cancelled" });
+    expect(result).toEqual({ kind: "cancelled" });
     expect(db.api.totalCount).toBe(0);
   });
 
@@ -185,7 +224,7 @@ describe("QueryRunner.run", () => {
     const pending = runner.run([{ text: "select 1" }], caller.signal);
     caller.abort();
 
-    expect((await pending)._unsafeUnwrapErr()).toEqual({ kind: "cancelled" });
+    expect(await pending).toEqual({ kind: "cancelled" });
     for (const client of held) {
       client.release();
     }
@@ -193,13 +232,13 @@ describe("QueryRunner.run", () => {
     expect(await rowsOf(runner, { text: "select 1" })).toEqual([[[1]]]);
   });
 
-  test("returns unavailable when Postgres terminates the backend, and replaces the connection", async ({
+  test("throws Postgres's error when Postgres terminates the backend, and replaces the connection", async ({
     databaseUrl,
   }) => {
     const { db, runner } = harness(databaseUrl);
     const backend = await backendOf(runner);
 
-    const pending = runner.run([{ text: "select pg_sleep(5)" }], never());
+    const failed = runner.run([{ text: "select pg_sleep(5)" }], never()).catch(errorKind);
     // Polls until the sleep is running, so the backend dies during the statement.
     await expect
       .poll(async () => {
@@ -212,31 +251,46 @@ describe("QueryRunner.run", () => {
       })
       .toBe(1);
 
-    expect((await pending)._unsafeUnwrapErr()).toMatchObject({ kind: "unavailable" });
+    expect(await failed).toBe("unavailable");
     expect(await backendOf(runner)).not.toBe(backend);
   });
 
-  test("returns unavailable when the database can't be reached", async () => {
+  test("throws ConnectionFailed when the connection drops during a statement", async ({
+    databaseUrl,
+  }) => {
+    const { runner, lines } = harness(await droppingProxy(databaseUrl));
+
+    const running = runner.run([{ text: "select pg_sleep(30)" }], never());
+
+    await expect(running).rejects.toThrow(ConnectionFailed);
+    await expect(running).rejects.toMatchObject({ reason: "connection_lost" });
+    expect(lines).toEqual([]);
+  });
+
+  test("throws ConnectionFailed without logging when the database can't be reached", async () => {
     // Port 1 is closed, so the connection fails.
     const { runner, lines } = harness("postgres://airway:secret@127.0.0.1:1/airway");
 
-    const result = await runner.run([{ text: "select 1" }], never());
+    const running = runner.run([{ text: "select 1" }], never());
 
-    expect(result._unsafeUnwrapErr()).toMatchObject({ kind: "unavailable" });
-    expect(lines).toMatchObject([{ msg: "database unavailable" }]);
+    await expect(running).rejects.toThrow(ConnectionFailed);
+    await expect(running).rejects.toMatchObject({ reason: "connect_failed" });
+    expect(lines).toEqual([]);
   });
 
-  test('returns unavailable and logs "no free connection" when callers hold every connection', async ({
+  test('throws the "no free connection" error when callers hold every connection', async ({
     databaseUrl,
   }) => {
-    const { db, runner, lines } = harness(databaseUrl, { connectionTimeoutMillis: 200 });
+    const { db, runner } = harness(databaseUrl, { connectionTimeoutMillis: 200 });
     db.api.options.max = 1;
     const held = await db.api.connect();
 
-    const result = await runner.run([{ text: "select 1" }], never());
-    held.release();
+    const running = runner.run([{ text: "select 1" }], never());
 
-    expect(result._unsafeUnwrapErr()).toMatchObject({ kind: "unavailable" });
-    expect(lines).toMatchObject([{ msg: "no free connection" }]);
+    try {
+      await expect(running).rejects.toThrow("no free connection");
+    } finally {
+      held.release();
+    }
   });
 });

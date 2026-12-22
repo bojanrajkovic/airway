@@ -1,6 +1,7 @@
 import { test } from "@airway/testing/postgres";
 import { onTestFinished, expect } from "vitest";
 import { testCore, testDb, testServices } from "../support/core.ts";
+import { ran } from "../support/run.ts";
 
 /**
  * Runs a query through a channel's `SqlService` and returns the rows, which hold the connection's
@@ -18,7 +19,7 @@ async function poolOf(databaseUrl: string, channel: "web" | "mcp"): Promise<unkn
     signal: new AbortController().signal,
   });
 
-  return result._unsafeUnwrap().rows;
+  return ran(result).result.rows;
 }
 
 test("runs the web channel's queries on the api pool", async ({ databaseUrl }) => {

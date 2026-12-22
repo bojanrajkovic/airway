@@ -10,6 +10,7 @@ import { afterAll, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 import { QueryRunner } from "../../src/db/run.ts";
 import { SummaryService } from "../../src/trends/summary-service.ts";
+import { ran } from "../support/run.ts";
 
 const ZONE = "America/New_York";
 const date = (text: string): Temporal.PlainDate => Temporal.PlainDate.from(text);
@@ -78,7 +79,7 @@ async function weeks(databaseUrl: string, to: Temporal.PlainDate): Promise<Summa
     new AbortController().signal,
   );
 
-  return result._unsafeUnwrap().buckets;
+  return ran(result).result.buckets;
 }
 
 const inFirstWeek = rows.nights.filter(
@@ -158,11 +159,11 @@ describe("SummaryService.range", { timeout: 30_000 }, () => {
       new AbortController().signal,
     );
 
-    expect(result._unsafeUnwrap().link).toBe(
+    expect(ran(result).result.link).toBe(
       "https://airway.example.test/trends/night/2030-01-07/2030-01-15",
     );
-    expect(result._unsafeUnwrap().buckets).toHaveLength(9);
-    expect(result._unsafeUnwrap().buckets[0]?.samplePercentiles).toBeNull();
+    expect(ran(result).result.buckets).toHaveLength(9);
+    expect(ran(result).result.buckets[0]?.samplePercentiles).toBeNull();
   });
 });
 
@@ -174,7 +175,7 @@ describe("SummaryService.lastNight", { timeout: 30_000 }, () => {
     const summary = await service(databaseUrl, "2030-01-16T17:00:00Z");
     const row = rows.nights.find(({ night }) => night.equals(LAST));
 
-    const result = (await summary.lastNight(new AbortController().signal))._unsafeUnwrap();
+    const { result } = ran(await summary.lastNight(new AbortController().signal));
 
     expect(result).toMatchObject({ night: LAST, status: "arrived", arrivedAt: row?.arrived_at });
     expect(result.status === "arrived" ? result.values["leak_p95"] : null).toBeCloseTo(
@@ -187,7 +188,7 @@ describe("SummaryService.lastNight", { timeout: 30_000 }, () => {
   }) => {
     const summary = await service(databaseUrl, "2030-01-17T21:00:00Z");
 
-    const result = (await summary.lastNight(new AbortController().signal))._unsafeUnwrap();
+    const { result } = ran(await summary.lastNight(new AbortController().signal));
 
     expect(result).toEqual({
       night: USED_ONLY,
@@ -211,8 +212,8 @@ describe("SummaryService.settingsChanges", { timeout: 30_000 }, () => {
     );
 
     expect(
-      changes._unsafeUnwrap().map(({ night, setting }) => `${night.toString()} ${setting}`),
+      ran(changes).result.map(({ night, setting }) => `${night.toString()} ${setting}`),
     ).toEqual(["2030-01-10 epr_level", "2030-01-10 min_pressure", "2030-01-12 ramp_time"]);
-    expect(changes._unsafeUnwrap()[0]).toMatchObject({ oldValue: 4, newValue: 5 });
+    expect(ran(changes).result[0]).toMatchObject({ oldValue: 4, newValue: 5 });
   });
 });

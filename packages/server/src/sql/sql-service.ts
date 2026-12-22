@@ -1,10 +1,9 @@
 // Runs one raw SQL statement from the SQL view or an agent. docs/query.md (Raw SQL) describes what
 // runs and what comes back.
-import type { ResultAsync } from "neverthrow";
 import type { SqlResult } from "@airway/contract/api/sql";
 import { ATTR_AIRWAY_SQL_ROWS, ATTR_AIRWAY_SQL_TRUNCATED } from "../attributes.ts";
 import { kindOf } from "../db/pools.ts";
-import { capRows, wrapStatement, type QueryRunner, type RunError } from "../db/run.ts";
+import { capRows, wrapStatement, type QueryRunner, type Ran, type RunRefused } from "../db/run.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 
 export type RunSql = {
@@ -21,26 +20,30 @@ export class SqlService {
    * works inside `select * from (...)` runs, so EXPLAIN and SHOW return Postgres's syntax error.
    */
   @Traced()
-  run(text: string, { cap, signal }: RunSql): ResultAsync<SqlResult, RunError> {
+  async run(text: string, { cap, signal }: RunSql): Promise<Ran<SqlResult> | RunRefused> {
     const span = currentSpan();
 
     // A trailing semicolon would end the subquery that wrapStatement puts the text in.
     const sql = text.replace(/[\s;]+$/v, "");
 
-    return this.runner.run([{ text: wrapStatement(sql, cap) }], signal).map(([result]) => {
-      const { rows, truncated } = capRows(result.rows, cap);
+    const outcome = await this.runner.run([{ text: wrapStatement(sql, cap) }], signal);
+    if (outcome.kind !== "ran") {
+      return outcome;
+    }
 
-      span.setAttribute(ATTR_AIRWAY_SQL_ROWS, rows.length);
-      span.setAttribute(ATTR_AIRWAY_SQL_TRUNCATED, truncated);
+    const [{ fields, rows: found }] = outcome.results;
+    const { rows, truncated } = capRows(found, cap);
 
-      return {
-        columns: result.fields.map(({ name, dataTypeID }) => ({
-          name,
-          kind: kindOf(dataTypeID),
-        })),
+    span.setAttribute(ATTR_AIRWAY_SQL_ROWS, rows.length);
+    span.setAttribute(ATTR_AIRWAY_SQL_TRUNCATED, truncated);
+
+    return {
+      kind: "ran",
+      result: {
+        columns: fields.map(({ name, dataTypeID }) => ({ name, kind: kindOf(dataTypeID) })),
         rows,
         truncated,
-      };
-    });
+      },
+    };
   }
 }

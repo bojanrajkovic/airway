@@ -2,7 +2,6 @@ import { AGENT_ROW_LIMIT, agentInput } from "@airway/contract/api/agent";
 import { SAMPLE_METRICS, SummaryRange, SummaryStep } from "@airway/contract/api/summary";
 import { PlainDateString } from "@airway/contract/dates";
 import { LIMITS } from "@airway/contract/query/spec";
-import { err, ok, type Result } from "neverthrow";
 import { z } from "zod";
 import type { Imported } from "../../query/imported-data-service.ts";
 import { NIGHTS_METRICS } from "../../trends/combine.ts";
@@ -51,7 +50,7 @@ ${SAMPLE_NAMES.join(", ")} are percentiles of every 2-second sample in the week 
 
 Example for the weeks of January: {"from":"2030-01-01","to":"2030-01-31","step":"week"}`;
 
-type Checked = { range: SummaryRange; metrics: readonly string[] };
+type Checked = { kind: "checked"; range: SummaryRange; metrics: readonly string[] };
 
 /**
  * Checks that a sample percentile has step week or month. The input schema runs the contract's
@@ -60,35 +59,39 @@ type Checked = { range: SummaryRange; metrics: readonly string[] };
 export function checkArgs({
   metrics = DEFAULT_METRICS,
   ...range
-}: z.output<typeof SummaryRequest>): Result<Checked, ToolError> {
+}: z.output<typeof SummaryRequest>): Checked | ToolError {
   const samples = metrics.filter((name) => SAMPLE_NAMES.includes(name));
 
   if (range.step === SummaryStep.Night && samples.length > 0) {
-    return err({
+    return {
       kind: "invalid_input",
       message: `${samples.join(", ")} need step week or month. For one night, the machine's own percentiles are leak_p50, leak_p95, mask_pressure_p50, and mask_pressure_p95.`,
-    });
+    };
   }
 
-  return ok({ range, metrics });
+  return { kind: "checked", range, metrics };
 }
 
-/** Returns `not_found` when none of the range's nights is between the first and last imported night. */
+/**
+ * Returns `not_found` when no night has been imported, or when the range ends before the first
+ * imported night or starts after the last. Returns undefined when the range overlaps the imported
+ * nights.
+ */
 export function checkImported(
   { from, to }: SummaryRange,
   { nights }: Imported,
-): Result<null, ToolError> {
+): ToolError | undefined {
   if (nights === null) {
-    return err({ kind: "not_found", message: "No data has been imported yet." });
+    return { kind: "not_found", message: "No data has been imported yet." };
   }
 
   return Temporal.PlainDate.compare(to, nights.from) < 0 ||
     Temporal.PlainDate.compare(from, nights.to) > 0
-    ? err({
+    ? {
         kind: "not_found",
         message: `No night from ${from.toString()} to ${to.toString()} has data. The imported nights run from ${nights.from.toString()} to ${nights.to.toString()}.`,
-      })
-    : ok(null);
+      }
+    : undefined;
 }
 
 export const summarizeNights = defineTool(
@@ -99,15 +102,32 @@ export const summarizeNights = defineTool(
     input,
     access: "read",
   },
-  (args, { services, signal }) =>
-    checkArgs(args).asyncAndThen(({ range, metrics }) =>
-      services.imported
-        .read(signal)
-        .mapErr(() => INTERNAL_ERROR)
-        .andThen((imported) => checkImported(range, imported))
-        .andThen(() => services.summary.range(range, signal).mapErr(toToolError))
-        .map((summary) =>
-          toolResult({ ...toSummaryTable(summary, metrics), truncated: false, link: summary.link }),
-        ),
-    ),
+  async (args, { services, signal }) => {
+    const checked = checkArgs(args);
+    if (checked.kind !== "checked") {
+      return checked;
+    }
+
+    const { range, metrics } = checked;
+    const imported = await services.imported.read(signal);
+    if (imported.kind !== "ran") {
+      return INTERNAL_ERROR;
+    }
+
+    const missing = checkImported(range, imported.result);
+    if (missing !== undefined) {
+      return missing;
+    }
+
+    const summary = await services.summary.range(range, signal);
+    if (summary.kind !== "ran") {
+      return toToolError(summary);
+    }
+
+    return toolResult({
+      ...toSummaryTable(summary.result, metrics),
+      truncated: false,
+      link: summary.result.link,
+    });
+  },
 );

@@ -7,12 +7,20 @@ import { driverError } from "./failure.ts";
 /** Matches a client or a pool. Both run each statement on one connection. */
 export type Queryable = Pick<pg.ClientBase, "query">;
 
+const CONNECTION_MESSAGES = {
+  no_free_connection: "no free connection",
+  connect_failed: "database connection failed",
+  connection_lost: "database connection lost",
+};
+
 /**
- * A pool throws this error when it can't provide a connection. `cause` is pg's error.
+ * Reports that a call has no working connection to the database. `cause` is pg's error. `reason`
+ * is one of these:
  *
- * `reason` is `no_free_connection` when the call timed out while other callers held every
- * connection in the pool. The database can still be reachable in that case. `reason` is
- * `connect_failed` when the pool couldn't connect to the database.
+ * - `no_free_connection`: the call timed out while other callers held every connection in the
+ *   pool. The database can still be reachable.
+ * - `connect_failed`: the pool couldn't connect to the database.
+ * - `connection_lost`: the connection closed while `QueryRunner` ran a statement on it.
  */
 export class ConnectionFailed extends Error {
   // Without this, `name` is "Error", and `databaseFailure` returns `name` for the log.
@@ -20,13 +28,10 @@ export class ConnectionFailed extends Error {
   readonly kind = "unavailable";
 
   constructor(
-    readonly reason: "connect_failed" | "no_free_connection",
+    readonly reason: keyof typeof CONNECTION_MESSAGES,
     options: ErrorOptions,
   ) {
-    super(
-      reason === "no_free_connection" ? "no free connection" : "database connection failed",
-      options,
-    );
+    super(CONNECTION_MESSAGES[reason], options);
   }
 }
 

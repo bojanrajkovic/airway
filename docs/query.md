@@ -402,20 +402,25 @@ A row is an array with one value per column, because two columns of a result may
 
 ### Errors
 
-When a call fails, `QueryRunner.run` logs the error once and returns a `RunError` of one of these kinds:
+`QueryRunner.run` returns `ran` with the results, or a `RunRefused`. It logs each `RunRefused` once. The kinds are:
 
 | Kind | When | Log level |
 |---|---|---|
-| `sql_error` | Postgres rejected or failed a statement. The error has Postgres's message. | info |
+| `sql_error` | Postgres rejected or failed a statement. `message` is Postgres's message, and `code` is Postgres's error code. | info |
 | `timeout` | A statement ran past the pool's `statement_timeout`. | warn |
 | `cancelled` | The caller's signal aborted. | info |
-| `unavailable` | The pool couldn't provide a connection, the connection dropped, Postgres ended the session, Postgres ran out of connection slots, or a standby cancelled the query so that it could keep replaying changes from the primary. | error |
 
-The log message for `unavailable` is `no free connection` when the call [timed out](server.md#database-pools) while other callers held every connection in the pool. Otherwise, the message is `database unavailable`.
+When the database is unavailable, `QueryRunner.run` throws an error, and `errorKind` returns `unavailable` for it. The error depends on the failure:
+
+- When the pool can't provide a connection, `QueryRunner.run` throws the pool's [`ConnectionFailed`](server.md#database-pools).
+- When the connection drops during a statement, it throws a `ConnectionFailed` with the message `database connection lost`.
+- When Postgres ends the session or runs out of connection slots, or when a standby cancels the query so that it can keep replaying changes from the primary, it throws Postgres's own error.
+
+`QueryRunner.run` doesn't log the errors that it throws. The [tRPC middleware](server.md#trpc), the [MCP tool wrapper](mcp.md#tools), `StatusService.readForAgent`, or the HTTP app's error handler logs them.
 
 When a statement runs out of memory or disk space, `QueryRunner.run` returns `sql_error`, because one heavy query can cause the failure. The `sql_error` includes Postgres's message, which an agent needs to fix the query.
 
-A value that its type can't represent, such as an `infinity` timestamp or an `int8` past 2^53, is a `sql_error` with the parser's message. Casting the column to `text` returns the value as text.
+A value that its type can't represent, such as an `infinity` timestamp or an `int8` past 2^53, is a `sql_error` with the parser's message and no `code`. Casting the column to `text` returns the value as text.
 
 ### Cancellation
 
@@ -458,7 +463,7 @@ Each call runs in a `SqlService.run` span with these attributes:
 | `db.client.connection.pool.name` | `api` or `agent` |
 | `airway.sql.rows` | the number of rows returned |
 | `airway.sql.truncated` | whether the statement had more rows than the cap |
-| `error.type` | the error's kind, when the call fails |
+| `error.type` | the name that [`errorKind`](observability.md#traces) returns, when the call throws |
 
 When `QueryRunner.run` closes the connection after an abort, it adds a `query.connection_closed` event to the span. The Postgres client span beneath it records the SQL text in [normalized](observability.md#traces) form.
 

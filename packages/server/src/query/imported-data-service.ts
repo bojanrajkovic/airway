@@ -1,6 +1,5 @@
 // Reads the device model, the night range, and the version that the last import wrote to derived.
-import { errAsync, okAsync, type ResultAsync } from "neverthrow";
-import type { QueryRunner, RunError } from "../db/run.ts";
+import type { QueryRunner, Ran, RunRefused } from "../db/run.ts";
 import { Traced } from "../telemetry.ts";
 
 /** Describes the imported data. Every field is null until the first import finishes. */
@@ -24,30 +23,38 @@ const text = (cell: unknown): string | null => (typeof cell === "string" ? cell 
 const date = (cell: unknown): Temporal.PlainDate | null =>
   cell instanceof Temporal.PlainDate ? cell : null;
 
+// The SQLSTATE codes for a missing table and a missing schema. The derived tables are missing until
+// the first rebuild.
+const MISSING: readonly (string | undefined)[] = ["42P01", "3F000"];
+
 export class ImportedDataService {
   constructor(private readonly runner: QueryRunner) {}
 
-  /** Reads the device model, the night range, and `derived_version` in one statement. */
+  /**
+   * Reads the device model, the night range, and `derived_version` in one statement. Returns
+   * `NOTHING_IMPORTED` when the derived tables don't exist.
+   */
   @Traced()
-  read(signal: AbortSignal): ResultAsync<Imported, RunError> {
-    return (
-      this.runner
-        .run([{ text: STATEMENT }], signal)
-        .map(([{ rows }]): Imported => {
-          const [model, from, to, version] = rows[0] ?? [];
-          const first = date(from);
-          const last = date(to);
+  async read(signal: AbortSignal): Promise<Ran<Imported> | RunRefused> {
+    const outcome = await this.runner.run([{ text: STATEMENT }], signal);
+    if (outcome.kind !== "ran") {
+      return outcome.kind === "sql_error" && MISSING.includes(outcome.code)
+        ? { kind: "ran", result: NOTHING_IMPORTED }
+        : outcome;
+    }
 
-          return {
-            deviceModel: text(model),
-            nights: first === null || last === null ? null : { from: first, to: last },
-            derivedVersion: typeof version === "number" ? version : null,
-          };
-        })
-        // Before the first rebuild, the derived tables don't exist and the statement fails.
-        .orElse((error) =>
-          error.kind === "sql_error" ? okAsync(NOTHING_IMPORTED) : errAsync(error),
-        )
-    );
+    const [{ rows }] = outcome.results;
+    const [model, from, to, version] = rows[0] ?? [];
+    const first = date(from);
+    const last = date(to);
+
+    return {
+      kind: "ran",
+      result: {
+        deviceModel: text(model),
+        nights: first === null || last === null ? null : { from: first, to: last },
+        derivedVersion: typeof version === "number" ? version : null,
+      },
+    };
   }
 }

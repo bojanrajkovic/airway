@@ -74,6 +74,31 @@ describe("createApp", () => {
     },
   );
 
+  it("responds with 503 and omits the error's details when the database can't be reached", async () => {
+    // Port 1 is closed, so the connection fails.
+    const app = testApp(testCore(), testDb("postgres://airway:secret@127.0.0.1:1/airway"), {
+      webRoot: undefined,
+      readiness: alwaysReady,
+    });
+
+    const response = await app.request("/recordings/2030-01-07");
+
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe("Service Unavailable");
+  });
+
+  it("responds with 500 and omits the error's details for any other error", async () => {
+    const app = testApp(testCore(), testDb(), {
+      webRoot: undefined,
+      readiness: async () => await Promise.reject(new Error("the synthetic failure")),
+    });
+
+    const response = await app.request("/readyz");
+
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe("Internal Server Error");
+  });
+
   it("generates a new nonce for each page response", async () => {
     const first = await nonces(await get("/"));
     const second = await nonces(await get("/"));

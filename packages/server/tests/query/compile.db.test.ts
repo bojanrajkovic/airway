@@ -16,6 +16,7 @@ import { QueryRunner } from "../../src/db/run.ts";
 import { compile, type Compiled } from "../../src/query/compile.ts";
 import { classifyGroups, toSeriesRows, type Groups } from "../../src/query/result.ts";
 import { toDisplayRows } from "../../src/query/units.ts";
+import { ran } from "../support/run.ts";
 
 const ZONE = "America/New_York";
 const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
@@ -63,9 +64,9 @@ afterAll(async () => {
 
 /** Runs a compiled query's totals statement and returns its rows in display units. */
 async function totalsOf(runner: QueryRunner, { totals, columns }: Compiled): Promise<Cell[][]> {
-  const results = await runner.run([totals], new AbortController().signal);
+  const outcome = await runner.run([totals], new AbortController().signal);
 
-  return toDisplayRows(results._unsafeUnwrap()[0].rows, columns);
+  return toDisplayRows(ran(outcome).results[0].rows, columns);
 }
 
 type Clauses = { dataset: string; [clause: string]: unknown };
@@ -97,11 +98,11 @@ async function resultOf(
 ): Promise<GroupsAndSeries> {
   const spec = parsed(clauses);
   const { totals, series } = compile(spec, { zone: ZONE, nights: range });
-  const results = await runner.run(
+  const outcome = await runner.run(
     [totals, series?.statement ?? { text: "select 1 where false" }],
     new AbortController().signal,
   );
-  const [groups, buckets] = results._unsafeUnwrap();
+  const [groups, buckets] = ran(outcome).results;
 
   return {
     ...classifyGroups(groups.rows, { breakdowns: spec.breakdowns.length, limit: spec.limit }),
@@ -352,7 +353,7 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
         new AbortController().signal,
       );
 
-      expect(result.isOk(), JSON.stringify([spec, result])).toBe(true);
+      expect(result.kind, JSON.stringify([spec, result])).toBe("ran");
     }
   });
 });

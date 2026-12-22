@@ -2,10 +2,11 @@
 import type { AppStatus } from "@airway/contract/api/status";
 import { ruleSetFor } from "@airway/contract/profile";
 import { SpanStatusCode } from "@opentelemetry/api";
-import type { ResultAsync } from "neverthrow";
 import { ATTR_ERROR_TYPE } from "./attributes.ts";
 import type { Config } from "./config.ts";
-import type { RunError } from "./db/run.ts";
+import { errorKind } from "./db/query.ts";
+import type { Ran, RunRefused } from "./db/run.ts";
+import type { Logger } from "./logger.ts";
 import type { Imported, ImportedDataService } from "./query/imported-data-service.ts";
 import { currentSpan, Traced } from "./telemetry.ts";
 
@@ -18,7 +19,7 @@ type PatientStatus = Pick<AppStatus, "displayName" | "age" | "ruleSet">;
 
 /**
  * What airway knows about the device. `not_imported` means that `ImportedDataService` returned a
- * null `deviceModel`, and `read_failed` means that it returned an error.
+ * null `deviceModel`, and `read_failed` means that it returned a `RunRefused` or threw an error.
  */
 export type Device =
   | { kind: "known"; model: string }
@@ -62,35 +63,61 @@ export function toAppStatus(
 
 /** Reads the imported data and combines it with the config and today's date. */
 export class StatusService {
+  private readonly log: Logger;
+
   constructor(
     private readonly imported: Pick<ImportedDataService, "read">,
-    private readonly core: StatusCore,
-  ) {}
+    private readonly core: StatusCore & { logger: Logger },
+  ) {
+    this.log = core.logger.child({ module: "StatusService" });
+  }
 
   @Traced()
-  read(signal: AbortSignal): ResultAsync<AppStatus, RunError> {
-    return this.imported.read(signal).map((imported) => toAppStatus(this.core, imported));
+  async read(signal: AbortSignal): Promise<Ran<AppStatus> | RunRefused> {
+    const outcome = await this.imported.read(signal);
+
+    return outcome.kind === "ran"
+      ? { kind: "ran", result: toAppStatus(this.core, outcome.result) }
+      : outcome;
   }
 
   /**
    * Returns the values that the MCP instructions state. When the read fails, this method returns a
-   * `read_failed` device instead of an error, so an MCP client can still connect. It records the
-   * error on the span but doesn't log it, because `QueryRunner` has already logged it.
+   * `read_failed` device instead of throwing, so an MCP client can still connect.
    */
   @Traced()
   async readForAgent(signal: AbortSignal): Promise<AgentStatus> {
+    return { ...patientStatus(this.core), device: await this.device(signal) };
+  }
+
+  /**
+   * Returns the device from the imported data. When the read fails, records the error's kind on the
+   * caller's span.
+   */
+  private async device(signal: AbortSignal): Promise<Device> {
     const span = currentSpan();
-    const device = await this.imported.read(signal).match(
-      ({ deviceModel }): Device =>
-        deviceModel === null ? { kind: "not_imported" } : { kind: "known", model: deviceModel },
-      (error): Device => {
-        span.setStatus({ code: SpanStatusCode.ERROR });
-        span.setAttribute(ATTR_ERROR_TYPE, error.kind);
+    const failed = (kind: string): Device => {
+      span.setStatus({ code: SpanStatusCode.ERROR });
+      span.setAttribute(ATTR_ERROR_TYPE, kind);
 
-        return { kind: "read_failed" };
-      },
-    );
+      return { kind: "read_failed" };
+    };
 
-    return { ...patientStatus(this.core), device };
+    try {
+      const outcome = await this.imported.read(signal);
+      if (outcome.kind !== "ran") {
+        return failed(outcome.kind);
+      }
+
+      const { deviceModel } = outcome.result;
+
+      return deviceModel === null
+        ? { kind: "not_imported" }
+        : { kind: "known", model: deviceModel };
+    } catch (error) {
+      this.log.error({ err: error }, "imported data not read");
+
+      return failed(errorKind(error));
+    }
   }
 }
