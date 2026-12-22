@@ -396,7 +396,7 @@ sequenceDiagram
 
 If a statement fails, the transaction rolls back and the night keeps its previous rows.
 
-- **`arrived_at`** is the newest ctime among the night's ready files, `.crc` files included. It comes from the files on disk, so a rebuild or a crash that empties the UNLOGGED tables doesn't change it. The planner plans a night only when one of its ready files is new, so every planned night has at least one ready file.
+- **`arrived_at`** is the newest ctime among the night's ready files, `.crc` files included. It comes from the files on disk, so a rebuild doesn't change it. The planner plans a night only when one of its ready files is new, so every planned night has at least one ready file.
 - **`possibly_corrupted`** is `possiblyCorrupted(result.checks, task.rejected.length)`.
 - **Checksums**: `writeNight` copies `checksum` and `bad_records` from `result.checks` into each BRP, PLD, and EVE row. A `.crc` row has `checksum` set to `unchecked` and a null `bad_records`.
 
@@ -471,7 +471,7 @@ flowchart TD
 ```
 
 - Each poll takes the lock with `withAdvisoryLock` in try mode, on a client from the write pool. When a rebuild or a notes migration holds the lock, the poll ends with the outcome `skipped`, and the loop polls again 10 seconds later. The startup notes migration holds the lock for a few milliseconds while the first poll runs, so without the 10-second retry, a restart would delay the first import by 5 minutes.
-- With the lock held, the poll reads `derived.meta` through `readMeta`. When `derived.meta` stores a different `derived_version`, the poll ends as `version_mismatch` and skips the import. The check matters during a rolling update. The old pod keeps polling for a few seconds after the new pod swaps in its rebuild. Without the check, the old pod would write rows scored by the old code. When `meta` is missing or has no row, the poll ends as `derived_empty`. The loop then goes back to the starting phase, and the next pass rebuilds `derived`. A Postgres crash or failover empties `meta`, along with every other UNLOGGED table, while airway keeps running. Both outcomes leave `last_success` unchanged.
+- With the lock held, the poll reads `derived.meta` through `readMeta`. When `derived.meta` stores a different `derived_version`, the poll ends as `version_mismatch` and skips the import. The check matters during a rolling update. The old pod keeps polling for a few seconds after the new pod swaps in its rebuild. Without the check, the old pod would write rows scored by the old code. When `meta` is missing or has no row, the poll ends as `derived_empty`. The loop then goes back to the starting phase, and the next pass rebuilds `derived`. Both outcomes leave `last_success` unchanged.
 - The poll reads `imported` from the `files` table on the client that holds the lock. It passes the poll's start time as `now`, so the 2-minute readiness wait for a new file version starts at the poll that first scans it. The `Poller` creates one `seen` map, and every poll reuses it. A `derived_empty` poll clears `seen`, because a night that fails in the rebuild that follows has no `files` rows. If that night's files stayed in `seen`, later polls would treat them as unchanged and never import the night.
 - A poll succeeds when STR.edf is ready and `importFolder` returns a summary with an empty `failed` list. An idle poll, where every ready file is already imported, also succeeds. A poll that finds STR.edf not ready ends as `waiting`, because the planner defers every night until STR.edf is ready. After a successful poll, the poller records the poll's start time in the `airway.ingest.last_success` gauge. While STR.edf stays unreadable, the gauge's value falls further behind the current time.
 - The poller logs a warning when `nightsBeforeStr`, the count of nights older than STR.edf's first used day, is above 0 and differs from the last poll's count. A rebuild doesn't reset the last count.
@@ -481,7 +481,7 @@ flowchart TD
 
 ## Rebuild
 
-`Rebuilder.run({ allowDroppedNights, lockTimeout })` builds every derived table again from the CPAP data folder. It runs when `DERIVED_VERSION` changes, or when a crash has emptied the UNLOGGED tables. Queries keep reading `derived` while the rebuild loads `derived_next`, and the rebuild swaps the two schemas when the load finishes.
+`Rebuilder.run({ allowDroppedNights, lockTimeout })` builds every derived table again from the CPAP data folder. The [rebuild command](#rebuild-command) calls it. The server also calls it at [startup](#startup) when `derived` is missing or empty, or when `DERIVED_VERSION` has changed. Queries keep reading `derived` while the rebuild loads `derived_next`, and the rebuild swaps the two schemas when the load finishes.
 
 The rebuild holds airway's advisory lock for its whole run. `withAdvisoryLock(pool, mode, fn)` in `db/lock.ts` takes the lock on one pooled client and runs `fn` with that client, and the rebuild holds that client until it finishes. The rebuild also writes nights, builds indexes, adds foreign keys, and fills the percentiles on other pooled connections. It releases the lock after all of those statements finish. A poll uses try mode and skips when another session holds the lock. A rebuild uses wait mode and gives up after `lockTimeout`. Notes migrations take the same lock.
 

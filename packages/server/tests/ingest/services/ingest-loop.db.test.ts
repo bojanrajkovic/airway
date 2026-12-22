@@ -188,8 +188,8 @@ test("rebuilds when a running poller finds derived.meta empty", async ({ databas
     expect(ingest.status()).toEqual({ kind: "ready" });
   }, SLOW_RUNNER);
 
-  // Empties meta the way a Postgres crash would. Each check advances one poll interval, because
-  // the poll that started during the wait above may still be running.
+  // Each check advances one poll interval, because the poll that started during the wait above may
+  // still be running.
   await sql(databaseUrl, "truncate derived.meta");
   await vi.waitFor(
     async () => {
