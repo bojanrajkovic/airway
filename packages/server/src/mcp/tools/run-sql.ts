@@ -33,11 +33,14 @@ export const runSql = defineTool(
     access: "read",
     input: agentInput(SqlStatement, { sql: SqlText.max(20_000).describe("One SELECT statement.") }),
   },
-  ({ sql }, { services, author, signal }) =>
-    services.runs
-      .runSql(sql, author, signal)
-      .map(({ columns, rows, truncated, shortLink }) =>
-        toolResult({ columns: columns.map((column) => column.name), rows, truncated, shortLink }),
-      )
-      .mapErr(toToolError),
+  async ({ sql }, { services, author, signal }) => {
+    const outcome = await services.runs.runSql(sql, author, signal);
+    if (outcome.kind !== "ran") {
+      return toToolError(outcome);
+    }
+
+    const { columns, rows, truncated, shortLink } = outcome.result;
+
+    return toolResult({ columns: columns.map(({ name }) => name), rows, truncated, shortLink });
+  },
 );

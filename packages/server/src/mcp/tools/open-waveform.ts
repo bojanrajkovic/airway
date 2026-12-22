@@ -53,9 +53,11 @@ export const openWaveform = defineTool(
     input,
     access: "read",
   },
-  (range, { services, signal }) =>
-    services.waveform
-      .open(range, signal)
-      .map((opened) => JSON.stringify(opened))
-      .mapErr((error) => toOpenToolError(range, error)),
+  async (range, { services, signal }) => {
+    const outcome = await services.waveform.open(range, signal);
+
+    return outcome.kind === "opened"
+      ? JSON.stringify({ link: outcome.link })
+      : toOpenToolError(range, outcome);
+  },
 );

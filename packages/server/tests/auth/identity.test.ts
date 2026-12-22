@@ -34,10 +34,9 @@ describe("identifier with auth off", () => {
     const { config, logger, clock } = testCore();
     const identify = identifier(config, logger, clock);
 
-    expect((await identify(new Headers(), Channel.Mcp))._unsafeUnwrap()).toEqual({
-      name: "Sam Rivera",
-      email: "sam@example.test",
-      channel: "mcp",
+    expect(await identify(new Headers(), Channel.Mcp)).toEqual({
+      kind: "identified",
+      author: { name: "Sam Rivera", email: "sam@example.test", channel: "mcp" },
     });
   });
 });
@@ -63,9 +62,9 @@ describe("identifier with Pomerium", () => {
       expiresAt: now.subtract({ seconds: 1 }),
     });
 
-    const result = await identify(new Headers({ "X-Pomerium-Jwt-Assertion": token }), Channel.Web);
+    const outcome = await identify(new Headers({ "X-Pomerium-Jwt-Assertion": token }), Channel.Web);
 
-    expect(result._unsafeUnwrapErr().kind).toBe("expired");
+    expect(outcome.kind).toBe("expired");
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain('"kind":"expired"');
     expect(lines[0]).toContain("ERR_JWT_EXPIRED");

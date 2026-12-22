@@ -1,20 +1,16 @@
 import { WaveformNight } from "@airway/contract/api/waveform";
-import type { TRPC_ERROR_CODE_KEY } from "@trpc/server";
-import type { NightError } from "../../waveform/waveform-service.ts";
-import { toTRPC } from "../errors.ts";
+import { TRPCError } from "@trpc/server";
 import { procedure, router } from "../init.ts";
-import { runCode } from "./codes.ts";
-
-const runError = runCode("INTERNAL_SERVER_ERROR");
-
-const code = (error: NightError): TRPC_ERROR_CODE_KEY =>
-  error.kind === "not_found" ? "NOT_FOUND" : runError(error);
+import { resultOf } from "./codes.ts";
 
 export const waveformRouter = router({
   /** Returns a night's sessions, recorded time ranges, and events. */
-  night: procedure
-    .input(WaveformNight)
-    .query(
-      async ({ ctx, input }) => await toTRPC(ctx.services.waveform.night(input, ctx.signal), code),
-    ),
+  night: procedure.input(WaveformNight).query(async ({ ctx, input }) => {
+    const outcome = await ctx.services.waveform.night(input, ctx.signal);
+    if (outcome.kind === "not_found") {
+      throw new TRPCError({ code: "NOT_FOUND" });
+    }
+
+    return resultOf(outcome);
+  }),
 });

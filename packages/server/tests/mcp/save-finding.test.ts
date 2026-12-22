@@ -3,10 +3,9 @@ import { Channel, type Author } from "@airway/contract/author";
 import type { SaveFinding } from "@airway/contract/notes/inputs";
 import type { Client } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { errAsync, okAsync } from "neverthrow";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
-import { SQL_QUERY_MESSAGE, type FindingError } from "../../src/findings/findings-service.ts";
+import { SQL_QUERY_MESSAGE, type FindingRefused } from "../../src/findings/findings-service.ts";
 import { buildServer } from "../../src/mcp/server.ts";
 import type { ToolServices } from "../../src/mcp/tool.ts";
 import { call, connect, FAILING_SERVICES } from "../support/mcp.ts";
@@ -44,10 +43,10 @@ async function clientWith(save: ToolServices["findings"]["save"]): Promise<Clien
 describe("save_finding", () => {
   it("saves the link's code as the agent's author and returns the finding", async () => {
     const saved: [SaveFinding, Author][] = [];
-    const client = await clientWith((input, author) => {
+    const client = await clientWith(async (input, author) => {
       saved.push([input, author]);
 
-      return okAsync({ note: NOTE, rowCount: 4, truncated: false });
+      return await Promise.resolve({ kind: "saved", note: NOTE, rowCount: 4, truncated: false });
     });
 
     const { text, isError } = await call(client, "save_finding", ARGS);
@@ -65,8 +64,14 @@ describe("save_finding", () => {
   });
 
   it("returns the first night as the last night of a one-night finding", async () => {
-    const client = await clientWith(() =>
-      okAsync({ note: { ...NOTE, lastNight: null }, rowCount: 1, truncated: false }),
+    const client = await clientWith(
+      async () =>
+        await Promise.resolve({
+          kind: "saved",
+          note: { ...NOTE, lastNight: null },
+          rowCount: 1,
+          truncated: false,
+        }),
     );
 
     const { text } = await call(client, "save_finding", ARGS);
@@ -74,7 +79,7 @@ describe("save_finding", () => {
     expect(JSON.parse(text)).toMatchObject({ first_night: "2030-01-01", last_night: "2030-01-01" });
   });
 
-  it.each<[string, FindingError, string]>([
+  it.each<[string, FindingRefused, string]>([
     ["a SQL short link", { kind: "invalid", message: SQL_QUERY_MESSAGE }, SQL_QUERY_MESSAGE],
     [
       "an unknown short link",
@@ -87,7 +92,7 @@ describe("save_finding", () => {
       "column gone",
     ],
   ])("returns an error for %s", async (_name, error, message) => {
-    const client = await clientWith(() => errAsync(error));
+    const client = await clientWith(async () => await Promise.resolve(error));
 
     expect(await call(client, "save_finding", ARGS)).toEqual({ text: message, isError: true });
   });
@@ -97,10 +102,10 @@ describe("save_finding", () => {
     ["a body of spaces", { body: "   " }],
   ])("refuses %s before it calls the service", async (_name, fields) => {
     let calls = 0;
-    const client = await clientWith(() => {
+    const client = await clientWith(async () => {
       calls += 1;
 
-      return okAsync({ note: NOTE, rowCount: 0, truncated: false });
+      return await Promise.resolve({ kind: "saved", note: NOTE, rowCount: 0, truncated: false });
     });
 
     const { isError } = await call(client, "save_finding", { ...ARGS, ...fields });

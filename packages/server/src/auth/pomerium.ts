@@ -1,8 +1,7 @@
 // Reads a request's identity from Pomerium's signed token. docs/auth.md describes what the
 // verifier checks and why.
 import { Channel } from "@airway/contract/author";
-import { createRemoteJWKSet, errors, jwtVerify } from "jose";
-import { err, errAsync, ok, ResultAsync } from "neverthrow";
+import { createRemoteJWKSet, errors, jwtVerify, type JWTPayload } from "jose";
 import { z } from "zod";
 import type { AuthConfig } from "../config.ts";
 import type { IdentityFailure, Verifier } from "./identity.ts";
@@ -60,26 +59,28 @@ export function pomeriumVerifier(
     [Channel.Mcp]: auth.mcpHost,
   };
 
-  return (headers, channel) => {
+  return async (headers, channel) => {
     const token = headers.get(TOKEN_HEADER);
     if (token === null) {
-      return errAsync({ kind: "missing_identity" });
+      return { kind: "missing_identity" };
     }
 
-    return ResultAsync.fromPromise(
-      jwtVerify(token, jwks, {
+    let payload: JWTPayload;
+    try {
+      ({ payload } = await jwtVerify(token, jwks, {
         algorithms: ["ES256"],
         audience: hosts[channel],
         issuer: hosts[channel],
         currentDate: new Date(clock().epochMilliseconds),
-      }),
-      (error): IdentityFailure => ({ kind: classify(error), cause: error }),
-    ).andThen(({ payload }) => {
-      const claims = Claims.safeParse(payload);
+      }));
+    } catch (error) {
+      return { kind: classify(error), cause: error };
+    }
 
-      return claims.success
-        ? ok(claims.data)
-        : err<never, IdentityFailure>({ kind: "invalid_identity" });
-    });
+    const claims = Claims.safeParse(payload);
+
+    return claims.success
+      ? { kind: "verified", identity: claims.data }
+      : { kind: "invalid_identity" };
   };
 }

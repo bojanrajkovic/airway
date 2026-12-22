@@ -1,7 +1,6 @@
 // Runs read-only SQL for builder queries and raw SQL. docs/query.md (Running SQL) describes the
 // transaction, cancellation, and the errors.
 import { trace } from "@opentelemetry/api";
-import { err, ok, ResultAsync } from "neverthrow";
 import pg from "pg";
 import type { Cell } from "@airway/contract/api/query";
 import { ATTR_DB_CLIENT_CONNECTION_POOL_NAME } from "../attributes.ts";
@@ -249,13 +248,3 @@ export class QueryRunner {
     return outcome as Results<S>;
   }
 }
-
-/** Calls `runner.run` and converts the outcome to a `Result`. A `RunRefused` becomes an `Err`. */
-export const runAsResult = <const S extends readonly Statement[]>(
-  runner: QueryRunner,
-  statements: S,
-  signal: AbortSignal,
-): ResultAsync<Results<S>["results"], RunRefused> =>
-  ResultAsync.fromSafePromise(runner.run(statements, signal)).andThen((outcome) =>
-    outcome.kind === "ran" ? ok(outcome.results) : err(outcome),
-  );

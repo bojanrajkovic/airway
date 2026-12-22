@@ -1,7 +1,7 @@
 import { SaveFinding, ShortLink } from "@airway/contract/notes/inputs";
 import { z } from "zod";
-import type { FindingError } from "../../findings/findings-service.ts";
-import { defineTool, INTERNAL_ERROR, type ToolError } from "../tool.ts";
+import type { FindingRefused } from "../../findings/findings-service.ts";
+import { defineTool, type ToolError } from "../tool.ts";
 import { toToolError } from "./run-sql.ts";
 
 // The agent passes the `short_link` that run_query returned. `agentInput` would name the field
@@ -24,14 +24,10 @@ The result has the finding's \`id\`, a \`link\` that opens it in airway, its \`f
 
 Example: {"short_link":"https://airway.example/s/0123456789","body":"Leak rose after the mask change on 12 January."}`;
 
-/** Maps a `FindingError` to the `ToolError` that the tool returns. */
-export function toFindingToolError(error: FindingError): ToolError {
+/** Maps a `FindingRefused` to the `ToolError` that the tool returns. */
+export function toFindingToolError(error: FindingRefused): ToolError {
   if (error.kind === "invalid") {
     return { kind: "invalid_input", message: error.message };
-  }
-
-  if (error.kind === "unavailable") {
-    return INTERNAL_ERROR;
   }
 
   return error.kind === "not_found"
@@ -51,18 +47,21 @@ export const saveFinding = defineTool(
     input,
     access: "write",
   },
-  (args, { services, author, signal }) =>
-    services.findings
-      .save(args, author, signal)
-      .map(({ note, rowCount, truncated }) =>
-        JSON.stringify({
-          id: note.id,
-          link: services.notes.link(note.id),
-          first_night: note.firstNight.toString(),
-          last_night: (note.lastNight ?? note.firstNight).toString(),
-          row_count: rowCount,
-          truncated,
-        }),
-      )
-      .mapErr(toFindingToolError),
+  async (args, { services, author, signal }) => {
+    const outcome = await services.findings.save(args, author, signal);
+    if (outcome.kind !== "saved") {
+      return toFindingToolError(outcome);
+    }
+
+    const { note, rowCount, truncated } = outcome;
+
+    return JSON.stringify({
+      id: note.id,
+      link: services.notes.link(note.id),
+      first_night: note.firstNight.toString(),
+      last_night: (note.lastNight ?? note.firstNight).toString(),
+      row_count: rowCount,
+      truncated,
+    });
+  },
 );

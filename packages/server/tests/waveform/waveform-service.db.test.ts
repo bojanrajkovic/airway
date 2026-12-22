@@ -9,6 +9,7 @@ import { createPools, type Pools } from "../../src/db/pools.ts";
 import { QueryRunner } from "../../src/db/run.ts";
 import { WaveformService } from "../../src/waveform/waveform-service.ts";
 import { testCore } from "../support/core.ts";
+import { ran } from "../support/run.ts";
 
 const ZONE = "America/New_York";
 const { nights } = syntheticNights({
@@ -57,7 +58,7 @@ async function service(databaseUrl: string): Promise<WaveformService> {
 
   const { folder, config } = testCore();
 
-  return new WaveformService(new QueryRunner(pools.api, "api", logger), folder, config, logger);
+  return new WaveformService(new QueryRunner(pools.api, "api", logger), folder, config);
 }
 
 afterAll(async () => {
@@ -71,8 +72,8 @@ describe("WaveformService.night", { timeout: 30_000 }, () => {
   }) => {
     const waveform = await service(databaseUrl);
     const night = NIGHT ?? Temporal.PlainDate.from("2030-01-07");
-    const result = await waveform.night({ night }, new AbortController().signal);
-    const overview = result._unsafeUnwrap();
+    const outcome = await waveform.night({ night }, new AbortController().signal);
+    const overview = ran(outcome).result;
     const range = ({
       ts,
       ended_at,
@@ -104,11 +105,11 @@ describe("WaveformService.night", { timeout: 30_000 }, () => {
 
   test("returns not_found for a night that has no data", async ({ databaseUrl }) => {
     const waveform = await service(databaseUrl);
-    const result = await waveform.night(
+    const outcome = await waveform.night(
       { night: Temporal.PlainDate.from("2031-06-01") },
       new AbortController().signal,
     );
 
-    expect(result._unsafeUnwrapErr()).toEqual({ kind: "not_found" });
+    expect(outcome).toEqual({ kind: "not_found" });
   });
 });

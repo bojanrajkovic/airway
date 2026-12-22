@@ -1,7 +1,6 @@
 import type { Author } from "@airway/contract/author";
 import { PlainDateString } from "@airway/contract/dates";
 import type { PatientProfile } from "@airway/contract/profile";
-import { err, ok, type Result } from "neverthrow";
 import { z } from "zod";
 
 export enum LogLevel {
@@ -116,23 +115,31 @@ const Auth = z.discriminatedUnion(
   { error: "must be pomerium or none" },
 );
 
-/** Parses airway's settings from `env`. Each error names a key and says what's wrong with it. */
-export function parseConfig(env: Record<string, string | undefined>): Result<Config, string[]> {
+export type ConfigParsed = { kind: "parsed"; config: Config };
+
+/**
+ * Lists the settings that are missing or malformed. Each problem contains the setting's key and the
+ * reason, such as `DATABASE_URL: is required`.
+ */
+export type ConfigInvalid = { kind: "invalid"; problems: string[] };
+
+/** Parses airway's settings from `env`. */
+export function parseConfig(env: Record<string, string | undefined>): ConfigParsed | ConfigInvalid {
   const result = z.intersection(Env, Auth).safeParse(env);
 
   if (!result.success) {
-    return err(
-      result.error.issues.map(({ path, message }) => {
-        const key = String(path[0]);
+    const problems = result.error.issues.map(({ path, message }) => {
+      const key = String(path[0]);
 
-        return `${key}: ${env[key] === undefined ? "is required" : message}`;
-      }),
-    );
+      return `${key}: ${env[key] === undefined ? "is required" : message}`;
+    });
+
+    return { kind: "invalid", problems };
   }
 
   const { data } = result;
 
-  return ok({
+  const config: Config = {
     databaseUrl: data.DATABASE_URL,
     readDatabaseUrl: data.DATABASE_READ_URL ?? data.DATABASE_URL,
     patient: {
@@ -158,9 +165,11 @@ export function parseConfig(env: Record<string, string | undefined>): Result<Con
             mode: "none",
             author: { name: data.AIRWAY_LOCAL_AUTHOR_NAME, email: data.AIRWAY_LOCAL_AUTHOR_EMAIL },
           },
-  });
+  };
+
+  return { kind: "parsed", config };
 }
 
-export function loadConfig(): Result<Config, string[]> {
+export function loadConfig(): ConfigParsed | ConfigInvalid {
   return parseConfig(process.env);
 }

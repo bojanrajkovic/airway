@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseConfig } from "../src/config.ts";
+import { parseConfig, type Config } from "../src/config.ts";
 
 const VALID = {
   DATABASE_URL: "postgres://airway:secret@db.test:5432/airway",
@@ -22,49 +22,55 @@ const POMERIUM = {
 };
 
 const problems = (env: Record<string, string | undefined>): string[] => {
-  const result = parseConfig(env);
+  const outcome = parseConfig(env);
 
-  return result.isErr() ? result.error : [];
+  return outcome.kind === "invalid" ? outcome.problems : [];
 };
+
+/** Returns the config parsed from `env`. A missing or malformed setting fails the test. */
+function configOf(env: Record<string, string | undefined>): Config {
+  const outcome = parseConfig(env);
+  if (outcome.kind === "invalid") {
+    throw new Error(outcome.problems.join("\n"));
+  }
+
+  return outcome.config;
+}
 
 describe("parseConfig", () => {
   it("parses a complete environment, with defaults for the optional keys", () => {
-    const result = parseConfig(VALID);
+    const config = configOf(VALID);
 
-    expect(result.isOk()).toBe(true);
-
-    if (result.isOk()) {
-      expect(result.value.readDatabaseUrl).toBe(VALID.DATABASE_URL);
-      expect(result.value.port).toBe(3000);
-      expect(result.value.logLevel).toBe("info");
-      expect(result.value.patient.adultRulesFrom13).toBe(false);
-      expect(result.value.patient.birthDate.equals("2012-06-15")).toBe(true);
-      expect(result.value.dataMissingCutoff.toString()).toBe("15:00:00");
-      expect(result.value.ingestWorkers).toBe(2);
-      expect(result.value.publicUrl.href).toBe("https://airway.example.test/");
-      expect(result.value.auth).toEqual({
-        mode: "none",
-        author: { name: AIRWAY_LOCAL_AUTHOR_NAME, email: AIRWAY_LOCAL_AUTHOR_EMAIL },
-      });
-    }
+    expect(config.readDatabaseUrl).toBe(VALID.DATABASE_URL);
+    expect(config.port).toBe(3000);
+    expect(config.logLevel).toBe("info");
+    expect(config.patient.adultRulesFrom13).toBe(false);
+    expect(config.patient.birthDate.equals("2012-06-15")).toBe(true);
+    expect(config.dataMissingCutoff.toString()).toBe("15:00:00");
+    expect(config.ingestWorkers).toBe(2);
+    expect(config.publicUrl.href).toBe("https://airway.example.test/");
+    expect(config.auth).toEqual({
+      mode: "none",
+      author: { name: AIRWAY_LOCAL_AUTHOR_NAME, email: AIRWAY_LOCAL_AUTHOR_EMAIL },
+    });
   });
 
   it("reads the query pools' URL from DATABASE_READ_URL", () => {
     const url = "postgres://airway:secret@db-read.test:5432/airway";
-    const config = parseConfig({ ...VALID, DATABASE_READ_URL: url })._unsafeUnwrap();
+    const config = configOf({ ...VALID, DATABASE_READ_URL: url });
 
     expect(config.databaseUrl).toBe(VALID.DATABASE_URL);
     expect(config.readDatabaseUrl).toBe(url);
   });
 
   it("parses a data-missing cutoff", () => {
-    const config = parseConfig({ ...VALID, AIRWAY_DATA_MISSING_CUTOFF: "09:30" })._unsafeUnwrap();
+    const config = configOf({ ...VALID, AIRWAY_DATA_MISSING_CUTOFF: "09:30" });
 
     expect(config.dataMissingCutoff.toString()).toBe("09:30:00");
   });
 
   it("parses pomerium mode without the local author's settings", () => {
-    expect(parseConfig(POMERIUM)._unsafeUnwrap().auth).toEqual({
+    expect(configOf(POMERIUM).auth).toEqual({
       mode: "pomerium",
       mcpHost: "airway-mcp.example.test",
       jwksUrl: "http://pomerium.example.test/.well-known/pomerium/jwks.json",

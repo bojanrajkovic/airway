@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { setTimeout } from "node:timers/promises";
 import { appendFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { FileKind } from "@airway/contract/derived/values";
@@ -9,6 +10,7 @@ import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
 import { pino } from "pino";
 import { afterAll, describe, expect } from "vitest";
+import { ReadFailed } from "../../src/cpap-folder.ts";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 import { QueryRunner } from "../../src/db/run.ts";
 import { WaveformService } from "../../src/waveform/waveform-service.ts";
@@ -42,6 +44,12 @@ const logger = pino({ level: "silent" });
 let pools: Pools | undefined = undefined;
 let loading: Promise<void> | undefined = undefined;
 
+function runnerOn(databaseUrl: string): QueryRunner {
+  pools ??= createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, logger);
+
+  return new QueryRunner(pools.api, "api", logger);
+}
+
 type Read = { root: string; service: WaveformService; signal: AbortSignal };
 
 /** Writes the synthetic folder for this test and returns a service that reads from it. */
@@ -50,16 +58,10 @@ async function reader(databaseUrl: string): Promise<Read> {
     await loadDerived(client, rows, { builtAt: Temporal.Instant.from("2030-03-01T12:00:00Z") });
   });
   await loading;
-  pools ??= createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, logger);
 
   const root = await writeFolder(files);
   const { folder, config } = folderCore(root);
-  const service = new WaveformService(
-    new QueryRunner(pools.api, "api", logger),
-    folder,
-    config,
-    logger,
-  );
+  const service = new WaveformService(runnerOn(databaseUrl), folder, config);
 
   return { root, service, signal: new AbortController().signal };
 }
@@ -75,11 +77,12 @@ describe("WaveformService.recordings", { timeout: 30_000 }, () => {
   }) => {
     const { service, signal } = await reader(databaseUrl);
 
-    const recordings = (await service.recordings({ night: NIGHT }, null, signal))._unsafeUnwrap();
+    const recordings = await service.recordings({ night: NIGHT }, null, signal);
     const read = recordings.kind === "changed" ? recordings.files : [];
 
     expect(RECORDED.length).toBeGreaterThanOrEqual(2);
-    expect(recordings.version).toMatch(/^[0-9a-f]{64}$/v);
+    // oxlint-disable-next-line typescript/no-unsafe-assignment -- Vitest types matchers as any
+    expect(recordings).toMatchObject({ version: expect.stringMatching(/^[0-9a-f]{64}$/v) });
     expect(
       read.map(({ kind, name, bytes }) => ({
         kind,
@@ -93,11 +96,12 @@ describe("WaveformService.recordings", { timeout: 30_000 }, () => {
     databaseUrl,
   }) => {
     const { root, service, signal } = await reader(databaseUrl);
-    const { version } = (await service.recordings({ night: NIGHT }, null, signal))._unsafeUnwrap();
+    const first = await service.recordings({ night: NIGHT }, null, signal);
+    const version = first.kind === "changed" ? first.version : null;
 
     await rm(join(root, "DATALOG"), { recursive: true });
 
-    expect((await service.recordings({ night: NIGHT }, version, signal))._unsafeUnwrap()).toEqual({
+    expect(await service.recordings({ night: NIGHT }, version, signal)).toEqual({
       kind: "unchanged",
       version,
     });
@@ -109,7 +113,7 @@ describe("WaveformService.recordings", { timeout: 30_000 }, () => {
 
     await appendFile(join(root, path), new Uint8Array(3002));
 
-    expect((await service.recordings({ night: NIGHT }, null, signal))._unsafeUnwrapErr()).toEqual({
+    expect(await service.recordings({ night: NIGHT }, null, signal)).toEqual({
       kind: "file_changed",
       path,
     });
@@ -121,17 +125,51 @@ describe("WaveformService.recordings", { timeout: 30_000 }, () => {
 
     await rm(join(root, path));
 
-    expect((await service.recordings({ night: NIGHT }, null, signal))._unsafeUnwrapErr()).toEqual({
+    expect(await service.recordings({ night: NIGHT }, null, signal)).toEqual({
       kind: "file_changed",
       path,
     });
+  });
+
+  test("waits for the other reads to settle, then throws ReadFailed for a file that can't be read", async ({
+    databaseUrl,
+  }) => {
+    const { signal } = await reader(databaseUrl);
+    const slow = Promise.withResolvers<Uint8Array<ArrayBuffer>>();
+    const failed = Promise.withResolvers<null>();
+    // The first file's read fails immediately, and the other reads wait for `slow`.
+    const folder = {
+      read: async (path: string) => {
+        if (path !== RECORDED[0]?.path) {
+          return await slow.promise;
+        }
+
+        failed.resolve(null);
+
+        throw new ReadFailed(path, { cause: new Error("the disk failed") });
+      },
+    };
+    const service = new WaveformService(runnerOn(databaseUrl), folder, testCore().config);
+    let settled = false;
+
+    const recordings = service.recordings({ night: NIGHT }, null, signal).finally(() => {
+      settled = true;
+    });
+    const failure = expect(recordings).rejects.toBeInstanceOf(ReadFailed);
+    await failed.promise;
+    // Gives `recordings` time to reject, in case it doesn't wait for the other reads.
+    await setTimeout(50);
+
+    expect(settled).toBe(false);
+    slow.resolve(new Uint8Array());
+    await failure;
   });
 
   test("returns not_found for a night that has no data", async ({ databaseUrl }) => {
     const { service, signal } = await reader(databaseUrl);
     const night = Temporal.PlainDate.from("2031-06-01");
 
-    expect((await service.recordings({ night }, null, signal))._unsafeUnwrapErr()).toEqual({
+    expect(await service.recordings({ night }, null, signal)).toEqual({
       kind: "not_found",
     });
   });

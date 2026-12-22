@@ -66,7 +66,7 @@ export abstract class ChannelModule {
     });
     this.imported = new ImportedDataService(runner);
     this.status = new StatusService(this.imported, { config, clock, logger });
-    this.waveform = new WaveformService(runner, folder, config, logger);
+    this.waveform = new WaveformService(runner, folder, config);
     this.findings = new FindingsService(db.write.db, this.links, this.query, clock, logger);
     this.runs = new RunService(
       { query: this.query, sql: this.sql, links: this.links, history: this.history },

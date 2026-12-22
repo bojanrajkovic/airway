@@ -13,7 +13,7 @@ describe("checkRecorded", () => {
     ["across the gap between two recordings", range("04:55", "05:35")],
     ["that starts before the first recording and ends inside it", range("02:00", "03:01")],
   ])("accepts a stretch %s", (_where, stretch) => {
-    expect(checkRecorded(stretch, SEGMENTS).isOk()).toBe(true);
+    expect(checkRecorded(stretch, SEGMENTS)).toEqual({ kind: "recorded" });
   });
 
   it.each([
@@ -21,11 +21,11 @@ describe("checkRecorded", () => {
     ["that ends when the first recording starts", range("02:00", "03:00")],
     ["after the last recording", range("11:00", "11:30")],
   ])("returns the recorded times for a stretch %s", (_where, stretch) => {
-    expect(checkRecorded(stretch, SEGMENTS)._unsafeUnwrapErr()).toEqual(unrecorded);
+    expect(checkRecorded(stretch, SEGMENTS)).toEqual(unrecorded);
   });
 
   it("returns null recorded times for a night without recordings", () => {
-    expect(checkRecorded(range("04:00", "04:05"), [])._unsafeUnwrapErr()).toEqual({
+    expect(checkRecorded(range("04:00", "04:05"), [])).toEqual({
       kind: "unrecorded",
       recorded: null,
     });
