@@ -1,6 +1,6 @@
 // Turns the rows of a compiled query's statements into the parts of a QueryResult.
 import type { Cell, Group, SeriesRow } from "@airway/contract/api/query";
-import { capRows } from "./run.ts";
+import { capRows } from "../db/run.ts";
 
 export type Groups = { groups: Group[]; truncated: boolean };
 

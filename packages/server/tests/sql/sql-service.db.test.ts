@@ -4,17 +4,18 @@ import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { pino } from "pino";
 import { afterEach, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
-import { QueryRunner, type RunContext } from "../../src/query/run.ts";
+import { QueryRunner } from "../../src/db/run.ts";
 import { SqlService, type RunSql } from "../../src/sql/sql-service.ts";
 
 const { spans } = inMemoryTelemetry();
 
 let pools: Pools | undefined = undefined;
 
-function contextFor(databaseUrl: string): RunContext {
-  pools = createPools({ databaseUrl }, pino({ level: "silent" }));
+function service(databaseUrl: string): SqlService {
+  const logger = pino({ level: "silent" });
+  pools = createPools({ databaseUrl }, logger);
 
-  return { db: pools, logger: pino({ level: "silent" }) };
+  return new SqlService(new QueryRunner(pools.api, "api", logger, pools.write.pool));
 }
 
 afterEach(async () => {
@@ -25,14 +26,11 @@ afterEach(async () => {
 
 const options = (cap = 100): RunSql => ({ cap, signal: new AbortController().signal });
 
-const runSql = (ctx: RunContext, text: string, run: RunSql): ReturnType<SqlService["run"]> =>
-  new SqlService(new QueryRunner(ctx, "api")).run(text, run);
-
 describe("SqlService.run", () => {
   test("runs a statement that ends in semicolons and white space", async ({ databaseUrl }) => {
-    const ctx = contextFor(databaseUrl);
+    const sql = service(databaseUrl);
 
-    const result = await runSql(ctx, "select 1 as n ;;\n", options());
+    const result = await sql.run("select 1 as n ;;\n", options());
 
     expect(result._unsafeUnwrap()).toEqual({
       columns: [{ name: "n", kind: "number" }],
@@ -42,17 +40,17 @@ describe("SqlService.run", () => {
   });
 
   test("caps a statement that ends in a line comment", async ({ databaseUrl }) => {
-    const ctx = contextFor(databaseUrl);
+    const sql = service(databaseUrl);
 
-    const result = await runSql(ctx, "select n from generate_series(1, 5) as n -- all", options(3));
+    const result = await sql.run("select n from generate_series(1, 5) as n -- all", options(3));
 
     expect(result._unsafeUnwrap()).toMatchObject({ rows: [[1], [2], [3]], truncated: true });
   });
 
   test("returns exactly the cap without marking the result truncated", async ({ databaseUrl }) => {
-    const ctx = contextFor(databaseUrl);
+    const sql = service(databaseUrl);
 
-    const result = await runSql(ctx, "select n from generate_series(1, 3) as n", options(3));
+    const result = await sql.run("select n from generate_series(1, 3) as n", options(3));
 
     expect(result._unsafeUnwrap()).toMatchObject({ rows: [[1], [2], [3]], truncated: false });
   });
@@ -60,10 +58,9 @@ describe("SqlService.run", () => {
   test("sets each column's kind from its Postgres type and parses the values", async ({
     databaseUrl,
   }) => {
-    const ctx = contextFor(databaseUrl);
+    const sql = service(databaseUrl);
 
-    const result = await runSql(
-      ctx,
+    const result = await sql.run(
       `select 2::int2 as small, avg(n) as mean, 1.5::float8 as ratio, n > 0 as positive,
               timestamptz '2026-01-15 07:30:00+00' as at,
               timestamp '2026-01-15 02:30:00' as local,
@@ -110,9 +107,9 @@ describe("SqlService.run", () => {
   });
 
   test("returns both columns when two share a name", async ({ databaseUrl }) => {
-    const ctx = contextFor(databaseUrl);
+    const sql = service(databaseUrl);
 
-    const result = await runSql(ctx, "select 1 as n, 'one' as n", options());
+    const result = await sql.run("select 1 as n, 'one' as n", options());
 
     expect(result._unsafeUnwrap()).toMatchObject({
       columns: [
@@ -126,17 +123,17 @@ describe("SqlService.run", () => {
   test("returns a SQL error for a value that a Temporal type can't represent", async ({
     databaseUrl,
   }) => {
-    const ctx = contextFor(databaseUrl);
+    const sql = service(databaseUrl);
 
-    const result = await runSql(ctx, "select timestamptz 'infinity'", options());
+    const result = await sql.run("select timestamptz 'infinity'", options());
 
     expect(result._unsafeUnwrapErr()).toMatchObject({ kind: "sql_error" });
   });
 
   test("returns Postgres's syntax error for EXPLAIN", async ({ databaseUrl }) => {
-    const ctx = contextFor(databaseUrl);
+    const sql = service(databaseUrl);
 
-    const result = await runSql(ctx, "explain select 1", options());
+    const result = await sql.run("explain select 1", options());
 
     expect(result._unsafeUnwrapErr()).toEqual({
       kind: "sql_error",
@@ -145,22 +142,22 @@ describe("SqlService.run", () => {
   });
 
   test("records the pool, row count, and truncation on a sql.run span", async ({ databaseUrl }) => {
-    const ctx = contextFor(databaseUrl);
+    const sql = service(databaseUrl);
 
-    await runSql(ctx, "select n from generate_series(1, 5) as n", options(3));
+    await sql.run("select n from generate_series(1, 5) as n", options(3));
 
     const [span] = spans.getFinishedSpans().filter(({ name }) => name === "SqlService.run");
     expect(span?.attributes).toEqual({
-      "airway.sql.pool": "api",
+      "db.client.connection.pool.name": "api",
       "airway.sql.rows": 3,
       "airway.sql.truncated": true,
     });
   });
 
   test("records the error's kind on the span", async ({ databaseUrl }) => {
-    const ctx = contextFor(databaseUrl);
+    const sql = service(databaseUrl);
 
-    await runSql(ctx, "select nothing", options());
+    await sql.run("select nothing", options());
 
     const [span] = spans.getFinishedSpans().filter(({ name }) => name === "SqlService.run");
     expect(span?.attributes).toMatchObject({ "error.type": "sql_error" });

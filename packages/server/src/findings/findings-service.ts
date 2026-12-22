@@ -21,13 +21,13 @@ import {
   ATTR_AIRWAY_NOTE_ID,
 } from "../attributes.ts";
 import { databaseFailure, driverError } from "../db/failure.ts";
+import type { RunError } from "../db/run.ts";
 import type { LinkError, LinkStore } from "../links/link-store.ts";
 import type { Logger } from "../logger.ts";
 import { noteRow } from "../notes/notes-service.ts";
 import { findings, findingSnapshots, notes } from "../notes/schema.ts";
 import { cutRows, toTable } from "../query/agent-table.ts";
 import type { QueryService } from "../query/query-service.ts";
-import type { RunError } from "../query/run.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 
 /** Tells the caller to save a builder query when the short code holds a SQL statement. */

@@ -1,7 +1,7 @@
 // Reads the device model, the night range, and the version that the last import wrote to derived.
 import { errAsync, okAsync, type ResultAsync } from "neverthrow";
+import type { QueryRunner, RunError } from "../db/run.ts";
 import { Traced } from "../telemetry.ts";
-import type { QueryRunner, RunError } from "./run.ts";
 
 /** Describes the imported data. Every field is null until the first import finishes. */
 export type Imported = {

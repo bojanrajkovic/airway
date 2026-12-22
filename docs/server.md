@@ -151,7 +151,7 @@ Pools connect on their first query, so a server with no database still starts an
 - `numeric` is what `avg()` and `sum()` of an integer column return. `number` rounds a `numeric` of more than 15 digits.
 - A Temporal parser throws a `RangeError` for a value that its type can't hold, such as `infinity`.
 
-A pool leaves every other type to pg's parser, so `jsonb` arrives as an object and an array as a JavaScript array. [`runStatements`](query.md#running-sql) parses with `cellTypes`, which uses the same table and returns a value of any other type as the text that Postgres prints. `kindOf` reports that type as `text`.
+A pool leaves every other type to pg's parser, which returns `jsonb` as an object and a Postgres array as a JavaScript array. [`QueryRunner.run`](query.md#running-sql) parses with `cellTypes`, which uses the same table and returns a value of any other type as the text that Postgres prints. `kindOf` reports that type as `text`.
 
 Each pool sets its own parsers and leaves pg's global `types` unchanged, so other pg clients in the process, such as the test database fixture, keep pg's defaults.
 

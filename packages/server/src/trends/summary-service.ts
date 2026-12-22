@@ -29,12 +29,11 @@ import {
   ATTR_AIRWAY_SUMMARY_BUCKETS,
   ATTR_AIRWAY_SUMMARY_CHANGES,
   ATTR_AIRWAY_SUMMARY_NIGHTS,
-  ATTR_AIRWAY_SUMMARY_POOL,
   ATTR_AIRWAY_SUMMARY_RECOMPUTED,
   ATTR_AIRWAY_SUMMARY_STATUS,
   ATTR_AIRWAY_SUMMARY_STEP,
 } from "../attributes.ts";
-import type { QueryRunner, RunError } from "../query/run.ts";
+import type { QueryRunner, RunError } from "../db/run.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 import { groupNights, startOf, type NightBucket } from "./buckets.ts";
 import { combine, NIGHTS_METRICS } from "./combine.ts";
@@ -327,7 +326,6 @@ export class SummaryService {
     const bounds = [from.toString(), to.toString()];
 
     span.setAttributes({
-      [ATTR_AIRWAY_SUMMARY_POOL]: this.runner.pool,
       [ATTR_AIRWAY_SUMMARY_STEP]: step,
       [ATTR_AIRWAY_SUMMARY_NIGHTS]: from.until(to).days + 1,
       [ATTR_AIRWAY_SUMMARY_BUCKETS]: buckets.length,

@@ -12,8 +12,8 @@ import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { pino } from "pino";
 import { afterAll, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
+import { QueryRunner } from "../../src/db/run.ts";
 import { QueryService } from "../../src/query/query-service.ts";
-import { QueryRunner } from "../../src/query/run.ts";
 
 const { spans } = inMemoryTelemetry();
 
@@ -56,7 +56,7 @@ async function service(databaseUrl: string): Promise<QueryService> {
   pools ??= createPools({ databaseUrl }, logger);
 
   return new QueryService(
-    new QueryRunner({ db: pools, logger }, "api"),
+    new QueryRunner(pools.api, "api", logger, pools.write.pool),
     () => NOW.toInstant(),
     ZONE,
   );
@@ -166,7 +166,7 @@ describe("QueryService.run", { timeout: 30_000 }, () => {
 
     const [span] = spans.getFinishedSpans().filter(({ name }) => name === "QueryService.run");
     expect(span?.attributes).toEqual({
-      "airway.query.pool": "api",
+      "db.client.connection.pool.name": "api",
       "airway.query.dataset": "samples",
       "airway.query.nights": 3,
       "airway.query.filters": 1,

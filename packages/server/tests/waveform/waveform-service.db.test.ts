@@ -6,7 +6,7 @@ import { test, withClient } from "@airway/testing/postgres";
 import { pino } from "pino";
 import { afterAll, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
-import { QueryRunner } from "../../src/query/run.ts";
+import { QueryRunner } from "../../src/db/run.ts";
 import { WaveformService } from "../../src/waveform/waveform-service.ts";
 import { testCore } from "../support/core.ts";
 
@@ -57,7 +57,12 @@ async function service(databaseUrl: string): Promise<WaveformService> {
 
   const { folder, config } = testCore();
 
-  return new WaveformService(new QueryRunner({ db: pools, logger }, "api"), folder, config, logger);
+  return new WaveformService(
+    new QueryRunner(pools.api, "api", logger, pools.write.pool),
+    folder,
+    config,
+    logger,
+  );
 }
 
 afterAll(async () => {

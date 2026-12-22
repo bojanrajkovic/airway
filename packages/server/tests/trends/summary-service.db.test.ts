@@ -8,7 +8,7 @@ import { test, withClient } from "@airway/testing/postgres";
 import { pino } from "pino";
 import { afterAll, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
-import { QueryRunner } from "../../src/query/run.ts";
+import { QueryRunner } from "../../src/db/run.ts";
 import { SummaryService } from "../../src/trends/summary-service.ts";
 
 const ZONE = "America/New_York";
@@ -60,7 +60,7 @@ async function service(databaseUrl: string, now = "2030-01-16T12:00:00Z"): Promi
   pools ??= createPools({ databaseUrl }, logger);
 
   return new SummaryService(
-    new QueryRunner({ db: pools, logger }, "api"),
+    new QueryRunner(pools.api, "api", logger, pools.write.pool),
     new URL("https://airway.example.test"),
     () => Temporal.Instant.from(now),
     HOME,

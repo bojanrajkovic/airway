@@ -2,13 +2,9 @@
 // runs and what comes back.
 import type { ResultAsync } from "neverthrow";
 import type { SqlResult } from "@airway/contract/api/sql";
-import {
-  ATTR_AIRWAY_SQL_POOL,
-  ATTR_AIRWAY_SQL_ROWS,
-  ATTR_AIRWAY_SQL_TRUNCATED,
-} from "../attributes.ts";
+import { ATTR_AIRWAY_SQL_ROWS, ATTR_AIRWAY_SQL_TRUNCATED } from "../attributes.ts";
 import { kindOf } from "../db/pools.ts";
-import { capRows, wrapStatement, type QueryRunner, type RunError } from "../query/run.ts";
+import { capRows, wrapStatement, type QueryRunner, type RunError } from "../db/run.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 
 export type RunSql = {
@@ -27,7 +23,6 @@ export class SqlService {
   @Traced()
   run(text: string, { cap, signal }: RunSql): ResultAsync<SqlResult, RunError> {
     const span = currentSpan();
-    span.setAttribute(ATTR_AIRWAY_SQL_POOL, this.runner.pool);
 
     // A trailing semicolon would end the subquery that wrapStatement puts the text in.
     const sql = text.replace(/[\s;]+$/v, "");

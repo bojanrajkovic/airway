@@ -1,6 +1,6 @@
 import pg from "pg";
 import { describe, expect, test } from "vitest";
-import { capRows, classify, wrapStatement, type RunError } from "../../src/query/run.ts";
+import { capRows, classify, wrapStatement, type RunError } from "../../src/db/run.ts";
 
 /** Builds the error that pg throws for a Postgres error with `code`. */
 function databaseError(message: string, code: string): pg.DatabaseError {

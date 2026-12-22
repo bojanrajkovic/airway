@@ -15,17 +15,16 @@ import {
   ATTR_AIRWAY_QUERY_IN_BUCKET,
   ATTR_AIRWAY_QUERY_NIGHTS,
   ATTR_AIRWAY_QUERY_ORDERS,
-  ATTR_AIRWAY_QUERY_POOL,
   ATTR_AIRWAY_QUERY_ROWS,
   ATTR_AIRWAY_QUERY_SERIES_ROWS,
   ATTR_AIRWAY_QUERY_TRUNCATED,
 } from "../attributes.ts";
+import { capRows, type QueryRunner, type RunError, type Statement } from "../db/run.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 import { compile, type OutputColumn } from "./compile.ts";
 import { compileRows, ROW_LIMIT } from "./compile-rows.ts";
 import { resolveNights } from "./nights.ts";
 import { classifyGroups, toSeriesRows } from "./result.ts";
-import { capRows, type QueryRunner, type RunError, type Statement } from "./run.ts";
 import { toDisplayRows } from "./units.ts";
 
 const VERSION: Statement = { text: "select derived_version from derived.meta" };
@@ -71,7 +70,6 @@ export class QueryService {
           };
 
     span.setAttributes({
-      [ATTR_AIRWAY_QUERY_POOL]: this.runner.pool,
       [ATTR_AIRWAY_QUERY_DATASET]: spec.dataset,
       [ATTR_AIRWAY_QUERY_NIGHTS]: nightCount(spec.nights),
       [ATTR_AIRWAY_QUERY_FILTERS]: spec.filters.length,
@@ -139,7 +137,6 @@ export class QueryService {
     const { statement, columns } = compileRows(selection, { zone: this.zone, nights });
 
     span.setAttributes({
-      [ATTR_AIRWAY_QUERY_POOL]: this.runner.pool,
       [ATTR_AIRWAY_QUERY_DATASET]: spec.dataset,
       [ATTR_AIRWAY_QUERY_FILTERS]: spec.filters.length,
       [ATTR_AIRWAY_QUERY_BREAKDOWNS]: spec.breakdowns.length,

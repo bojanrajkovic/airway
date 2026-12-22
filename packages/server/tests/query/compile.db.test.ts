@@ -12,8 +12,8 @@ import * as fc from "fast-check";
 import { pino } from "pino";
 import { afterAll, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
+import { QueryRunner } from "../../src/db/run.ts";
 import { compile, type Compiled } from "../../src/query/compile.ts";
-import { runStatements, type RunContext } from "../../src/query/run.ts";
 import { classifyGroups, toSeriesRows, type Groups } from "../../src/query/result.ts";
 import { toDisplayRows } from "../../src/query/units.ts";
 
@@ -36,14 +36,14 @@ const OPTIONS = {
 };
 const [fallBack, springForward] = nights.slice(5).map(({ night }) => night);
 
-type Loaded = { ctx: RunContext; rows: DerivedRows };
+type Loaded = { runner: QueryRunner; db: Pools; rows: DerivedRows };
 
 let pools: Pools | undefined = undefined;
 let loading: Promise<void> | undefined = undefined;
 
 /**
- * Loads the synthetic nights into this test file's database once, and returns a run context that
- * queries that database.
+ * Loads the synthetic nights into this test file's database once, and returns a runner that queries
+ * that database.
  */
 async function loaded(databaseUrl: string): Promise<Loaded> {
   loading ??= withClient(databaseUrl, async (client) => {
@@ -52,7 +52,9 @@ async function loaded(databaseUrl: string): Promise<Loaded> {
   await loading;
   pools ??= createPools({ databaseUrl }, pino({ level: "silent" }));
 
-  return { ctx: { db: pools, logger: pino({ level: "silent" }) }, rows };
+  const runner = new QueryRunner(pools.api, "api", pino({ level: "silent" }), pools.write.pool);
+
+  return { runner, db: pools, rows };
 }
 
 afterAll(async () => {
@@ -60,12 +62,8 @@ afterAll(async () => {
 });
 
 /** Runs a compiled query's totals statement and returns its rows in display units. */
-async function totalsOf(ctx: RunContext, { totals, columns }: Compiled): Promise<Cell[][]> {
-  const results = await runStatements(ctx, {
-    pool: "api",
-    statements: [totals],
-    signal: new AbortController().signal,
-  });
+async function totalsOf(runner: QueryRunner, { totals, columns }: Compiled): Promise<Cell[][]> {
+  const results = await runner.run([totals], new AbortController().signal);
 
   return toDisplayRows(results._unsafeUnwrap()[0].rows, columns);
 }
@@ -77,10 +75,10 @@ const parsed = (clauses: Clauses): QuerySpec =>
 const compiled = (clauses: Clauses): Compiled => compile(parsed(clauses), OPTIONS);
 
 /** Runs a spec's totals statement and returns its groups in display units. */
-async function groupsOf(ctx: RunContext, clauses: Clauses): Promise<Groups> {
+async function groupsOf(runner: QueryRunner, clauses: Clauses): Promise<Groups> {
   const spec = parsed(clauses);
 
-  return classifyGroups(await totalsOf(ctx, compile(spec, OPTIONS)), {
+  return classifyGroups(await totalsOf(runner, compile(spec, OPTIONS)), {
     breakdowns: spec.breakdowns.length,
     limit: spec.limit,
   });
@@ -93,17 +91,16 @@ type GroupsAndSeries = Groups & { series: SeriesRow[] };
  * the series rows.
  */
 async function resultOf(
-  ctx: RunContext,
+  runner: QueryRunner,
   clauses: Clauses,
   range = OPTIONS.nights,
 ): Promise<GroupsAndSeries> {
   const spec = parsed(clauses);
   const { totals, series } = compile(spec, { zone: ZONE, nights: range });
-  const results = await runStatements(ctx, {
-    pool: "api",
-    statements: [totals, series?.statement ?? { text: "select 1 where false" }],
-    signal: new AbortController().signal,
-  });
+  const results = await runner.run(
+    [totals, series?.statement ?? { text: "select 1 where false" }],
+    new AbortController().signal,
+  );
   const [groups, buckets] = results._unsafeUnwrap();
 
   return {
@@ -131,19 +128,19 @@ function percentile(values: readonly number[], fraction: number): number {
 // Loading the nights can take longer than Vitest's default timeout.
 describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
   test("counts the events of the night range", async ({ databaseUrl }) => {
-    const { ctx } = await loaded(databaseUrl);
+    const { runner } = await loaded(databaseUrl);
 
-    expect(await totalsOf(ctx, compiled({ dataset: "events" }))).toEqual([[rows.events.length]]);
+    expect(await totalsOf(runner, compiled({ dataset: "events" }))).toEqual([[rows.events.length]]);
   });
 
   test("returns the 95th percentile of leak in L/min", async ({ databaseUrl }) => {
-    const { ctx } = await loaded(databaseUrl);
+    const { runner } = await loaded(databaseUrl);
     const leaks = rows.samples.flatMap(({ signals }) =>
       typeof signals["leak"] === "number" ? [signals["leak"]] : [],
     );
 
     const [[p95] = []] = await totalsOf(
-      ctx,
+      runner,
       compiled({ dataset: "samples", calculations: [{ op: "P95", column: "leak" }] }),
     );
 
@@ -154,13 +151,13 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
   test("returns each of two percentiles of leak when they share one aggregate", async ({
     databaseUrl,
   }) => {
-    const { ctx } = await loaded(databaseUrl);
+    const { runner } = await loaded(databaseUrl);
     const leaks = rows.samples.flatMap(({ signals }) =>
       typeof signals["leak"] === "number" ? [signals["leak"]] : [],
     );
 
     const [[p95, p50] = []] = await totalsOf(
-      ctx,
+      runner,
       compiled({
         dataset: "samples",
         calculations: [
@@ -175,14 +172,14 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
   });
 
   test("filters leak by a value in L/min", async ({ databaseUrl }) => {
-    const { ctx } = await loaded(databaseUrl);
+    const { runner } = await loaded(databaseUrl);
     const above = rows.samples.filter(
       ({ signals }) => typeof signals["leak"] === "number" && signals["leak"] > 0.1,
     );
 
     expect(
       await totalsOf(
-        ctx,
+        runner,
         compiled({ dataset: "samples", filters: [{ column: "leak", op: ">", value: 6 }] }),
       ),
     ).toEqual([[above.length]]);
@@ -191,7 +188,7 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
   test("matches the events with no duration when a filter uses != or not-in", async ({
     databaseUrl,
   }) => {
-    const { ctx } = await loaded(databaseUrl);
+    const { runner } = await loaded(databaseUrl);
     const untimed = rows.events.filter(({ duration }) => duration === null).length;
     const timed = rows.events.find(({ duration }) => duration !== null)?.duration ?? 0;
     const others = rows.events.filter(({ duration }) => duration !== timed).length;
@@ -200,13 +197,13 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
     expect(untimed).toBeGreaterThan(0);
     expect(
       await totalsOf(
-        ctx,
+        runner,
         compiled({ dataset: "events", filters: [{ column: "duration", op: "!=", value: timed }] }),
       ),
     ).toEqual([[others]]);
     expect(
       await totalsOf(
-        ctx,
+        runner,
         compiled({
           dataset: "events",
           filters: [{ column: "session", op: "not-in", value: [session] }],
@@ -216,12 +213,12 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
   });
 
   test("filters by the hour in the home zone", async ({ databaseUrl }) => {
-    const { ctx } = await loaded(databaseUrl);
+    const { runner } = await loaded(databaseUrl);
     const atTwo = rows.events.filter(({ ts }) => ts.toZonedDateTimeISO(ZONE).hour === 2).length;
 
     expect(
       await totalsOf(
-        ctx,
+        runner,
         compiled({ dataset: "events", filters: [{ column: "hour_of_night", op: "=", value: 2 }] }),
       ),
     ).toEqual([[atTwo]]);
@@ -230,14 +227,14 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
   test("ranks event types by count and marks the result truncated past the limit", async ({
     databaseUrl,
   }) => {
-    const { ctx } = await loaded(databaseUrl);
+    const { runner } = await loaded(databaseUrl);
     const counts = Map.groupBy(rows.events, ({ type }) => type);
     const ranked = [...counts]
       .map(([type, events]): [string, number] => [type, events.length])
       .toSorted(([a, x], [b, y]) => (x === y ? a.localeCompare(b) : y - x));
     const limit = ranked.length - 1;
 
-    const { groups, truncated } = await groupsOf(ctx, {
+    const { groups, truncated } = await groupsOf(runner, {
       dataset: "events",
       breakdowns: ["type"],
       limit,
@@ -255,7 +252,7 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
   test("keeps the sessions whose 95th percentile of leak passes a having in L/min", async ({
     databaseUrl,
   }) => {
-    const { ctx } = await loaded(databaseUrl);
+    const { runner } = await loaded(databaseUrl);
     const bySession = Map.groupBy(
       rows.samples,
       ({ night, session }) => `${night.toString()} ${session.toFixed(0)}`,
@@ -275,7 +272,7 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
     );
     const threshold = ((distinct[0] ?? 0) + (distinct[1] ?? 0)) / 2;
 
-    const { groups } = await groupsOf(ctx, {
+    const { groups } = await groupsOf(runner, {
       dataset: "samples",
       calculations: [{ op: "P95", column: "leak" }],
       breakdowns: ["night", "session"],
@@ -291,12 +288,12 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
   });
 
   test("ranks a group with an empty total last", async ({ databaseUrl }) => {
-    const { ctx } = await loaded(databaseUrl);
+    const { runner } = await loaded(databaseUrl);
     const untimed = new Set(
       rows.events.filter(({ duration }) => duration === null).map(({ type }) => type),
     );
 
-    const { groups } = await groupsOf(ctx, {
+    const { groups } = await groupsOf(runner, {
       dataset: "events",
       calculations: [{ op: "P95", column: "duration" }],
       breakdowns: ["type"],
@@ -311,9 +308,9 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
   test("returns an empty list of groups when a having removes the only group", async ({
     databaseUrl,
   }) => {
-    const { ctx } = await loaded(databaseUrl);
+    const { runner } = await loaded(databaseUrl);
 
-    const { groups } = await groupsOf(ctx, {
+    const { groups } = await groupsOf(runner, {
       dataset: "events",
       havings: [{ calculate_op: "COUNT", op: "<", value: 0 }],
     });
@@ -322,18 +319,18 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
   });
 
   test("puts the events with no session in their own group", async ({ databaseUrl }) => {
-    const { ctx } = await loaded(databaseUrl);
+    const { runner, db } = await loaded(databaseUrl);
     const night = OPTIONS.nights.from.toString();
     const lone = ["2030-06-01T12:00:00Z", "hypopnea", "resmed", false];
 
     // Every synthetic event has a session, so this test adds one event that has none.
-    await ctx.db.write.pool.query(
+    await db.write.pool.query(
       "insert into derived.events (night, ts, type, source, outside_mask_on) values ($1, $2, $3, $4, $5)",
       [night, ...lone],
     );
 
     try {
-      const { groups } = await groupsOf(ctx, {
+      const { groups } = await groupsOf(runner, {
         dataset: "events",
         breakdowns: ["session"],
         orders: [{ column: "session", order: "ascending" }],
@@ -341,20 +338,19 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
 
       expect(groups.at(-1)).toMatchObject({ breakdowns: [null], totals: [1] });
     } finally {
-      await ctx.db.write.pool.query("delete from derived.events where session is null");
+      await db.write.pool.query("delete from derived.events where session is null");
     }
   });
 
   test("runs generated specs of every dataset without a SQL error", async ({ databaseUrl }) => {
-    const { ctx } = await loaded(databaseUrl);
+    const { runner } = await loaded(databaseUrl);
 
     for (const spec of await fc.sample(anySpec, { seed: 23, numRuns: 60 })) {
       const { totals, series } = compile(spec, OPTIONS);
-      const result = await runStatements(ctx, {
-        pool: "api",
-        statements: series === undefined ? [totals] : [totals, series.statement],
-        signal: new AbortController().signal,
-      });
+      const result = await runner.run(
+        series === undefined ? [totals] : [totals, series.statement],
+        new AbortController().signal,
+      );
 
       expect(result.isOk(), JSON.stringify([spec, result])).toBe(true);
     }
@@ -365,10 +361,10 @@ describe("compile's series, on synthetic nights", { timeout: 30_000 }, () => {
   test("covers only the groups within the limit, and each group's buckets add up to its total", async ({
     databaseUrl,
   }) => {
-    const { ctx } = await loaded(databaseUrl);
+    const { runner } = await loaded(databaseUrl);
     const types = new Set(rows.events.map(({ type }) => type)).size;
 
-    const { groups, series, truncated } = await resultOf(ctx, {
+    const { groups, series, truncated } = await resultOf(runner, {
       dataset: "events",
       breakdowns: ["type"],
       limit: types - 1,
@@ -386,11 +382,11 @@ describe("compile's series, on synthetic nights", { timeout: 30_000 }, () => {
   });
 
   test("keeps the two 01:00 hours of a fall-back night as two buckets", async ({ databaseUrl }) => {
-    const { ctx } = await loaded(databaseUrl);
+    const { runner } = await loaded(databaseUrl);
     const night = fallBack ?? START;
 
     const { series } = await resultOf(
-      ctx,
+      runner,
       { dataset: "samples", granularity: "1h" },
       { from: night, to: night },
     );
@@ -402,11 +398,11 @@ describe("compile's series, on synthetic nights", { timeout: 30_000 }, () => {
   test("goes from the 01:00 bucket to the 03:00 bucket on a spring-forward night", async ({
     databaseUrl,
   }) => {
-    const { ctx } = await loaded(databaseUrl);
+    const { runner } = await loaded(databaseUrl);
     const night = springForward ?? START;
 
     const { series } = await resultOf(
-      ctx,
+      runner,
       { dataset: "samples", granularity: "1h" },
       { from: night, to: night },
     );
@@ -420,10 +416,10 @@ describe("compile's series, on synthetic nights", { timeout: 30_000 }, () => {
   test("starts a week on Monday across a month boundary, and a month on its first day", async ({
     databaseUrl,
   }) => {
-    const { ctx } = await loaded(databaseUrl);
+    const { runner } = await loaded(databaseUrl);
     const range = { from: START, to: START.add({ days: 4 }) };
     const bucketsOf = async (granularity: string): Promise<[string, unknown][]> => {
-      const { series } = await resultOf(ctx, { dataset: "nights", granularity }, range);
+      const { series } = await resultOf(runner, { dataset: "nights", granularity }, range);
 
       return series.map(({ bucket, values: [count] }) => [bucket.toString(), count]);
     };
@@ -439,9 +435,9 @@ describe("compile's series, on synthetic nights", { timeout: 30_000 }, () => {
   });
 
   test("returns an empty series when a having removes the only group", async ({ databaseUrl }) => {
-    const { ctx } = await loaded(databaseUrl);
+    const { runner } = await loaded(databaseUrl);
     const seriesWith = async (value: number): Promise<number> => {
-      const { series } = await resultOf(ctx, {
+      const { series } = await resultOf(runner, {
         dataset: "events",
         havings: [{ calculate_op: "COUNT", op: ">", value }],
         granularity: "night",
