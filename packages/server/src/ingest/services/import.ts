@@ -2,14 +2,14 @@
 import type { Span } from "@opentelemetry/api";
 import { errAsync, okAsync, ResultAsync } from "neverthrow";
 import type pg from "pg";
+import { FileChecksum, FileKind } from "@airway/contract/derived/values";
+import { valuesOf } from "@airway/contract/enum";
 import {
   derivedIndexStatements,
   derivedKeyStatements,
   type TableStatement,
-} from "@airway/contract/derived/ddl";
-import { rebuildPercentilesPart } from "@airway/contract/derived/percentiles";
-import { FileChecksum, FileKind } from "@airway/contract/derived/values";
-import { valuesOf } from "@airway/contract/enum";
+} from "@airway/derived/ddl";
+import { rebuildPercentilesPart } from "@airway/derived/percentiles";
 import {
   ATTR_AIRWAY_FILE_CHECKSUM,
   ATTR_AIRWAY_FILE_KIND,

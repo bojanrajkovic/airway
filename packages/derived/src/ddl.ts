@@ -1,8 +1,3 @@
-import { valuesOf } from "../enum.ts";
-import { RuleSet } from "../profile.ts";
-import type { Dataset } from "../registry/define.ts";
-import { nights } from "../registry/nights.ts";
-import { samples } from "../registry/samples.ts";
 import {
   AhiOutcome,
   EventSource,
@@ -12,7 +7,12 @@ import {
   PercentileSignal,
   Period,
   SessionSource,
-} from "./values.ts";
+} from "@airway/contract/derived/values";
+import { valuesOf } from "@airway/contract/enum";
+import { RuleSet } from "@airway/contract/profile";
+import type { Dataset } from "@airway/contract/registry/define";
+import { nights } from "@airway/contract/registry/nights";
+import { samples } from "@airway/contract/registry/samples";
 
 /**
  * Goes up when a derived table's shape or a scoring rule changes. Tables built under another

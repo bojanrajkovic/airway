@@ -1,11 +1,6 @@
+import { SessionSource } from "@airway/contract/derived/values";
 import { describe, expect, it } from "vitest";
-import {
-  assignEvents,
-  buildSessions,
-  type SessionInputs,
-  type Span,
-} from "../../src/derived/sessions.ts";
-import { SessionSource } from "../../src/derived/values.ts";
+import { assignEvents, buildSessions, type SessionInputs, type Span } from "../src/sessions.ts";
 
 const night = Temporal.PlainDate.from("2030-01-07");
 const zone = "America/New_York";

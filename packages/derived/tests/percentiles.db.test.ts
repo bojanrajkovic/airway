@@ -1,12 +1,12 @@
 import { test, withClient } from "@airway/testing/postgres";
 import { expect } from "vitest";
 import { z } from "zod";
-import { derivedTables } from "../../src/derived/ddl.ts";
+import { derivedTables } from "../src/ddl.ts";
 import {
   rebuildAllPercentiles,
   rebuildPercentilesPart,
   recomputePeriodPercentiles,
-} from "../../src/derived/percentiles.ts";
+} from "../src/percentiles.ts";
 
 const Rows = z.array(
   z.object({

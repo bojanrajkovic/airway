@@ -1,5 +1,5 @@
-import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
 import { loadDerived } from "@airway/synthetic/load";
+import { DERIVED_VERSION } from "@airway/derived/ddl";
 import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";

@@ -1,8 +1,8 @@
-import type { RuleSet } from "../profile.ts";
+import { AhiOutcome, EventType, FileChecksum } from "@airway/contract/derived/values";
+import type { RuleSet } from "@airway/contract/profile";
 import type { EventRow, FileRow, NightRow } from "./rows.ts";
 import type { Sessions } from "./sessions.ts";
 import type { UsedStrDay } from "./str.ts";
-import { AhiOutcome, EventType, FileChecksum } from "./values.ts";
 
 /** Picks the event-row fields that `nightRow` and `ahiCheck` read. */
 export type NightEvent = Pick<EventRow, "type" | "outside_mask_on">;

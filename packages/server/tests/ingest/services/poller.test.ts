@@ -1,4 +1,4 @@
-import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
+import { DERIVED_VERSION } from "@airway/derived/ddl";
 import { errAsync, okAsync } from "neverthrow";
 import { describe, expect, test } from "vitest";
 import type { ImportSummary } from "../../../src/ingest/services/import.ts";

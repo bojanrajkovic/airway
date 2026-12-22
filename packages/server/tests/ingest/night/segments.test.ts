@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { DerivedRows, SessionRow } from "@airway/contract/derived/rows";
-import type { Session } from "@airway/contract/derived/sessions";
 import { FileKind } from "@airway/contract/derived/values";
+import type { DerivedRows, SessionRow } from "@airway/derived/rows";
+import type { Session } from "@airway/derived/sessions";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import type { CpapFile } from "@airway/synthetic/cpap-data";
 import { syntheticNights } from "@airway/synthetic/model";

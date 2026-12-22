@@ -18,12 +18,12 @@ import {
   type SummaryRange,
 } from "@airway/contract/api/summary";
 import type { Cell } from "@airway/contract/api/query";
-import { SIGNAL_PERCENTILES, SIGNAL_ROWS } from "@airway/contract/derived/percentiles";
 import { PercentileSignal } from "@airway/contract/derived/values";
 import { isOneOf, valuesOf } from "@airway/contract/enum";
 import { metricUnit } from "@airway/contract/registry/define";
 import { samples } from "@airway/contract/registry/samples";
 import { toDisplay, type ColumnUnit } from "@airway/contract/registry/units";
+import { SIGNAL_PERCENTILES, SIGNAL_ROWS } from "@airway/derived/percentiles";
 import type { ResultAsync } from "neverthrow";
 import {
   ATTR_AIRWAY_SUMMARY_BUCKETS,

@@ -1,4 +1,4 @@
-import type { BreathRow, SampleRow } from "@airway/contract/derived/rows";
+import type { BreathRow, SampleRow } from "@airway/derived/rows";
 import { PLD_SAMPLE_COLUMNS } from "@airway/contract/registry/signals";
 import type { BreathBlock } from "../../src/ingest/night/breaths.ts";
 import type { SampleBlock } from "../../src/ingest/night/samples.ts";

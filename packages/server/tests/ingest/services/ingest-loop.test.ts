@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
+import { DERIVED_VERSION } from "@airway/derived/ddl";
 import type { StoredMeta } from "../../../src/ingest/tables/meta.ts";
 import { LOCK_RETRY_INTERVAL, POLL_INTERVAL } from "../../../src/ingest/services/poller.ts";
 import {

@@ -1,7 +1,7 @@
 // Reads the device's serial and model from Identification.tgt.
 import { err, errAsync, ok, okAsync, ResultAsync, type Result } from "neverthrow";
-import type { DeviceRow } from "@airway/contract/derived/rows";
 import { FileChecksum } from "@airway/contract/derived/values";
+import type { DeviceRow } from "@airway/derived/rows";
 import { companionMatches } from "@airway/edf/checksum";
 import { ATTR_AIRWAY_DEVICE_MODEL, ATTR_AIRWAY_FILE_CHECKSUM } from "../../attributes.ts";
 import { isNotFound, type CpapFolder, type ReadFailed } from "../../cpap-folder.ts";

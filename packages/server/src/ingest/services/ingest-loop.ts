@@ -1,6 +1,6 @@
 // Runs ingest's loop: decides at startup whether derived needs a rebuild, rebuilds it if so, and
 // then polls.
-import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
+import { DERIVED_VERSION } from "@airway/derived/ddl";
 import { okAsync, type ResultAsync } from "neverthrow";
 import type pg from "pg";
 import {

@@ -1,7 +1,6 @@
 // Defines one row type for each derived table, with fields named after the table's columns. The
 // synthetic rows and the rows that ingest writes use these types, so both have the same shape.
 // ddl.ts creates the tables.
-import type { RuleSet } from "../profile.ts";
 import type {
   AhiOutcome,
   EventSource,
@@ -9,7 +8,8 @@ import type {
   FileChecksum,
   FileKind,
   SessionSource,
-} from "./values.ts";
+} from "@airway/contract/derived/values";
+import type { RuleSet } from "@airway/contract/profile";
 
 /**
  * Maps each machine-signal column's name to the column's value. The value is null when the machine

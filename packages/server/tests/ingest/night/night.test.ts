@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { possiblyCorrupted } from "@airway/contract/derived/nights";
 import { FileChecksum, FileKind } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
+import { possiblyCorrupted } from "@airway/derived/nights";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import type { FileCheck } from "../../../src/ingest/files/edf.ts";
 import { NightStep } from "../../../src/ingest/night/night.ts";

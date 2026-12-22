@@ -1,7 +1,7 @@
 // This file can start an OpenTelemetry SDK because the db project isolates each test file.
 import { Writable } from "node:stream";
-import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
 import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
+import { DERIVED_VERSION } from "@airway/derived/ddl";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import { loadDerived } from "@airway/synthetic/load";
 import { syntheticNights } from "@airway/synthetic/model";

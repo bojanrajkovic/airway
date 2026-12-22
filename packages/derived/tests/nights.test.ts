@@ -1,14 +1,9 @@
+import { EventType, FileChecksum, SessionSource } from "@airway/contract/derived/values";
+import { RuleSet } from "@airway/contract/profile";
 import { describe, expect, it } from "vitest";
-import { RuleSet } from "../../src/profile.ts";
-import {
-  ahiCheck,
-  nightRow,
-  possiblyCorrupted,
-  type NightEvent,
-} from "../../src/derived/nights.ts";
-import type { Session } from "../../src/derived/sessions.ts";
-import type { UsedStrDay } from "../../src/derived/str.ts";
-import { EventType, FileChecksum, SessionSource } from "../../src/derived/values.ts";
+import { ahiCheck, nightRow, possiblyCorrupted, type NightEvent } from "../src/nights.ts";
+import type { Session } from "../src/sessions.ts";
+import type { UsedStrDay } from "../src/str.ts";
 
 const night = Temporal.PlainDate.from("2030-01-07");
 const at = (minutes: number): Temporal.Instant =>

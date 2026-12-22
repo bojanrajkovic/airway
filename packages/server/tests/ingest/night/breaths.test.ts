@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import type { BreathRow } from "@airway/contract/derived/rows";
 import { FLOW } from "@airway/edf/airsense";
+import type { BreathRow } from "@airway/derived/rows";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import { BREATH_THRESHOLD, detectBreaths, FlowFilter } from "../../../src/ingest/night/breaths.ts";
 import {

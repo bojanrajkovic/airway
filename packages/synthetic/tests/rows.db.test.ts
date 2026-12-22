@@ -1,7 +1,7 @@
 import pg from "pg";
 import { expect } from "vitest";
 import { z } from "zod";
-import { derivedTables } from "@airway/contract/derived/ddl";
+import { derivedTables } from "@airway/derived/ddl";
 import { test } from "@airway/testing/postgres";
 import { syntheticNights } from "../src/model.ts";
 import { Patient } from "../src/patients.ts";

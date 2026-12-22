@@ -1,6 +1,6 @@
 import { ResultAsync } from "neverthrow";
 import type pg from "pg";
-import type { DerivedSchema } from "@airway/contract/derived/ddl";
+import type { DerivedSchema } from "@airway/derived/ddl";
 
 /** Reports a database write that failed and rolled back. */
 export type WriteError = { kind: "write_failed"; cause: unknown };

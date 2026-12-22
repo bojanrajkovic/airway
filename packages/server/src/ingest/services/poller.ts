@@ -1,5 +1,5 @@
 // Polls the CPAP data folder and imports what changed into derived.
-import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
+import { DERIVED_VERSION } from "@airway/derived/ddl";
 import { err, ok, type ResultAsync, type Result } from "neverthrow";
 import type pg from "pg";
 import { ATTR_AIRWAY_INGEST_POLL_OUTCOME } from "../../attributes.ts";

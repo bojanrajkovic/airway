@@ -1,10 +1,6 @@
 import type { Span as OtelSpan } from "@opentelemetry/api";
 import { errAsync, ResultAsync } from "neverthrow";
 import { toInstant } from "@airway/contract/clock";
-import { nightRow, type ScoredNight } from "@airway/contract/derived/nights";
-import type { EventRow } from "@airway/contract/derived/rows";
-import { assignEvents, type Session, type Sessions } from "@airway/contract/derived/sessions";
-import type { UsedStrDay } from "@airway/contract/derived/str";
 import {
   AhiOutcome,
   EVENT_LABELS,
@@ -14,6 +10,10 @@ import {
 } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
 import { ruleSetFor } from "@airway/contract/profile";
+import { nightRow, type ScoredNight } from "@airway/derived/nights";
+import type { EventRow } from "@airway/derived/rows";
+import { assignEvents, type Session, type Sessions } from "@airway/derived/sessions";
+import type { UsedStrDay } from "@airway/derived/str";
 import { AIRSENSE } from "@airway/edf/airsense";
 import type { EdfAnnotation } from "@airway/edf/annotations";
 import type { EdfFileHeaders } from "@airway/edf/header";

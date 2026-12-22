@@ -80,7 +80,7 @@ For example, with leak stored in L/s and tidal volume in L, as an AirSense 10 de
 
 ## Derived tables
 
-Everything airway derives from the card's files lives in one Postgres schema, `derived`. `derivedTables(schema)`, `derivedIndexes(schema)`, and `derivedKeys(schema)` in `@airway/contract/derived/ddl` return the statements that create it, and no other code creates a derived table or index. Each takes the schema's name, so the same tables can be built in `derived_next` beside the ones in use. `derivedKeys` returns the statements that add the foreign keys from `files`, `samples`, and `breaths` to `segments`. A [rebuild](ingest.md#rebuild) loads the nights first, and then builds the indexes and adds the keys. `derivedIndexStatements(schema)` and `derivedKeyStatements(schema)` return one statement per index or key, each with the table it changes, so the rebuild can run several at the same time. What people and agents write lives in a second schema, `notes`, which [Notes](notes.md) describes.
+Everything airway derives from the card's files lives in one Postgres schema, `derived`. `derivedTables(schema)`, `derivedIndexes(schema)`, and `derivedKeys(schema)` in `@airway/derived/ddl` return the statements that create it, and no other code creates a derived table or index. Each takes the schema's name, so the same tables can be built in `derived_next` beside the ones in use. `derivedKeys` returns the statements that add the foreign keys from `files`, `samples`, and `breaths` to `segments`. A [rebuild](ingest.md#rebuild) loads the nights first, and then builds the indexes and adds the keys. `derivedIndexStatements(schema)` and `derivedKeyStatements(schema)` return one statement per index or key, each with the table it changes, so the rebuild can run several at the same time. What people and agents write lives in a second schema, `notes`, which [Notes](notes.md) describes.
 
 Every table is UNLOGGED. airway can rebuild the data from the files, so the tables skip the write-ahead log and backups. A crash empties the tables. A [rebuild](ingest.md#rebuild) writes the `meta` row after it loads every table, so an empty `meta` means the tables are incomplete. `derived_next` and `derived_old` exist only while a rebuild runs.
 
@@ -123,7 +123,7 @@ A sample or breath references its segment together with the segment's session, s
 
 Signal values are `double precision`. A value written as the decimal text `0.4` is stored as exactly 0.4, and `leak = 0.4` matches it. A `real` column wouldn't match: Postgres widens it to compare, and its 0.4 becomes 0.4000000059604645.
 
-Text columns with a fixed set of values, such as an event's `type`, have a CHECK constraint, built from the lists in `derived/values.ts`. The registry's enum columns read the same lists.
+Text columns with a fixed set of values, such as an event's `type`, have a CHECK constraint built from the enums in `@airway/contract/derived/values`. The registry's enum columns use the same enums.
 
 ### Indexes
 
@@ -133,7 +133,7 @@ Text columns with a fixed set of values, such as an event's `type`, have a CHECK
 
 ### Period percentiles
 
-`rebuildAllPercentiles(schema)` in `@airway/contract/derived/percentiles` returns the SQL that rebuilds all of `period_percentiles` from `samples`: it deletes every row, then fills the table. It computes the P50 and P95 of leak and mask pressure for each week and each month, with one `percentile_cont(array[0.5, 0.95])` per signal column. Weeks start on Monday. It groups the samples by period, then turns the signal columns into rows. If it made one row per sample and signal before grouping, Postgres would sort every one of those rows by signal. Because it uses `percentile_cont`, a stored value equals the percentile that a query computes from the same samples.
+`rebuildAllPercentiles(schema)` in `@airway/derived/percentiles` returns the SQL that rebuilds all of `period_percentiles` from `samples`: it deletes every row, then fills the table. It computes the P50 and P95 of leak and mask pressure for each week and each month, with one `percentile_cont(array[0.5, 0.95])` per signal column. Weeks start on Monday. It groups the samples by period, then turns the signal columns into rows. If it made one row per sample and signal before grouping, Postgres would sort every one of those rows by signal. Because it uses `percentile_cont`, a stored value equals the percentile that a query computes from the same samples.
 
 `rebuildPercentilesPart(schema, part, parts)` returns the SQL that fills one part of an empty `period_percentiles`. It numbers the weeks and months that have nights, and computes the percentiles of each period whose number, modulo `parts`, equals `part`. Postgres computes `percentile_cont` on one core per statement, so a [rebuild](ingest.md#rebuild) runs 3 parts at the same time on separate connections. Together the parts store the same rows as `rebuildAllPercentiles`.
 
