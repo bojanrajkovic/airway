@@ -558,7 +558,7 @@ The startup rebuild runs on the write pool with `allowDroppedNights` false, and 
 
 When a poll ends as `derived_empty`, the loop goes back to the starting phase with no wait. The next pass decides again and rebuilds.
 
-Ingest is ready whenever queries can read `derived`, which they can in the polling phase and during a rebuild whose old tables have the image's schema. Otherwise, `/readyz` reports one of two reasons:
+Ingest is ready whenever queries can read `derived` on the primary. They can read it in the polling phase, and during a rebuild if the old tables have the image's schema. Otherwise, `/readyz` reports one of two reasons:
 
 - `derived_rebuilding`: the loop is deciding or rebuilding. The loop enters this state as soon as a poll finds `derived` empty.
 - `derived_blocked`: the last starting pass failed. `reason` is the error's `kind`, or `pass_threw` when the pass threw.

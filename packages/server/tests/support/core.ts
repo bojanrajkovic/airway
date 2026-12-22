@@ -57,8 +57,9 @@ export function testCore(overrides: Partial<TestCore> = {}): TestCore {
 }
 
 /**
- * Returns a `DbModule` for `databaseUrl`, which defaults to the synthetic config's URL. A pool
- * connects only when a test runs a query.
+ * Returns a `DbModule` for `databaseUrl`, which defaults to the synthetic config's URL. The query
+ * pools connect to `readDatabaseUrl`, which defaults to `databaseUrl`. A pool connects only when a
+ * test runs a query.
  *
  * node-postgres times each connection attempt with `setTimeout`. If a test fakes `setTimeout` and
  * advances the clock past 5 seconds, any attempt still in progress fails. Set
@@ -66,9 +67,12 @@ export function testCore(overrides: Partial<TestCore> = {}): TestCore {
  */
 export function testDb(
   databaseUrl = CONFIG.databaseUrl,
-  options: { connectionTimeoutMillis?: number } = {},
+  {
+    readDatabaseUrl = databaseUrl,
+    ...options
+  }: { readDatabaseUrl?: string; connectionTimeoutMillis?: number } = {},
 ): DbModule {
-  const core = testCore({ config: { ...CONFIG, databaseUrl, readDatabaseUrl: databaseUrl } });
+  const core = testCore({ config: { ...CONFIG, databaseUrl, readDatabaseUrl } });
 
   return new DbModule(core, { migrationsFolder, ...options });
 }

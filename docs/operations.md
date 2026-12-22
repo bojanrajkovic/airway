@@ -7,7 +7,7 @@ This page covers deploying and running airway, the rebuild command, and runbooks
 airway runs as one container from the published image. Before you deploy it, set up:
 
 - **Postgres 19**, and a `DATABASE_URL` for a user that can create schemas. airway creates the `notes`, `drizzle`, and `derived` schemas itself. airway must connect to Postgres directly, not through a connection pooler ([Cancellation](query.md#cancellation)).
-- **A standby**, if you want one to answer queries. Set `DATABASE_READ_URL` to its URL. A standby that lags behind the primary can briefly return data from before the latest import. A standby can't read unlogged tables, so if queries fail with "cannot access temporary or unlogged relations during recovery", [run the rebuild command](#rebuild-by-hand), which creates logged tables.
+- **A standby**, if you want one to answer queries. Set `DATABASE_READ_URL` to its URL. A standby that lags behind the primary can briefly return data from before the latest import. Until the standby has the `derived` tables, `/readyz` returns 503 with [`derived_unreadable`](#fix-unreadable-derived-tables).
 - **An auth proxy**, such as Pomerium, that passes a signed JWT whose `aud` and `iss` are the public hostname of each route ([Auth](auth.md)). Without a proxy, set `AIRWAY_AUTH=none`, and every request acts as the local author.
 - **The CPAP data folder**, mounted read-only at the path in `AIRWAY_CPAP_DATA_PATH`.
 - **Every required environment variable** in [Configuration](configuration.md). If a setting is missing or malformed, the server logs each problem and exits before it listens.
@@ -17,7 +17,7 @@ The container runs as UID 65532. It supports a read-only root filesystem if `/tm
 Point the probes at these endpoints:
 
 - **Liveness:** `GET /healthz`. It returns 200 once the listener starts.
-- **Readiness:** `GET /readyz`. It returns 503 until the notes migrations finish, the night worker loads, and queries can read `derived`. The response lists the checks that haven't passed ([Server](server.md#readiness)).
+- **Readiness:** `GET /readyz`. It returns 503 until the notes migrations finish, the night worker loads, and queries can read `derived` on the server that runs them. The response lists the checks that haven't passed ([Server](server.md#readiness)).
 
 On its first start against an empty database, the server rebuilds `derived` from the whole CPAP data folder, so `/readyz` can take minutes to return 200.
 
@@ -36,6 +36,14 @@ The write-ahead log (WAL) that a rebuild writes is larger than the `derived` tab
 The command waits up to 5 minutes for the advisory lock, rebuilds, and exits 0 when it swaps in the new tables ([Ingest](ingest.md#rebuild-command)). Like a startup rebuild, it sends a `Rebuilder.run` trace, because every `node` process in the container loads the telemetry preload ([Observability](observability.md#telemetry-startup)).
 
 When it fails with `nights_dropped`, the CPAP data folder is missing the folders of nights that `derived` holds, and a rebuild would delete them. The log line includes the count. If the folders are gone for good, run the command again with `--allow-dropped-nights`. The server's startup loop retries every 2 minutes, so `/readyz` returns 200 within 2 minutes of the swap, without a restart.
+
+## Fix unreadable derived tables
+
+`/readyz` reports `derived_unreadable` when the server that runs the queries responds but this image's queries can't read its `derived` tables. Three things cause it:
+
+- **The standby hasn't replayed the latest rebuild.** `/readyz` stops reporting `derived_unreadable` when the standby catches up.
+- **The standby's tables are unlogged.** A standby can't read unlogged tables, so queries fail with "cannot access temporary or unlogged relations during recovery". [Run the rebuild command](#rebuild-by-hand), which creates logged tables.
+- **Another image rebuilt `derived` with a different schema while this pod was running.** A rolling update replaces the pod. If you stopped the update and want to keep this pod's image, restart the pod. It rebuilds `derived` when it starts.
 
 ## Recover from a rollback
 

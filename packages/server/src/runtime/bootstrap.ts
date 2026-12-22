@@ -11,7 +11,7 @@ import { LinksModule } from "../links/module.ts";
 import { NotesModule } from "../notes/module.ts";
 import { McpChannel, WebChannel } from "./channel.ts";
 import { CoreModule } from "./core.ts";
-import { ReadinessCheck } from "./startup.ts";
+import { ReadinessCheck, readServer } from "./startup.ts";
 
 /**
  * The paths next to main.js that the server loads: the night worker bundle, the migrations folder,
@@ -44,7 +44,7 @@ export class Server implements AsyncDisposable {
 
     // Before `start()` runs, `ingest.loop` reports `rebuilding`.
     const readiness = new ReadinessCheck([
-      this.db,
+      readServer(this.db, this.ingest.loop),
       this.nightWorkers,
       this.db.migrator,
       this.ingest.loop,

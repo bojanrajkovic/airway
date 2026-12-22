@@ -30,7 +30,7 @@ flowchart TD
   night --> ingest
   links & history & notes --> web & mcp
   web & mcp --> app
-  db -- "database check, migrator" --> ready
+  db -- "read server check, migrator" --> ready
   night & ingest --> ready
   ready --> app
   subgraph worker["each worker thread"]
@@ -64,7 +64,8 @@ Disposing the server waits for a migration, poll, or rebuild in flight. A rebuil
 
 | Reason | Meaning |
 |---|---|
-| `database_unreachable` | `select 1` on the `api` pool failed or took more than 2 seconds. |
+| `database_unreachable` | `select 1` failed on the read server (the one at `DATABASE_READ_URL`), or the whole read server check took more than 2 seconds. |
+| `derived_unreadable` | The read server responds, but its `derived` schema is missing, is empty, or has tables that this image's queries can't read. [Operations](operations.md#fix-unreadable-derived-tables) lists the causes. |
 | `night_workers_not_ready` | The night workers' warm-up task is still running or has failed. |
 | `notes_migrating` | The notes migrations are still running. |
 | `migration_failed` | A migration run failed, and the migrator retries it in 2 minutes. |
@@ -72,7 +73,13 @@ Disposing the server waits for a migration, poll, or rebuild in flight. A rebuil
 | `derived_rebuilding` | Ingest is deciding whether to rebuild, or a rebuild is running and queries can't read the old tables. |
 | `derived_blocked` | Ingest's startup loop is blocked. The `reason` field contains the loop's error, such as `nights_dropped`. |
 
-`DbModule`, `NightWorkers`, the notes migrator, and ingest each report their own reasons from a `notReady()` method. `ReadinessCheck` calls them in that order and concatenates their lists. `/readyz` runs the database check on each request, so Kubernetes stops sending traffic to a pod that loses its database. The check runs `select 1` on the server at `DATABASE_READ_URL`, so a pod whose queries run on a standby stays ready while the primary fails over. Until the failover ends, every request that uses the `write` pool returns `unavailable`. That includes explorer runs, because each one saves a short link. Both endpoints skip authentication and tracing.
+The read server check, `NightWorkers`, the notes migrator, and ingest each report their own reasons from a `notReady()` method. `ReadinessCheck` calls them in that order and concatenates their lists.
+
+The read server is the one at `DATABASE_READ_URL`, where the `api` pool's queries run. `/readyz` checks it on each request, so Kubernetes stops sending traffic to a pod that loses its database. When the URL's host resolves to several servers, each request checks only one of them.
+
+The check runs `select 1` and then reads `derived.meta`. It needs the second read because ingest checks only the primary, and a standby can receive the tables later. The check passes when the tables are at the image's `derived_version`, or when they're from another version with the same schema ([Ingest](ingest.md#startup)). While ingest reports `derived_rebuilding` or `derived_blocked`, the check skips `derived.meta`, because that reason already explains why queries can't read `derived`.
+
+A pod whose queries run on a standby stays ready while the primary fails over. Until the failover ends, every request that uses the `write` pool returns `unavailable`. That includes explorer runs, because each one saves a short link. Both `/healthz` and `/readyz` skip authentication and tracing.
 
 ## Ingest flow
 
