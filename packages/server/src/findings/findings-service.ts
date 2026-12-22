@@ -1,17 +1,11 @@
 // Saves a builder query as a finding note with a snapshot of its rows, reads a finding, and runs
 // its query again. docs/notes.md (Findings) describes the steps.
 import { AGENT_CHARACTER_LIMIT } from "@airway/contract/api/agent";
-import type { Finding, Note, Snapshot } from "@airway/contract/api/procedures";
+import type { Finding, Note, Snapshot, SnapshotResult } from "@airway/contract/api/procedures";
 import type { QueryResult, ResultColumn } from "@airway/contract/api/query";
 import { BUCKET_LABELS, SUMMARY_STEPS } from "@airway/contract/api/summary";
 import type { Author, Channel } from "@airway/contract/author";
-import type { SaveFinding } from "@airway/contract/notes/api";
-import {
-  findings,
-  findingSnapshots,
-  notes,
-  type SnapshotResult,
-} from "@airway/contract/notes/schema";
+import type { SaveFinding } from "@airway/contract/notes/inputs";
 import { NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { Granularity } from "@airway/contract/registry/define";
@@ -30,6 +24,7 @@ import { databaseFailure, driverError } from "../db/failure.ts";
 import type { LinkError, LinkStore } from "../links/link-store.ts";
 import type { Logger } from "../logger.ts";
 import { noteRow } from "../notes/notes-service.ts";
+import { findings, findingSnapshots, notes } from "../notes/schema.ts";
 import { cutRows, toTable } from "../query/agent-table.ts";
 import type { QueryService } from "../query/query-service.ts";
 import type { RunError } from "../query/run.ts";

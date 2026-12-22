@@ -1,3 +1,13 @@
+import type { SnapshotResult } from "@airway/contract/api/procedures";
+import { Channel } from "@airway/contract/author";
+import { valuesOf } from "@airway/contract/enum";
+import {
+  DatePrecision,
+  MAX_BODY_LENGTH,
+  NoteCategory,
+  ShortLinkKind,
+} from "@airway/contract/notes/values";
+import type { QuerySpecInput } from "@airway/contract/query/spec";
 import { sql, type Column, type SQL } from "drizzle-orm";
 import {
   bigint,
@@ -11,13 +21,7 @@ import {
   text,
   unique,
 } from "drizzle-orm/pg-core";
-import { valuesOf } from "../enum.ts";
-import type { AgentResult } from "../api/agent.ts";
-import type { ResultColumn } from "../api/query.ts";
-import { Channel } from "../author.ts";
-import type { QuerySpecInput } from "../query/spec.ts";
 import { instant, plainDate } from "./columns.ts";
-import { DatePrecision, MAX_BODY_LENGTH, NoteCategory, ShortLinkKind } from "./values.ts";
 
 // Callers pass only our own constants, so `oneOf` writes the values into the DDL as literals.
 const oneOf = (column: Column, values: readonly string[]): SQL =>
@@ -148,15 +152,6 @@ export const findings = notesSchema.table(
     }),
   ],
 );
-
-/**
- * Resolves to the table that a snapshot stores. `columns` has the key, label, kind, and unit of
- * each column, the same fields as a column of a builder result, so a page can format a snapshot's
- * values the way it formats a builder result's values. For a query with a step, the first column
- * has the key `bucket`. The rows are cut at the limits of an agent result. A date or a time in a
- * row is ISO 8601 text.
- */
-export type SnapshotResult = Pick<AgentResult, "rows" | "truncated"> & { columns: ResultColumn[] };
 
 /**
  * Each row stores a finding's result under one `derived_version`. A finding keeps one row

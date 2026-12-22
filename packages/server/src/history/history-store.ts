@@ -1,8 +1,7 @@
 // Records and lists query runs. docs/query.md (History) describes what a run records.
 import type { HistoryEntryView, HistoryPage } from "@airway/contract/api/procedures";
 import type { Author } from "@airway/contract/author";
-import type { HistoryEntry, ListHistory } from "@airway/contract/notes/api";
-import { queryHistory, shortLinks } from "@airway/contract/notes/schema";
+import type { ListHistory } from "@airway/contract/notes/inputs";
 import { desc, eq, lt } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { ResultAsync } from "neverthrow";
@@ -15,10 +14,14 @@ import {
 } from "../attributes.ts";
 import { targetOf } from "../links/link-store.ts";
 import type { Logger } from "../logger.ts";
+import { queryHistory, shortLinks } from "../notes/schema.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 
 /** The database couldn't be reached, or the statement failed. */
 export type StoreError = { kind: "unavailable"; cause: unknown };
+
+/** Describes a run for `record` to write. `record` takes the run's author separately. */
+type HistoryEntry = Pick<typeof queryHistory.$inferInsert, "shortCode" | "rowCount" | "truncated">;
 
 export class HistoryStore {
   private readonly log: Logger;

@@ -246,7 +246,7 @@ Each call runs in a span named `trpc.<path>` and records its duration on the `rp
 The contract defines the inputs and return types of the procedures in this table. The router serves `ping`, `app.status`, and the query, SQL, link, history, notes, findings, and summary procedures. The input schemas and return types are in these `@airway/contract` modules:
 
 - Queries: `api/procedures` and `query/spec`
-- Notes: `notes/api`
+- Notes: `notes/inputs` and `api/procedures`
 - Trends: `api/summary`
 - Waveforms: `api/waveform`
 - App: `api/status`

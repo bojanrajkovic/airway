@@ -1,6 +1,6 @@
 import type { Note } from "@airway/contract/api/procedures";
 import { Channel, type Author } from "@airway/contract/author";
-import type { SaveFinding } from "@airway/contract/notes/api";
+import type { SaveFinding } from "@airway/contract/notes/inputs";
 import type { Client } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { errAsync, okAsync } from "neverthrow";

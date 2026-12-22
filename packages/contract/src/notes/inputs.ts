@@ -1,5 +1,3 @@
-// The web app validates note input in the browser with these schemas, so keep drizzle imports out of
-// this file.
 import { z } from "zod";
 import { Instant, PlainDate } from "../dates.ts";
 import { valuesOf } from "../enum.ts";
@@ -81,3 +79,10 @@ export const SaveFinding = z.strictObject({
   body: Body,
 });
 export type SaveFinding = z.infer<typeof SaveFinding>;
+
+/** `history.list` takes the previous page's `before` value and a page size. */
+export const ListHistory = z.strictObject({
+  before: z.number().int().positive().optional(),
+  limit: z.number().int().min(1).max(100).default(50),
+});
+export type ListHistory = z.infer<typeof ListHistory>;

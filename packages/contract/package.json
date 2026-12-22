@@ -7,13 +7,10 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsc --project . && tsc --project tests",
-    "migrations:generate": "drizzle-kit generate"
+    "typecheck": "tsc --project . && tsc --project tests"
   },
   "dependencies": {
     "@airway/edf": "workspace:*",
-    "drizzle-orm": "catalog:",
-    "drizzle-zod": "catalog:",
     "neverthrow": "catalog:",
     "superjson": "catalog:",
     "zod": "catalog:"
@@ -22,10 +19,7 @@
     "@airway/testing": "workspace:*",
     "@tsconfig/strictest": "catalog:",
     "@types/node": "catalog:",
-    "@types/pg": "catalog:",
-    "drizzle-kit": "catalog:",
     "fast-check": "catalog:",
-    "pg": "catalog:",
     "vitest": "catalog:"
   }
 }

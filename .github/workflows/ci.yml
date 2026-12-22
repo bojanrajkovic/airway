@@ -45,7 +45,7 @@ jobs:
       # If this step creates a migration, a schema change was committed without its migration.
       - name: Check the notes migrations are up to date
         run: |
-          pnpm --filter @airway/contract migrations:generate
+          pnpm --filter @airway/server migrations:generate
           git status --porcelain
           test -z "$(git status --porcelain)"
 

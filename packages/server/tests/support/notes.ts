@@ -5,7 +5,7 @@ import { onTestFinished } from "vitest";
 import { NotesMigrator } from "../../src/db/migrate.ts";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 
-const folder = fileURLToPath(new URL("../../../contract/drizzle", import.meta.url));
+const folder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 
 /**
  * Returns pools on a database whose `notes` schema is migrated and whose notes, short links,

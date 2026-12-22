@@ -5,7 +5,7 @@ import { test, withClient } from "@airway/testing/postgres";
 import { NotesMigrator } from "../../src/db/migrate.ts";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 
-const folder = fileURLToPath(new URL("../../../contract/drizzle", import.meta.url));
+const folder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 const silent = pino({ level: "silent" });
 
 // The tests in this file share one database, so each test first drops the `notes` and `drizzle` schemas.

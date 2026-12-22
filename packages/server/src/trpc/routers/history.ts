@@ -1,4 +1,4 @@
-import { ListHistory } from "@airway/contract/notes/api";
+import { ListHistory } from "@airway/contract/notes/inputs";
 import { toTRPC } from "../errors.ts";
 import { procedure, router } from "../init.ts";
 
