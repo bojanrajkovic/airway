@@ -117,7 +117,7 @@ Any other failed statement returns `unavailable`.
 
 Each method runs in a span named after it, such as `NotesService.add`. `get`, `update`, `remove`, and `restore` set the note's ID as an attribute, and `add` sets the ID after it writes the note. `add` and `update` also set the category, and `list` sets the number of notes.
 
-Spans and logs leave out the note's body, which can hold medical details. When a statement fails, the service logs only the Postgres error's name, code, constraint, and message, because Drizzle's error message and Postgres's `detail` field both include the row's values.
+Spans and logs leave out the note's body, which can hold medical details. When a statement fails, the service logs only the error fields that don't contain the row's values ([Observability](observability.md#logs)).
 
 ## Findings
 

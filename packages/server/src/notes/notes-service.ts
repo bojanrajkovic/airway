@@ -7,7 +7,6 @@ import type { AddNote, ListNotes, UpdateNote } from "@airway/contract/notes/api"
 import { notes } from "@airway/contract/notes/schema";
 import { DatePrecision, NoteCategory } from "@airway/contract/notes/values";
 import { and, desc, eq, isNull, lte, sql, type SQL } from "drizzle-orm";
-import { DrizzleQueryError } from "drizzle-orm/errors";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
 import { DatabaseError } from "pg";
@@ -17,6 +16,7 @@ import {
   ATTR_AIRWAY_NOTE_CATEGORY,
   ATTR_AIRWAY_NOTE_ID,
 } from "../attributes.ts";
+import { databaseFailure, driverError } from "../db/failure.ts";
 import type { Logger } from "../logger.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 
@@ -114,26 +114,16 @@ const invalid = (reason: keyof typeof MESSAGES): NoteError => ({
 const periodEnd = sql`(date_trunc(${notes.datePrecision}, coalesce(${notes.lastNight}, ${notes.firstNight})::timestamp)
   + ('1 ' || ${notes.datePrecision})::interval)::date - 1`;
 
-export type StatementFailure = { cause: unknown; failure: object };
-
-/**
- * Returns a failed statement's cause and the fields of it that are safe to log. Drizzle's message
- * and Postgres's `detail` both include the row's values, so the log omits them.
- */
-export function describeFailure(error: unknown): StatementFailure {
-  const cause = error instanceof DrizzleQueryError ? error.cause : error;
-  const failure =
-    cause instanceof DatabaseError
-      ? {
-          name: cause.name,
-          code: cause.code,
-          constraint: cause.constraint,
-          message: cause.message,
-        }
-      : { name: cause instanceof Error ? cause.name : typeof cause };
-
-  return { cause, failure };
-}
+/** Returns the row to insert for `note`, with the three author columns set from `author`. */
+export const noteRow = (
+  note: Omit<typeof notes.$inferInsert, "authorEmail" | "authorName" | "authorChannel">,
+  author: Author,
+): typeof notes.$inferInsert => ({
+  ...note,
+  authorEmail: author.email,
+  authorName: author.name,
+  authorChannel: author.channel,
+});
 
 export class NotesService {
   private readonly log: Logger;
@@ -144,7 +134,10 @@ export class NotesService {
     private readonly publicUrl: URL,
     logger: Logger,
   ) {
-    this.log = logger.child({ module: "NotesService" });
+    this.log = logger.child(
+      { module: "NotesService" },
+      { serializers: { failure: databaseFailure } },
+    );
   }
 
   /** Returns the URL that opens the note in the web app. */
@@ -158,7 +151,7 @@ export class NotesService {
    */
   private attempt<T>(work: Promise<T>): ResultAsync<T, NoteError> {
     return ResultAsync.fromPromise(work, (error): NoteError => {
-      const { cause, failure } = describeFailure(error);
+      const cause = driverError(error);
 
       if (
         cause instanceof DatabaseError &&
@@ -170,7 +163,7 @@ export class NotesService {
         return invalid(cause.constraint);
       }
 
-      this.log.error({ failure }, "notes statement failed");
+      this.log.error({ failure: error }, "notes statement failed");
 
       return { kind: "unavailable", cause };
     });
@@ -218,17 +211,7 @@ export class NotesService {
 
     return this.validate(note)
       .asyncAndThen(() =>
-        this.attempt(
-          this.db
-            .insert(notes)
-            .values({
-              ...input,
-              authorEmail: author.email,
-              authorName: author.name,
-              authorChannel: author.channel,
-            })
-            .returning(),
-        ),
+        this.attempt(this.db.insert(notes).values(noteRow(input, author)).returning()),
       )
       .andThen(this.first)
       .map((note) => {

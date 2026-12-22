@@ -26,9 +26,10 @@ import {
   ATTR_AIRWAY_FINDING_TRUNCATED,
   ATTR_AIRWAY_NOTE_ID,
 } from "../attributes.ts";
+import { databaseFailure, driverError } from "../db/failure.ts";
 import type { LinkError, LinkStore } from "../links/link-store.ts";
 import type { Logger } from "../logger.ts";
-import { describeFailure } from "../notes/notes-service.ts";
+import { noteRow } from "../notes/notes-service.ts";
 import { cutRows, toTable } from "../query/agent-table.ts";
 import type { QueryService } from "../query/query-service.ts";
 import type { RunError } from "../query/run.ts";
@@ -106,16 +107,17 @@ export class FindingsService {
     logger: Logger,
     private readonly channel: Channel,
   ) {
-    this.log = logger.child({ module: "FindingsService" });
+    this.log = logger.child(
+      { module: "FindingsService" },
+      { serializers: { failure: databaseFailure } },
+    );
   }
 
   private attempt<T>(work: Promise<T>): ResultAsync<T, FindingError> {
     return ResultAsync.fromPromise(work, (error): FindingError => {
-      const { cause, failure } = describeFailure(error);
+      this.log.error({ failure: error }, "findings statement failed");
 
-      this.log.error({ failure }, "findings statement failed");
-
-      return { kind: "unavailable", cause };
+      return { kind: "unavailable", cause: driverError(error) };
     });
   }
 
@@ -179,15 +181,17 @@ export class FindingsService {
           this.db.transaction(async (tx) => {
             const [note] = await tx
               .insert(notes)
-              .values({
-                firstNight: nights.from,
-                lastNight: nights.from.equals(nights.to) ? null : nights.to,
-                category: NoteCategory.Finding,
-                body,
-                authorEmail: author.email,
-                authorName: author.name,
-                authorChannel: author.channel,
-              })
+              .values(
+                noteRow(
+                  {
+                    firstNight: nights.from,
+                    lastNight: nights.from.equals(nights.to) ? null : nights.to,
+                    category: NoteCategory.Finding,
+                    body,
+                  },
+                  author,
+                ),
+              )
               .returning();
             if (note === undefined) {
               // Throwing rolls the transaction back.
