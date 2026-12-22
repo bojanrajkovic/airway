@@ -1,12 +1,7 @@
 import { err, ok, Result } from "neverthrow";
 import { toDeviceTime } from "@airway/contract/clock";
-import {
-  AIRSENSE,
-  dataSignals,
-  EVENT_LABELS,
-  PLD_SAMPLE_SECONDS,
-  type DataLabel,
-} from "@airway/edf/airsense";
+import { EVENT_LABELS } from "@airway/contract/derived/values";
+import { AIRSENSE, dataSignals, PLD_SAMPLE_SECONDS, type DataLabel } from "@airway/edf/airsense";
 import { readHeader, type EdfReadError } from "@airway/edf/header";
 import type { FileSizeCheck } from "@airway/edf/size";
 import {

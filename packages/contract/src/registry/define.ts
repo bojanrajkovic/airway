@@ -103,8 +103,8 @@ export type Dataset = {
 };
 
 /**
- * Builds a metric column for a value that the machine recorded. Its unit comes from `@airway/edf`'s
- * `COLUMN_UNITS`.
+ * Builds a metric column for a value that the machine recorded. Its unit comes from `COLUMN_UNITS`
+ * in `signals.ts`.
  */
 export function signal(name: string, description: string): MetricColumn {
   return {

@@ -1,7 +1,6 @@
 import { crc32 } from "node:zlib";
 import { test as base, describe, expect } from "vitest";
-import { FileChecksum } from "@airway/contract/derived/values";
-import { checkCompanion } from "@airway/edf/checksum";
+import { companionMatches } from "@airway/edf/checksum";
 import { cpapData, type CpapFile } from "../src/cpap-data.ts";
 import { DEVICE } from "../src/files.ts";
 import { syntheticNights, type SyntheticNight } from "../src/model.ts";
@@ -110,7 +109,7 @@ describe("cpapData", () => {
     for (const { path, bytes } of checked) {
       const crc = byPath.get(path.replace(/\.(?:edf|tgt)$/v, ".crc")) ?? new Uint8Array();
 
-      expect(checkCompanion(bytes, crc)).toBe(FileChecksum.Match);
+      expect(companionMatches(bytes, crc)).toBe(true);
     }
   });
 

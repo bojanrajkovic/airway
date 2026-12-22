@@ -26,8 +26,8 @@ import {
   type Column,
   type FilterOperation,
 } from "@airway/contract/registry/define";
+import { storedUnit } from "@airway/contract/registry/signals";
 import { displayUnit } from "@airway/contract/registry/units";
-import { storedUnit } from "@airway/edf/columns";
 import { axisTitle } from "../charts/axes.ts";
 import { formatCell, formatDateRange, formatDayTime, formatNumber } from "../lib/format.ts";
 import { valueLabel } from "../lib/valueLabels.ts";

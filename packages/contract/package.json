@@ -11,6 +11,7 @@
     "migrations:generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "@airway/edf": "workspace:*",
     "drizzle-orm": "catalog:",
     "drizzle-zod": "catalog:",
     "neverthrow": "catalog:",

@@ -5,10 +5,16 @@ import { nightRow, type ScoredNight } from "@airway/contract/derived/nights";
 import type { EventRow } from "@airway/contract/derived/rows";
 import { assignEvents, type Session, type Sessions } from "@airway/contract/derived/sessions";
 import type { UsedStrDay } from "@airway/contract/derived/str";
-import { AhiOutcome, EventSource, EventType, type FileKind } from "@airway/contract/derived/values";
+import {
+  AhiOutcome,
+  EVENT_LABELS,
+  EventSource,
+  EventType,
+  type FileKind,
+} from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
 import { ruleSetFor } from "@airway/contract/profile";
-import { AIRSENSE, EVENT_LABELS } from "@airway/edf/airsense";
+import { AIRSENSE } from "@airway/edf/airsense";
 import type { EdfAnnotation } from "@airway/edf/annotations";
 import type { EdfFileHeaders } from "@airway/edf/header";
 import {

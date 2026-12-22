@@ -1,5 +1,5 @@
 // Encodes a night's sample and breath blocks in Postgres's binary COPY format.
-import { PLD_SAMPLE_COLUMNS } from "@airway/edf/columns";
+import { PLD_SAMPLE_COLUMNS } from "@airway/contract/registry/signals";
 import { fillPattern } from "simdkit/move";
 import { plan } from "simdkit/plan";
 import type { BreathBlock } from "../night/breaths.ts";
