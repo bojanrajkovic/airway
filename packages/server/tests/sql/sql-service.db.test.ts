@@ -2,6 +2,7 @@
 import { test } from "@airway/testing/postgres";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { SpanStatusCode } from "@opentelemetry/api";
+import { pino } from "pino";
 import { afterEach, describe, expect } from "vitest";
 import type { DbModule } from "../../src/db/module.ts";
 import { SqlService, type RunSql } from "../../src/sql/sql-service.ts";
@@ -12,8 +13,8 @@ const { spans } = inMemoryTelemetry();
 
 let db: DbModule | undefined = undefined;
 
-function service(databaseUrl: string): SqlService {
-  db = testDb(databaseUrl);
+function service(databaseUrl: string, logger = pino({ level: "silent" })): SqlService {
+  db = testDb(databaseUrl, { logger });
 
   return new SqlService(db.runner("api"));
 }
@@ -130,8 +131,12 @@ describe("SqlService.run", () => {
     expect(result).toMatchObject({ kind: "sql_error" });
   });
 
-  test("returns Postgres's syntax error for EXPLAIN", async ({ databaseUrl }) => {
-    const sql = service(databaseUrl);
+  test("returns Postgres's syntax error for EXPLAIN and logs it at info", async ({
+    databaseUrl,
+  }) => {
+    const lines: unknown[] = [];
+    const logger = pino({ level: "info" }, { write: (line) => lines.push(JSON.parse(line)) });
+    const sql = service(databaseUrl, logger);
 
     const result = await sql.run("explain select 1", options());
 
@@ -140,6 +145,7 @@ describe("SqlService.run", () => {
       code: "42601",
       message: 'syntax error at or near "select"',
     });
+    expect(lines).toMatchObject([{ level: 30, code: "42601" }]);
   });
 
   test("records the pool, row count, and truncation on a sql.run span", async ({ databaseUrl }) => {

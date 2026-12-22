@@ -88,7 +88,7 @@ async function loadNight(
 `@Traced` and the helpers end a span the same way:
 
 - When the work returns a `sql_error`, `timeout`, or `file_changed` outcome, or its `Promise` resolves to one, the wrapper sets the span's status to error and `error.type` to the outcome's `kind`.
-- When the work returns any other value, including a `cancelled`, `not_found`, or `invalid` outcome, the wrapper leaves the span's status unset. Code that needs to mark its span failed for another outcome sets the span's status and `error.type` itself, as the notes migration does.
+- When the work returns any other value, including a `cancelled`, `not_found`, or `invalid` outcome, the wrapper leaves the span's status unset. Code that needs to mark its span failed for another outcome sets the span's status and `error.type` itself, as the notes migration does. When a night fails to import, the importer and the poller set their spans' status to error and `error.type` to `nights_failed`.
 - When the work throws or its `Promise` rejects, the wrapper sets the span's status to error, records the error's message and stack, sets `error.type`, and rethrows the error. If Drizzle wrapped the error, the wrapper records the original error, because Drizzle's message includes the row's values.
 
 For a thrown error, `error.type` is the name that `errorKind(error)` in `src/db/query.ts` returns. The name is:

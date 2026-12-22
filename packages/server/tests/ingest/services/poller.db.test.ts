@@ -195,7 +195,7 @@ test("nests the import's scan and readiness spans under the poll span", async ({
   }
 });
 
-test("returns `failed` while nights fail to import, and records last_success once they import on a later poll", async ({
+test("returns `failed` and sets the poll and import spans' status to error when nights don't import, then records last_success when a later poll imports them", async ({
   databaseUrl,
 }) => {
   let failing = true;
@@ -209,7 +209,16 @@ test("returns `failed` while nights fail to import, and records last_success onc
   setNow(START.add(POLL_INTERVAL));
   await nextPoll(POLL_INTERVAL);
 
+  const failed = spans
+    .getFinishedSpans()
+    .filter(({ status }) => status.code === SpanStatusCode.ERROR)
+    .map(({ name, attributes }) => [name, attributes["error.type"]]);
+
   expect(lastOutcome()).toBe("failed");
+  expect(failed).toEqual([
+    ["Importer.importFolder", "nights_failed"],
+    ["Poller.poll", "nights_failed"],
+  ]);
   expect(await lastSuccess()).toEqual([]);
 
   failing = false;
@@ -217,6 +226,7 @@ test("returns `failed` while nights fail to import, and records last_success onc
   await ingest[Symbol.asyncDispose]();
 
   expect(lastOutcome()).toBe("ok");
+  expect(pollSpans().at(-1)?.status.code).toBe(SpanStatusCode.UNSET);
   expect(await count(databaseUrl, "nights")).toBe(2);
   expect(await lastSuccess()).toHaveLength(1);
 });

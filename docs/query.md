@@ -406,11 +406,15 @@ A row is an array with one value per column, because two columns of a result may
 
 | Kind | When | Log level |
 |---|---|---|
-| `sql_error` | Postgres rejected or failed a statement. `message` is Postgres's message, and `code` is Postgres's error code (SQLSTATE). | error for a server problem, info otherwise |
+| `sql_error` | Postgres rejected or failed a statement. `message` is Postgres's message, and `code` is Postgres's error code (SQLSTATE). | error or info, by code |
 | `timeout` | A statement ran past the pool's `statement_timeout`. | warn |
 | `cancelled` | The caller's signal aborted. | info |
 
-`QueryRunner.run` logs a `sql_error` at the `error` level when its code means a server problem, such as a full disk, corrupt data, or a missing permission. It logs any other code at the `info` level, because the caller's own SQL can cause it. For example, an attempted write returns 25006.
+The level of a `sql_error` depends on its code:
+
+- `error` for a server problem, such as a full disk, corrupt data, or a missing permission.
+- `error` for broken SQL, such as a syntax error or a missing table (classes 42 and 3F). airway writes most statements itself, so these codes usually mean a bug or a setup problem. A caller passes `brokenSqlLevel: "info"` if a person or an agent wrote the SQL, or if the statement reads a table that can be missing before the first import. `QueryRunner.run` then logs these codes at `info`.
+- `info` for any other code, because the caller's input can cause it. For example, a division by zero returns 22012, and an attempted write returns 25006.
 
 When the database is unavailable, `QueryRunner.run` throws an error, and `errorKind` returns `unavailable` for it. The error depends on the failure:
 

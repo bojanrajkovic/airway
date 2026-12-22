@@ -434,7 +434,7 @@ If a statement fails, the transaction rolls back and the night keeps its previou
 
 `ImportSummary` counts the nights planned and committed, lists the nights that failed, and includes the count that `StrWriter.checkHistory` returns. That count is null when STR.edf isn't ready, because the planner then holds back every night.
 
-The pass runs in an `Importer.importFolder` span with `airway.ingest.nights_planned`, `airway.ingest.nights_unused`, `airway.ingest.nights_committed`, and `airway.ingest.nights_failed`. `importFolder` reads STR.edf in an `Importer.readStrFile` span. `importFolder` logs the unused nights at `debug`. [Observability](observability.md#metrics) lists the metrics that `Importer` records.
+The pass runs in an `Importer.importFolder` span with `airway.ingest.nights_planned`, `airway.ingest.nights_unused`, `airway.ingest.nights_committed`, and `airway.ingest.nights_failed`. When at least one night failed, the span's status is error and its `error.type` is `nights_failed`. `importFolder` reads STR.edf in an `Importer.readStrFile` span. `importFolder` logs the unused nights at `debug`. [Observability](observability.md#metrics) lists the metrics that `Importer` records.
 
 ## Polling
 
@@ -464,7 +464,7 @@ flowchart TD
 - A poll succeeds when STR.edf is ready and `importFolder` returns a summary with an empty `failed` list. An idle poll, where every ready file is already imported, also succeeds. A poll that finds STR.edf not ready ends as `waiting`, because the planner defers every night until STR.edf is ready. After a successful poll, the poller records the poll's start time in the `airway.ingest.last_success` gauge. While STR.edf stays unreadable, the gauge's value falls further behind the current time.
 - The poller logs a warning when `nightsBeforeStr`, the count of nights older than STR.edf's first used day, is above 0 and differs from the last poll's count. A rebuild doesn't reset the last count.
 - When a step throws, for example because a query fails or STR.edf can't be read, `Poller.poll` logs "poll failed" at `warn` with the error and returns the outcome `error`. The loop polls again 5 minutes later.
-- The poll runs in a `Poller.poll` span with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. `importFolder` sets the night-count attributes on its `Importer.importFolder` span, which is a child of `Poller.poll`. When a step throws, `Poller.poll` sets the span's status to error and `airway.ingest.poll.outcome` to `failed`. The span of any other poll, including a skipped one, ends with an unset status.
+- The poll runs in a `Poller.poll` span with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. `importFolder` sets the night-count attributes on its `Importer.importFolder` span, which is a child of `Poller.poll`. When a night fails, `Poller.poll` sets the span's status to error and its `error.type` to `nights_failed`. When a step throws, `Poller.poll` sets the status to error, `error.type` to the error's kind, and `airway.ingest.poll.outcome` to `failed`. The span of any other poll ends with an unset status, because `waiting`, `skipped`, `version_mismatch`, and `derived_empty` are expected states.
 - Each poll logs through a child logger with a `poll` number that counts up from 1 and keeps counting after a rebuild. Skipped, waiting, and idle polls log only at `debug`.
 
 ## Rebuild

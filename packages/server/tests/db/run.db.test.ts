@@ -132,6 +132,21 @@ describe("QueryRunner.run", () => {
     expect(await rowsOf(runner, { text: "select count(*) from public.scratch" })).toEqual([[[0]]]);
   });
 
+  test("logs a missing table at error, or at the level that the caller passes", async ({
+    databaseUrl,
+  }) => {
+    const { runner, lines } = harness(databaseUrl);
+    const missing = [{ text: "select * from no_such_table" }];
+
+    await runner.run(missing, never());
+    await runner.run(missing, never(), { brokenSqlLevel: "info" });
+
+    expect(lines).toMatchObject([
+      { level: 50, code: "42P01" },
+      { level: 30, code: "42P01" },
+    ]);
+  });
+
   test("rejects a text that contains two statements", async ({ databaseUrl }) => {
     const { runner } = harness(databaseUrl);
 

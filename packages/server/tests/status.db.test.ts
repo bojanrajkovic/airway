@@ -1,16 +1,21 @@
 import { test, withClient } from "@airway/testing/postgres";
+import { pino } from "pino";
 import { expect, onTestFinished } from "vitest";
+import type { Logger } from "../src/logger.ts";
 import type { StatusService } from "../src/status.ts";
 import { testCore, testDb, testServices } from "./support/core.ts";
 
 const never = (): AbortSignal => new AbortController().signal;
 
-/** Runs `sql`, and returns the web channel's `StatusService` on the same database. */
-async function statusOn(databaseUrl: string, sql: string): Promise<StatusService> {
+/**
+ * Runs `sql`, and returns the web channel's `StatusService` on the same database. The database
+ * module logs to `logger`, which defaults to a silent logger.
+ */
+async function statusOn(databaseUrl: string, sql: string, logger?: Logger): Promise<StatusService> {
   await withClient(databaseUrl, async (client) => {
     await client.query(sql);
   });
-  const db = testDb(databaseUrl);
+  const db = testDb(databaseUrl, logger === undefined ? {} : { logger });
   onTestFinished(async () => {
     await db[Symbol.asyncDispose]();
   });
@@ -24,15 +29,21 @@ test.for([
     "the derived tables are missing",
     "drop schema if exists derived cascade; create schema derived",
   ],
-] as const)("reports that nothing has been imported when %s", async ([, sql], { databaseUrl }) => {
-  const status = await statusOn(databaseUrl, sql);
+] as const)(
+  "reports that nothing has been imported, and logs at info, when %s",
+  async ([, sql], { databaseUrl }) => {
+    const lines: unknown[] = [];
+    const logger = pino({ level: "info" }, { write: (line) => lines.push(JSON.parse(line)) });
+    const status = await statusOn(databaseUrl, sql, logger);
 
-  expect(await status.read(never())).toMatchObject({
-    kind: "ran",
-    result: { deviceModel: null, nights: null, derivedVersion: null },
-  });
-  expect(await status.readForAgent(never())).toMatchObject({ device: { kind: "not_imported" } });
-});
+    expect(await status.read(never())).toMatchObject({
+      kind: "ran",
+      result: { deviceModel: null, nights: null, derivedVersion: null },
+    });
+    expect(await status.readForAgent(never())).toMatchObject({ device: { kind: "not_imported" } });
+    expect(lines).toMatchObject([{ level: 30 }, { level: 30 }]);
+  },
+);
 
 test("reports a failed read when Postgres runs out of disk space", async ({ databaseUrl }) => {
   // The view raises the error that Postgres raises when it can't write a temporary file.

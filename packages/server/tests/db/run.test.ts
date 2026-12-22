@@ -44,12 +44,19 @@ describe("sqlErrorLevel", () => {
     ["a file that Postgres can't read", "58030", "error"],
     ["corrupt data", "XX001", "error"],
     ["a missing permission", "42501", "error"],
-    ["a missing table", "42P01", "info"],
     ["a division by zero", "22012", "info"],
     ["an attempted write", "25006", "info"],
     ["a value that a parser rejects", undefined, "info"],
-  ])("maps %s (%s) to %s", ([, code, level]) => {
-    expect(sqlErrorLevel(code)).toBe(level);
+  ])("maps %s (%s) to %s for either brokenSqlLevel", ([, code, level]) => {
+    expect([sqlErrorLevel(code, "error"), sqlErrorLevel(code, "info")]).toEqual([level, level]);
+  });
+
+  test.for([
+    ["a syntax error", "42601"],
+    ["a missing table", "42P01"],
+    ["a missing schema", "3F000"],
+  ] as const)("maps %s (%s) to brokenSqlLevel", ([, code]) => {
+    expect([sqlErrorLevel(code, "error"), sqlErrorLevel(code, "info")]).toEqual(["error", "info"]);
   });
 });
 
