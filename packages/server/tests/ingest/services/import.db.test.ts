@@ -8,8 +8,7 @@ import { FileKind } from "@airway/contract/derived/values";
 import { derivedIndexes, derivedKeys, derivedTables } from "@airway/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
-import type { Importer, ImportTarget } from "../../../src/ingest/services/import.ts";
-import type { SeenFile } from "../../../src/ingest/files/readiness.ts";
+import type { Importer, ImportTarget, PollState } from "../../../src/ingest/services/import.ts";
 import type { ImportedFile } from "../../../src/ingest/files/versions.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
 import { folderImport, syntheticFolder, type FolderImport } from "../../support/cpap-folder.ts";
@@ -33,8 +32,8 @@ type DerivedTarget = Extract<ImportTarget, { schema: "derived" }>;
 
 /**
  * Builds an `IngestModule` and runs one import pass into derived with its importer. By default,
- * `imported` and `seen` are empty, and `now` is 3 minutes before the core's clock, so every file is
- * ready at once. `target` can override all three.
+ * `imported` and `state.seen` are empty, and `now` is 3 minutes before the core's clock, so every file
+ * is ready at once. `target` can override all three.
  */
 const importFolder = (
   { core, nights }: FolderImport,
@@ -44,7 +43,7 @@ const importFolder = (
     {
       schema: "derived",
       imported: [],
-      seen: new Map(),
+      state: { seen: new Map(), percentilesDue: true },
       now: core.clock().subtract({ minutes: 3 }),
       ...target,
     },
@@ -141,53 +140,23 @@ test("plans zero nights on a second pass that reads `imported` from the files ta
   databaseUrl,
 }) => {
   const folder = await folderImport(syntheticFolder(2));
-  const seen = new Map<string, SeenFile>();
+  const state: PollState = { seen: new Map(), percentilesDue: true };
 
   const second = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
-    (await importFolder(folder, { client, pool: poolFor(databaseUrl), seen }))._unsafeUnwrap();
+    (await importFolder(folder, { client, pool: poolFor(databaseUrl), state }))._unsafeUnwrap();
 
     return (
       await importFolder(folder, {
         client,
         pool: poolFor(databaseUrl),
         imported: await importedVersions(client),
-        seen,
+        state,
       })
     )._unsafeUnwrap();
   });
 
   expect(second).toEqual({ planned: 0, committed: 0, failed: [], nightsBeforeStr: 0 });
-});
-
-test("deletes a pass's files rows when the percentile recompute fails, so the next pass imports those nights again", async ({
-  databaseUrl,
-}) => {
-  const folder = await folderImport(syntheticFolder(2));
-
-  const { error, files, second } = await withClient(databaseUrl, async (client) => {
-    await client.query(FRESH);
-    await client.query("alter table derived.period_percentiles rename to hidden");
-    const first = await importFolder(folder, { client, pool: poolFor(databaseUrl) });
-    const files = await client.query("select 1 from derived.files where night is not null");
-    await client.query("alter table derived.hidden rename to period_percentiles");
-
-    return {
-      error: first._unsafeUnwrapErr(),
-      files: files.rowCount,
-      second: (
-        await importFolder(folder, {
-          client,
-          pool: poolFor(databaseUrl),
-          imported: await importedVersions(client),
-        })
-      )._unsafeUnwrap(),
-    };
-  });
-
-  expect(error.kind).toBe("write_failed");
-  expect(files).toBe(0);
-  expect(second).toMatchObject({ planned: 2, committed: 2 });
 });
 
 test("skips the STR.edf tables while Identification.tgt is missing, and writes them on a later pass", async ({

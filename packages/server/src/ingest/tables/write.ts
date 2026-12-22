@@ -1,5 +1,4 @@
-// Writes one night's rows, and recomputes the period percentiles for the nights that an import pass
-// wrote.
+// Writes one night's rows, and recomputes the period percentiles after a poll writes its nights.
 import { errAsync, type ResultAsync } from "neverthrow";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -7,10 +6,15 @@ import type pg from "pg";
 import { from as copyFrom } from "pg-copy-streams";
 import type { DerivedSchema } from "@airway/derived/ddl";
 import { possiblyCorrupted } from "@airway/derived/nights";
-import { recomputePeriodPercentiles } from "@airway/derived/percentiles";
+import { rebuildPercentilesPart, recomputePeriodPercentiles } from "@airway/derived/percentiles";
 import type { FileRow } from "@airway/derived/rows";
 import { FileChecksum } from "@airway/contract/derived/values";
-import { ATTR_AIRWAY_NIGHT, ATTR_AIRWAY_NIGHTS, ATTR_AIRWAY_ROWS } from "../../attributes.ts";
+import {
+  ATTR_AIRWAY_NIGHT,
+  ATTR_AIRWAY_NIGHTS,
+  ATTR_AIRWAY_PERCENTILES_SCOPE,
+  ATTR_AIRWAY_ROWS,
+} from "../../attributes.ts";
 import { inTransaction, type WriteError } from "../../db/transaction.ts";
 import { inSpanAsync } from "../../telemetry.ts";
 import { binaryCopy, BREATH_COLUMNS, breathRows, SAMPLE_COLUMNS, sampleRows } from "./copy.ts";
@@ -268,20 +272,33 @@ export function writeNight(
 }
 
 /**
- * Recomputes the period percentiles of each week and month that `nights` fall in. It runs in one
- * transaction inside a `writePercentiles` span, and sets the span's `airway.nights`
- * attribute to the number of nights.
+ * Recomputes the period percentiles of each week and month that `nights` fall in, or of every week
+ * and month when `nights` is `all`. It runs in one transaction inside a `writePercentiles` span. A
+ * query that runs during the recompute reads the old rows. The span's `airway.percentiles.scope` is
+ * `all` or `nights`. When `nights` is a list, `airway.nights` is the number of
+ * nights in it.
  */
 export function writePercentiles(
   client: pg.ClientBase,
   schema: DerivedSchema,
-  nights: readonly [Temporal.PlainDate, ...Temporal.PlainDate[]],
+  nights: "all" | readonly [Temporal.PlainDate, ...Temporal.PlainDate[]],
 ): ResultAsync<void, WriteError> {
   return inSpanAsync("writePercentiles", (span) => {
-    span.setAttribute(ATTR_AIRWAY_NIGHTS, nights.length);
+    span.setAttribute(ATTR_AIRWAY_PERCENTILES_SCOPE, nights === "all" ? "all" : "nights");
+
+    if (nights !== "all") {
+      span.setAttribute(ATTR_AIRWAY_NIGHTS, nights.length);
+    }
+
+    // On a year of synthetic nights, `rebuildPercentilesPart` takes 2.4 s and `rebuildAllPercentiles`
+    // takes 8.6 s, so a full recompute uses `rebuildPercentilesPart`.
+    const sql =
+      nights === "all"
+        ? `delete from ${schema}.period_percentiles; ${rebuildPercentilesPart(schema, 0, 1)}`
+        : recomputePeriodPercentiles(schema, nights);
 
     return inTransaction(client, schema, async () => {
-      await client.query(recomputePeriodPercentiles(schema, nights));
+      await client.query(sql);
     });
   });
 }

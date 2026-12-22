@@ -6,6 +6,7 @@ import { z } from "zod";
 import { edgeCaseNames } from "@airway/synthetic/cases";
 import { DERIVED_VERSION, derivedIndexStatements } from "@airway/derived/ddl";
 import { test } from "@airway/testing/postgres";
+import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import type { Rebuilder } from "../../../src/ingest/services/rebuild.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
 import {
@@ -14,6 +15,8 @@ import {
   syntheticFolder,
   type FolderImport,
 } from "../../support/cpap-folder.ts";
+
+const { spans } = inMemoryTelemetry();
 
 const lockTimeout = Temporal.Duration.from({ seconds: 1 });
 const INDEX_NAMES = derivedIndexStatements("derived").map(
@@ -151,7 +154,7 @@ test("lets a query that started before the swap finish on the old tables, and ru
   expect(await schemas(pool)).toEqual(["derived"]);
 });
 
-test("fails with str_not_ready while STR.edf is in its 2-minute wait, and keeps derived", async ({
+test("fails with str_not_ready, skips the indexes, and keeps derived while STR.edf is in its 2-minute wait", async ({
   databaseUrl,
 }) => {
   const pool = await cleanPool(databaseUrl);
@@ -159,6 +162,7 @@ test("fails with str_not_ready while STR.edf is in its 2-minute wait, and keeps 
   (await run(folder, pool))._unsafeUnwrap();
   const str = join(folder.core.config.cpapDataPath, "STR.edf");
   await writeFile(str, await readFile(str));
+  spans.reset();
 
   const result = await run(
     { ...folder, core: { ...folder.core, clock: () => Temporal.Now.instant() } },
@@ -166,6 +170,7 @@ test("fails with str_not_ready while STR.edf is in its 2-minute wait, and keeps 
   );
 
   expect(result._unsafeUnwrapErr()).toEqual({ kind: "str_not_ready" });
+  expect(spans.getFinishedSpans().map(({ name }) => name)).not.toContain("Importer.finishTables");
   expect(await count(pool, "derived.nights")).toBe(2);
   expect(await schemas(pool)).toEqual(["derived"]);
 });

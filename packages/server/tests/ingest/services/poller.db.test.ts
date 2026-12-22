@@ -303,42 +303,96 @@ test("returns derived_empty, stops polling, and sets ingest's status to rebuildi
   expect(await count(databaseUrl, "files")).toBe(0);
 });
 
-test("imports a night that failed in the rebuild that followed a derived_empty poll", async ({
-  databaseUrl,
-}) => {
+/**
+ * A `Polling` whose derived schema is already built, with a `Poller` that hasn't polled yet.
+ * `rebuild` runs another rebuild.
+ */
+type Rebuilt = Polling & { poller: Poller; rebuild: () => Promise<void> };
+
+/** Calls `polling` and runs one rebuild, which imports every night for which `fails` returns false. */
+async function rebuilt(...args: Parameters<typeof polling>): Promise<Rebuilt> {
+  const base = await polling(...args);
+  const { core, nights } = base.folder;
+  const { importer, rebuilder } = new IngestModule(core, base.write, nights);
+  const rebuild = async (): Promise<void> => {
+    (
+      await rebuilder.run({
+        allowDroppedNights: false,
+        lockTimeout: Temporal.Duration.from({ seconds: 5 }),
+      })
+    )._unsafeUnwrap();
+  };
+
+  await rebuild();
+
+  return { ...base, poller: new Poller(core.logger, core.clock, base.write, importer), rebuild };
+}
+
+test("imports a night that failed during a rebuild between two polls", async ({ databaseUrl }) => {
   let failing: string | null = null;
-  const { folder, write, setNow } = await polling(
+  const { poller, rebuild } = await rebuilt(
     databaseUrl,
     2,
     (night) => night.toString().replaceAll("-", "") === failing,
   );
-  const { importer, rebuilder } = new IngestModule(folder.core, write, folder.nights);
-  const poller = new Poller(folder.core.logger, folder.core.clock, write, importer);
-  const rebuild = {
-    allowDroppedNights: false,
-    lockTimeout: Temporal.Duration.from({ seconds: 5 }),
-  };
-  (await rebuilder.run(rebuild))._unsafeUnwrap();
 
   // This poll adds every imported file to the poller's `seen` map.
   await poller.poll();
   failing = await firstNightFolder(databaseUrl);
-  await withClient(databaseUrl, async (client) => {
-    await client.query("truncate derived.meta");
-  });
-  await poller.poll();
-
-  expect(lastOutcome()).toBe("derived_empty");
-
-  (await rebuilder.run(rebuild))._unsafeUnwrap();
+  await rebuild();
   failing = null;
 
   expect(await count(databaseUrl, "nights")).toBe(1);
 
   await poller.poll();
-  setNow(START.add(POLL_INTERVAL));
-  await poller.poll();
 
   expect(lastOutcome()).toBe("ok");
   expect(await count(databaseUrl, "nights")).toBe(2);
+});
+
+test("recomputes every period's percentiles on a poller's first poll, and skips the recompute on an idle second poll", async ({
+  databaseUrl,
+}) => {
+  const { poller, write } = await rebuilt(databaseUrl, 2);
+  const filled = await count(databaseUrl, "period_percentiles");
+  await write.query("delete from derived.period_percentiles");
+
+  await poller.poll();
+
+  expect(filled).toBeGreaterThan(0);
+  expect(await count(databaseUrl, "period_percentiles")).toBe(filled);
+
+  await write.query("delete from derived.period_percentiles");
+  await poller.poll();
+
+  expect(lastOutcome()).toBe("ok");
+  expect(await count(databaseUrl, "period_percentiles")).toBe(0);
+});
+
+test("recomputes every period's percentiles on the poll after a failed recompute, without importing the night again", async ({
+  databaseUrl,
+}) => {
+  const { poller, write, folder } = await rebuilt(databaseUrl, 2);
+  const filled = await count(databaseUrl, "period_percentiles");
+  await poller.poll();
+
+  // Deleting one night's `files` rows makes the next poll import that night. Renaming
+  // `period_percentiles` makes the poll's recompute fail.
+  await write.query(
+    "delete from derived.files where night = (select min(night) from derived.nights)",
+  );
+  await write.query("alter table derived.period_percentiles rename to hidden");
+  const compute = vi.spyOn(folder.nights, "compute");
+  await poller.poll();
+  await write.query("alter table derived.hidden rename to period_percentiles");
+  await write.query("delete from derived.period_percentiles");
+
+  expect(lastOutcome()).toBe("failed");
+  expect(compute).toHaveBeenCalledTimes(1);
+
+  await poller.poll();
+
+  expect(lastOutcome()).toBe("ok");
+  expect(compute).toHaveBeenCalledTimes(1);
+  expect(await count(databaseUrl, "period_percentiles")).toBe(filled);
 });

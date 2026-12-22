@@ -1,6 +1,6 @@
 // Runs one import pass over the CPAP data folder, for polls and rebuilds.
 import type { Span } from "@opentelemetry/api";
-import { errAsync, okAsync, ResultAsync } from "neverthrow";
+import { okAsync, ResultAsync } from "neverthrow";
 import type pg from "pg";
 import { FileChecksum, FileKind } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
@@ -60,13 +60,22 @@ export type ImportError =
   | QueryError;
 
 /**
+ * The state that a `Poller` passes to the importer on every poll. The importer updates it in place.
+ *
+ * - `seen` stores what earlier polls found for each path.
+ * - `percentilesDue` is true when the next recompute must cover every week and month. It starts
+ *   as true, because an earlier process might have stopped after it committed a night and before it
+ *   recomputed that night's periods.
+ */
+export type PollState = { seen: Map<string, SeenFile>; percentilesDue: boolean };
+
+/**
  * The target of one import pass. `schema` is the schema that the pass writes to, and it determines
  * whether the pass is a poll or a rebuild. `client` holds the advisory lock, and each night write
  * uses a connection from `pool`.
  *
  * - `derived`: a poll. The pass plans only the nights whose files differ from `imported`, which lists
- *   the `files` rows. `seen` stores what earlier polls found for each path. A new file version counts
- *   as first seen at `now`.
+ *   the `files` rows. A new file version counts as first seen at `now`.
  * - `derived_next`: a rebuild. The pass plans every night that has ready files. A new file
  *   version counts as first seen at the file's `lastChanged` time.
  */
@@ -76,7 +85,7 @@ export type ImportTarget =
       client: pg.ClientBase;
       pool: pg.Pool;
       imported: readonly ImportedFile[];
-      seen: Map<string, SeenFile>;
+      state: PollState;
       now: Temporal.Instant;
     }
   | { schema: "derived_next"; client: pg.ClientBase; pool: pg.Pool };
@@ -246,10 +255,11 @@ export class Importer {
 
   /**
    * Runs one import pass into `target.schema` and records the pass's duration. After the nights are
-   * loaded, a poll uses `target.client` to recompute the percentiles for the weeks and months of the
-   * committed nights. A rebuild uses connections from `target.pool` to build the indexes, add the
-   * foreign keys, and fill every percentile. `logger` is the logger of the poll or rebuild that runs
-   * the pass.
+   * loaded, a poll uses `target.client` to recompute the percentiles of the committed nights' weeks
+   * and months, or of every week and month when `state.percentilesDue` is true. A rebuild uses
+   * connections from `target.pool` to build the indexes, add the foreign keys, and fill every
+   * percentile. When STR.edf isn't ready, a pass skips the percentiles, and a rebuild also skips the
+   * indexes and foreign keys. `logger` is the logger of the poll or rebuild that runs the pass.
    */
   @Traced()
   importFolder(target: ImportTarget, logger: Logger): ResultAsync<ImportSummary, ImportError> {
@@ -260,8 +270,15 @@ export class Importer {
       this.importDuration.record(seconds, { [ATTR_OUTCOME]: outcome });
     };
 
-    const fillPercentiles = (loaded: LoadedNights): ResultAsync<void, WriteError | QueryError> =>
-      schema === "derived" ? this.recomputePercentiles(pass, loaded) : this.finishTables(pass);
+    const fillPercentiles = (loaded: LoadedNights): ResultAsync<void, WriteError | QueryError> => {
+      if (loaded.kind === "str_not_ready") {
+        return okAsync(undefined);
+      }
+
+      return target.schema === "derived"
+        ? this.recomputePercentiles(pass, target.state, loaded.outcomes.committed)
+        : this.finishTables(pass);
+    };
 
     return timed(record, () =>
       this.loadNights(pass, target)
@@ -288,7 +305,7 @@ export class Importer {
     const { scanner, versions } = this.steps;
     const { imported, seen, since } =
       target.schema === "derived"
-        ? { imported: target.imported, seen: target.seen, since: () => target.now }
+        ? { imported: target.imported, seen: target.state.seen, since: () => target.now }
         : { imported: [], seen: new Map<string, SeenFile>(), since: lastChanged };
 
     return scanner
@@ -308,39 +325,33 @@ export class Importer {
   }
 
   /**
-   * Runs step 4 of an import pass: recomputes the period percentiles of the committed nights
-   * in `loaded`. If that fails, deletes those nights' `files` rows so the next poll imports them again
-   * and retries.
+   * Runs step 4 of a poll. When `state.percentilesDue` is true, recomputes the percentiles of every
+   * period. Otherwise, recomputes only the weeks and months that the `committed` nights fall in. A
+   * failure leaves `percentilesDue` true, so the next poll recomputes every period.
    */
   private recomputePercentiles(
     pass: ImportPass,
-    loaded: LoadedNights,
+    state: PollState,
+    committed: readonly Temporal.PlainDate[],
   ): ResultAsync<void, WriteError> {
-    const committed = loaded.kind === "loaded" ? loaded.outcomes.committed : [];
     const [first, ...rest] = committed;
 
-    if (first === undefined) {
+    if (!state.percentilesDue && first === undefined) {
       return okAsync(undefined);
     }
+
+    const nights =
+      state.percentilesDue || first === undefined ? "all" : ([first, ...rest] as const);
 
     const record = (outcome: Outcome, seconds: number): void => {
       this.percentilesDuration.record(seconds, { [ATTR_OUTCOME]: outcome });
     };
 
-    const forget = (error: WriteError): ResultAsync<void, WriteError> =>
-      query(pass.client, `delete from ${pass.schema}.files where night = any($1::date[])`, [
-        committed.map(String),
-      ])
-        .mapErr(({ cause }) => {
-          pass.logger.error({ err: cause }, "files rows not deleted; percentiles stay stale");
+    state.percentilesDue = true;
 
-          return error;
-        })
-        .andThen(() => errAsync(error));
-
-    return timed(record, () => writePercentiles(pass.client, pass.schema, [first, ...rest])).orElse(
-      forget,
-    );
+    return timed(record, () => writePercentiles(pass.client, pass.schema, nights)).andTee(() => {
+      state.percentilesDue = false;
+    });
   }
 
   /**

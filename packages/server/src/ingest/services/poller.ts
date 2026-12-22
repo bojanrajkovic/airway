@@ -8,9 +8,8 @@ import { query, type QueryError } from "../../db/query.ts";
 import type { Logger } from "../../logger.ts";
 import { GaugeMetric } from "../../metrics.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
-import type { Importer, ImportError, ImportSummary } from "./import.ts";
+import type { Importer, ImportError, ImportSummary, PollState } from "./import.ts";
 import { readMeta, type StoredMeta } from "../tables/meta.ts";
-import type { SeenFile } from "../files/readiness.ts";
 import type { ImportedFile } from "../files/versions.ts";
 
 /** Defines the wait between the end of one poll and the start of the next. */
@@ -93,18 +92,16 @@ const importedVersions = (client: pg.ClientBase): ResultAsync<ImportedFile[], Qu
   ).map(({ rows }) => rows);
 
 /**
- * Imports what changed in the CPAP data folder into derived, one poll per call to `poll()`. It
- * stores the files it has seen, the poll count, and the last poll's count of nights older than
- * STR.edf's first used day between polls. After a `derived_empty` poll, it clears the files it has
- * seen, because the rebuild that follows writes `files` rows only for the nights it imports.
- * `IngestLoop` calls `poll()` and decides when to poll again.
+ * Imports what changed in the CPAP data folder into derived, one poll per call to `poll()`. Between
+ * polls, it stores the `PollState`, the poll count, and the last poll's count of nights older than
+ * STR.edf's first used day. `IngestLoop` calls `poll()` and decides when to poll again.
  *
  * Each poll takes airway's advisory lock in try mode. When another session holds the lock, the poll
  * ends as `skipped`. When the poll takes the lock, it runs `importFolder` against derived. After
  * each `ok` poll, it records the poll's start time in the `airway.ingest.last_success` gauge.
  */
 export class Poller {
-  private readonly seen = new Map<string, SeenFile>();
+  private readonly state: PollState = { seen: new Map(), percentilesDue: true };
   private readonly lastSuccess = new GaugeMetric({
     meter: "airway/ingest",
     name: "airway.ingest.last_success",
@@ -148,7 +145,7 @@ export class Poller {
                 client,
                 pool: this.write,
                 imported,
-                seen: this.seen,
+                state: this.state,
                 now,
               },
               pollLogger,
@@ -198,10 +195,6 @@ export class Poller {
 
     if (outcome.kind === "derived_empty") {
       log.warn("derived.meta is missing or empty; skipping the import");
-      // Ingest rebuilds next. A night that fails in that rebuild has no `files` rows. If the
-      // night's files stayed in `seen`, later polls would treat them as unchanged and never import
-      // the night.
-      this.seen.clear();
 
       return;
     }

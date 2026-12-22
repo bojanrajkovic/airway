@@ -83,6 +83,7 @@ export const ATTR_AIRWAY_NOTE_CATEGORY = "airway.note.category";
 export const ATTR_AIRWAY_NOTE_ID = "airway.note.id";
 export const ATTR_AIRWAY_NOTES_COUNT = "airway.notes.count";
 export const ATTR_AIRWAY_NOTES_MIGRATIONS_APPLIED = "airway.notes.migrations_applied";
+export const ATTR_AIRWAY_PERCENTILES_SCOPE = "airway.percentiles.scope";
 export const ATTR_AIRWAY_QUERY_BREAKDOWNS = "airway.query.breakdowns";
 export const ATTR_AIRWAY_QUERY_CALCULATIONS = "airway.query.calculations";
 export const ATTR_AIRWAY_QUERY_DATASET = "airway.query.dataset";
