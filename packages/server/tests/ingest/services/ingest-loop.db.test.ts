@@ -8,7 +8,7 @@ import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../../src/db/lock.ts";
 import { POLL_INTERVAL } from "../../../src/ingest/services/poller.ts";
-import { RETRY } from "../../../src/ingest/services/startup.ts";
+import { RETRY } from "../../../src/ingest/services/ingest-loop.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
 import {
   firstNightFolder,

@@ -9,13 +9,13 @@ import { Importer } from "./services/import.ts";
 import { Poller } from "./services/poller.ts";
 import { RebuildCommand } from "./services/rebuild-command.ts";
 import { Rebuilder } from "./services/rebuild.ts";
-import { Ingest } from "./services/startup.ts";
+import { IngestLoop } from "./services/ingest-loop.ts";
 import { StrWriter } from "./tables/write-str.ts";
 
 /**
  * Builds the importer, the rebuilder, the rebuild command, and the ingest loop. They write through
  * `write`, the write pool. The constructor only builds these objects. Work starts when a caller
- * calls `ingest.start`, `importer.importFolder`, `rebuilder.run`, or `rebuildCommand.run`. The
+ * calls `loop.start`, `importer.importFolder`, `rebuilder.run`, or `rebuildCommand.run`. The
  * caller builds and starts `nightPool`, so a test can pass a night pool that computes nights in the
  * test's thread.
  */
@@ -23,7 +23,7 @@ export class IngestModule {
   readonly importer: Importer;
   readonly rebuilder: Rebuilder;
   readonly rebuildCommand: RebuildCommand;
-  readonly ingest: Ingest;
+  readonly loop: IngestLoop;
 
   constructor(
     core: Pick<CoreModule, "config" | "logger" | "clock">,
@@ -41,7 +41,7 @@ export class IngestModule {
     });
     this.rebuilder = new Rebuilder(logger, clock, write, scanner, this.importer);
     this.rebuildCommand = new RebuildCommand(logger, write, this.rebuilder);
-    this.ingest = new Ingest(
+    this.loop = new IngestLoop(
       logger,
       write,
       this.rebuilder,

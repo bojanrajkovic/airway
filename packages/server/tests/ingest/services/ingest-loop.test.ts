@@ -9,7 +9,7 @@ import {
   type IngestNotReady,
   type IngestStatus,
   type StartupDecision,
-} from "../../../src/ingest/services/startup.ts";
+} from "../../../src/ingest/services/ingest-loop.ts";
 
 const HASH = "image-hash";
 

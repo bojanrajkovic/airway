@@ -16,7 +16,7 @@ import { withAdvisoryLock } from "../../../src/db/lock.ts";
 import { DERIVED_SCHEMA_HASH } from "../../../src/ingest/tables/meta.ts";
 import { LOCK_RETRY_INTERVAL, POLL_INTERVAL, Poller } from "../../../src/ingest/services/poller.ts";
 import type { Rebuilder } from "../../../src/ingest/services/rebuild.ts";
-import { Ingest } from "../../../src/ingest/services/startup.ts";
+import { IngestLoop } from "../../../src/ingest/services/ingest-loop.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
 import {
   firstNightFolder,
@@ -293,7 +293,7 @@ test("returns derived_empty, stops polling, and sets ingest's status to rebuildi
       ),
   };
 
-  const ingest = new Ingest(folder.core.logger, write, rebuilder, testPoller(folder, write));
+  const ingest = new IngestLoop(folder.core.logger, write, rebuilder, testPoller(folder, write));
   ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await vi.waitFor(() => {

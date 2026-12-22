@@ -42,12 +42,12 @@ export class Server implements AsyncDisposable {
     this.nightPool = this.resources.use(new NightPool(config, this.core.logger, paths.nightWorker));
     this.ingest = new IngestModule(this.core, this.db.pools.write.pool, this.nightPool);
 
-    // Before `start()` runs, `ingest.ingest` reports `rebuilding`.
+    // Before `start()` runs, `ingest.loop` reports `rebuilding`.
     const readiness = new ReadinessCheck([
       this.db,
       this.nightPool,
       this.db.migrator,
-      this.ingest.ingest,
+      this.ingest.loop,
     ]);
     const { pools } = this.db;
     const links = new LinksModule(this.core, pools);
@@ -105,8 +105,8 @@ export class Server implements AsyncDisposable {
 
     this.db.migrator.start();
     this.resources.use(this.db.migrator);
-    this.ingest.ingest.start();
-    this.resources.use(this.ingest.ingest);
+    this.ingest.loop.start();
+    this.resources.use(this.ingest.loop);
   }
 
   async [Symbol.asyncDispose](): Promise<void> {

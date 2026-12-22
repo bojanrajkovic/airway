@@ -529,7 +529,7 @@ Each count is an integer tally, so it's safe to print from real data.
 
 ## Startup
 
-`Ingest` runs ingest's loop, which has two phases. The starting phase decides whether `derived` needs a rebuild and rebuilds it if so. The polling phase runs the polls ([Polling](#polling)). `IngestModule` builds the `Ingest`. The server starts the `Ingest` when it starts the notes migrations ([Server](server.md#startup-and-shutdown)). The loop runs in the background, so the HTTP listener accepts requests and `/healthz` responds during the rebuild. `/readyz` calls `queryable()` and `status()` on the `Ingest`.
+`IngestLoop` runs ingest's loop, which has two phases. The starting phase decides whether `derived` needs a rebuild and rebuilds it if so. The polling phase runs the polls ([Polling](#polling)). `IngestModule` builds the `IngestLoop`. The server starts the `IngestLoop` when it starts the notes migrations ([Server](server.md#startup-and-shutdown)). The loop runs in the background, so the HTTP listener accepts requests and `/healthz` responds during the rebuild. `/readyz` calls `notReady()` on the `IngestLoop`.
 
 ```mermaid
 stateDiagram-v2
@@ -564,11 +564,11 @@ The startup rebuild runs on the write pool with `allowDroppedNights` false, and 
 
 When a poll ends as `derived_empty`, the loop goes back to the starting phase with no wait. The next pass decides again and rebuilds.
 
-`Ingest` has two methods for the readiness check:
+Ingest is ready whenever queries can read `derived`, which they can in the polling phase and during a rebuild whose old tables have the image's schema. Otherwise, `/readyz` reports one of two reasons:
 
-- `queryable()` returns true in the polling phase, and during a rebuild whose old tables have the image's schema.
-- `status()` returns `rebuilding`, `ready`, or `blocked` with the last error's `kind` as `reason`. It returns `rebuilding` from the moment a poll finds `derived` empty.
+- `derived_rebuilding`: the loop is deciding or rebuilding. The loop enters this state as soon as a poll finds `derived` empty.
+- `derived_blocked`: the last starting pass failed. `reason` is the error's `kind`, or `pass_threw` when the pass threw.
 
-When a starting pass throws, `status()` returns `blocked` with reason `pass_threw`, and the loop retries after the same wait. Disposing the `Ingest` cancels the next pass and waits for the pass in flight.
+When a starting pass throws, the loop waits 2 minutes and decides again. Disposing the `IngestLoop` cancels the next pass and waits for the pass in flight.
 
-Each starting pass runs in an `Ingest.startUp` span, which sets `airway.ingest.startup.decision` (`none` or `rebuild`) and, for a rebuild, `airway.ingest.startup.reason`. The `Rebuilder.run` span is a child of `Ingest.startUp`.
+Each starting pass runs in an `IngestLoop.startUp` span, which sets `airway.ingest.startup.decision` (`none` or `rebuild`) and, for a rebuild, `airway.ingest.startup.reason`. The `Rebuilder.run` span is a child of `IngestLoop.startUp`.

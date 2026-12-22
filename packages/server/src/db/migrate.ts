@@ -5,7 +5,6 @@ import { migrate as applyMigrations } from "drizzle-orm/node-postgres/migrator";
 import { readMigrationFiles, type MigrationMeta } from "drizzle-orm/migrator";
 import { errAsync, okAsync, ResultAsync, Result } from "neverthrow";
 import { ATTR_AIRWAY_NOTES_MIGRATIONS_APPLIED } from "../attributes.ts";
-import { RETRY } from "../ingest/services/startup.ts";
 import type { Logger } from "../logger.ts";
 import { Loop, type Next } from "../loop.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
@@ -14,6 +13,9 @@ import { query, type Queryable, type QueryError } from "./query.ts";
 
 // When the lock wait times out, the migration fails with lock_unavailable, and the migrator tries again.
 const LOCK_TIMEOUT = Temporal.Duration.from({ minutes: 5 });
+
+/** Defines how long the migrator waits before it retries a failed run. */
+export const MIGRATION_RETRY = Temporal.Duration.from({ minutes: 2 });
 
 /**
  * Reports whether the image's migrations include every migration that the database has applied:
@@ -80,8 +82,8 @@ export const migrationReasons = ({ kind }: MigrationStatus): MigrationNotReady[]
 
 /**
  * Runs the notes migrations in `folder` in the background until a run succeeds. It retries a failed
- * run after `RETRY`. After `unknown_migration`, it stops retrying, because a person has to deploy
- * the newer image again.
+ * run after `MIGRATION_RETRY`. After `unknown_migration`, it stops retrying, because a person has to
+ * deploy the newer image again.
  */
 export class NotesMigrator implements AsyncDisposable {
   private readonly log: Logger;
@@ -91,7 +93,7 @@ export class NotesMigrator implements AsyncDisposable {
       this.current = { kind: "failed" };
       this.log.error({ err: error }, "notes migrations threw; retrying in 2 minutes");
 
-      return RETRY;
+      return MIGRATION_RETRY;
     },
   );
   private current: MigrationStatus = { kind: "migrating" };
@@ -182,7 +184,7 @@ export class NotesMigrator implements AsyncDisposable {
         this.current = { kind: "failed" };
         this.log.warn({ error }, "notes migrations failed; retrying in 2 minutes");
 
-        return RETRY;
+        return MIGRATION_RETRY;
       },
     );
   }

@@ -2,7 +2,7 @@
 import type { MigrationNotReady } from "../db/migrate.ts";
 import type { DatabaseNotReady } from "../db/module.ts";
 import type { NightPoolNotReady } from "../ingest/night/pool.ts";
-import type { IngestNotReady } from "../ingest/services/startup.ts";
+import type { IngestNotReady } from "../ingest/services/ingest-loop.ts";
 
 /** Describes one check that hasn't passed. Every reason that /readyz can report is in this union. */
 export type NotReady = DatabaseNotReady | NightPoolNotReady | MigrationNotReady | IngestNotReady;
