@@ -1,16 +1,15 @@
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { errAsync } from "neverthrow";
 import { describe, expect, it } from "vitest";
 import { FileKind } from "@airway/contract/derived/values";
-import { CpapFolder, readFailed } from "../../../src/cpap-folder.ts";
+import { CpapFolder, ReadFailed } from "../../../src/cpap-folder.ts";
 import { FolderScanner, type Scan, SkipReason } from "../../../src/ingest/files/scan.ts";
 import { syntheticFolder, writeFolder } from "../../support/cpap-folder.ts";
 
 const byText = (a: string, b: string): number => a.localeCompare(b);
 
 async function scan(root: string): Promise<Scan> {
-  return (await new FolderScanner(new CpapFolder(root)).scan())._unsafeUnwrap();
+  return await new FolderScanner(new CpapFolder(root)).scan();
 }
 
 describe("FolderScanner.scan", () => {
@@ -85,9 +84,7 @@ describe("FolderScanner.scan", () => {
   });
 
   it("fails when the CPAP data folder can't be read", async () => {
-    const result = await new FolderScanner(new CpapFolder("/nonexistent/cpap-data")).scan();
-
-    expect(result._unsafeUnwrapErr()).toMatchObject({
+    await expect(scan("/nonexistent/cpap-data")).rejects.toMatchObject({
       kind: "read_failed",
       path: ".",
       cause: { code: "ENOENT" },
@@ -100,15 +97,16 @@ describe("FolderScanner.scan", () => {
     const night = files.find(({ path }) => path.startsWith("DATALOG/"))?.path.slice(0, 16) ?? "";
     await chmod(join(root, night), 0o000);
 
-    const result = await new FolderScanner(new CpapFolder(root)).scan();
-    // Vitest can't remove a folder that it can't read.
-    await chmod(join(root, night), 0o755);
-
-    expect(result._unsafeUnwrapErr()).toMatchObject({
-      kind: "read_failed",
-      path: night,
-      cause: { code: "EACCES" },
-    });
+    try {
+      await expect(scan(root)).rejects.toMatchObject({
+        kind: "read_failed",
+        path: night,
+        cause: { code: "EACCES" },
+      });
+    } finally {
+      // Vitest can't remove a folder that it can't read.
+      await chmod(join(root, night), 0o755);
+    }
   });
 
   it("stops scanning night folders after a read fails", async () => {
@@ -121,18 +119,23 @@ describe("FolderScanner.scan", () => {
 
     const folder = new CpapFolder(root);
     const listed: string[] = [];
-    const result = await new FolderScanner({
-      stat: (path) => folder.stat(path),
-      list: (path) => {
+    const scanner = new FolderScanner({
+      stat: async (path) => await folder.stat(path),
+      list: async (path) => {
         listed.push(path);
 
-        return path.startsWith("DATALOG/")
-          ? errAsync(readFailed(path)(new Error("synthetic failure")))
-          : folder.list(path);
-      },
-    }).scan();
+        if (path.startsWith("DATALOG/")) {
+          throw new ReadFailed(path, { cause: new Error("synthetic failure") });
+        }
 
-    expect(result._unsafeUnwrapErr().kind).toBe("read_failed");
+        return await folder.list(path);
+      },
+    });
+
+    const failure: unknown = await scanner.scan().catch((error: unknown) => error);
+
+    // The scan lists the root and DATALOG before the first night.
+    expect(failure).toMatchObject({ kind: "read_failed", path: listed[2] });
     expect(listed.length).toBeLessThan(50);
   });
 });

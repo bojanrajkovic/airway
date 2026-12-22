@@ -47,7 +47,7 @@ function edgeCase(name: EdgeCaseName): Case {
 describe("readStr", () => {
   it("reads each used day's values and mask slots, and marks the days between as unused", () => {
     const { nights, zone, bytes, rows } = edgeCase(EdgeCaseName.UnusedDays);
-    const { days, warnings } = readStr(bytes)._unsafeUnwrap();
+    const { days, warnings } = readStr(bytes);
 
     expect(warnings).toEqual([]);
     expect(days.map(({ day, used }) => [day.toString(), used])).toEqual(
@@ -71,7 +71,7 @@ describe("readStr", () => {
 
   it("reads settings that show the one max_pressure change", () => {
     const { nights, bytes, rows } = edgeCase(EdgeCaseName.SettingsChange);
-    const { days } = readStr(bytes)._unsafeUnwrap();
+    const { days } = readStr(bytes);
     const [first] = nights;
 
     if (first === undefined) {
@@ -91,10 +91,19 @@ describe("readStr", () => {
 
     new DataView(changed.buffer).setInt16(at, -1, true);
 
-    const { days, warnings } = readStr(changed)._unsafeUnwrap();
+    const { days, warnings } = readStr(changed);
     const expected = file.header.start.toPlainDate().add({ days: 1 });
 
     expect(days[1]?.day).toEqual(expected);
     expect(warnings).toEqual([{ kind: "date_mismatch", record: 1, expected, date: null }]);
+  });
+
+  it("throws an EdfFormatError with the path STR.edf when the bytes aren't a valid STR.edf", () => {
+    expect(() => readStr(new Uint8Array(100))).toThrow(
+      expect.objectContaining({
+        path: "STR.edf",
+        reason: { kind: "header_too_short", headerBytes: 256 },
+      }),
+    );
   });
 });

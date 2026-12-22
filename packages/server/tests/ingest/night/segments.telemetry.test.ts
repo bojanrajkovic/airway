@@ -24,9 +24,7 @@ function damagedNight(): SegmentInputs {
   })._unsafeUnwrap();
   const files = cpapData(nights, zone)._unsafeUnwrap();
   const bytes = files.find(({ path }) => path === "STR.edf")?.bytes ?? new Uint8Array();
-  const day = readStr(bytes)
-    ._unsafeUnwrap()
-    .days.find((record) => record.used);
+  const day = readStr(bytes).days.find((record) => record.used);
 
   if (day === undefined) {
     throw new Error("expected a used day");

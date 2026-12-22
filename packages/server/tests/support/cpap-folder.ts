@@ -133,9 +133,7 @@ export const flipByte = (files: readonly CpapFile[], path: string, offset: numbe
 export function usedDays(files: readonly CpapFile[]): UsedStrDay[] {
   const bytes = files.find(({ path }) => path === "STR.edf")?.bytes ?? new Uint8Array();
 
-  return readStr(bytes)
-    ._unsafeUnwrap()
-    .days.flatMap((day) => (day.used ? [day] : []));
+  return readStr(bytes).days.flatMap((day) => (day.used ? [day] : []));
 }
 
 /**
@@ -325,9 +323,7 @@ export function synthesizedNights(cases: readonly EdgeCaseName[], nights = 0): S
 /** Returns a `NightFiles` for each night that `synthesize` expects ingest to import. */
 export function nightTasks({ planned, files }: SynthesizedNights): NightFiles[] {
   const [first] = planned;
-  const { days } = readStr(
-    files.find(({ path }) => path === "STR.edf")?.bytes ?? new Uint8Array(),
-  )._unsafeUnwrap();
+  const { days } = readStr(files.find(({ path }) => path === "STR.edf")?.bytes ?? new Uint8Array());
 
   return first === undefined
     ? []

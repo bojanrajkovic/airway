@@ -49,7 +49,7 @@ describe("EdfFiles.readHeader", () => {
   it("sets the path, format, verdict, and record count on the EdfFiles.readHeader span", async () => {
     const file = brp();
     const edf = new EdfFiles(new CpapFolder(await writeFolder([file])), silent);
-    const { size } = (await edf.readHeader(file.path))._unsafeUnwrap();
+    const { size } = await edf.readHeader(file.path);
 
     expect(size.verdict).toBe("read");
     expect(spanNamed("EdfFiles.readHeader")?.attributes).toEqual({
@@ -99,10 +99,10 @@ describe("EdfFiles.readHeader", () => {
     });
   });
 
-  it("marks the span failed when the file can't be read", async () => {
-    await new EdfFiles(new CpapFolder("/cpap-data"), silent).readHeader(
-      "DATALOG/20300101/missing_BRP.edf",
-    );
+  it("sets error.type to read_failed when the file can't be read", async () => {
+    const edf = new EdfFiles(new CpapFolder("/cpap-data"), silent);
+
+    await expect(edf.readHeader("DATALOG/20300101/missing_BRP.edf")).rejects.toThrow();
 
     expect(spanNamed("EdfFiles.readHeader")?.attributes["error.type"]).toBe("read_failed");
   });
@@ -112,7 +112,7 @@ describe("EdfFiles.read", () => {
   it("sets the path, format, record count, and checksum results on the EdfFiles.read span", async () => {
     const file = brp();
     const edf = new EdfFiles(new CpapFolder(await writeFolder([file])), silent);
-    const read = (await edf.read(file.path, AIRSENSE.brp))._unsafeUnwrap();
+    const read = await edf.read(file.path, AIRSENSE.brp);
 
     expect(spanNamed("EdfFiles.read")?.attributes).toEqual({
       "airway.file.path": file.path,
@@ -136,12 +136,22 @@ describe("EdfFiles.read", () => {
     expect(lines).toEqual([]);
   });
 
-  it("marks the span failed with the error's kind", async () => {
-    await new EdfFiles(new CpapFolder("/cpap-data"), silent).read(
-      "DATALOG/20300101/missing_BRP.edf",
-      AIRSENSE.brp,
-    );
+  it("sets error.type to read_failed when the file can't be read", async () => {
+    const edf = new EdfFiles(new CpapFolder("/cpap-data"), silent);
+
+    await expect(edf.read("DATALOG/20300101/missing_BRP.edf", AIRSENSE.brp)).rejects.toThrow();
 
     expect(spanNamed("EdfFiles.read")?.attributes["error.type"]).toBe("read_failed");
+  });
+
+  it("sets error.type to the format error's kind and includes the reason in the exception event", async () => {
+    const file = brp();
+    const edf = new EdfFiles(new CpapFolder(await writeFolder([file])), silent);
+
+    await expect(edf.read(file.path, AIRSENSE.pld)).rejects.toThrow();
+
+    const span = spanNamed("EdfFiles.read");
+    expect(span?.attributes["error.type"]).toBe("missing_signal");
+    expect(span?.events[0]?.attributes?.["exception.message"]).toContain('"label":"MaskPress.2s"');
   });
 });

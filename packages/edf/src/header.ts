@@ -88,7 +88,7 @@ export class EdfFormatError extends Error {
   path: string | undefined = undefined;
 
   constructor(readonly reason: EdfFormatReason) {
-    super(`EDF format error: ${reason.kind}`);
+    super(`EDF format error: ${JSON.stringify(reason)}`);
     this.kind = reason.kind;
   }
 }

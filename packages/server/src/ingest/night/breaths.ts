@@ -13,7 +13,7 @@ import {
   ATTR_AIRWAY_NIGHT,
 } from "../../attributes.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
-import type { EdfFileError, EdfFiles, FileCheck } from "../files/edf.ts";
+import { fileError, type EdfFileError, type EdfFiles, type FileCheck } from "../files/edf.ts";
 import { roundAll } from "./round.ts";
 import type { PlannedNight } from "./segments.ts";
 
@@ -312,7 +312,10 @@ export class BreathReader {
 
     return ResultAsync.combine(
       segments.map(({ segment, session, brp }) =>
-        this.edf.read(brp.path, AIRSENSE.brp, ["Flow.40ms"]).map(({ file, check }) => {
+        ResultAsync.fromPromise(
+          this.edf.read(brp.path, AIRSENSE.brp, ["Flow.40ms"]),
+          fileError,
+        ).map(({ file, check }) => {
           const signal = file.signals.find(({ label }) => label === "Flow.40ms");
           const block: BreathBlock = {
             segment,

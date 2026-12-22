@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readHeader } from "@airway/edf/header";
+import { EdfFormatError, readHeader } from "@airway/edf/header";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import {
   checkReadiness,
@@ -38,7 +38,7 @@ describe("checkReadiness", () => {
   const unparsed = seen({
     header: {
       kind: "failed",
-      error: { kind: "header_too_short", headerBytes: 256, path: "DATALOG/20300101/a_BRP.edf" },
+      error: new EdfFormatError({ kind: "header_too_short", headerBytes: 256 }),
     },
   });
 

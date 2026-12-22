@@ -11,7 +11,7 @@ import {
   ATTR_AIRWAY_NIGHT,
 } from "../../attributes.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
-import type { EdfFileError, EdfFiles, FileCheck } from "../files/edf.ts";
+import { fileError, type EdfFileError, type EdfFiles, type FileCheck } from "../files/edf.ts";
 import { roundAll } from "./round.ts";
 import type { PlannedNight } from "./segments.ts";
 
@@ -96,14 +96,16 @@ export class SampleReader {
 
     return ResultAsync.combine(
       plds.map(({ segment, session, path }) =>
-        this.edf.read(path, AIRSENSE.pld).map(({ file, check }) => ({
-          block: {
-            segment,
-            session,
-            ...toSamples(file, toInstant(file.header.start, zone)),
-          } satisfies SampleBlock,
-          check,
-        })),
+        ResultAsync.fromPromise(this.edf.read(path, AIRSENSE.pld), fileError).map(
+          ({ file, check }) => ({
+            block: {
+              segment,
+              session,
+              ...toSamples(file, toInstant(file.header.start, zone)),
+            } satisfies SampleBlock,
+            check,
+          }),
+        ),
       ),
     ).map((read) => {
       const blocks = read.map(({ block }) => block);

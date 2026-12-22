@@ -1,27 +1,20 @@
 // Reads the device's serial and model from Identification.tgt.
-import { err, errAsync, ok, okAsync, ResultAsync, type Result } from "neverthrow";
 import { FileChecksum } from "@airway/contract/derived/values";
 import type { DeviceRow } from "@airway/derived/rows";
 import { companionMatches } from "@airway/edf/checksum";
 import { ATTR_AIRWAY_DEVICE_MODEL, ATTR_AIRWAY_FILE_CHECKSUM } from "../../attributes.ts";
-import { isNotFound, type CpapFolder, type ReadFailed } from "../../cpap-folder.ts";
+import { isNotFound, ReadFailed, type CpapFolder } from "../../cpap-folder.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
-
-/** Reports an Identification.tgt that has no `#SRN` or no `#PNA` line. */
-export type IdentificationError = { kind: "missing_key"; key: "SRN" | "PNA" };
-
-/** Reports an Identification.tgt that can't be read or parsed. `path` is the file that failed. */
-export type ReadIdentificationError = (IdentificationError & { path: string }) | ReadFailed;
 
 /** Pairs the device row with the result of checking Identification.tgt against its `.crc`. */
 export type DeviceIdentification = { device: DeviceRow; check: FileChecksum };
 
 /**
  * Parses Identification.tgt's `#KEY value` lines and returns the serial from `#SRN` and the model
- * from `#PNA`. Skips lines that don't start with `#`. Returns `missing_key` with the first
- * key that's absent.
+ * from `#PNA`. Skips lines that don't start with `#`. Throws an error whose message includes the
+ * first missing key.
  */
-export function parseIdentification(bytes: Uint8Array): Result<DeviceRow, IdentificationError> {
+export function parseIdentification(bytes: Uint8Array): DeviceRow {
   const values = new Map(
     new TextDecoder()
       .decode(bytes)
@@ -37,9 +30,29 @@ export function parseIdentification(bytes: Uint8Array): Result<DeviceRow, Identi
   const serial = values.get("SRN");
   const model = values.get("PNA");
 
-  return serial === undefined || model === undefined
-    ? err({ kind: "missing_key", key: serial === undefined ? "SRN" : "PNA" })
-    : ok({ serial, model });
+  if (serial === undefined || model === undefined) {
+    throw new Error(`Identification.tgt has no #${serial === undefined ? "SRN" : "PNA"} line`);
+  }
+
+  return { serial, model };
+}
+
+// Compares Identification.tgt with its .crc. Returns `unchecked` when the .crc is missing.
+async function checksumOf(
+  folder: Pick<CpapFolder, "read">,
+  tgt: Uint8Array,
+): Promise<FileChecksum> {
+  try {
+    return companionMatches(tgt, await folder.read("Identification.crc"))
+      ? FileChecksum.Match
+      : FileChecksum.Mismatch;
+  } catch (error) {
+    if (error instanceof ReadFailed && isNotFound(error.cause)) {
+      return FileChecksum.Unchecked;
+    }
+
+    throw error;
+  }
 }
 
 /**
@@ -55,33 +68,17 @@ export class Identification {
    * model and the checksum.
    */
   @Traced()
-  read(): ResultAsync<DeviceIdentification, ReadIdentificationError> {
+  async read(): Promise<DeviceIdentification> {
     const span = currentSpan();
+    const tgt = await this.folder.read("Identification.tgt");
+    const device = parseIdentification(tgt);
+    const check = await checksumOf(this.folder, tgt);
 
-    return this.folder
-      .read("Identification.tgt")
-      .andThen((tgt) =>
-        parseIdentification(tgt)
-          .mapErr((error) => ({ ...error, path: "Identification.tgt" }))
-          .asyncAndThen((device) =>
-            this.folder
-              .read("Identification.crc")
-              .map((crc): FileChecksum =>
-                companionMatches(tgt, crc) ? FileChecksum.Match : FileChecksum.Mismatch,
-              )
-              .orElse((error) =>
-                isNotFound(error.cause) ? okAsync(FileChecksum.Unchecked) : errAsync(error),
-              )
-              .map((check) => ({ device, check })),
-          ),
-      )
-      .map((identification) => {
-        span.setAttributes({
-          [ATTR_AIRWAY_DEVICE_MODEL]: identification.device.model,
-          [ATTR_AIRWAY_FILE_CHECKSUM]: identification.check,
-        });
+    span.setAttributes({
+      [ATTR_AIRWAY_DEVICE_MODEL]: device.model,
+      [ATTR_AIRWAY_FILE_CHECKSUM]: check,
+    });
 
-        return identification;
-      });
+    return { device, check };
   }
 }
