@@ -64,8 +64,6 @@ A body needs some text other than spaces and is at most 32,000 characters. The s
 
 Nights and times arrive as `Temporal` values, because tRPC's transformer rebuilds them on the server. The database checks a note's dates against its precision and against each other, so the input schemas skip those checks.
 
-A finding re-runs its query after a scoring change, so the query has to give its nights as dates. `findingNights(spec)` returns the spec's first and last night, and the finding's note shows them. For a relative range like `{last: 14}`, it fails with `relative_nights`. Saving a finding replaces such a range with dates ([Findings](#findings)).
-
 ## Service
 
 `NotesService` in `packages/server/src/notes/notes-service.ts` reads and writes notes with Drizzle on the write pool. The web app's procedures and MCP's note tools both call it.

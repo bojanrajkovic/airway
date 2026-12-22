@@ -1,11 +1,5 @@
 // Turns a night's recording files into the pieces that the viewer plots for one window.
-import {
-  WaveformSignal,
-  type WaveformData,
-  type WaveformEvent,
-  type WaveformPiece,
-  type WaveformSeries,
-} from "@airway/contract/api/waveform";
+import type { WaveformEvent } from "@airway/contract/api/waveform";
 import { toInstant } from "@airway/contract/clock";
 import { FileKind } from "@airway/contract/derived/values";
 import {
@@ -20,6 +14,12 @@ import { signalView } from "@airway/edf/signals";
 import { Result } from "neverthrow";
 import { downsample, type Buckets, type Run, type SampleClock } from "./downsample.ts";
 import { eventsIn } from "./events.ts";
+import {
+  WaveformSignal,
+  type WaveformData,
+  type WaveformPiece,
+  type WaveformSeries,
+} from "./model.ts";
 import type { NightRecording, WaveformFileKind } from "./recordings.ts";
 
 type Source = { signal: WaveformSignal; kind: WaveformFileKind; header: EdfSignalHeader };

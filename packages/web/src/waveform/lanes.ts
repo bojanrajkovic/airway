@@ -1,4 +1,4 @@
-import { WaveformSignal, type WaveformPiece } from "@airway/contract/api/waveform";
+import { WaveformSignal, type WaveformPiece } from "./model.ts";
 
 /**
  * Describes one signal's lane in the waveform viewer.

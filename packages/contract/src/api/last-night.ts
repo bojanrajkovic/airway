@@ -1,5 +1,3 @@
-import type { DailyUsageRow } from "../derived/rows.ts";
-
 /**
  * Says whether last night's data has arrived.
  *
@@ -43,19 +41,19 @@ export function dataDeadline(
  * last night's DATALOG folder arrives. Until then, the night is `pending` or `missing`.
  */
 export function dataMissing(
-  strDay: Pick<DailyUsageRow, "usage"> | undefined,
+  strDay: { usage: number } | undefined,
   folderImported: false,
   now: Temporal.Instant,
   home: DataMissingHome,
 ): Exclude<LastNightStatus, "arrived">;
 export function dataMissing(
-  strDay: Pick<DailyUsageRow, "usage"> | undefined,
+  strDay: { usage: number } | undefined,
   folderImported: boolean,
   now: Temporal.Instant,
   home: DataMissingHome,
 ): LastNightStatus;
 export function dataMissing(
-  strDay: Pick<DailyUsageRow, "usage"> | undefined,
+  strDay: { usage: number } | undefined,
   folderImported: boolean,
   now: Temporal.Instant,
   home: DataMissingHome,

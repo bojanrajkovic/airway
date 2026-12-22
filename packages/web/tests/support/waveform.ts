@@ -1,6 +1,7 @@
-import type { WaveformData, WaveformOverview, WaveformPiece } from "@airway/contract/api/waveform";
+import type { WaveformOverview } from "@airway/contract/api/waveform";
 import { EventType } from "@airway/contract/derived/values";
 import type { TimeRange } from "../../src/waveform/extent.ts";
+import type { WaveformData, WaveformPiece } from "../../src/waveform/model.ts";
 
 /** Returns the instant of a clock time, such as `03:12:00`, on 2030-01-08 in America/New_York. */
 export const at = (time: string): Temporal.Instant =>

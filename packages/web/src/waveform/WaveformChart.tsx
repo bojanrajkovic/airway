@@ -1,4 +1,3 @@
-import type { WaveformData } from "@airway/contract/api/waveform";
 import { useMemo, useRef } from "react";
 import { EChart } from "../charts/EChart.tsx";
 import { useChartTheme } from "../charts/theme.ts";
@@ -6,6 +5,7 @@ import { useChartHeight } from "../charts/useChartHeight.ts";
 import { formatTimeRange } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import type { TimeRange } from "./extent.ts";
+import type { WaveformData } from "./model.ts";
 import { instantAt } from "./moveWindow.ts";
 import { dragSelection, selectionBox } from "./selection.ts";
 import { useWindowGestures } from "./useWindowGestures.ts";

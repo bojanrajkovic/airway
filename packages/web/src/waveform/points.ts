@@ -1,4 +1,4 @@
-import type { WaveformPiece } from "@airway/contract/api/waveform";
+import type { WaveformPiece } from "./model.ts";
 
 /**
  * Resolves to a point on a lane's line: its time in epoch milliseconds and its value. The line

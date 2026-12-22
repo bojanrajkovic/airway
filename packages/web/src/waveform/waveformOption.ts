@@ -1,4 +1,3 @@
-import type { WaveformData } from "@airway/contract/api/waveform";
 import { instantOption } from "../charts/axes.ts";
 import { echarts, type ChartOption, type CustomSeries } from "../charts/echarts.ts";
 import { EVENT_COLORS, type ChartTheme } from "../charts/theme.ts";
@@ -6,6 +5,7 @@ import { bandLabel, bandSpan } from "./eventBand.ts";
 import { eventEnd } from "./events.ts";
 import type { TimeRange } from "./extent.ts";
 import { laneLabel, laneRange, LANES } from "./lanes.ts";
+import type { WaveformData } from "./model.ts";
 import { lanePoints } from "./points.ts";
 import { waveformTooltip } from "./tooltip.ts";
 

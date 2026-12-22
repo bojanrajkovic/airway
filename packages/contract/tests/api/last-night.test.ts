@@ -1,7 +1,6 @@
 import { instantAt as at } from "@airway/testing/time";
 import { describe, expect, test } from "vitest";
 import { dataMissing, lastNightKey } from "../../src/api/last-night.ts";
-import type { DailyUsageRow } from "../../src/derived/rows.ts";
 
 // Each zone changes to daylight saving time on a different date, and its tests run on that day.
 const ZONES = [
@@ -9,8 +8,8 @@ const ZONES = [
   ["Europe/Berlin", "2030-03-31"],
 ] as const;
 
-const used: Pick<DailyUsageRow, "usage"> = { usage: 420 };
-const unused: Pick<DailyUsageRow, "usage"> = { usage: 0 };
+const used: { usage: number } = { usage: 420 };
+const unused: { usage: number } = { usage: 0 };
 const cutoff = Temporal.PlainTime.from("15:00");
 
 describe.each(ZONES)("in %s, on its DST-change day %s", (zone, day) => {

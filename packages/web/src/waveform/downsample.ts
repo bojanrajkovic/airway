@@ -1,8 +1,8 @@
 // Reduces one file's samples to the points that the waveform viewer plots. docs/waveforms.md
 // describes the buckets.
-import type { WaveformPiece } from "@airway/contract/api/waveform";
 import type { SignalView } from "@airway/edf/signals";
 import type { TimeRange } from "./extent.ts";
+import type { WaveformPiece } from "./model.ts";
 
 /** Describes when a file's samples were recorded: the first sample's instant and the spacing. */
 export type SampleClock = {

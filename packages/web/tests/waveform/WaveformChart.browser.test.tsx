@@ -1,10 +1,10 @@
-import type { WaveformData } from "@airway/contract/api/waveform";
 import { expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { echarts, type EChartsType } from "../../src/charts/echarts.ts";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import type { TimeRange } from "../../src/waveform/extent.ts";
+import type { WaveformData } from "../../src/waveform/model.ts";
 import { WaveformChart } from "../../src/waveform/WaveformChart.tsx";
 import "../../src/styles/base.css";
 import { at, stretch, windowData } from "../support/waveform.ts";

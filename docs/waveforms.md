@@ -37,7 +37,7 @@ The viewer sends two requests for a night, and it draws every zoom and pan from 
 | `waveform.night` with `{night}` | `WaveformOverview`: the [whole-night strip](#night-overview), with sessions, the time ranges that have recordings, and events |
 | `GET /recordings/<night>` | The night's [recording files](#recording-files), which the browser decodes and [downsamples](#downsampling) |
 
-`@airway/contract/api/waveform` defines what `waveform.night` takes and returns. It also defines `WaveformData`, the signals and events that the viewer plots for one window.
+`@airway/contract/api/waveform` defines the input and return types of `waveform.night`. For each window, the viewer combines the two responses into a `WaveformData`, which contains the signals and events to plot.
 
 ## Links
 

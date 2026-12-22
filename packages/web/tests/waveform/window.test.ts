@@ -1,8 +1,9 @@
-import { WaveformSignal, type WaveformEvent } from "@airway/contract/api/waveform";
+import type { WaveformEvent } from "@airway/contract/api/waveform";
 import { FileKind } from "@airway/contract/derived/values";
 import { readHeader } from "@airway/edf/header";
 import { readRecords } from "@airway/edf/signals";
 import { describe, expect, it } from "vitest";
+import { WaveformSignal } from "../../src/waveform/model.ts";
 import { readRecording } from "../../src/waveform/recordings.ts";
 import { signalRuns, windowData } from "../../src/waveform/window.ts";
 import { RECORDING_FILES, ROWS, RUNS, ZONE } from "../support/recordings.ts";

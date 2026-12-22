@@ -1,9 +1,4 @@
-import {
-  WaveformSignal,
-  type WaveformData,
-  type WaveformEvent,
-  type WaveformPiece,
-} from "@airway/contract/api/waveform";
+import type { WaveformEvent } from "@airway/contract/api/waveform";
 import { EVENT_COLORS } from "../charts/theme.ts";
 import { hoveredX, tooltipHtml, type Row } from "../charts/tooltip.ts";
 import { formatNumber, formatSeconds } from "../lib/format.ts";
@@ -11,6 +6,7 @@ import { valueLabel } from "../lib/valueLabels.ts";
 import { eventEnd } from "./events.ts";
 import type { TimeRange } from "./extent.ts";
 import { LANES, type Lane } from "./lanes.ts";
+import { WaveformSignal, type WaveformData, type WaveformPiece } from "./model.ts";
 
 // The tooltip shows an event without a duration when the hovered time is within this share of the
 // window's length from the event's time. On a plot 1,000 pixels wide, that's 4 pixels.
