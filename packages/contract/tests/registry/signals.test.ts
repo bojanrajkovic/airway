@@ -1,34 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DATASETS } from "../../src/registry/datasets.ts";
-import type { Column } from "../../src/registry/define.ts";
-import { storedUnit, STR_SETTINGS } from "../../src/registry/signals.ts";
-
-const column = (dataset: string, name: string): Column | undefined =>
-  DATASETS.find((one) => one.name === dataset)?.columns.find((one) => one.name === name);
-
-describe("storedUnit", () => {
-  it("finds a unit for every metric in the registry", () => {
-    const missing = DATASETS.flatMap(({ name, columns }) =>
-      columns
-        .filter((one) => one.role === "metric" && storedUnit(name, one) === undefined)
-        .map((one) => `${name}.${one.name}`),
-    );
-
-    expect(missing).toEqual([]);
-  });
-
-  it.for<[string, string, ReturnType<typeof storedUnit>]>([
-    ["samples", "leak", { unit: "L/s", decimals: 2 }],
-    ["sessions", "duration", { unit: "min", decimals: 1 }],
-    ["events", "type", undefined],
-    ["events", "ts", undefined],
-  ])("returns the unit of %s.%s", ([dataset, name, unit]) => {
-    const found = column(dataset, name);
-
-    expect(found).toBeDefined();
-    expect(found === undefined ? undefined : storedUnit(dataset, found)).toEqual(unit);
-  });
-});
+import { STR_SETTINGS } from "../../src/registry/signals.ts";
 
 describe("STR_SETTINGS", () => {
   it("names a setting by its label unless the setting has its own name", () => {

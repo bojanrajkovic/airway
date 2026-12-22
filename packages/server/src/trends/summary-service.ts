@@ -21,8 +21,8 @@ import type { Cell } from "@airway/contract/api/query";
 import { SIGNAL_PERCENTILES, SIGNAL_ROWS } from "@airway/contract/derived/percentiles";
 import { PercentileSignal } from "@airway/contract/derived/values";
 import { isOneOf, valuesOf } from "@airway/contract/enum";
+import { metricUnit } from "@airway/contract/registry/define";
 import { samples } from "@airway/contract/registry/samples";
-import { storedUnit } from "@airway/contract/registry/signals";
 import { toDisplay, type ColumnUnit } from "@airway/contract/registry/units";
 import type { ResultAsync } from "neverthrow";
 import {
@@ -132,7 +132,7 @@ export function storedUnitOf(dataset: "nights" | "samples", name: string): Colum
     (candidate) => candidate.name === name,
   );
 
-  return column === undefined ? undefined : storedUnit(dataset, column);
+  return column === undefined ? undefined : metricUnit(column);
 }
 
 const display = (

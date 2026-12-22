@@ -87,7 +87,7 @@ export function CalculationEditor({
           value={column}
         >
           {columnChoices(spec, index, op).map((one) => (
-            <ColumnOption column={one} dataset={spec.dataset} key={one.name} />
+            <ColumnOption column={one} key={one.name} />
           ))}
         </ComboBox>
       )}

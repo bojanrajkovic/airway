@@ -1,6 +1,7 @@
-import type { AIRSENSE, DataLabel } from "@airway/edf/airsense";
+import { AIRSENSE, step, type DataLabel } from "@airway/edf/airsense";
+import type { EdfSignalHeader } from "@airway/edf/header";
 import { valuesOf } from "../enum.ts";
-import type { ColumnUnit } from "./units.ts";
+import { decimalsForStep, type ColumnUnit } from "./units.ts";
 
 /** Stands for the home time zone in a column's SQL. `render` turns it into a bound parameter. */
 export const homeZone: unique symbol = Symbol("homeZone");
@@ -93,8 +94,8 @@ export type MetricColumn = Described & {
    * airway computes.
    */
   recorded: Recorded | null;
-  /** `from_header` means the unit comes from the signal's EDF header, through `COLUMN_UNITS`. */
-  unit: ColumnUnit | "from_header";
+  /** The unit that the column's values are stored in, and their number of decimals. */
+  unit: ColumnUnit;
 };
 
 /**
@@ -126,8 +127,8 @@ export type Dataset = {
 };
 
 /**
- * Builds a metric column for a value that the machine recorded. Its unit comes from `COLUMN_UNITS`
- * in `signals.ts`.
+ * Builds a metric column for a value that the machine recorded. The column's unit and decimals come
+ * from the signal's header in `AIRSENSE`.
  */
 export function signal<K extends SignalFile, const N extends string>(
   file: K,
@@ -135,12 +136,20 @@ export function signal<K extends SignalFile, const N extends string>(
   name: N,
   description: string,
 ): SignalColumn<K, N> {
+  const signals: readonly EdfSignalHeader[] = AIRSENSE[file].signals;
+  const header = signals.find((one) => one.label === label);
+
+  // `label`'s type allows only the labels in `AIRSENSE[file]`, so `find` always returns a header.
+  if (header === undefined) {
+    throw new Error(`AIRSENSE.${file} has no signal ${label}`);
+  }
+
   return {
     name,
     description,
     role: "metric",
     kind: "number",
-    unit: "from_header",
+    unit: { unit: header.unit, decimals: decimalsForStep(step(header)) },
     recorded: { file, label },
   };
 }
@@ -162,6 +171,10 @@ export function metric(
     recorded: null,
   };
 }
+
+/** Returns the unit that a metric column is stored in, or undefined for a time or dimension column. */
+export const metricUnit = (column: Column): ColumnUnit | undefined =>
+  column.role === "metric" ? column.unit : undefined;
 
 export function dimension(
   name: string,

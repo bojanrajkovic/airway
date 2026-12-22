@@ -20,12 +20,12 @@ import {
   Granularity,
   homeZone,
   Membership,
+  metricUnit,
   NullCheck,
   render,
   type Column,
   type Dataset,
 } from "@airway/contract/registry/define";
-import { storedUnit } from "@airway/contract/registry/signals";
 import { displayUnit, toStored, type ColumnUnit } from "@airway/contract/registry/units";
 import type { Statement } from "./run.ts";
 
@@ -36,8 +36,8 @@ export type OutputColumn = ResultColumn & {
 };
 
 /** Adds the stored and display units to `described` when `column` is a metric that has a unit. */
-export function withUnits(dataset: Dataset, column: Column, described: ResultColumn): OutputColumn {
-  const stored = storedUnit(dataset.name, column);
+export function withUnits(column: Column, described: ResultColumn): OutputColumn {
+  const stored = metricUnit(column);
 
   return stored === undefined ? described : { ...described, stored, unit: displayUnit(stored) };
 }
@@ -145,7 +145,7 @@ function predicate(dataset: Dataset, filter: Filter, binder: Binder): string {
   }
 
   // A filter's number is in the display unit, and the table holds the stored unit.
-  const unit = storedUnit(dataset.name, column);
+  const unit = metricUnit(column);
   const stored = (value: number | string | boolean): number | string | boolean =>
     typeof value === "number" && unit !== undefined ? toStored(value, unit) : value;
   const { op, value } = filter;
@@ -252,7 +252,7 @@ function calculationColumn(
     return column;
   }
 
-  return withUnits(dataset, columnOf(dataset, calculation.column), column);
+  return withUnits(columnOf(dataset, calculation.column), column);
 }
 
 /** Describes a breakdown's values, which have the column's kind and no unit. */
