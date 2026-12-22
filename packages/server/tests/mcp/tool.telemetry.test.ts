@@ -3,7 +3,6 @@ import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { SpanStatusCode } from "@opentelemetry/api";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
-import { errAsync, okAsync } from "neverthrow";
 import { pino } from "pino";
 import { beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -61,7 +60,9 @@ const NAMED = { "mcp.method.name": "tools/call", "gen_ai.tool.name": "echo" };
 
 describe("defineTool", () => {
   it("returns the handler's text, and records a span and a duration without the arguments", async () => {
-    const { result, span } = await callOnce(defineTool(spec, ({ text }) => okAsync(`got ${text}`)));
+    const { result, span } = await callOnce(
+      defineTool(spec, async ({ text }) => await Promise.resolve(`got ${text}`)),
+    );
 
     expect(result).toEqual({ text: "got secret", isError: false });
     expect(span?.attributes).toEqual({ ...NAMED, "gen_ai.operation.name": "execute_tool" });
@@ -71,7 +72,11 @@ describe("defineTool", () => {
 
   it("returns a handler's error as an error result, and sets error.type to its kind", async () => {
     const { result, span } = await callOnce(
-      defineTool(spec, () => errAsync({ kind: "query_error", message: "no such column" })),
+      defineTool(
+        spec,
+        async () =>
+          await Promise.resolve<ToolError>({ kind: "query_error", message: "no such column" }),
+      ),
     );
 
     expect(result).toEqual({ text: "no such column", isError: true });
@@ -93,26 +98,6 @@ describe("defineTool", () => {
     expect(await durations()).toEqual([{ ...NAMED, "error.type": "TypeError" }]);
   });
 
-  it("returns the text or the ToolError that a handler's Promise resolves to", async () => {
-    const answered = await callOnce(
-      defineTool(spec, async ({ text }) => await Promise.resolve(`got ${text}`)),
-    );
-    spans.reset();
-    const refused = await callOnce(
-      defineTool(
-        spec,
-        async () => await Promise.resolve<ToolError>({ kind: "not_found", message: "no nights" }),
-      ),
-    );
-
-    expect(answered.result).toEqual({ text: "got secret", isError: false });
-    expect(answered.span?.status.code).toBe(SpanStatusCode.UNSET);
-    expect(refused.result).toEqual({ text: "no nights", isError: true });
-    expect(refused.span?.attributes["error.type"]).toBe("not_found");
-    expect(refused.span?.status.code).toBe(SpanStatusCode.ERROR);
-    expect(await durations()).toContainEqual({ ...NAMED, "error.type": "not_found" });
-  });
-
   it("returns internal_error and records unavailable as error.type when the database connection fails", async () => {
     const failed = new ConnectionFailed("connect_failed", { cause: new Error("refused") });
 
@@ -126,7 +111,7 @@ describe("defineTool", () => {
   });
 
   it("sets `readOnlyHint` and `destructiveHint` to false for a write tool", async () => {
-    const tool = defineTool({ ...spec, access: "write" }, () => okAsync(""));
+    const tool = defineTool({ ...spec, access: "write" }, async () => await Promise.resolve(""));
     const handler = createMcpHandler(() => {
       const server = new McpServer({ name: "test", version: "0" });
       tool.register(server, { services, author: AGENT, logger: pino({ level: "silent" }) });

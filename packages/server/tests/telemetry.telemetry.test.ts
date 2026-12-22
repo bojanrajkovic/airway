@@ -2,7 +2,6 @@ import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { SpanStatusCode } from "@opentelemetry/api";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
 import { DrizzleQueryError } from "drizzle-orm/errors";
-import { err, errAsync, ok, okAsync } from "neverthrow";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ConnectionFailed } from "../src/db/query.ts";
 import { inSpan, inSpanAsync } from "../src/telemetry.ts";
@@ -38,26 +37,13 @@ function innerParentAndOuter(): [string | undefined, string | undefined] {
 class PoolExhausted extends Error {}
 
 describe("inSpan", () => {
-  it("passes an Ok through and leaves the span's status unset", () => {
-    expect(inSpan("work", () => ok(42))._unsafeUnwrap()).toBe(42);
+  it("returns the work's value and leaves the span's status unset", () => {
+    expect(inSpan("work", () => 42)).toBe(42);
 
     const span = onlySpan();
     expect(span.name).toBe("work");
     expect(span.status.code).toBe(SpanStatusCode.UNSET);
     expect(span.attributes["error.type"]).toBeUndefined();
-  });
-
-  it("passes a plain value through and leaves the span's status unset", () => {
-    expect(inSpan("work", () => 42)).toBe(42);
-    expect(onlySpan().status.code).toBe(SpanStatusCode.UNSET);
-  });
-
-  it("passes an Err through and records its kind as error.type", () => {
-    const result = inSpan("work", () => err({ kind: "not_found" as const }));
-
-    expect(result._unsafeUnwrapErr()).toEqual({ kind: "not_found" });
-    expect(onlySpan().status.code).toBe(SpanStatusCode.ERROR);
-    expect(onlySpan().attributes["error.type"]).toBe("not_found");
   });
 
   it("records unavailable as error.type when the database connection fails", () => {
@@ -106,7 +92,7 @@ describe("inSpan", () => {
   });
 
   it("makes the span the parent of spans that the work starts", () => {
-    inSpan("outer", () => ok(inSpan("inner", () => ok(1))));
+    inSpan("outer", () => inSpan("inner", () => 1));
 
     const [parent, outer] = innerParentAndOuter();
     expect(parent).toBe(outer);
@@ -114,20 +100,6 @@ describe("inSpan", () => {
 });
 
 describe("inSpanAsync", () => {
-  it("passes an Ok through and ends the span when the work settles", async () => {
-    const result = await inSpanAsync("work", () => okAsync("done"));
-
-    expect(result._unsafeUnwrap()).toBe("done");
-    expect(onlySpan().status.code).toBe(SpanStatusCode.UNSET);
-  });
-
-  it("records an Err's kind as error.type", async () => {
-    const result = await inSpanAsync("work", () => errAsync({ kind: "timeout" as const }));
-
-    expect(result._unsafeUnwrapErr()).toEqual({ kind: "timeout" });
-    expect(onlySpan().attributes["error.type"]).toBe("timeout");
-  });
-
   it("records a thrown error's class and rejects with the error", async () => {
     await expect(
       inSpanAsync("work", () => {
@@ -155,9 +127,10 @@ describe("inSpanAsync", () => {
   });
 
   it("keeps its span active across awaits inside the work", async () => {
-    await inSpanAsync("outer", () =>
-      okAsync(undefined).andThen(() => inSpanAsync("inner", () => okAsync(1))),
-    );
+    await inSpanAsync("outer", async () => {
+      await Promise.resolve();
+      await inSpanAsync("inner", async () => await Promise.resolve(1));
+    });
 
     const [parent, outer] = innerParentAndOuter();
     expect(parent).toBe(outer);

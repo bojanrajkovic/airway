@@ -165,9 +165,6 @@ catalogs:
     lucide-react:
       specifier: 1.94.0
       version: 1.94.0
-    neverthrow:
-      specifier: 8.2.0
-      version: 8.2.0
     oxfmt:
       specifier: 0.83.0
       version: 0.83.0
@@ -340,9 +337,6 @@ importers:
       '@airway/edf':
         specifier: workspace:*
         version: link:../edf
-      neverthrow:
-        specifier: 'catalog:'
-        version: 8.2.0
       superjson:
         specifier: 'catalog:'
         version: 2.2.7
@@ -487,9 +481,6 @@ importers:
       libpg-query:
         specifier: 'catalog:'
         version: 18.3.0
-      neverthrow:
-        specifier: 'catalog:'
-        version: 8.2.0
       p-map:
         specifier: 'catalog:'
         version: 7.1.2
@@ -572,9 +563,6 @@ importers:
       d3-random:
         specifier: 'catalog:'
         version: 3.0.2
-      neverthrow:
-        specifier: 'catalog:'
-        version: 8.2.0
       pg:
         specifier: 'catalog:'
         version: 8.23.1
@@ -691,9 +679,6 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
-      neverthrow:
-        specifier: 'catalog:'
-        version: 8.2.0
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -2549,12 +2534,6 @@ packages:
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
-  '@rollup/rollup-linux-x64-gnu@4.70.2':
-    resolution: {integrity: sha512-CSinGpzV571qR8QVGzfWCcI2HTuy6iIA/xyJslHbaG10Cv4nD7aGklxLwJNozEmE6kxe2zPsKp1MC2HTW73meA==}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
   '@storybook/addon-a11y@11.0.7':
     resolution: {integrity: sha512-jIkuC/nZZA5CvjLA690KO9ynRaUO8nfb5ci8Ph/nPchPTw4grRTrO4tFieB16P/lbwL1WFLwPwxsdZgeFkJx7w==}
     peerDependencies:
@@ -4339,10 +4318,6 @@ packages:
 
   natural-compare@1.4.0:
     resolution: {integrity: sha512-OWND8ei3VtNC9h7V60qff3SVobHr996CTwgxubgyQYEpg290h9J0buyECNNJexkFm5sOajh5G116RYA1c8ZMSw==}
-
-  neverthrow@8.2.0:
-    resolution: {integrity: sha512-kOCT/1MCPAxY5iUV3wytNFUMUolzuwd/VF/1KCx7kf6CutrOsTie+84zTGTpgQycjvfLdBBdvBvFLqFD2c0wkQ==}
-    engines: {node: '>=18'}
 
   node-releases@2.0.69:
     resolution: {integrity: sha512-d5F42lBs2joQkGNrIMVwWvM9wfSqvU/a3Lg+1GJMbNhflgOE6riYjwjkfCyNzNpvblWPeLIUn5Z78Rx6mAGXBg==}
@@ -6613,9 +6588,6 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.2': {}
 
-  '@rollup/rollup-linux-x64-gnu@4.70.2':
-    optional: true
-
   '@storybook/addon-a11y@11.0.7(storybook@11.0.7(@types/react@19.3.4)(react@19.3.1))':
     dependencies:
       axe-core: 4.14.1
@@ -8519,10 +8491,6 @@ snapshots:
     optional: true
 
   natural-compare@1.4.0: {}
-
-  neverthrow@8.2.0:
-    optionalDependencies:
-      '@rollup/rollup-linux-x64-gnu': 4.70.2
 
   node-releases@2.0.69: {}
 

@@ -7,12 +7,6 @@ import { databaseFailure } from "./db/failure.ts";
 
 export type { Logger };
 
-// Serializes the `cause` of a logged `error` as the cause's type, message, stack, and own properties.
-const withCause = (error: unknown): unknown =>
-  typeof error === "object" && error !== null && "cause" in error && error.cause instanceof Error
-    ? { ...error, cause: stdSerializers.errWithCause(error.cause) }
-    : error;
-
 // Serializes a thrown error, which code logs under `err`. For a pg or Drizzle error, calls
 // `databaseFailure`, because Drizzle's message and Postgres's `detail` include the row's values.
 const thrown = (error: unknown): unknown => {
@@ -34,8 +28,7 @@ export function createLogger(level: LogLevel, destination?: DestinationStream): 
       level,
       base: { service: "airway" },
       formatters: { level: (label) => ({ level: label }) },
-      // Without the `error` serializer, pino writes an Error in the `cause` of a plain-object error as `{}`.
-      serializers: { err: thrown, error: withCause },
+      serializers: { err: thrown },
       mixin: () => {
         const span = trace.getActiveSpan()?.spanContext();
 
