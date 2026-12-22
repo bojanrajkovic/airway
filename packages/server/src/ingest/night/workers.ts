@@ -3,11 +3,11 @@
 import { err, ResultAsync, type Result } from "neverthrow";
 import { Piscina } from "piscina";
 import { transformer } from "@airway/contract/transformer";
-import { ATTR_AIRWAY_NIGHT } from "../../attributes.ts";
+import { ATTR_AIRWAY_NIGHT, ATTR_OUTCOME } from "../../attributes.ts";
 import type { Config } from "../../config.ts";
 import type { Logger } from "../../logger.ts";
+import { HistogramMetric, type Outcome } from "../../metrics.ts";
 import { currentSpan, currentTraceparent, Traced } from "../../telemetry.ts";
-import { IngestMetrics } from "../metrics.ts";
 import {
   decodeNight,
   encodeTask,
@@ -35,7 +35,18 @@ const workerFailed = (cause: unknown): ComputeNightError => ({ kind: "worker_fai
  */
 export class NightWorkers implements AsyncDisposable {
   private readonly log: Logger;
-  private readonly metrics = new IngestMetrics();
+  private readonly queueDuration = new HistogramMetric({
+    meter: "airway/ingest",
+    name: "airway.ingest.queue.duration",
+    description: "Time a night waited for a free worker.",
+    unit: "s",
+  });
+  private readonly nightDuration = new HistogramMetric<{ [ATTR_OUTCOME]: Outcome }>({
+    meter: "airway/ingest",
+    name: "airway.ingest.night.duration",
+    description: "Time from asking the pool for a night to its result, by outcome.",
+    unit: "s",
+  });
   private workers: Workers | undefined = undefined;
   private warm = false;
 
@@ -90,7 +101,10 @@ export class NightWorkers implements AsyncDisposable {
     );
   }
 
-  /** Computes one night in a worker and records its metrics. */
+  /**
+   * Computes one night in a worker. Records how long the call took and, if the night succeeds, how
+   * long the night waited for a worker.
+   */
   @Traced()
   compute(task: NightFiles): ResultAsync<NightResult, ComputeNightError> {
     currentSpan().setAttribute(ATTR_AIRWAY_NIGHT, task.night.toString());
@@ -109,11 +123,15 @@ export class NightWorkers implements AsyncDisposable {
           ? err(workerFailed(new Error('the worker returned "ready" for a night task')))
           : decodeNight(answer),
       )
-      .andTee((night) => {
-        this.metrics.succeeded(task, night, elapsed());
+      .andTee(({ steps }) => {
+        const seconds = elapsed();
+        const computing = Object.values(steps).reduce((sum, step) => sum + step, 0);
+
+        this.queueDuration.record(Math.max(0, seconds - computing), {});
+        this.nightDuration.record(seconds, { [ATTR_OUTCOME]: "ok" });
       })
-      .orTee((error) => {
-        this.metrics.failed(task, error, elapsed());
+      .orTee(() => {
+        this.nightDuration.record(elapsed(), { [ATTR_OUTCOME]: "error" });
       });
   }
 

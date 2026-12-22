@@ -19,7 +19,6 @@ import {
   swapNext,
   writeMeta,
 } from "../tables/meta.ts";
-import { ImportMetrics } from "../metrics.ts";
 import type { FolderScanner, ScanError } from "../files/scan.ts";
 
 type NightsDropped = { kind: "nights_dropped"; count: number };
@@ -157,7 +156,6 @@ export class Rebuilder {
     return importer
       .importPass(
         { client, pool: this.write, schema: "derived_next" },
-        new ImportMetrics(),
         this.logger,
         (pass): ResultAsync<ImportSummary, ImportError> =>
           importer
