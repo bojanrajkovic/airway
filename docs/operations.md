@@ -37,6 +37,8 @@ The command waits up to 5 minutes for the advisory lock, rebuilds, and exits 0 w
 
 When it fails with `nights_dropped`, the CPAP data folder is missing the folders of nights that `derived` holds, and a rebuild would delete them. The log line includes the count. If the folders are gone for good, run the command again with `--allow-dropped-nights`. The server's startup loop retries every 2 minutes, so `/readyz` returns 200 within 2 minutes of the swap, without a restart.
 
+When the command fails with `rebuild_stopped`, the rebuild couldn't get a database connection, or it lost the connection that holds the advisory lock. Queries keep reading the old tables. In the log line, `lockLost` says which one happened, and `nightsLeft` counts the nights that the rebuild didn't get to. Check that the database is up and accepts new connections, then run the command again.
+
 ## Fix unreadable derived tables
 
 `/readyz` reports `derived_unreadable` when the server that runs the queries responds but this image's queries can't read its `derived` tables. Three things cause it:

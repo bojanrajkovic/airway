@@ -40,8 +40,9 @@ export class RebuildCommand {
    *
    * - 0: the swap succeeded. The command logs the new tables' counts and how many nights failed to
    *   import. The next poll retries those nights.
-   * - 1: the rebuild failed. The command logs the error, which for `nights_dropped` includes how many
-   *   nights the rebuild would delete.
+   * - 1: the rebuild failed. The command logs the error. For `nights_dropped`, it includes how many
+   *   nights the rebuild would delete. For `rebuild_stopped`, it includes the number of nights that
+   *   no writer took and whether the rebuild lost the advisory lock.
    * - 2: `argv` contains a flag other than `--allow-dropped-nights`.
    *
    * `lockTimeout` sets how long the command waits for airway's advisory lock. Tests shorten it.

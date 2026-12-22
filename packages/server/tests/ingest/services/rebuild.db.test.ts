@@ -1,7 +1,7 @@
 import { readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import pg from "pg";
-import { expect, onTestFinished } from "vitest";
+import { expect, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 import { edgeCaseNames } from "@airway/synthetic/cases";
 import { DERIVED_VERSION, derivedIndexStatements } from "@airway/derived/ddl";
@@ -206,6 +206,119 @@ test("fails with nothing_imported when every night fails, and keeps derived", as
   );
 
   expect(await count(pool, "derived.nights")).toBe(2);
+  expect(await schemas(pool)).toEqual(["derived"]);
+});
+
+/**
+ * Returns a copy of `folder` that runs `act` before it computes the seventh night. The seventh compute
+ * starts when a writer takes the fifth night, so one of the 4 writers has already finished a night.
+ */
+function duringLoad(folder: FolderImport, act: () => Promise<void>): FolderImport {
+  let computed = 0;
+
+  return {
+    ...folder,
+    nights: {
+      compute: async (task) => {
+        computed += 1;
+
+        if (computed === 7) {
+          await act();
+        }
+
+        return await folder.nights.compute(task);
+      },
+    },
+  };
+}
+
+test("swaps in the new tables when one night fails", async ({ databaseUrl }) => {
+  const pool = await cleanPool(databaseUrl);
+  const files = syntheticFolder(9);
+  await run(await folderImport(files), pool);
+  let asked = 0;
+
+  const summary = await run(
+    await folderImport(files, () => {
+      asked += 1;
+
+      return asked === 5;
+    }),
+    pool,
+  );
+
+  expect(summary).toMatchObject({ planned: 9, committed: 8 });
+  expect(summary.failed).toHaveLength(1);
+  expect(await count(pool, "derived.nights")).toBe(8);
+  expect(await schemas(pool)).toEqual(["derived"]);
+});
+
+test("fails with rebuild_stopped and keeps derived when every writer fails to get a connection partway through the load", async ({
+  databaseUrl,
+}) => {
+  const pool = await cleanPool(databaseUrl);
+  const folder = await folderImport(syntheticFolder(9));
+  await run(folder, pool);
+  spans.reset();
+  const interrupted = duringLoad(folder, async () => {
+    const connect = vi.spyOn(pool, "connect");
+
+    // Each of the 4 writers stops at its first failed connection.
+    for (let writer = 0; writer < 4; writer += 1) {
+      connect.mockImplementationOnce(() => {
+        throw new Error("synthetic failure");
+      });
+    }
+
+    await Promise.resolve();
+  });
+
+  await expect(run(interrupted, pool)).rejects.toMatchObject({
+    name: "RebuildStopped",
+    kind: "rebuild_stopped",
+    lockLost: false,
+  });
+
+  expect(spans.getFinishedSpans().map(({ name }) => name)).not.toContain("Importer.finishTables");
+  expect(await count(pool, "derived.nights")).toBe(9);
+  expect(await schemas(pool)).toEqual(["derived"]);
+});
+
+test("fails with rebuild_stopped and keeps derived when the session that holds the advisory lock ends partway through the load", async ({
+  databaseUrl,
+}) => {
+  const pool = await cleanPool(databaseUrl);
+  const folder = await folderImport(syntheticFolder(9));
+  await run(folder, pool);
+  spans.reset();
+  const ended = Promise.withResolvers<undefined>();
+  // A rebuild takes the advisory lock on the first connection that it acquires.
+  pool.once("acquire", (client: pg.PoolClient) => {
+    client.on("error", () => undefined);
+    client.once("end", () => {
+      ended.resolve(undefined);
+    });
+  });
+  const interrupted = duringLoad(folder, async () => {
+    await pool.query(
+      `select pg_terminate_backend(pid) from pg_locks
+       where locktype = 'advisory'
+         and database = (select oid from pg_database where datname = current_database())`,
+    );
+    await ended.promise;
+  });
+
+  await expect(run(interrupted, pool)).rejects.toMatchObject({
+    name: "RebuildStopped",
+    kind: "rebuild_stopped",
+    lockLost: true,
+  });
+
+  expect(spans.getFinishedSpans().map(({ name }) => name)).not.toContain("Importer.finishTables");
+  expect(await count(pool, "derived.nights")).toBe(9);
+
+  // The rebuild can't drop derived_next on the session that ended, so the next rebuild drops it.
+  await run(folder, pool);
   expect(await schemas(pool)).toEqual(["derived"]);
 });
 

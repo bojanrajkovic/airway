@@ -107,7 +107,8 @@ export class Rebuilder {
    * 2. Drops any derived_old or derived_next that a crashed rebuild left behind, and creates
    *    derived_next's tables.
    * 3. Loads the folder's nights into derived_next. A file whose `lastChanged` time is more than 2
-   *    minutes old is ready at once.
+   *    minutes old is ready at once. Fails with `rebuild_stopped` when every writer stops
+   *    before the load finishes, or when the session that holds the lock ends.
    * 4. Builds the indexes, adds the foreign keys, and fills the percentiles on pooled connections,
    *    then rewrites the STR.edf tables.
    * 5. Fails with `str_not_ready` or `nothing_imported` when the import would empty the tables.
