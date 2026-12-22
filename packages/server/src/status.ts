@@ -10,6 +10,10 @@ import type { Logger } from "./logger.ts";
 import type { Imported, ImportedDataService } from "./query/imported-data-service.ts";
 import { currentSpan, Traced } from "./telemetry.ts";
 
+// An MCP client can't connect until the read finishes, so `readForAgent` treats a read that takes
+// longer than this as failed. /readyz has the same limit.
+const READ_LIMIT = Temporal.Duration.from({ seconds: 2 });
+
 type StatusCore = {
   config: Pick<Config, "patient" | "timeZone">;
   clock: () => Temporal.Instant;
@@ -61,13 +65,17 @@ export function toAppStatus(
   };
 }
 
-/** Reads the imported data and combines it with the config and today's date. */
+/**
+ * Reads the imported data and combines it with the config and today's date. `readLimit` is how long
+ * `readForAgent` waits for the data. Tests shorten it.
+ */
 export class StatusService {
   private readonly log: Logger;
 
   constructor(
     private readonly imported: Pick<ImportedDataService, "read">,
     private readonly core: StatusCore & { logger: Logger },
+    private readonly readLimit = READ_LIMIT,
   ) {
     this.log = core.logger.child({ module: "StatusService" });
   }
@@ -82,8 +90,9 @@ export class StatusService {
   }
 
   /**
-   * Returns the values that the MCP instructions state. When the read fails, this method returns a
-   * `read_failed` device instead of throwing, so an MCP client can still connect.
+   * Returns the values that the MCP instructions state. When the read fails or takes longer than 2
+   * seconds, this method returns a `read_failed` device instead of throwing, so an MCP client can
+   * still connect.
    */
   @Traced()
   async readForAgent(signal: AbortSignal): Promise<AgentStatus> {
@@ -96,6 +105,7 @@ export class StatusService {
    */
   private async device(signal: AbortSignal): Promise<Device> {
     const span = currentSpan();
+    const limit = AbortSignal.timeout(this.readLimit.total("milliseconds"));
     const failed = (kind: string): Device => {
       span.setStatus({ code: SpanStatusCode.ERROR });
       span.setAttribute(ATTR_ERROR_TYPE, kind);
@@ -104,7 +114,13 @@ export class StatusService {
     };
 
     try {
-      const outcome = await this.imported.read(signal);
+      const outcome = await this.imported.read(AbortSignal.any([signal, limit]));
+      if (outcome.kind === "cancelled" && limit.aborted) {
+        this.log.warn("imported data not read in time");
+
+        return failed("timeout");
+      }
+
       if (outcome.kind !== "ran") {
         return failed(outcome.kind);
       }

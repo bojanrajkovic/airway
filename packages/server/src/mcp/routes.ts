@@ -7,10 +7,33 @@ import { buildInstructions } from "./instructions.ts";
 import { buildServer } from "./server.ts";
 import type { ToolServices } from "./tool.ts";
 
+// The methods whose responses contain the server's instructions.
+const CONNECTING: readonly unknown[] = ["initialize", "server/discover"];
+
+/**
+ * Returns true when `body` contains a message whose method is in `CONNECTING`. Returns false when
+ * `body` isn't JSON, because the SDK returns the parse error for that body.
+ */
+async function connects(body: Request): Promise<boolean> {
+  const parsed: unknown = await body.json().catch(() => undefined);
+
+  return [parsed]
+    .flat()
+    .some(
+      (message) =>
+        typeof message === "object" &&
+        message !== null &&
+        "method" in message &&
+        CONNECTING.includes(message.method),
+    );
+}
+
 /**
  * Serves MCP over streamable HTTP at the path it's mounted on. Every request gets its own server,
  * so the endpoint is stateless and a client keeps working after a restart without reconnecting.
  * `createApp` mounts `requireAuthor` in front of these routes.
+ *
+ * The handler reads the status only when a client connects, so a tool call doesn't wait for the read.
  */
 export function routes(
   logger: Logger,
@@ -20,10 +43,16 @@ export function routes(
   const log = logger.child({ module: "mcp" });
 
   app.all("/", async (c) => {
-    const { signal } = c.req.raw;
+    const request = c.req.raw;
+    // The SDK reads the body of `request`, so `connects` needs a copy. The SDK calls the function
+    // below only when the body is within the SDK's size limit, so `connects` never reads an oversized
+    // body.
+    const copy = request.clone();
     const handler = createMcpHandler(
       async () => {
-        const instructions = buildInstructions(await services.status.readForAgent(signal));
+        const instructions = (await connects(copy))
+          ? buildInstructions(await services.status.readForAgent(request.signal))
+          : undefined;
 
         return buildServer({ services, author: c.var.author, logger }, instructions);
       },
@@ -34,7 +63,7 @@ export function routes(
       },
     );
 
-    return await handler.fetch(c.req.raw);
+    return await handler.fetch(request);
   });
 
   return app;
