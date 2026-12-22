@@ -172,4 +172,4 @@ sequenceDiagram
   B->>B: React Aria adds <style nonce="…">, and the browser applies it
 ```
 
-Vite's dev server sends no policy, because hot reload needs inline scripts. `vite preview` sends the page's policy with the build, so test there. [Charts](charts.md#checking-the-csp) has the steps.
+Vite's dev server sends no policy, because hot reload needs inline scripts. `vite preview` sends the page's policy with the build, so test there.

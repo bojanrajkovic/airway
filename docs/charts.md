@@ -18,10 +18,6 @@ For a row of charts, pass `useChartHeight()` as the height. Trend tiles, explore
 
 `Chart` renders `EChart`, which takes a whole ECharts option. Use `EChart` directly for a chart that `Chart` can't build, such as one with several grids. Each new `option` makes ECharts build every axis and series again. When part of a chart changes many times a second, as in a zoom, pass that part as `merge` instead. ECharts then changes only the properties that `merge` sets.
 
-## Allowed imports
-
-Only `src/charts/echarts.ts` imports ECharts. It registers only the parts that airway uses, so the build leaves out the rest. Lint reports an import of ECharts anywhere else. To use another chart type or component, register it in `echarts.ts` and add its option type to `ChartOption`.
-
 ## Theme
 
 A canvas can't read CSS variables, so `src/charts/theme.ts` copies the token values into an ECharts theme. It reads the tokens again when the device switches between light and dark mode. A chart that colors its own series, such as one line per event type, gets the colors from `useChartTheme()`.
@@ -51,14 +47,3 @@ ECharts sets a tooltip's text with `innerHTML`, so a series name or a note that 
 A marker shows a settings change (a diamond) or a note (a triangle) on the night that it belongs to. Every axis except an `hour` axis can have markers. The chart's tooltip lists the markers at the hovered point.
 
 On a `night` axis, the chart draws a marker at the point for the marker's night, or for the week or month that contains that night. On the other axes, the chart draws the marker at the first point with data in that night, and omits the marker if the night has no data. If a `date` axis has one point per week or month, the chart draws the marker at the point for the week or month that contains the night.
-
-## Checking the CSP
-
-Vite's dev server omits the Content-Security-Policy header, so a chart that breaks the policy still works under `pnpm dev`. `vite preview` serves the build with the policy that the server sends with the page.
-
-To check a chart against the policy:
-
-1. Build the web app.
-2. Run `vite preview` in `packages/web`.
-3. Open the chart's tooltip.
-4. Look for CSP violations in the browser console.
