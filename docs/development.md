@@ -26,7 +26,7 @@ You need [mise](https://mise.jdx.dev) and a container runtime, [Podman](https://
 
 `pnpm dev`, `pnpm synth`, and the image build compile TypeScript into bundles with rolldown, and Node runs only the bundles, so code can use any TypeScript syntax, including enums and parameter properties.
 
-rolldown can't compile standard decorators, such as `@Traced()`, so a Babel step compiles them with `@babel/plugin-proposal-decorators`. The server's rolldown config exports the step as a rolldown plugin, `decorators`. The server build runs the plugin, and the root vitest config runs it on the server's tests. The plugin runs only on server files that have a line starting with a decorator, and rolldown compiles the rest.
+## Classes
 
 Declare a class's private members with TypeScript's `private` modifier instead of a `#` prefix. When a constructor parameter becomes a field with the same type, declare it as a parameter property: `constructor(private readonly runner: QueryRunner) {}`. A parameter property can't declare a `#` field, so `private` gives every private member the same syntax.
 
@@ -47,14 +47,14 @@ A new package needs:
    | The browser | `"../../tsconfig.base.json"` | `"lib": ["ESNext", "DOM", "DOM.Iterable"]`, `"types": []` |
    | Both | `"../../tsconfig.base.json"` | `"lib": ["ESNext"]`, `"types": []` |
 
-   A shared package sets `"types": []` and leaves DOM out of `lib`, so code in it that uses `node:fs` or `window` fails to compile.
+   With `"types": []` and no DOM in `lib`, code that uses `node:fs` or `window` fails to compile. `@airway/contract` adds DOM for `TextEncoder`, which browsers and Node both have, so `window` compiles there. `@airway/edf` runs in both places but extends the Node config, so the compiler accepts `node:fs` there.
 3. `src/` for the code.
 4. `tests/` for its tests, mirroring `src/`, with a `tests/tsconfig.json` that extends `../tsconfig.json`, includes `.`, and sets `"types": ["node"]` if the package's own config doesn't. [Testing](testing.md) covers where tests go.
 5. A `typecheck` script: `tsc --project . && tsc --project tests`. `pnpm typecheck` runs it in every package.
 
 `@airway/testing` holds test helpers that more than one package uses. It never ships in the image. A package that uses it lists `"@airway/testing": "workspace:*"` in its `devDependencies`.
 
-`@airway/edf` parses and writes the bytes of the card's EDF files. It contains the AirSense signal list, `checkFileSize`, `readEdf`, and the writer. `@airway/contract` imports the AirSense signal list to get the units of the dataset columns, so `@airway/edf` can't import `@airway/contract`.
+`@airway/edf` parses and writes the bytes of the card's EDF files. `@airway/contract` imports its list of AirSense signals to get the units of the dataset columns, so `@airway/edf` can't import `@airway/contract`.
 
 `@airway/derived` contains the SQL that creates and fills the derived tables, and the functions that compute their rows. The server and `@airway/synthetic` both import it. It's a separate package because `@airway/synthetic` can't import the server. The enums for the tables' text columns are in `@airway/contract/derived/values`, because the web app and the dataset registry use them too.
 

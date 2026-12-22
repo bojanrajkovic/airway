@@ -5,10 +5,9 @@ The docs have one page per area, and each page describes how that area works now
 ## Working on airway
 
 - [Development](development.md): setup, scripts, the workspace layout, dependencies, lint, and pull requests
-- [Testing](testing.md): the test projects, where tests go, and database tests
+- [Testing](testing.md): the test projects, where tests go, and how to run and write each kind of test
 - [Synthetic data](synthetic-data.md): the generated SD-card data that tests and screenshots use
-- [CI](ci.md): the jobs, the checks that main requires, and Renovate
-- [Release](release.md): versions, releases, and the published image
+- [Release](release.md): the release PR and publishing the image
 
 ## Running airway
 
@@ -19,18 +18,18 @@ The docs have one page per area, and each page describes how that area works now
 
 ## Inside airway
 
-- [Server](server.md): the HTTP server, startup, and the API
-- [Data model](data-model.md): datasets, derived tables, units, and `derived_version`
-- [Scoring](scoring.md): how airway's numbers are computed and labeled
+- [Server](server.md): startup and shutdown, readiness, the database pools, and the API
+- [Data model](data-model.md): datasets, columns, units, and the derived tables
+- [Scoring](scoring.md): how airway's numbers are computed and labeled, and `derived_version`
 - [Ingest](ingest.md): reading the CPAP data folder into the derived tables
-- [Query](query.md): the query spec, compiling builder queries, and running SQL read-only
-- [Notes](notes.md): notes, findings, and snapshots
+- [Query](query.md): the query spec, running SQL read-only, short links, and query history
+- [Notes](notes.md): notes, findings, and migrations
 - [MCP](mcp.md): the MCP server and its tools
 
 ## The web app
 
-- [Web](web.md): tokens, components, routes, the API client, and time display
+- [Web](web.md): routes, the API client, layout, time display, tokens, and components
 - [Charts](charts.md): the shared chart component
-- [Trends](trends.md): the trends page and night summaries
-- [Explorer](explorer.md): the explorer, its links, and query history
-- [Waveforms](waveforms.md): the waveform viewer
+- [Trends](trends.md): the trends page and how nights combine
+- [Explorer](explorer.md): the explorer, its results, and its links
+- [Waveforms](waveforms.md): the waveform viewer and how it loads a night
