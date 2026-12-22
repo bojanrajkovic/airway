@@ -4,12 +4,13 @@ import { okAsync, ResultAsync } from "neverthrow";
 import type pg from "pg";
 import { testDb } from "../../support/core.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
-import { DERIVED_VERSION } from "@airway/derived/ddl";
+import { DERIVED_VERSION, derivedTables } from "@airway/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../../src/db/lock.ts";
 import { POLL_INTERVAL } from "../../../src/ingest/services/poller.ts";
-import { RETRY } from "../../../src/ingest/services/ingest-loop.ts";
+import { derivedReasons, RETRY } from "../../../src/ingest/services/ingest-loop.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
+import { DERIVED_SCHEMA_HASH } from "../../../src/ingest/tables/meta.ts";
 import {
   firstNightFolder,
   folderImport,
@@ -200,4 +201,45 @@ test("rebuilds when a running poller finds derived.meta empty", async ({ databas
     },
     { timeout: 10_000 },
   );
+});
+
+test("derivedReasons returns derived_unreadable unless this image's queries can read the server's tables", async ({
+  databaseUrl,
+}) => {
+  const unreadable = [{ kind: "derived_unreadable" }];
+  const present = (version: number, hash: string): string =>
+    `truncate derived.meta; insert into derived.meta (derived_version, schema_hash, built_at) values (${String(version)}, '${hash}', now())`;
+  // Each step changes the state that the previous step left.
+  const steps = [
+    { state: "missing", change: "drop schema if exists derived cascade", expected: unreadable },
+    { state: "empty", change: derivedTables("derived"), expected: unreadable },
+    {
+      state: "the image's version with another hash",
+      change: present(DERIVED_VERSION, "other"),
+      expected: [],
+    },
+    {
+      state: "another version with the image's hash",
+      change: present(DERIVED_VERSION + 1, DERIVED_SCHEMA_HASH),
+      expected: [],
+    },
+    {
+      state: "another version with another hash",
+      change: present(DERIVED_VERSION + 1, "other"),
+      expected: unreadable,
+    },
+    {
+      state: "a meta table that the query can't read",
+      change: "alter table derived.meta rename column schema_hash to renamed",
+      expected: unreadable,
+    },
+  ];
+
+  await withClient(databaseUrl, async (client) => {
+    for (const { state, change, expected } of steps) {
+      await client.query(change);
+
+      expect(await derivedReasons(client), state).toEqual(expected);
+    }
+  });
 });

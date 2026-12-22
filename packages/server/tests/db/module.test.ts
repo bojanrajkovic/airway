@@ -9,5 +9,5 @@ test("databaseReasons returns database_unreachable when the pool can't connect",
     await pool.end();
   });
 
-  expect(await databaseReasons(pool)).toEqual([{ kind: "database_unreachable" }]);
+  expect(await databaseReasons(pool, () => [])).toEqual([{ kind: "database_unreachable" }]);
 });

@@ -1,11 +1,21 @@
 // Computes the /readyz response from the components that report their own readiness.
 import type { MigrationNotReady } from "../db/migrate.ts";
-import type { DatabaseNotReady } from "../db/module.ts";
+import type { DatabaseNotReady, DbModule } from "../db/module.ts";
 import type { NightWorkersNotReady } from "../ingest/night/workers.ts";
-import type { IngestNotReady } from "../ingest/services/ingest-loop.ts";
+import {
+  derivedReasons,
+  type DerivedNotReady,
+  type IngestLoop,
+  type IngestNotReady,
+} from "../ingest/services/ingest-loop.ts";
 
 /** Describes one check that hasn't passed. Every reason that /readyz can report is in this union. */
-export type NotReady = DatabaseNotReady | NightWorkersNotReady | MigrationNotReady | IngestNotReady;
+export type NotReady =
+  | DatabaseNotReady
+  | DerivedNotReady
+  | NightWorkersNotReady
+  | MigrationNotReady
+  | IngestNotReady;
 
 /**
  * A component that `ReadinessCheck` calls for its /readyz reasons. An empty list means the component
@@ -13,6 +23,20 @@ export type NotReady = DatabaseNotReady | NightWorkersNotReady | MigrationNotRea
  * awaits.
  */
 export type ReadinessSource = { notReady: () => NotReady[] | Promise<NotReady[]> };
+
+/**
+ * Returns a `ReadinessSource` that checks whether the read server, the one that queries run on,
+ * responds. While `loop.queryable()` is true, the source also checks that queries can read the
+ * server's derived tables, because a standby can receive them later than the primary. While
+ * `loop.queryable()` is false, the source skips that second check, because `loop.notReady()` already
+ * returns the reason.
+ */
+export const readServer = (
+  db: Pick<DbModule, "notReady">,
+  loop: Pick<IngestLoop, "queryable">,
+): ReadinessSource => ({
+  notReady: async () => await db.notReady(loop.queryable() ? derivedReasons : () => []),
+});
 
 /** The body of the /readyz response. */
 export type Readiness = { status: "ready" } | { status: "not_ready"; reasons: NotReady[] };

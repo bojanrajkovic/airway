@@ -7,7 +7,7 @@ import {
   ATTR_AIRWAY_INGEST_STARTUP_DECISION,
   ATTR_AIRWAY_INGEST_STARTUP_REASON,
 } from "../../attributes.ts";
-import type { QueryError } from "../../db/query.ts";
+import type { Queryable, QueryError } from "../../db/query.ts";
 import type { Logger } from "../../logger.ts";
 import { Loop, type Next } from "../../loop.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
@@ -49,6 +49,23 @@ export function decideStartupRebuild(meta: StoredMeta, schemaHash: string): Star
   }
 
   return { kind: "rebuild", reason: "version_differs", serveOld: meta.schemaHash === schemaHash };
+}
+
+/** The reason that /readyz reports when queries can't read derived on the server that runs them. */
+export type DerivedNotReady = { kind: "derived_unreadable" };
+
+/**
+ * Reads derived.meta on `server`. Returns `derived_unreadable` when derived is missing or empty
+ * there, when its tables have another image's schema, or when the read fails.
+ */
+export async function derivedReasons(server: Queryable): Promise<DerivedNotReady[]> {
+  return await readMeta(server)
+    .map((meta) => decideStartupRebuild(meta, DERIVED_SCHEMA_HASH))
+    .match(
+      (decision) =>
+        decision.kind === "none" || decision.serveOld ? [] : [{ kind: "derived_unreadable" }],
+      () => [{ kind: "derived_unreadable" }],
+    );
 }
 
 type StartupError = RebuildError | QueryError;
