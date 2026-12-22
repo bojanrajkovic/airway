@@ -2,7 +2,13 @@
 import type { Span } from "@opentelemetry/api";
 import { errAsync, okAsync, ResultAsync } from "neverthrow";
 import type pg from "pg";
-import type { DerivedSchema } from "@airway/contract/derived/ddl";
+import {
+  derivedIndexStatements,
+  derivedKeyStatements,
+  type DerivedSchema,
+  type TableStatement,
+} from "@airway/contract/derived/ddl";
+import { rebuildPercentilesPart } from "@airway/contract/derived/percentiles";
 import { FileKind } from "@airway/contract/derived/values";
 import {
   ATTR_AIRWAY_INGEST_NIGHTS_COMMITTED,
@@ -65,6 +71,18 @@ export type ImportState = {
 };
 
 /**
+ * Returns the earlier of `file`'s mtime and ctime, which a rebuild uses as the time the file last
+ * changed. A copy sets every ctime to the time of the copy. A copy that preserves file times then
+ * sets each mtime to the original's, so an old file is ready at once. A copy from a host with a
+ * skewed clock can set an mtime in the future, and this function then returns ctime.
+ */
+export const lastChanged = ({
+  ctime,
+  mtime,
+}: Pick<ScannedFile, "ctime" | "mtime">): Temporal.Instant =>
+  Temporal.Instant.compare(mtime, ctime) < 0 ? mtime : ctime;
+
+/**
  * Collects the `CpapFolder`, the folder scanner, the file version check, the Identification.tgt
  * reader, and the STR.edf writer that an import pass calls.
  */
@@ -95,6 +113,21 @@ type ComputingNight = { task: NightFiles; result: ResultAsync<NightResult, Compu
 // A full rebuild loads its nights about 5 s faster on 4 write connections than on 2. Writing on 6
 // takes as long as on 4, because the main thread, which encodes the rows, is then the bottleneck.
 const WRITERS = 4;
+
+// A rebuild fills the percentiles with 3 statements at the same time. The `samples` key uses a
+// fourth connection, and the other tables' statements use a fifth.
+const PERCENTILE_PARTS = 3;
+
+/** Runs each statement on its own pooled connection, all at the same time. */
+const together = (pool: pg.Pool, statements: readonly string[]): ResultAsync<void, QueryError> =>
+  ResultAsync.combine(statements.map((sql) => query(pool, sql))).map(() => undefined);
+
+/** Runs the statements one after another, and stops at the first that fails. */
+const inOrder = (pool: pg.Pool, statements: readonly string[]): ResultAsync<void, QueryError> =>
+  statements.reduce<ResultAsync<void, QueryError>>(
+    (done, sql) => done.andThen(() => query(pool, sql)).map(() => undefined),
+    okAsync(undefined),
+  );
 
 /**
  * Yields each task with its pending result, in order, while `ahead` more tasks compute. Each yield
@@ -216,8 +249,8 @@ export class Importer {
 
   /**
    * Runs one import pass into `target.schema` by calling `loadNights`, `recomputePercentiles`, and
-   * `finishImport`. A poll calls it. A rebuild calls `loadNights` and `finishImport` itself, because
-   * between them it builds the indexes and fills the percentiles on several connections.
+   * `finishImport`. A poll calls it. A rebuild calls `loadNights`, `finishTables`, and
+   * `finishImport` itself, because it also has to build the indexes and add the foreign keys.
    */
   importFolder(
     target: ImportTarget,
@@ -283,6 +316,51 @@ export class Importer {
 
         return this.readStrFile().andThen((str) => this.loadPlanned(pass, { plan, states, str }));
       });
+  }
+
+  /**
+   * Builds the indexes of `pass.schema`, adds its foreign keys, and fills `period_percentiles`. A
+   * rebuild calls it after `loadNights`. Two sequences run at the same time on pooled connections:
+   *
+   * - `samples`: builds its indexes at the same time, and then adds its key while the percentile
+   *   statements run.
+   * - The other tables: adds the `files` key and the `breaths` key, and then builds the `breaths` and
+   *   `events` indexes.
+   *
+   * Postgres's locks set the order within a sequence. An index build and a foreign key on one table
+   * can't run at the same time, and neither can two foreign keys that reference `segments`. The
+   * percentile statements scan `samples` by night, so they run after its indexes exist.
+   */
+  @Traced()
+  finishTables(pass: ImportPass): ResultAsync<void, QueryError> {
+    const { pool, schema } = pass;
+    const sqlOf = (statements: readonly TableStatement[], samples: boolean): string[] =>
+      statements.filter(({ table }) => (table === "samples") === samples).map(({ sql }) => sql);
+    const indexes = derivedIndexStatements(schema);
+    const keys = derivedKeyStatements(schema);
+    const record = (outcome: Outcome, seconds: number): void => {
+      pass.metrics.recomputedPercentiles(outcome, seconds);
+    };
+
+    return ResultAsync.combine([
+      together(pool, sqlOf(indexes, true)).andThen(() =>
+        ResultAsync.combine([
+          inOrder(pool, sqlOf(keys, true)),
+          timed(record, () => this.writePercentiles(pass)),
+        ]),
+      ),
+      inOrder(pool, [...sqlOf(keys, false), ...sqlOf(indexes, false)]),
+    ]).map(() => undefined);
+  }
+
+  /** Fills `period_percentiles` by running `PERCENTILE_PARTS` statements at the same time. */
+  @Traced()
+  private writePercentiles({ pool, schema }: ImportPass): ResultAsync<void, QueryError> {
+    const parts = Array.from({ length: PERCENTILE_PARTS }, (_, part) =>
+      rebuildPercentilesPart(schema, part, PERCENTILE_PARTS),
+    );
+
+    return together(pool, parts);
   }
 
   /**

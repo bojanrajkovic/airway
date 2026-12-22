@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lastChanged } from "../../../src/ingest/services/rebuild.ts";
+import { lastChanged } from "../../../src/ingest/services/import.ts";
 
 const at = (iso: string): Temporal.Instant => Temporal.Instant.from(iso);
 
