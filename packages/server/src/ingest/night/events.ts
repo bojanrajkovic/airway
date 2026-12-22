@@ -32,7 +32,13 @@ import {
 import type { Logger } from "../../logger.ts";
 import type { Config } from "../../config.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
-import type { CheckedFile, EdfFileError, EdfFiles, FileCheck } from "../files/edf.ts";
+import {
+  fileError,
+  type CheckedFile,
+  type EdfFileError,
+  type EdfFiles,
+  type FileCheck,
+} from "../files/edf.ts";
 import type { ReadyFile } from "../files/versions.ts";
 
 /**
@@ -145,10 +151,12 @@ function readEve(
 ): ResultAsync<CheckedFile<FileAnnotations>, EdfFileError> {
   const { path } = file;
 
-  return edf.read(path, AIRSENSE.eve).map(({ file: { header, annotations }, check }) => ({
-    file: { path, start: toInstant(header.start, zone), annotations },
-    check,
-  }));
+  return ResultAsync.fromPromise(edf.read(path, AIRSENSE.eve), fileError).map(
+    ({ file: { header, annotations }, check }) => ({
+      file: { path, start: toInstant(header.start, zone), annotations },
+      check,
+    }),
+  );
 }
 
 // Adds a span event and logs a warning for each unknown label and for an AHI mismatch.

@@ -2,7 +2,6 @@
 // parses the bytes.
 import type { FileHandle } from "node:fs/promises";
 import type { Attributes, Span } from "@opentelemetry/api";
-import { errAsync, okAsync, Result, ResultAsync } from "neverthrow";
 import { FileChecksum } from "@airway/contract/derived/values";
 import type { FileRow } from "@airway/derived/rows";
 import type {
@@ -39,30 +38,47 @@ import {
   ATTR_EDF_WARNING_KIND,
   ATTR_EDF_WARNING_STARTDATE,
 } from "../../attributes.ts";
-import { isNotFound, readFailed, type CpapFolder, type ReadFailed } from "../../cpap-folder.ts";
+import { isNotFound, readFailed, ReadFailed, type CpapFolder } from "../../cpap-folder.ts";
 import type { Logger } from "../../logger.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
 
 /**
  * Reports why a file in the CPAP data folder couldn't be read or parsed. `path` is the file's path
- * relative to the CPAP data folder.
+ * relative to the CPAP data folder. This is a plain object because a worker posts it to the main
+ * thread, and an `Error` loses its `kind` and `path` when it's posted.
  */
-export type EdfFileError = (EdfFormatReason & { path: string }) | ReadFailed;
+export type EdfFileError =
+  | (EdfFormatReason & { path: string | undefined })
+  | Pick<ReadFailed, "kind" | "path" | "cause">;
 
-/** Returns `error.reason` when `error` is an `EdfFormatError`, and rethrows any other error. */
-export function formatReason(error: unknown): EdfFormatReason {
+/** Converts an `EdfFormatError` or a `ReadFailed` to an `EdfFileError`, and rethrows any other error. */
+export function fileError(error: unknown): EdfFileError {
   if (error instanceof EdfFormatError) {
-    return error.reason;
+    return { ...error.reason, path: error.path };
+  }
+
+  if (error instanceof ReadFailed) {
+    return { kind: error.kind, path: error.path, cause: error.cause };
   }
 
   throw error;
 }
 
-// Adds the file's path to the `reason` of an `EdfFormatError`. The functions that parse a file's
-// bytes don't receive the path.
-const withPath =
-  (path: string) =>
-  (error: unknown): EdfFileError => ({ ...formatReason(error), path });
+/**
+ * Calls `parse` and returns its result. When `parse` throws an `EdfFormatError`, sets the error's
+ * `path` and rethrows the error.
+ */
+export function parseFile<T>(path: string, parse: () => T): T {
+  try {
+    return parse();
+  } catch (error) {
+    if (error instanceof EdfFormatError) {
+      error.path = path;
+    }
+
+    throw error;
+  }
+}
 
 // Returns a header warning's kind and details as span event attributes. The build fails here when
 // a new warning kind has different fields.
@@ -90,44 +106,34 @@ function reportWarnings(
   }
 }
 
-function headerFromHandle(
-  handle: FileHandle,
-  path: string,
-): ResultAsync<EdfFileHeaders, EdfFileError> {
-  const readFirstBytes = (length: number): ResultAsync<Uint8Array, ReadFailed> =>
-    ResultAsync.fromPromise(
-      handle.read(new Uint8Array(length), 0, length, 0),
-      readFailed(path),
-    ).map(({ buffer, bytesRead }) => buffer.subarray(0, bytesRead));
-  const parse = Result.fromThrowable(readHeader, withPath(path));
+async function headerFromHandle(handle: FileHandle, path: string): Promise<EdfFileHeaders> {
+  const { size } = await handle.stat().catch(readFailed(path));
 
-  return ResultAsync.fromPromise(handle.stat(), readFailed(path)).andThen(({ size }) =>
-    readFirstBytes(Math.min(FIXED_BYTES, size))
-      .andThen((bytes) => parse(bytes, size))
-      // Reads the rest of the header when the first 256 bytes declare a longer one. When the file is
-      // shorter than its declared header, the code skips the second read and returns the first
-      // `header_too_short` error.
-      .orElse((error) =>
-        error.kind === "header_too_short" &&
-        error.headerBytes > FIXED_BYTES &&
-        error.headerBytes <= size
-          ? readFirstBytes(error.headerBytes).andThen((bytes) => parse(bytes, size))
-          : errAsync(error),
-      ),
-  );
-}
+  const parseFirstBytes = async (length: number): Promise<EdfFileHeaders> => {
+    const { buffer, bytesRead } = await handle
+      .read(new Uint8Array(length), 0, length, 0)
+      .catch(readFailed(path));
 
-// Closes `handle` after `work` settles, whether `work` succeeds or fails.
-function closeAfter<T, E>(handle: FileHandle, work: ResultAsync<T, E>): ResultAsync<T, E> {
-  return new ResultAsync(
-    (async () => {
-      try {
-        return await work;
-      } finally {
-        await handle.close();
-      }
-    })(),
-  );
+    return parseFile(path, () => readHeader(buffer.subarray(0, bytesRead), size));
+  };
+
+  try {
+    return await parseFirstBytes(Math.min(FIXED_BYTES, size));
+  } catch (error) {
+    // The first 256 bytes include the header's length. When the header is longer than that and the
+    // file contains all of it, reads the whole header. When the file is shorter than its declared
+    // header, rethrows the first `header_too_short` error.
+    if (
+      error instanceof EdfFormatError &&
+      error.reason.kind === "header_too_short" &&
+      error.reason.headerBytes > FIXED_BYTES &&
+      error.reason.headerBytes <= size
+    ) {
+      return await parseFirstBytes(error.reason.headerBytes);
+    }
+
+    throw error;
+  }
 }
 
 /**
@@ -139,18 +145,21 @@ export type FileCheck = Pick<FileRow, "path" | "checksum" | "bad_records">;
 /** Pairs a file that `EdfFiles.read` parsed with its checksum checks. */
 export type CheckedFile<T> = { file: T; check: FileCheck };
 
-// Reads the .crc beside the EDF file at `path`. Returns null when the file has no .crc, and an
-// error with the .crc's path when it can't read the .crc.
-function readCompanion(
+// Reads the .crc beside the EDF file at `path`. Returns null when the file has no .crc. Throws a
+// `ReadFailed` with the .crc's path when it can't read the .crc.
+async function readCompanion(
   folder: Pick<CpapFolder, "read">,
   path: string,
-): ResultAsync<Uint8Array | null, EdfFileError> {
-  const crcPath = path.replace(/\.edf$/v, ".crc");
+): Promise<Uint8Array | null> {
+  try {
+    return await folder.read(path.replace(/\.edf$/v, ".crc"));
+  } catch (error) {
+    if (error instanceof ReadFailed && isNotFound(error.cause)) {
+      return null;
+    }
 
-  return folder
-    .read(crcPath)
-    .map((bytes): Uint8Array | null => bytes)
-    .orElse((error) => (isNotFound(error.cause) ? okAsync(null) : errAsync(error)));
+    throw error;
+  }
 }
 
 /**
@@ -175,29 +184,32 @@ export class EdfFiles {
    * method adds an `edf.warning` span event for each header warning and logs the warning at `warn`.
    */
   @Traced()
-  readHeader(path: string): ResultAsync<EdfFileHeaders, EdfFileError> {
+  async readHeader(path: string): Promise<EdfFileHeaders> {
     const span = currentSpan();
     span.setAttribute(ATTR_AIRWAY_FILE_PATH, path);
 
-    return this.folder
-      .open(path)
-      .andThen((handle) => closeAfter(handle, headerFromHandle(handle, path)))
-      .map((file) => {
-        span.setAttributes({
-          [ATTR_EDF_FORMAT]: file.header.format,
-          [ATTR_EDF_VERDICT]: file.size.verdict,
-        });
-        if (file.size.verdict !== "reject") {
-          span.setAttributes({
-            [ATTR_EDF_RECORDS]: file.size.records,
-            [ATTR_EDF_HEADER_COUNT]: file.size.header,
-          });
-        }
+    const handle = await this.folder.open(path);
+    let file: EdfFileHeaders;
+    try {
+      file = await headerFromHandle(handle, path);
+    } finally {
+      await handle.close();
+    }
 
-        reportWarnings(span, this.log, path, file.warnings);
-
-        return file;
+    span.setAttributes({
+      [ATTR_EDF_FORMAT]: file.header.format,
+      [ATTR_EDF_VERDICT]: file.size.verdict,
+    });
+    if (file.size.verdict !== "reject") {
+      span.setAttributes({
+        [ATTR_EDF_RECORDS]: file.size.records,
+        [ATTR_EDF_HEADER_COUNT]: file.size.header,
       });
+    }
+
+    reportWarnings(span, this.log, path, file.warnings);
+
+    return file;
   }
 
   /**
@@ -210,73 +222,51 @@ export class EdfFiles {
    * logged them when the readiness check read the header. It logs a `.crc` mismatch and the bad
    * records at `warn`.
    *
-   * Returns `read_failed`, with the path of the file that failed, when it can't read the file or
-   * its `.crc`. Returns `readEdf`'s error for a file that doesn't match `type`.
+   * Throws a `ReadFailed` when it can't read the file or its `.crc`. The error's `path` is the
+   * path of the file that it couldn't read. Throws an `EdfFormatError` with the file's path when
+   * the file doesn't match `type`.
    */
   read<F extends EdfSignalFileType, L extends DataLabel<F> = DataLabel<F>>(
     path: string,
     type: F,
     labels?: readonly L[],
-  ): ResultAsync<CheckedFile<EdfSignalFile<L>>, EdfFileError>;
-  read<F extends EdfAnnotationFileType>(
-    path: string,
-    type: F,
-  ): ResultAsync<CheckedFile<EdfFile<F>>, EdfFileError>;
+  ): Promise<CheckedFile<EdfSignalFile<L>>>;
+  read<F extends EdfAnnotationFileType>(path: string, type: F): Promise<CheckedFile<EdfFile<F>>>;
   @Traced()
-  read(
+  async read(
     path: string,
     type: EdfFileType,
     labels?: readonly string[],
-  ): ResultAsync<CheckedFile<EdfSignalFile<string> | EdfAnnotationFile>, EdfFileError> {
+  ): Promise<CheckedFile<EdfSignalFile<string> | EdfAnnotationFile>> {
     const span = currentSpan();
     span.setAttribute(ATTR_AIRWAY_FILE_PATH, path);
 
-    return this.folder
-      .read(path)
-      .andThen((bytes) =>
-        Result.fromThrowable(
-          () => ({ bytes, file: readEdf(bytes, type, labels) }),
-          withPath(path),
-        )(),
-      )
-      .andThen(({ bytes, file }) =>
-        readCompanion(this.folder, path).map((crc) => ({
-          file,
-          check: {
-            path,
-            checksum:
-              crc === null
-                ? FileChecksum.Unchecked
-                : companionMatches(bytes, crc)
-                  ? FileChecksum.Match
-                  : FileChecksum.Mismatch,
-            bad_records: file.badRecords.length,
-          },
-        })),
-      )
-      .map((read) => {
-        const { file, check } = read;
+    const bytes = await this.folder.read(path);
+    const file = parseFile(path, () => readEdf(bytes, type, labels));
+    const crc = await readCompanion(this.folder, path);
+    const checksum =
+      crc === null
+        ? FileChecksum.Unchecked
+        : companionMatches(bytes, crc)
+          ? FileChecksum.Match
+          : FileChecksum.Mismatch;
 
-        span.setAttributes({
-          [ATTR_EDF_FORMAT]: file.header.format,
-          [ATTR_EDF_RECORDS]: file.records,
-          [ATTR_EDF_WARNING_COUNT]: file.warnings.length,
-          [ATTR_EDF_CHECKSUM]: check.checksum,
-          [ATTR_EDF_BAD_RECORDS]: file.badRecords.length,
-        });
+    span.setAttributes({
+      [ATTR_EDF_FORMAT]: file.header.format,
+      [ATTR_EDF_RECORDS]: file.records,
+      [ATTR_EDF_WARNING_COUNT]: file.warnings.length,
+      [ATTR_EDF_CHECKSUM]: checksum,
+      [ATTR_EDF_BAD_RECORDS]: file.badRecords.length,
+    });
 
-        if (check.checksum === FileChecksum.Mismatch) {
-          this.log.warn({ path }, "EDF file doesn't match its .crc");
-        }
+    if (checksum === FileChecksum.Mismatch) {
+      this.log.warn({ path }, "EDF file doesn't match its .crc");
+    }
 
-        if (file.badRecords.length > 0) {
-          this.log.warn(
-            { path, badRecords: file.badRecords },
-            "EDF records don't match their Crc16",
-          );
-        }
+    if (file.badRecords.length > 0) {
+      this.log.warn({ path, badRecords: file.badRecords }, "EDF records don't match their Crc16");
+    }
 
-        return read;
-      });
+    return { file, check: { path, checksum, bad_records: file.badRecords.length } };
   }
 }

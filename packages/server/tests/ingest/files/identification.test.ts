@@ -11,17 +11,16 @@ describe("parseIdentification", () => {
   it("reads the serial and model from CRLF lines and ignores other keys", () => {
     const text = "#IMF 0001\r\n#SRN 12345678901\r\n#SID SX000-0000\r\n#PNA AirSense_10_AutoSet\r\n";
 
-    expect(parseIdentification(bytes(text))._unsafeUnwrap()).toEqual({
+    expect(parseIdentification(bytes(text))).toEqual({
       serial: "12345678901",
       model: "AirSense_10_AutoSet",
     });
   });
 
-  it("returns missing_key when #SRN is absent", () => {
-    expect(parseIdentification(bytes("#PNA AirSense_10_AutoSet\n"))._unsafeUnwrapErr()).toEqual({
-      kind: "missing_key",
-      key: "SRN",
-    });
+  it("throws an error with #SRN in its message when the #SRN line is missing", () => {
+    expect(() => parseIdentification(bytes("#PNA AirSense_10_AutoSet\n"))).toThrow(
+      "Identification.tgt has no #SRN line",
+    );
   });
 });
 
@@ -29,7 +28,7 @@ describe("Identification.read", () => {
   it("checks Identification.tgt against Identification.crc", async () => {
     const root = await writeFolder(syntheticFolder(1));
 
-    expect((await new Identification(new CpapFolder(root)).read())._unsafeUnwrap()).toEqual({
+    expect(await new Identification(new CpapFolder(root)).read()).toEqual({
       device: { serial: DEVICE.serial, model: DEVICE.model },
       check: FileChecksum.Match,
     });
@@ -39,7 +38,7 @@ describe("Identification.read", () => {
     const files = syntheticFolder(1).filter(({ path }) => path !== "Identification.crc");
     const root = await writeFolder(files);
 
-    expect((await new Identification(new CpapFolder(root)).read())._unsafeUnwrap().check).toBe(
+    expect((await new Identification(new CpapFolder(root)).read()).check).toBe(
       FileChecksum.Unchecked,
     );
   });

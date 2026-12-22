@@ -1,8 +1,7 @@
-import { ResultAsync } from "neverthrow";
 import pMap from "p-map";
 import { FileKind } from "@airway/contract/derived/values";
 import type { FileRow } from "@airway/derived/rows";
-import { recordBytes, type EdfFileHeaders } from "@airway/edf/header";
+import { EdfFormatError, recordBytes, type EdfFileHeaders } from "@airway/edf/header";
 import {
   ATTR_AIRWAY_FILES_READY,
   ATTR_AIRWAY_FILES_REJECTED,
@@ -11,7 +10,7 @@ import {
   ATTR_AIRWAY_FILE_PATH,
 } from "../../attributes.ts";
 import type { Logger } from "../../logger.ts";
-import type { CpapFolder, ReadFailed } from "../../cpap-folder.ts";
+import { ReadFailed, type CpapFolder } from "../../cpap-folder.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
 import type { EdfFiles } from "./edf.ts";
 import { checkReadiness, type HeaderRead, type RejectReason, type SeenFile } from "./readiness.ts";
@@ -85,7 +84,7 @@ export class FileVersions {
    * the first check.
    */
   @Traced()
-  check(
+  async check(
     seen: Map<string, SeenFile>,
     scan: Scan,
     inputs: {
@@ -93,19 +92,19 @@ export class FileVersions {
       since: (file: ScannedFile) => Temporal.Instant;
       imported: readonly ImportedFile[];
     },
-  ): ResultAsync<FileStates, never> {
+  ): Promise<FileStates> {
     const span = currentSpan();
 
-    return ResultAsync.fromSafePromise(this.sort(seen, scan, inputs)).map((states) => {
-      span.setAttributes({
-        [ATTR_AIRWAY_FILES_READY]: states.ready.length,
-        [ATTR_AIRWAY_FILES_UNCHANGED]: states.unchanged.length,
-        [ATTR_AIRWAY_FILES_WAITING]: states.waiting.length,
-        [ATTR_AIRWAY_FILES_REJECTED]: states.rejected.length,
-      });
+    const states = await this.sort(seen, scan, inputs);
 
-      return states;
+    span.setAttributes({
+      [ATTR_AIRWAY_FILES_READY]: states.ready.length,
+      [ATTR_AIRWAY_FILES_UNCHANGED]: states.unchanged.length,
+      [ATTR_AIRWAY_FILES_WAITING]: states.waiting.length,
+      [ATTR_AIRWAY_FILES_REJECTED]: states.rejected.length,
     });
+
+    return states;
   }
 
   private async sort(
@@ -161,16 +160,7 @@ export class FileVersions {
       }
 
       // A file that can't be hashed is forgotten, so the next poll starts it over.
-      const hashed =
-        current.sha256 ??
-        (await this.hash(file.path).match(
-          (sha256) => sha256,
-          (error) => {
-            this.log.warn({ error }, "file not hashed");
-
-            return null;
-          },
-        ));
+      const hashed = current.sha256 ?? (await this.hashOf(file));
 
       if (hashed === null) {
         seen.delete(file.path);
@@ -241,16 +231,36 @@ export class FileVersions {
       return { kind: "not_edf" };
     }
 
-    return await this.edf.readHeader(file.path).match(
-      (edf): HeaderRead => ({ kind: "read", file: edf }),
-      (error): HeaderRead => {
-        if (error.kind === "read_failed") {
-          this.log.warn({ path: file.path, error }, "header not read; retrying next poll");
-        }
+    try {
+      return { kind: "read", file: await this.edf.readHeader(file.path) };
+    } catch (error) {
+      if (error instanceof ReadFailed) {
+        this.log.warn({ path: file.path, err: error }, "header not read; retrying next poll");
 
         return { kind: "failed", error };
-      },
-    );
+      }
+
+      if (error instanceof EdfFormatError) {
+        return { kind: "failed", error };
+      }
+
+      throw error;
+    }
+  }
+
+  /** Returns the file's hash. When the read fails, logs the error and returns null. */
+  private async hashOf(file: ScannedFile): Promise<string | null> {
+    try {
+      return await this.hash(file.path);
+    } catch (error) {
+      if (error instanceof ReadFailed) {
+        this.log.warn({ err: error }, "file not hashed");
+
+        return null;
+      }
+
+      throw error;
+    }
   }
 
   /**
@@ -260,13 +270,12 @@ export class FileVersions {
    * rebuild hashes every file on the card.
    */
   @Traced()
-  private hash(path: string): ResultAsync<string, ReadFailed> {
+  private async hash(path: string): Promise<string> {
     currentSpan().setAttribute(ATTR_AIRWAY_FILE_PATH, path);
 
-    return this.folder
-      .read(path)
-      .map(async (bytes) => await crypto.subtle.digest("SHA-256", bytes))
-      .map((digest) => Buffer.from(digest).toString("hex"));
+    const bytes = await this.folder.read(path);
+
+    return Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex");
   }
 }
 
@@ -358,7 +367,7 @@ function logRejection(
           ),
         }
       : {};
-  const error = header.kind === "failed" ? { error: header.error } : {};
+  const failure = header.kind === "failed" ? { err: header.error } : {};
 
-  logger.warn({ path: file.path, reason, size: file.size, ...counts, ...error }, "file rejected");
+  logger.warn({ path: file.path, reason, size: file.size, ...counts, ...failure }, "file rejected");
 }

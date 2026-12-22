@@ -21,7 +21,7 @@ import {
   ATTR_AIRWAY_WAVEFORM_UNCHANGED,
 } from "../attributes.ts";
 import type { Config } from "../config.ts";
-import { isNotFound, type CpapFolder, type ReadFailed } from "../cpap-folder.ts";
+import { isNotFound, ReadFailed, type CpapFolder } from "../cpap-folder.ts";
 import type { QueryRunner, RunError } from "../db/run.ts";
 import type { Logger } from "../logger.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
@@ -203,22 +203,23 @@ export class WaveformService {
     span.setAttribute(ATTR_AIRWAY_WAVEFORM_NIGHT, night.toString());
 
     const read = ({ path, kind, size }: RecordingFile): ResultAsync<Recording, RecordingsError> =>
-      this.folder
-        .read(path)
-        .mapErr((error): RecordingsError => {
-          if (isNotFound(error.cause)) {
-            return { kind: "file_changed", path };
-          }
+      ResultAsync.fromPromise(this.folder.read(path), (error): RecordingsError => {
+        if (!(error instanceof ReadFailed)) {
+          throw error;
+        }
 
-          this.logger.error({ error, night: night.toString() }, "recording file is unreadable");
+        if (isNotFound(error.cause)) {
+          return { kind: "file_changed", path };
+        }
 
-          return { kind: "unreadable", cause: error };
-        })
-        .andThen((bytes) =>
-          bytes.byteLength === size
-            ? ok({ kind, name: basename(path), bytes })
-            : err<never, RecordingsError>({ kind: "file_changed", path }),
-        );
+        this.logger.error({ err: error, night: night.toString() }, "recording file is unreadable");
+
+        return { kind: "unreadable", cause: error };
+      }).andThen((bytes) =>
+        bytes.byteLength === size
+          ? ok({ kind, name: basename(path), bytes })
+          : err<never, RecordingsError>({ kind: "file_changed", path }),
+      );
 
     return this.runner
       .run(

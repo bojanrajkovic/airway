@@ -18,9 +18,9 @@ const { files, rows } = synthesizedNights([
 const bytesOf = (path: string): Uint8Array =>
   files.find((file) => file.path === path)?.bytes ?? new Uint8Array();
 const input: StrInput = {
-  str: readStr(bytesOf("STR.edf"))._unsafeUnwrap(),
+  str: readStr(bytesOf("STR.edf")),
   identification: {
-    device: parseIdentification(bytesOf("Identification.tgt"))._unsafeUnwrap(),
+    device: parseIdentification(bytesOf("Identification.tgt")),
     check: FileChecksum.Match,
   },
   files: fileStates(files).ready.filter(({ night }) => night === null),

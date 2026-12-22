@@ -1,5 +1,5 @@
-import type { EdfFileHeaders } from "@airway/edf/header";
-import type { EdfFileError } from "./edf.ts";
+import type { EdfFileHeaders, EdfFormatError } from "@airway/edf/header";
+import type { ReadFailed } from "../../cpap-folder.ts";
 
 /** Ingest imports a file once its size and ctime have stayed the same for this long. */
 export const STABLE_FOR = Temporal.Duration.from({ minutes: 2 });
@@ -13,7 +13,7 @@ export const STABLE_FOR = Temporal.Duration.from({ minutes: 2 });
 export type HeaderRead =
   | { kind: "unread" }
   | { kind: "read"; file: EdfFileHeaders }
-  | { kind: "failed"; error: EdfFileError }
+  | { kind: "failed"; error: EdfFormatError | ReadFailed }
   | { kind: "not_edf" };
 
 /** Ingest remembers these fields about each path between polls. */

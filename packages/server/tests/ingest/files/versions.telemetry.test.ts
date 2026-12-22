@@ -59,8 +59,8 @@ async function poll(
   } = {},
 ): Promise<Poll> {
   spans.reset();
-  const scan = (await steps.scanner.scan())._unsafeUnwrap();
-  const states = (await steps.versions.check(seen, scan, { now, since, imported }))._unsafeUnwrap();
+  const scan = await steps.scanner.scan();
+  const states = await steps.versions.check(seen, scan, { now, since, imported });
   const count = (name: string): number =>
     spans.getFinishedSpans().filter((span) => span.name === name).length;
 
@@ -160,9 +160,12 @@ describe("FileVersions.check", () => {
     expect(failing.rejected.map(({ path }) => path)).toEqual(["STR.edf"]);
     expect(recovered.ready.map(({ path }) => path)).toContain("STR.edf");
     expect(recovered.rejected).toEqual([]);
-    expect(lines.filter(({ msg }) => msg === "header not read; retrying next poll")).toHaveLength(
-      2,
-    );
+    const logged = lines.filter(({ msg }) => msg === "header not read; retrying next poll");
+    expect(logged).toHaveLength(2);
+    expect(logged[0]).toMatchObject({
+      path: "STR.edf",
+      err: { kind: "read_failed", path: "STR.edf", cause: { code: "EACCES" } },
+    });
   });
 
   it("makes a file ready on the first check when `since` returns a ctime older than 2 minutes", async () => {
@@ -179,7 +182,7 @@ describe("FileVersions.check", () => {
 
   it("lists the ready files in scan order when it checks more files than it reads at once", async () => {
     const steps = stepsFor(await writeFolder(syntheticFolder(4)));
-    const scan = (await steps.scanner.scan())._unsafeUnwrap();
+    const scan = await steps.scanner.scan();
     const byCtime = (file: ScannedFile): Temporal.Instant => file.ctime;
 
     const { ready } = await poll(steps, new Map(), Temporal.Now.instant().add({ minutes: 3 }), {

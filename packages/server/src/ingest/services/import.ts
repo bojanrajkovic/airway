@@ -25,17 +25,17 @@ import {
 import { query, type QueryError } from "../../db/query.ts";
 import type { WriteError } from "../../db/transaction.ts";
 import type { Config } from "../../config.ts";
-import type { CpapFolder } from "../../cpap-folder.ts";
+import { ReadFailed, type CpapFolder } from "../../cpap-folder.ts";
 import type { Logger } from "../../logger.ts";
 import { CounterMetric, GaugeMetric, HistogramMetric, timed, type Outcome } from "../../metrics.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
-import type { EdfFileError } from "../files/edf.ts";
-import type { Identification, ReadIdentificationError } from "../files/identification.ts";
+import { fileError, type EdfFileError } from "../files/edf.ts";
+import type { Identification } from "../files/identification.ts";
 import { NightStep, type ComputeNightError, type NightResult } from "../night/night.ts";
 import { planNights, planTasks, type NightPlan } from "../night/planner.ts";
 import type { NightWorkers } from "../night/workers.ts";
 import type { SeenFile } from "../files/readiness.ts";
-import type { FolderScanner, ScanError, ScannedFile } from "../files/scan.ts";
+import type { FolderScanner, ScannedFile } from "../files/scan.ts";
 import type { NightFiles } from "../night/segments.ts";
 import { readStr, type StrFile } from "../files/str.ts";
 import type { FileStates, FileVersions, ImportedFile, ReadyFile } from "../files/versions.ts";
@@ -52,12 +52,13 @@ export type ImportSummary = {
   nightsBeforeStr: number | null;
 };
 
-export type ImportError =
-  | ScanError
-  | EdfFileError
-  | ReadIdentificationError
-  | WriteError
-  | QueryError;
+export type ImportError = EdfFileError | IdentificationError | WriteError | QueryError;
+
+/** Reports an Identification.tgt that's missing its `#SRN` or `#PNA` line. */
+type IdentificationError = { kind: "Error"; cause: unknown };
+
+const identificationError = (error: unknown): EdfFileError | IdentificationError =>
+  error instanceof ReadFailed ? fileError(error) : { kind: "Error", cause: error };
 
 /**
  * The state that a `Poller` passes to the importer on every poll. The importer updates it in place.
@@ -308,9 +309,12 @@ export class Importer {
         ? { imported: target.imported, seen: target.state.seen, since: () => target.now }
         : { imported: [], seen: new Map<string, SeenFile>(), since: lastChanged };
 
-    return scanner
-      .scan()
-      .andThen((scan) => versions.check(seen, scan, { now: this.clock(), since, imported }))
+    return ResultAsync.fromPromise(scanner.scan(), fileError)
+      .andThen((scan) =>
+        ResultAsync.fromSafePromise(
+          versions.check(seen, scan, { now: this.clock(), since, imported }),
+        ),
+      )
       .andThen((states): ResultAsync<LoadedNights, ImportError> => {
         if (!states.ready.some(({ kind }) => kind === FileKind.Str)) {
           pass.span.setAttribute(ATTR_AIRWAY_INGEST_NIGHTS_PLANNED, 0);
@@ -432,11 +436,7 @@ export class Importer {
 
   @Traced()
   private readStrFile(): ResultAsync<StrFile, EdfFileError> {
-    return this.steps.folder
-      .read("STR.edf")
-      .andThen((bytes) =>
-        readStr(bytes).mapErr((error): EdfFileError => ({ ...error, path: "STR.edf" })),
-      );
+    return ResultAsync.fromPromise(this.steps.folder.read("STR.edf").then(readStr), fileError);
   }
 
   /** Computes and writes the planned nights. */
@@ -602,7 +602,7 @@ export class Importer {
   private rewriteStrTables(
     pass: ImportPass,
     { plan, states, str }: Planned,
-  ): ResultAsync<void, ReadIdentificationError | WriteError> {
+  ): ResultAsync<void, EdfFileError | IdentificationError | WriteError> {
     if (
       !plan.rewriteStrTables ||
       !states.ready.some(({ kind }) => kind === FileKind.Identification)
@@ -619,8 +619,7 @@ export class Importer {
 
     const files = states.ready.filter(({ night }) => night === null);
 
-    return this.steps.identification
-      .read()
+    return ResultAsync.fromPromise(this.steps.identification.read(), identificationError)
       .andThen((identification) =>
         timed(record, () =>
           this.steps.str.write(pass.client, pass.schema, { str, identification, files }),

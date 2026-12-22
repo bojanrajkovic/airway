@@ -34,31 +34,30 @@ describe("EdfFiles.readHeader", () => {
     // in two steps.
     const brp = synthetic("_BRP.edf");
     const edf = new EdfFiles(new CpapFolder(await writeFolder([brp])), silent);
-    const read = (await edf.readHeader(brp.path))._unsafeUnwrap();
+    const read = await edf.readHeader(brp.path);
 
     expect(read.header.headerBytes).toBe(1024);
     expect(read.signals.map(({ label }) => label)).toEqual(["Flow.40ms", "Press.40ms", "Crc16"]);
     expect(read.size.verdict).toBe("read");
   });
 
-  it("returns header_too_short, with the path, for a file cut off inside its header", async () => {
+  it("throws header_too_short, with the path, for a file cut off inside its header", async () => {
     const brp = synthetic("_BRP.edf");
     const edf = new EdfFiles(
       new CpapFolder(await writeFolder([{ ...brp, bytes: brp.bytes.subarray(0, 500) }])),
       silent,
     );
 
-    expect((await edf.readHeader(brp.path))._unsafeUnwrapErr()).toEqual({
-      kind: "header_too_short",
-      headerBytes: 1024,
+    await expect(edf.readHeader(brp.path)).rejects.toMatchObject({
+      reason: { kind: "header_too_short", headerBytes: 1024 },
       path: brp.path,
     });
   });
 
-  it("returns read_failed with the relative path for a file it can't open", async () => {
+  it("throws ReadFailed with the relative path when the file can't be opened", async () => {
     const edf = new EdfFiles(new CpapFolder(await writeFolder([])), silent);
 
-    expect((await edf.readHeader(missing))._unsafeUnwrapErr()).toMatchObject({
+    await expect(edf.readHeader(missing)).rejects.toMatchObject({
       kind: "read_failed",
       path: missing,
       cause: { code: "ENOENT" },
@@ -70,7 +69,7 @@ describe("EdfFiles.read", () => {
   it("reads a whole file's samples", async () => {
     const brp = synthetic("_BRP.edf");
     const edf = new EdfFiles(new CpapFolder(await writeFolder([brp])), silent);
-    const read = (await edf.read(brp.path, AIRSENSE.brp))._unsafeUnwrap();
+    const read = await edf.read(brp.path, AIRSENSE.brp);
 
     expect(read.file.records).toBeGreaterThan(0);
     expect(read.file.samples["Flow.40ms"]).toHaveLength(read.file.records * 1500);
@@ -82,7 +81,7 @@ describe("EdfFiles.read", () => {
       new CpapFolder(await writeFolder([brp, synthetic("_BRP.crc")])),
       silent,
     );
-    const { check } = (await edf.read(brp.path, AIRSENSE.brp))._unsafeUnwrap();
+    const { check } = await edf.read(brp.path, AIRSENSE.brp);
 
     expect(check).toEqual({ path: brp.path, checksum: FileChecksum.Match, bad_records: 0 });
   });
@@ -90,7 +89,7 @@ describe("EdfFiles.read", () => {
   it("marks a file without a .crc unchecked", async () => {
     const brp = synthetic("_BRP.edf");
     const edf = new EdfFiles(new CpapFolder(await writeFolder([brp])), silent);
-    const { check } = (await edf.read(brp.path, AIRSENSE.brp))._unsafeUnwrap();
+    const { check } = await edf.read(brp.path, AIRSENSE.brp);
 
     expect(check.checksum).toBe(FileChecksum.Unchecked);
   });
@@ -101,7 +100,7 @@ describe("EdfFiles.read", () => {
     const files = flipByte([brp, synthetic("_BRP.crc")], brp.path, 1024 + 5);
     const { logger, lines } = capturingLogger();
     const edf = new EdfFiles(new CpapFolder(await writeFolder(files)), logger);
-    const { check } = (await edf.read(brp.path, AIRSENSE.brp))._unsafeUnwrap();
+    const { check } = await edf.read(brp.path, AIRSENSE.brp);
 
     expect(check).toEqual({ path: brp.path, checksum: FileChecksum.Mismatch, bad_records: 1 });
     expect(lines).toMatchObject([
@@ -110,7 +109,7 @@ describe("EdfFiles.read", () => {
     ]);
   });
 
-  it("returns read_failed with the .crc's path for a .crc it can't read", async () => {
+  it("throws ReadFailed with the .crc's path when the .crc can't be read", async () => {
     const brp = synthetic("_BRP.edf");
     const crc = brp.path.replace(/\.edf$/v, ".crc");
     const root = await writeFolder([brp]);
@@ -118,30 +117,27 @@ describe("EdfFiles.read", () => {
     // Reading a folder fails with EISDIR.
     await mkdir(join(root, crc));
 
-    expect(
-      (
-        await new EdfFiles(new CpapFolder(root), silent).read(brp.path, AIRSENSE.brp)
-      )._unsafeUnwrapErr(),
-    ).toMatchObject({ kind: "read_failed", path: crc, cause: { code: "EISDIR" } });
+    await expect(
+      new EdfFiles(new CpapFolder(root), silent).read(brp.path, AIRSENSE.brp),
+    ).rejects.toMatchObject({ kind: "read_failed", path: crc, cause: { code: "EISDIR" } });
   });
 
-  it("returns read_failed with the relative path for a file it can't read", async () => {
+  it("throws ReadFailed with the relative path when the file can't be read", async () => {
     const edf = new EdfFiles(new CpapFolder(await writeFolder([])), silent);
 
-    expect((await edf.read(missing, AIRSENSE.brp))._unsafeUnwrapErr()).toMatchObject({
+    await expect(edf.read(missing, AIRSENSE.brp)).rejects.toMatchObject({
       kind: "read_failed",
       path: missing,
       cause: { code: "ENOENT" },
     });
   });
 
-  it("returns readEdf's error, with the path, for a file that doesn't match the file type", async () => {
+  it("throws readEdf's error, with the path, for a file that doesn't match the file type", async () => {
     const pld = synthetic("_PLD.edf");
     const edf = new EdfFiles(new CpapFolder(await writeFolder([pld])), silent);
 
-    expect((await edf.read(pld.path, AIRSENSE.brp))._unsafeUnwrapErr()).toEqual({
-      kind: "missing_signal",
-      label: "Flow.40ms",
+    await expect(edf.read(pld.path, AIRSENSE.brp)).rejects.toMatchObject({
+      reason: { kind: "missing_signal", label: "Flow.40ms" },
       path: pld.path,
     });
   });

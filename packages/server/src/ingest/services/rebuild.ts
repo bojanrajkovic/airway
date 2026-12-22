@@ -1,6 +1,6 @@
 // Rebuilds every derived table into derived_next while queries keep reading derived, then swaps
 // the schemas.
-import { err, errAsync, ok, type Result, type ResultAsync } from "neverthrow";
+import { err, errAsync, ok, ResultAsync, type Result } from "neverthrow";
 import type pg from "pg";
 import {
   ATTR_AIRWAY_INGEST_NIGHTS_COMMITTED,
@@ -19,7 +19,8 @@ import {
   swapNext,
   writeMeta,
 } from "../tables/meta.ts";
-import type { FolderScanner, ScanError } from "../files/scan.ts";
+import { fileError, type EdfFileError } from "../files/edf.ts";
+import type { FolderScanner } from "../files/scan.ts";
 
 type NightsDropped = { kind: "nights_dropped"; count: number };
 type RefusedRebuild = NightsDropped | { kind: "str_not_ready" } | { kind: "nothing_imported" };
@@ -62,9 +63,8 @@ function prepare(
   scanner: Pick<FolderScanner, "scan">,
   client: pg.ClientBase,
   allowDroppedNights: boolean,
-): ResultAsync<void, ScanError | QueryError | NightsDropped> {
-  return scanner
-    .scan()
+): ResultAsync<void, EdfFileError | QueryError | NightsDropped> {
+  return ResultAsync.fromPromise(scanner.scan(), fileError)
     .andThen(({ files }) => {
       const folders = files.flatMap(({ night }) => (night === null ? [] : [night.toString()]));
 
