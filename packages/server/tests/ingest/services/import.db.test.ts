@@ -1,7 +1,7 @@
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import pg from "pg";
-import { expect, onTestFinished } from "vitest";
+import { expect, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 import { FileKind } from "@airway/contract/derived/values";
 import { derivedIndexes, derivedKeys, derivedTables } from "@airway/derived/ddl";
@@ -147,6 +147,23 @@ test("fails only the night whose connection drops", async ({ databaseUrl }) => {
 
   expect(summary).toMatchObject({ planned: 9, committed: 8 });
   expect(summary.failed).toEqual([night]);
+});
+
+test("a poll's `failed` list includes the nights that no writer took", async ({ databaseUrl }) => {
+  const folder = await folderImport(syntheticFolder(9));
+  const pool = poolFor(databaseUrl);
+  vi.spyOn(pool, "connect").mockImplementation(() => {
+    throw new Error("synthetic failure");
+  });
+
+  const summary = await withClient(databaseUrl, async (client) => {
+    await client.query(FRESH);
+
+    return await importFolder(folder, { client, pool });
+  });
+
+  expect(summary).toMatchObject({ planned: 9, committed: 0 });
+  expect(summary.failed).toHaveLength(9);
 });
 
 test("stops taking nights after the session that holds the advisory lock ends", async ({

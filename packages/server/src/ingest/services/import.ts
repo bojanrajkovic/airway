@@ -49,7 +49,10 @@ import { writeNight, writePercentiles } from "../tables/write.ts";
 export type ImportSummary = {
   planned: number;
   committed: number;
-  /** Lists the nights whose compute or write failed. The next poll plans them again. */
+  /**
+   * Lists the nights whose compute or write failed. A poll also lists the nights that no writer took.
+   * The next poll plans them all again.
+   */
   failed: Temporal.PlainDate[];
   /** Counts the nights older than STR.edf's first used day. Is null when STR.edf isn't ready. */
   nightsBeforeStr: number | null;
@@ -204,6 +207,23 @@ function* computeAhead(
   }
 }
 
+/**
+ * `Importer.importFolder` throws this error when a rebuild's load stops early, because every writer
+ * stopped or because the session that held the advisory lock ended. `nightsLeft` counts the nights
+ * that no writer took.
+ */
+export class RebuildStopped extends Error {
+  override readonly name = "RebuildStopped";
+  readonly kind = "rebuild_stopped";
+
+  constructor(
+    readonly nightsLeft: number,
+    readonly lockLost: boolean,
+  ) {
+    super(`rebuild stopped early: ${JSON.stringify({ nightsLeft, lockLost })}`);
+  }
+}
+
 /** Runs import passes over the CPAP data folder, for polls and rebuilds. */
 export class Importer {
   private readonly rows = new CounterMetric<{ [ATTR_AIRWAY_TABLE]: string }>({
@@ -265,7 +285,8 @@ export class Importer {
    * and months, or of every week and month when `state.percentilesDue` is true. A rebuild uses
    * connections from `target.pool` to build the indexes, add the foreign keys, and fill every
    * percentile. When STR.edf isn't ready, a pass skips the percentiles, and a rebuild also skips the
-   * indexes and foreign keys. `logger` is the logger of the poll or rebuild that runs the pass.
+   * indexes and foreign keys. When a rebuild's load stops early, `importFolder` throws
+   * `RebuildStopped`. `logger` is the logger of the poll or rebuild that runs the pass.
    */
   @Traced()
   async importFolder(target: ImportTarget, logger: Logger): Promise<ImportSummary> {
@@ -467,6 +488,10 @@ export class Importer {
    *
    * `pass.client` holds airway's advisory lock. When its session ends, each writer stops after its
    * current night, because another process can then take the lock and write to the same tables.
+   *
+   * When every writer stops early, a poll adds the remaining nights to `failed`, and the next poll
+   * plans them again. A rebuild throws `RebuildStopped` instead, because queries would return no data
+   * for those nights after the swap. A rebuild that lost the lock also throws `RebuildStopped`.
    */
   private async importNights(
     pass: ImportPass,
@@ -498,10 +523,15 @@ export class Importer {
       pass.client.off("end", onEnd);
     }
 
-    // Writers take nights in order, and `handled` is the number of nights they took. When every
-    // writer stops early, the rest of `tasks` were never taken, so those nights count as failed.
-    const handled = outcomes.committed.length + outcomes.failed.length;
-    outcomes.failed.push(...tasks.slice(handled).map(({ night }) => night));
+    // Writers take nights in order, so the nights that no writer took are at the end of `tasks`.
+    const taken = outcomes.committed.length + outcomes.failed.length;
+    const left = tasks.slice(taken);
+
+    if (pass.schema === "derived_next" && (left.length > 0 || lock.signal.aborted)) {
+      throw new RebuildStopped(left.length, lock.signal.aborted);
+    }
+
+    outcomes.failed.push(...left.map(({ night }) => night));
 
     return outcomes;
   }

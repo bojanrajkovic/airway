@@ -415,8 +415,8 @@ If a statement fails, the transaction rolls back and the night keeps its previou
 | When a new file version counts as first seen | `target.now`, the poll's start time | The file's `lastChanged` time |
 | Percentiles | Recomputed on `target.client`, for every week and month when `target.state.percentilesDue` is true, and otherwise for the weeks and months of the committed nights | Filled for every week and month, on several connections from `target.pool`, after the indexes are built |
 
-- `importFolder` runs up to 4 writers at the same time. For each night, a writer takes a connection from `pool`, writes the night, and releases the connection. When a connection drops, only the night on that connection fails. When the pool can't provide a connection, that writer stops, and the other writers take the remaining nights. Each night commits in its own transaction, so the order of the writes doesn't matter.
-- A rebuild's index, foreign key, and percentile statements also run on connections from `pool`. Every other statement runs on `client`, the session that holds the advisory lock. When that session ends while nights are loading, for example because Postgres restarts, each writer stops after its current night. The writers stop because another process can then take the lock and write to the same tables. The pass fails at its next statement on `client`.
+- `importFolder` runs up to 4 writers at the same time. For each night, a writer takes a connection from `pool`, writes the night, and releases the connection. When a connection drops, only the night on that connection fails. When the pool can't provide a connection, that writer stops, and the other writers take the remaining nights. If every writer stops, a poll adds the remaining nights to `failed`, and a rebuild throws `RebuildStopped`. Each night commits in its own transaction, so the order of the writes doesn't matter.
+- A rebuild's index, foreign key, and percentile statements also run on connections from `pool`. Every other statement runs on `client`, the session that holds the advisory lock. When that session ends while nights are loading, for example because Postgres restarts, each writer stops after its current night. The writers stop because another process can then take the lock and write to the same tables. A rebuild then throws `RebuildStopped`, and a poll fails at its next statement on `client`.
 - `importFolder` keeps at most twice `AIRWAY_INGEST_WORKERS` nights computing or waiting for their write, and starts the next night's compute when a writer takes a night. Computes finish faster than writes. Without the cap, every result reaches the main thread early, and the main thread spends its time decoding results and collecting garbage instead of driving the writes.
 - When a night's compute or write fails, `importFolder` logs the error and its kind at `warn`, lists the night in `failed`, and continues with the other nights. Ingest writes `files` rows only for nights that commit, so the next poll plans the failed night again.
 - When STR.edf isn't ready, a pass stops after the readiness check, before it writes anything. A rebuild then fails with `str_not_ready`.
@@ -426,6 +426,7 @@ If a statement fails, the transaction rolls back and the night keeps its previou
   - scanning the folder
   - reading STR.edf or Identification.tgt
   - `writePercentiles` in a poll
+  - a rebuild's load, which throws `RebuildStopped` when it stops early
   - a rebuild's index, foreign key, or percentile statements
   - `StrWriter.write`
   - `StrWriter.checkHistory`
@@ -501,9 +502,13 @@ sequenceDiagram
 6. One statement renames `derived` to `derived_old` and `derived_next` to `derived`. A query that's already running keeps its locks on the old tables and finishes there. A query that starts after the swap reads the new tables, because the API and agent pools look tables up through `search_path=derived`.
 7. It drops `derived_old`. The drop waits until the primary's queries on the old tables finish. It doesn't wait for queries on a standby, so the standby can cancel a long query, which then fails with an [`unavailable`](query.md#errors) error. The API pool's statement timeout ends its queries within 10 s, and the agent pool's ends its queries within 15 s. A session without a timeout, such as psql, can delay the drop and keep the lock held longer. When the drop fails, the rebuild logs a warning and still succeeds. The next rebuild drops `derived_old`.
 
-The rebuild continues when a night fails to import. The failed night has no `files` rows, so the next poll imports it. When any step before the swap fails, the rebuild drops `derived_next`, and `derived` keeps serving. If that drop fails too, the rebuild logs a warning, and the next rebuild drops `derived_next`.
+The rebuild continues when a night fails to compute or commit. The failed night has no `files` rows, so the next poll imports it.
 
-When a step fails, `Rebuilder.run` rethrows that step's error. It throws a `RebuildRefused` when a check stops the rebuild or the lock wait times out. The `kind` of a `RebuildRefused` is `nights_dropped`, `str_not_ready`, `nothing_imported`, or `lock_unavailable`. The `Rebuilder.run` span records the outcome and the night counts.
+The rebuild fails when the load stops early, because every writer stopped or because the session that held the advisory lock ended. If the rebuild swapped in the incomplete tables, queries would return no data for the missing nights until a poll imported them.
+
+When any step before the swap fails, the rebuild drops `derived_next`, and `derived` keeps serving. If that drop fails too, the rebuild logs a warning, and the next rebuild drops `derived_next`.
+
+When a step fails, `Rebuilder.run` rethrows that step's error. It throws a `RebuildRefused` when a check stops the rebuild or the lock wait times out. The `kind` of a `RebuildRefused` is `nights_dropped`, `str_not_ready`, `nothing_imported`, or `lock_unavailable`. When the load stops early, the error is a `RebuildStopped`, and its `kind` is `rebuild_stopped`. The `Rebuilder.run` span records the outcome and the night counts.
 
 ### Rebuild command
 
@@ -514,7 +519,7 @@ It resolves to an exit code:
 | Code | Meaning | What it logs |
 |---|---|---|
 | 0 | The swap succeeded | "rebuild counts" with the new tables' counts and `failedNights`, the number of nights that failed to import. The next poll retries those nights |
-| 1 | The rebuild failed | "rebuild failed" with the error. For `nights_dropped`, the error includes how many nights the rebuild would delete |
+| 1 | The rebuild failed | "rebuild failed" with the error. For `nights_dropped`, the error includes how many nights the rebuild would delete. For `rebuild_stopped`, the error includes the number of nights that no writer took and whether the rebuild lost the advisory lock |
 | 2 | `argv` contains a flag other than `--allow-dropped-nights` | "invalid arguments" with the usage line |
 
 The command logs JSON through airway's logger. Pipe the output through `pino-pretty` to read it. `countDerived(client, schema)` computes the counts in one query:
@@ -560,6 +565,7 @@ The startup rebuild runs on the write pool with `allowDroppedNights` false, and 
 
 - `str_not_ready`: a rebuild that starts within 2 minutes of new files arriving fails, and the next pass finds the files ready.
 - `lock_unavailable`: another session held the lock for 5 minutes.
+- `rebuild_stopped`: the write pool couldn't provide a connection to any writer, or the session that held the lock ended. The next pass starts the rebuild over.
 - `nights_dropped` and `nothing_imported`: a person has to fix the cause. Once `airway rebuild --allow-dropped-nights`, or any other rebuild, swaps in tables at the image's version, the next pass decides `none`.
 
 When a poll ends as `derived_empty`, the loop goes back to the starting phase with no wait. The next pass decides again and rebuilds.
