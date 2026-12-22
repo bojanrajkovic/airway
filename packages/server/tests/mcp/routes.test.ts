@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { RuleSet } from "@airway/contract/profile";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { pino } from "pino";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { routes } from "../../src/mcp/routes.ts";
+import type { AgentStatus } from "../../src/status.ts";
 import { alwaysReady, testApp, testCore, testDb } from "../support/core.ts";
-import { call, connect } from "../support/mcp.ts";
+import { call, connect, FAILING_SERVICES } from "../support/mcp.ts";
 
 const app = testApp(testCore(), testDb(), { webRoot: undefined, readiness: alwaysReady });
 
@@ -63,6 +68,64 @@ describe("/mcp", () => {
 
     expect(result.isError).toBe(true);
     expect(result.text).toContain("sql");
+  });
+
+  // A client on a 2025 protocol version connects with `initialize`. A client that negotiates the
+  // protocol version sends `server/discover` first.
+  it.each([
+    ["initialize", "legacy"],
+    ["server/discover", "auto"],
+  ] as const)("reads the status only for %s", async (_method, mode) => {
+    let reads = 0;
+    const readForAgent = async (): Promise<AgentStatus> => {
+      reads += 1;
+
+      return await Promise.resolve({
+        displayName: "Test Patient",
+        age: { years: 13, months: 7 },
+        ruleSet: RuleSet.Pediatric,
+        device: { kind: "known", model: "TestDevice 1" },
+      });
+    };
+
+    const mcp = routes(pino({ level: "silent" }), {
+      ...FAILING_SERVICES,
+      status: { readForAgent },
+    });
+    const client = new Client(
+      { name: "airway-tests", version: "0" },
+      { versionNegotiation: { mode } },
+    );
+    onTestFinished(async () => {
+      await client.close();
+    });
+
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL("http://airway.example.test/"), {
+        fetch: async (url, init) => await mcp.request(new Request(url, init)),
+      }),
+    );
+    const { tools } = await client.listTools();
+
+    await call(client, "describe_datasets", {});
+
+    expect(client.getInstructions()).toContain("The device is a TestDevice 1.");
+    expect(tools).not.toHaveLength(0);
+    expect(reads).toBe(1);
+  });
+
+  it("returns the SDK's parse error for a body that isn't JSON", async () => {
+    const response = await app.request("/mcp", {
+      method: "POST",
+      headers: {
+        accept: "application/json, text/event-stream",
+        "content-type": "application/json",
+      },
+      body: "{",
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { code: -32_700 } });
   });
 
   it("responds to GET with 405, because the endpoint is stateless", async () => {

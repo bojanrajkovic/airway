@@ -95,6 +95,36 @@ export const resourceDetectors: ResourceDetector[] = [
   serviceNameEnvDetector,
 ];
 
+/**
+ * Changes how the SDK aggregates two sets of instruments:
+ *
+ * - Every histogram uses exponential buckets. They adapt to the recorded values, so the code that
+ *   creates a histogram leaves its bucket boundaries unset.
+ * - The SDK drops the pg instrumentation's connection metrics, because pool-metrics.ts reports metrics
+ *   with the same names.
+ */
+export const views: sdkMetrics.ViewOptions[] = [
+  {
+    instrumentType: sdkMetrics.InstrumentType.HISTOGRAM,
+    aggregation: { type: sdkMetrics.AggregationType.EXPONENTIAL_HISTOGRAM },
+  },
+  {
+    meterName: "@opentelemetry/instrumentation-pg",
+    instrumentName: "db.client.connection.*",
+    aggregation: { type: sdkMetrics.AggregationType.DROP },
+  },
+];
+
+/**
+ * Loads node:http and pg with `require`. The instrumentations patch a module only when code calls
+ * `require` for it, and the bundle loads both modules with ESM imports.
+ */
+function requireInstrumented(): void {
+  const require = createRequire(import.meta.url);
+  require("node:http");
+  require("pg");
+}
+
 async function startSdk(): Promise<void> {
   // airway logs to stdout, not over OTLP.
   process.env["OTEL_LOGS_EXPORTER"] ??= "none";
@@ -109,22 +139,17 @@ async function startSdk(): Promise<void> {
       [ATTR_VCS_REF_HEAD_REVISION]: process.env["AIRWAY_GIT_SHA"] ?? "dev",
       [ATTR_SERVICE_INSTANCE_ID]: serviceInstanceId(),
     }),
-    // Exponential histograms adapt their buckets to what's recorded, so no instrument picks bucket
-    // boundaries.
-    views: [
-      {
-        instrumentType: sdkMetrics.InstrumentType.HISTOGRAM,
-        aggregation: { type: sdkMetrics.AggregationType.EXPONENTIAL_HISTOGRAM },
-      },
-    ],
-    instrumentations: await instrumentations(),
+    views,
+    // The main thread handles every HTTP request and database query, so a worker needs only the
+    // runtime metrics.
+    instrumentations: isMainThread ? await instrumentations() : [new RuntimeNodeInstrumentation()],
   });
   started.start();
-  // The instrumentations patch node:http and pg when something requires them. The bundle imports
-  // them as ESM, which require hooks never see, so require them here.
-  const require = createRequire(import.meta.url);
-  require("node:http");
-  require("pg");
+
+  if (isMainThread) {
+    requireInstrumented();
+  }
+
   // The exporters' timers don't hold the process open, so the event loop empties once main.ts has
   // closed everything else. Flush at that point, because every span has ended.
   process.once("beforeExit", () => {

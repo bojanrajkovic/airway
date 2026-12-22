@@ -36,7 +36,10 @@ export class ImportedDataService {
    */
   @Traced()
   async read(signal: AbortSignal): Promise<Ran<Imported> | RunRefused> {
-    const outcome = await this.runner.run([{ text: STATEMENT }], signal);
+    // The tables are missing until the first import, so a missing table isn't an error.
+    const outcome = await this.runner.run([{ text: STATEMENT }], signal, {
+      brokenSqlLevel: "info",
+    });
     if (outcome.kind !== "ran") {
       return outcome.kind === "sql_error" && MISSING.includes(outcome.code)
         ? { kind: "ran", result: NOTHING_IMPORTED }

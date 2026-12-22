@@ -123,8 +123,9 @@ export class Poller {
   ) {}
 
   /**
-   * Runs one poll: takes the lock, imports into derived, and logs the outcome. When a step throws,
-   * it logs the error, sets the span's status to error, and returns `error`.
+   * Runs one poll: takes the lock, imports into derived, and logs the outcome. When a night fails, it
+   * sets the span's status to error. When a step throws, it logs the error, sets the span's status to
+   * error, and returns `error`.
    */
   @Traced()
   async poll(): Promise<PollOutcome> {
@@ -145,6 +146,12 @@ export class Poller {
       );
 
       span.setAttribute(ATTR_AIRWAY_INGEST_POLL_OUTCOME, outcome.kind);
+
+      if (outcome.kind === "failed") {
+        span.setStatus({ code: SpanStatusCode.ERROR });
+        span.setAttribute(ATTR_ERROR_TYPE, "nights_failed");
+      }
+
       this.report(log, now, outcome);
 
       return outcome;

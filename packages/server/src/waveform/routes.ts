@@ -12,7 +12,7 @@ export type RecordingServices = {
 const ENTITY_TAG = /^(?:W\/)?"(?<version>[^"]*)"$/v;
 
 // Returns the status that tRPC responds with for the same error.
-function statusOf(error: RecordingsError): 404 | 408 | 412 | 500 {
+function statusOf(error: RecordingsError): 404 | 408 | 412 | 499 | 500 {
   switch (error.kind) {
     case "not_found":
       return 404;
@@ -21,8 +21,9 @@ function statusOf(error: RecordingsError): 404 | 408 | 412 | 500 {
       return 412;
     case "timeout":
       return 408;
-    case "sql_error":
     case "cancelled":
+      return 499;
+    case "sql_error":
       return 500;
   }
 }
@@ -55,7 +56,8 @@ export function routes(services: RecordingServices): Hono<AuthorEnv> {
     );
 
     if (outcome.kind !== "changed" && outcome.kind !== "unchanged") {
-      return c.json({ error: outcome.kind }, statusOf(outcome));
+      // Hono's status type for `c.json` doesn't include 499.
+      return Response.json({ error: outcome.kind }, { status: statusOf(outcome) });
     }
 
     const headers = { ETag: `W/"${outcome.version}"`, "Cache-Control": "private, no-cache" };

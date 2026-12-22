@@ -1,7 +1,6 @@
 // Classifies the errors that pg and Drizzle throw.
-import { DrizzleQueryError } from "drizzle-orm/errors";
-import pg from "pg";
-import { driverError } from "./failure.ts";
+import type pg from "pg";
+import { driverError, isDatabaseError, isDrizzleQueryError } from "./failure.ts";
 
 /** Matches a client or a pool. Both run each statement on one connection. */
 export type Queryable = Pick<pg.ClientBase, "query">;
@@ -58,6 +57,14 @@ const isSocketError = (error: Error): boolean =>
   "code" in error && "syscall" in error && !("path" in error);
 
 /**
+ * Returns true for a plain `Error`, which is an instance of `Error` itself and not of a subclass. pg
+ * and Node's sockets throw a plain `Error` when a connection closes during a statement. The
+ * error from a bug in airway is usually an instance of a subclass, such as `TypeError`.
+ */
+export const isPlainError = (error: unknown): boolean =>
+  error instanceof Error && error.constructor === Error;
+
+/**
  * Returns the name that spans, metrics, and responses use for a thrown error. If Drizzle wrapped the
  * error, returns the name for the original error.
  *
@@ -65,8 +72,8 @@ const isSocketError = (error: Error): boolean =>
  *
  * - the error's `kind`, if it has one
  * - `unavailable`, for a Postgres error or a socket error that means the database is unavailable
- * - `unavailable`, for a Drizzle statement that failed with a non-Postgres error, such as pg's error
- *   for a dropped connection
+ * - `unavailable`, for a Drizzle statement that failed with a plain `Error`, which pg throws for a
+ *   dropped connection
  * - the error's class name, such as `TypeError`, for any other error
  */
 export function errorKind(error: unknown): string {
@@ -79,11 +86,9 @@ export function errorKind(error: unknown): string {
     return typeof cause;
   }
 
-  // pg throws a plain `Error` when a connection drops during a statement.
-  const unavailable =
-    cause instanceof pg.DatabaseError
-      ? UNAVAILABLE.test(cause.code ?? "")
-      : error instanceof DrizzleQueryError || isSocketError(cause);
+  const unavailable = isDatabaseError(cause)
+    ? UNAVAILABLE.test(cause.code ?? "")
+    : (isDrizzleQueryError(error) && isPlainError(cause)) || isSocketError(cause);
 
   return unavailable ? "unavailable" : cause.constructor.name;
 }

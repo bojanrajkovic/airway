@@ -7,7 +7,7 @@ import { ATTR_DB_CLIENT_CONNECTION_POOL_NAME } from "../attributes.ts";
 import type { Logger } from "../logger.ts";
 import { currentSpan } from "../telemetry.ts";
 import { cellTypes } from "./pools.ts";
-import { ConnectionFailed, errorKind } from "./query.ts";
+import { ConnectionFailed, errorKind, isPlainError } from "./query.ts";
 
 export type Statement = { text: string; values?: unknown[] };
 
@@ -43,9 +43,9 @@ export type RunRefused =
 const QUERY_CANCELED = "57014";
 
 /**
- * Returns the `RunRefused` for an error that a statement threw. Throws when the database is
- * unavailable. The error is `ConnectionFailed` if the connection closed, or Postgres's own error
- * otherwise.
+ * Returns the `RunRefused` for a cancelled statement, a timeout, or an error in the SQL or its values.
+ * Throws `ConnectionFailed` if the connection closed. Rethrows any other error unchanged, such as
+ * Postgres's own error when the database is unavailable, or a `TypeError` from a bug in airway.
  */
 export function classify(error: unknown, aborted: boolean): RunRefused {
   if (aborted) {
@@ -70,8 +70,11 @@ export function classify(error: unknown, aborted: boolean): RunRefused {
     return { kind: "sql_error", code: undefined, message: error.message };
   }
 
-  // pg throws a plain `Error` when the connection closes during a statement.
-  throw new ConnectionFailed("connection_lost", { cause: error });
+  if (isPlainError(error)) {
+    throw new ConnectionFailed("connection_lost", { cause: error });
+  }
+
+  throw error;
 }
 
 /**
@@ -94,18 +97,33 @@ export const capRows = <Row>(rows: Row[], cap: number): Capped<Row> =>
 // - 42501: the database user lacks a permission.
 const SERVER_PROBLEM = /^(?:53|58|XX|42501)/v;
 
+// Matches the SQLSTATE codes for broken SQL:
+// - Class 42: a syntax error, or a name that doesn't exist.
+// - Class 3F: a missing schema.
+const BROKEN_SQL = /^(?:42|3F)/v;
+
+type SqlErrorLevel = "error" | "info";
+
 /**
  * Returns the log level for a `sql_error` with this `code`. The level is `error` when
- * `SERVER_PROBLEM` matches the code. For any other code it's `info`, because the caller's own SQL can
- * cause it.
+ * `SERVER_PROBLEM` matches the code, and `brokenSqlLevel` when `BROKEN_SQL` matches it. For any
+ * other code, the level is `info`, because a value in the caller's input can cause the error.
  */
-export const sqlErrorLevel = (code: string | undefined): "error" | "info" =>
-  SERVER_PROBLEM.test(code ?? "") ? "error" : "info";
+export function sqlErrorLevel(
+  code: string | undefined,
+  brokenSqlLevel: SqlErrorLevel,
+): SqlErrorLevel {
+  if (SERVER_PROBLEM.test(code ?? "")) {
+    return "error";
+  }
 
-function logRefused(log: Logger, refused: RunRefused): void {
+  return BROKEN_SQL.test(code ?? "") ? brokenSqlLevel : "info";
+}
+
+function logRefused(log: Logger, refused: RunRefused, brokenSqlLevel: SqlErrorLevel): void {
   switch (refused.kind) {
     case "sql_error":
-      log[sqlErrorLevel(refused.code)](
+      log[sqlErrorLevel(refused.code, brokenSqlLevel)](
         { code: refused.code, reason: refused.message },
         "statement failed",
       );
@@ -243,10 +261,15 @@ export class QueryRunner {
    *
    * `run` logs each `RunRefused` that it returns. When the database is unavailable, it throws
    * without logging, and the code that catches the error logs it.
+   *
+   * `brokenSqlLevel` is the log level for a syntax error or a missing table. It defaults to `error`,
+   * because airway writes most statements itself. Pass `info` when a person or an agent wrote the SQL,
+   * or when the table can be missing.
    */
   async run<const S extends readonly Statement[]>(
     statements: S,
     signal: AbortSignal,
+    { brokenSqlLevel = "error" }: { brokenSqlLevel?: SqlErrorLevel } = {},
   ): Promise<Results<S> | RunRefused> {
     currentSpan().setAttribute(ATTR_DB_CLIENT_CONNECTION_POOL_NAME, this.name);
 
@@ -257,7 +280,7 @@ export class QueryRunner {
         : await transact(client, { statements, signal });
 
     if (outcome.kind !== "ran") {
-      logRefused(this.logger, outcome);
+      logRefused(this.logger, outcome, brokenSqlLevel);
 
       return outcome;
     }

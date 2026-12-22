@@ -88,14 +88,14 @@ async function loadNight(
 `@Traced` and the helpers end a span the same way:
 
 - When the work returns a `sql_error`, `timeout`, or `file_changed` outcome, or its `Promise` resolves to one, the wrapper sets the span's status to error and `error.type` to the outcome's `kind`.
-- When the work returns any other value, including a `cancelled`, `not_found`, or `invalid` outcome, the wrapper leaves the span's status unset. Code that needs to mark its span failed for another outcome sets the span's status and `error.type` itself, as the notes migration does.
+- When the work returns any other value, including a `cancelled`, `not_found`, or `invalid` outcome, the wrapper leaves the span's status unset. Code that needs to mark its span failed for another outcome sets the span's status and `error.type` itself, as the notes migration does. When a night fails to import, the importer and the poller set their spans' status to error and `error.type` to `nights_failed`.
 - When the work throws or its `Promise` rejects, the wrapper sets the span's status to error, records the error's message and stack, sets `error.type`, and rethrows the error. If Drizzle wrapped the error, the wrapper records the original error, because Drizzle's message includes the row's values.
 
 For a thrown error, `error.type` is the name that `errorKind(error)` in `src/db/query.ts` returns. The name is:
 
 - the error's `kind`, if it has one
 - `unavailable`, for a failed connection or a Postgres error that means the database is unavailable
-- `unavailable`, for a Drizzle statement that failed with a non-Postgres error, such as pg's error for a dropped connection
+- `unavailable`, for a Drizzle statement that failed with a plain `Error`, which pg throws for a dropped connection
 - the error's class name, such as `TypeError`, for any other error
 
 The helpers never log; see [Errors](#errors).
@@ -118,7 +118,7 @@ For a key with a variable last part, such as `airway.skipped.<reason>`, the cons
 
 ### Worker traces
 
-Each night worker exports its own spans. Worker threads inherit the main thread's `--import` option, so every worker loads the same `instrument.js` preload.
+Each night worker exports its own spans. Worker threads inherit the main thread's `--import` option, so every worker loads the same `instrument.js` preload. In a worker, the preload registers only the Node runtime instrumentation, because the main thread handles every HTTP request and database query.
 
 - **Parent span.** `compute` opens a `NightWorkers.compute` span and puts its W3C `traceparent` in the task. The worker opens a `computeNight` span as that span's child, so a night's spans join the caller's trace.
 - **Propagator.** `OTEL_PROPAGATORS=none` makes the global propagator a no-op, so `currentTraceparent` and `contextOf` in `telemetry.ts` call `W3CTraceContextPropagator` directly.
@@ -139,10 +139,18 @@ Sample those traces in your collector with tail sampling, which keeps or drops e
 The SDK exports metrics every 60 seconds. Histograms are exponential, so their buckets adapt to the recorded values and instruments leave bucket boundaries unset. Built-in metrics come from the instrumentations:
 
 - `http.server.request.duration` for inbound requests, except probes
-- `db.client.operation.duration` for queries, and each pool's connection counts
+- `db.client.operation.duration` for queries
 - `rpc.server.call.duration` for each tRPC procedure, by procedure and error type ([Server](server.md#trpc))
 - `mcp.server.operation.duration` for each MCP tool call, by tool and error type ([MCP](mcp.md#tools))
 - the Node runtime's event loop delay and utilization, heap, and GC
+
+`createPools` reports three metrics for each pool, and sets `db.client.connection.pool.name` to `write`, `api`, or `agent`:
+
+- `db.client.connection.count`, by `db.client.connection.state`
+- `db.client.connection.pending_requests`
+- `db.client.connection.max`
+
+The pg instrumentation reports these metrics too. It adds the change since its previous reading of the connections, but all pools share that one reading, so its counts for each pool are wrong. A view in `instrument.ts` drops the instrumentation's connection metrics.
 
 airway's own metrics are named `airway.<area>.<name>`, such as `airway.ingest.last_success`, with [semconv units](https://opentelemetry.io/docs/specs/semconv/general/metrics/#instrument-units) (`s`, `By`, `{night}`). Their attributes never carry values from the data, because each distinct value starts a new time series.
 

@@ -166,6 +166,11 @@ describe("readHeader", () => {
       { signals: [{ ...flow, digitalMax: "-32768" }, crc16] },
       { kind: "bad_field", field: "Flow.40ms digital range", value: "-32768 to -32768" },
     ],
+    [
+      "a signal with no samples in a record",
+      { signals: [{ ...flow, samples: "0" }, crc16] },
+      { kind: "bad_field", field: "Flow.40ms samples per record", value: "0" },
+    ],
   ])("rejects %s", (_, overrides, reason) => {
     expect(() => readHeader(file(plain(overrides), 0))).toThrow(new EdfFormatError(reason));
   });

@@ -26,7 +26,9 @@ export class SqlService {
     // A trailing semicolon would end the subquery that wrapStatement puts the text in.
     const sql = text.replace(/[\s;]+$/v, "");
 
-    const outcome = await this.runner.run([{ text: wrapStatement(sql, cap) }], signal);
+    const outcome = await this.runner.run([{ text: wrapStatement(sql, cap) }], signal, {
+      brokenSqlLevel: "info",
+    });
     if (outcome.kind !== "ran") {
       return outcome;
     }

@@ -12,6 +12,7 @@ import {
 /** Builds the error that pg throws for a Postgres error with `code`. */
 function databaseError(message: string, code: string): pg.DatabaseError {
   const error = new pg.DatabaseError(message, message.length, "error");
+  error.severity = "ERROR";
   error.code = code;
 
   return error;
@@ -44,12 +45,19 @@ describe("sqlErrorLevel", () => {
     ["a file that Postgres can't read", "58030", "error"],
     ["corrupt data", "XX001", "error"],
     ["a missing permission", "42501", "error"],
-    ["a missing table", "42P01", "info"],
     ["a division by zero", "22012", "info"],
     ["an attempted write", "25006", "info"],
     ["a value that a parser rejects", undefined, "info"],
-  ])("maps %s (%s) to %s", ([, code, level]) => {
-    expect(sqlErrorLevel(code)).toBe(level);
+  ])("maps %s (%s) to %s for either brokenSqlLevel", ([, code, level]) => {
+    expect([sqlErrorLevel(code, "error"), sqlErrorLevel(code, "info")]).toEqual([level, level]);
+  });
+
+  test.for([
+    ["a syntax error", "42601"],
+    ["a missing table", "42P01"],
+    ["a missing schema", "3F000"],
+  ] as const)("maps %s (%s) to brokenSqlLevel", ([, code]) => {
+    expect([sqlErrorLevel(code, "error"), sqlErrorLevel(code, "info")]).toEqual(["error", "info"]);
   });
 });
 
@@ -118,5 +126,11 @@ describe("classify", () => {
     expect(() => classify(dropped, false)).toThrow(
       new ConnectionFailed("connection_lost", { cause: dropped }),
     );
+  });
+
+  test("throws a TypeError unchanged, because a bug in airway caused it", () => {
+    const bug = new TypeError("x is undefined");
+
+    expect(() => classify(bug, false)).toThrow(bug);
   });
 });

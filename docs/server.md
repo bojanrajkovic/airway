@@ -294,7 +294,7 @@ MCP's `save_finding` calls the findings service directly, so the table lists onl
 
 `age` holds whole years and months. It replaces the birth date, because a name and a birth date together identify a minor. Before the first import, `deviceModel`, `nights`, and `derivedVersion` are null.
 
-The MCP instructions state the same name, age, rule set, and device model ([MCP](mcp.md#instructions)). When airway can't read the imported data, `app.status` returns an error. The instructions tell the agent that the read failed. If the read threw an error, `StatusService.readForAgent` logs it. A missing table (`42P01`) or a missing schema (`3F000`) means that nothing has been imported yet, and any other Postgres error is a failed read.
+The MCP instructions state the same name, age, rule set, and device model ([MCP](mcp.md#instructions)). When airway can't read the imported data, `app.status` returns an error. The instructions tell the agent that the read failed. An MCP client can't connect until the read finishes, so `StatusService.readForAgent` waits 2 seconds at most, the same limit as `/readyz`. `readForAgent` logs a warning when the read takes longer than 2 seconds, and logs the error when the read throws one. A missing table (`42P01`) or a missing schema (`3F000`) means that nothing has been imported yet, and any other Postgres error is a failed read.
 
 ## The web build
 

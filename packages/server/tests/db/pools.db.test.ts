@@ -8,7 +8,7 @@ import { DrizzleQueryError } from "drizzle-orm/errors";
 import { DatabaseError } from "pg";
 import { pino } from "pino";
 import { afterEach, beforeAll, describe, expect } from "vitest";
-import { driverError } from "../../src/db/failure.ts";
+import { driverError, isDatabaseError, isDrizzleQueryError } from "../../src/db/failure.ts";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 import { ConnectionFailed, errorKind } from "../../src/db/query.ts";
 import { instrumentations } from "../../src/instrument.ts";
@@ -204,6 +204,20 @@ describe("errorKind", () => {
     expect(driverError(error)).toBeInstanceOf(Error);
     expect(errorKind(error)).toBe("unavailable");
   });
+});
+
+test("isDrizzleQueryError recognizes only Drizzle's error, and isDatabaseError recognizes only Postgres's error", async ({
+  databaseUrl,
+}) => {
+  const { write } = poolsFor(databaseUrl);
+
+  const error = await failureOf(write.db.execute("select * from no_such_table"));
+  const cause = driverError(error);
+
+  expect(error).toBeInstanceOf(DrizzleQueryError);
+  expect(cause).toBeInstanceOf(DatabaseError);
+  expect([isDrizzleQueryError(error), isDatabaseError(error)]).toEqual([true, false]);
+  expect([isDrizzleQueryError(cause), isDatabaseError(cause)]).toEqual([false, true]);
 });
 
 describe("pg spans", () => {

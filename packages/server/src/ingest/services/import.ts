@@ -1,5 +1,5 @@
 // Runs one import pass over the CPAP data folder, for polls and rebuilds.
-import type { Span } from "@opentelemetry/api";
+import { SpanStatusCode, type Span } from "@opentelemetry/api";
 import type pg from "pg";
 import { FileChecksum, FileKind } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
@@ -19,6 +19,7 @@ import {
   ATTR_AIRWAY_INGEST_STEP,
   ATTR_AIRWAY_INGEST_WRITE,
   ATTR_AIRWAY_TABLE,
+  ATTR_ERROR_TYPE,
   ATTR_OUTCOME,
 } from "../../attributes.ts";
 import { errorKind } from "../../db/query.ts";
@@ -436,7 +437,8 @@ export class Importer {
    * 5. Rewrites the STR.edf tables when STR.edf or Identification.tgt changed.
    * 6. Counts the nights older than STR.edf's first used day.
    *
-   * When a step fails, the pass stops and throws that step's error.
+   * Sets the status of the pass's span to error when any night failed. When a step fails, the pass
+   * stops and throws that step's error.
    */
   private async finishImport(
     pass: ImportPass,
@@ -453,6 +455,11 @@ export class Importer {
       [ATTR_AIRWAY_INGEST_NIGHTS_COMMITTED]: committed.length,
       [ATTR_AIRWAY_INGEST_NIGHTS_FAILED]: failed.length,
     });
+
+    if (failed.length > 0) {
+      pass.span.setStatus({ code: SpanStatusCode.ERROR });
+      pass.span.setAttribute(ATTR_ERROR_TYPE, "nights_failed");
+    }
 
     return { planned: tasks, committed: committed.length, failed, nightsBeforeStr };
   }
