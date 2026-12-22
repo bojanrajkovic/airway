@@ -1,7 +1,13 @@
 import pg from "pg";
 import { describe, expect, test } from "vitest";
 import { ConnectionFailed } from "../../src/db/query.ts";
-import { capRows, classify, wrapStatement, type RunRefused } from "../../src/db/run.ts";
+import {
+  capRows,
+  classify,
+  sqlErrorLevel,
+  wrapStatement,
+  type RunRefused,
+} from "../../src/db/run.ts";
 
 /** Builds the error that pg throws for a Postgres error with `code`. */
 function databaseError(message: string, code: string): pg.DatabaseError {
@@ -29,6 +35,21 @@ describe("capRows", () => {
 
   test("drops the rows past the cap and marks the result truncated", () => {
     expect(capRows([1, 2, 3, 4], 3)).toEqual({ rows: [1, 2, 3], truncated: true });
+  });
+});
+
+describe("sqlErrorLevel", () => {
+  test.for<[string, string | undefined, "error" | "info"]>([
+    ["a full disk", "53100", "error"],
+    ["a file that Postgres can't read", "58030", "error"],
+    ["corrupt data", "XX001", "error"],
+    ["a missing permission", "42501", "error"],
+    ["a missing table", "42P01", "info"],
+    ["a division by zero", "22012", "info"],
+    ["an attempted write", "25006", "info"],
+    ["a value that a parser rejects", undefined, "info"],
+  ])("maps %s (%s) to %s", ([, code, level]) => {
+    expect(sqlErrorLevel(code)).toBe(level);
   });
 });
 

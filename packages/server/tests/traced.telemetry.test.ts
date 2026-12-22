@@ -22,6 +22,8 @@ function onlySpan(): ReadableSpan {
 
 class PoolExhausted extends Error {}
 
+type TimedOut = { kind: "timeout" };
+
 class Nights {
   private readonly count = 3;
 
@@ -45,6 +47,11 @@ class Nights {
     });
 
     return { then: async (onResolve, onReject) => await settled.then(onResolve, onReject) };
+  }
+
+  @Traced()
+  outcome(): TimedOut {
+    return { kind: "timeout" };
   }
 
   @Traced("nights.load")
@@ -97,6 +104,13 @@ describe("Traced", () => {
     new Nights().load();
 
     expect(onlySpan().name).toBe("nights.load");
+  });
+
+  it("marks the span failed when the method returns a timeout", () => {
+    expect(new Nights().outcome()).toEqual({ kind: "timeout" });
+
+    expect(onlySpan().status.code).toBe(SpanStatusCode.ERROR);
+    expect(onlySpan().attributes["error.type"]).toBe("timeout");
   });
 
   it("records a thrown error's class and message, and rethrows the error", () => {

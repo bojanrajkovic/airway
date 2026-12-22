@@ -46,6 +46,13 @@ describe("inSpan", () => {
     expect(span.attributes["error.type"]).toBeUndefined();
   });
 
+  it("marks the span failed when the work returns a timeout", () => {
+    expect(inSpan("work", () => ({ kind: "timeout" }))).toEqual({ kind: "timeout" });
+
+    expect(onlySpan().status.code).toBe(SpanStatusCode.ERROR);
+    expect(onlySpan().attributes["error.type"]).toBe("timeout");
+  });
+
   it("records unavailable as error.type when the database connection fails", () => {
     expect(() =>
       inSpan("work", () => {
@@ -114,6 +121,28 @@ describe("inSpanAsync", () => {
     expect(await inSpanAsync("work", async () => await Promise.resolve(42))).toBe(42);
     expect(onlySpan().status.code).toBe(SpanStatusCode.UNSET);
   });
+
+  it.each(["sql_error", "timeout", "file_changed"])(
+    "marks the span failed when the Promise resolves to an outcome of kind %s",
+    async (kind) => {
+      expect(await inSpanAsync("work", async () => await Promise.resolve({ kind }))).toEqual({
+        kind,
+      });
+
+      expect(onlySpan().status.code).toBe(SpanStatusCode.ERROR);
+      expect(onlySpan().attributes["error.type"]).toBe(kind);
+    },
+  );
+
+  it.each(["cancelled", "not_found", "invalid", "ran"])(
+    "leaves the span's status unset when the Promise resolves to an outcome of kind %s",
+    async (kind) => {
+      await inSpanAsync("work", async () => await Promise.resolve({ kind }));
+
+      expect(onlySpan().status.code).toBe(SpanStatusCode.UNSET);
+      expect(onlySpan().attributes["error.type"]).toBeUndefined();
+    },
+  );
 
   it("records a rejected Promise's error and rejects with it", async () => {
     const failed = new ConnectionFailed("connect_failed", { cause: new Error("refused") });

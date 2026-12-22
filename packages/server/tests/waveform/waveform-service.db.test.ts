@@ -58,7 +58,7 @@ async function service(databaseUrl: string): Promise<WaveformService> {
 
   const { folder, config } = testCore();
 
-  return new WaveformService(new QueryRunner(pools.api, "api", logger), folder, config);
+  return new WaveformService(new QueryRunner(pools.api, "api", logger), folder, config, logger);
 }
 
 afterAll(async () => {

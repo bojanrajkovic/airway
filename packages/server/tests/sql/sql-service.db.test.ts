@@ -157,14 +157,13 @@ describe("SqlService.run", () => {
     });
   });
 
-  test("leaves the span's status unset for a statement that Postgres rejects", async ({
-    databaseUrl,
-  }) => {
+  test("marks the span failed for a statement that Postgres rejects", async ({ databaseUrl }) => {
     const sql = service(databaseUrl);
 
     await sql.run("select nothing", options());
 
     const [span] = spans.getFinishedSpans().filter(({ name }) => name === "SqlService.run");
-    expect(span?.status.code).toBe(SpanStatusCode.UNSET);
+    expect(span?.status.code).toBe(SpanStatusCode.ERROR);
+    expect(span?.attributes["error.type"]).toBe("sql_error");
   });
 });
