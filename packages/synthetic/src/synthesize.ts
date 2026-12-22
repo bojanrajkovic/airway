@@ -36,7 +36,7 @@ import {
   strFile,
   type SyntheticFileError,
 } from "./files.ts";
-import type { SyntheticNight } from "./model.ts";
+import { isNightStrLabel, type SyntheticNight } from "./model.ts";
 import { Patient } from "./patients.ts";
 import { breathPeaks, breaths } from "./signals.ts";
 
@@ -151,7 +151,9 @@ function usedDay(night: SyntheticNight, zone: string): UsedStrDay {
     ...maskSlots(night, zone),
     maskEvents: night.str["MaskEvents"],
     signals: Object.fromEntries(
-      STR_NIGHT_COLUMNS.map(([label, column]) => [column, value(night.str[label])]),
+      STR_NIGHT_COLUMNS.flatMap(([label, column]) =>
+        isNightStrLabel(label) ? [[column, value(night.str[label])]] : [],
+      ),
     ),
     settings: Object.fromEntries(
       STR_SETTINGS.map(([label, setting]) => [setting, value(night.str[label])]),

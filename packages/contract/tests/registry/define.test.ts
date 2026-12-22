@@ -28,7 +28,7 @@ describe("sql", () => {
 
 describe("a column's SQL", () => {
   it("is undefined for a column read directly from its table", () => {
-    expect(signal("leak", "Leak.").sql).toBeUndefined();
+    expect(signal("pld", "Leak.2s", "leak", "Leak.").sql).toBeUndefined();
     expect(metric("duration", { unit: "s", decimals: 1 }, "Length.").sql).toBeUndefined();
   });
 
@@ -41,7 +41,7 @@ describe("a column's SQL", () => {
 
 describe("operationsFor", () => {
   it.each([
-    ["a metric", signal("leak", "Leak."), ["=", "!=", ">", ">=", "<", "<="]],
+    ["a metric", signal("pld", "Leak.2s", "leak", "Leak."), ["=", "!=", ">", ">=", "<", "<="]],
     ["a timestamp", time("ts", "timestamp", "When."), ["=", "!=", ">", ">=", "<", "<="]],
     [
       "an integer",

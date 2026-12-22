@@ -26,7 +26,7 @@ export type DerivedSchema = "derived" | "derived_next";
 // Returns the names of the dataset's columns that ingest reads from EDF files.
 const signals = ({ columns }: Dataset): string[] =>
   columns
-    .filter((column) => column.role === "metric" && column.unit === "from_header")
+    .filter((column) => column.role === "metric" && column.recorded !== null)
     .map(({ name }) => name);
 
 const oneOf = (column: string, values: readonly string[]): string =>

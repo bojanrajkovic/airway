@@ -1,3 +1,4 @@
+import type { AIRSENSE, DataLabel } from "@airway/edf/airsense";
 import { valuesOf } from "../enum.ts";
 import type { ColumnUnit } from "./units.ts";
 
@@ -76,12 +77,34 @@ export enum Combine {
   Mean = "mean",
 }
 
+/** Lists the `AIRSENSE` file types that a `signal` column can come from. */
+export type SignalFile = "pld" | "str";
+
+/** Identifies an EDF signal by its `AIRSENSE` file type and its label. */
+export type Recorded<K extends SignalFile = SignalFile> = {
+  [File in K]: { file: File; label: DataLabel<(typeof AIRSENSE)[File]> };
+}[K];
+
 export type MetricColumn = Described & {
   role: "metric";
   kind: "number";
+  /**
+   * Identifies the EDF signal that ingest reads the column's values from. It's null for a column that
+   * airway computes.
+   */
+  recorded: Recorded | null;
   /** `from_header` means the unit comes from the signal's EDF header, through `COLUMN_UNITS`. */
   unit: ColumnUnit | "from_header";
 };
+
+/**
+ * Describes the metric column that `signal` returns. Its `name` has a literal type, and its
+ * `recorded` is never null.
+ */
+export type SignalColumn<K extends SignalFile, N extends string> = Omit<
+  MetricColumn,
+  "name" | "recorded"
+> & { name: N; recorded: Recorded<K> };
 
 /**
  * Adds `combine` to a metric of the `nights` dataset. Only nights are combined into weeks and
@@ -106,13 +129,19 @@ export type Dataset = {
  * Builds a metric column for a value that the machine recorded. Its unit comes from `COLUMN_UNITS`
  * in `signals.ts`.
  */
-export function signal(name: string, description: string): MetricColumn {
+export function signal<K extends SignalFile, const N extends string>(
+  file: K,
+  label: DataLabel<(typeof AIRSENSE)[K]>,
+  name: N,
+  description: string,
+): SignalColumn<K, N> {
   return {
     name,
     description,
     role: "metric",
     kind: "number",
     unit: "from_header",
+    recorded: { file, label },
   };
 }
 
@@ -123,7 +152,15 @@ export function metric(
   description: string,
   columnSql?: TrustedSql,
 ): MetricColumn {
-  return { name, description, ...computed(columnSql), role: "metric", kind: "number", unit };
+  return {
+    name,
+    description,
+    ...computed(columnSql),
+    role: "metric",
+    kind: "number",
+    unit,
+    recorded: null,
+  };
 }
 
 export function dimension(

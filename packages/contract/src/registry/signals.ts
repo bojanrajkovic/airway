@@ -7,6 +7,8 @@ import {
   type EdfFileType,
 } from "@airway/edf/airsense";
 import type { Column } from "./define.ts";
+import { nights } from "./nights.ts";
+import { SAMPLE_SIGNALS, type SampleName } from "./samples.ts";
 import { decimalsForStep, type ColumnUnit } from "./units.ts";
 
 /**
@@ -19,61 +21,22 @@ type LabelColumns<F extends EdfFileType> = readonly (readonly [
   name: string,
 ])[];
 
-/** Pairs each PLD signal with its column in the `samples` dataset. */
-export const PLD_SAMPLE_COLUMNS = [
-  ["MaskPress.2s", "mask_pressure"],
-  ["Press.2s", "pressure"],
-  ["EprPress.2s", "epr_pressure"],
-  ["Leak.2s", "leak"],
-  ["RespRate.2s", "respiratory_rate"],
-  ["TidVol.2s", "tidal_volume"],
-  ["MinVent.2s", "minute_ventilation"],
-  ["Snore.2s", "snore"],
-  ["FlowLim.2s", "flow_limitation"],
-] as const satisfies LabelColumns<typeof AIRSENSE.pld>;
+/**
+ * Pairs each PLD signal with its column in the `samples` dataset. The pairs are in the same order as
+ * the dataset's columns.
+ */
+export const PLD_SAMPLE_COLUMNS: readonly (readonly [
+  label: DataLabel<typeof AIRSENSE.pld>,
+  name: SampleName,
+])[] = SAMPLE_SIGNALS.map(({ recorded, name }) => [recorded.label, name]);
 
 /** Pairs each STR signal that airway stores per night with its column in the `nights` dataset. */
-export const STR_NIGHT_COLUMNS = [
-  ["MaskEvents", "mask_events"],
-  // Duration stores mask-on time, and OnDuration stores machine-on time.
-  ["Duration", "usage"],
-  ["OnDuration", "machine_on"],
-  ["AmbHumidity.50", "ambient_humidity_p50"],
-  ["HumTemp.50", "humidifier_temperature_p50"],
-  ["HTubeTemp.50", "tube_temperature_p50"],
-  ["HTubePow.50", "tube_power_p50"],
-  ["HumPow.50", "humidifier_power_p50"],
-  ["MaskPress.50", "mask_pressure_p50"],
-  ["MaskPress.95", "mask_pressure_p95"],
-  ["MaskPress.Max", "mask_pressure_max"],
-  ["TgtIPAP.50", "target_ipap_p50"],
-  ["TgtIPAP.95", "target_ipap_p95"],
-  ["TgtIPAP.Max", "target_ipap_max"],
-  ["TgtEPAP.50", "target_epap_p50"],
-  ["TgtEPAP.95", "target_epap_p95"],
-  ["TgtEPAP.Max", "target_epap_max"],
-  ["Leak.50", "leak_p50"],
-  ["Leak.95", "leak_p95"],
-  ["Leak.70", "leak_p70"],
-  ["Leak.Max", "leak_max"],
-  ["MinVent.50", "minute_ventilation_p50"],
-  ["MinVent.95", "minute_ventilation_p95"],
-  ["MinVent.Max", "minute_ventilation_max"],
-  ["RespRate.50", "respiratory_rate_p50"],
-  ["RespRate.95", "respiratory_rate_p95"],
-  ["RespRate.Max", "respiratory_rate_max"],
-  ["TidVol.50", "tidal_volume_p50"],
-  ["TidVol.95", "tidal_volume_p95"],
-  ["TidVol.Max", "tidal_volume_max"],
-  ["AHI", "ahi"],
-  ["HI", "hi"],
-  ["AI", "ai"],
-  ["OAI", "oai"],
-  ["CAI", "cai"],
-  ["UAI", "uai"],
-  ["RIN", "rin"],
-  ["CSR", "csr"],
-] as const satisfies LabelColumns<typeof AIRSENSE.str>;
+export const STR_NIGHT_COLUMNS: LabelColumns<typeof AIRSENSE.str> = nights.columns.flatMap(
+  (column) =>
+    column.role === "metric" && column.recorded?.file === "str"
+      ? [[column.recorded.label, column.name] as const]
+      : [],
+);
 
 /** Resolves to the labels of STR.edf's settings, which all start with `S.`. */
 export type StrSetting = Extract<DataLabel<typeof AIRSENSE.str>, `S.${string}`>;

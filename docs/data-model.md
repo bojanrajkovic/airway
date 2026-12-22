@@ -32,7 +32,7 @@ A dataset is a list of columns, and each column is described once, in `@airway/c
 
 | Function | Role | For |
 |---|---|---|
-| `signal(name, description)` | metric | A value the machine recorded. Its unit comes from the AirSense table ([Units](#units)) |
+| `signal(file, label, name, description)` | metric | A value the machine recorded. `file` and `label` identify its EDF signal, and its unit comes from the AirSense table ([Units](#units)) |
 | `metric(name, unit, description)` | metric | A value airway computes, in a unit airway chooses |
 | `dimension(name, kind, description)` | dimension | An integer or boolean to filter and group by |
 | `enumeration(name, values, description)` | dimension | One of a fixed list of spelled-out values |
