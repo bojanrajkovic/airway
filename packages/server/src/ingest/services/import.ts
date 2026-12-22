@@ -5,7 +5,6 @@ import type pg from "pg";
 import {
   derivedIndexStatements,
   derivedKeyStatements,
-  type DerivedSchema,
   type TableStatement,
 } from "@airway/contract/derived/ddl";
 import { rebuildPercentilesPart } from "@airway/contract/derived/percentiles";
@@ -61,21 +60,26 @@ export type ImportError =
   | QueryError;
 
 /**
- * Defines the schema that a pass writes to and the connections that it uses. `client` holds the
- * advisory lock, and each night write uses a connection from `pool`.
+ * The target of one import pass. `schema` is the schema that the pass writes to, and it determines
+ * whether the pass is a poll or a rebuild. `client` holds the advisory lock, and each night write
+ * uses a connection from `pool`.
+ *
+ * - `derived`: a poll. The pass plans only the nights whose files differ from `imported`, which lists
+ *   the `files` rows. `seen` stores what earlier polls found for each path. A new file version counts
+ *   as first seen at `now`.
+ * - `derived_next`: a rebuild. The pass plans every night that has ready files. A new file
+ *   version counts as first seen at the file's `lastChanged` time.
  */
-export type ImportTarget = { client: pg.ClientBase; pool: pg.Pool; schema: DerivedSchema };
-
-/**
- * Describes the file versions that a pass compares its scan with. `imported` lists the `files`
- * rows, and `seen` stores what earlier scans found for each path. `since` returns the time at which
- * a new file version counts as first seen.
- */
-export type ImportState = {
-  imported: readonly ImportedFile[];
-  seen: Map<string, SeenFile>;
-  since: (file: ScannedFile) => Temporal.Instant;
-};
+export type ImportTarget =
+  | {
+      schema: "derived";
+      client: pg.ClientBase;
+      pool: pg.Pool;
+      imported: readonly ImportedFile[];
+      seen: Map<string, SeenFile>;
+      now: Temporal.Instant;
+    }
+  | { schema: "derived_next"; client: pg.ClientBase; pool: pg.Pool };
 
 /**
  * Returns the earlier of `file`'s mtime and ctime, which a rebuild uses as the time the file last
@@ -102,7 +106,10 @@ export type ImportSteps = {
 };
 
 /** Collects the connections, logger, and span that every step of one import pass uses. */
-export type ImportPass = ImportTarget & { logger: Logger; span: Span };
+type ImportPass = Pick<ImportTarget, "schema" | "client" | "pool"> & {
+  logger: Logger;
+  span: Span;
+};
 
 /** Groups the plan, file states, and STR.edf that the steps after planning read. */
 type Planned = { plan: NightPlan; states: FileStates; str: StrFile };
@@ -110,7 +117,7 @@ type Planned = { plan: NightPlan; states: FileStates; str: StrFile };
 type NightOutcomes = { committed: Temporal.PlainDate[]; failed: Temporal.PlainDate[] };
 
 /** Describes what `loadNights` did. `tasks` counts the nights it planned. */
-export type LoadedNights =
+type LoadedNights =
   | { kind: "str_not_ready" }
   | { kind: "loaded"; planned: Planned; tasks: number; outcomes: NightOutcomes };
 
@@ -238,57 +245,51 @@ export class Importer {
   ) {}
 
   /**
-   * Runs one import pass into `target.schema` by calling `loadNights`, `recomputePercentiles`, and
-   * `finishImport`. A poll calls it. A rebuild calls `loadNights`, `finishTables`, and
-   * `finishImport` itself, because it also has to build the indexes and add the foreign keys.
+   * Runs one import pass into `target.schema` and records the pass's duration. After the nights are
+   * loaded, a poll uses `target.client` to recompute the percentiles for the weeks and months of the
+   * committed nights. A rebuild uses connections from `target.pool` to build the indexes, add the
+   * foreign keys, and fill every percentile. `logger` is the logger of the poll or rebuild that runs
+   * the pass.
    */
-  importFolder(
-    target: ImportTarget,
-    state: ImportState,
-    logger: Logger,
-  ): ResultAsync<ImportSummary, ImportError> {
-    return this.importPass(target, logger, (pass) =>
-      this.loadNights(pass, state)
-        .andThen((loaded) => this.recomputePercentiles(pass, loaded).map(() => loaded))
+  @Traced()
+  importFolder(target: ImportTarget, logger: Logger): ResultAsync<ImportSummary, ImportError> {
+    const { schema, client, pool } = target;
+    const log = logger.child({ module: "Importer", schema });
+    const pass: ImportPass = { schema, client, pool, logger: log, span: currentSpan() };
+    const record = (outcome: Outcome, seconds: number): void => {
+      this.importDuration.record(seconds, { [ATTR_OUTCOME]: outcome });
+    };
+
+    const fillPercentiles = (loaded: LoadedNights): ResultAsync<void, WriteError | QueryError> =>
+      schema === "derived" ? this.recomputePercentiles(pass, loaded) : this.finishTables(pass);
+
+    return timed(record, () =>
+      this.loadNights(pass, target)
+        .andThen((loaded) => fillPercentiles(loaded).map(() => loaded))
         .andThen((loaded) => this.finishImport(pass, loaded)),
     );
   }
 
   /**
-   * Runs `run` as one import pass into `target.schema`, and records the pass's duration. `logger` is
-   * the logger of the poll or rebuild that runs the pass.
-   */
-  @Traced()
-  importPass(
-    target: ImportTarget,
-    logger: Logger,
-    run: (pass: ImportPass) => ResultAsync<ImportSummary, ImportError>,
-  ): ResultAsync<ImportSummary, ImportError> {
-    const log = logger.child({ module: "Importer", schema: target.schema });
-    const span = currentSpan();
-    const record = (outcome: Outcome, seconds: number): void => {
-      this.importDuration.record(seconds, { [ATTR_OUTCOME]: outcome });
-    };
-
-    return timed(record, () => run({ ...target, logger: log, span }));
-  }
-
-  /**
    * Runs the first steps of an import pass:
    *
-   * 1. Scans the CPAP data folder and checks each file's version against `seen`. `since` returns the
-   *    time at which a new version counts as first seen.
-   * 2. Plans the nights whose ready files differ from `imported`.
+   * 1. Scans the CPAP data folder and checks which files are ready.
+   * 2. Plans the nights whose ready files differ from the imported files. A rebuild starts with no
+   *    imported files, so it plans every night that has ready files.
    * 3. Reads STR.edf, computes each planned night on the night workers, and writes it.
    *
    * Records a failed night and continues. Returns `str_not_ready` without planning when STR.edf isn't
    * ready, because the planner waits for STR.edf before it plans any night.
    */
-  loadNights(
+  private loadNights(
     pass: ImportPass,
-    { imported, seen, since }: ImportState,
+    target: ImportTarget,
   ): ResultAsync<LoadedNights, ImportError> {
     const { scanner, versions } = this.steps;
+    const { imported, seen, since } =
+      target.schema === "derived"
+        ? { imported: target.imported, seen: target.seen, since: () => target.now }
+        : { imported: [], seen: new Map<string, SeenFile>(), since: lastChanged };
 
     return scanner
       .scan()
@@ -356,7 +357,7 @@ export class Importer {
    * percentile statements scan `samples` by night, so they run after its indexes exist.
    */
   @Traced()
-  finishTables(pass: ImportPass): ResultAsync<void, QueryError> {
+  private finishTables(pass: ImportPass): ResultAsync<void, QueryError> {
     const { pool, schema } = pass;
     const sqlOf = (statements: readonly TableStatement[], samples: boolean): string[] =>
       statements.filter(({ table }) => (table === "samples") === samples).map(({ sql }) => sql);
@@ -395,7 +396,10 @@ export class Importer {
    *
    * When a step fails, the pass stops and returns that step's error.
    */
-  finishImport(pass: ImportPass, loaded: LoadedNights): ResultAsync<ImportSummary, ImportError> {
+  private finishImport(
+    pass: ImportPass,
+    loaded: LoadedNights,
+  ): ResultAsync<ImportSummary, ImportError> {
     if (loaded.kind === "str_not_ready") {
       return okAsync({ planned: 0, committed: 0, failed: [], nightsBeforeStr: null });
     }

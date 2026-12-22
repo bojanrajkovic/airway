@@ -52,7 +52,7 @@ stateDiagram-v2
 ```
 
 - A file waits until its size and ctime have held for 2 minutes, measured on airway's clock. `checkReadiness`, a pure function, decides whether a file has waited long enough.
-- `since(file)` returns the time at which a new size and ctime count as first seen. A poll passes `() => now`, so the 2 minutes start when the poll first sees the version. A rebuild passes `lastChanged(file)`, the earlier of the file's mtime and ctime, so a file that changed more than 2 minutes ago is ready on the first check. Copying the folder resets every ctime to the time of the copy. A copy that preserves file times writes each file's data and then sets the copy's mtime to the original's. A fresh copy of an old card therefore rebuilds at once. A file still being written has a current mtime and waits. A copy from a host with a skewed clock can set an mtime in the future. `lastChanged` then returns ctime.
+- The 2 minutes start at the time a new size and ctime count as first seen. For a poll, that's the poll's start time. A rebuild uses `lastChanged(file)`, which returns the earlier of the file's mtime and ctime, so a file that changed more than 2 minutes ago is ready on the first check. Copying the folder resets every ctime to the time of the copy. A copy that preserves file times writes each file's data and then sets the copy's mtime to the original's. A fresh copy of an old card therefore rebuilds at once. A file still being written has a current mtime and waits. A copy from a host with a skewed clock can set an mtime in the future. `lastChanged` then returns ctime.
 - `FileVersions.check` reads a file's header through `EdfFiles.readHeader` only when the file's size or ctime changed, and the size check then decides whether the file is ready or rejected. Identification.tgt and `.crc` files aren't EDF, so `FileVersions.check` skips the header read, and they're ready once their size and ctime have held for 2 minutes.
 - When an I/O error (`read_failed`) stops a header read, `FileVersions.check` logs the error and reads the header again on the next poll, and the 2-minute wait keeps running. A file whose header won't parse is rejected as `unreadable` until the file changes, because parsing the same bytes would fail the same way.
 - A rejected file is logged once per version at `warn`, with its path, reason, size, declared records, and records on disk.
@@ -72,7 +72,7 @@ After a restart, `seen` starts empty. Without the `files` rows, the first poll w
 - When a night also has a file that doesn't match, such as a new file or a rejected one, `FileVersions.check` reads the headers of the night's matched files and lists those files in `ready` with their rows' hashes. The new file waits 2 minutes as usual.
 - STR.edf and Identification.tgt are never `unchanged`, because the planner reads STR.edf's header on every poll. A matched root file is ready at once with its row's hash.
 - When the files' ctimes differ from their rows', every file is new to `FileVersions.check`, and the first two polls read every header and hash every file.
-- A rebuild passes an empty `imported`.
+- For a rebuild, `imported` is empty.
 
 Ingest hasn't read an `unchanged` file's header, and `UnchangedFile` omits the `edf` field, so the planner can't build a night's task from it. The planner plans only nights that have a new or changed ready file, so it never plans an unchanged night.
 
@@ -405,39 +405,47 @@ If a statement fails, the transaction rolls back and the night keeps its previou
 
 ## Import pass
 
-`Importer.importFolder({ client, pool, schema }, { imported, seen, since }, logger)` runs one import pass into `schema`. Polls run it against `derived`, with `imported` read from the `files` table.
+`Importer.importFolder(target, logger)` runs one import pass over the CPAP data folder. `target.schema` decides what kind of pass runs:
 
-A pass runs in three parts. `loadNights(pass, { imported, seen, since })` runs the steps up to and including the night writes. `recomputePercentiles(pass, loaded)` recomputes the percentiles of the nights that committed. `finishImport(pass, loaded)` runs the steps after the percentiles. `importFolder` runs the three in order inside `importPass`, which opens the pass's span and records the pass's duration. A [rebuild](#rebuild) calls `importPass` and runs `loadNights`, `finishTables`, and `finishImport` itself. `finishTables` builds the indexes, adds the foreign keys, and fills the percentiles on several connections. The rebuild's pass writes to `derived_next` and starts with an empty `imported`.
+| | `derived` (a poll) | `derived_next` (a [rebuild](#rebuild)) |
+|---|---|---|
+| Nights planned | Nights whose files differ from `target.imported`, the rows of the `files` table | Every night with ready files |
+| When a new file version counts as first seen | `target.now`, the poll's start time | The file's `lastChanged` time |
+| Percentiles | Recomputed for the weeks and months of the committed nights, on `target.client` | Filled for every week and month, on several connections from `target.pool`, after the indexes are built |
 
 ```mermaid
 flowchart TD
-  scan["FolderScanner.scan"] --> versions["FileVersions.check(seen, since)"]
-  versions --> plan["planNights(imported)"]
+  scan["FolderScanner.scan"] --> versions["FileVersions.check"]
+  versions --> plan["planNights"]
   plan --> strReady{STR.edf ready?}
-  strReady -- no --> done[finishImport returns a summary, nightsBeforeStr null]
+  strReady -- no --> done["return ImportSummary, nightsBeforeStr null"]
   strReady -- yes --> str[read STR.edf] --> tasks[planTasks]
   tasks --> nights["night workers compute each task; writeNight writes on 4 connections"]
-  nights -- "loadNights ends" --> pct[recomputePercentiles: writePercentiles for committed nights]
-  pct -- "finishImport starts" --> strTables{"rewriteStrTables and Identification.tgt ready?"}
+  nights --> schema{target.schema}
+  schema -- derived --> pct["writePercentiles for committed nights"] --> strTables
+  schema -- derived_next --> tables["finishTables: indexes, foreign keys, every percentile"] --> strTables
+  strTables{"rewriteStrTables and Identification.tgt ready?"}
   strTables -- yes --> writeStr["Identification.read, StrWriter.write"] --> history
   strTables -- no --> history["StrWriter.checkHistory"]
   history --> summary[return ImportSummary]
 ```
 
-- `importFolder` opens one connection from `pool` per night, up to 4, and writes the nights on them at once. Each connection takes the next night when its previous write finishes. Every other statement runs on `client`, the session that holds the advisory lock. Each night commits in its own transaction, so the order of the writes doesn't matter. `importFolder` keeps at most twice `AIRWAY_INGEST_WORKERS` nights computing or waiting for their write, and starts the next night's compute when a connection claims a night. Computes finish faster than writes. Without the cap, every result reaches the main thread early, and the main thread spends its time decoding results and collecting garbage instead of driving the writes.
+- `importFolder` opens one connection from `pool` per night, up to 4, and writes the nights on them at once. Each connection takes the next night when its previous write finishes. A rebuild's index, foreign key, and percentile statements also run on connections from `pool`. Every other statement runs on `client`, the session that holds the advisory lock. Each night commits in its own transaction, so the order of the writes doesn't matter. `importFolder` keeps at most twice `AIRWAY_INGEST_WORKERS` nights computing or waiting for their write, and starts the next night's compute when a connection claims a night. Computes finish faster than writes. Without the cap, every result reaches the main thread early, and the main thread spends its time decoding results and collecting garbage instead of driving the writes.
 - When a night's compute or write fails, `importFolder` logs the error at `warn`, lists the night in `failed`, and continues with the other nights. Ingest writes `files` rows only for nights that commit, so the next poll plans the failed night again.
-- `importFolder` skips `writePercentiles` when no night committed.
-- When `writePercentiles` fails, `importFolder` deletes the committed nights' `files` rows before it returns the error. The next poll then imports those nights again and retries the recompute.
+- A poll skips `writePercentiles` when no night committed.
+- A rebuild runs `finishTables` even when STR.edf isn't ready. The tables are empty then, and the rebuild fails with `str_not_ready` afterward.
+- When `writePercentiles` fails in a poll, `importFolder` deletes the committed nights' `files` rows before it returns the error. The next poll then imports those nights again and retries the recompute.
 - A failure in any of these steps ends the pass and returns its error:
   - scanning the folder
   - reading STR.edf or Identification.tgt
-  - `writePercentiles`
+  - `writePercentiles` in a poll
+  - a rebuild's index, foreign key, or percentile statements
   - `StrWriter.write`
   - `StrWriter.checkHistory`
 
 `ImportSummary` counts the nights planned and committed, lists the nights that failed, and includes the count that `StrWriter.checkHistory` returns. That count is null when STR.edf isn't ready, because the planner then holds back every night.
 
-The pass runs in an `Importer.importPass` span with `airway.ingest.nights_planned`, `airway.ingest.nights_unused`, `airway.ingest.nights_committed`, and `airway.ingest.nights_failed`. `importFolder` reads STR.edf in an `Importer.readStrFile` span. `importFolder` logs the unused nights at `debug`. [Observability](observability.md#metrics) lists the metrics that `Importer` records.
+The pass runs in an `Importer.importFolder` span with `airway.ingest.nights_planned`, `airway.ingest.nights_unused`, `airway.ingest.nights_committed`, and `airway.ingest.nights_failed`. `importFolder` reads STR.edf in an `Importer.readStrFile` span. `importFolder` logs the unused nights at `debug`. [Observability](observability.md#metrics) lists the metrics that `Importer` records.
 
 ## Polling
 
@@ -463,11 +471,11 @@ flowchart TD
 
 - Each poll takes the lock with `withAdvisoryLock` in try mode, on a client from the write pool. When a rebuild or a notes migration holds the lock, the poll ends with the outcome `skipped`, and the loop polls again 10 seconds later. The startup notes migration holds the lock for a few milliseconds while the first poll runs, so without the 10-second retry, a restart would delay the first import by 5 minutes.
 - With the lock held, the poll reads `derived.meta` through `readMeta`. When `derived.meta` stores a different `derived_version`, the poll ends as `version_mismatch` and skips the import. The check matters during a rolling update. The old pod keeps polling for a few seconds after the new pod swaps in its rebuild. Without the check, the old pod would write rows scored by the old code. When `meta` is missing or has no row, the poll ends as `derived_empty`. The loop then goes back to the starting phase, and the next pass rebuilds `derived`. A Postgres crash or failover empties `meta`, along with every other UNLOGGED table, while airway keeps running. Both outcomes leave `last_success` unchanged.
-- The poll reads `imported` from the `files` table on the client that holds the lock. It passes `since: () => now`, so the 2-minute readiness wait for a new file version starts at the poll that first scans it. The `Poller` creates one `seen` map, and every poll reuses it. A `derived_empty` poll clears `seen`, because a night that fails in the rebuild that follows has no `files` rows. If that night's files stayed in `seen`, later polls would treat them as unchanged and never import the night.
+- The poll reads `imported` from the `files` table on the client that holds the lock. It passes the poll's start time as `now`, so the 2-minute readiness wait for a new file version starts at the poll that first scans it. The `Poller` creates one `seen` map, and every poll reuses it. A `derived_empty` poll clears `seen`, because a night that fails in the rebuild that follows has no `files` rows. If that night's files stayed in `seen`, later polls would treat them as unchanged and never import the night.
 - A poll succeeds when STR.edf is ready and `importFolder` returns a summary with an empty `failed` list. An idle poll, where every ready file is already imported, also succeeds. A poll that finds STR.edf not ready ends as `waiting`, because the planner defers every night until STR.edf is ready. After a successful poll, the poller records the poll's start time in the `airway.ingest.last_success` gauge. While STR.edf stays unreadable, the gauge's value falls further behind the current time.
 - The poller logs a warning when `nightsBeforeStr`, the count of nights older than STR.edf's first used day, is above 0 and differs from the last poll's count. A rebuild doesn't reset the last count.
 - When a poll throws, the loop logs the error at `error` and polls again 5 minutes later.
-- The poll runs in a `Poller.poll` span with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. `importFolder` sets the night-count attributes on its `Importer.importPass` span, which is a child of `Poller.poll`. Only a poll that returns an error, such as a failed query, sets the span's status to error. A skipped poll's span ends with an unset status.
+- The poll runs in a `Poller.poll` span with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. `importFolder` sets the night-count attributes on its `Importer.importFolder` span, which is a child of `Poller.poll`. Only a poll that returns an error, such as a failed query, sets the span's status to error. A skipped poll's span ends with an unset status.
 - Each poll logs through a child logger with a `poll` number that counts up from 1 and keeps counting after a rebuild. Skipped, waiting, and idle polls log only at `debug`.
 
 ## Rebuild
@@ -494,12 +502,12 @@ sequenceDiagram
 
 1. It scans the folder and counts the nights in `derived` whose DATALOG folder is missing. When the count is above 0 and `allowDroppedNights` is false, it fails with `nights_dropped`. Ingest keeps a night's rows after its files leave the folder ([Planning](#planning)), so without this check a rebuild would delete every night whose folder is gone. The check runs first, so a rebuild with dropped nights fails within seconds.
 2. It drops any `derived_old` or `derived_next` that a crashed rebuild left behind, and creates `derived_next`'s tables with `derivedTables`. The rebuild adds the indexes and the foreign keys after the load. Building an index over the loaded rows costs less than updating it on every insert, and checking every row's key in one pass costs less than checking each row as it's inserted. `writeNight`'s delete relies on the keys to cascade to `samples` and `breaths`. During a rebuild, that delete runs against empty tables, because a rebuild writes each night once.
-3. It runs `loadNights` into `derived_next` with an empty `imported` and a new `seen` map, and passes `lastChanged` as `since`. A file whose `lastChanged` time is more than 2 minutes old is ready at once. The rebuild leaves out a night with a newer file, and the next poll imports it.
-4. It builds the indexes, adds the foreign keys, and fills `period_percentiles` on pooled connections, in an `Importer.finishTables` span. Two sequences run at the same time:
+3. It calls `importFolder` with `derived_next` as the target's schema. `importFolder` then loads every night that has ready files. A file whose `lastChanged` time is more than 2 minutes old is ready at once. The rebuild leaves out a night with a newer file, and the next poll imports it.
+4. After the load, `importFolder` builds the indexes, adds the foreign keys, and fills `period_percentiles` on pooled connections, in an `Importer.finishTables` span. Two sequences run at the same time:
    - **`samples`**: it builds the table's 4 indexes at the same time. Then it adds the table's foreign key while 3 `rebuildPercentilesPart` statements fill the percentiles.
    - **The other tables**: it adds the `files` key and the `breaths` key, and then builds the `breaths` and `events` indexes, one statement at a time.
 
-   Postgres's locks set this order. An index build and a foreign key on the same table can't run at the same time, and neither can two foreign keys that reference `segments`. The percentile statements scan `samples` by night, so they start after the `samples` indexes exist. The step uses up to 5 pooled connections. Then the rebuild runs `finishImport`.
+   Postgres's locks set this order. An index build and a foreign key on the same table can't run at the same time, and neither can two foreign keys that reference `segments`. The percentile statements scan `samples` by night, so they start after the `samples` indexes exist. The step uses up to 5 pooled connections. Then `importFolder` rewrites the STR.edf tables.
 5. `checkImport(summary)` fails the rebuild with `str_not_ready` when STR.edf wasn't ready, and with `nothing_imported` when it planned nights but none committed. Swapping in either import would leave the tables empty. The machine rewrites STR.edf around noon, so a rebuild that starts around noon fails, and the next rebuild succeeds.
    When the check passes, the rebuild writes the `meta` row with `DERIVED_VERSION`, `DERIVED_SCHEMA_HASH`, and the build time.
 6. One statement renames `derived` to `derived_old` and `derived_next` to `derived`. A query that's already running keeps its locks on the old tables and finishes there. A query that starts after the swap reads the new tables, because the API and agent pools look tables up through `search_path=derived`.
