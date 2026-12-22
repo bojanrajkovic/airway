@@ -1,7 +1,7 @@
 #!/bin/sh
 # Starts or stops Postgres for the database tests, with Podman or Docker. `up` returns once
 # Postgres accepts connections. CI's service container in .github/workflows/ci.yml uses the same
-# image digest.
+# image digest and also turns fsync off.
 set -eu
 IMAGE=docker.io/library/postgres:19@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
 runtime=$(command -v podman || command -v docker || true)
@@ -13,7 +13,7 @@ fi
 case "${1:-}" in
   up)
     "$runtime" run --detach --rm --name airway-postgres --publish 127.0.0.1:54318:5432 \
-      --env POSTGRES_PASSWORD=airway "$IMAGE" >/dev/null
+      --env POSTGRES_PASSWORD=airway --env POSTGRES_INITDB_ARGS="-c fsync=off" "$IMAGE" >/dev/null
     # The check uses TCP. While the image initializes, it runs a temporary server that listens only
     # on a local socket, so a socket check would report ready too early.
     for _ in $(seq 60); do

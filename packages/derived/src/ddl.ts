@@ -39,14 +39,15 @@ const doubles = (names: readonly string[]): string =>
  * returns the statements for the indexes, and `derivedKeys` returns the statements for the foreign
  * keys.
  *
- * The tables are UNLOGGED: they're rebuilt from the card's files, so they skip the WAL and
- * backups. Deleting a nights row removes that night from every table that holds a night's rows.
+ * The tables are logged, so Postgres keeps their rows after a switchover, failover, or crash and
+ * replicates them to standbys. Deleting a nights row removes that night from every table that holds
+ * a night's rows.
  */
 export function derivedTables(schema: DerivedSchema): string {
   return `
 create schema ${schema};
 
-create unlogged table ${schema}.meta (
+create table ${schema}.meta (
   singleton boolean primary key default true check (singleton),
   derived_version integer not null,
   -- Stores the SHA-256 of the DDL that built the tables. The server compares it to decide whether
@@ -55,19 +56,19 @@ create unlogged table ${schema}.meta (
   built_at timestamptz not null
 );
 
-create unlogged table ${schema}.device (
+create table ${schema}.device (
   serial text primary key,
   model text not null
 );
 
 -- Has a row for every day that STR.edf covers, starting at the first imported night, whether or
 -- not the machine was used that day.
-create unlogged table ${schema}.daily_usage (
+create table ${schema}.daily_usage (
   day date primary key,
   usage double precision not null
 );
 
-create unlogged table ${schema}.settings_changes (
+create table ${schema}.settings_changes (
   night date not null,
   setting text not null,
   old_value double precision,
@@ -75,7 +76,7 @@ create unlogged table ${schema}.settings_changes (
   primary key (night, setting)
 );
 
-create unlogged table ${schema}.period_percentiles (
+create table ${schema}.period_percentiles (
   period text not null ${oneOf("period", valuesOf(Period))},
   period_start date not null,
   signal text not null ${oneOf("signal", valuesOf(PercentileSignal))},
@@ -84,7 +85,7 @@ create unlogged table ${schema}.period_percentiles (
   primary key (period, period_start, signal)
 );
 
-create unlogged table ${schema}.nights (
+create table ${schema}.nights (
   night date primary key,
   -- The machine's own numbers, null when STR.edf has no usage for the night.
   ${doubles(signals(nights))},
@@ -106,7 +107,7 @@ create unlogged table ${schema}.nights (
 );
 
 -- night is null for STR.edf and Identification.tgt.
-create unlogged table ${schema}.files (
+create table ${schema}.files (
   path text primary key,
   kind text not null ${oneOf("kind", valuesOf(FileKind))},
   night date references ${schema}.nights on delete cascade,
@@ -120,7 +121,7 @@ create unlogged table ${schema}.files (
   bad_records integer
 );
 
-create unlogged table ${schema}.sessions (
+create table ${schema}.sessions (
   night date not null references ${schema}.nights on delete cascade,
   session smallint not null,
   ts timestamptz not null,
@@ -129,7 +130,7 @@ create unlogged table ${schema}.sessions (
   primary key (night, session)
 );
 
-create unlogged table ${schema}.segments (
+create table ${schema}.segments (
   night date not null references ${schema}.nights on delete cascade,
   segment smallint not null,
   session smallint not null,
@@ -142,7 +143,7 @@ create unlogged table ${schema}.segments (
 );
 
 -- session is null only on a night without sessions.
-create unlogged table ${schema}.events (
+create table ${schema}.events (
   night date not null references ${schema}.nights on delete cascade,
   session smallint,
   ts timestamptz not null,
@@ -154,7 +155,7 @@ create unlogged table ${schema}.events (
   foreign key (night, session) references ${schema}.sessions on delete cascade
 );
 
-create unlogged table ${schema}.samples (
+create table ${schema}.samples (
   night date not null,
   segment smallint not null,
   session smallint not null,
@@ -162,7 +163,7 @@ create unlogged table ${schema}.samples (
   ${doubles(signals(samples))}
 );
 
-create unlogged table ${schema}.breaths (
+create table ${schema}.breaths (
   night date not null,
   segment smallint not null,
   session smallint not null,

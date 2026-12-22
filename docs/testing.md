@@ -77,7 +77,7 @@ The fixture drops the database with `force`, so the drop succeeds even when a te
 
 ### Postgres locally
 
-`pnpm db:up` runs Postgres in Podman or Docker, published on `127.0.0.1:54318` with the password `airway`, and returns once it accepts connections. `pnpm db:down` stops the container and removes it along with its data. To use another server, set `AIRWAY_TEST_POSTGRES_URL` to a URL that connects to an existing database as a role that can create databases.
+`pnpm db:up` runs Postgres in Podman or Docker, published on `127.0.0.1:54318` with the password `airway`, and returns once it accepts connections. `pnpm db:down` stops the container and removes it along with its data. Because the data is disposable, this Postgres and the one in `ci.yml` run with `fsync` off. With `fsync` on, test files that write at the same time can wait seconds for the disk, and their tests time out. To use another server, set `AIRWAY_TEST_POSTGRES_URL` to a URL that connects to an existing database as a role that can create databases.
 
 If the fixture can't connect within 3 seconds, it throws an `Error` that includes the Postgres host and has the `pg` connection error as its `cause`. The first database test fails with that error.
 

@@ -19,8 +19,8 @@ export const DERIVED_SCHEMA_HASH = createHash("sha256")
  * Lists the states that derived.meta can be in:
  *
  * - `missing`: the table doesn't exist yet, because a rebuild hasn't swapped in.
- * - `empty`: the table has no row. A Postgres crash or failover empties it, along with every other
- *   UNLOGGED table.
+ * - `empty`: the table has no row. A rebuild writes the row after it loads every other table, so a
+ *   missing row means that the other tables are incomplete.
  * - `present`: the table has a row. `version` is the `derived_version` of the rebuild that built
  *   derived, and `schemaHash` is the `DERIVED_SCHEMA_HASH` of the image that ran that rebuild.
  */

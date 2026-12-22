@@ -82,7 +82,9 @@ For example, with leak stored in L/s and tidal volume in L, as an AirSense 10 de
 
 Everything airway derives from the card's files lives in one Postgres schema, `derived`. `derivedTables(schema)`, `derivedIndexes(schema)`, and `derivedKeys(schema)` in `@airway/derived/ddl` return the statements that create it, and no other code creates a derived table or index. Each takes the schema's name, so the same tables can be built in `derived_next` beside the ones in use. `derivedKeys` returns the statements that add the foreign keys from `files`, `samples`, and `breaths` to `segments`. A [rebuild](ingest.md#rebuild) loads the nights first, and then builds the indexes and adds the keys. `derivedIndexStatements(schema)` and `derivedKeyStatements(schema)` return one statement per index or key, each with the table it changes, so the rebuild can run several at the same time. What people and agents write lives in a second schema, `notes`, which [Notes](notes.md) describes.
 
-Every table is UNLOGGED. airway can rebuild the data from the files, so the tables skip the write-ahead log and backups. A crash empties the tables. A [rebuild](ingest.md#rebuild) writes the `meta` row after it loads every table, so an empty `meta` means the tables are incomplete. `derived_next` and `derived_old` exist only while a rebuild runs.
+airway can rebuild every table from the files, but the tables are logged anyway. After a crash, a failover, or a switchover, Postgres empties unlogged tables, and a standby can never read them. Because the tables are logged, airway can answer queries after any of those events without a rebuild. In exchange, a rebuild takes longer, and the write-ahead log (WAL) that it writes is larger than the tables.
+
+A [rebuild](ingest.md#rebuild) writes the `meta` row after it loads every table, so an empty `meta` means the tables are incomplete. `derived_next` and `derived_old` exist only while a rebuild runs.
 
 ```mermaid
 erDiagram

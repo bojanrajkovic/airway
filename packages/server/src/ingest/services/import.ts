@@ -145,8 +145,8 @@ type FilesReadAttributes =
 // scan set.
 const filesOf = ({ files, eveFiles }: NightFiles): ReadyFile[] => [...files, ...eveFiles];
 
-// A full rebuild loads its nights about 5 s faster on 4 write connections than on 2. Writing on 6
-// takes as long as on 4, because the main thread, which encodes the rows, is then the bottleneck.
+// A full rebuild takes about 5% less time with 4 write connections than with 2. With 6, it takes
+// as long as with 4.
 const WRITERS = 4;
 
 // A rebuild fills the percentiles with 3 statements at the same time. The `samples` key uses a

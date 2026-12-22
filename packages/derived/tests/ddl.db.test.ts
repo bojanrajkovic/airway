@@ -56,7 +56,7 @@ const countsByNight = NIGHT_TABLES.map(
     `select '${table}' as name, night::text as night, count(*)::int as rows from derived.${table} group by night`,
 ).join(" union all ");
 
-test("creates every table in derived_next as an UNLOGGED table", async ({ databaseUrl }) => {
+test("creates every table in derived_next as a logged table", async ({ databaseUrl }) => {
   const tables = await withClient(databaseUrl, async (client) => {
     await client.query(
       derivedTables("derived_next") + derivedIndexes("derived_next") + derivedKeys("derived_next"),
@@ -83,7 +83,7 @@ test("creates every table in derived_next as an UNLOGGED table", async ({ databa
     "sessions",
     "settings_changes",
   ]);
-  expect(tables.filter(({ persistence }) => persistence !== "u")).toEqual([]);
+  expect(tables.filter(({ persistence }) => persistence !== "p")).toEqual([]);
 });
 
 test("foreign keys reject samples and files that don't match an existing segment", async ({
