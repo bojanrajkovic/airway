@@ -5,11 +5,11 @@ import { readSignals } from "@airway/edf/signals";
 import { annotationsOf, readable } from "./edf.ts";
 
 const zone = "America/New_York";
-const { nights } = syntheticNights({ seed: 7, nights: 4 })._unsafeUnwrap();
+const { nights } = syntheticNights({ seed: 7, nights: 4 });
 const [first, , third] = nights;
 
 const files = (night: (typeof nights)[number] | undefined): NightFile[] =>
-  night === undefined ? [] : nightFiles(night, zone)._unsafeUnwrap();
+  night === undefined ? [] : nightFiles(night, zone);
 
 describe("nightFiles", () => {
   const written = files(first);
@@ -108,7 +108,7 @@ describe("strFile", () => {
   const bytes = strFile(
     nights.filter((_night, i) => i !== 1 && i !== 3),
     zone,
-  )._unsafeUnwrap();
+  );
   const file = readable(bytes);
   // A value that the file stores as -1 reads as NaN.
   const {
@@ -144,12 +144,12 @@ describe("strFile", () => {
   });
 
   it("writes the same file whatever order the nights come in", () => {
-    const sorted = strFile(nights, zone)._unsafeUnwrap();
+    const sorted = strFile(nights, zone);
 
-    expect(strFile([...nights].reverse(), zone)._unsafeUnwrap()).toEqual(sorted);
+    expect(strFile([...nights].reverse(), zone)).toEqual(sorted);
   });
 
-  it("returns no_nights for an empty list of nights", () => {
-    expect(strFile([], zone)._unsafeUnwrapErr()).toEqual({ kind: "no_nights" });
+  it("throws for an empty list of nights", () => {
+    expect(() => strFile([], zone)).toThrow("at least one night");
   });
 });

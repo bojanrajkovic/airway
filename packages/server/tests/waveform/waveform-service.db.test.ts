@@ -17,11 +17,11 @@ const { nights } = syntheticNights({
   nights: 3,
   start: Temporal.PlainDate.from("2030-01-07"),
   zone: ZONE,
-})._unsafeUnwrap();
+});
 const { rows } = synthesize(nights, ZONE, {
   patient: Patient.Child,
   arrivedAt: Temporal.Instant.from("2030-03-01T12:00:00Z"),
-})._unsafeUnwrap();
+});
 // The night with the most events, so their order matters.
 const NIGHT = rows.nights
   .map(({ night }) => night)

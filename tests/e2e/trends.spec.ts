@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures.ts";
 import { lastNight, syntheticOptions } from "./server.ts";
 
 const options = syntheticOptions();
-const { nights } = syntheticNights(options)._unsafeUnwrap();
+const { nights } = syntheticNights(options);
 
 test("the Last night card shows the figures of the night that arrived", async ({ page }) => {
   await page.goto("/");

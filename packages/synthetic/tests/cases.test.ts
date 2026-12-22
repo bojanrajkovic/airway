@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { FileKind } from "@airway/contract/derived/values";
-import { EdgeCaseName, edgeCaseNames } from "../src/cases.ts";
+import { readHeader } from "@airway/edf/header";
+import { EdgeCaseError, EdgeCaseName, edgeCaseNames } from "../src/cases.ts";
 import { Patient } from "../src/patients.ts";
 import { annotationsOf } from "./edf.ts";
-import { maskSlots, nightFiles, sizeCheck, type MaskSlots, type NightFile } from "../src/files.ts";
+import { maskSlots, nightFiles, type MaskSlots, type NightFile } from "../src/files.ts";
 import { syntheticNights, type Synthetic, type SyntheticNight } from "../src/model.ts";
 import { synthesize, type Synthesized } from "../src/synthesize.ts";
 
@@ -12,7 +13,7 @@ const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
 type Built = Synthetic & Synthesized & { night: SyntheticNight };
 
 function edgeCase(name: EdgeCaseName, zone = "America/Chicago"): Built {
-  const model = syntheticNights({ seed: 7, nights: 0, cases: [name], zone })._unsafeUnwrap();
+  const model = syntheticNights({ seed: 7, nights: 0, cases: [name], zone });
   const [night] = model.nights;
 
   if (night === undefined) {
@@ -22,7 +23,7 @@ function edgeCase(name: EdgeCaseName, zone = "America/Chicago"): Built {
   const synthesized = synthesize(model.nights, model.zone, {
     patient: Patient.Child,
     arrivedAt,
-  })._unsafeUnwrap();
+  });
 
   return { ...model, ...synthesized, night };
 }
@@ -31,15 +32,15 @@ const slots = (night: SyntheticNight): MaskSlots => maskSlots(night, "America/Ch
 
 describe("edge cases", () => {
   it("leave the base nights unchanged", () => {
-    const base = syntheticNights({ seed: 7, nights: 3 })._unsafeUnwrap();
-    const withCases = syntheticNights({ seed: 7, nights: 3, cases: "all" })._unsafeUnwrap();
+    const base = syntheticNights({ seed: 7, nights: 3 });
+    const withCases = syntheticNights({ seed: 7, nights: 3, cases: "all" });
 
     expect(withCases.nights.slice(0, 3)).toEqual(base.nights);
     expect(withCases.nights.length).toBeGreaterThan(3);
   });
 
   it("follow the base nights in date order, each case starting the day after the last", () => {
-    const { nights } = syntheticNights({ seed: 7, nights: 2, cases: "all" })._unsafeUnwrap();
+    const { nights } = syntheticNights({ seed: 7, nights: 2, cases: "all" });
     const gaps = nights.slice(1).map((night, i) => nights[i]?.night.until(night.night).days);
 
     // Only unused-days leaves a gap: its two nights are 3 days apart.
@@ -164,12 +165,12 @@ describe("edge cases", () => {
 
   describe("damaged-files", () => {
     const { night, zone, rows } = edgeCase(EdgeCaseName.DamagedFiles);
-    const written = nightFiles(night, zone)._unsafeUnwrap();
+    const written = nightFiles(night, zone);
     const verdicts = (kind: NightFile["kind"]): string[] =>
       written
         .filter((file) => file.kind === kind)
         .map((file) => {
-          const size = sizeCheck(file)._unsafeUnwrap();
+          const { size } = readHeader(file.bytes);
 
           return `${size.verdict} ${size.verdict === "reject" ? size.reason : size.header}`;
         });
@@ -235,7 +236,7 @@ describe("edge cases", () => {
 
   describe("split-files", () => {
     const { night, zone, rows } = edgeCase(EdgeCaseName.SplitFiles);
-    const written = nightFiles(night, zone)._unsafeUnwrap();
+    const written = nightFiles(night, zone);
 
     const pldsOf = (segment: number): string[] =>
       rows.files
@@ -289,10 +290,10 @@ describe("edge cases", () => {
       ).toBe(true);
     });
 
-    it("fails in a zone without daylight saving time", () => {
-      expect(
-        syntheticNights({ seed: 7, nights: 0, cases: [name], zone: "UTC" })._unsafeUnwrapErr(),
-      ).toEqual({ kind: "no_dst_transition", name, zone: "UTC" });
+    it("throws in a zone without daylight saving time", () => {
+      expect(() => syntheticNights({ seed: 7, nights: 0, cases: [name], zone: "UTC" })).toThrow(
+        new EdgeCaseError(name, "UTC"),
+      );
     });
 
     it("is left out of 'all'", () => {

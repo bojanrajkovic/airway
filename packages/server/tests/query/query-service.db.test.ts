@@ -27,8 +27,8 @@ const { nights } = syntheticNights({
   start: START,
   zone: ZONE,
   cases: [EdgeCaseName.FallBack],
-})._unsafeUnwrap();
-const { rows } = synthesize(nights, ZONE, { patient: Patient.Child, arrivedAt })._unsafeUnwrap();
+});
+const { rows } = synthesize(nights, ZONE, { patient: Patient.Child, arrivedAt });
 const LAST = START.add({ days: 2 });
 const fallBack = nights.at(-1)?.night ?? START;
 // Noon in New York on the day after the third night, so that night is last night.

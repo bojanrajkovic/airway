@@ -20,11 +20,11 @@ const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
 type Case = { inputs: SegmentInputs[]; files: CpapFile[]; rows: DerivedRows };
 
 function edgeCase(name: EdgeCaseName): Case {
-  const { nights, zone } = syntheticNights({ seed: 7, nights: 0, cases: [name] })._unsafeUnwrap();
+  const { nights, zone } = syntheticNights({ seed: 7, nights: 0, cases: [name] });
   const { files, rows } = synthesize(nights, zone, {
     patient: Patient.Child,
     arrivedAt,
-  })._unsafeUnwrap();
+  });
   const inputs = usedDays(files).flatMap((day): SegmentInputs[] =>
     rows.nights.some(({ night }) => night.equals(day.day))
       ? [{ night: day.day, zone, day, files: segmentFiles(files, day.day) }]

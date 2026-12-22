@@ -1,5 +1,4 @@
 import { randomLcg, randomNormal, randomPoisson, randomUniform } from "d3-random";
-import { err, ok, type Result } from "neverthrow";
 import { winterOffset } from "@airway/contract/clock";
 import { EventType } from "@airway/contract/derived/values";
 import {
@@ -20,13 +19,7 @@ import {
   type MachineEventType,
   type WeightedRanges,
 } from "./patients.ts";
-import {
-  EDGE_CASES,
-  edgeCaseNames,
-  edgeCaseSeed,
-  type EdgeCaseError,
-  type EdgeCaseName,
-} from "./cases.ts";
+import { EDGE_CASES, edgeCaseNames, edgeCaseSeed, type EdgeCaseName } from "./cases.ts";
 
 export type SyntheticOptions = {
   seed: number;
@@ -210,9 +203,10 @@ const snapStr = roundToStep(AIRSENSE.str);
 
 /**
  * Generates `nights` random nights from `seed`, then appends the nights of each edge case in
- * `cases`, dated after the random nights. Returns an error when a case can't be built.
+ * `cases`, dated after the random nights. Throws an `EdgeCaseError` for a DST case in a zone that
+ * doesn't observe DST.
  */
-export function syntheticNights(options: SyntheticOptions): Result<Synthetic, EdgeCaseError> {
+export function syntheticNights(options: SyntheticOptions): Synthetic {
   const r = random(options.seed);
   const breathing = BREATHING[options.patient ?? Patient.Child];
   const start = options.start ?? DEFAULT_START;
@@ -223,18 +217,12 @@ export function syntheticNights(options: SyntheticOptions): Result<Synthetic, Ed
   let next = start.add({ days: options.nights });
 
   for (const name of edgeCaseNames(options.cases ?? [])) {
-    const result = EDGE_CASES[name]({
+    const built = EDGE_CASES[name]({
       random: random(edgeCaseSeed(options.seed, name)),
       breathing,
       first: next,
       zone,
     });
-
-    if (result.isErr()) {
-      return err(result.error);
-    }
-
-    const built = result.value;
 
     nights.push(...built.nights);
     next = (built.nights.at(-1)?.night ?? next).add({ days: 1 });
@@ -243,14 +231,14 @@ export function syntheticNights(options: SyntheticOptions): Result<Synthetic, Ed
   // Accumulates the machine's total hours of use, starting from an invented number.
   let patientHours = 100;
 
-  return ok({
+  return {
     nights: nights.map((night) => {
       patientHours += night.str["Duration"] / 60;
 
       return { ...night, str: { ...night.str, PatientHours: Math.floor(patientHours) } };
     }),
     zone,
-  });
+  };
 }
 
 /** Returns 20:00 on a night's date in the home time zone. */

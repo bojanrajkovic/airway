@@ -17,8 +17,8 @@ const { nights } = syntheticNights({
   nights: 3,
   start: Temporal.PlainDate.from("2030-01-29"),
   zone: ZONE,
-})._unsafeUnwrap();
-const { rows } = synthesize(nights, ZONE, { patient: Patient.Child, arrivedAt })._unsafeUnwrap();
+});
+const { rows } = synthesize(nights, ZONE, { patient: Patient.Child, arrivedAt });
 
 const Described = z.object({ derived_version: z.number().nullable(), nights: z.unknown() });
 

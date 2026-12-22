@@ -7,10 +7,10 @@ import { synthesize, type Synthesized } from "../src/synthesize.ts";
 
 const zone = "America/New_York";
 const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
-const { nights } = syntheticNights({ seed: 7, nights: 4 })._unsafeUnwrap();
+const { nights } = syntheticNights({ seed: 7, nights: 4 });
 
 const run = (list: readonly SyntheticNight[]): Synthesized =>
-  synthesize(list, zone, { patient: Patient.Child, arrivedAt })._unsafeUnwrap();
+  synthesize(list, zone, { patient: Patient.Child, arrivedAt });
 // Builds a fresh folder and rows from `nights` for each test that uses `synthesized`.
 const test = base.extend<{ synthesized: Synthesized }>({
   synthesized: async ({}, use) => {
@@ -230,9 +230,9 @@ describe("synthesize", () => {
 
   test("uses the BRP files to rebuild the sessions beyond the 10 that fit in STR.edf", () => {
     // Seed 1's second night has 15 periods.
-    const busy = syntheticNights({ seed: 1, nights: 2 })
-      ._unsafeUnwrap()
-      .nights.find((night) => night.periods.length > 10);
+    const busy = syntheticNights({ seed: 1, nights: 2 }).nights.find(
+      (night) => night.periods.length > 10,
+    );
 
     if (busy === undefined) {
       throw new Error("expected a night with more than 10 periods");

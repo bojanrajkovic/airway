@@ -1,4 +1,3 @@
-import { err, ok, type Result } from "neverthrow";
 import { winterOffset } from "@airway/contract/clock";
 import { EventType } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
@@ -28,11 +27,20 @@ export type EdgeCaseContext = {
 
 export type EdgeCaseNights = { nights: SyntheticNight[] };
 
-/** A caller asked for a DST case in a zone that doesn't observe DST. */
-export type EdgeCaseError = { kind: "no_dst_transition"; name: EdgeCaseName; zone: string };
+/** Reports that a caller asked for a DST case in a zone that doesn't observe DST. */
+export class EdgeCaseError extends Error {
+  override readonly name = "EdgeCaseError";
+  readonly kind = "no_dst_transition";
 
-type Built = Result<EdgeCaseNights, EdgeCaseError>;
-type EdgeCase = (context: EdgeCaseContext) => Built;
+  constructor(
+    readonly caseName: EdgeCaseName,
+    readonly zone: string,
+  ) {
+    super(`can't build the ${caseName} case, because ${zone} doesn't observe daylight saving time`);
+  }
+}
+
+type EdgeCase = (context: EdgeCaseContext) => EdgeCaseNights;
 
 type Layout = { periods: MaskPeriod[]; segmentTimes: Interval[] };
 
@@ -70,7 +78,7 @@ const hypopnea = (at: Temporal.Instant): MachineEvent => ({
   duration: 15,
   type: EventType.Hypopnea,
 });
-const only = (night: SyntheticNight): Built => ok({ nights: [night] });
+const only = (night: SyntheticNight): EdgeCaseNights => ({ nights: [night] });
 // Returns 21:00 on the night's date in the home time zone.
 const nineOClock = (night: Temporal.PlainDate, zone: string): Temporal.Instant =>
   evening(night, zone).toInstant().add({ hours: 1 });
@@ -83,7 +91,7 @@ const nineOClock = (night: Temporal.PlainDate, zone: string): Temporal.Instant =
 // - A hypopnea 45 s before a period falls inside `assignEvents`'s 60 s slack.
 // - A hypopnea 120 s after a period falls outside the slack.
 // The case adds each hypopnea only where the break on that side is at least 5 minutes.
-function manyPeriods({ random, breathing, first, zone }: EdgeCaseContext): Built {
+function manyPeriods({ random, breathing, first, zone }: EdgeCaseContext): EdgeCaseNights {
   const files = [...Array.from({ length: 10 }, () => [30]), [30, 30], [20], [20]];
   const breaks = [300, 300, 300, 40, 300, 300, 300, 300, 300, 300, 300, 91];
   const layout = layPeriods(nineOClock(first, zone), files, breaks, 90);
@@ -100,7 +108,7 @@ function manyPeriods({ random, breathing, first, zone }: EdgeCaseContext): Built
 
 // The first period starts at 11:55 on the device clock, before the night's noon, so STR.edf's
 // slot 0 has a mask-off but no mask-on. Ingest starts that session at noon.
-function noonEdge({ random, breathing, first, zone }: EdgeCaseContext): Built {
+function noonEdge({ random, breathing, first, zone }: EdgeCaseContext): EdgeCaseNights {
   const early = first.toZonedDateTime({
     timeZone: winterOffset(zone, first.year),
     plainTime: "11:55",
@@ -120,7 +128,7 @@ function noonEdge({ random, breathing, first, zone }: EdgeCaseContext): Built {
 
 // Puts a 30 s mask-on period, which is too short for a BRP file, between two longer periods.
 // STR.edf records its mask-on and mask-off in the same minute, so ingest drops the 30 s period.
-function subMinutePeriod({ random, breathing, first, zone }: EdgeCaseContext): Built {
+function subMinutePeriod({ random, breathing, first, zone }: EdgeCaseContext): EdgeCaseNights {
   const start = nineOClock(first, zone);
   const before = layPeriods(start, [[120]], [], 90);
   const blipOn = start.add({ minutes: 130, seconds: 10 });
@@ -142,7 +150,7 @@ function subMinutePeriod({ random, breathing, first, zone }: EdgeCaseContext): B
 
 // Builds six hours of use that only STR.edf records. The night's segment list is empty, so
 // `cpapData` skips its DATALOG folder.
-function folderlessDay({ random, breathing, first, zone }: EdgeCaseContext): Built {
+function folderlessDay({ random, breathing, first, zone }: EdgeCaseContext): EdgeCaseNights {
   const { periods } = layPeriods(nineOClock(first, zone), [[360]], [], 90);
 
   return only(
@@ -156,25 +164,25 @@ function folderlessDay({ random, breathing, first, zone }: EdgeCaseContext): Bui
 }
 
 // Builds two nights with two unused days between them. STR.edf stores -1 for an unused day.
-function unusedDays({ random, breathing, first, zone }: EdgeCaseContext): Built {
-  return ok({
+function unusedDays({ random, breathing, first, zone }: EdgeCaseContext): EdgeCaseNights {
+  return {
     nights: [0, 3].map((days) =>
       randomNight(random, breathing, evening(first.add({ days }), zone)),
     ),
-  });
+  };
 }
 
 // Builds two nights and raises the second night's maximum pressure by 1 cmH2O.
-function settingsChange({ random, breathing, first, zone }: EdgeCaseContext): Built {
+function settingsChange({ random, breathing, first, zone }: EdgeCaseContext): EdgeCaseNights {
   const before = randomNight(random, breathing, evening(first, zone));
   const after = randomNight(random, breathing, evening(first.add({ days: 1 }), zone));
   const raised = { ...after.str, "S.AS.MaxPress": breathing.pressure.max + 1 };
 
-  return ok({ nights: [before, { ...after, str: raised }] });
+  return { nights: [before, { ...after, str: raised }] };
 }
 
 // 18 hypopneas in 400 minutes make an AHI of exactly 2.7.
-function ahiRounding({ random, breathing, first, zone }: EdgeCaseContext): Built {
+function ahiRounding({ random, breathing, first, zone }: EdgeCaseContext): EdgeCaseNights {
   const layout = layPeriods(nineOClock(first, zone), [[400]], [], 90);
   const start = layout.segmentTimes[0]?.start ?? nineOClock(first, zone);
   const extraEvents = Array.from({ length: 18 }, (_, i) =>
@@ -211,7 +219,7 @@ function filesNight(
 // are header only; a truncated BRP; a BRP with a -1 record count; and BRP, PLD, and SAD files that
 // contain one more record than they declare. Ingest skips the header-only files, rejects the
 // truncated one, and reads the rest.
-function damagedFiles(context: EdgeCaseContext): Built {
+function damagedFiles(context: EdgeCaseContext): EdgeCaseNights {
   return only(
     filesNight(
       context,
@@ -237,7 +245,7 @@ function damagedFiles(context: EdgeCaseContext): Built {
 
 // Builds a night with a BRP that has no PLD, a PLD split into two files halfway through its BRP,
 // and three EVE files, the last one without a CSL.
-function splitFiles(context: EdgeCaseContext): Built {
+function splitFiles(context: EdgeCaseContext): EdgeCaseNights {
   const night = filesNight(
     context,
     [30, 60, 60, 30],
@@ -294,7 +302,7 @@ const dstCase =
     const night = transitionNight(first, zone, name);
 
     if (night === undefined) {
-      return err({ kind: "no_dst_transition", name, zone });
+      throw new EdgeCaseError(name, zone);
     }
 
     return only(

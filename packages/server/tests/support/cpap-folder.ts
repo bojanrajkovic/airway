@@ -45,9 +45,9 @@ import { testCore, type TestCore } from "./core.ts";
  * followed by the `cases` edge cases.
  */
 export function syntheticFolder(nights: number, cases: readonly EdgeCaseName[] = []): CpapFile[] {
-  const model = syntheticNights({ seed: 3, nights, cases })._unsafeUnwrap();
+  const model = syntheticNights({ seed: 3, nights, cases });
 
-  return cpapData(model.nights, model.zone)._unsafeUnwrap();
+  return cpapData(model.nights, model.zone);
 }
 
 const CTIME = Temporal.Instant.from("2030-03-01T12:00:00Z");
@@ -147,11 +147,11 @@ export type CaseNight = { input: NightEvents; files: CpapFile[]; rows: DerivedRo
 
 /** Builds the `name` edge case and returns its first imported night as a `CaseNight`. */
 export function caseNight(name: EdgeCaseName): CaseNight {
-  const { nights, zone } = syntheticNights({ seed: 7, nights: 0, cases: [name] })._unsafeUnwrap();
+  const { nights, zone } = syntheticNights({ seed: 7, nights: 0, cases: [name] });
   const { files, rows } = synthesize(nights, zone, {
     patient: Patient.Child,
     arrivedAt: CTIME,
-  })._unsafeUnwrap();
+  });
   const day = usedDays(files).find((used) =>
     rows.nights.some(({ night: n }) => n.equals(used.day)),
   );
@@ -305,11 +305,11 @@ export type SynthesizedNights = { planned: PlannedNight[]; files: CpapFile[]; ro
  * segments of each night that `synthesize` expects ingest to import.
  */
 export function synthesizedNights(cases: readonly EdgeCaseName[], nights = 0): SynthesizedNights {
-  const model = syntheticNights({ seed: 7, nights, cases })._unsafeUnwrap();
+  const model = syntheticNights({ seed: 7, nights, cases });
   const { files, rows } = synthesize(model.nights, model.zone, {
     patient: Patient.Child,
     arrivedAt: CTIME,
-  })._unsafeUnwrap();
+  });
   const planned = usedDays(files).flatMap((day): PlannedNight[] =>
     rows.nights.some(({ night }) => night.equals(day.day))
       ? [

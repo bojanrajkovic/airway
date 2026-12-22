@@ -34,12 +34,12 @@ const tenSlots = (slots: readonly number[]): number[] =>
 type Case = Synthetic & { bytes: Uint8Array; rows: DerivedRows };
 
 function edgeCase(name: EdgeCaseName): Case {
-  const model = syntheticNights({ seed: 7, nights: 0, cases: [name] })._unsafeUnwrap();
-  const bytes = strFile(model.nights, model.zone)._unsafeUnwrap();
+  const model = syntheticNights({ seed: 7, nights: 0, cases: [name] });
+  const bytes = strFile(model.nights, model.zone);
   const { rows } = synthesize(model.nights, model.zone, {
     patient: Patient.Child,
     arrivedAt,
-  })._unsafeUnwrap();
+  });
 
   return { ...model, bytes, rows };
 }

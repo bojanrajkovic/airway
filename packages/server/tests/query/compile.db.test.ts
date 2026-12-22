@@ -29,8 +29,8 @@ const { nights } = syntheticNights({
   start: START,
   zone: ZONE,
   cases: [EdgeCaseName.FallBack, EdgeCaseName.SpringForward],
-})._unsafeUnwrap();
-const { rows } = synthesize(nights, ZONE, { patient: Patient.Child, arrivedAt })._unsafeUnwrap();
+});
+const { rows } = synthesize(nights, ZONE, { patient: Patient.Child, arrivedAt });
 const OPTIONS = {
   zone: ZONE,
   nights: { from: START, to: nights.at(-1)?.night ?? START },

@@ -14,13 +14,13 @@ const { nights } = syntheticNights({
   nights: 1,
   start: Temporal.PlainDate.from("2030-01-07"),
   zone: ZONE,
-})._unsafeUnwrap();
+});
 
 /** One synthetic night's CPAP data folder, and the rows that ingest derives from it. */
 export const { files: FILES, rows: ROWS } = synthesize(nights, ZONE, {
   patient: Patient.Child,
   arrivedAt: Temporal.Instant.from("2030-03-01T12:00:00Z"),
-})._unsafeUnwrap();
+});
 
 /** Pairs a recording file with its kind, as `/recordings` sends it. */
 export type RecordingFile = CpapFile & { kind: WaveformFileKind };

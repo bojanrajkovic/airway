@@ -15,11 +15,11 @@ test(
   // Building and loading every case takes a few seconds, and Vitest's default timeout is 5 s.
   { timeout: 30_000 },
   async ({ databaseUrl }) => {
-    const model = syntheticNights({ seed: 7, nights: 0, cases: "all" })._unsafeUnwrap();
+    const model = syntheticNights({ seed: 7, nights: 0, cases: "all" });
     const { rows } = synthesize(model.nights, model.zone, {
       patient: Patient.Child,
       arrivedAt,
-    })._unsafeUnwrap();
+    });
     const client = new pg.Client(databaseUrl);
     await client.connect();
 

@@ -1,6 +1,5 @@
 import { crc32 } from "node:zlib";
-import { Result } from "neverthrow";
-import { DEVICE, nightFiles, strFile, type NightFile, type SyntheticFileError } from "./files.ts";
+import { DEVICE, nightFiles, strFile, type NightFile } from "./files.ts";
 import type { SyntheticNight } from "./model.ts";
 
 /**
@@ -56,13 +55,11 @@ const fileName = ({ kind, start }: NightFile): string =>
 export type DatalogFile = NightFile & { path: string };
 
 /** Returns a night's EDF files in `nightFiles` order and adds each file's DATALOG path. */
-export function datalogFiles(
-  night: SyntheticNight,
-  zone: string,
-): Result<DatalogFile[], SyntheticFileError> {
-  return nightFiles(night, zone).map((files) =>
-    files.map((file) => ({ ...file, path: `DATALOG/${compact(night.night)}/${fileName(file)}` })),
-  );
+export function datalogFiles(night: SyntheticNight, zone: string): DatalogFile[] {
+  return nightFiles(night, zone).map((file) => ({
+    ...file,
+    path: `DATALOG/${compact(night.night)}/${fileName(file)}`,
+  }));
 }
 
 /**
@@ -95,14 +92,12 @@ export function folderFiles(str: Uint8Array, datalog: readonly DatalogFile[]): C
 /**
  * Builds the whole CPAP data folder for `nights`, laid out as on an SD card: Identification.tgt and
  * its .crc, STR.edf, and a DATALOG folder per night that holds the night's EDF files and their
- * .crc files. `cpapData` creates a DATALOG folder only for nights that have segments.
+ * .crc files. `cpapData` creates a DATALOG folder only for nights that have segments. Throws an
+ * error for an empty list of nights.
  */
-export function cpapData(
-  nights: readonly SyntheticNight[],
-  zone: string,
-): Result<CpapFile[], SyntheticFileError> {
-  return Result.combine([
+export function cpapData(nights: readonly SyntheticNight[], zone: string): CpapFile[] {
+  return folderFiles(
     strFile(nights, zone),
-    Result.combine(nights.map((night) => datalogFiles(night, zone))),
-  ]).map(([str, datalog]) => folderFiles(str, datalog.flat()));
+    nights.flatMap((night) => datalogFiles(night, zone)),
+  );
 }
