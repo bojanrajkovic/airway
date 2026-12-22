@@ -101,8 +101,14 @@ export function createPools(
       application_name: `airway-${name}`,
       // Without a timeout, an attempt to an unreachable host holds a pool slot until TCP times out.
       connectionTimeoutMillis,
-      // With pg's default of 10 seconds, most page loads would open new connections.
-      idleTimeoutMillis: 5 * 60_000,
+      // With pg's default of 10 seconds, most page loads would open new connections. Ingest polls
+      // every 5 minutes, so with a 10-minute timeout, each poll can also reuse the previous poll's
+      // connection.
+      idleTimeoutMillis: 10 * 60_000,
+      // Without keepalive probes, a query on an idle connection to a dead host waits until TCP times
+      // out. The probes fail about 20 seconds after the host dies, and the pool drops the connection.
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10_000,
       ...settings,
     });
     // pg emits this when an idle connection drops, and crashes the process if nothing listens. The
@@ -129,7 +135,8 @@ export function createPools(
     options: "-c search_path=derived",
   });
   // An import uses 5 connections: 1 for the advisory lock and 4 for night writes. A rebuild uses 6
-  // while it builds indexes and computes percentiles. Notes writes and query cancellation use the rest.
+  // while it builds indexes and computes percentiles. The remaining connections are for other
+  // work, such as notes, short links, and query cancellation.
   const write = pool("write", 10);
   // One load of the trends page runs 5 queries at the same time.
   const api = pool("api", 20, query(10_000));
