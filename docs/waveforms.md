@@ -310,8 +310,9 @@ For a failed request, the server returns `{ "error": "<kind>" }` with the status
 | `not_found` | 404 | The night is missing from `derived.nights` |
 | `file_changed` | 412 | A file is gone, or its size differs from its size at import. The next import reads it again. |
 | `timeout` | 408 | The query ran past the pool's statement timeout |
-| `unavailable` | 503 | The server couldn't reach the database |
 | `unreadable` | 500 | The server can't read a file. The service logs the cause. |
+
+When the database is unavailable, the HTTP app's [error handler](server.md#routes) responds with a plain-text 503.
 
 The `WaveformService.recordings` span records the night, the pool, the number of files, whether the request's `If-None-Match` matched the version, and the bytes read.
 

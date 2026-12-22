@@ -14,6 +14,7 @@ import { afterAll, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 import { QueryRunner } from "../../src/db/run.ts";
 import { QueryService } from "../../src/query/query-service.ts";
+import { ran } from "../support/run.ts";
 
 const { spans } = inMemoryTelemetry();
 
@@ -78,9 +79,9 @@ describe("QueryService.run", { timeout: 30_000 }, () => {
         Temporal.PlainDate.compare(night, LAST) <= 0,
     );
 
-    const { result } = (
-      await queries.run(parsed({ dataset: "events", breakdowns: ["hour_of_night"] }), never())
-    )._unsafeUnwrap();
+    const { result } = ran(
+      await queries.run(parsed({ dataset: "events", breakdowns: ["hour_of_night"] }), never()),
+    );
 
     expect(expected.length).toBeGreaterThan(0);
     expect(result.columns.map(({ key, label }) => [key, label])).toEqual([
@@ -98,9 +99,7 @@ describe("QueryService.run", { timeout: 30_000 }, () => {
   test("returns the derived_version that the import wrote", async ({ databaseUrl }) => {
     const queries = await service(databaseUrl);
 
-    const { derivedVersion } = (
-      await queries.run(parsed({ dataset: "nights" }), never())
-    )._unsafeUnwrap();
+    const { derivedVersion } = ran(await queries.run(parsed({ dataset: "nights" }), never()));
 
     expect(derivedVersion).toBe(DERIVED_VERSION);
   });
@@ -110,7 +109,7 @@ describe("QueryService.run", { timeout: 30_000 }, () => {
   }) => {
     const queries = await service(databaseUrl);
 
-    const { columns, groups, series } = (
+    const { columns, groups, series } = ran(
       await queries.run(
         parsed({
           dataset: "samples",
@@ -119,8 +118,8 @@ describe("QueryService.run", { timeout: 30_000 }, () => {
           granularity: "night",
         }),
         never(),
-      )
-    )._unsafeUnwrap().result;
+      ),
+    ).result;
 
     // One night has one bucket, so the bucket's values equal the totals.
     expect(columns[1]?.unit?.unit).toBe("L/min");
@@ -133,12 +132,12 @@ describe("QueryService.run", { timeout: 30_000 }, () => {
   }) => {
     const queries = await service(databaseUrl);
 
-    const { groups, truncated } = (
+    const { groups, truncated } = ran(
       await queries.run(
         parsed({ dataset: "events", breakdowns: ["hour_of_night"], limit: 1 }),
         never(),
-      )
-    )._unsafeUnwrap().result;
+      ),
+    ).result;
 
     expect(groups).toHaveLength(1);
     expect(truncated).toBe(true);
@@ -194,15 +193,15 @@ describe("QueryService.rows", { timeout: 30_000 }, () => {
       breakdowns: ["hour_of_night"],
       granularity: "1h",
     });
-    const { result } = (await queries.run(spec, never()))._unsafeUnwrap();
+    const { result } = ran(await queries.run(spec, never()));
     const one = result.groups.find(({ breakdowns: [hour] }) => hour === 1);
     const [first, second] = (result.series?.rows ?? [])
       .filter(({ group }) => group === one?.rank)
       .flatMap(({ bucket }) => (bucket instanceof Temporal.Instant ? [bucket] : []));
 
-    const { rows, truncated } = (
-      await queries.rows({ spec, bucket: first, breakdowns: [1] }, never())
-    )._unsafeUnwrap();
+    const { rows, truncated } = ran(
+      await queries.rows({ spec, bucket: first, breakdowns: [1] }, never()),
+    ).result;
 
     expect(first?.until(second ?? first).total("hours")).toBe(1);
     expect(truncated).toBe(true);
@@ -223,15 +222,14 @@ describe("QueryService.rows", { timeout: 30_000 }, () => {
   }) => {
     const queries = await service(databaseUrl);
     const spec = parsed({ dataset: "events", breakdowns: ["type"] });
-    const [type] =
-      (await queries.run(spec, never()))._unsafeUnwrap().result.groups[0]?.breakdowns ?? [];
+    const [type] = ran(await queries.run(spec, never())).result.groups[0]?.breakdowns ?? [];
     const expected = rows.events.filter(
       (event) => event.type === type && Temporal.PlainDate.compare(event.night, LAST) <= 0,
     );
 
-    const listed = (
-      await queries.rows({ spec, breakdowns: [typeof type === "string" ? type : null] }, never())
-    )._unsafeUnwrap();
+    const listed = ran(
+      await queries.rows({ spec, breakdowns: [typeof type === "string" ? type : null] }, never()),
+    ).result;
     const typeAt = listed.columns.findIndex(({ key }) => key === "type");
 
     expect(listed.rows).toHaveLength(Math.min(expected.length, 100));
@@ -245,9 +243,9 @@ describe("QueryService.rows", { timeout: 30_000 }, () => {
   test("returns a null instant for each row of the nights dataset", async ({ databaseUrl }) => {
     const queries = await service(databaseUrl);
 
-    const listed = (
-      await queries.rows({ spec: parsed({ dataset: "nights" }), breakdowns: [] }, never())
-    )._unsafeUnwrap();
+    const listed = ran(
+      await queries.rows({ spec: parsed({ dataset: "nights" }), breakdowns: [] }, never()),
+    ).result;
 
     expect(listed.rows.map(({ night, ts }) => [night.toString(), ts])).toEqual([
       ["2030-01-31", null],

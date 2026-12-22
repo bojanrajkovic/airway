@@ -1,7 +1,7 @@
 import { SaveFinding, ShortLink } from "@airway/contract/notes/inputs";
 import { z } from "zod";
 import type { FindingError } from "../../findings/findings-service.ts";
-import { defineTool, type ToolError } from "../tool.ts";
+import { defineTool, INTERNAL_ERROR, type ToolError } from "../tool.ts";
 import { toToolError } from "./run-sql.ts";
 
 // The agent passes the `short_link` that run_query returned. `agentInput` would name the field
@@ -28,6 +28,10 @@ Example: {"short_link":"https://airway.example/s/0123456789","body":"Leak rose a
 export function toFindingToolError(error: FindingError): ToolError {
   if (error.kind === "invalid") {
     return { kind: "invalid_input", message: error.message };
+  }
+
+  if (error.kind === "unavailable") {
+    return INTERNAL_ERROR;
   }
 
   return error.kind === "not_found"

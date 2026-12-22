@@ -6,11 +6,11 @@ import { Channel, type Author } from "@airway/contract/author";
 import { DatePrecision, NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import { RuleSet } from "@airway/contract/profile";
 import { TRPCError } from "@trpc/server";
-import { errAsync, okAsync, type ResultAsync } from "neverthrow";
+import { errAsync, okAsync, ResultAsync } from "neverthrow";
 import { describe, expect, it } from "vitest";
 import { ConnectionFailed } from "../../src/db/query.ts";
 import type { FindingError } from "../../src/findings/findings-service.ts";
-import type { RunError } from "../../src/db/run.ts";
+import type { RunRefused } from "../../src/db/run.ts";
 import type { NoteMissing, NoteRefused, NoteSaved } from "../../src/notes/notes-service.ts";
 import type { NightError } from "../../src/waveform/waveform-service.ts";
 import type { ApiServices } from "../../src/trpc/context.ts";
@@ -89,7 +89,7 @@ type Harness = {
  * `Error`, every service throws it. When `fail` is an outcome, every service returns it.
  */
 function harness(
-  fail?: Error | RunError | NoteRefused | NoteMissing | FindingError | NightError,
+  fail?: Error | RunRefused | NoteRefused | NoteMissing | FindingError | NightError,
 ): Harness {
   const calls: string[] = [];
   const answer = <T>(name: string, value: T): ResultAsync<T, never> => {
@@ -97,6 +97,10 @@ function harness(
 
     if (fail === undefined) {
       return okAsync(value);
+    }
+
+    if (fail instanceof Error) {
+      return ResultAsync.fromSafePromise(Promise.reject<T>(fail));
     }
 
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one error stands in for each service's own error union
@@ -115,17 +119,19 @@ function harness(
   };
 
   const query: ApiServices["query"] = {
-    run: () => answer("query.run", { result: RESULT, derivedVersion: 1 }),
-    rows: () => answer("query.rows", ROWS),
+    run: async () => await outcome("query.run", { kind: "ran", result: RESULT, derivedVersion: 1 }),
+    rows: async () => await outcome("query.rows", { kind: "ran", result: ROWS }),
   };
   const summary: ApiServices["summary"] = {
-    range: (range) => answer("summary.range", { ...range, buckets: [], link: "" }),
-    lastNight: () =>
-      answer("summary.lastNight", {
-        night: Temporal.PlainDate.from("2030-01-01"),
-        status: "unused" as const,
+    range: async (range) =>
+      await outcome("summary.range", { kind: "ran", result: { ...range, buckets: [], link: "" } }),
+    lastNight: async () =>
+      await outcome("summary.lastNight", {
+        kind: "ran",
+        result: { night: Temporal.PlainDate.from("2030-01-01"), status: "unused" },
       }),
-    settingsChanges: () => answer("summary.settingsChanges", []),
+    settingsChanges: async () =>
+      await outcome("summary.settingsChanges", { kind: "ran", result: [] }),
   };
   const waveform: ApiServices["waveform"] = {
     night: ({ night }) =>
@@ -157,7 +163,7 @@ function harness(
       remove: async () => await outcome("notes.remove", SAVED),
       restore: async () => await outcome("notes.restore", SAVED),
     },
-    status: { read: () => answer("status.read", STATUS) },
+    status: { read: async () => await outcome("status.read", { kind: "ran", result: STATUS }) },
     findings: {
       get: () => answer("findings.get", FINDING),
       runNow: () => answer("findings.runNow", SNAPSHOT),
@@ -231,9 +237,9 @@ describe("the query, sql, links, and history routers", () => {
     expect(calls).toEqual([]);
   });
 
-  it.each<[RunError, string, string, string]>([
+  it.each<[RunRefused, string, string, string]>([
     [
-      { kind: "sql_error", message: "no such table" },
+      { kind: "sql_error", code: "42P01", message: "no such table" },
       "BAD_REQUEST",
       "INTERNAL_SERVER_ERROR",
       "no such table",
@@ -244,12 +250,6 @@ describe("the query, sql, links, and history routers", () => {
       "CLIENT_CLOSED_REQUEST",
       "CLIENT_CLOSED_REQUEST",
       "CLIENT_CLOSED_REQUEST",
-    ],
-    [
-      { kind: "unavailable", cause: new Error("down") },
-      "SERVICE_UNAVAILABLE",
-      "SERVICE_UNAVAILABLE",
-      "SERVICE_UNAVAILABLE",
     ],
   ])(
     "maps %j to %s for sql.run and %s for query.run, with the message %j",
@@ -267,6 +267,15 @@ describe("the query, sql, links, and history routers", () => {
       );
     },
   );
+
+  it("maps a thrown ConnectionFailed to SERVICE_UNAVAILABLE", async () => {
+    const { caller } = harness(new ConnectionFailed("connection_lost", {}));
+    const expected = { code: "SERVICE_UNAVAILABLE", message: "SERVICE_UNAVAILABLE" };
+
+    expect(await failure(caller.sql.run({ sql: "select 1" }))).toEqual(expected);
+    expect(await failure(caller.query.run(SPEC))).toEqual(expected);
+    expect(await failure(caller.query.tile(SPEC))).toEqual(expected);
+  });
 });
 
 describe("the notes router", () => {
@@ -335,10 +344,13 @@ describe("app.status", () => {
     expect(calls).toEqual(["status.read"]);
   });
 
-  it("responds with SERVICE_UNAVAILABLE when the read fails", async () => {
-    const { caller } = harness({ kind: "unavailable", cause: new Error("down") });
+  it.each<[Error | RunRefused, string]>([
+    [new ConnectionFailed("connect_failed", {}), "SERVICE_UNAVAILABLE"],
+    [{ kind: "sql_error", code: "53100", message: "disk full" }, "INTERNAL_SERVER_ERROR"],
+  ])("maps a read that fails with %o to %s", async (error, code) => {
+    const { caller } = harness(error);
 
-    expect((await failure(caller.app.status())).code).toBe("SERVICE_UNAVAILABLE");
+    expect((await failure(caller.app.status())).code).toBe(code);
   });
 });
 
@@ -359,7 +371,7 @@ describe("the waveform router", () => {
 
   it.each<[NightError, string]>([
     [{ kind: "not_found" }, "NOT_FOUND"],
-    [{ kind: "sql_error", message: "column gone" }, "INTERNAL_SERVER_ERROR"],
+    [{ kind: "sql_error", code: "42P01", message: "column gone" }, "INTERNAL_SERVER_ERROR"],
     [{ kind: "timeout" }, "TIMEOUT"],
   ])("maps %j to %s", async (error, code) => {
     const { caller } = harness(error);
@@ -381,7 +393,7 @@ describe("the findings router", () => {
     [{ kind: "invalid", message: "A finding needs a builder query." }, "BAD_REQUEST"],
     [{ kind: "not_found" }, "NOT_FOUND"],
     [{ kind: "timeout" }, "TIMEOUT"],
-    [{ kind: "sql_error", message: "column gone" }, "INTERNAL_SERVER_ERROR"],
+    [{ kind: "sql_error", code: "42P01", message: "column gone" }, "INTERNAL_SERVER_ERROR"],
   ])("maps %j to %s", async (error, code) => {
     const { caller } = harness(error);
 

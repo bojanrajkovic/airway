@@ -2,9 +2,12 @@ import { type Client, connectClient } from "@airway/testing/mcp";
 import { errAsync } from "neverthrow";
 import { onTestFinished } from "vitest";
 import { ConnectionFailed } from "../../src/db/query.ts";
+import type { RunRefused } from "../../src/db/run.ts";
 import type { ToolServices } from "../../src/mcp/tool.ts";
 
 export { call, type Called } from "@airway/testing/mcp";
+
+const cancelled = async (): Promise<RunRefused> => await Promise.resolve({ kind: "cancelled" });
 
 const unavailable = async (): Promise<never> =>
   await Promise.reject(new ConnectionFailed("connect_failed", {}));
@@ -15,8 +18,8 @@ export const FAILING_SERVICES: ToolServices = {
     runSql: () => errAsync({ kind: "cancelled" }),
     runSpec: () => errAsync({ kind: "cancelled" }),
   },
-  imported: { read: () => errAsync({ kind: "cancelled" }) },
-  summary: { range: () => errAsync({ kind: "cancelled" }) },
+  imported: { read: cancelled },
+  summary: { range: cancelled },
   waveform: { open: () => errAsync({ kind: "cancelled" }) },
   notes: {
     list: unavailable,

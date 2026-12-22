@@ -1,11 +1,11 @@
 import { AGENT_ROW_LIMIT, agentInput } from "@airway/contract/api/agent";
 import { SqlStatement, SqlText } from "@airway/contract/api/procedures";
-import type { RunError } from "../../db/run.ts";
+import type { RunRefused } from "../../db/run.ts";
 import { toolResult } from "../result.ts";
-import { defineTool, INTERNAL_ERROR, type ToolError } from "../tool.ts";
+import { defineTool, type ToolError } from "../tool.ts";
 
 /** Returns the error that tells an agent why a query or a statement didn't run. */
-export function toToolError(error: RunError): ToolError {
+export function toToolError(error: RunRefused): ToolError {
   switch (error.kind) {
     case "sql_error":
       return { kind: "query_error", message: error.message };
@@ -17,8 +17,6 @@ export function toToolError(error: RunError): ToolError {
       };
     case "cancelled":
       return { kind: "query_error", message: "The call was cancelled." };
-    case "unavailable":
-      return INTERNAL_ERROR;
   }
 }
 

@@ -1,13 +1,7 @@
-import { toTRPC } from "../errors.ts";
 import { procedure, router } from "../init.ts";
-import { runCode } from "./codes.ts";
-
-// `read` returns nulls for a statement that Postgres rejects, so no error uses this code.
-const code = runCode("INTERNAL_SERVER_ERROR");
+import { resultOf } from "./codes.ts";
 
 export const statusRouter = router({
   /** Returns the `AppStatus` for today. */
-  status: procedure.query(
-    async ({ ctx }) => await toTRPC(ctx.services.status.read(ctx.signal), code),
-  ),
+  status: procedure.query(async ({ ctx }) => resultOf(await ctx.services.status.read(ctx.signal))),
 });

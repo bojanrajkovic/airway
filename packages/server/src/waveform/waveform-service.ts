@@ -22,7 +22,7 @@ import {
 } from "../attributes.ts";
 import type { Config } from "../config.ts";
 import { isNotFound, ReadFailed, type CpapFolder } from "../cpap-folder.ts";
-import type { QueryRunner, RunError } from "../db/run.ts";
+import { runAsResult, type QueryRunner, type RunRefused } from "../db/run.ts";
 import type { Logger } from "../logger.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 
@@ -55,7 +55,7 @@ order by path`;
 const EVENT_TYPES = valuesOf(EventType);
 
 /** Reports why a night's overview couldn't be read. `not_found` means airway has no data for the night. */
-export type NightError = RunError | { kind: "not_found" };
+export type NightError = RunRefused | { kind: "not_found" };
 
 /** Marks a stretch of time between two instants. */
 export type TimeRange = { from: Temporal.Instant; to: Temporal.Instant };
@@ -221,40 +221,39 @@ export class WaveformService {
           : err<never, RecordingsError>({ kind: "file_changed", path }),
       );
 
-    return this.runner
-      .run(
-        [
-          { text: NIGHT, values },
-          { text: RECORDING_FILES, values },
-        ],
-        signal,
-      )
-      .andThen(([nights, listed]): ResultAsync<NightRecordings, RecordingsError> => {
-        if (nights.rows.length === 0) {
-          return errAsync({ kind: "not_found" });
-        }
+    return runAsResult(
+      this.runner,
+      [
+        { text: NIGHT, values },
+        { text: RECORDING_FILES, values },
+      ],
+      signal,
+    ).andThen(([nights, listed]): ResultAsync<NightRecordings, RecordingsError> => {
+      if (nights.rows.length === 0) {
+        return errAsync({ kind: "not_found" });
+      }
 
-        const files = toRecordingFiles(listed.rows);
-        const version = recordingsVersion(files);
+      const files = toRecordingFiles(listed.rows);
+      const version = recordingsVersion(files);
 
-        span.setAttributes({
-          [ATTR_AIRWAY_WAVEFORM_FILES]: files.length,
-          [ATTR_AIRWAY_WAVEFORM_UNCHANGED]: version === known,
-        });
-
-        if (version === known) {
-          return okAsync({ kind: "unchanged", version });
-        }
-
-        return ResultAsync.combine(files.map(read)).map((recordings) => {
-          span.setAttribute(
-            ATTR_AIRWAY_WAVEFORM_BYTES_READ,
-            recordings.reduce((total, { bytes }) => total + bytes.byteLength, 0),
-          );
-
-          return { kind: "changed", version, files: recordings };
-        });
+      span.setAttributes({
+        [ATTR_AIRWAY_WAVEFORM_FILES]: files.length,
+        [ATTR_AIRWAY_WAVEFORM_UNCHANGED]: version === known,
       });
+
+      if (version === known) {
+        return okAsync({ kind: "unchanged", version });
+      }
+
+      return ResultAsync.combine(files.map(read)).map((recordings) => {
+        span.setAttribute(
+          ATTR_AIRWAY_WAVEFORM_BYTES_READ,
+          recordings.reduce((total, { bytes }) => total + bytes.byteLength, 0),
+        );
+
+        return { kind: "changed", version, files: recordings };
+      });
+    });
   }
 
   /**
@@ -284,34 +283,33 @@ export class WaveformService {
 
     span.setAttribute(ATTR_AIRWAY_WAVEFORM_NIGHT, night.toString());
 
-    return this.runner
-      .run(
-        [
-          { text: NIGHT, values },
-          { text: SESSIONS, values },
-          { text: SEGMENTS, values },
-          { text: EVENTS, values },
-        ],
-        signal,
-      )
-      .andThen(([nights, sessions, segments, events]) => {
-        if (nights.rows.length === 0) {
-          return err({ kind: "not_found" as const });
-        }
+    return runAsResult(
+      this.runner,
+      [
+        { text: NIGHT, values },
+        { text: SESSIONS, values },
+        { text: SEGMENTS, values },
+        { text: EVENTS, values },
+      ],
+      signal,
+    ).andThen(([nights, sessions, segments, events]) => {
+      if (nights.rows.length === 0) {
+        return err({ kind: "not_found" as const });
+      }
 
-        const overview: WaveformOverview = {
-          night,
-          sessions: toRanges(sessions.rows),
-          segments: toRanges(segments.rows),
-          events: toEvents(events.rows),
-        };
+      const overview: WaveformOverview = {
+        night,
+        sessions: toRanges(sessions.rows),
+        segments: toRanges(segments.rows),
+        events: toEvents(events.rows),
+      };
 
-        span.setAttributes({
-          [ATTR_AIRWAY_WAVEFORM_SESSIONS]: overview.sessions.length,
-          [ATTR_AIRWAY_WAVEFORM_EVENTS]: overview.events.length,
-        });
-
-        return ok(overview);
+      span.setAttributes({
+        [ATTR_AIRWAY_WAVEFORM_SESSIONS]: overview.sessions.length,
+        [ATTR_AIRWAY_WAVEFORM_EVENTS]: overview.events.length,
       });
+
+      return ok(overview);
+    });
   }
 }

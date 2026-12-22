@@ -65,7 +65,7 @@ export abstract class ChannelModule {
       cutoff: config.dataMissingCutoff,
     });
     this.imported = new ImportedDataService(runner);
-    this.status = new StatusService(this.imported, { config, clock });
+    this.status = new StatusService(this.imported, { config, clock, logger });
     this.waveform = new WaveformService(runner, folder, config, logger);
     this.findings = new FindingsService(db.write.db, this.links, this.query, clock, logger);
     this.runs = new RunService(

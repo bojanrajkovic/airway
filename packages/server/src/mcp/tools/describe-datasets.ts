@@ -57,9 +57,9 @@ export const describeDatasetsTool = defineTool(
     access: "read",
     input: z.strictObject({}),
   },
-  (_args, { services, signal }) =>
-    services.imported
-      .read(signal)
-      .map(describeDatasets)
-      .mapErr(() => INTERNAL_ERROR),
+  async (_args, { services, signal }) => {
+    const outcome = await services.imported.read(signal);
+
+    return outcome.kind === "ran" ? describeDatasets(outcome.result) : INTERNAL_ERROR;
+  },
 );

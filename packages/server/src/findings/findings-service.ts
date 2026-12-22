@@ -21,7 +21,7 @@ import {
   ATTR_AIRWAY_NOTE_ID,
 } from "../attributes.ts";
 import { databaseFailure, driverError } from "../db/failure.ts";
-import type { RunError } from "../db/run.ts";
+import type { RunRefused } from "../db/run.ts";
 import type { LinkStore } from "../links/link-store.ts";
 import type { Logger } from "../logger.ts";
 import { noteRow } from "../notes/notes-service.ts";
@@ -35,10 +35,18 @@ export const SQL_QUERY_MESSAGE =
   "A finding needs a builder query, and this short link holds a SQL statement. Rebuild the query with run_query, then pass its short_link to save_finding.";
 
 /**
- * `invalid` means the short code holds a SQL statement. `not_found` means the short code or the
- * finding's ID is unknown. The other kinds come from the query run or a failed write.
+ * Reports why a finding couldn't be read or saved. A `RunRefused` means that the finding's query
+ * returned no result. The other kinds are:
+ *
+ * - `invalid`: the short code holds a SQL statement.
+ * - `not_found`: the short code or the finding's ID is unknown.
+ * - `unavailable`: a statement on the notes tables failed.
  */
-export type FindingError = { kind: "invalid"; message: string } | { kind: "not_found" } | RunError;
+export type FindingError =
+  | { kind: "invalid"; message: string }
+  | { kind: "not_found" }
+  | { kind: "unavailable"; cause: unknown }
+  | RunRefused;
 
 /** Holds a saved finding's note, with the row count and `truncated` flag of its first snapshot. */
 export type SavedFinding = { note: Note; rowCount: number; truncated: boolean };
@@ -138,10 +146,20 @@ export class FindingsService {
 
   /** Runs the query and returns its snapshot and the nights that it read. */
   private run(spec: QuerySpec, signal: AbortSignal): ResultAsync<Run, FindingError> {
-    return this.query.run(spec, signal).map(({ result, derivedVersion }) => ({
-      snapshot: { derivedVersion, ranAt: this.clock(), result: toSnapshotResult(result) },
-      nights: result.nights,
-    }));
+    return ResultAsync.fromSafePromise(this.query.run(spec, signal)).andThen(
+      (outcome): Result<Run, FindingError> => {
+        if (outcome.kind !== "ran") {
+          return err(outcome);
+        }
+
+        const { result, derivedVersion } = outcome;
+
+        return ok({
+          snapshot: { derivedVersion, ranAt: this.clock(), result: toSnapshotResult(result) },
+          nights: result.nights,
+        });
+      },
+    );
   }
 
   /**

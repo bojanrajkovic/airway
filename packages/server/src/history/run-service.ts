@@ -5,8 +5,8 @@ import type { SqlResult } from "@airway/contract/api/sql";
 import type { Author } from "@airway/contract/author";
 import { ShortLinkKind } from "@airway/contract/notes/values";
 import type { QuerySpec } from "@airway/contract/query/spec";
-import { ResultAsync } from "neverthrow";
-import type { RunError } from "../db/run.ts";
+import { err, ResultAsync } from "neverthrow";
+import type { RunRefused } from "../db/run.ts";
 import type { LinkStore } from "../links/link-store.ts";
 import type { QueryService } from "../query/query-service.ts";
 import type { SqlService } from "../sql/sql-service.ts";
@@ -34,13 +34,19 @@ export class RunService {
     spec: QuerySpec,
     author: Author,
     signal: AbortSignal,
-  ): ResultAsync<QueryResult & RunLinks, RunError> {
+  ): ResultAsync<QueryResult & RunLinks, RunRefused> {
     const { query, links, history } = this.services;
 
     return ResultAsync.fromSafePromise(links.shorten({ kind: ShortLinkKind.Spec, spec })).andThen(
       (shortCode) =>
-        query.run(spec, signal).andThen(({ result }) =>
-          ResultAsync.fromSafePromise(
+        ResultAsync.fromSafePromise(query.run(spec, signal)).andThen((outcome) => {
+          if (outcome.kind !== "ran") {
+            return err(outcome);
+          }
+
+          const { result } = outcome;
+
+          return ResultAsync.fromSafePromise(
             history.record(
               {
                 shortCode,
@@ -49,8 +55,8 @@ export class RunService {
               },
               author,
             ),
-          ).map(() => ({ ...result, ...links.forSpec(spec, shortCode) })),
-        ),
+          ).map(() => ({ ...result, ...links.forSpec(spec, shortCode) }));
+        }),
     );
   }
 
@@ -62,21 +68,27 @@ export class RunService {
     text: string,
     author: Author,
     signal: AbortSignal,
-  ): ResultAsync<SqlResult & Pick<RunLinks, "shortLink">, RunError> {
+  ): ResultAsync<SqlResult & Pick<RunLinks, "shortLink">, RunRefused> {
     const { sql, links, history } = this.services;
 
     return ResultAsync.fromSafePromise(links.shorten({ kind: ShortLinkKind.Sql, text })).andThen(
       (shortCode) =>
-        sql
-          .run(text, { cap: this.sqlRowLimit, signal })
-          .andThen((result) =>
-            ResultAsync.fromSafePromise(
+        ResultAsync.fromSafePromise(sql.run(text, { cap: this.sqlRowLimit, signal })).andThen(
+          (outcome) => {
+            if (outcome.kind !== "ran") {
+              return err(outcome);
+            }
+
+            const { result } = outcome;
+
+            return ResultAsync.fromSafePromise(
               history.record(
                 { shortCode, rowCount: result.rows.length, truncated: result.truncated },
                 author,
               ),
-            ).map(() => ({ ...result, ...links.forSql(shortCode) })),
-          ),
+            ).map(() => ({ ...result, ...links.forSql(shortCode) }));
+          },
+        ),
     );
   }
 }

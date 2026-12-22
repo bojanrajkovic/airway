@@ -95,8 +95,7 @@ describe("GET /recordings/:night", () => {
     [404, { kind: "not_found" }],
     [412, { kind: "file_changed", path: "DATALOG/20300107/20300107_221500_BRP.edf" }],
     [408, { kind: "timeout" }],
-    [503, { kind: "unavailable", cause: new Error("connection refused") }],
-    [500, { kind: "sql_error", message: "relation does not exist" }],
+    [500, { kind: "sql_error", code: "42P01", message: "relation does not exist" }],
   ])("responds with %i and the error's kind for %o", async (status, error) => {
     const response = await appWith(() => errAsync(error)).request("/recordings/2030-01-07");
 

@@ -1,11 +1,13 @@
 // This file can start an OpenTelemetry SDK because the db project isolates each test file.
 import { test } from "@airway/testing/postgres";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
+import { SpanStatusCode } from "@opentelemetry/api";
 import { pino } from "pino";
 import { afterEach, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 import { QueryRunner } from "../../src/db/run.ts";
 import { SqlService, type RunSql } from "../../src/sql/sql-service.ts";
+import { ran } from "../support/run.ts";
 
 const { spans } = inMemoryTelemetry();
 
@@ -32,7 +34,7 @@ describe("SqlService.run", () => {
 
     const result = await sql.run("select 1 as n ;;\n", options());
 
-    expect(result._unsafeUnwrap()).toEqual({
+    expect(ran(result).result).toEqual({
       columns: [{ name: "n", kind: "number" }],
       rows: [[1]],
       truncated: false,
@@ -44,7 +46,7 @@ describe("SqlService.run", () => {
 
     const result = await sql.run("select n from generate_series(1, 5) as n -- all", options(3));
 
-    expect(result._unsafeUnwrap()).toMatchObject({ rows: [[1], [2], [3]], truncated: true });
+    expect(ran(result).result).toMatchObject({ rows: [[1], [2], [3]], truncated: true });
   });
 
   test("returns exactly the cap without marking the result truncated", async ({ databaseUrl }) => {
@@ -52,7 +54,7 @@ describe("SqlService.run", () => {
 
     const result = await sql.run("select n from generate_series(1, 3) as n", options(3));
 
-    expect(result._unsafeUnwrap()).toMatchObject({ rows: [[1], [2], [3]], truncated: false });
+    expect(ran(result).result).toMatchObject({ rows: [[1], [2], [3]], truncated: false });
   });
 
   test("sets each column's kind from its Postgres type and parses the values", async ({
@@ -75,7 +77,7 @@ describe("SqlService.run", () => {
       options(),
     );
 
-    expect(result._unsafeUnwrap()).toEqual({
+    expect(ran(result).result).toEqual({
       columns: [
         { name: "small", kind: "number" },
         { name: "mean", kind: "number" },
@@ -111,7 +113,7 @@ describe("SqlService.run", () => {
 
     const result = await sql.run("select 1 as n, 'one' as n", options());
 
-    expect(result._unsafeUnwrap()).toMatchObject({
+    expect(ran(result).result).toMatchObject({
       columns: [
         { name: "n", kind: "number" },
         { name: "n", kind: "text" },
@@ -127,7 +129,7 @@ describe("SqlService.run", () => {
 
     const result = await sql.run("select timestamptz 'infinity'", options());
 
-    expect(result._unsafeUnwrapErr()).toMatchObject({ kind: "sql_error" });
+    expect(result).toMatchObject({ kind: "sql_error" });
   });
 
   test("returns Postgres's syntax error for EXPLAIN", async ({ databaseUrl }) => {
@@ -135,8 +137,9 @@ describe("SqlService.run", () => {
 
     const result = await sql.run("explain select 1", options());
 
-    expect(result._unsafeUnwrapErr()).toEqual({
+    expect(result).toEqual({
       kind: "sql_error",
+      code: "42601",
       message: 'syntax error at or near "select"',
     });
   });
@@ -154,12 +157,14 @@ describe("SqlService.run", () => {
     });
   });
 
-  test("records the error's kind on the span", async ({ databaseUrl }) => {
+  test("leaves the span's status unset for a statement that Postgres rejects", async ({
+    databaseUrl,
+  }) => {
     const sql = service(databaseUrl);
 
     await sql.run("select nothing", options());
 
     const [span] = spans.getFinishedSpans().filter(({ name }) => name === "SqlService.run");
-    expect(span?.attributes).toMatchObject({ "error.type": "sql_error" });
+    expect(span?.status.code).toBe(SpanStatusCode.UNSET);
   });
 });

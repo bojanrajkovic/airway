@@ -81,7 +81,11 @@ describe("save_finding", () => {
       { kind: "not_found" },
       "No query has that short link. Run the query with run_query and pass its short_link.",
     ],
-    ["a query that Postgres rejects", { kind: "sql_error", message: "column gone" }, "column gone"],
+    [
+      "a query that Postgres rejects",
+      { kind: "sql_error", code: "42P01", message: "column gone" },
+      "column gone",
+    ],
   ])("returns an error for %s", async (_name, error, message) => {
     const client = await clientWith(() => errAsync(error));
 

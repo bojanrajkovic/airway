@@ -3,9 +3,9 @@ import { SummaryStep, type RangeSummary, type SummaryRange } from "@airway/contr
 import { Channel, type Author } from "@airway/contract/author";
 import type { Client } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { okAsync } from "neverthrow";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
+import type { Ran } from "../../src/db/run.ts";
 import { buildServer } from "../../src/mcp/server.ts";
 import type { Imported } from "../../src/query/imported-data-service.ts";
 import { call, connect, FAILING_SERVICES } from "../support/mcp.ts";
@@ -49,10 +49,10 @@ const summaryOf = (range: SummaryRange): RangeSummary => ({
 /** Connects a client to a server whose summary service records each range and returns one bucket. */
 async function clientWith(ranges: SummaryRange[], imported = IMPORTED): Promise<Client> {
   const summary = {
-    range: (range: SummaryRange) => {
+    range: async (range: SummaryRange): Promise<Ran<RangeSummary>> => {
       ranges.push(range);
 
-      return okAsync(summaryOf(range));
+      return await Promise.resolve({ kind: "ran", result: summaryOf(range) });
     },
   };
   const handler = createMcpHandler(() =>
@@ -60,7 +60,7 @@ async function clientWith(ranges: SummaryRange[], imported = IMPORTED): Promise<
       {
         services: {
           ...FAILING_SERVICES,
-          imported: { read: () => okAsync(imported) },
+          imported: { read: async () => await Promise.resolve({ kind: "ran", result: imported }) },
           summary,
         },
         author: AGENT,

@@ -12,7 +12,7 @@ export type RecordingServices = {
 const ENTITY_TAG = /^(?:W\/)?"(?<version>[^"]*)"$/v;
 
 // Returns the status that tRPC responds with for the same error.
-function statusOf(error: RecordingsError): 404 | 408 | 412 | 500 | 503 {
+function statusOf(error: RecordingsError): 404 | 408 | 412 | 500 {
   switch (error.kind) {
     case "not_found":
       return 404;
@@ -21,8 +21,6 @@ function statusOf(error: RecordingsError): 404 | 408 | 412 | 500 | 503 {
       return 412;
     case "timeout":
       return 408;
-    case "unavailable":
-      return 503;
     case "unreadable":
     case "sql_error":
     case "cancelled":

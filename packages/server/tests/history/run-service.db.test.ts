@@ -4,9 +4,8 @@ import { Channel, type Author } from "@airway/contract/author";
 import { parseSpec } from "@airway/contract/query/spec";
 import { Granularity } from "@airway/contract/registry/define";
 import { test, withClient } from "@airway/testing/postgres";
-import { errAsync, okAsync } from "neverthrow";
 import { describe, expect } from "vitest";
-import type { RunError } from "../../src/db/run.ts";
+import type { RunRefused } from "../../src/db/run.ts";
 import { RunService, type RunServiceDependencies } from "../../src/history/run-service.ts";
 import { HistoryStore } from "../../src/history/history-store.ts";
 import { LinkStore } from "../../src/links/link-store.ts";
@@ -40,8 +39,8 @@ const SQL_ROW_LIMIT = 25;
 const never = (): AbortSignal => new AbortController().signal;
 
 type Fakes = {
-  query?: RunError;
-  sql?: RunError;
+  query?: RunRefused;
+  sql?: RunRefused;
 };
 
 type Harness = { runs: RunService; history: HistoryStore; caps: number[] };
@@ -52,16 +51,14 @@ async function runsOn(databaseUrl: string, fail: Fakes = {}): Promise<Harness> {
   const history = new HistoryStore(db.write.db);
   const caps: number[] = [];
   const query: RunServiceDependencies["query"] = {
-    run: () =>
-      fail.query === undefined
-        ? okAsync({ result: RESULT, derivedVersion: 1 })
-        : errAsync(fail.query),
+    run: async () =>
+      await Promise.resolve(fail.query ?? { kind: "ran", result: RESULT, derivedVersion: 1 }),
   };
   const sql: RunServiceDependencies["sql"] = {
-    run: (_text, { cap }) => {
+    run: async (_text, { cap }) => {
       caps.push(cap);
 
-      return fail.sql === undefined ? okAsync(TABLE) : errAsync(fail.sql);
+      return await Promise.resolve(fail.sql ?? { kind: "ran", result: TABLE });
     },
   };
   const links = new LinkStore(db.write.db, new URL("https://airway.example.test"));
@@ -124,16 +121,16 @@ describe("RunService", () => {
     expect(await count(databaseUrl, "short_links")).toBe(1);
   });
 
-  test.for<RunError>([{ kind: "sql_error", message: "no such table" }, { kind: "cancelled" }])(
-    "records nothing for a run that ends in $kind",
-    async (error, { databaseUrl }) => {
-      const { runs } = await runsOn(databaseUrl, { query: error, sql: error });
+  test.for<RunRefused>([
+    { kind: "sql_error", code: "42P01", message: "no such table" },
+    { kind: "cancelled" },
+  ])("records nothing for a run that ends in $kind", async (error, { databaseUrl }) => {
+    const { runs } = await runsOn(databaseUrl, { query: error, sql: error });
 
-      expect((await runs.runSpec(SPEC, SAM, never()))._unsafeUnwrapErr()).toEqual(error);
-      expect((await runs.runSql("select 1", SAM, never()))._unsafeUnwrapErr()).toEqual(error);
-      expect(await count(databaseUrl, "query_history")).toBe(0);
-    },
-  );
+    expect((await runs.runSpec(SPEC, SAM, never()))._unsafeUnwrapErr()).toEqual(error);
+    expect((await runs.runSql("select 1", SAM, never()))._unsafeUnwrapErr()).toEqual(error);
+    expect(await count(databaseUrl, "query_history")).toBe(0);
+  });
 });
 
 describe("HistoryStore.list", () => {
