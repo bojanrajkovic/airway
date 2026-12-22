@@ -5,6 +5,7 @@ import type { BucketSelection } from "@airway/contract/api/procedures";
 import type { Cell } from "@airway/contract/api/query";
 import { granularityOf } from "@airway/contract/query/spec";
 import { Granularity } from "@airway/contract/registry/define";
+import type { Statement } from "../db/run.ts";
 import {
   bucketOf,
   CASTS,
@@ -18,7 +19,6 @@ import {
   type OutputColumn,
 } from "./compile.ts";
 import type { NightRange } from "./nights.ts";
-import type { Statement } from "./run.ts";
 
 /** A bucket lists at most this many rows. */
 export const ROW_LIMIT = 100;

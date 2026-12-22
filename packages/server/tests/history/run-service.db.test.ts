@@ -7,10 +7,10 @@ import { test, withClient } from "@airway/testing/postgres";
 import { errAsync, okAsync } from "neverthrow";
 import { pino } from "pino";
 import { describe, expect } from "vitest";
+import type { RunError } from "../../src/db/run.ts";
 import { RunService, type RunServiceDependencies } from "../../src/history/run-service.ts";
 import { HistoryStore } from "../../src/history/history-store.ts";
 import { LinkStore } from "../../src/links/link-store.ts";
-import type { RunError } from "../../src/query/run.ts";
 import { notesPools } from "../support/notes.ts";
 
 const SAM: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Web };

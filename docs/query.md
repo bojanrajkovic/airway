@@ -329,13 +329,13 @@ The tables hold [stored units](data-model.md#units), and a spec's numbers are in
 flowchart TD
   S[parsed spec] --> N["resolveNights: the first and last night"]
   N --> C["compile: totals and series statements"]
-  C --> R["runStatements: the statements, one snapshot"]
+  C --> R["QueryRunner.run: the statements, one snapshot"]
   R --> U["toDisplayRows: display units"]
   U --> Q["classifyGroups and toSeriesRows: QueryResult"]
 ```
 
 - **Nights.** `resolveNights(range, now, zone)` in `packages/server/src/query/nights.ts` turns the spec's range into two dates. `{"last": n}` ends at last night, which is yesterday's date in the home zone, and starts n − 1 nights earlier. A range with two dates is used as written.
-- **Statements.** `run` passes both statements to [`runStatements`](#running-sql) in one call, so they read the same snapshot. A spec with no granularity has no series statement.
+- **Statements.** `QueryService.run` passes both statements to [`QueryRunner.run`](#running-sql) in one call, so they read the same snapshot. A spec with no granularity has no series statement.
 - **Version.** The same call reads `derived_version` from `derived.meta`, and a finding stores it with its snapshot ([Notes](notes.md#findings)). `query.run` and `query.tile` return only the `QueryResult` to the web app.
 - **Series cap.** `run` adds a limit of 10,001 rows (`WEB_ROW_LIMIT` + 1) to the series statement. When the statement returns the extra row, `run` drops it and marks the result truncated. The rows are in rank order, so the dropped rows are buckets of the lowest-ranked groups.
 - **Units.** `run` converts the totals and the series values to display units.
@@ -369,12 +369,12 @@ limit $7::int4
 
 ## Running SQL
 
-`runStatements(ctx, { pool, statements, signal })` in `packages/server/src/query/run.ts` runs SQL for builder queries and for raw SQL. It borrows one connection from the `api` or `agent` [pool](server.md#database-pools), runs the statements in order, and returns each statement's rows.
+`QueryRunner.run(statements, signal)` runs read-only SQL, such as builder queries and raw SQL. Each `QueryRunner` reads from one [pool](server.md#database-pools), `api` or `agent`. `run` borrows one connection from that pool, runs the statements in order, and returns each statement's rows. It records the pool's name on the caller's span as `db.client.connection.pool.name`.
 
 ```mermaid
 sequenceDiagram
   participant Caller
-  participant Run as runStatements
+  participant Run as QueryRunner.run
   participant Conn as query pool connection
   participant Write as write pool
   Caller->>Run: statements, signal
@@ -408,11 +408,11 @@ Each statement runs with the extended protocol, which rejects a text that contai
 
 A row is an array with one value per column, because two columns of a result may share a name. Each value is parsed by its Postgres type, as [the pools do](server.md#database-pools). A value of any other type, such as `jsonb`, an array, or an `interval`, is the text that Postgres prints.
 
-`runStatements` returns every row. A caller that needs a cap wraps its SQL with `wrapStatement(sql, cap)`, which returns `select * from (<sql>) q limit <cap + 1>`. The caller then passes the rows to `capRows(rows, cap)`, which keeps the first `cap` rows and sets `truncated` when there were more.
+`QueryRunner.run` returns every row. A caller that needs a cap wraps its SQL with `wrapStatement(sql, cap)`, which returns `select * from (<sql>) q limit <cap + 1>`. The caller then passes the rows to `capRows(rows, cap)`, which keeps the first `cap` rows and sets `truncated` when there were more.
 
 ### Errors
 
-`runStatements` returns one of four errors, and logs each one once:
+When a call fails, `QueryRunner.run` logs the error once and returns a `RunError` of one of these kinds:
 
 | Kind | When | Log level |
 |---|---|---|
@@ -425,23 +425,23 @@ A value that its type can't represent, such as an `infinity` timestamp or an `in
 
 ### Cancellation
 
-When the signal aborts, `runStatements` runs `select pg_cancel_backend($1)` on the write pool with the connection's backend process ID. Postgres then fails the running statement.
+When the signal aborts, `QueryRunner.run` sends `select pg_cancel_backend($1)` through the write pool, where `$1` is the backend process ID of the connection that runs the statements. Postgres then fails the running statement.
 
 - Postgres reports a cancel and a statement timeout with the same error code, 57014. The error is `cancelled` when the signal has aborted, and `timeout` otherwise.
 - An abort always returns `cancelled`, even when the statement finished before the cancel arrived.
-- A signal that has already aborted returns `cancelled` without borrowing a connection. An abort while the call waits for a free connection also returns `cancelled`. The pool can't withdraw a connection request, so `runStatements` releases the connection when it arrives.
-- Postgres drops a cancel that arrives between statements. `runStatements` checks the signal before each statement and skips the rest once it has aborted.
+- If the signal has already aborted, `QueryRunner.run` returns `cancelled` without borrowing a connection. It also returns `cancelled` if the signal aborts while the call waits for a free connection. The pool can't withdraw a connection request, so `QueryRunner.run` releases the connection as soon as the pool provides it.
+- Postgres drops a cancel that arrives between statements, so `QueryRunner.run` checks the signal before each statement and skips the rest after an abort.
 - The cancel waits for a free connection on the write pool. While a rebuild holds every write connection, the cancel is delayed, and the statement timeout still ends the statement.
 
 ### Connections
 
-A connection goes back to its pool after a `sql_error` or a `timeout`, because both leave it usable. `runStatements` destroys the connection after an abort, because a late cancel could otherwise fail the connection's next statement. It also destroys a connection whose `rollback` or `discard all` failed. The pool opens a replacement on its next query.
+A connection goes back to its pool after a `sql_error` or a `timeout`, because both leave it usable. `QueryRunner.run` destroys the connection after an abort, because a late cancel could otherwise fail the connection's next statement. It also destroys a connection whose `rollback` or `discard all` failed. The pool opens a replacement on its next query.
 
 ### Raw SQL
 
 `SqlService.run(text, { cap, signal })` in `packages/server/src/sql/sql-service.ts` runs one statement from the SQL view or an agent, and returns a `SqlResult`. `ChannelModule` builds one `SqlService` on the `api` pool for the web app and one on the `agent` pool for agents.
 
-`run` removes white space and semicolons from the end of the text, wraps it with `wrapStatement`, and runs it with `runStatements`. Only a statement that works inside `select * from (...)` runs: `SELECT`, `WITH ... SELECT`, `VALUES`, and `TABLE`. `EXPLAIN` and `SHOW` return Postgres's syntax error as a `sql_error`.
+`SqlService.run` removes white space and semicolons from the end of the text, wraps the text with `wrapStatement`, and passes it to `QueryRunner.run`. Only a statement that works inside `select * from (...)` runs: `SELECT`, `WITH ... SELECT`, `VALUES`, and `TABLE`. `EXPLAIN` and `SHOW` return Postgres's syntax error as a `sql_error`.
 
 The caller passes the row cap, which is 10,000 rows for the web app (`WEB_ROW_LIMIT`) and 200 for an agent (`AGENT_ROW_LIMIT`).
 
@@ -463,12 +463,12 @@ Each call runs in a `SqlService.run` span with these attributes:
 
 | Attribute | Value |
 |---|---|
-| `airway.sql.pool` | `api` or `agent` |
+| `db.client.connection.pool.name` | `api` or `agent` |
 | `airway.sql.rows` | the number of rows returned |
 | `airway.sql.truncated` | whether the statement had more rows than the cap |
 | `error.type` | the error's kind, when the call fails |
 
-When `runStatements` sends a cancel, it adds a `query.cancel_sent` event to the span. The Postgres client span beneath it records the SQL text in [normalized](observability.md#traces) form.
+When `QueryRunner.run` sends a cancel, it adds a `query.cancel_sent` event to the span. The Postgres client span beneath it records the SQL text in [normalized](observability.md#traces) form.
 
 ## Short links
 

@@ -17,14 +17,13 @@ import {
   ATTR_AIRWAY_WAVEFORM_EVENTS,
   ATTR_AIRWAY_WAVEFORM_FILES,
   ATTR_AIRWAY_WAVEFORM_NIGHT,
-  ATTR_AIRWAY_WAVEFORM_POOL,
   ATTR_AIRWAY_WAVEFORM_SESSIONS,
   ATTR_AIRWAY_WAVEFORM_UNCHANGED,
 } from "../attributes.ts";
 import type { Config } from "../config.ts";
 import { isNotFound, type CpapFolder, type ReadFailed } from "../cpap-folder.ts";
+import type { QueryRunner, RunError } from "../db/run.ts";
 import type { Logger } from "../logger.ts";
-import type { QueryRunner, RunError } from "../query/run.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 
 const NIGHT = `select 1 from derived.nights where night = $1::date`;
@@ -201,10 +200,7 @@ export class WaveformService {
     const span = currentSpan();
     const values = [night.toString()];
 
-    span.setAttributes({
-      [ATTR_AIRWAY_WAVEFORM_POOL]: this.runner.pool,
-      [ATTR_AIRWAY_WAVEFORM_NIGHT]: night.toString(),
-    });
+    span.setAttribute(ATTR_AIRWAY_WAVEFORM_NIGHT, night.toString());
 
     const read = ({ path, kind, size }: RecordingFile): ResultAsync<Recording, RecordingsError> =>
       this.folder
@@ -285,10 +281,7 @@ export class WaveformService {
     const span = currentSpan();
     const values = [night.toString()];
 
-    span.setAttributes({
-      [ATTR_AIRWAY_WAVEFORM_POOL]: this.runner.pool,
-      [ATTR_AIRWAY_WAVEFORM_NIGHT]: night.toString(),
-    });
+    span.setAttribute(ATTR_AIRWAY_WAVEFORM_NIGHT, night.toString());
 
     return this.runner
       .run(

@@ -15,6 +15,7 @@ export {
 
 // Copies the standard keys that only the package's incubating entry point exports. A minor release
 // can make breaking changes to that entry point, so the package's README recommends copying the keys.
+export const ATTR_DB_CLIENT_CONNECTION_POOL_NAME = "db.client.connection.pool.name";
 export const ATTR_GEN_AI_OPERATION_NAME = "gen_ai.operation.name";
 export const ATTR_GEN_AI_TOOL_NAME = "gen_ai.tool.name";
 export const ATTR_HTTP_RESPONSE_BODY_SIZE = "http.response.body.size";
@@ -92,7 +93,6 @@ export const ATTR_AIRWAY_QUERY_HAVINGS = "airway.query.havings";
 export const ATTR_AIRWAY_QUERY_IN_BUCKET = "airway.query.in_bucket";
 export const ATTR_AIRWAY_QUERY_NIGHTS = "airway.query.nights";
 export const ATTR_AIRWAY_QUERY_ORDERS = "airway.query.orders";
-export const ATTR_AIRWAY_QUERY_POOL = "airway.query.pool";
 export const ATTR_AIRWAY_QUERY_ROWS = "airway.query.rows";
 export const ATTR_AIRWAY_QUERY_SERIES_ROWS = "airway.query.series_rows";
 export const ATTR_AIRWAY_QUERY_TRUNCATED = "airway.query.truncated";
@@ -103,13 +103,11 @@ export const ATTR_AIRWAY_SEGMENT_WARNINGS = "airway.segment_warnings";
 export const ATTR_AIRWAY_SEGMENTS = "airway.segments";
 export const ATTR_AIRWAY_SESSIONS = "airway.sessions";
 export const ATTR_AIRWAY_SESSIONS_APPROXIMATE = "airway.sessions.approximate";
-export const ATTR_AIRWAY_SQL_POOL = "airway.sql.pool";
 export const ATTR_AIRWAY_SQL_ROWS = "airway.sql.rows";
 export const ATTR_AIRWAY_SQL_TRUNCATED = "airway.sql.truncated";
 export const ATTR_AIRWAY_SUMMARY_BUCKETS = "airway.summary.buckets";
 export const ATTR_AIRWAY_SUMMARY_CHANGES = "airway.summary.changes";
 export const ATTR_AIRWAY_SUMMARY_NIGHTS = "airway.summary.nights";
-export const ATTR_AIRWAY_SUMMARY_POOL = "airway.summary.pool";
 export const ATTR_AIRWAY_SUMMARY_RECOMPUTED = "airway.summary.recomputed";
 export const ATTR_AIRWAY_SUMMARY_STATUS = "airway.summary.status";
 export const ATTR_AIRWAY_SUMMARY_STEP = "airway.summary.step";
@@ -118,7 +116,6 @@ export const ATTR_AIRWAY_WAVEFORM_BYTES_READ = "airway.waveform.bytes_read";
 export const ATTR_AIRWAY_WAVEFORM_EVENTS = "airway.waveform.events";
 export const ATTR_AIRWAY_WAVEFORM_FILES = "airway.waveform.files";
 export const ATTR_AIRWAY_WAVEFORM_NIGHT = "airway.waveform.night";
-export const ATTR_AIRWAY_WAVEFORM_POOL = "airway.waveform.pool";
 export const ATTR_AIRWAY_WAVEFORM_SESSIONS = "airway.waveform.sessions";
 export const ATTR_AIRWAY_WAVEFORM_UNCHANGED = "airway.waveform.unchanged";
 

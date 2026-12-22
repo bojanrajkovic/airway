@@ -10,7 +10,7 @@ import { test, withClient } from "@airway/testing/postgres";
 import { pino } from "pino";
 import { afterAll, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
-import { QueryRunner } from "../../src/query/run.ts";
+import { QueryRunner } from "../../src/db/run.ts";
 import { WaveformService } from "../../src/waveform/waveform-service.ts";
 import { testCore } from "../support/core.ts";
 import { folderCore, writeFolder } from "../support/cpap-folder.ts";
@@ -55,7 +55,7 @@ async function reader(databaseUrl: string): Promise<Read> {
   const root = await writeFolder(files);
   const { folder, config } = folderCore(root);
   const service = new WaveformService(
-    new QueryRunner({ db: pools, logger }, "api"),
+    new QueryRunner(pools.api, "api", logger, pools.write.pool),
     folder,
     config,
     logger,

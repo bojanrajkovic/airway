@@ -4,8 +4,10 @@ import { trace } from "@opentelemetry/api";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
 import pg from "pg";
 import type { Cell } from "@airway/contract/api/query";
-import { cellTypes, type Pools } from "../db/pools.ts";
+import { ATTR_DB_CLIENT_CONNECTION_POOL_NAME } from "../attributes.ts";
 import type { Logger } from "../logger.ts";
+import { currentSpan } from "../telemetry.ts";
+import { cellTypes } from "./pools.ts";
 
 // pg sets this on a connected client, but @types/pg doesn't declare it.
 declare module "pg" {
@@ -20,9 +22,6 @@ export type Statement = { text: string; values?: unknown[] };
 
 /** Names a pool that runs queries. Each has its own statement timeout. */
 export type QueryPool = "api" | "agent";
-
-/** `runStatements` logs through `logger` and sends a cancel through the write pool in `db`. */
-export type RunContext = { db: Pick<Pools, QueryPool | "write">; logger: Logger };
 
 /** Holds the rows of one statement, each an array with one cell per field. */
 export type StatementResult = pg.QueryArrayResult<Cell[]>;
@@ -58,7 +57,7 @@ export function classify(error: unknown, aborted: boolean): RunError {
       : { kind: "sql_error", message: error.message };
   }
 
-  // A parser in db/pools.ts throws this for a value that its type can't represent, such as
+  // A parser in pools.ts throws this for a value that its type can't represent, such as
   // `infinity`. Casting the column to text returns the value as text.
   if (error instanceof RangeError) {
     return { kind: "sql_error", message: error.message };
@@ -145,13 +144,13 @@ async function borrow(
 
 /**
  * Runs `statements` on `client` in a read-only transaction, rolls back, and releases `client`.
- * Cancels the running statement when `signal` aborts.
+ * Cancels the running statement through `cancelPool` when `signal` aborts.
  */
 async function transact(
-  ctx: RunContext,
-  log: Logger,
   client: pg.PoolClient,
-  { statements, signal }: Pick<Run, "statements" | "signal">,
+  cancelPool: pg.Pool,
+  log: Logger,
+  { statements, signal }: { statements: readonly Statement[]; signal: AbortSignal },
 ): Promise<Result<StatementResult[], RunError>> {
   // The abort listener runs outside this call's context, so take the span now.
   const span = trace.getActiveSpan();
@@ -161,7 +160,7 @@ async function transact(
   const sendCancel = (): void => {
     span?.addEvent("query.cancel_sent");
     cancels.push(
-      ctx.db.write.pool.query("select pg_cancel_backend($1)", [processID]).then(
+      cancelPool.query("select pg_cancel_backend($1)", [processID]).then(
         () => undefined,
         (error: unknown) => {
           // The statement then runs until it finishes or times out.
@@ -218,51 +217,47 @@ async function transact(
   }
 }
 
-type Run<S extends readonly Statement[] = readonly Statement[]> = {
-  pool: QueryPool;
-  statements: S;
-  signal: AbortSignal;
-};
-
 /** Resolves to one result per statement, so a call with two statements returns a pair. */
 type Results<S extends readonly Statement[]> = { [K in keyof S]: StatementResult };
 
-/**
- * Runs `statements` in order on one connection from `pool`, inside a read-only transaction that
- * always rolls back. Returns each statement's rows as arrays of cells.
- *
- * When `signal` aborts, it cancels the running statement and returns `cancelled`. It returns every
- * row. To cap them, see `wrapStatement` and `capRows`.
- */
-export function runStatements<const S extends readonly Statement[]>(
-  ctx: RunContext,
-  { pool, statements, signal }: Run<S>,
-): ResultAsync<Results<S>, RunError> {
-  const log = ctx.logger.child({ module: "query", pool });
-
-  return (
-    new ResultAsync(borrow(ctx.db[pool], signal))
-      .andThen((client) => new ResultAsync(transact(ctx, log, client, { statements, signal })))
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- transact returns one result per statement
-      .map((results) => results as Results<S>)
-      .orTee((error) => {
-        logError(log, error);
-      })
-  );
-}
-
-/** Runs statements on one pool. A service takes a `QueryRunner` instead of the pools. */
+/** Runs statements on one read pool. A service takes a `QueryRunner` instead of the pools. */
 export class QueryRunner {
-  constructor(
-    private readonly ctx: RunContext,
-    readonly pool: QueryPool,
-  ) {}
+  private readonly logger: Logger;
 
-  /** Runs `statements` as `runStatements` does, on this runner's pool. */
+  /** `run` sends `pg_cancel_backend` through `cancels` when the caller's signal aborts. */
+  constructor(
+    private readonly pool: pg.Pool,
+    private readonly name: QueryPool,
+    logger: Logger,
+    private readonly cancels: pg.Pool,
+  ) {
+    this.logger = logger.child({ module: "query", pool: name });
+  }
+
+  /**
+   * Runs `statements` in order on one connection, inside a read-only transaction that always rolls
+   * back. Returns all of each statement's rows, as arrays of cells. To cap the rows, use
+   * `wrapStatement` and `capRows`. Records the pool's name on the caller's span.
+   *
+   * When `signal` aborts, `run` cancels the running statement and returns `cancelled`.
+   */
   run<const S extends readonly Statement[]>(
     statements: S,
     signal: AbortSignal,
   ): ResultAsync<Results<S>, RunError> {
-    return runStatements(this.ctx, { pool: this.pool, statements, signal });
+    currentSpan().setAttribute(ATTR_DB_CLIENT_CONNECTION_POOL_NAME, this.name);
+
+    return (
+      new ResultAsync(borrow(this.pool, signal))
+        .andThen(
+          (client) =>
+            new ResultAsync(transact(client, this.cancels, this.logger, { statements, signal })),
+        )
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- transact returns one result per statement
+        .map((results) => results as Results<S>)
+        .orTee((error) => {
+          logError(this.logger, error);
+        })
+    );
   }
 }

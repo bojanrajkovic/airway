@@ -10,11 +10,11 @@ import { test, withClient } from "@airway/testing/postgres";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { pino } from "pino";
 import { describe, expect } from "vitest";
+import { QueryRunner } from "../../src/db/run.ts";
 import { FindingsService, SQL_QUERY_MESSAGE } from "../../src/findings/findings-service.ts";
 import { LinkStore } from "../../src/links/link-store.ts";
 import { findings as findingsTable, findingSnapshots, notes } from "../../src/notes/schema.ts";
 import { QueryService } from "../../src/query/query-service.ts";
-import { QueryRunner } from "../../src/query/run.ts";
 import { notesPools } from "../support/notes.ts";
 
 const ZONE = "America/New_York";
@@ -55,7 +55,11 @@ async function harness(databaseUrl: string, channel = AGENT.channel): Promise<Ha
   const logger = pino({ level: "silent" });
   const { db } = pools.write;
   const links = new LinkStore(db, new URL("https://airway.example.test"), logger);
-  const query = new QueryService(new QueryRunner({ db: pools, logger }, "agent"), () => NOW, ZONE);
+  const query = new QueryService(
+    new QueryRunner(pools.agent, "agent", logger, pools.write.pool),
+    () => NOW,
+    ZONE,
+  );
   const findings = new FindingsService(db, links, query, () => NOW, logger, channel);
 
   return { findings, links, db };

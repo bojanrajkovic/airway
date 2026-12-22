@@ -7,9 +7,9 @@ import { Channel, type Author } from "@airway/contract/author";
 import { ShortLinkKind } from "@airway/contract/notes/values";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import type { ResultAsync } from "neverthrow";
+import type { RunError } from "../db/run.ts";
 import type { LinkError, LinkStore } from "../links/link-store.ts";
 import type { QueryService } from "../query/query-service.ts";
-import type { RunError } from "../query/run.ts";
 import type { SqlService } from "../sql/sql-service.ts";
 import type { HistoryStore } from "./history-store.ts";
 

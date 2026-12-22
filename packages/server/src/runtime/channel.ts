@@ -1,12 +1,12 @@
 import { Channel } from "@airway/contract/author";
 import type { Pools } from "../db/pools.ts";
+import { QueryRunner, type QueryPool } from "../db/run.ts";
 import { FindingsService } from "../findings/findings-service.ts";
 import type { HistoryModule } from "../history/module.ts";
 import { RunService } from "../history/run-service.ts";
 import type { LinksModule } from "../links/module.ts";
 import { ImportedDataService } from "../query/imported-data-service.ts";
 import { QueryService } from "../query/query-service.ts";
-import { QueryRunner, type QueryPool } from "../query/run.ts";
 import { SqlService } from "../sql/sql-service.ts";
 import { SummaryService } from "../trends/summary-service.ts";
 import { WaveformService } from "../waveform/waveform-service.ts";
@@ -32,7 +32,8 @@ export class ChannelModule {
     { history }: Pick<HistoryModule, "history">,
     channel: Channel,
   ) {
-    const runner = new QueryRunner({ db: pools, logger }, POOLS[channel]);
+    const pool = POOLS[channel];
+    const runner = new QueryRunner(pools[pool], pool, logger, pools.write.pool);
 
     this.query = new QueryService(runner, clock, config.timeZone);
     this.sql = new SqlService(runner);
