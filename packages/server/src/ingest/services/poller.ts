@@ -143,8 +143,14 @@ export class Poller {
           .andThen(() => importedVersions(client))
           .andThen((imported) =>
             this.importer.importFolder(
-              { client, pool: this.write, schema: "derived" },
-              { imported, seen: this.seen, since: () => now },
+              {
+                schema: "derived",
+                client,
+                pool: this.write,
+                imported,
+                seen: this.seen,
+                now,
+              },
               pollLogger,
             ),
           ),

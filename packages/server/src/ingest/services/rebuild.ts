@@ -11,7 +11,7 @@ import { withAdvisoryLock, type LockFailure } from "../../db/lock.ts";
 import type { QueryError } from "../../db/query.ts";
 import type { Logger } from "../../logger.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
-import { lastChanged, type Importer, type ImportError, type ImportSummary } from "./import.ts";
+import type { Importer, ImportError, ImportSummary } from "./import.ts";
 import {
   countDroppedNights,
   discardNext,
@@ -87,10 +87,7 @@ export class Rebuilder {
     private readonly clock: () => Temporal.Instant,
     private readonly write: pg.Pool,
     private readonly scanner: Pick<FolderScanner, "scan">,
-    private readonly importer: Pick<
-      Importer,
-      "importPass" | "loadNights" | "finishTables" | "finishImport"
-    >,
+    private readonly importer: Pick<Importer, "importFolder">,
   ) {
     this.log = logger.child({ module: "Rebuilder" });
   }
@@ -142,27 +139,18 @@ export class Rebuilder {
   }
 
   /**
-   * Loads the folder's nights into derived_next, runs `Importer.finishTables`, and finishes the
-   * import. Fails when the import would empty the tables. Otherwise writes the meta row.
+   * Imports the folder into derived_next. Fails when the import would empty the tables. Otherwise
+   * writes the meta row.
    *
-   * `finishTables` runs on pooled connections, outside the session that holds the advisory lock.
-   * `load` waits for `finishTables`, so the rebuild still holds the lock while those statements run.
+   * Some of the import's statements run on pooled connections, outside the session that holds the
+   * advisory lock. `load` waits for those statements, so the rebuild still holds the lock while they
+   * run.
    */
   private load(
     client: pg.ClientBase,
   ): ResultAsync<ImportSummary, ImportError | RefusedRebuild | QueryError> {
-    const { importer } = this;
-
-    return importer
-      .importPass(
-        { client, pool: this.write, schema: "derived_next" },
-        this.logger,
-        (pass): ResultAsync<ImportSummary, ImportError> =>
-          importer
-            .loadNights(pass, { imported: [], seen: new Map(), since: lastChanged })
-            .andThen((loaded) => importer.finishTables(pass).map(() => loaded))
-            .andThen((loaded) => importer.finishImport(pass, loaded)),
-      )
+    return this.importer
+      .importFolder({ schema: "derived_next", client, pool: this.write }, this.logger)
       .andThen((summary): Result<ImportSummary, RefusedRebuild> => checkImport(summary))
       .andThen((summary) => writeMeta(client, this.clock()).map(() => summary));
   }

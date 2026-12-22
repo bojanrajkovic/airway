@@ -8,9 +8,8 @@ import { derivedIndexes, derivedKeys, derivedTables } from "@airway/contract/der
 import { FileKind } from "@airway/contract/derived/values";
 import { test, withClient } from "@airway/testing/postgres";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
-import type { Importer, ImportState, ImportTarget } from "../../../src/ingest/services/import.ts";
+import type { Importer, ImportTarget } from "../../../src/ingest/services/import.ts";
 import type { SeenFile } from "../../../src/ingest/files/readiness.ts";
-import type { ScannedFile } from "../../../src/ingest/files/scan.ts";
 import type { ImportedFile } from "../../../src/ingest/files/versions.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
 import { folderImport, syntheticFolder, type FolderImport } from "../../support/cpap-folder.ts";
@@ -30,17 +29,27 @@ function poolFor(databaseUrl: string): pg.Pool {
   return pool;
 }
 
+type DerivedTarget = Extract<ImportTarget, { schema: "derived" }>;
+
 /**
- * Builds an `IngestModule` from `core` and `nights`, and runs one import pass with its importer.
+ * Builds an `IngestModule` and runs one import pass into derived with its importer. By default,
+ * `imported` and `seen` are empty, and `now` is 3 minutes before the core's clock, so every file is
+ * ready at once. `target` can override all three.
  */
 const importFolder = (
   { core, nights }: FolderImport,
-  target: ImportTarget,
-  state: ImportState,
+  target: Pick<DerivedTarget, "client" | "pool"> & Partial<DerivedTarget>,
 ): ReturnType<Importer["importFolder"]> =>
-  new IngestModule(core, target.pool, nights).importer.importFolder(target, state, core.logger);
-
-const byCtime = (file: ScannedFile): Temporal.Instant => file.ctime;
+  new IngestModule(core, target.pool, nights).importer.importFolder(
+    {
+      schema: "derived",
+      imported: [],
+      seen: new Map(),
+      now: core.clock().subtract({ minutes: 3 }),
+      ...target,
+    },
+    core.logger,
+  );
 
 const Version = z.object({
   path: z.string(),
@@ -69,11 +78,7 @@ test("imports every night, the STR.edf tables, and the period percentiles", asyn
   const { summary, nights, percentiles, usage } = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
     const summary = (
-      await importFolder(
-        folder,
-        { client, pool: poolFor(databaseUrl), schema: "derived" },
-        { imported: [], seen: new Map(), since: byCtime },
-      )
+      await importFolder(folder, { client, pool: poolFor(databaseUrl) })
     )._unsafeUnwrap();
 
     return {
@@ -99,11 +104,7 @@ test("lists a night that fails in `failed` and commits the other nights", async 
   const { summary, imported } = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
     const summary = (
-      await importFolder(
-        folder,
-        { client, pool: poolFor(databaseUrl), schema: "derived" },
-        { imported: [], seen: new Map(), since: byCtime },
-      )
+      await importFolder(folder, { client, pool: poolFor(databaseUrl) })
     )._unsafeUnwrap();
     const { rows } = await client.query(
       "select count(*)::int as n from derived.files where night = $1",
@@ -129,11 +130,7 @@ test("imports nothing and returns a null STR.edf count while STR.edf isn't ready
 
     // A poll's first look at a file makes it wait 2 minutes.
     return (
-      await importFolder(
-        folder,
-        { client, pool: poolFor(databaseUrl), schema: "derived" },
-        { imported: [], seen: new Map(), since: () => now },
-      )
+      await importFolder(folder, { client, pool: poolFor(databaseUrl), now })
     )._unsafeUnwrap();
   });
 
@@ -148,20 +145,15 @@ test("plans zero nights on a second pass that reads `imported` from the files ta
 
   const second = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
-    (
-      await importFolder(
-        folder,
-        { client, pool: poolFor(databaseUrl), schema: "derived" },
-        { imported: [], seen: seen, since: byCtime },
-      )
-    )._unsafeUnwrap();
+    (await importFolder(folder, { client, pool: poolFor(databaseUrl), seen }))._unsafeUnwrap();
 
     return (
-      await importFolder(
-        folder,
-        { client, pool: poolFor(databaseUrl), schema: "derived" },
-        { imported: await importedVersions(client), seen: seen, since: byCtime },
-      )
+      await importFolder(folder, {
+        client,
+        pool: poolFor(databaseUrl),
+        imported: await importedVersions(client),
+        seen,
+      })
     )._unsafeUnwrap();
   });
 
@@ -176,11 +168,7 @@ test("deletes a pass's files rows when the percentile recompute fails, so the ne
   const { error, files, second } = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
     await client.query("alter table derived.period_percentiles rename to hidden");
-    const first = await importFolder(
-      folder,
-      { client, pool: poolFor(databaseUrl), schema: "derived" },
-      { imported: [], seen: new Map(), since: byCtime },
-    );
+    const first = await importFolder(folder, { client, pool: poolFor(databaseUrl) });
     const files = await client.query("select 1 from derived.files where night is not null");
     await client.query("alter table derived.hidden rename to period_percentiles");
 
@@ -188,11 +176,11 @@ test("deletes a pass's files rows when the percentile recompute fails, so the ne
       error: first._unsafeUnwrapErr(),
       files: files.rowCount,
       second: (
-        await importFolder(
-          folder,
-          { client, pool: poolFor(databaseUrl), schema: "derived" },
-          { imported: await importedVersions(client), seen: new Map(), since: byCtime },
-        )
+        await importFolder(folder, {
+          client,
+          pool: poolFor(databaseUrl),
+          imported: await importedVersions(client),
+        })
       )._unsafeUnwrap(),
     };
   });
@@ -212,21 +200,15 @@ test("skips the STR.edf tables while Identification.tgt is missing, and writes t
 
   const { before, after } = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
-    (
-      await importFolder(
-        folder,
-        { client, pool: poolFor(databaseUrl), schema: "derived" },
-        { imported: [], seen: new Map(), since: byCtime },
-      )
-    )._unsafeUnwrap();
+    (await importFolder(folder, { client, pool: poolFor(databaseUrl) }))._unsafeUnwrap();
     const before = await count(client, "daily_usage");
     await writeFile(join(root, "Identification.tgt"), identification);
     (
-      await importFolder(
-        folder,
-        { client, pool: poolFor(databaseUrl), schema: "derived" },
-        { imported: await importedVersions(client), seen: new Map(), since: byCtime },
-      )
+      await importFolder(folder, {
+        client,
+        pool: poolFor(databaseUrl),
+        imported: await importedVersions(client),
+      })
     )._unsafeUnwrap();
 
     return { before, after: await count(client, "daily_usage") };
@@ -247,13 +229,7 @@ test("writes the nights on four connections from the pool", async ({ databaseUrl
   const summary = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
 
-    return (
-      await importFolder(
-        folder,
-        { client, pool, schema: "derived" },
-        { imported: [], seen: new Map(), since: byCtime },
-      )
-    )._unsafeUnwrap();
+    return (await importFolder(folder, { client, pool }))._unsafeUnwrap();
   });
 
   expect(summary).toMatchObject({ planned: 4, committed: 4, failed: [] });
@@ -290,13 +266,7 @@ test("keeps at most two nights per worker computing or waiting for a write", asy
 
   await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
-    (
-      await importFolder(
-        folder,
-        { client, pool: poolFor(databaseUrl), schema: "derived" },
-        { imported: [], seen: new Map(), since: byCtime },
-      )
-    )._unsafeUnwrap();
+    (await importFolder(folder, { client, pool: poolFor(databaseUrl) }))._unsafeUnwrap();
   });
 
   expect(committedAtStart).toHaveLength(9);
@@ -332,13 +302,7 @@ test("records the row counts, files read, and step durations of the computed nig
 
   const { rows, files } = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
-    (
-      await importFolder(
-        folder,
-        { client, pool: poolFor(databaseUrl), schema: "derived" },
-        { imported: [], seen: new Map(), since: byCtime },
-      )
-    )._unsafeUnwrap();
+    (await importFolder(folder, { client, pool: poolFor(databaseUrl) }))._unsafeUnwrap();
     const rows: Point[] = [];
 
     for (const table of tables) {
@@ -390,13 +354,7 @@ test("counts one `pld` read error when a night fails on its PLD file", async ({ 
   const summary = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
 
-    return (
-      await importFolder(
-        folder,
-        { client, pool: poolFor(databaseUrl), schema: "derived" },
-        { imported: [], seen: new Map(), since: byCtime },
-      )
-    )._unsafeUnwrap();
+    return (await importFolder(folder, { client, pool: poolFor(databaseUrl) }))._unsafeUnwrap();
   });
 
   expect(summary).toMatchObject({ planned: 1, committed: 0 });

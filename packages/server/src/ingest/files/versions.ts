@@ -79,9 +79,10 @@ export class FileVersions {
    * those headers. After a restart, a poll of an unchanged folder reads only the headers of STR.edf
    * and of nights that have a file without a row.
    *
-   * `since(file)` returns the time at which a new size and ctime count as first seen. Polls pass
-   * `() => now`, so a file waits 2 minutes. A rebuild passes `lastChanged`, so a file that last
-   * changed more than 2 minutes ago is ready on the first check.
+   * `since(file)` returns the time at which a new size and ctime count as first seen. For a poll, the
+   * importer passes a function that returns the poll's start time, so a file waits 2 minutes. For a
+   * rebuild, it passes `lastChanged`, so a file that last changed more than 2 minutes ago is ready on
+   * the first check.
    */
   @Traced()
   check(

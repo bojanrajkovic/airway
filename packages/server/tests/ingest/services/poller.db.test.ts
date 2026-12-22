@@ -144,7 +144,7 @@ test("waits 2 minutes on new files, imports them on the next poll, and stops whe
     .getFinishedSpans()
     .find(
       ({ name, parentSpanContext }) =>
-        name === "Importer.importPass" &&
+        name === "Importer.importFolder" &&
         parentSpanContext?.spanId === waiting?.spanContext().spanId,
     );
 
@@ -194,7 +194,7 @@ test("nests the import's scan and readiness spans under the poll span", async ({
     return span;
   };
 
-  for (const name of ["Importer.importPass", "FolderScanner.scan", "FileVersions.check"]) {
+  for (const name of ["Importer.importFolder", "FolderScanner.scan", "FileVersions.check"]) {
     expect(pollOf(name), name).toBe(pollSpans()[0]);
   }
 });
