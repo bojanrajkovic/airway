@@ -15,7 +15,7 @@ async function freshPools(databaseUrl: string): Promise<Pools> {
       "drop schema if exists notes cascade; drop schema if exists drizzle cascade",
     );
   });
-  const db = createPools({ databaseUrl }, silent);
+  const db = createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, silent);
   onTestFinished(async () => {
     await db[Symbol.asyncDispose]();
   });

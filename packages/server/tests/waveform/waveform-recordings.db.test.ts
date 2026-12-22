@@ -50,7 +50,7 @@ async function reader(databaseUrl: string): Promise<Read> {
     await loadDerived(client, rows, { builtAt: Temporal.Instant.from("2030-03-01T12:00:00Z") });
   });
   await loading;
-  pools ??= createPools({ databaseUrl }, logger);
+  pools ??= createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, logger);
 
   const root = await writeFolder(files);
   const { folder, config } = folderCore(root);

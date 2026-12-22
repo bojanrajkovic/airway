@@ -86,7 +86,7 @@ export type Pools = AsyncDisposable & {
  * timeout off.
  */
 export function createPools(
-  config: Pick<Config, "databaseUrl">,
+  config: Pick<Config, "databaseUrl" | "readDatabaseUrl">,
   logger: Logger,
   { connectionTimeoutMillis = 5_000 }: { connectionTimeoutMillis?: number } = {},
 ): Pools {
@@ -132,6 +132,7 @@ export function createPools(
   // there. client_connection_check_interval makes Postgres check the connection every second while a
   // statement runs. Postgres ends the statement if airway has closed the connection.
   const query = (timeoutMs: number): pg.PoolConfig => ({
+    connectionString: config.readDatabaseUrl,
     statement_timeout: timeoutMs,
     options: "-c search_path=derived -c client_connection_check_interval=1000",
   });

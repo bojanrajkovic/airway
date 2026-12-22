@@ -53,7 +53,7 @@ async function service(databaseUrl: string): Promise<WaveformService> {
     await loadDerived(client, loaded, { builtAt: Temporal.Instant.from("2030-03-01T12:00:00Z") });
   });
   await loading;
-  pools ??= createPools({ databaseUrl }, logger);
+  pools ??= createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, logger);
 
   const { folder, config } = testCore();
 

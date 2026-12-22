@@ -23,7 +23,7 @@ let pools: Pools | undefined = undefined;
 /** Clears the spans that creating the test's database recorded, then creates pools on it. */
 function poolsFor(databaseUrl: string): Pools {
   spans.reset();
-  pools = createPools({ databaseUrl }, pino({ level: "silent" }));
+  pools = createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, pino({ level: "silent" }));
 
   return pools;
 }
