@@ -31,7 +31,6 @@ const restrictedSyntax = (file?: string): RestrictedSyntax => [
   })),
 ];
 const BRAND_OWNERS = [...new Set(BRANDS.map(({ owner }) => owner))];
-const ECHARTS_MESSAGE = "Import ECharts from src/charts/echarts.ts.";
 
 export default defineConfig({
   extends: [presets],
@@ -106,24 +105,26 @@ export default defineConfig({
       plugins: ["react", "jsx-a11y"],
       rules: {
         ...WEB_RULES,
-        // The root `echarts` and `echarts-for-react` entries load all of ECharts. Charts import
-        // ECharts from src/charts/echarts.ts, which registers only the parts airway uses.
+        // The root `echarts` and `echarts-for-react` entries load all of ECharts, so lint rejects
+        // them. The build removes type imports, so lint allows them from `echarts`.
         "no-restricted-imports": [
           "error",
           {
             paths: [
-              { name: "echarts", message: ECHARTS_MESSAGE },
+              {
+                name: "echarts",
+                message: "Import ECharts from src/charts/echarts.ts.",
+                allowTypeImports: true,
+              },
               {
                 name: "echarts-for-react",
                 message: "Import echarts-for-react/lib/core, which takes ECharts as a prop.",
               },
             ],
-            patterns: [{ group: ["echarts/*"], message: ECHARTS_MESSAGE }],
           },
         ],
       },
     },
-    { files: ["packages/web/src/charts/echarts.ts"], rules: { "no-restricted-imports": "off" } },
     // Raises the limit for every server function, because a server class's constructor takes one
     // parameter per dependency.
     { files: ["packages/server/**/*.ts"], rules: { "max-params": ["error", { max: 6 }] } },

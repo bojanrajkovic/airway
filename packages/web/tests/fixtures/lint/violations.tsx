@@ -34,5 +34,5 @@ export function Picture(): React.JSX.Element {
   return <img src="/picture.png" />;
 }
 
-// no-restricted-imports: imports all of ECharts outside src/charts/echarts.ts
+// no-restricted-imports: loads all of ECharts
 import "echarts";
