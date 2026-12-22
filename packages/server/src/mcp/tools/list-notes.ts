@@ -3,10 +3,9 @@ import type { Note } from "@airway/contract/api/procedures";
 import { authorLabel } from "@airway/contract/author";
 import { PlainDateString } from "@airway/contract/dates";
 import { ListNotes } from "@airway/contract/notes/inputs";
-import type { NoteError } from "../../notes/notes-service.ts";
 import type { AgentTable } from "../../query/agent-table.ts";
 import { toolResult } from "../result.ts";
-import { defineTool, INTERNAL_ERROR, type ToolError } from "../tool.ts";
+import { defineTool } from "../tool.ts";
 
 /** A longer body is cut to this many characters, so that one long note can't fill the result. */
 export const BODY_LIMIT = 2000;
@@ -69,25 +68,11 @@ export function toNotesTable(notes: Note[]): AgentTable {
   };
 }
 
-/** Maps a `NoteError` to the `ToolError` that the tool returns. */
-export function toNoteToolError(error: NoteError): ToolError {
-  switch (error.kind) {
-    case "invalid":
-      return { kind: "invalid_input", message: error.message };
-
-    case "not_found":
-      return { kind: "not_found", message: "No note has that ID." };
-
-    case "unavailable":
-      return INTERNAL_ERROR;
-  }
-}
-
 export const listNotes = defineTool(
   { name: "list_notes", title: "List notes", description: DESCRIPTION, input, access: "read" },
-  (args, { services }) =>
-    services.notes
-      .list(args)
-      .map((notes) => toolResult({ ...toNotesTable(notes), truncated: false }))
-      .mapErr(toNoteToolError),
+  async (args, { services }) => {
+    const notes = await services.notes.list(args);
+
+    return toolResult({ ...toNotesTable(notes), truncated: false });
+  },
 );

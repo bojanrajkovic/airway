@@ -22,7 +22,7 @@ import {
 } from "../attributes.ts";
 import { databaseFailure, driverError } from "../db/failure.ts";
 import type { RunError } from "../db/run.ts";
-import type { LinkError, LinkStore } from "../links/link-store.ts";
+import type { LinkStore } from "../links/link-store.ts";
 import type { Logger } from "../logger.ts";
 import { noteRow } from "../notes/notes-service.ts";
 import { findings, findingSnapshots, notes } from "../notes/schema.ts";
@@ -36,14 +36,9 @@ export const SQL_QUERY_MESSAGE =
 
 /**
  * `invalid` means the short code holds a SQL statement. `not_found` means the short code or the
- * finding's ID is unknown. The other kinds come from the query run, the short link, or a
- * failed write.
+ * finding's ID is unknown. The other kinds come from the query run or a failed write.
  */
-export type FindingError =
-  | { kind: "invalid"; message: string }
-  | { kind: "not_found" }
-  | RunError
-  | LinkError;
+export type FindingError = { kind: "invalid"; message: string } | { kind: "not_found" } | RunError;
 
 /** Holds a saved finding's note, with the row count and `truncated` flag of its first snapshot. */
 export type SavedFinding = { note: Note; rowCount: number; truncated: boolean };
@@ -123,18 +118,22 @@ export class FindingsService {
 
   /** Returns the builder query stored under `code`. */
   private spec(code: string): ResultAsync<QuerySpec, FindingError> {
-    return this.links
-      .resolve(code)
-      .mapErr((error) => (error.kind === "not_found" ? this.notFound() : error))
-      .andThen((target): Result<QuerySpec, FindingError> => {
-        if (target.kind === ShortLinkKind.Spec) {
-          return ok(target.spec);
+    return ResultAsync.fromSafePromise(this.links.resolve(code)).andThen(
+      (target): Result<QuerySpec, FindingError> => {
+        switch (target.kind) {
+          case ShortLinkKind.Spec:
+            return ok(target.spec);
+
+          case ShortLinkKind.Sql:
+            this.log.info({ code }, "finding refused: the short code holds SQL");
+
+            return err({ kind: "invalid", message: SQL_QUERY_MESSAGE });
+
+          case "not_found":
+            return err(this.notFound());
         }
-
-        this.log.info({ code }, "finding refused: the short code holds SQL");
-
-        return err({ kind: "invalid", message: SQL_QUERY_MESSAGE });
-      });
+      },
+    );
   }
 
   /** Runs the query and returns its snapshot and the nights that it read. */
@@ -165,9 +164,9 @@ export class FindingsService {
         this.run(spec, signal).andThen(({ nights, snapshot }) => {
           const range = { from: nights.from.toString(), to: nights.to.toString() };
 
-          return this.links
-            .shorten({ kind: ShortLinkKind.Spec, spec: { ...spec, nights: range } })
-            .map((code) => ({ code, nights, snapshot }));
+          return ResultAsync.fromSafePromise(
+            this.links.shorten({ kind: ShortLinkKind.Spec, spec: { ...spec, nights: range } }),
+          ).map((code) => ({ code, nights, snapshot }));
         }),
       )
       .andThen(({ code, nights, snapshot }) =>

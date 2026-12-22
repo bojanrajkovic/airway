@@ -467,7 +467,7 @@ When `QueryRunner.run` closes the connection after an abort, it adds a `query.co
 Every builder query and SQL statement that someone runs gets a short link, `/s/<code>`. `LinkStore` stores and resolves short links in the `notes.short_links` table.
 
 - **Codes.** `shortCode(target)` in `@airway/contract/query/short-code` makes the ten-character code from a SHA-256 hash of the target: a spec's [canonical JSON](#canonical-form), or a statement's text without the white space at its ends. The same target always gets the same code.
-- **`shorten(target)`** inserts the row with `on conflict do nothing`, reads the row back, and returns the code. Concurrent calls with the same target leave one row. If the stored row holds a different target, `shorten` returns `code_collision` and leaves the row unchanged. Two targets share a code with a chance of about 1 in 2^50.
+- **`shorten(target)`** inserts the row with `on conflict do nothing`, reads the row back, and returns the code. Concurrent calls with the same target leave one row. If the stored row contains a different target, `shorten` throws `CodeCollision` and leaves the row unchanged. Two targets share a code with a chance of about 1 in 2^50.
 - **`resolve(code)`** returns the stored spec or statement. A stored spec goes back through `parseSpec`. An unknown code returns `not_found`, and so does a spec that no longer parses, for example after the registry drops a column.
 - **`forSpec(spec, code)`** returns a builder run's two links as absolute URLs under [`AIRWAY_PUBLIC_URL`](configuration.md). `link` opens the explorer with the spec in the URL, and is null when that URL would be longer than `LINK_LIMIT`. `shortLink` is the `/s/` link. A statement has no explorer link, so **`forSql(code)`** returns only its `shortLink`.
 
@@ -501,4 +501,4 @@ The short-link and history methods each run in a span:
 | `HistoryStore.record` | `airway.link.code`, `airway.channel`, `airway.history.rows`, and `airway.history.truncated` |
 | `HistoryStore.list` | `airway.history.entries`, the number of runs on the page |
 
-A span that fails has the error's kind as `error.type`, such as `code_collision`, `not_found`, or `unavailable`.
+When a method throws, its span records the kind of error as `error.type` ([Observability](observability.md#traces)). For example, `error.type` is `code_collision` for a code collision and `unavailable` for a failed connection.

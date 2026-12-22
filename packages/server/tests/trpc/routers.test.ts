@@ -8,9 +8,10 @@ import { RuleSet } from "@airway/contract/profile";
 import { TRPCError } from "@trpc/server";
 import { errAsync, okAsync, type ResultAsync } from "neverthrow";
 import { describe, expect, it } from "vitest";
+import { ConnectionFailed } from "../../src/db/query.ts";
 import type { FindingError } from "../../src/findings/findings-service.ts";
-import type { RunServiceError } from "../../src/history/run-service.ts";
-import type { NoteError } from "../../src/notes/notes-service.ts";
+import type { RunError } from "../../src/db/run.ts";
+import type { NoteMissing, NoteRefused, NoteSaved } from "../../src/notes/notes-service.ts";
 import type { NightError } from "../../src/waveform/waveform-service.ts";
 import type { ApiServices } from "../../src/trpc/context.ts";
 import { appRouter } from "../../src/trpc/router.ts";
@@ -55,6 +56,7 @@ const NOTE: Note = {
   deletedAt: null,
 };
 
+const SAVED: NoteSaved = { kind: "saved", note: NOTE };
 const SNAPSHOT: Snapshot = {
   derivedVersion: 1,
   ranAt: Temporal.Instant.from("2030-02-01T14:00:00Z"),
@@ -82,8 +84,13 @@ type Harness = {
   calls: string[];
 };
 
-/** Returns a router caller for a web author, with services that record each call. When `fail` is set, every service returns `fail` as its error. */
-function harness(fail?: RunServiceError | NoteError | FindingError | NightError): Harness {
+/**
+ * Returns a router caller for a web author, with services that record each call. When `fail` is an
+ * `Error`, every service throws it. When `fail` is an outcome, every service returns it.
+ */
+function harness(
+  fail?: Error | RunError | NoteRefused | NoteMissing | FindingError | NightError,
+): Harness {
   const calls: string[] = [];
   const answer = <T>(name: string, value: T): ResultAsync<T, never> => {
     calls.push(name);
@@ -94,6 +101,17 @@ function harness(fail?: RunServiceError | NoteError | FindingError | NightError)
 
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one error stands in for each service's own error union
     return errAsync(fail) as unknown as ResultAsync<T, never>;
+  };
+
+  const outcome = async <T>(name: string, value: T): Promise<T> => {
+    calls.push(name);
+
+    if (fail instanceof Error) {
+      throw fail;
+    }
+
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one outcome stands in for each service's own union
+    return await Promise.resolve(fail === undefined ? value : (fail as unknown as T));
   };
 
   const query: ApiServices["query"] = {
@@ -122,19 +140,22 @@ function harness(fail?: RunServiceError | NoteError | FindingError | NightError)
       runSql: () => answer("runs.runSql", { ...TABLE, shortLink: LINKS.shortLink }),
     },
     links: {
-      resolve: (code) =>
-        code === "0123456789"
-          ? okAsync({ kind: ShortLinkKind.Sql as const, text: "select 1" })
-          : errAsync({ kind: "not_found" as const }),
+      resolve: async (code) =>
+        await outcome(
+          "links.resolve",
+          code === "0123456789"
+            ? { kind: ShortLinkKind.Sql, text: "select 1" }
+            : { kind: "not_found" },
+        ),
     },
-    history: { list: () => answer("history.list", { entries: [], before: null }) },
+    history: { list: async () => await outcome("history.list", { entries: [], before: null }) },
     notes: {
-      list: () => answer("notes.list", [NOTE]),
-      get: () => answer("notes.get", NOTE),
-      add: (_input, author) => answer(`notes.add by ${author.name}`, NOTE),
-      update: (_patch, author) => answer(`notes.update by ${author.name}`, NOTE),
-      remove: () => answer("notes.remove", NOTE),
-      restore: () => answer("notes.restore", NOTE),
+      list: async () => await outcome("notes.list", [NOTE]),
+      get: async () => await outcome("notes.get", { kind: "found", note: NOTE }),
+      add: async (_input, author) => await outcome(`notes.add by ${author.name}`, SAVED),
+      update: async (_patch, author) => await outcome(`notes.update by ${author.name}`, SAVED),
+      remove: async () => await outcome("notes.remove", SAVED),
+      restore: async () => await outcome("notes.restore", SAVED),
     },
     status: { read: () => answer("status.read", STATUS) },
     findings: {
@@ -210,7 +231,7 @@ describe("the query, sql, links, and history routers", () => {
     expect(calls).toEqual([]);
   });
 
-  it.each<[RunServiceError, string, string, string]>([
+  it.each<[RunError, string, string, string]>([
     [
       { kind: "sql_error", message: "no such table" },
       "BAD_REQUEST",
@@ -229,12 +250,6 @@ describe("the query, sql, links, and history routers", () => {
       "SERVICE_UNAVAILABLE",
       "SERVICE_UNAVAILABLE",
       "SERVICE_UNAVAILABLE",
-    ],
-    [
-      { kind: "code_collision", message: "short code 0123456789 already holds a different query" },
-      "INTERNAL_SERVER_ERROR",
-      "INTERNAL_SERVER_ERROR",
-      "short code 0123456789 already holds a different query",
     ],
   ])(
     "maps %j to %s for sql.run and %s for query.run, with the message %j",
@@ -280,7 +295,7 @@ describe("the notes router", () => {
     ]);
   });
 
-  it.each<[NoteError, string, string]>([
+  it.each<[NoteRefused | NoteMissing, string, string]>([
     [
       {
         kind: "invalid",
@@ -291,16 +306,24 @@ describe("the notes router", () => {
       "The last night must be on or after the first night.",
     ],
     [{ kind: "not_found" }, "NOT_FOUND", "NOT_FOUND"],
-    [
-      { kind: "unavailable", cause: new Error("down") },
-      "SERVICE_UNAVAILABLE",
-      "SERVICE_UNAVAILABLE",
-    ],
   ])("maps %j to %s with the message %j", async (error, code, message) => {
     const { caller } = harness(error);
 
     expect(await failure(caller.notes.add(input))).toEqual({ code, message });
     expect((await failure(caller.notes.update({ id: 7, body: "Edited." }))).code).toBe(code);
+  });
+
+  it.each([
+    [new ConnectionFailed("connect_failed", {}), "SERVICE_UNAVAILABLE"],
+    [new Error("the synthetic failure"), "INTERNAL_SERVER_ERROR"],
+  ])("maps a thrown %s to %s in the notes, links, and history routers", async (error, code) => {
+    const { caller } = harness(error);
+    const expected = { code, message: code };
+
+    expect(await failure(caller.notes.add(input))).toEqual(expected);
+    expect(await failure(caller.notes.list({}))).toEqual(expected);
+    expect(await failure(caller.links.resolve({ code: "0123456789" }))).toEqual(expected);
+    expect(await failure(caller.history.list({}))).toEqual(expected);
   });
 });
 

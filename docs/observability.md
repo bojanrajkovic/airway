@@ -16,7 +16,7 @@ Code logs an error under one of three fields:
 
 - `err` is a thrown error. For an error from pg or Drizzle, the logger writes only the name, code, constraint, and message of the error and its cause. It omits Drizzle's message and Postgres's `detail`, because both include the row's values. For any other error, it writes the type, message, stack, and cause.
 - `error` is a service's own error object. When that object has a `cause` that is an `Error`, the logger writes the cause with its type, code, message, and stack.
-- `failure` is the error from a failed database statement in the notes or findings service. The log line contains the name, code, constraint, and message of the error and its cause.
+- `failure` is the error from a failed database statement in the findings service. The log line contains the name, code, constraint, and message of the error and its cause.
 
 Each class logs through a child logger, such as `logger.child({ module: "NotesService" })`, whose `module` is the class name. The identity check's `module` is `requireAuthor`, the middleware that runs the check. The tRPC logger's `module` is `trpc`, the MCP logger's is `mcp`, and the HTTP logger's is `http`. Other code uses a lowercase name for its area, such as `db`. The code that creates a logger also binds the IDs of the work it's doing, such as the night or the tool's name. A class's `module` matches the first part of its [span names](#span-names), so a search for `NotesService` finds the class's logs and spans.
 
@@ -59,10 +59,10 @@ import { currentSpan, Traced } from "../telemetry.ts";
 
 export class LinkStore {
   @Traced()
-  resolve(code: string): ResultAsync<ShortLinkTarget, ResolveError> {
+  async resolve(code: string): Promise<ShortLinkTarget | LinkMissing> {
     currentSpan().setAttribute(ATTR_AIRWAY_LINK_CODE, code);
 
-    return this.lookUp(code);
+    return (await this.stored(code)) ?? { kind: "not_found" };
   }
 }
 ```

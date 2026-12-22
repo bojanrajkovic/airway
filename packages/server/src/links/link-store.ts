@@ -7,22 +7,22 @@ import { hashedText, shortCode, type ShortLinkTarget } from "@airway/contract/qu
 import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
 import { eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { err, ok, ResultAsync, type Result } from "neverthrow";
 import { ATTR_AIRWAY_LINK_CODE, ATTR_AIRWAY_LINK_KIND } from "../attributes.ts";
-import type { Logger } from "../logger.ts";
 import { shortLinks } from "../notes/schema.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 
-export type LinkError =
-  /** Another query or statement already has this code. */
-  | { kind: "code_collision"; message: string }
-  /** The database couldn't be reached, or the statement failed. */
-  | { kind: "unavailable"; cause: unknown };
+/** Reports that another query or statement already has this code. */
+export class CodeCollision extends Error {
+  override readonly name = "CodeCollision";
+  readonly kind = "code_collision";
 
-/** `resolve` returns this when no link has the code, or when the stored spec no longer parses. */
-export type NotFound = { kind: "not_found" };
+  constructor(readonly code: string) {
+    super(`short code ${code} already holds a different query`);
+  }
+}
 
-export type ResolveError = LinkError | NotFound;
+/** Reports that no link has the code, or that the stored spec no longer parses. */
+export type LinkMissing = { kind: "not_found" };
 
 type Row = typeof shortLinks.$inferSelect;
 
@@ -38,85 +38,66 @@ export function targetOf(row: Row): ShortLinkTarget | undefined {
 }
 
 export class LinkStore {
-  private readonly log: Logger;
-
   constructor(
     private readonly db: NodePgDatabase,
     private readonly publicUrl: URL,
-    logger: Logger,
-  ) {
-    this.log = logger.child({ module: "LinkStore" });
-  }
-
-  private attempt<T>(work: Promise<T>): ResultAsync<T, LinkError> {
-    return ResultAsync.fromPromise(work, (cause): LinkError => {
-      this.log.error({ err: cause }, "short link statement failed");
-
-      return { kind: "unavailable", cause };
-    });
-  }
+  ) {}
 
   /**
    * Stores `target` under its short code and returns the code. Storing the same target again
-   * returns the same code and writes nothing. Returns `code_collision` when the code already
-   * holds a different target, and leaves the stored row unchanged.
+   * returns the same code and writes nothing. Throws `CodeCollision` when a different target already
+   * has the code, and leaves the stored row unchanged.
    */
   @Traced()
-  shorten(target: ShortLinkTarget): ResultAsync<string, LinkError> {
+  async shorten(target: ShortLinkTarget): Promise<string> {
     const span = currentSpan();
     span.setAttribute(ATTR_AIRWAY_LINK_KIND, target.kind);
 
-    return this.attempt(shortCode(target)).andThen((code) => {
-      span.setAttribute(ATTR_AIRWAY_LINK_CODE, code);
+    const code = await shortCode(target);
+    span.setAttribute(ATTR_AIRWAY_LINK_CODE, code);
 
-      const content =
-        target.kind === ShortLinkKind.Spec
-          ? { spec: canonicalize(target.spec) }
-          : { sql: target.text.trim() };
+    const content =
+      target.kind === ShortLinkKind.Spec
+        ? { spec: canonicalize(target.spec) }
+        : { sql: target.text.trim() };
 
-      return this.attempt(
-        this.db
-          .insert(shortLinks)
-          .values({ code, kind: target.kind, ...content })
-          .onConflictDoNothing()
-          .then(
-            async () => await this.db.select().from(shortLinks).where(eq(shortLinks.code, code)),
-          ),
-      ).andThen(([row]): Result<string, LinkError> => {
-        const stored = row === undefined ? undefined : targetOf(row);
+    await this.db
+      .insert(shortLinks)
+      .values({ code, kind: target.kind, ...content })
+      .onConflictDoNothing();
 
-        if (stored !== undefined && hashedText(stored) === hashedText(target)) {
-          return ok(code);
-        }
+    const stored = await this.stored(code);
+    if (stored === undefined || hashedText(stored) !== hashedText(target)) {
+      throw new CodeCollision(code);
+    }
 
-        this.log.error({ code }, "short code already holds a different target");
-
-        return err({
-          kind: "code_collision",
-          message: `short code ${code} already holds a different query`,
-        });
-      });
-    });
+    return code;
   }
 
   /** Returns the target stored under `code`. A stored spec goes back through `parseSpec`. */
   @Traced()
-  resolve(code: string): ResultAsync<ShortLinkTarget, ResolveError> {
+  async resolve(code: string): Promise<ShortLinkTarget | LinkMissing> {
     const span = currentSpan();
     span.setAttribute(ATTR_AIRWAY_LINK_CODE, code);
 
-    return this.attempt(this.db.select().from(shortLinks).where(eq(shortLinks.code, code))).andThen(
-      ([row]): Result<ShortLinkTarget, ResolveError> => {
-        const target = row === undefined ? undefined : targetOf(row);
-        if (target === undefined) {
-          return err({ kind: "not_found" });
-        }
+    const target = await this.stored(code);
+    if (target === undefined) {
+      return { kind: "not_found" };
+    }
 
-        span.setAttribute(ATTR_AIRWAY_LINK_KIND, target.kind);
+    span.setAttribute(ATTR_AIRWAY_LINK_KIND, target.kind);
 
-        return ok(target);
-      },
-    );
+    return target;
+  }
+
+  /**
+   * Returns the target stored under `code`, or undefined when no row has the code or when
+   * the row's spec no longer parses.
+   */
+  private async stored(code: string): Promise<ShortLinkTarget | undefined> {
+    const [row] = await this.db.select().from(shortLinks).where(eq(shortLinks.code, code));
+
+    return row === undefined ? undefined : targetOf(row);
   }
 
   private shortLink(code: string): string {

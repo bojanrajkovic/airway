@@ -5,7 +5,6 @@ import type { ListNotes } from "@airway/contract/notes/inputs";
 import { DatePrecision, NoteCategory } from "@airway/contract/notes/values";
 import type { Client } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { errAsync, okAsync } from "neverthrow";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { buildServer } from "../../src/mcp/server.ts";
@@ -103,10 +102,10 @@ describe("list_notes", () => {
   it("passes the range and category to the service and returns the notes as a table", async () => {
     const filters: ListNotes[] = [];
     const client = await clientWith({
-      list: (filter) => {
+      list: async (filter) => {
         filters.push(filter);
 
-        return okAsync([NOTE]);
+        return await Promise.resolve([NOTE]);
       },
     });
 
@@ -146,10 +145,10 @@ describe("list_notes", () => {
   it("lists every note when the call has no arguments", async () => {
     const filters: ListNotes[] = [];
     const client = await clientWith({
-      list: (filter) => {
+      list: async (filter) => {
         filters.push(filter);
 
-        return okAsync([]);
+        return await Promise.resolve([]);
       },
     });
 
@@ -161,7 +160,7 @@ describe("list_notes", () => {
   it("fits many long notes in the result and marks it truncated", async () => {
     const long = { ...NOTE, body: "a".repeat(BODY_LIMIT * 3) };
     const client = await clientWith({
-      list: () => okAsync(Array.from({ length: 40 }, () => long)),
+      list: async () => await Promise.resolve(Array.from({ length: 40 }, () => long)),
     });
 
     const result = agentResult.parse(JSON.parse((await call(client, "list_notes", {})).text));
@@ -171,9 +170,7 @@ describe("list_notes", () => {
   });
 
   it("returns internal_error when the notes service is unavailable", async () => {
-    const client = await clientWith({
-      list: () => errAsync({ kind: "unavailable", cause: new Error("down") }),
-    });
+    const client = await clientWith(FAILING_SERVICES.notes);
 
     const { text, isError } = await call(client, "list_notes", {});
 

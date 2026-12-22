@@ -53,7 +53,7 @@ async function harness(databaseUrl: string): Promise<Harness> {
   const module = await notesDb(databaseUrl);
   const logger = pino({ level: "silent" });
   const { db } = module.write;
-  const links = new LinkStore(db, new URL("https://airway.example.test"), logger);
+  const links = new LinkStore(db, new URL("https://airway.example.test"));
   const query = new QueryService(module.runner("agent"), () => NOW, ZONE);
   const findings = new FindingsService(db, links, query, () => NOW, logger);
 
@@ -61,7 +61,7 @@ async function harness(databaseUrl: string): Promise<Harness> {
 }
 
 const shorten = async (links: LinkStore, spec: QuerySpec): Promise<string> =>
-  (await links.shorten({ kind: ShortLinkKind.Spec, spec }))._unsafeUnwrap();
+  await links.shorten({ kind: ShortLinkKind.Spec, spec });
 
 async function counts(db: NodePgDatabase): Promise<number[]> {
   return await Promise.all([
@@ -109,7 +109,7 @@ describe("FindingsService.save", { timeout: 30_000 }, () => {
       await findings.save({ shortCode, body: BODY }, AGENT, never())
     )._unsafeUnwrap();
     const finding = (await findings.get(note.id))._unsafeUnwrap();
-    const target = (await links.resolve(finding.shortCode))._unsafeUnwrap();
+    const target = await links.resolve(finding.shortCode);
 
     expect(note).toMatchObject({ firstNight: LAST.subtract({ days: 1 }), lastNight: LAST });
     expect(finding.shortCode).not.toBe(shortCode);
@@ -133,9 +133,7 @@ describe("FindingsService.save", { timeout: 30_000 }, () => {
     databaseUrl,
   }) => {
     const { findings, links, db } = await harness(databaseUrl);
-    const sqlCode = (
-      await links.shorten({ kind: ShortLinkKind.Sql, text: "select 1" })
-    )._unsafeUnwrap();
+    const sqlCode = await links.shorten({ kind: ShortLinkKind.Sql, text: "select 1" });
     const shortCode = await shorten(links, FIXED);
 
     const sql = await findings.save({ shortCode: sqlCode, body: BODY }, AGENT, never());

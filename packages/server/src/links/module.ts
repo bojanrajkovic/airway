@@ -6,10 +6,7 @@ import { LinkStore } from "./link-store.ts";
 export class LinksModule {
   readonly links: LinkStore;
 
-  constructor(
-    { config, logger }: Pick<CoreModule, "config" | "logger">,
-    db: Pick<DbModule, "write">,
-  ) {
-    this.links = new LinkStore(db.write.db, config.publicUrl, logger);
+  constructor({ config }: Pick<CoreModule, "config">, db: Pick<DbModule, "write">) {
+    this.links = new LinkStore(db.write.db, config.publicUrl);
   }
 }

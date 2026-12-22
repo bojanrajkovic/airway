@@ -2,7 +2,6 @@ import { agentInput } from "@airway/contract/api/agent";
 import { InstantString, PlainDateString } from "@airway/contract/dates";
 import { AddNote } from "@airway/contract/notes/inputs";
 import { defineTool } from "../tool.ts";
-import { toNoteToolError } from "./list-notes.ts";
 
 const input = agentInput(AddNote, {
   firstNight: PlainDateString.describe(
@@ -34,9 +33,18 @@ Example: {"first_night":"2030-01-15","category":"equipment","body":"Switched to 
 
 export const addNote = defineTool(
   { name: "add_note", title: "Add a note", description: DESCRIPTION, input, access: "write" },
-  (args, { services, author }) =>
-    services.notes
-      .add(args, author)
-      .map(({ id }) => JSON.stringify({ id, link: services.notes.link(id) }))
-      .mapErr(toNoteToolError),
+  async (args, { services, author }) => {
+    const outcome = await services.notes.add(args, author);
+
+    switch (outcome.kind) {
+      case "saved": {
+        const { id } = outcome.note;
+
+        return JSON.stringify({ id, link: services.notes.link(id) });
+      }
+
+      case "invalid":
+        return { kind: "invalid_input", message: outcome.message };
+    }
+  },
 );

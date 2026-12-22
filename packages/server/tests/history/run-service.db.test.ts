@@ -5,7 +5,6 @@ import { parseSpec } from "@airway/contract/query/spec";
 import { Granularity } from "@airway/contract/registry/define";
 import { test, withClient } from "@airway/testing/postgres";
 import { errAsync, okAsync } from "neverthrow";
-import { pino } from "pino";
 import { describe, expect } from "vitest";
 import type { RunError } from "../../src/db/run.ts";
 import { RunService, type RunServiceDependencies } from "../../src/history/run-service.ts";
@@ -50,8 +49,7 @@ type Harness = { runs: RunService; history: HistoryStore; caps: number[] };
 /** Builds a `RunService` with real links and history, and with query and SQL services that return fixed results. */
 async function runsOn(databaseUrl: string, fail: Fakes = {}): Promise<Harness> {
   const db = await notesDb(databaseUrl);
-  const logger = pino({ level: "silent" });
-  const history = new HistoryStore(db.write.db, logger);
+  const history = new HistoryStore(db.write.db);
   const caps: number[] = [];
   const query: RunServiceDependencies["query"] = {
     run: () =>
@@ -66,7 +64,7 @@ async function runsOn(databaseUrl: string, fail: Fakes = {}): Promise<Harness> {
       return fail.sql === undefined ? okAsync(TABLE) : errAsync(fail.sql);
     },
   };
-  const links = new LinkStore(db.write.db, new URL("https://airway.example.test"), logger);
+  const links = new LinkStore(db.write.db, new URL("https://airway.example.test"));
   const runs = new RunService({ query, sql, links, history }, SQL_ROW_LIMIT);
 
   return { runs, history, caps };
@@ -88,7 +86,7 @@ describe("RunService", () => {
     const { runs, history } = await runsOn(databaseUrl);
 
     const result = (await runs.runSpec(SPEC, SAM, never()))._unsafeUnwrap();
-    const { entries } = (await history.list({ limit: 50 }))._unsafeUnwrap();
+    const { entries } = await history.list({ limit: 50 });
 
     expect(result.groups).toEqual(RESULT.groups);
     expect(result.shortLink).toMatch(/^https:\/\/airway\.example\.test\/s\/[0-9a-z]{10}$/v);
@@ -112,7 +110,7 @@ describe("RunService", () => {
 
     const result = (await runs.runSql("select n from numbers", AGENT, never()))._unsafeUnwrap();
     await runs.runSql("select n from numbers", SAM, never());
-    const { entries } = (await history.list({ limit: 50 }))._unsafeUnwrap();
+    const { entries } = await history.list({ limit: 50 });
 
     expect(result.rows).toEqual(TABLE.rows);
     expect(result.shortLink).toMatch(/^https:\/\/airway\.example\.test\/s\/[0-9a-z]{10}$/v);
@@ -147,10 +145,8 @@ describe("HistoryStore.list", () => {
     await runs.runSpec(SPEC, SAM, never());
     await runs.runSql("select 3", SAM, never());
 
-    const first = (await history.list({ limit: 2 }))._unsafeUnwrap();
-    const second = (
-      await history.list({ limit: 2, before: first.before ?? undefined })
-    )._unsafeUnwrap();
+    const first = await history.list({ limit: 2 });
+    const second = await history.list({ limit: 2, before: first.before ?? undefined });
 
     expect(first.entries.map(({ target }) => target.kind)).toEqual(["sql", "spec"]);
     expect(first.before).toBe(first.entries.at(-1)?.id);

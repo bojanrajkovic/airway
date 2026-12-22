@@ -57,7 +57,7 @@ export class Server implements AsyncDisposable {
     ]);
     const shared = {
       links: new LinksModule(core, db),
-      history: new HistoryModule(core, db),
+      history: new HistoryModule(db),
       notes: new NotesModule(core, db),
     };
 
