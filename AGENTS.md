@@ -8,7 +8,7 @@ This repo, its issues, PR bodies and comments, test plans, and screenshots are a
 
 ## Docs
 
-`docs/` has one page per area, listed in [docs/README.md](docs/README.md). A page covers what a reader can't learn from the code: the reasons for a design, how the machine and the EDF format behave, conventions, and operating instructions. Each page describes airway as it is now and leaves out its history. Update the page in the same PR as the change. When a PR changes code that a page walks through step by step, delete that walkthrough instead of updating it. Don't add pages or subfolders, because work runs in parallel stacks and a fixed set of pages keeps the stacks from colliding.
+`docs/` has one page per area, listed in [docs/README.md](docs/README.md). A page covers what a reader can't learn from the code: the reasons for a design, how the machine and the EDF format behave, conventions, and operating instructions. Each page describes airway as it is now and leaves out its history. Update the page in the same PR as the change. Don't describe what a function does step by step. Don't add pages or subfolders. Several PR stacks are often open at once, and a fixed set of pages means fewer merge conflicts between them.
 
 Describe the CPAP data folder by what airway finds when it reads the folder, such as a half-written file or a file that changes between polls. Don't say how files get there, because airway doesn't know.
 

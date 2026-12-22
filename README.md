@@ -18,7 +18,7 @@ airway runs as one container from the published image. It needs Postgres and the
 
 ```mermaid
 flowchart LR
-  card[CPAP SD card] -->|copied to a folder| data[(CPAP data folder, read-only)]
+  card[CPAP SD card] --> data[(CPAP data folder, read-only)]
   data --> ingest[Ingest: reads new nights' EDF files]
   ingest --> pg[(Postgres: derived tables and notes)]
   pg --> server[airway server]

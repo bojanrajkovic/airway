@@ -1,8 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 import { BASE_URL } from "./tests/e2e/server.ts";
 
-// End-to-end tests run the built server and web app together. tests/e2e/global-setup.ts starts
-// the server; docs/testing.md describes the setup.
+// End-to-end tests run the built server and web app together. tests/e2e/global-setup.ts creates the
+// database, loads the synthetic nights, and starts the server.
 export default defineConfig({
   testDir: "tests/e2e",
   globalSetup: "./tests/e2e/global-setup.ts",

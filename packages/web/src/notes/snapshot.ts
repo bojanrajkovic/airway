@@ -61,7 +61,8 @@ const forChart = (column: ResultColumn): TableColumn =>
 /**
  * Returns the largest value of the column at `index`. Returns null when the column has a negative
  * value or when all of its values are null or 0, and `snapshotTable` then leaves the column's
- * `barMax` unset.
+ * `barMax` unset. A column with a negative value has no bars, because a bar's length can't show
+ * a value below zero.
  */
 function barMaxOf(rows: Cell[][], index: number): number | null {
   const values = rows.flatMap((row) => numberOrNull(row[index]) ?? []);
@@ -85,7 +86,8 @@ const stepOf = (column: ResultColumn | undefined): SummaryStep | undefined =>
  * - **Rows.** `toCell` parses each cell of a `date` or `timestamp` column into a Temporal value.
  * - **Lines.** When the bucket column or a breakdown contains dates or times, `tableChart` charts
  *   each calculation over it. `chart` is null when two rows have the same date or time, as in a
- *   snapshot with a step and a breakdown.
+ *   snapshot with a step and a breakdown. A line through those rows would join values of different
+ *   groups.
  * - **Bars.** A snapshot with at least two rows and no date or time column to chart over is a list
  *   of groups. `snapshotTable` sets `barMax` on each of its number calculations to the column's
  *   largest value, so the table draws a bar in each of the column's cells.

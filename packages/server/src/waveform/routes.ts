@@ -33,10 +33,11 @@ function statusOf(error: RecordingsError): 404 | 408 | 412 | 499 | 500 {
  * Each part holds one whole file. The part's name is the file's kind, `brp` or `pld`, and the parts
  * are in path order.
  *
- * The `ETag` is the files' version, and `Cache-Control: private, no-cache` makes a browser store
- * the response and revalidate it on every load. When a request's `If-None-Match` matches the
- * current version, the route responds with 304 before the service reads any file. `createApp`
- * mounts `requireAuthor` and `zstd` in front of these routes.
+ * The `ETag` is the files' version. It's weak, because the compressed and the uncompressed body
+ * share it. `Cache-Control: private, no-cache` makes a browser store the response and revalidate it
+ * on every load, because an import can replace a night's files at any time. When a request's
+ * `If-None-Match` matches the current version, the route responds with 304 before the service reads
+ * any file. `createApp` mounts `requireAuthor` and `zstd` in front of these routes.
  */
 export function routes(services: RecordingServices): Hono<AuthorEnv> {
   const app = new Hono<AuthorEnv>();

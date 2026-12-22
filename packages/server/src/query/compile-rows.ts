@@ -1,5 +1,4 @@
 // Compiles the statement that lists the rows behind one group or one bucket of a builder query.
-// docs/query.md (Bucket rows) describes the statement.
 import pg from "pg";
 import type { BucketSelection } from "@airway/contract/api/procedures";
 import type { Cell } from "@airway/contract/api/query";

@@ -20,7 +20,8 @@ function describeColumn(column: Column): Record<string, unknown> {
   };
 }
 
-// Takes one sample column of each kind, so each kind's filter operations are listed once.
+// Takes one sample column of each kind, so each kind's filter operations are listed once. Listing
+// them on every column would push the result toward `AGENT_CHARACTER_LIMIT`.
 const KINDS = Object.fromEntries(
   DATASETS.flatMap(({ columns }) => columns).map((column) => [column.kind, operationsFor(column)]),
 );

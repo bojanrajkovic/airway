@@ -282,9 +282,10 @@ const yearIn = (epochMilliseconds: number, zone: string): number =>
   Temporal.Instant.fromEpochMilliseconds(epochMilliseconds).toZonedDateTimeISO(zone).year;
 
 /**
- * Returns the format of the column that contains `cells`. `seconds` is true when a time in the
- * column has a second other than 0. `year` is true when the column's dates fall in more than one
- * calendar year. `timeFormat` reads an instant's year in `zone`.
+ * Returns the format of the column that contains `cells`. A column uses one format, so its cells
+ * line up. `seconds` is true when a time in the column has a second other than 0. `year` is true
+ * when the column's dates fall in more than one calendar year. `timeFormat` reads an instant's year
+ * in `zone`.
  */
 export function timeFormat(cells: Cell[], zone: string): TimeFormat {
   const instants = cells.flatMap((cell) =>

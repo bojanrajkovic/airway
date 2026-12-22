@@ -28,7 +28,8 @@ const SAMPLES = "recomputed from 2 s samples";
  * - `spec` is the builder spec that the tile opens in the explorer.
  * - `markers` are the settings changes and notes to draw on the night axis.
  * - Set `fitAxis` for a metric that changes by a small fraction of its value, such as pressure.
- *   The y axis then covers only the chart's values. Without `fitAxis`, the axis starts at 0.
+ *   The y axis then covers only the chart's values. Without `fitAxis`, the axis starts at 0, and
+ *   changes of a few tenths around 10 cmH₂O would look like a flat line.
  */
 export type PercentileTileProps = {
   title: string;

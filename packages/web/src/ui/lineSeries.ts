@@ -28,7 +28,8 @@ export function lonePoints(values: (number | null)[]): boolean[] {
  * Resolves to one line of a result's chart. `data` has a value per category on a night axis, or
  * `[epochMilliseconds, value]` pairs on a time axis. `unit` is the unit that the tooltip shows.
  * `filled` contains the indexes of `data` where `chartSeries` filled a missing bucket with 0. The
- * tooltip skips those indexes.
+ * tooltip skips those indexes. With a breakdown by night, for example, each group has a row on one
+ * night only, so a night's tooltip lists only that night's group.
  */
 export type Line = {
   name: string;

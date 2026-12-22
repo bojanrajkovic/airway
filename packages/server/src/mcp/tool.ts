@@ -1,5 +1,5 @@
 // Defines an MCP tool and wraps each call in a span, a duration metric, and a log line.
-// docs/mcp.md (Tools) describes a tool call.
+// docs/mcp.md (Tools) describes how to add a tool.
 import type { Author } from "@airway/contract/author";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { SpanStatusCode } from "@opentelemetry/api";

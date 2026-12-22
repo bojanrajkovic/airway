@@ -67,6 +67,7 @@ jobs:
           image: airway:release
           fail-build: true
           severity-cutoff: high
+          # Skips a vulnerability until a fixed version exists, because an update can't resolve it before then.
           only-fixed: true
           output-format: table
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

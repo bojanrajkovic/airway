@@ -18,6 +18,7 @@ export type ShortLinkTarget =
 const ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
 const LENGTH = 10;
 // Each character encodes 5 bits, so a code needs 50 bits. The first 7 bytes of the hash have 56.
+// airway serves one patient and stores few links, so a collision in 50 bits is unlikely.
 const BITS = 5n * BigInt(LENGTH);
 const BYTES = 7;
 

@@ -88,6 +88,8 @@ export type BuilderProps = {
  * - The Order row appears only while the query has breakdowns, and it ends with the Limit field. While
  *   the query has no orders, the row shows how the server ranks the groups, such as "Groups rank
  *   by COUNT, descending".
+ * - Havings, orders, and the limit act on groups. A query without breakdowns has one group, so it
+ *   doesn't need the Having and Order rows.
  * - The Nights row is a `NightsRow`. After a change of range replaces the step with Auto, a line
  *   under the row names the replaced step until the next edit.
  * - While the step is Auto, a hint beside the Step select shows the step that Auto picks, such as
@@ -125,7 +127,8 @@ export function Builder({
   const [runRequests, setRunRequests] = useState(0);
   const run = useEffectEvent(onRun);
   const phone = useMediaQuery("(width < 640px)");
-  // The rows stay shown below 640 px when the builder first rendered at 640 px or wider.
+  // The rows stay shown below 640 px when the builder first rendered at 640 px or wider, so an open
+  // editor stays anchored to its chip when the page narrows.
   const [editing, setEditing] = useState(!phone);
   const rowsId = useId();
 

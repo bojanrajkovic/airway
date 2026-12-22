@@ -1,5 +1,5 @@
-// Adds, reads, lists, edits, deletes, and restores notes. docs/notes.md (Service) describes the
-// rules.
+// Adds, reads, lists, edits, deletes, and restores notes. docs/notes.md (Checks) describes the
+// checks on a note.
 import type { Note } from "@airway/contract/api/procedures";
 import type { Author } from "@airway/contract/author";
 import { nightOpens } from "@airway/contract/clock";

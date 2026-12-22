@@ -189,9 +189,11 @@ jobs:
           image: airway:ci
           fail-build: true
           severity-cutoff: high
+          # Skips a vulnerability until a fixed version exists, because an update can't resolve it before then.
           only-fixed: true
           output-format: table
 
+  # Audits the workflows for security problems, such as an action that isn't pinned to a commit SHA.
   zizmor:
     name: zizmor
     runs-on: ubuntu-slim
@@ -206,8 +208,9 @@ jobs:
           advanced-security: false
           annotations: true
 
-  # The ruleset on main requires Check. GitHub counts a job as passing when it's skipped because a
-  # job that it needs failed, so Check always runs and fails unless every job in `needs` succeeded.
+  # The ruleset on main requires Check and PR title. GitHub counts a job as passing when it's skipped
+  # because a job that it needs failed, so Check always runs and fails unless every job in `needs`
+  # succeeded. Add each new job to `needs`, or a PR can merge when that job fails.
   check:
     name: Check
     needs: [test, db, browser, e2e, image, zizmor]

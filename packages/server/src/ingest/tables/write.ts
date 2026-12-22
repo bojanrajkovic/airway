@@ -99,10 +99,10 @@ async function copyRows(
 }
 
 /**
- * Replaces one night's rows in one transaction, in a `writeNight` span. It deletes the
- * night's samples, breaths, and `nights` row, and the delete cascades to the night's other tables.
- * It then inserts the nights, sessions, segments, events, and `files` rows, and COPYs the samples
- * and breaths. A failed statement rolls back the whole night.
+ * Replaces one night's rows in one transaction, in a `writeNight` span. It deletes the night's
+ * `nights` row, and the delete cascades to the night's other tables. It then inserts the nights,
+ * sessions, segments, events, and `files` rows, and COPYs the samples and breaths. A failed
+ * statement rolls back the whole night.
  *
  * `arrived_at` is the newest ctime among the night's ready files. `possibly_corrupted` comes from
  * the files' checks and the number of rejected files. Each BRP and PLD row stores its segment

@@ -26,6 +26,7 @@ export function FindingPage(props: FindingPageProps): React.JSX.Element {
   const nights = { from: firstNight, to: lastNight ?? firstNight };
   const changes = useQuery(api.trpc.summary.settingsChanges.queryOptions(nights), api.queryClient);
   const notes = useQuery(api.trpc.notes.list.queryOptions(nights), api.queryClient);
+  // The page already shows the finding's own note, so the charts mark only the other notes.
   const others = (notes.data ?? []).filter((note) => note.id !== id);
 
   return (

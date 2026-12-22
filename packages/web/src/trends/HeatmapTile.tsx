@@ -52,10 +52,11 @@ export type HeatmapTileProps = {
 /**
  * Renders the hour-of-night event heatmap, with one row per night and one column per hour. Each
  * cell's color comes from the picked type's ramp and shows the count of `events`. The top row
- * shows the title and the event-type picker. The chart is a link to the explorer with the same
- * spec, and the link's accessible name is the sentence from `heatmapDescription`. A legend under
- * the chart shows the ramp. When the result starts after the page's range does, the top row says
- * how many nights the heatmap shows.
+ * shows the title and the event-type picker. A link can't contain a control, so only the chart is a
+ * link, and the picker is outside it. The chart links to the explorer with the same spec, and the
+ * link's accessible name is the sentence from `heatmapDescription`. A legend under the chart shows
+ * the ramp. When the result starts after the page's range does, the top row says how many nights the
+ * heatmap shows.
  */
 export function HeatmapTile({
   range,

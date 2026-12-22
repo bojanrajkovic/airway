@@ -161,10 +161,11 @@ export class EdfFiles {
   }
 
   /**
-   * Reads only the header of the EDF file at `path` and checks the file's size against it. `path`
-   * is relative to the CPAP data folder. The method reads the first 256 bytes, which include the
-   * header's length, and then reads the rest of the header. The method's span records the path, the
-   * format, the size verdict, the number of whole records on disk, and the warning count. The
+   * Reads only the header of the EDF file at `path` and checks the file's size against it. The
+   * readiness check calls this method for every new or changed file, and reading only the header
+   * saves time. `path` is relative to the CPAP data folder. The method reads the first 256 bytes,
+   * which include the header's length, and then reads the rest of the header. The method's span
+   * records the path, the format, the size verdict, the number of whole records on disk, and the warning count. The
    * method adds an `edf.warning` span event for each header warning and logs the warning at `warn`.
    */
   @Traced()

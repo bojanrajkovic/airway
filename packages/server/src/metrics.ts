@@ -14,7 +14,8 @@ import {
 export type MetricOptions = { meter: string; name: string; description: string; unit: string };
 
 // Each metric creates its instrument when it first records a value, so code can build a metric
-// before the SDK starts.
+// before the SDK starts. If a metric records a value before the SDK starts, it creates a no-op
+// instrument and uses that instrument from then on, so every later value is lost.
 
 /**
  * Adds values to a running total, such as a count of rows. `A` lists the attributes that callers

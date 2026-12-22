@@ -17,6 +17,8 @@ import {
   type EdfSignalHeader,
   type EdfWarning,
 } from "./header.ts";
+// Imports the Node file directly, because a relative import doesn't go through the package's
+// `exports`, which pick the Node or browser version.
 import { readSignals, type EdfSamples } from "./signals.node.ts";
 
 /** Lists the fields that `readEdf` returns for every file, both signal files and annotation files. */

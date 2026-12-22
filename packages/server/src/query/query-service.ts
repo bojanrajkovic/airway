@@ -1,4 +1,4 @@
-// Runs builder queries. docs/query.md (Running a query) describes the steps and the result.
+// Runs builder queries. docs/query.md (Running a query) describes the steps.
 import type { BucketRows, BucketSelection } from "@airway/contract/api/procedures";
 import { WEB_ROW_LIMIT, type QueryResult } from "@airway/contract/api/query";
 import { nightCount, type QuerySpec } from "@airway/contract/query/spec";

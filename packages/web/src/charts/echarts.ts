@@ -1,5 +1,6 @@
 // Registers the charts and components that airway uses, so the build leaves the rest of ECharts
-// out. Lint rejects ECharts imports in every other file.
+// out. To use another chart type or component, register it here and add its option type to
+// `ChartOption`.
 import { CustomChart, HeatmapChart, LineChart } from "echarts/charts";
 import type { CustomSeriesOption, HeatmapSeriesOption, LineSeriesOption } from "echarts/charts";
 import {

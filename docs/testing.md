@@ -4,7 +4,7 @@ Tests go where logic can be wrong: parsing, scoring, time math, the SQL path, pe
 
 ## Running tests
 
-Vitest runs six projects, all defined in `vitest.config.ts`:
+`vitest.config.ts` defines the Vitest projects:
 
 | Project | Command | What it runs |
 |---|---|---|
@@ -60,62 +60,27 @@ test("writes a row", async ({ databaseUrl }) => {
 });
 ```
 
-```mermaid
-sequenceDiagram
-  participant File as Test file
-  participant Fixture as databaseUrl fixture
-  participant PG as Postgres
-  File->>Fixture: first test asks for databaseUrl
-  Fixture->>PG: create database airway_test_<random>
-  Fixture-->>File: URL, shared by the file's tests
-  File->>PG: tests connect and run
-  File->>Fixture: file finishes
-  Fixture->>PG: drop database airway_test_<random> with (force)
-```
-
-The fixture drops the database with `force`, so the drop succeeds even when a test left a connection open.
-
-### Postgres locally
-
 `pnpm db:up` runs Postgres in Podman or Docker, published on `127.0.0.1:54318` with the password `airway`, and returns once it accepts connections. `pnpm db:down` stops the container and removes it along with its data. Because the data is disposable, this Postgres and the one in `ci.yml` run with `fsync` off. With `fsync` on, test files that write at the same time can wait seconds for the disk, and their tests time out. To use another server, set `AIRWAY_TEST_POSTGRES_URL` to a URL that connects to an existing database as a role that can create databases.
-
-If the fixture can't connect within 3 seconds, it throws an `Error` that includes the Postgres host and has the `pg` connection error as its `cause`. The first database test fails with that error.
-
-### Postgres in CI
-
-CI's `Database tests` and `Image` jobs and the publish workflow run the same image as a service container. Three files pin it by digest: `scripts/db.sh`, `.github/workflows/ci.yml`, and `.github/workflows/publish.yml`. All three must name the same digest. Renovate updates them together.
 
 ## Browser tests
 
-A browser test is a `*.browser.test.tsx` file in `packages/web/tests/`. It renders components in a real Chromium, through Vitest's browser mode and Playwright. The `browser` project's root is `packages/web`, because Vite resolves the React plugin's dependencies from the project's root and only `packages/web` installs React. Before the first run, install Chromium with `pnpm exec playwright install chromium`; CI runs in Playwright's image, which includes Chromium.
+A browser test is a `*.browser.test.tsx` file in `packages/web/tests/`. It renders components in a real Chromium, through Vitest's browser mode and Playwright. Before the first run, install Chromium with `pnpm exec playwright install chromium`; CI runs in Playwright's image, which includes Chromium.
 
 Chromium runs in the `Asia/Tokyo` time zone for both browser tests and stories. Tests set home zones other than Tokyo, so a test fails when code formats a time in the device's zone instead of the home zone.
 
-The web app formats dates, times, and numbers for the browser's locale. The tests expect US English text, so Chromium's locale is US English. Node reads its locale from the machine's `LANG`, so `packages/web/tests/support/locale.setup.ts` sets `navigator.language` to US English before each unit test. A test for another locale mocks `navigator.language` itself or wraps a component in React Aria's `I18nProvider`.
+The web app formats dates, times, and numbers for the browser's locale. The tests expect US English text, so Chromium and the unit tests both use US English on every machine. A test for another locale mocks `navigator.language` itself or wraps a component in React Aria's `I18nProvider`.
 
 `pnpm test:browser` also runs each story in the [component gallery](web.md#component-gallery) as a test. [Web](web.md#component-gallery) lists what fails a story.
 
 The command runs Vitest once for the browser tests and then, if they pass, once for the stories. The two runs are separate because, when one Vitest process runs both the `browser` and `storybook` projects, the first click in a small test file can fail with `Frame was detached` or `Cannot find "vitest-iframe" on the page` ([vitest#11876](https://github.com/vitest-dev/vitest/issues/11876)).
 
-Both projects rebuild Vite's dependency cache on each run. The rebuild adds about a second to the run. A cache from an earlier run can lack a package that source code has since started importing. Vite then adds the package mid-run and reloads the page, which fails every test in the running file.
-
-`takeScreenshots(name)` in `packages/web/tests/support/` saves desktop and phone shots in light and dark to `tests/__screenshots__/`. After it resizes the page, it waits 100 ms for a chart that has just come into view to start. Then it waits until every chart is as wide as its container. git ignores the screenshots; CI uploads them as the `screenshots` artifact for PR comments. Nothing compares them.
+To save screenshots from a browser test, call `takeScreenshots(name)` from `packages/web/tests/support/`. It saves desktop and phone shots in light and dark to `tests/__screenshots__/`. git ignores the screenshots; CI uploads them as the `screenshots` artifact for PR comments. Nothing compares them.
 
 ## Image tests
 
-`tests/image.image.test.ts` starts the built image with [testcontainers](https://node.testcontainers.org) the way the pod runs it: read-only, as UID 65532, with a tmpfs `/tmp`. Like the database tests, it needs Postgres, and it uses the same fixture to create a fresh database.
+`tests/image.image.test.ts` starts the built image with [testcontainers](https://node.testcontainers.org) the way the pod runs it: read-only, as UID 65532, with a tmpfs `/tmp`. It checks only for problems that building the image can cause, such as a missing production dependency, migration, or worker file. The other tests check everything else against the source.
 
-Before it starts the image, the test writes a synthetic CPAP data folder, mounts it read-only, and loads the folder's nights into `derived` with `loadDerived`. `loadDerived` writes the image's version to `derived.meta`, so startup skips the rebuild. A rebuild would first wait 2 minutes for the new files to settle. The container uses host networking to reach Postgres on `127.0.0.1`. It listens on a free port that the test picks.
-
-The test waits for `/readyz` to return 200. A 200 shows that:
-
-- the image ships the migrations and the night worker
-- every production dependency resolves
-- piscina starts with a read-only root filesystem
-
-It then checks that the loaded nights are still in `derived` and that exactly one migration ran. Last, it checks that the server serves the page, its script, and the CSP header. Everything else is tested against the source.
-
-Host networking works the same under Docker and Podman on Linux. Docker Desktop on macOS runs containers in a VM, where `127.0.0.1` is the VM's own address. Run the image test on Linux.
+The image test needs Postgres, like the database tests. Run it on Linux, because the container reaches Postgres on `127.0.0.1` through host networking. Docker Desktop on macOS runs containers in a VM, where `127.0.0.1` is the VM's own address.
 
 Build the image, then point `AIRWAY_IMAGE` at it:
 
@@ -128,39 +93,17 @@ If you use Podman, start its socket with `systemctl --user start podman.socket`,
 
 ## End-to-end tests
 
-An end-to-end test is a `*.spec.ts` file in `tests/e2e/`. Playwright's test runner, `@playwright/test`, opens the web app in Chromium. The app calls a real server, which uses a real database. `playwright.config.ts` at the repo root configures the runner.
+An end-to-end test is a `*.spec.ts` file in `tests/e2e/`. Playwright opens the web app in Chromium, and the app calls a real server that uses a real database.
 
-`pnpm test:e2e` builds the server and the web app, then runs the tests. It needs Postgres, either from `pnpm db:up` or at the URL in `AIRWAY_TEST_POSTGRES_URL`.
+`pnpm test:e2e` builds the server and the web app, then starts the server on synthetic nights and runs the tests. It needs Postgres, either from `pnpm db:up` or at the URL in `AIRWAY_TEST_POSTGRES_URL`. The server listens on port 3900. Set `AIRWAY_E2E_PORT` to use another port.
 
-Before the first test, `tests/e2e/global-setup.ts` starts the server:
+To write a spec:
 
-1. It creates an empty database with `createDatabase` from `@airway/testing/database`. The `databaseUrl` fixture calls the same function.
-2. It writes a synthetic CPAP data folder for a child, with 10 nights plus every edge-case night, and loads those nights into `derived`. `syntheticOptions()` in `tests/e2e/server.ts` dates the 10 nights so that the last one is yesterday in the home zone. `summary.lastNight` reads that night. The edge-case nights follow on later dates. A spec builds its URLs from `syntheticOptions()` and `lastNight()`. `prepareCpapData` in `tests/support/cpap-data.ts` does this for the setup and for the image test. The server reads its version from `derived.meta`, sees that it matches, and skips the rebuild.
-3. It starts `packages/server/dist/main.js` on port 3900 with auth off, the `America/Chicago` home zone, and a sample patient and author. `AIRWAY_E2E_PORT` picks another port.
-4. It waits up to 60 seconds for `/readyz` to return 200.
+- Import `test` and `expect` from `tests/e2e/fixtures.ts`. That `test` fails when the page violates the [Content-Security-Policy](web.md#content-security-policy). It also empties the notes, findings, short links, and query history before each test, so a test can leave them behind. The tests share one database, so they run one at a time.
+- Build URLs from `syntheticOptions()` and `lastNight()` in `tests/e2e/server.ts`. The synthetic nights end yesterday, so their dates change every day.
+- Expect times in `America/Chicago`, the server's home zone. Chromium runs in `Asia/Tokyo`, so a page that formats a time in the device's zone shows a different hour and fails its test.
 
-After the last test, the setup stops the server, drops the database, and deletes the folder. The server's log goes to `test-results/server.log`.
-
-Chromium runs in the `Asia/Tokyo` time zone with the US English locale, as in the browser tests. The server's home zone is `America/Chicago`, so a page that formats a time in the device's zone shows a different hour and fails its test.
-
-Every spec imports `test` and `expect` from `tests/e2e/fixtures.ts`. That `test` adds a listener for the browser's `securitypolicyviolation` event on each page and fails the test when the page violates the [Content-Security-Policy](web.md#content-security-policy).
-
-The tests share the server's database, so Playwright runs them one at a time, with one worker. Before each test, the `test` from `fixtures.ts` also empties the `notes` schema's tables: notes, findings, short links, and query history. A test can write notes and leave them in the database. The `test` connects to the database at the URL that the setup puts in the `AIRWAY_E2E_DATABASE_URL` environment variable.
-
-A failed test keeps its trace in `test-results/`. `pnpm exec playwright show-trace <trace.zip>` opens it. Git ignores `test-results/`. When the job fails, CI uploads the folder as the `e2e-results` artifact.
-
-### Flows that the tests cover
-
-Each spec covers one area of the app:
-
-- **Routes.** Every route on the built server renders the header and a heading.
-- **App status.** The header shows the display name from `app.status`. `/` opens a trends range that ends on the last imported night. A 403 from the API shows the no-access panel.
-- **Trends.** The Last night card shows the figures of the last night. A `night`-step range shows six tiles, and the AHI tile reports no data for the night without a DATALOG folder. The AHI tile opens its query in the explorer, and the browser loads the app once. Picking an event type sets `?events=` and labels the heatmap with that type.
-- **Explorer.** A link to a query opens the explorer with the query's chart and results table. A click on a chart bucket lists the bucket's rows. The builder runs a new query and a query with a breakdown. The SQL view runs a statement, opens its short link, and adds the statement to the history.
-- **Notes.** The test adds a note from `/notes/new`, and the trends page shows the note's marker. It then deletes the note, restores it with Undo, and deletes it again. A link with a night and a time range fills in the new note form, and a link with a time that doesn't parse opens an empty form with a notice.
-- **Waveform viewer.** The viewer opens a noon-to-noon link at a stretch inside the night, loads the window, and shows the chart. The viewer lists the time without a recording for a stretch across two recordings. A turn of the wheel zooms in and changes the address, and a pan requests no recordings once the night has loaded. "Next event" moves the stretch to a later event. "Add note" opens the new note form with the stretch filled in, or with the time range that a drag across the lanes selected. A night that airway hasn't imported shows the not-found panel.
-- **Drill-down.** One test follows the links from page to page. It clicks the AHI tile on the trends page, and in the explorer it changes the query to a count of events by type. It clicks the chart and then the first row of the bucket under the pointer, and checks that the waveform viewer opens at a 5-minute stretch around the row's event. "Add note" then opens the new note form with that stretch filled in, and after the test saves the note, the AHI tile counts it.
-- **Agent tools.** The MCP SDK's client connects to the server's `/mcp` route over Streamable HTTP. `describe_datasets` lists the datasets. The short link from `run_query` opens the explorer with the rows that the agent received. `run_sql` on an unknown column returns Postgres's error message. `/notes` shows a note from `add_note` with the label "Agent for" and the local author's first name. The link from `save_finding` opens the finding with the rows that `run_query` returned.
+Playwright saves a failed test's trace in `test-results/`. Open it with `pnpm exec playwright show-trace <trace.zip>`. The server's log is `test-results/server.log`. When the CI job fails, it uploads the folder as the `e2e-results` artifact.
 
 ## Real-data check
 
@@ -174,8 +117,4 @@ pnpm check:real      # compares with ~/.config/airway/expected-counts.json
 pnpm check:real -u   # overwrites the file with the new counts after an intended change
 ```
 
-The expected file contains `failedNights` and the counts that `countDerived` returns ([Ingest](ingest.md#rebuild-command)). The first run writes it. Later runs fail on any difference and print a diff of the counts. Set `AIRWAY_EXPECTED` to store the file somewhere else. If any file in the folder changed in the last 2 minutes, the rebuild fails with `str_not_ready`. Wait 2 minutes and run it again.
-
-## The lint fixture test
-
-`tests/lint.test.ts` checks that the rules that its fixtures break still report. `tests/fixtures/lint/violations.ts` breaks the TypeScript rules, and `packages/web/tests/fixtures/lint/violations.tsx` breaks the React rules that Oxlint turns off by default. `packages/web/tests/fixtures/lint/violations.css` sets one literal per property that stylelint covers, and the test also lints `tokens.css` to check that its literals pass. [Development](development.md#lint-and-format) explains why the test exists.
+The expected file contains `failedNights` and the counts that `countDerived` returns ([Operations](operations.md#rebuild-by-hand)). The first run writes it. Later runs fail on any difference and print a diff of the counts. Set `AIRWAY_EXPECTED` to store the file somewhere else. If any file in the folder changed in the last 2 minutes, the rebuild fails with `str_not_ready`. Wait 2 minutes and run it again.

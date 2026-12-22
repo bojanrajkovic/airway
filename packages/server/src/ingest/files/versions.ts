@@ -194,7 +194,8 @@ export class FileVersions {
    * Returns the previous entry when the file's size and ctime are unchanged, and a new entry
    * otherwise. When an I/O error stopped the header read, every poll reads the header again and
    * keeps the entry's `since`. When an unchanged entry has an unread header, `update` reads the
-   * header and returns the entry with the same hash.
+   * header and returns the entry with the same hash. A header that doesn't parse isn't read again
+   * until the file changes, because the same bytes would fail the same way.
    */
   private async update(
     previous: SeenFile | undefined,

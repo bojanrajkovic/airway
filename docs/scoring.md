@@ -4,7 +4,7 @@ This page describes how airway computes and labels its numbers.
 
 ## Rule sets
 
-The AASM (American Academy of Sleep Medicine) has different scoring rules for children and adults. `ruleSetFor(night, profile)` in `@airway/contract/profile` picks a rule set for each night from the patient's birth date:
+The AASM (American Academy of Sleep Medicine) has different scoring rules for children and adults. airway picks a rule set for each night from the patient's birth date:
 
 - It picks **pediatric** before the night of the 18th birthday, and **adult** from that night on.
 - With `AIRWAY_ADULT_RULES_FROM_13=true`, it picks **adult** from the night of the 13th birthday, as the AASM allows for ages 13 to 17.
@@ -13,29 +13,16 @@ In non-leap years, a 29 February birthday falls on 28 February.
 
 ## Night rows
 
-`nightRow({ day, sessions, events, ruleSet })` in `@airway/derived/nights` builds a night's `nights` row from four inputs. Ingest's `EventScorer` and `@airway/synthetic` both call it, so synthetic's expected rows and ingest's rows come from the same code.
+A night's row in `nights` holds STR.edf's values for the day unchanged, beside the columns that airway computes. Some of those columns need explaining:
 
-```mermaid
-flowchart LR
-  day["STR.edf day"] --> nightRow
-  sessions["buildSessions result"] --> nightRow
-  events["event rows"] --> nightRow
-  ruleSet["rule set"] --> nightRow
-  nightRow --> row["nights row, without arrived_at"]
-  nightRow --> check["AHI check"]
-```
-
-- `signals` contains the day's STR.edf values unchanged.
-- `sessions` is the number of sessions in the night, and `expected_sessions` is half of STR.edf's `MaskEvents`, rounded down. `session_count_approximate` is true when the session count differs from half of `MaskEvents`. It's always true when `MaskEvents` is odd.
+- `expected_sessions` is half of STR.edf's `MaskEvents`, rounded down, because the machine counts each mask-on and each mask-off.
+- `session_count_approximate` is true when the session count differs from half of `MaskEvents`. It's always true when `MaskEvents` is odd.
 - `longest_stretch` is the longest session in minutes, or 0 on a night with no sessions.
-- `obstructive_apneas`, `central_apneas`, `unclassified_apneas`, `hypopneas`, and `arousals` count the events of each type. `events_outside_mask_on` counts the events that fall more than 60 s outside every session.
-- `ahi_check` is the outcome of [the AHI (apnea-hypopnea index) check](#the-ahi-check), and `rule_set` is the rule set that the caller passes.
-
-The caller adds `arrived_at`.
+- `events_outside_mask_on` counts the events that fall more than 60 s outside every session.
 
 ## The AHI check
 
-The AHI is the number of apneas and hypopneas per hour of mask-on time. STR.edf stores the machine's AHI for each night to one decimal place. `ahiCheck(day, events)` computes airway's AHI from the night's events and compares it with the machine's:
+The AHI (apnea-hypopnea index) is the number of apneas and hypopneas per hour of mask-on time. STR.edf stores the machine's AHI for each night to one decimal place. airway computes its own AHI from the night's events, compares it with the machine's, and stores the outcome in `nights.ahi_check`:
 
 1. For a night with no usage, the check returns `no_usage`.
 2. airway counts hypopneas and obstructive, central, and unclassified apneas, including those outside mask-on time. It skips arousals and `other` events.
