@@ -33,10 +33,7 @@ export function stringifySearch(search: Record<string, unknown>): string {
  * Resolves to what the explorer finds in `?q=`: no query, a valid spec, or unreadable text plus the
  * issues that `parseExploreQuery` found.
  */
-export type ExploreQuery =
-  | { kind: "new" }
-  | { kind: "spec"; spec: QuerySpec }
-  | ({ kind: "unreadable" } & BadExploreQuery);
+export type ExploreQuery = { kind: "new" } | { kind: "spec"; spec: QuerySpec } | BadExploreQuery;
 
 /** Reads the explorer's `q`, which the router has already percent-decoded. */
 export function readExploreQuery(q: string | undefined): ExploreQuery {
@@ -44,8 +41,7 @@ export function readExploreQuery(q: string | undefined): ExploreQuery {
     return { kind: "new" };
   }
 
-  return parseExploreQuery(q).match<ExploreQuery>(
-    (spec) => ({ kind: "spec", spec }),
-    (bad) => ({ kind: "unreadable", ...bad }),
-  );
+  const parsed = parseExploreQuery(q);
+
+  return parsed.kind === "parsed" ? { kind: "spec", spec: parsed.spec } : parsed;
 }

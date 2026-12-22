@@ -1,5 +1,5 @@
 import { valuesOf } from "@airway/contract/enum";
-import type { QuerySpec } from "@airway/contract/query/spec";
+import type { QuerySpec, SpecParsed, SpecRejected } from "@airway/contract/query/spec";
 import {
   Comparison,
   Membership,
@@ -70,15 +70,21 @@ export function FilterEditor({ spec, index, onChange }: FilterEditorProps): Reac
   const column = dataset.columns.find((one) => one.name === name);
   const operations = column === undefined ? [] : operationsFor(column);
 
+  const save = (edited: SpecParsed | SpecRejected): void => {
+    if (edited.kind === "parsed") {
+      onChange(edited.spec);
+    }
+  };
+
   const edit = (nextName: string, nextOp: FilterOperation, nextValue: EditedValue): void => {
     setName(nextName);
     setOp(nextOp);
     setValue(nextValue);
 
     if (NULL_CHECKS.includes(nextOp)) {
-      setFilter(spec, index, { column: nextName, op: nextOp }).map(onChange);
+      save(setFilter(spec, index, { column: nextName, op: nextOp }));
     } else if (nextValue !== null) {
-      setFilter(spec, index, { column: nextName, op: nextOp, value: nextValue }).map(onChange);
+      save(setFilter(spec, index, { column: nextName, op: nextOp, value: nextValue }));
     }
   };
 

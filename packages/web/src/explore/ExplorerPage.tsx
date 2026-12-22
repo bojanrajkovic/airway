@@ -62,10 +62,7 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
   // the result.
   const longRun = useLinkRun(runOptions);
   const run = (): void => {
-    const tooLong = toExploreUrl(draft).match(
-      () => false,
-      () => true,
-    );
+    const tooLong = toExploreUrl(draft).kind === "too_long";
 
     if (longRun.status.kind === "running") {
       return;

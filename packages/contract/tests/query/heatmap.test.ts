@@ -21,7 +21,7 @@ describe("heatmapSpec", () => {
   it.for(EVERY)("returns a spec that parseSpec accepts for %s", (events) => {
     const spec = heatmapSpec(events, RANGE);
 
-    expect(parseSpec(spec)._unsafeUnwrap()).toEqual(spec);
+    expect(parseSpec(spec)).toEqual({ kind: "parsed", spec });
   });
 
   it('counts the four AHI event types for "all"', () => {

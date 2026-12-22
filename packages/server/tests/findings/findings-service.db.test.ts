@@ -1,7 +1,7 @@
 import type { Finding } from "@airway/contract/api/procedures";
 import { Channel, type Author } from "@airway/contract/author";
 import { NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
-import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
+import { querySpec, type QuerySpec } from "@airway/contract/query/spec";
 import { DERIVED_VERSION } from "@airway/derived/ddl";
 import { loadDerived } from "@airway/synthetic/load";
 import { syntheticNights } from "@airway/synthetic/model";
@@ -41,7 +41,7 @@ const AGENT: Author = { email: "sam@example.test", name: "Sam Rivera", channel: 
 const BODY = "Most events fall in the first hours of the night.";
 const never = (): AbortSignal => new AbortController().signal;
 const parsed = (nightRange: QuerySpec["nights"]): QuerySpec =>
-  parseSpec({ v: 1, dataset: "events", nights: nightRange, breakdowns: ["type"] })._unsafeUnwrap();
+  querySpec.parse({ v: 1, dataset: "events", nights: nightRange, breakdowns: ["type"] });
 const FIXED = parsed({ from: START.toString(), to: LAST.toString() });
 
 type Harness = { findings: FindingsService; links: LinkStore; db: NodePgDatabase };

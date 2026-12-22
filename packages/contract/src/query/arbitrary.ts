@@ -21,7 +21,7 @@ import {
   FilterCombination,
   granularitiesFor,
   LIMITS,
-  parseSpec,
+  querySpec,
   SortOrder,
   type Calculation,
   type Filter,
@@ -179,11 +179,4 @@ function specOf(dataset: Dataset): fc.Arbitrary<QuerySpecInput> {
 export const specInput: fc.Arbitrary<QuerySpecInput> = fc.oneof(...DATASETS.map(specOf));
 
 /** Generates a spec with `specInput` and parses it, so every default is filled in. */
-export const spec: fc.Arbitrary<QuerySpec> = specInput.map((input) =>
-  parseSpec(input).match(
-    (parsed) => parsed,
-    (issues) => {
-      throw new Error(`the generator wrote an invalid spec: ${JSON.stringify(issues)}`);
-    },
-  ),
-);
+export const spec: fc.Arbitrary<QuerySpec> = specInput.map((input) => querySpec.parse(input));

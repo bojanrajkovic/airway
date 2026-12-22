@@ -1,4 +1,3 @@
-import { err, ok, Result } from "neverthrow";
 import { z } from "zod";
 import { isOneOf, valuesOf } from "../enum.ts";
 import { DATASETS } from "../registry/datasets.ts";
@@ -124,21 +123,34 @@ export const LIMITS = {
 export const DEFAULT_LIMIT = 100;
 
 const TIME = "expected a time with its offset, such as 2026-06-01T02:00:00-04:00";
-const readInstant = Result.fromThrowable((text: string) => Temporal.Instant.from(text));
+
+function isInstant(text: string): boolean {
+  try {
+    Temporal.Instant.from(text);
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // We accept ISO timestamps with an offset, so a time never depends on the reader's time zone. We
 // also reject a few forms that the ISO format allows, such as ten decimal places, because
 // Temporal.Instant can't parse them.
 export const instant = z.iso
   .datetime({ offset: true, error: TIME })
-  .refine((text) => readInstant(text).isOk(), { error: TIME });
+  .refine(isInstant, { error: TIME });
 const date = z.iso.date();
+// With `abort`, zod skips the checks on the whole range when either date is malformed. Those checks
+// parse both dates, so a malformed date would make them throw.
+const night = z.iso.date({ abort: true });
 
 // When neither shape matches, zod reports only "Invalid input", so this message names both.
 const nights = z
   .union(
     [
       z.strictObject({ last: z.int().min(1).max(LIMITS.nights) }),
-      z.strictObject({ from: date, to: date }),
+      z.strictObject({ from: night, to: night }),
     ],
     {
       error: `expected {"last": 1 to ${LIMITS.nights.toFixed(0)}} or {"from", "to"} with two dates such as 2026-06-01`,
@@ -558,11 +570,22 @@ const pathText = (path: readonly PropertyKey[]): string =>
     .join("")
     .replace(/^\./v, "");
 
+export type SpecParsed = { kind: "parsed"; spec: QuerySpec };
+
+export type SpecRejected = { kind: "rejected"; issues: SpecIssue[] };
+
 /** Checks a spec from a link, the builder, or an agent, and fills in its defaults. */
-export function parseSpec(input: unknown): Result<QuerySpec, SpecIssue[]> {
+export function parseSpec(input: unknown): SpecParsed | SpecRejected {
   const parsed = querySpec.safeParse(input);
 
-  return parsed.success
-    ? ok(parsed.data)
-    : err(parsed.error.issues.map(({ path, message }) => ({ path: pathText(path), message })));
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map(({ path, message }) => ({
+      path: pathText(path),
+      message,
+    }));
+
+    return { kind: "rejected", issues };
+  }
+
+  return { kind: "parsed", spec: parsed.data };
 }

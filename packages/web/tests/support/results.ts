@@ -5,7 +5,7 @@ import {
   calculationLabel,
   CalculationOp,
   granularityOf,
-  parseSpec,
+  querySpec as contractSpec,
   type QuerySpec,
 } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
@@ -17,7 +17,7 @@ import type { Marker } from "../../src/charts/markers.ts";
  * Returns the parsed spec for `input`, with every default filled in. Throws on an invalid spec.
  * `input` is the spec as plain JSON, with strings in place of the contract's enums.
  */
-export const querySpec = (input: unknown): QuerySpec => parseSpec(input)._unsafeUnwrap();
+export const querySpec = (input: unknown): QuerySpec => contractSpec.parse(input);
 
 const datasetOf = (spec: QuerySpec): Dataset =>
   DATASETS.find(({ name }) => name === spec.dataset) ?? DATASETS[0];

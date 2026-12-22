@@ -1,5 +1,12 @@
 import { spec as anySpec } from "@airway/contract/query/arbitrary";
-import { CalculationOp, LIMITS, parseSpec, type QuerySpec } from "@airway/contract/query/spec";
+import {
+  CalculationOp,
+  LIMITS,
+  parseSpec,
+  type QuerySpec,
+  type SpecParsed,
+  type SpecRejected,
+} from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
 import { Comparison, Granularity } from "@airway/contract/registry/define";
 import * as fc from "fast-check";
@@ -26,9 +33,18 @@ import {
 } from "../../src/explore/draft.ts";
 import { querySpec } from "../support/results.ts";
 
+/** Returns `edited`, or throws an error with the issues when `parseSpec` rejected the edit. */
+function parsed<T extends SpecParsed>(edited: T | SpecRejected): T {
+  if (edited.kind === "rejected") {
+    throw new Error(JSON.stringify(edited.issues));
+  }
+
+  return edited;
+}
+
 describe("newQuery", () => {
   it("is a valid spec", () => {
-    expect(parseSpec(newQuery()).isOk()).toBe(true);
+    expect(parseSpec(newQuery()).kind).toBe("parsed");
   });
 });
 
@@ -95,7 +111,7 @@ describe("switchDataset", () => {
       fc.property(anySpec, fc.constantFrom(...DATASETS), (spec, { name }) => {
         const switched = switchDataset(spec, name).spec;
 
-        expect(parseSpec(switched).isOk()).toBe(true);
+        expect(parseSpec(switched).kind).toBe("parsed");
         expect(switched.dataset).toBe(name);
       }),
     );
@@ -139,7 +155,7 @@ describe("setStep", () => {
 
     expect(setStep(spec, Granularity.Week).granularity).toBe("week");
     expect("granularity" in setStep(spec, "none")).toBe(false);
-    expect(parseSpec(setStep(spec, "none")).isOk()).toBe(true);
+    expect(parseSpec(setStep(spec, "none")).kind).toBe("parsed");
   });
 });
 
@@ -175,10 +191,12 @@ const specAndIndex = (field: "calculations" | "breakdowns"): fc.Arbitrary<Edit> 
 
 describe("setCalculation", () => {
   it("replaces a calculation, and the order and the having on it name the new calculation", () => {
-    const changed = setCalculation(eventsQuery(), 1, {
-      op: CalculationOp.Avg,
-      column: "duration",
-    })._unsafeUnwrap();
+    const changed = parsed(
+      setCalculation(eventsQuery(), 1, {
+        op: CalculationOp.Avg,
+        column: "duration",
+      }),
+    ).spec;
 
     expect(changed.calculations).toStrictEqual([
       { op: "COUNT" },
@@ -204,17 +222,19 @@ describe("setCalculation", () => {
       havings: [{ calculate_op: "MAX", column: "night", op: ">", value: "2026-06-01" }],
     });
 
-    const changed = setCalculation(latest, 0, { op: CalculationOp.Count })._unsafeUnwrap();
+    const changed = parsed(setCalculation(latest, 0, { op: CalculationOp.Count })).spec;
 
     expect(changed.calculations).toStrictEqual([{ op: "COUNT" }]);
     expect(changed.havings).toStrictEqual([]);
   });
 
   it("adds a calculation when the index is one past the last", () => {
-    const added = setCalculation(eventsQuery(), 2, {
-      op: CalculationOp.Max,
-      column: "duration",
-    })._unsafeUnwrap();
+    const added = parsed(
+      setCalculation(eventsQuery(), 2, {
+        op: CalculationOp.Max,
+        column: "duration",
+      }),
+    ).spec;
 
     expect(added.calculations.at(-1)).toStrictEqual({ op: "MAX", column: "duration" });
     expect(added.calculations).toHaveLength(3);
@@ -222,9 +242,9 @@ describe("setCalculation", () => {
   });
 
   it("returns the contract's issue for a calculation that the query already has", () => {
-    const issues = setCalculation(eventsQuery(), 1, { op: CalculationOp.Count })._unsafeUnwrapErr();
+    const edited = setCalculation(eventsQuery(), 1, { op: CalculationOp.Count });
 
-    expect(issues).toContainEqual({
+    expect(edited.kind === "rejected" && edited.issues).toContainEqual({
       path: "calculations[1]",
       message: "COUNT is already in calculations",
     });
@@ -248,7 +268,7 @@ describe("setCalculation", () => {
 
     await fc.assert(
       fc.property(edit, ({ spec, index, next }) => {
-        expect(setCalculation(spec, index, next).isOk()).toBe(true);
+        expect(setCalculation(spec, index, next).kind).toBe("parsed");
       }),
     );
   });
@@ -284,7 +304,7 @@ describe("removeCalculation", () => {
   it("returns a valid spec for any spec and any of its calculations", async () => {
     await fc.assert(
       fc.property(anySpec, fc.nat({ max: LIMITS.calculations - 1 }), (spec, index) => {
-        expect(parseSpec(removeCalculation(spec, index)).isOk()).toBe(true);
+        expect(parseSpec(removeCalculation(spec, index)).kind).toBe("parsed");
       }),
     );
   });
@@ -292,22 +312,22 @@ describe("removeCalculation", () => {
 
 describe("setBreakdown and removeBreakdown", () => {
   it("replaces a breakdown, and the order on it sorts by the new column", () => {
-    const changed = setBreakdown(eventsQuery(), 0, "session")._unsafeUnwrap();
+    const changed = parsed(setBreakdown(eventsQuery(), 0, "session")).spec;
 
     expect(changed.breakdowns).toStrictEqual(["session", "source"]);
     expect(changed.orders[1]).toStrictEqual({ column: "session", order: "descending" });
   });
 
   it("adds a breakdown when the index is one past the last", () => {
-    const added = setBreakdown(eventsQuery(), 2, "session")._unsafeUnwrap();
+    const added = parsed(setBreakdown(eventsQuery(), 2, "session")).spec;
 
     expect(added.breakdowns).toStrictEqual(["type", "source", "session"]);
   });
 
   it("returns the contract's issue for a fourth breakdown", () => {
-    const three = setBreakdown(eventsQuery(), 2, "session")._unsafeUnwrap();
+    const three = parsed(setBreakdown(eventsQuery(), 2, "session")).spec;
 
-    expect(setBreakdown(three, 3, "hour_of_night").isErr()).toBe(true);
+    expect(setBreakdown(three, 3, "hour_of_night").kind).toBe("rejected");
   });
 
   it("removes a breakdown and the order that sorts by it", () => {
@@ -327,8 +347,11 @@ describe("setBreakdown and removeBreakdown", () => {
         const choices = breakdownChoices(spec, index);
         const column = choices[pick % Math.max(choices.length, 1)];
 
-        expect(column === undefined || setBreakdown(spec, index, column.name).isOk()).toBe(true);
-        expect(parseSpec(removeBreakdown(spec, index)).isOk()).toBe(true);
+        if (column !== undefined) {
+          expect(setBreakdown(spec, index, column.name).kind).toBe("parsed");
+        }
+
+        expect(parseSpec(removeBreakdown(spec, index)).kind).toBe("parsed");
       }),
     );
   });
@@ -337,17 +360,21 @@ describe("setBreakdown and removeBreakdown", () => {
 describe("setHaving", () => {
   it("adds a having after the last one, and replaces the having at an index", () => {
     const spec = eventsQuery();
-    const added = setHaving(spec, 2, {
-      calculate_op: CalculationOp.Count,
-      op: Comparison.LessThan,
-      value: 50,
-    })._unsafeUnwrap();
-    const replaced = setHaving(spec, 0, {
-      calculate_op: CalculationOp.P95,
-      column: "duration",
-      op: Comparison.GreaterOrEqual,
-      value: 20,
-    })._unsafeUnwrap();
+    const added = parsed(
+      setHaving(spec, 2, {
+        calculate_op: CalculationOp.Count,
+        op: Comparison.LessThan,
+        value: 50,
+      }),
+    ).spec;
+    const replaced = parsed(
+      setHaving(spec, 0, {
+        calculate_op: CalculationOp.P95,
+        column: "duration",
+        op: Comparison.GreaterOrEqual,
+        value: 20,
+      }),
+    ).spec;
 
     expect(added.havings).toStrictEqual([
       ...spec.havings,
@@ -360,13 +387,13 @@ describe("setHaving", () => {
   });
 
   it("returns the contract's issue when the value is the wrong kind for the calculation", () => {
-    const issues = setHaving(eventsQuery(), 2, {
+    const edited = setHaving(eventsQuery(), 2, {
       calculate_op: CalculationOp.Count,
       op: Comparison.GreaterThan,
       value: "2026-12-01",
-    })._unsafeUnwrapErr();
+    });
 
-    expect(issues.map(({ path }) => path)).toStrictEqual(["havings[2].value"]);
+    expect(edited).toMatchObject({ kind: "rejected", issues: [{ path: "havings[2].value" }] });
   });
 });
 
@@ -384,7 +411,7 @@ describe("setFilter", () => {
   const hour = { column: "hour_of_night", op: Comparison.LessThan, value: 4 };
 
   it("sets AND when it adds a query's second filter, even when the draft was set to OR", () => {
-    const next = setFilter(filtered([duration]), 1, type)._unsafeUnwrap();
+    const next = parsed(setFilter(filtered([duration]), 1, type)).spec;
 
     expect(next.filters).toHaveLength(2);
     expect(next.filter_combination).toBe("AND");
@@ -393,8 +420,8 @@ describe("setFilter", () => {
   it("keeps OR when it adds a third filter or replaces one of two", () => {
     const two = filtered([duration, type]);
 
-    expect(setFilter(two, 2, hour)._unsafeUnwrap().filter_combination).toBe("OR");
-    expect(setFilter(two, 1, hour)._unsafeUnwrap().filter_combination).toBe("OR");
+    expect(parsed(setFilter(two, 2, hour)).spec.filter_combination).toBe("OR");
+    expect(parsed(setFilter(two, 1, hour)).spec.filter_combination).toBe("OR");
   });
 });
 
@@ -468,7 +495,7 @@ describe("setNights", () => {
   });
 
   it("keeps a step that can cover the new range", () => {
-    const ranged = setNights(samples, { last: 3 })._unsafeUnwrap();
+    const ranged = parsed(setNights(samples, { last: 3 }));
 
     expect(ranged.spec.nights).toEqual({ last: 3 });
     expect(ranged.spec.granularity).toBe(Granularity.ThirtySeconds);
@@ -476,7 +503,7 @@ describe("setNights", () => {
   });
 
   it("replaces a step that can't cover the new range with auto and returns the replaced step", () => {
-    const ranged = setNights(samples, { last: 30 })._unsafeUnwrap();
+    const ranged = parsed(setNights(samples, { last: 30 }));
 
     expect(ranged.spec.granularity).toBe("auto");
     expect(ranged.resetStep).toBe(Granularity.ThirtySeconds);
@@ -484,14 +511,14 @@ describe("setNights", () => {
 
   it("keeps a query without a step as it is", () => {
     const totals = querySpec({ v: 1, dataset: "samples", nights: { last: 7 } });
-    const ranged = setNights(totals, { last: 90 })._unsafeUnwrap();
+    const ranged = parsed(setNights(totals, { last: 90 }));
 
     expect(ranged.spec.granularity).toBeUndefined();
     expect(ranged.resetStep).toBeNull();
   });
 
   it("returns the contract's issue for a range that ends before it starts", () => {
-    expect(setNights(samples, { from: "2026-12-02", to: "2026-12-01" }).isErr()).toBe(true);
+    expect(setNights(samples, { from: "2026-12-02", to: "2026-12-01" }).kind).toBe("rejected");
   });
 });
 

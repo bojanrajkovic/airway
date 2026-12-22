@@ -18,11 +18,14 @@ describe("tileSpec", () => {
     (_, column) => {
       const q = canonicalJson(tileSpec(column, RANGE));
 
-      expect(parseExploreQuery(q)._unsafeUnwrap()).toMatchObject({
-        dataset: "nights",
-        granularity: Granularity.Night,
-        nights: { from: "2030-01-01", to: "2030-03-31" },
-        calculations: [{ op: CalculationOp.Avg, column }],
+      expect(parseExploreQuery(q)).toMatchObject({
+        kind: "parsed",
+        spec: {
+          dataset: "nights",
+          granularity: Granularity.Night,
+          nights: { from: "2030-01-01", to: "2030-03-31" },
+          calculations: [{ op: CalculationOp.Avg, column }],
+        },
       });
     },
   );
