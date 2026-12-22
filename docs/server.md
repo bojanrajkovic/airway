@@ -123,7 +123,7 @@ sequenceDiagram
   R->>S: call the channel's services
   S->>P: query or write
   P-->>S: rows
-  S-->>R: Result
+  S-->>R: outcome
   R-->>C: response
 ```
 
@@ -212,9 +212,7 @@ export const linksRouter = router({
 });
 ```
 
-The run, findings, and waveform services return a `Result` instead, and each has its own error union. `toTRPC(result, codeFor)` in `src/trpc/errors.ts` returns the `Ok` value, or throws a `TRPCError` with the code that `codeFor` returns for the error. Each service has one `codeFor` that covers its whole union, so the build fails on a new error case until `codeFor` maps that case.
-
-If the error has a `message`, `toTRPC` copies it into the `TRPCError`, and tRPC sends it to the client. For a SQL error, the message is the one that Postgres returned. For an error that has no `message`, the client receives only the code. The service has already logged the failure ([Observability](observability.md#errors)).
+In a procedure that runs a query, `resultOf(outcome, sqlError)` from `src/trpc/routers/codes.ts` returns the result or throws the `TRPCError`. For a SQL error, tRPC sends Postgres's message to the client. For a timeout or a cancelled run, the client receives only the code.
 
 When a procedure throws an error that isn't a `TRPCError`, a middleware in `src/trpc/init.ts` logs the error with the message "procedure failed". It responds with `SERVICE_UNAVAILABLE` if `errorKind(error)` returns `unavailable`, or with `INTERNAL_SERVER_ERROR` for any other error. The client receives only the code.
 
@@ -235,15 +233,14 @@ The notes procedures map the notes service's outcomes ([Notes](notes.md#checks))
 | `invalid`, with the service's message | `BAD_REQUEST` |
 | `not_found` | `NOT_FOUND` |
 
-The findings procedures map the findings service's errors ([Notes](notes.md#findings)). Query errors map as in the first table, with `INTERNAL_SERVER_ERROR` for `sql_error`:
+When a finding's query fails, the findings procedures respond with the codes that the first table lists for a builder query. They map the findings service's other outcomes ([Notes](notes.md#findings)) to these codes:
 
-| Error | Code |
+| Outcome | Code |
 |---|---|
 | `invalid`, with the service's message | `BAD_REQUEST` |
 | `not_found` | `NOT_FOUND` |
-| `unavailable` | `SERVICE_UNAVAILABLE` |
 
-`waveform.night` maps the waveform service's `not_found` to `NOT_FOUND` ([Waveforms](waveforms.md#night-overview)). Query errors map as in the first table, with `INTERNAL_SERVER_ERROR` for `sql_error`.
+`waveform.night` maps the waveform service's `not_found` to `NOT_FOUND` ([Waveforms](waveforms.md#night-overview)). For a failed query, it responds with the same codes as the findings procedures.
 
 If a spec fails `querySpec`, the procedure responds with `BAD_REQUEST` before it calls a service. The message includes the field's name and, for an unknown column, the dataset's columns.
 

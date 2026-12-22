@@ -19,14 +19,14 @@ export function requireAuthor(
   const identify = identifier(config, logger, clock);
 
   return async (c, next) => {
-    const result = await identify(c.req.raw.headers, channel);
-    if (result.isErr()) {
-      const { kind } = result.error;
+    const outcome = await identify(c.req.raw.headers, channel);
+    if (outcome.kind !== "identified") {
+      const { kind } = outcome;
 
       return c.json({ error: kind }, kind === "provider_unavailable" ? 503 : 403);
     }
 
-    c.set("author", result.value);
+    c.set("author", outcome.author);
     await next();
 
     return undefined;

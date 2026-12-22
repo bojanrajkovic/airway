@@ -1,7 +1,7 @@
 // Works out who a request is from. docs/auth.md describes each mode and every failure.
 import type { Author, Channel } from "@airway/contract/author";
-import { okAsync, type ResultAsync } from "neverthrow";
-import { ATTR_AIRWAY_AUTH_MODE, ATTR_AIRWAY_CHANNEL } from "../attributes.ts";
+import { SpanStatusCode } from "@opentelemetry/api";
+import { ATTR_AIRWAY_AUTH_MODE, ATTR_AIRWAY_CHANNEL, ATTR_ERROR_TYPE } from "../attributes.ts";
 import type { Config } from "../config.ts";
 import type { Logger } from "../logger.ts";
 import { inSpanAsync } from "../telemetry.ts";
@@ -22,20 +22,26 @@ export type IdentityFailure = {
 /** Contains the email and optional name that an identity provider verified for a request. */
 export type Identity = { email: string; name?: string | undefined };
 
+/** Contains the verified identity of a request. */
+export type Verified = { kind: "verified"; identity: Identity };
+
+/** Contains the author of an identified request. */
+export type Identified = { kind: "identified"; author: Author };
+
 /**
  * Checks a request's headers with one provider, such as Pomerium, to find who sent the request.
  * Every verifier returns an identity, and `toAuthor` turns the identity into an author.
  */
-export type Verifier = (
-  headers: Headers,
-  channel: Channel,
-) => ResultAsync<Identity, IdentityFailure>;
+export type Verifier = (headers: Headers, channel: Channel) => Promise<Verified | IdentityFailure>;
 
 /** The config fields that `identifier` reads. */
 export type AuthSettings = Pick<Config, "auth" | "publicUrl">;
 
 /** Finds the author of a request from its headers. */
-export type Identify = (headers: Headers, channel: Channel) => ResultAsync<Author, IdentityFailure>;
+export type Identify = (
+  headers: Headers,
+  channel: Channel,
+) => Promise<Identified | IdentityFailure>;
 
 /**
  * Builds the author for an identity on a channel. Pomerium sends an empty name, or omits the name,
@@ -53,7 +59,7 @@ function verifierFor(config: AuthSettings, clock: () => Temporal.Instant): Verif
   const { auth } = config;
   switch (auth.mode) {
     case "none": {
-      return () => okAsync(auth.author);
+      return async () => await Promise.resolve({ kind: "verified", identity: auth.author });
     }
 
     case "pomerium": {
@@ -75,24 +81,27 @@ export function identifier(
   const verify = verifierFor(config, clock);
   const log = logger.child({ module: "requireAuthor" });
 
-  return (headers, channel) =>
-    inSpanAsync("requireAuthor", (span) => {
+  return async (headers, channel) =>
+    await inSpanAsync("requireAuthor", async (span): Promise<Identified | IdentityFailure> => {
       span.setAttributes({
         [ATTR_AIRWAY_CHANNEL]: channel,
         [ATTR_AIRWAY_AUTH_MODE]: config.auth.mode,
       });
 
-      return verify(headers, channel)
-        .map((identity) => toAuthor(identity, channel))
-        .mapErr((failure) => {
-          // A jose claim error contains the token's decoded claims, such as email and name. Logging
-          // them is intentional, for debugging.
-          log.warn({ channel, kind: failure.kind, err: failure.cause }, "request refused");
-          if (failure.cause instanceof Error) {
-            span.recordException(failure.cause);
-          }
+      const outcome = await verify(headers, channel);
+      if (outcome.kind === "verified") {
+        return { kind: "identified", author: toAuthor(outcome.identity, channel) };
+      }
 
-          return failure;
-        });
+      // A jose claim error contains the token's decoded claims, such as email and name. Logging
+      // them is intentional, for debugging.
+      log.warn({ channel, kind: outcome.kind, err: outcome.cause }, "request refused");
+      span.setStatus({ code: SpanStatusCode.ERROR });
+      span.setAttribute(ATTR_ERROR_TYPE, outcome.kind);
+      if (outcome.cause instanceof Error) {
+        span.recordException(outcome.cause);
+      }
+
+      return outcome;
     });
 }

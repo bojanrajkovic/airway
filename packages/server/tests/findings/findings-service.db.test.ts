@@ -1,3 +1,4 @@
+import type { Finding } from "@airway/contract/api/procedures";
 import { Channel, type Author } from "@airway/contract/author";
 import { NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
@@ -10,7 +11,11 @@ import { test, withClient } from "@airway/testing/postgres";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { pino } from "pino";
 import { describe, expect } from "vitest";
-import { FindingsService, SQL_QUERY_MESSAGE } from "../../src/findings/findings-service.ts";
+import {
+  FindingsService,
+  SQL_QUERY_MESSAGE,
+  type FindingSaved,
+} from "../../src/findings/findings-service.ts";
 import { LinkStore } from "../../src/links/link-store.ts";
 import { findings as findingsTable, findingSnapshots, notes } from "../../src/notes/schema.ts";
 import { QueryService } from "../../src/query/query-service.ts";
@@ -71,13 +76,33 @@ async function counts(db: NodePgDatabase): Promise<number[]> {
   ]);
 }
 
+/** Saves a finding for the query under `shortCode`. Any outcome other than `saved` fails the test. */
+async function save(service: FindingsService, shortCode: string): Promise<FindingSaved> {
+  const outcome = await service.save({ shortCode, body: BODY }, AGENT, never());
+  if (outcome.kind !== "saved") {
+    throw new Error(`the finding wasn't saved: ${outcome.kind}`);
+  }
+
+  return outcome;
+}
+
+/** Returns the finding with this ID. A missing finding fails the test. */
+async function found(service: FindingsService, id: number): Promise<Finding> {
+  const outcome = await service.get(id);
+  if (outcome.kind !== "found") {
+    throw new Error("the finding is missing");
+  }
+
+  return outcome.finding;
+}
+
 describe("FindingsService.save", { timeout: 30_000 }, () => {
   test("writes one note, one finding, and one snapshot", async ({ databaseUrl }) => {
     const { findings, links, db } = await harness(databaseUrl);
     const shortCode = await shorten(links, FIXED);
 
-    const saved = (await findings.save({ shortCode, body: BODY }, AGENT, never()))._unsafeUnwrap();
-    const finding = (await findings.get(saved.note.id))._unsafeUnwrap();
+    const saved = await save(findings, shortCode);
+    const finding = await found(findings, saved.note.id);
 
     expect(await counts(db)).toEqual([1, 1, 1]);
     expect(saved.note).toMatchObject({
@@ -105,10 +130,8 @@ describe("FindingsService.save", { timeout: 30_000 }, () => {
     const { findings, links } = await harness(databaseUrl);
     const shortCode = await shorten(links, parsed({ last: 2 }));
 
-    const { note } = (
-      await findings.save({ shortCode, body: BODY }, AGENT, never())
-    )._unsafeUnwrap();
-    const finding = (await findings.get(note.id))._unsafeUnwrap();
+    const { note } = await save(findings, shortCode);
+    const finding = await found(findings, note.id);
     const target = await links.resolve(finding.shortCode);
 
     expect(note).toMatchObject({ firstNight: LAST.subtract({ days: 1 }), lastNight: LAST });
@@ -122,9 +145,7 @@ describe("FindingsService.save", { timeout: 30_000 }, () => {
     const { findings, links } = await harness(databaseUrl);
     const shortCode = await shorten(links, parsed({ last: 1 }));
 
-    const { note } = (
-      await findings.save({ shortCode, body: BODY }, AGENT, never())
-    )._unsafeUnwrap();
+    const { note } = await save(findings, shortCode);
 
     expect(note).toMatchObject({ firstNight: LAST, lastNight: null });
   });
@@ -140,9 +161,9 @@ describe("FindingsService.save", { timeout: 30_000 }, () => {
     const unknown = await findings.save({ shortCode: "0000000000", body: BODY }, AGENT, never());
     const cancelled = await findings.save({ shortCode, body: BODY }, AGENT, AbortSignal.abort());
 
-    expect(sql._unsafeUnwrapErr()).toEqual({ kind: "invalid", message: SQL_QUERY_MESSAGE });
-    expect(unknown._unsafeUnwrapErr()).toEqual({ kind: "not_found" });
-    expect(cancelled._unsafeUnwrapErr()).toEqual({ kind: "cancelled" });
+    expect(sql).toEqual({ kind: "invalid", message: SQL_QUERY_MESSAGE });
+    expect(unknown).toEqual({ kind: "not_found" });
+    expect(cancelled).toEqual({ kind: "cancelled" });
     expect(await counts(db)).toEqual([0, 0, 0]);
   });
 });
@@ -164,8 +185,8 @@ describe("FindingsService.get", { timeout: 30_000 }, () => {
       })
       .returning({ id: notes.id });
 
-    expect((await findings.get(note?.id ?? 0))._unsafeUnwrapErr()).toEqual({ kind: "not_found" });
-    expect((await findings.get(404_404))._unsafeUnwrapErr()).toEqual({ kind: "not_found" });
+    expect(await findings.get(note?.id ?? 0)).toEqual({ kind: "not_found" });
+    expect(await findings.get(404_404)).toEqual({ kind: "not_found" });
   });
 });
 
@@ -173,21 +194,19 @@ describe("FindingsService.runNow", { timeout: 30_000 }, () => {
   test("returns the live result without saving it", async ({ databaseUrl }) => {
     const { findings, links, db } = await harness(databaseUrl);
     const shortCode = await shorten(links, FIXED);
-    const { note } = (
-      await findings.save({ shortCode, body: BODY }, AGENT, never())
-    )._unsafeUnwrap();
-    const [stored] = (await findings.get(note.id))._unsafeUnwrap().snapshots;
+    const { note } = await save(findings, shortCode);
+    const [stored] = (await found(findings, note.id)).snapshots;
 
-    const live = (await findings.runNow(note.id, never()))._unsafeUnwrap();
+    const live = await findings.runNow(note.id, never());
 
-    expect(live).toEqual(stored);
+    expect(live).toEqual({ kind: "ran", result: stored });
     expect(await counts(db)).toEqual([1, 1, 1]);
   });
 
   test("returns not_found for an unknown ID", async ({ databaseUrl }) => {
     const { findings } = await harness(databaseUrl);
 
-    expect((await findings.runNow(404_404, never()))._unsafeUnwrapErr()).toEqual({
+    expect(await findings.runNow(404_404, never())).toEqual({
       kind: "not_found",
     });
   });

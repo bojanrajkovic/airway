@@ -7,11 +7,11 @@ import { BUCKET_LABELS, SUMMARY_STEPS } from "@airway/contract/api/summary";
 import type { Author } from "@airway/contract/author";
 import type { SaveFinding } from "@airway/contract/notes/inputs";
 import { NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
+import type { ShortLinkTarget } from "@airway/contract/query/short-code";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { Granularity } from "@airway/contract/registry/define";
 import { desc, eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { err, ok, ResultAsync, type Result } from "neverthrow";
 import {
   ATTR_AIRWAY_CHANNEL,
   ATTR_AIRWAY_DERIVED_VERSION,
@@ -20,8 +20,7 @@ import {
   ATTR_AIRWAY_FINDING_TRUNCATED,
   ATTR_AIRWAY_NOTE_ID,
 } from "../attributes.ts";
-import { databaseFailure, driverError } from "../db/failure.ts";
-import type { RunRefused } from "../db/run.ts";
+import type { Ran, RunRefused } from "../db/run.ts";
 import type { LinkStore } from "../links/link-store.ts";
 import type { Logger } from "../logger.ts";
 import { noteRow } from "../notes/notes-service.ts";
@@ -35,21 +34,25 @@ export const SQL_QUERY_MESSAGE =
   "A finding needs a builder query, and this short link holds a SQL statement. Rebuild the query with run_query, then pass its short_link to save_finding.";
 
 /**
- * Reports why a finding couldn't be read or saved. A `RunRefused` means that the finding's query
- * returned no result. The other kinds are:
- *
- * - `invalid`: the short code holds a SQL statement.
- * - `not_found`: the short code or the finding's ID is unknown.
- * - `unavailable`: a statement on the notes tables failed.
+ * Reports that the short code holds a SQL statement. `message` tells the caller to rebuild the
+ * statement as a builder query.
  */
-export type FindingError =
-  | { kind: "invalid"; message: string }
-  | { kind: "not_found" }
-  | { kind: "unavailable"; cause: unknown }
-  | RunRefused;
+export type FindingInvalid = { kind: "invalid"; message: string };
+
+/** Reports an unknown finding ID or an unknown short code. */
+export type FindingMissing = { kind: "not_found" };
+
+/**
+ * Reports why `save` or `runNow` failed. A `RunRefused` means that the finding's query failed, timed
+ * out, or was cancelled.
+ */
+export type FindingRefused = FindingInvalid | FindingMissing | RunRefused;
 
 /** Holds a saved finding's note, with the row count and `truncated` flag of its first snapshot. */
-export type SavedFinding = { note: Note; rowCount: number; truncated: boolean };
+export type FindingSaved = { kind: "saved"; note: Note; rowCount: number; truncated: boolean };
+
+/** Contains the finding that `get` returns. */
+export type FindingFound = { kind: "found"; finding: Finding };
 
 /**
  * Returns the column that contains each bucket's start in the snapshot of a result with a series.
@@ -80,10 +83,7 @@ export function toSnapshotResult(result: QueryResult): SnapshotResult {
   return { columns, rows: cut.rows, truncated: cut.truncated || result.truncated };
 }
 
-/**
- * Stores a finding's result under the snapshot's `derived_version`. The promise rejects when the
- * insert fails, so call it inside a transaction or wrap it in `ResultAsync.fromPromise`.
- */
+/** Stores a finding's result under the snapshot's `derived_version`. */
 export async function writeSnapshot(
   db: Pick<NodePgDatabase, "insert">,
   noteId: number,
@@ -91,6 +91,8 @@ export async function writeSnapshot(
 ): Promise<void> {
   await db.insert(findingSnapshots).values({ noteId, ...snapshot });
 }
+
+type SpecTarget = Extract<ShortLinkTarget, { kind: ShortLinkKind.Spec }>;
 
 type Run = { snapshot: Snapshot; nights: QueryResult["nights"] };
 
@@ -104,62 +106,49 @@ export class FindingsService {
     private readonly clock: () => Temporal.Instant,
     logger: Logger,
   ) {
-    this.log = logger.child(
-      { module: "FindingsService" },
-      { serializers: { failure: databaseFailure } },
-    );
+    this.log = logger.child({ module: "FindingsService" });
   }
 
-  private attempt<T>(work: Promise<T>): ResultAsync<T, FindingError> {
-    return ResultAsync.fromPromise(work, (error): FindingError => {
-      this.log.error({ failure: error }, "findings statement failed");
-
-      return { kind: "unavailable", cause: driverError(error) };
-    });
-  }
-
-  private readonly notFound = (): FindingError => {
+  private missing(): FindingMissing {
     this.log.info("finding not found");
 
     return { kind: "not_found" };
-  };
+  }
 
   /** Returns the builder query stored under `code`. */
-  private spec(code: string): ResultAsync<QuerySpec, FindingError> {
-    return ResultAsync.fromSafePromise(this.links.resolve(code)).andThen(
-      (target): Result<QuerySpec, FindingError> => {
-        switch (target.kind) {
-          case ShortLinkKind.Spec:
-            return ok(target.spec);
+  private async spec(code: string): Promise<SpecTarget | FindingInvalid | FindingMissing> {
+    const target = await this.links.resolve(code);
 
-          case ShortLinkKind.Sql:
-            this.log.info({ code }, "finding refused: the short code holds SQL");
+    switch (target.kind) {
+      case ShortLinkKind.Spec:
+        return target;
 
-            return err({ kind: "invalid", message: SQL_QUERY_MESSAGE });
+      case ShortLinkKind.Sql:
+        this.log.info({ code }, "finding refused: the short code holds SQL");
 
-          case "not_found":
-            return err(this.notFound());
-        }
-      },
-    );
+        return { kind: "invalid", message: SQL_QUERY_MESSAGE };
+
+      case "not_found":
+        return this.missing();
+    }
   }
 
   /** Runs the query and returns its snapshot and the nights that it read. */
-  private run(spec: QuerySpec, signal: AbortSignal): ResultAsync<Run, FindingError> {
-    return ResultAsync.fromSafePromise(this.query.run(spec, signal)).andThen(
-      (outcome): Result<Run, FindingError> => {
-        if (outcome.kind !== "ran") {
-          return err(outcome);
-        }
+  private async run(spec: QuerySpec, signal: AbortSignal): Promise<Ran<Run> | RunRefused> {
+    const outcome = await this.query.run(spec, signal);
+    if (outcome.kind !== "ran") {
+      return outcome;
+    }
 
-        const { result, derivedVersion } = outcome;
+    const { result, derivedVersion } = outcome;
 
-        return ok({
-          snapshot: { derivedVersion, ranAt: this.clock(), result: toSnapshotResult(result) },
-          nights: result.nights,
-        });
+    return {
+      kind: "ran",
+      result: {
+        snapshot: { derivedVersion, ranAt: this.clock(), result: toSnapshotResult(result) },
+        nights: result.nights,
       },
-    );
+    };
   }
 
   /**
@@ -169,64 +158,67 @@ export class FindingsService {
    * unknown code, or a failed run saves nothing.
    */
   @Traced()
-  save(
+  async save(
     { shortCode, body }: SaveFinding,
     author: Author,
     signal: AbortSignal,
-  ): ResultAsync<SavedFinding, FindingError> {
+  ): Promise<FindingSaved | FindingRefused> {
     const span = currentSpan();
     span.setAttribute(ATTR_AIRWAY_CHANNEL, author.channel);
 
-    return this.spec(shortCode)
-      .andThen((spec) =>
-        this.run(spec, signal).andThen(({ nights, snapshot }) => {
-          const range = { from: nights.from.toString(), to: nights.to.toString() };
+    const target = await this.spec(shortCode);
+    if (target.kind !== ShortLinkKind.Spec) {
+      return target;
+    }
 
-          return ResultAsync.fromSafePromise(
-            this.links.shorten({ kind: ShortLinkKind.Spec, spec: { ...spec, nights: range } }),
-          ).map((code) => ({ code, nights, snapshot }));
-        }),
-      )
-      .andThen(({ code, nights, snapshot }) =>
-        this.attempt(
-          this.db.transaction(async (tx) => {
-            const [note] = await tx
-              .insert(notes)
-              .values(
-                noteRow(
-                  {
-                    firstNight: nights.from,
-                    lastNight: nights.from.equals(nights.to) ? null : nights.to,
-                    category: NoteCategory.Finding,
-                    body,
-                  },
-                  author,
-                ),
-              )
-              .returning();
-            if (note === undefined) {
-              // Throwing rolls the transaction back.
-              throw new Error("the note insert returned no row");
-            }
+    const ran = await this.run(target.spec, signal);
+    if (ran.kind !== "ran") {
+      return ran;
+    }
 
-            await tx.insert(findings).values({ noteId: note.id, shortCode: code });
-            await writeSnapshot(tx, note.id, snapshot);
+    const { nights, snapshot } = ran.result;
+    const range = { from: nights.from.toString(), to: nights.to.toString() };
+    const code = await this.links.shorten({
+      kind: ShortLinkKind.Spec,
+      spec: { ...target.spec, nights: range },
+    });
 
-            return note;
-          }),
-        ).map((note): SavedFinding => {
-          const { rows, truncated } = snapshot.result;
+    const note = await this.db.transaction(async (tx) => {
+      const [inserted] = await tx
+        .insert(notes)
+        .values(
+          noteRow(
+            {
+              firstNight: nights.from,
+              lastNight: nights.from.equals(nights.to) ? null : nights.to,
+              category: NoteCategory.Finding,
+              body,
+            },
+            author,
+          ),
+        )
+        .returning();
+      if (inserted === undefined) {
+        // Throwing rolls the transaction back.
+        throw new Error("the note insert returned no row");
+      }
 
-          span.setAttributes({
-            [ATTR_AIRWAY_NOTE_ID]: note.id,
-            [ATTR_AIRWAY_FINDING_ROWS]: rows.length,
-            [ATTR_AIRWAY_FINDING_TRUNCATED]: truncated,
-            [ATTR_AIRWAY_DERIVED_VERSION]: snapshot.derivedVersion,
-          });
+      await tx.insert(findings).values({ noteId: inserted.id, shortCode: code });
+      await writeSnapshot(tx, inserted.id, snapshot);
 
-          return { note, rowCount: rows.length, truncated };
-        }),
-      );
+      return inserted;
+    });
+
+    const { rows, truncated } = snapshot.result;
+
+    span.setAttributes({
+      [ATTR_AIRWAY_NOTE_ID]: note.id,
+      [ATTR_AIRWAY_FINDING_ROWS]: rows.length,
+      [ATTR_AIRWAY_FINDING_TRUNCATED]: truncated,
+      [ATTR_AIRWAY_DERIVED_VERSION]: snapshot.derivedVersion,
+    });
+
+    return { kind: "saved", note, rowCount: rows.length, truncated };
   }
 
   /**
@@ -236,67 +228,70 @@ export class FindingsService {
    * with its first snapshot.
    */
   @Traced()
-  get(id: number): ResultAsync<Finding, FindingError> {
+  async get(id: number): Promise<FindingFound | FindingMissing> {
     const span = currentSpan();
     span.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
-    return this.attempt(
-      Promise.all([
-        this.db
-          .select({ note: notes, shortCode: findings.shortCode })
-          .from(findings)
-          .innerJoin(notes, eq(notes.id, findings.noteId))
-          .where(eq(findings.noteId, id)),
-        this.db
-          .select()
-          .from(findingSnapshots)
-          .where(eq(findingSnapshots.noteId, id))
-          .orderBy(desc(findingSnapshots.derivedVersion)),
-      ]),
-    ).andThen(([[finding], rows]): Result<Finding, FindingError> => {
-      const [newest, ...older] = rows.map(({ derivedVersion, ranAt, result }): Snapshot => ({
-        derivedVersion,
-        ranAt,
-        result,
-      }));
+    const [[finding], rows] = await Promise.all([
+      this.db
+        .select({ note: notes, shortCode: findings.shortCode })
+        .from(findings)
+        .innerJoin(notes, eq(notes.id, findings.noteId))
+        .where(eq(findings.noteId, id)),
+      this.db
+        .select()
+        .from(findingSnapshots)
+        .where(eq(findingSnapshots.noteId, id))
+        .orderBy(desc(findingSnapshots.derivedVersion)),
+    ]);
+    const [newest, ...older] = rows.map(({ derivedVersion, ranAt, result }): Snapshot => ({
+      derivedVersion,
+      ranAt,
+      result,
+    }));
+    if (finding === undefined || newest === undefined) {
+      return this.missing();
+    }
 
-      if (finding === undefined || newest === undefined) {
-        return err(this.notFound());
-      }
+    span.setAttribute(ATTR_AIRWAY_FINDING_SNAPSHOTS, rows.length);
 
-      span.setAttribute(ATTR_AIRWAY_FINDING_SNAPSHOTS, rows.length);
-
-      return ok({ ...finding, snapshots: [newest, ...older] });
-    });
+    return { kind: "found", finding: { ...finding, snapshots: [newest, ...older] } };
   }
 
   /**
    * Runs the finding's query and returns the result as a snapshot without saving it.
    */
   @Traced()
-  runNow(id: number, signal: AbortSignal): ResultAsync<Snapshot, FindingError> {
+  async runNow(id: number, signal: AbortSignal): Promise<Ran<Snapshot> | FindingRefused> {
     const span = currentSpan();
     span.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
-    return this.attempt(
-      this.db
-        .select({ shortCode: findings.shortCode })
-        .from(findings)
-        .where(eq(findings.noteId, id))
-        .then((rows) => rows),
-    )
-      .andThen(([finding]) =>
-        finding === undefined ? err(this.notFound()) : this.spec(finding.shortCode),
-      )
-      .andThen((spec) => this.run(spec, signal))
-      .map(({ snapshot }) => {
-        span.setAttributes({
-          [ATTR_AIRWAY_FINDING_ROWS]: snapshot.result.rows.length,
-          [ATTR_AIRWAY_FINDING_TRUNCATED]: snapshot.result.truncated,
-          [ATTR_AIRWAY_DERIVED_VERSION]: snapshot.derivedVersion,
-        });
+    const [finding] = await this.db
+      .select({ shortCode: findings.shortCode })
+      .from(findings)
+      .where(eq(findings.noteId, id));
+    if (finding === undefined) {
+      return this.missing();
+    }
 
-        return snapshot;
-      });
+    const target = await this.spec(finding.shortCode);
+    if (target.kind !== ShortLinkKind.Spec) {
+      return target;
+    }
+
+    const ran = await this.run(target.spec, signal);
+    if (ran.kind !== "ran") {
+      return ran;
+    }
+
+    const { snapshot } = ran.result;
+
+    span.setAttributes({
+      [ATTR_AIRWAY_FINDING_ROWS]: snapshot.result.rows.length,
+      [ATTR_AIRWAY_FINDING_TRUNCATED]: snapshot.result.truncated,
+      [ATTR_AIRWAY_DERIVED_VERSION]: snapshot.derivedVersion,
+    });
+
+    return { kind: "ran", result: snapshot };
   }
 }

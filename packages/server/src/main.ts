@@ -7,21 +7,21 @@ import { parseCommand, USAGE } from "./runtime/command.ts";
 // Reads the command before the config, so an unknown command exits 2 even without the pod's env.
 const command = parseCommand(process.argv.slice(2));
 
-if (command.isErr()) {
-  process.stderr.write(`airway: unknown command ${command.error.name}\n${USAGE}\n`);
+if (command.kind === "unknown_command") {
+  process.stderr.write(`airway: unknown command ${command.name}\n${USAGE}\n`);
   process.exit(2);
 }
 
-const result = loadConfig();
+const loaded = loadConfig();
 
-if (result.isErr()) {
+if (loaded.kind === "invalid") {
   process.stderr.write(
-    `airway: invalid configuration\n${result.error.map((p) => `  ${p}\n`).join("")}`,
+    `airway: invalid configuration\n${loaded.problems.map((p) => `  ${p}\n`).join("")}`,
   );
   process.exit(1);
 }
 
-const config = result.value;
+const { config } = loaded;
 const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 const builtWebRoot = here("./public/");
 const paths: Paths = {
@@ -30,8 +30,8 @@ const paths: Paths = {
   webRoot: existsSync(builtWebRoot) ? builtWebRoot : undefined,
 };
 
-if (command.value.kind === "rebuild") {
-  process.exitCode = await runRebuild(config, paths, command.value.args);
+if (command.kind === "rebuild") {
+  process.exitCode = await runRebuild(config, paths, command.args);
 } else {
   const server = Server.fromConfig(config, paths);
   const { logger } = server.core;

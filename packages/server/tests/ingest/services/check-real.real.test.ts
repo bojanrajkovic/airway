@@ -27,12 +27,12 @@ test(
   // The test computes every night of a real folder in this thread, which takes minutes.
   { timeout: 30 * 60_000 },
   async ({ databaseUrl }) => {
-    const config = parseConfig({ ...process.env, DATABASE_URL: databaseUrl }).match(
-      (parsed) => parsed,
-      (problems) => {
-        throw new Error(`invalid settings in .env:\n${problems.join("\n")}`);
-      },
-    );
+    const parsed = parseConfig({ ...process.env, DATABASE_URL: databaseUrl });
+    if (parsed.kind === "invalid") {
+      throw new Error(`invalid settings in .env:\n${parsed.problems.join("\n")}`);
+    }
+
+    const { config } = parsed;
     const db = createPools(config, pino({ level: "silent" }));
     onTestFinished(async () => {
       await db[Symbol.asyncDispose]();

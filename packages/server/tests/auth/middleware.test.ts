@@ -72,6 +72,24 @@ describe("requireAuthor with Pomerium", () => {
       "expired",
     ],
     [
+      "a malformed token",
+      "/trpc/ping",
+      async () => await Promise.resolve({ [TOKEN_HEADER]: "not-a-token" }),
+      "invalid_identity",
+    ],
+    [
+      "a token without an email",
+      "/trpc/ping",
+      async () => ({ [TOKEN_HEADER]: await mint({ host: UI_HOST, noEmail: true }) }),
+      "invalid_identity",
+    ],
+    [
+      "a token for another audience",
+      "/trpc/ping",
+      async () => ({ [TOKEN_HEADER]: await mint({ host: UI_HOST, audience: MCP_HOST }) }),
+      "wrong_audience",
+    ],
+    [
       "a UI token",
       "/mcp",
       async () => ({ [TOKEN_HEADER]: await mint({ host: UI_HOST }) }),

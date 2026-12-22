@@ -12,11 +12,10 @@ flowchart LR
 
 The server logs JSON lines to stdout with pino, through the root logger from `packages/server/src/logger.ts`. Each line includes `service: "airway"` and writes its level as a name, such as `"info"`, so log queries can filter on the level. `LOG_LEVEL` sets the lowest level logged. A line written inside a span also carries `trace_id` and `span_id`.
 
-Code logs an error under one of three fields:
+Code logs an error under one of two fields:
 
 - `err` is a thrown error. For an error from pg or Drizzle, the logger writes only the name, code, constraint, and message of the error and its cause. It omits Drizzle's message and Postgres's `detail`, because both include the row's values. For any other error, it writes the type, message, stack, and cause.
 - `error` is a service's own error object. When that object has a `cause` that is an `Error`, the logger writes the cause with its type, code, message, and stack.
-- `failure` is the error from a failed database statement in the findings service. The log line contains the name, code, constraint, and message of the error and its cause.
 
 Each class logs through a child logger, such as `logger.child({ module: "NotesService" })`, whose `module` is the class name. The identity check's `module` is `requireAuthor`, the middleware that runs the check. The tRPC logger's `module` is `trpc`, the MCP logger's is `mcp`, and the HTTP logger's is `http`. Other code uses a lowercase name for its area, such as `db`. The code that creates a logger also binds the IDs of the work it's doing, such as the night or the tool's name. A class's `module` matches the first part of its [span names](#span-names), so a search for `NotesService` finds the class's logs and spans.
 

@@ -88,23 +88,26 @@ Examples:
 
 export const runQuery = defineTool(
   { name: "run_query", title: "Run a query", description: DESCRIPTION, input, access: "read" },
-  (args, { services, author, signal }) =>
-    parseSpec({ v: 1, ...args })
-      .mapErr((issues): ToolError => ({
+  async (args, { services, author, signal }) =>
+    await parseSpec({ v: 1, ...args }).match(
+      async (spec): Promise<string | ToolError> => {
+        const outcome = await services.runs.runSpec(spec, author, signal);
+        if (outcome.kind !== "ran") {
+          return toToolError(outcome);
+        }
+
+        const { truncated, link, shortLink, ...result } = outcome.result;
+
+        return toolResult({
+          ...toTable({ ...result, truncated }),
+          truncated,
+          ...(link === null ? {} : { link }),
+          shortLink,
+        });
+      },
+      (issues): ToolError => ({
         kind: "invalid_input",
         message: issues.map(({ path, message }) => `${path}: ${message}`).join("\n"),
-      }))
-      .asyncAndThen((spec) =>
-        services.runs
-          .runSpec(spec, author, signal)
-          .map(({ truncated, link, shortLink, ...result }) =>
-            toolResult({
-              ...toTable({ ...result, truncated }),
-              truncated,
-              ...(link === null ? {} : { link }),
-              shortLink,
-            }),
-          )
-          .mapErr(toToolError),
-      ),
+      }),
+    ),
 );

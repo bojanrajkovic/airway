@@ -5,7 +5,6 @@ import { Channel, type Author } from "@airway/contract/author";
 import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
 import type { Client } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { errAsync, okAsync } from "neverthrow";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { buildServer } from "../../src/mcp/server.ts";
@@ -41,11 +40,11 @@ async function clientWith(ran: Ran[]): Promise<Client> {
         services: {
           ...FAILING_SERVICES,
           runs: {
-            runSql: () => errAsync({ kind: "cancelled" }),
-            runSpec: (spec, author) => {
+            ...FAILING_SERVICES.runs,
+            runSpec: async (spec, author) => {
               ran.push({ spec, author });
 
-              return okAsync(RESULT);
+              return await Promise.resolve({ kind: "ran", result: RESULT });
             },
           },
         },

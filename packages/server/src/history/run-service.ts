@@ -5,8 +5,7 @@ import type { SqlResult } from "@airway/contract/api/sql";
 import type { Author } from "@airway/contract/author";
 import { ShortLinkKind } from "@airway/contract/notes/values";
 import type { QuerySpec } from "@airway/contract/query/spec";
-import { err, ResultAsync } from "neverthrow";
-import type { RunRefused } from "../db/run.ts";
+import type { Ran, RunRefused } from "../db/run.ts";
 import type { LinkStore } from "../links/link-store.ts";
 import type { QueryService } from "../query/query-service.ts";
 import type { SqlService } from "../sql/sql-service.ts";
@@ -30,65 +29,55 @@ export class RunService {
    * number of groups plus the number of series rows. A run that fails or is cancelled records
    * nothing.
    */
-  runSpec(
+  async runSpec(
     spec: QuerySpec,
     author: Author,
     signal: AbortSignal,
-  ): ResultAsync<QueryResult & RunLinks, RunRefused> {
+  ): Promise<Ran<QueryResult & RunLinks> | RunRefused> {
     const { query, links, history } = this.services;
 
-    return ResultAsync.fromSafePromise(links.shorten({ kind: ShortLinkKind.Spec, spec })).andThen(
-      (shortCode) =>
-        ResultAsync.fromSafePromise(query.run(spec, signal)).andThen((outcome) => {
-          if (outcome.kind !== "ran") {
-            return err(outcome);
-          }
+    const shortCode = await links.shorten({ kind: ShortLinkKind.Spec, spec });
+    const outcome = await query.run(spec, signal);
+    if (outcome.kind !== "ran") {
+      return outcome;
+    }
 
-          const { result } = outcome;
-
-          return ResultAsync.fromSafePromise(
-            history.record(
-              {
-                shortCode,
-                rowCount: result.groups.length + (result.series?.rows.length ?? 0),
-                truncated: result.truncated,
-              },
-              author,
-            ),
-          ).map(() => ({ ...result, ...links.forSpec(spec, shortCode) }));
-        }),
+    const { result } = outcome;
+    await history.record(
+      {
+        shortCode,
+        rowCount: result.groups.length + (result.series?.rows.length ?? 0),
+        truncated: result.truncated,
+      },
+      author,
     );
+
+    return { kind: "ran", result: { ...result, ...links.forSpec(spec, shortCode) } };
   }
 
   /**
    * Stores the statement's short link, runs the statement with the service's SQL row limit, and
    * records the run. A run that fails or is cancelled records nothing.
    */
-  runSql(
+  async runSql(
     text: string,
     author: Author,
     signal: AbortSignal,
-  ): ResultAsync<SqlResult & Pick<RunLinks, "shortLink">, RunRefused> {
+  ): Promise<Ran<SqlResult & Pick<RunLinks, "shortLink">> | RunRefused> {
     const { sql, links, history } = this.services;
 
-    return ResultAsync.fromSafePromise(links.shorten({ kind: ShortLinkKind.Sql, text })).andThen(
-      (shortCode) =>
-        ResultAsync.fromSafePromise(sql.run(text, { cap: this.sqlRowLimit, signal })).andThen(
-          (outcome) => {
-            if (outcome.kind !== "ran") {
-              return err(outcome);
-            }
+    const shortCode = await links.shorten({ kind: ShortLinkKind.Sql, text });
+    const outcome = await sql.run(text, { cap: this.sqlRowLimit, signal });
+    if (outcome.kind !== "ran") {
+      return outcome;
+    }
 
-            const { result } = outcome;
-
-            return ResultAsync.fromSafePromise(
-              history.record(
-                { shortCode, rowCount: result.rows.length, truncated: result.truncated },
-                author,
-              ),
-            ).map(() => ({ ...result, ...links.forSql(shortCode) }));
-          },
-        ),
+    const { result } = outcome;
+    await history.record(
+      { shortCode, rowCount: result.rows.length, truncated: result.truncated },
+      author,
     );
+
+    return { kind: "ran", result: { ...result, ...links.forSql(shortCode) } };
   }
 }

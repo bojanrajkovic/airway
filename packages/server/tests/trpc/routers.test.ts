@@ -6,10 +6,9 @@ import { Channel, type Author } from "@airway/contract/author";
 import { DatePrecision, NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import { RuleSet } from "@airway/contract/profile";
 import { TRPCError } from "@trpc/server";
-import { errAsync, okAsync, ResultAsync } from "neverthrow";
 import { describe, expect, it } from "vitest";
 import { ConnectionFailed } from "../../src/db/query.ts";
-import type { FindingError } from "../../src/findings/findings-service.ts";
+import type { FindingRefused } from "../../src/findings/findings-service.ts";
 import type { RunRefused } from "../../src/db/run.ts";
 import type { NoteMissing, NoteRefused, NoteSaved } from "../../src/notes/notes-service.ts";
 import type { NightError } from "../../src/waveform/waveform-service.ts";
@@ -89,24 +88,9 @@ type Harness = {
  * `Error`, every service throws it. When `fail` is an outcome, every service returns it.
  */
 function harness(
-  fail?: Error | RunRefused | NoteRefused | NoteMissing | FindingError | NightError,
+  fail?: Error | RunRefused | NoteRefused | NoteMissing | FindingRefused | NightError,
 ): Harness {
   const calls: string[] = [];
-  const answer = <T>(name: string, value: T): ResultAsync<T, never> => {
-    calls.push(name);
-
-    if (fail === undefined) {
-      return okAsync(value);
-    }
-
-    if (fail instanceof Error) {
-      return ResultAsync.fromSafePromise(Promise.reject<T>(fail));
-    }
-
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one error stands in for each service's own error union
-    return errAsync(fail) as unknown as ResultAsync<T, never>;
-  };
-
   const outcome = async <T>(name: string, value: T): Promise<T> => {
     calls.push(name);
 
@@ -134,16 +118,24 @@ function harness(
       await outcome("summary.settingsChanges", { kind: "ran", result: [] }),
   };
   const waveform: ApiServices["waveform"] = {
-    night: ({ night }) =>
-      answer("waveform.night", { night, sessions: [], segments: [], events: [] }),
+    night: async ({ night }) =>
+      await outcome("waveform.night", {
+        kind: "ran",
+        result: { night, sessions: [], segments: [], events: [] },
+      }),
   };
   const services: ApiServices = {
     waveform,
     summary,
     query,
     runs: {
-      runSpec: () => answer("runs.runSpec", { ...RESULT, ...LINKS }),
-      runSql: () => answer("runs.runSql", { ...TABLE, shortLink: LINKS.shortLink }),
+      runSpec: async () =>
+        await outcome("runs.runSpec", { kind: "ran", result: { ...RESULT, ...LINKS } }),
+      runSql: async () =>
+        await outcome("runs.runSql", {
+          kind: "ran",
+          result: { ...TABLE, shortLink: LINKS.shortLink },
+        }),
     },
     links: {
       resolve: async (code) =>
@@ -165,8 +157,8 @@ function harness(
     },
     status: { read: async () => await outcome("status.read", { kind: "ran", result: STATUS }) },
     findings: {
-      get: () => answer("findings.get", FINDING),
-      runNow: () => answer("findings.runNow", SNAPSHOT),
+      get: async () => await outcome("findings.get", { kind: "found", finding: FINDING }),
+      runNow: async () => await outcome("findings.runNow", { kind: "ran", result: SNAPSHOT }),
     },
   };
   const caller = appRouter.createCaller({
@@ -389,15 +381,20 @@ describe("the findings router", () => {
     expect(calls).toEqual(["findings.get", "findings.runNow"]);
   });
 
-  it.each<[FindingError, string]>([
+  it("responds to findings.get with NOT_FOUND for an unknown ID", async () => {
+    const { caller } = harness({ kind: "not_found" });
+
+    expect((await failure(caller.findings.get({ id: 7 }))).code).toBe("NOT_FOUND");
+  });
+
+  it.each<[FindingRefused, string]>([
     [{ kind: "invalid", message: "A finding needs a builder query." }, "BAD_REQUEST"],
     [{ kind: "not_found" }, "NOT_FOUND"],
     [{ kind: "timeout" }, "TIMEOUT"],
     [{ kind: "sql_error", code: "42P01", message: "column gone" }, "INTERNAL_SERVER_ERROR"],
-  ])("maps %j to %s", async (error, code) => {
+  ])("maps %j from findings.runNow to %s", async (error, code) => {
     const { caller } = harness(error);
 
-    expect((await failure(caller.findings.get({ id: 7 }))).code).toBe(code);
     expect((await failure(caller.findings.runNow({ id: 7 }))).code).toBe(code);
   });
 });

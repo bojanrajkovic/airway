@@ -10,6 +10,7 @@ import { RunService, type RunServiceDependencies } from "../../src/history/run-s
 import { HistoryStore } from "../../src/history/history-store.ts";
 import { LinkStore } from "../../src/links/link-store.ts";
 import { notesDb } from "../support/notes.ts";
+import { ran } from "../support/run.ts";
 
 const SAM: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Web };
 const AGENT: Author = { ...SAM, channel: Channel.Mcp };
@@ -82,7 +83,7 @@ describe("RunService", () => {
   }) => {
     const { runs, history } = await runsOn(databaseUrl);
 
-    const result = (await runs.runSpec(SPEC, SAM, never()))._unsafeUnwrap();
+    const { result } = ran(await runs.runSpec(SPEC, SAM, never()));
     const { entries } = await history.list({ limit: 50 });
 
     expect(result.groups).toEqual(RESULT.groups);
@@ -105,7 +106,7 @@ describe("RunService", () => {
   }) => {
     const { runs, history, caps } = await runsOn(databaseUrl);
 
-    const result = (await runs.runSql("select n from numbers", AGENT, never()))._unsafeUnwrap();
+    const { result } = ran(await runs.runSql("select n from numbers", AGENT, never()));
     await runs.runSql("select n from numbers", SAM, never());
     const { entries } = await history.list({ limit: 50 });
 
@@ -127,8 +128,8 @@ describe("RunService", () => {
   ])("records nothing for a run that ends in $kind", async (error, { databaseUrl }) => {
     const { runs } = await runsOn(databaseUrl, { query: error, sql: error });
 
-    expect((await runs.runSpec(SPEC, SAM, never()))._unsafeUnwrapErr()).toEqual(error);
-    expect((await runs.runSql("select 1", SAM, never()))._unsafeUnwrapErr()).toEqual(error);
+    expect(await runs.runSpec(SPEC, SAM, never())).toEqual(error);
+    expect(await runs.runSql("select 1", SAM, never())).toEqual(error);
     expect(await count(databaseUrl, "query_history")).toBe(0);
   });
 });

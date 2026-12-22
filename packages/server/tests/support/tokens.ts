@@ -10,12 +10,16 @@ export const MCP_HOST = "airway-mcp.example.test";
 export type MintOptions = {
   /** Sets the token's `aud` and `iss` to this host. */
   host: string;
+  /** Sets the token's `aud`. Defaults to `host`. */
+  audience?: string;
   /** Sets the token's expiry. Defaults to five minutes after `now`. */
   expiresAt?: Temporal.Instant;
   /** Sign with a key the JWKS doesn't list. */
   foreignKey?: boolean;
   /** Leave the `name` claim empty, as Pomerium does when the profile has none. */
   noName?: boolean;
+  /** Leave the `email` claim empty. */
+  noEmail?: boolean;
 };
 
 export type TestIssuer = {
@@ -58,14 +62,17 @@ export function testIssuer(): TestIssuer {
     await new Promise((resolve) => server.close(resolve));
   });
 
-  const claims = (noName = false): Record<string, string> => ({
-    email: "sam@example.test",
+  const claims = ({
+    noName = false,
+    noEmail = false,
+  }: Pick<MintOptions, "noName" | "noEmail"> = {}): Record<string, string> => ({
+    email: noEmail ? "" : "sam@example.test",
     name: noName ? "" : "Sam Rivera",
   });
 
   return {
     jwksUrl: () => url,
-    mint: async (now, { host, expiresAt, foreignKey = false, noName = false }) => {
+    mint: async (now, { host, audience = host, expiresAt, foreignKey = false, ...omitted }) => {
       if (keys === undefined) {
         throw new Error("mint() was called before the issuer started; call it inside a test");
       }
@@ -73,10 +80,10 @@ export function testIssuer(): TestIssuer {
       const issuedAt = Math.floor(now.epochMilliseconds / 1000);
       const expires = expiresAt ?? now.add({ minutes: 5 });
 
-      return await new SignJWT(claims(noName))
+      return await new SignJWT(claims(omitted))
         .setProtectedHeader({ alg: "ES256", kid: "test" })
         .setIssuer(host)
-        .setAudience(host)
+        .setAudience(audience)
         .setSubject("sam-subject")
         .setJti(crypto.randomUUID())
         .setIssuedAt(issuedAt)

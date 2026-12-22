@@ -1,5 +1,4 @@
 import { type Client, connectClient } from "@airway/testing/mcp";
-import { errAsync } from "neverthrow";
 import { onTestFinished } from "vitest";
 import { ConnectionFailed } from "../../src/db/query.ts";
 import type { RunRefused } from "../../src/db/run.ts";
@@ -15,18 +14,18 @@ const unavailable = async (): Promise<never> =>
 /** Holds services whose every call fails. A test replaces the services that its tool uses. */
 export const FAILING_SERVICES: ToolServices = {
   runs: {
-    runSql: () => errAsync({ kind: "cancelled" }),
-    runSpec: () => errAsync({ kind: "cancelled" }),
+    runSql: cancelled,
+    runSpec: cancelled,
   },
   imported: { read: cancelled },
   summary: { range: cancelled },
-  waveform: { open: () => errAsync({ kind: "cancelled" }) },
+  waveform: { open: cancelled },
   notes: {
     list: unavailable,
     add: unavailable,
     link: () => "",
   },
-  findings: { save: () => errAsync({ kind: "cancelled" }) },
+  findings: { save: cancelled },
 };
 
 /** Connects an MCP client that sends each of its HTTP requests to `serve`. */

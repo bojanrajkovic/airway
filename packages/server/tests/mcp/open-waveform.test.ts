@@ -2,7 +2,6 @@ import { waveformLink, type WaveformRange } from "@airway/contract/api/waveform"
 import { Channel, type Author } from "@airway/contract/author";
 import type { Client } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { errAsync, okAsync } from "neverthrow";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { buildServer } from "../../src/mcp/server.ts";
@@ -19,10 +18,10 @@ async function clientWith(
   fail?: NightError | Unrecorded,
 ): Promise<Client> {
   const waveform = {
-    open: (range: WaveformRange) => {
+    open: async (range: WaveformRange) => {
       opened.push(range);
 
-      return fail === undefined ? okAsync({ link: LINK }) : errAsync(fail);
+      return await Promise.resolve(fail ?? { kind: "opened" as const, link: LINK });
     },
   };
   const handler = createMcpHandler(() =>

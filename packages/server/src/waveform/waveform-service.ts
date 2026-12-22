@@ -11,7 +11,6 @@ import { EventType, FileKind } from "@airway/contract/derived/values";
 import { isOneOf, valuesOf } from "@airway/contract/enum";
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
-import { err, errAsync, ok, okAsync, ResultAsync, type Result } from "neverthrow";
 import {
   ATTR_AIRWAY_WAVEFORM_BYTES_READ,
   ATTR_AIRWAY_WAVEFORM_EVENTS,
@@ -22,8 +21,8 @@ import {
 } from "../attributes.ts";
 import type { Config } from "../config.ts";
 import { isNotFound, ReadFailed, type CpapFolder } from "../cpap-folder.ts";
-import { runAsResult, type QueryRunner, type RunRefused } from "../db/run.ts";
-import type { Logger } from "../logger.ts";
+import type { QueryRunner, Ran, RunRefused } from "../db/run.ts";
+import { settleAll } from "../promises.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 
 const NIGHT = `select 1 from derived.nights where night = $1::date`;
@@ -66,14 +65,17 @@ export type TimeRange = { from: Temporal.Instant; to: Temporal.Instant };
  */
 export type Unrecorded = { kind: "unrecorded"; recorded: TimeRange | null };
 
+/** Reports that at least one recording overlaps a stretch of a night. */
+export type Recorded = { kind: "recorded" };
+
 /**
  * Checks that at least one of a night's recorded `segments` overlaps the stretch from `from` to
- * `to`. A stretch inside a gap between two segments counts as unrecorded.
+ * `to`. Returns `Unrecorded` for a stretch inside a gap between two segments.
  */
 export function checkRecorded(
   { from, to }: TimeRange,
   segments: readonly TimeRange[],
-): Result<null, Unrecorded> {
+): Recorded | Unrecorded {
   const overlaps = segments.some(
     (segment) =>
       Temporal.Instant.compare(segment.from, to) < 0 &&
@@ -83,12 +85,12 @@ export function checkRecorded(
   const last = segments.toSorted((a, b) => Temporal.Instant.compare(a.to, b.to)).at(-1);
 
   return overlaps
-    ? ok(null)
-    : err({
+    ? { kind: "recorded" }
+    : {
         kind: "unrecorded",
         recorded:
           first === undefined || last === undefined ? null : { from: first.from, to: last.to },
-      });
+      };
 }
 
 const toRanges = (rows: readonly Cell[][]): TimeRange[] =>
@@ -167,108 +169,117 @@ export type NightRecordings =
 /** Reports that a file is gone, or that its size differs from its size at import. */
 export type FileChanged = { kind: "file_changed"; path: string };
 
-/** Reports why a night's recording files couldn't be read. */
-export type RecordingsError = NightError | FileChanged | { kind: "unreadable"; cause: ReadFailed };
+/** Reports why `recordings` failed. */
+export type RecordingsError = NightError | FileChanged;
 
 /** Holds the URL that opens the waveform viewer at a stretch of one night. */
-export type WaveformLink = { link: string };
+export type WaveformOpened = { kind: "opened"; link: string };
 
 export class WaveformService {
-  private readonly logger: Logger;
-
   constructor(
     private readonly runner: QueryRunner,
     private readonly folder: Pick<CpapFolder, "read">,
     private readonly config: Pick<Config, "publicUrl">,
-    logger: Logger,
-  ) {
-    this.logger = logger.child({ module: "WaveformService" });
+  ) {}
+
+  /** Reads one file. Returns `file_changed` when the file is gone or its size differs from `size`. */
+  private async read({ path, kind, size }: RecordingFile): Promise<Recording | FileChanged> {
+    try {
+      const bytes = await this.folder.read(path);
+
+      return bytes.byteLength === size
+        ? { kind, name: basename(path), bytes }
+        : { kind: "file_changed", path };
+    } catch (error) {
+      if (error instanceof ReadFailed && isNotFound(error.cause)) {
+        return { kind: "file_changed", path };
+      }
+
+      throw error;
+    }
   }
 
   /**
    * Returns the whole of each BRP and PLD file that holds a segment's data for one night, in path
    * order. Returns `unchanged` before it reads any file when `known` is the files' current version.
    *
-   * Returns `file_changed` when a file is gone or its size differs from its size at import.
+   * Returns `file_changed` when a file is gone or its size differs from its size at import. Throws
+   * `ReadFailed` when a file exists but can't be read.
    */
   @Traced()
-  recordings(
+  async recordings(
     { night }: WaveformNight,
     known: string | null,
     signal: AbortSignal,
-  ): ResultAsync<NightRecordings, RecordingsError> {
+  ): Promise<NightRecordings | RecordingsError> {
     const span = currentSpan();
     const values = [night.toString()];
 
     span.setAttribute(ATTR_AIRWAY_WAVEFORM_NIGHT, night.toString());
 
-    const read = ({ path, kind, size }: RecordingFile): ResultAsync<Recording, RecordingsError> =>
-      ResultAsync.fromPromise(this.folder.read(path), (error): RecordingsError => {
-        if (!(error instanceof ReadFailed)) {
-          throw error;
-        }
-
-        if (isNotFound(error.cause)) {
-          return { kind: "file_changed", path };
-        }
-
-        this.logger.error({ err: error, night: night.toString() }, "recording file is unreadable");
-
-        return { kind: "unreadable", cause: error };
-      }).andThen((bytes) =>
-        bytes.byteLength === size
-          ? ok({ kind, name: basename(path), bytes })
-          : err<never, RecordingsError>({ kind: "file_changed", path }),
-      );
-
-    return runAsResult(
-      this.runner,
+    const outcome = await this.runner.run(
       [
         { text: NIGHT, values },
         { text: RECORDING_FILES, values },
       ],
       signal,
-    ).andThen(([nights, listed]): ResultAsync<NightRecordings, RecordingsError> => {
-      if (nights.rows.length === 0) {
-        return errAsync({ kind: "not_found" });
-      }
+    );
+    if (outcome.kind !== "ran") {
+      return outcome;
+    }
 
-      const files = toRecordingFiles(listed.rows);
-      const version = recordingsVersion(files);
+    const [nights, listed] = outcome.results;
+    if (nights.rows.length === 0) {
+      return { kind: "not_found" };
+    }
 
-      span.setAttributes({
-        [ATTR_AIRWAY_WAVEFORM_FILES]: files.length,
-        [ATTR_AIRWAY_WAVEFORM_UNCHANGED]: version === known,
-      });
+    const files = toRecordingFiles(listed.rows);
+    const version = recordingsVersion(files);
 
-      if (version === known) {
-        return okAsync({ kind: "unchanged", version });
-      }
-
-      return ResultAsync.combine(files.map(read)).map((recordings) => {
-        span.setAttribute(
-          ATTR_AIRWAY_WAVEFORM_BYTES_READ,
-          recordings.reduce((total, { bytes }) => total + bytes.byteLength, 0),
-        );
-
-        return { kind: "changed", version, files: recordings };
-      });
+    span.setAttributes({
+      [ATTR_AIRWAY_WAVEFORM_FILES]: files.length,
+      [ATTR_AIRWAY_WAVEFORM_UNCHANGED]: version === known,
     });
+
+    if (version === known) {
+      return { kind: "unchanged", version };
+    }
+
+    const recordings: Recording[] = [];
+    for (const read of await settleAll(files.map(async (file) => await this.read(file)))) {
+      if (read.kind === "file_changed") {
+        return read;
+      }
+
+      recordings.push(read);
+    }
+
+    span.setAttribute(
+      ATTR_AIRWAY_WAVEFORM_BYTES_READ,
+      recordings.reduce((total, { bytes }) => total + bytes.byteLength, 0),
+    );
+
+    return { kind: "changed", version, files: recordings };
   }
 
   /**
    * Returns a link that opens the waveform viewer at a stretch of one night. Returns `unrecorded`
    * when none of the night's recordings overlaps the stretch, because the viewer would draw an empty plot.
    */
-  open(
+  async open(
     range: WaveformRange,
     signal: AbortSignal,
-  ): ResultAsync<WaveformLink, NightError | Unrecorded> {
-    return this.night(range, signal).andThen(({ segments }) =>
-      checkRecorded(range, segments).map(() => ({
-        link: new URL(waveformLink(range), this.config.publicUrl).href,
-      })),
-    );
+  ): Promise<WaveformOpened | NightError | Unrecorded> {
+    const outcome = await this.night(range, signal);
+    if (outcome.kind !== "ran") {
+      return outcome;
+    }
+
+    const checked = checkRecorded(range, outcome.result.segments);
+
+    return checked.kind === "recorded"
+      ? { kind: "opened", link: new URL(waveformLink(range), this.config.publicUrl).href }
+      : checked;
   }
 
   /**
@@ -277,14 +288,16 @@ export class WaveformService {
    * an import finishes during the call.
    */
   @Traced()
-  night({ night }: WaveformNight, signal: AbortSignal): ResultAsync<WaveformOverview, NightError> {
+  async night(
+    { night }: WaveformNight,
+    signal: AbortSignal,
+  ): Promise<Ran<WaveformOverview> | NightError> {
     const span = currentSpan();
     const values = [night.toString()];
 
     span.setAttribute(ATTR_AIRWAY_WAVEFORM_NIGHT, night.toString());
 
-    return runAsResult(
-      this.runner,
+    const outcome = await this.runner.run(
       [
         { text: NIGHT, values },
         { text: SESSIONS, values },
@@ -292,24 +305,28 @@ export class WaveformService {
         { text: EVENTS, values },
       ],
       signal,
-    ).andThen(([nights, sessions, segments, events]) => {
-      if (nights.rows.length === 0) {
-        return err({ kind: "not_found" as const });
-      }
+    );
+    if (outcome.kind !== "ran") {
+      return outcome;
+    }
 
-      const overview: WaveformOverview = {
-        night,
-        sessions: toRanges(sessions.rows),
-        segments: toRanges(segments.rows),
-        events: toEvents(events.rows),
-      };
+    const [nights, sessions, segments, events] = outcome.results;
+    if (nights.rows.length === 0) {
+      return { kind: "not_found" };
+    }
 
-      span.setAttributes({
-        [ATTR_AIRWAY_WAVEFORM_SESSIONS]: overview.sessions.length,
-        [ATTR_AIRWAY_WAVEFORM_EVENTS]: overview.events.length,
-      });
+    const overview: WaveformOverview = {
+      night,
+      sessions: toRanges(sessions.rows),
+      segments: toRanges(segments.rows),
+      events: toEvents(events.rows),
+    };
 
-      return ok(overview);
+    span.setAttributes({
+      [ATTR_AIRWAY_WAVEFORM_SESSIONS]: overview.sessions.length,
+      [ATTR_AIRWAY_WAVEFORM_EVENTS]: overview.events.length,
     });
+
+    return { kind: "ran", result: overview };
   }
 }

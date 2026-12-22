@@ -21,7 +21,6 @@ function statusOf(error: RecordingsError): 404 | 408 | 412 | 500 {
       return 412;
     case "timeout":
       return 408;
-    case "unreadable":
     case "sql_error":
     case "cancelled":
       return 500;
@@ -49,34 +48,30 @@ export function routes(services: RecordingServices): Hono<AuthorEnv> {
     }
 
     const known = ENTITY_TAG.exec(c.req.header("If-None-Match") ?? "")?.groups?.["version"] ?? null;
-    const result = await services.waveform.recordings(
+    const outcome = await services.waveform.recordings(
       { night: night.data },
       known,
       c.req.raw.signal,
     );
 
-    return result.match(
-      (recordings) => {
-        const headers = {
-          ETag: `W/"${recordings.version}"`,
-          "Cache-Control": "private, no-cache",
-        };
+    if (outcome.kind !== "changed" && outcome.kind !== "unchanged") {
+      return c.json({ error: outcome.kind }, statusOf(outcome));
+    }
 
-        if (recordings.kind === "unchanged") {
-          // zstd adds Vary to the 200 response, so the 304 sets it here too.
-          return c.body(null, 304, { ...headers, Vary: "Accept-Encoding" });
-        }
+    const headers = { ETag: `W/"${outcome.version}"`, "Cache-Control": "private, no-cache" };
 
-        const form = new FormData();
+    if (outcome.kind === "unchanged") {
+      // zstd adds Vary to the 200 response, so the 304 sets it here too.
+      return c.body(null, 304, { ...headers, Vary: "Accept-Encoding" });
+    }
 
-        for (const { kind, name, bytes } of recordings.files) {
-          form.append(kind, new Blob([bytes]), name);
-        }
+    const form = new FormData();
 
-        return new Response(form, { headers });
-      },
-      (error) => c.json({ error: error.kind }, statusOf(error)),
-    );
+    for (const { kind, name, bytes } of outcome.files) {
+      form.append(kind, new Blob([bytes]), name);
+    }
+
+    return new Response(form, { headers });
   });
 
   return app;

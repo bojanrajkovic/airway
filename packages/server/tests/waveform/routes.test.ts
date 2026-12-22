@@ -1,7 +1,6 @@
 import { Channel, type Author } from "@airway/contract/author";
 import { FileKind } from "@airway/contract/derived/values";
 import { Hono } from "hono";
-import { errAsync, okAsync } from "neverthrow";
 import { describe, expect, it } from "vitest";
 import type { AuthorEnv } from "../../src/auth/middleware.ts";
 import { routes } from "../../src/waveform/routes.ts";
@@ -32,15 +31,14 @@ function appWith(recordings: Recordings): Hono<AuthorEnv> {
     .route("/recordings", routes({ waveform }));
 }
 
-// Serves the night 2030-01-07 with files at version "v1".
-const app = appWith(({ night }, known) =>
-  night.toString() !== "2030-01-07"
-    ? errAsync({ kind: "not_found" })
-    : okAsync(
-        known === "v1"
-          ? { kind: "unchanged", version: "v1" }
-          : { kind: "changed", version: "v1", files: [...FILES] },
-      ),
+// Serves the same files, at version "v1", for every night.
+const app = appWith(
+  async (_night, known) =>
+    await Promise.resolve(
+      known === "v1"
+        ? { kind: "unchanged", version: "v1" }
+        : { kind: "changed", version: "v1", files: [...FILES] },
+    ),
 );
 
 /** Reads each part of a multipart form response as `{ kind, name, bytes }`. */
@@ -97,7 +95,9 @@ describe("GET /recordings/:night", () => {
     [408, { kind: "timeout" }],
     [500, { kind: "sql_error", code: "42P01", message: "relation does not exist" }],
   ])("responds with %i and the error's kind for %o", async (status, error) => {
-    const response = await appWith(() => errAsync(error)).request("/recordings/2030-01-07");
+    const failing = appWith(async () => await Promise.resolve(error));
+
+    const response = await failing.request("/recordings/2030-01-07");
 
     expect(response.status).toBe(status);
     expect(await response.json()).toEqual({ error: error.kind });

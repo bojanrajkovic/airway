@@ -43,13 +43,16 @@ describe("pomeriumVerifier", () => {
       Channel.Web,
     );
 
-    expect(result._unsafeUnwrap()).toEqual({ email: "sam@example.test", name: "Sam Rivera" });
+    expect(result).toEqual({
+      kind: "verified",
+      identity: { email: "sam@example.test", name: "Sam Rivera" },
+    });
   });
 
   it("returns missing_identity for a request without a token", async () => {
     const result = await verifier()(new Headers(), Channel.Web);
 
-    expect(result._unsafeUnwrapErr()).toEqual({ kind: "missing_identity" });
+    expect(result).toEqual({ kind: "missing_identity" });
   });
 
   it("keeps jose's error as the cause of a refusal", async () => {
@@ -58,9 +61,10 @@ describe("pomeriumVerifier", () => {
       expiresAt: NOW.subtract({ seconds: 1 }),
     });
 
-    const failure = (await verifier()(withToken(token), Channel.Web))._unsafeUnwrapErr();
-
-    expect(failure.kind).toBe("expired");
-    expect(failure.cause).toBeInstanceOf(errors.JWTExpired);
+    expect(await verifier()(withToken(token), Channel.Web)).toEqual({
+      kind: "expired",
+      // oxlint-disable-next-line typescript/no-unsafe-assignment -- Vitest types matchers as any
+      cause: expect.any(errors.JWTExpired),
+    });
   });
 });
