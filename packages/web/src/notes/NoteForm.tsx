@@ -17,6 +17,8 @@ import { BackLink } from "./BackLink.tsx";
 import {
   type FieldErrors,
   type NoteFormValues,
+  type InputInvalid,
+  type InputReady,
   placedTimes,
   sameTiming,
   toBodyInput,
@@ -102,6 +104,18 @@ export function NoteForm(props: NoteFormProps): React.JSX.Element {
   const kept = props.storedRange !== null && sameTiming(values, initial) ? props.storedRange : null;
   const placed = placedTimes(values, zone, kept);
 
+  const submit = <T,>(checked: InputReady<T> | InputInvalid, save: (input: T) => void): void => {
+    if (checked.kind === "invalid") {
+      setErrors(checked.errors);
+      setSubmits((count) => count + 1);
+
+      return;
+    }
+
+    save(checked.input);
+    setErrors({});
+  };
+
   // Moves focus to the first invalid field after each submit that fails the checks.
   useEffect(() => {
     if (submits > 0) {
@@ -128,20 +142,12 @@ export function NoteForm(props: NoteFormProps): React.JSX.Element {
         onSubmit={(event) => {
           event.preventDefault();
           onSubmitStart();
-          const checked =
-            props.fields === "body"
-              ? toBodyInput(values.body).map(props.onSubmit)
-              : toNoteInput(values, zone, kept).map(props.onSubmit);
 
-          checked.match(
-            () => {
-              setErrors({});
-            },
-            (found) => {
-              setErrors(found);
-              setSubmits((count) => count + 1);
-            },
-          );
+          if (props.fields === "body") {
+            submit(toBodyInput(values.body), props.onSubmit);
+          } else {
+            submit(toNoteInput(values, zone, kept), props.onSubmit);
+          }
         }}
       >
         <div className={styles.pair}>

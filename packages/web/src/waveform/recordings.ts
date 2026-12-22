@@ -1,11 +1,10 @@
 // Loads a night's recording files from `/recordings`. docs/waveforms.md describes the route.
 import { FileKind } from "@airway/contract/derived/values";
 import { isOneOf } from "@airway/contract/enum";
-import { readHeader, type EdfFileHeaders, type EdfFormatReason } from "@airway/edf/header";
+import { EdfFormatError, readHeader, type EdfFileHeaders } from "@airway/edf/header";
 import { queryOptions } from "@tanstack/react-query";
-import { err, ok, Result } from "neverthrow";
 import { HttpError } from "../api/errors.ts";
-import { formatReason, signalRuns, type SignalRun } from "./window.ts";
+import { signalRuns, type SignalRun } from "./window.ts";
 
 /** Names the two kinds of file that hold the viewer's signals. */
 export type WaveformFileKind = FileKind.Brp | FileKind.Pld;
@@ -18,22 +17,18 @@ const KINDS: readonly WaveformFileKind[] = [FileKind.Brp, FileKind.Pld];
  */
 export type NightRecording = { kind: WaveformFileKind; file: EdfFileHeaders; records: Uint8Array };
 
-/** Reports that the file called `name` has a header that can't be parsed, or ends inside a record. */
-export type UnreadableRecording = { kind: "unreadable"; name: string; cause: EdfFormatReason };
+/**
+ * Parses the header of one recording file and returns it with the bytes of the file's records.
+ * Throws an `EdfFormatError` when the header doesn't parse or the file ends inside a record.
+ */
+export function readRecording(kind: WaveformFileKind, bytes: Uint8Array): NightRecording {
+  const file = readHeader(bytes);
 
-/** Parses the header of one recording file and returns it with the bytes of the file's records. */
-export function readRecording(
-  kind: WaveformFileKind,
-  name: string,
-  bytes: Uint8Array,
-): Result<NightRecording, UnreadableRecording> {
-  return Result.fromThrowable(() => readHeader(bytes), formatReason)()
-    .andThen((file) =>
-      file.size.verdict === "reject"
-        ? err<never, EdfFormatReason>({ kind: "size_rejected", reason: file.size.reason })
-        : ok({ kind, file, records: bytes.subarray(file.header.headerBytes) }),
-    )
-    .mapErr((cause) => ({ kind: "unreadable", name, cause }));
+  if (file.size.verdict === "reject") {
+    throw new EdfFormatError({ kind: "size_rejected", reason: file.size.reason });
+  }
+
+  return { kind, file, records: bytes.subarray(file.header.headerBytes) };
 }
 
 /**
@@ -63,30 +58,23 @@ export async function loadRecordings(
   }
 
   const form = await response.formData();
-  const read = await Promise.all(
+  const files = await Promise.all(
     [...form.entries()].flatMap(([kind, part]) =>
       isOneOf(KINDS, kind) && part instanceof File
-        ? [
-            part.arrayBuffer().then((buffer) =>
-              readRecording(kind, part.name, new Uint8Array(buffer)).andThen((recording) =>
-                signalRuns(recording, zone).mapErr((cause): UnreadableRecording => ({
-                  kind: "unreadable",
-                  name: part.name,
-                  cause,
-                })),
-              ),
-            ),
-          ]
+        ? [part.arrayBuffer().then((buffer) => ({ kind, name: part.name, buffer }))]
         : [],
     ),
   );
 
-  return Result.combine(read).match(
-    (runs) => runs.flat(),
-    ({ name, cause }) => {
-      throw new Error(`airway can't read ${name}: ${cause.kind}`);
-    },
-  );
+  return files.flatMap(({ kind, name, buffer }) => {
+    try {
+      return signalRuns(readRecording(kind, new Uint8Array(buffer)), zone);
+    } catch (error) {
+      throw error instanceof EdfFormatError
+        ? new Error(`airway can't read ${name}: ${error.kind}`, { cause: error })
+        : error;
+    }
+  });
 }
 
 /**

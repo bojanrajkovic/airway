@@ -1,10 +1,16 @@
 import type { Note } from "@airway/contract/api/procedures";
 import { AddNote } from "@airway/contract/notes/inputs";
 import { DatePrecision, type NoteCategory } from "@airway/contract/notes/values";
-import { err, ok, type Result } from "neverthrow";
 import type { z } from "zod";
 import { dayLabel, formatTime, formatWallTime } from "../lib/format.ts";
-import { type InstantRange, placeTime, type RangeError, toInstantRange } from "./toInstantRange.ts";
+import {
+  type InstantRange,
+  placeTime,
+  type RangeError,
+  type SkippedTime,
+  type TimePlaced,
+  toInstantRange,
+} from "./toInstantRange.ts";
 
 /**
  * Resolves to the values in the note form. A field that the person hasn't filled in is null. For a
@@ -23,6 +29,12 @@ export type NoteFormValues = {
 /** Resolves to an error message for each `AddNote` field that the form shows as invalid. */
 export type FieldErrors = Partial<Record<keyof AddNote, string>>;
 
+/** Contains the validated input, which the form passes to `onSubmit`. */
+export type InputReady<T> = { kind: "ready"; input: T };
+
+/** Contains an error message for each invalid field. */
+export type InputInvalid = { kind: "invalid"; errors: FieldErrors };
+
 const MESSAGES = {
   firstNight: "Choose the first night.",
   lastNightBeforeFirst: "The last night can't be before the first night.",
@@ -39,19 +51,33 @@ const truncate = (date: Temporal.PlainDate, precision: DatePrecision): Temporal.
     : date.with({ day: 1, ...(precision === DatePrecision.Year ? { month: 1 } : {}) });
 
 /** Returns the message for a time that the spring clock change skips. */
-const skippedMessage = ({
-  date,
-  time,
-  clocksFrom,
-  clocksTo,
-}: Extract<RangeError, { kind: "skipped_time" }>): string =>
+const skippedMessage = ({ date, time, clocksFrom, clocksTo }: SkippedTime): string =>
   `${formatWallTime(time)} doesn't exist on ${dayLabel(date)}. The clocks go from ${formatWallTime(clocksFrom)} to ${formatWallTime(clocksTo)}.`;
+
+/** Returns the message for `error`, keyed by the field that the form shows as invalid. */
+function rangeErrors(error: RangeError, zone: string): FieldErrors {
+  switch (error.kind) {
+    case "to_before_from":
+      return { endsAt: MESSAGES.toBeforeFrom };
+
+    case "to_after_close":
+      return {
+        endsAt: `The night ends at ${formatTime(error.closes, zone)} on ${dayLabel(error.closes.toZonedDateTimeISO(zone).toPlainDate())}.`,
+      };
+
+    case "skipped_time":
+      return { [error.field === "from" ? "startsAt" : "endsAt"]: skippedMessage(error) };
+  }
+}
 
 /**
  * Resolves to the instants of From and To, with null for a field that has no time or a skipped
  * time.
  */
 export type PlacedTimes = { from: Temporal.Instant | null; to: Temporal.Instant | null };
+
+const instantOf = (placed: TimePlaced | SkippedTime): Temporal.Instant | null =>
+  placed.kind === "placed" ? placed.instant : null;
 
 /**
  * Returns the instants that the form's From and To resolve to, for the line under each field. A
@@ -72,17 +98,27 @@ export function placedTimes(
   }
 
   const range =
-    from === null || to === null
-      ? null
-      : toInstantRange({ firstNight, lastNight, from, to }, zone).unwrapOr(null);
+    from === null || to === null ? null : toInstantRange({ firstNight, lastNight, from, to }, zone);
 
   return {
-    from: from === null ? null : placeTime(firstNight, from, zone).unwrapOr(null),
+    from: from === null ? null : instantOf(placeTime(firstNight, from, zone)),
     to:
-      range?.endsAt ??
-      (to === null ? null : placeTime(lastNight ?? firstNight, to, zone).unwrapOr(null)),
+      range?.kind === "placed"
+        ? range.endsAt
+        : to === null
+          ? null
+          : instantOf(placeTime(lastNight ?? firstNight, to, zone)),
   };
 }
+
+/** Contains the instants of a valid From and To. Both are null when the note has no time range. */
+type RangeReady = {
+  kind: "placed";
+  startsAt: Temporal.Instant | null;
+  endsAt: Temporal.Instant | null;
+};
+
+const NO_RANGE: RangeReady = { kind: "placed", startsAt: null, endsAt: null };
 
 /**
  * Places From and To on the note's nights and returns the time range, or the error messages for
@@ -93,37 +129,26 @@ export function placedTimes(
 function placeRange(
   { firstNight, lastNight, datePrecision, from, to }: Omit<NoteFormValues, "category" | "body">,
   zone: string,
-): Result<TimeRange, FieldErrors> {
+): RangeReady | InputInvalid {
   if (datePrecision !== DatePrecision.Day || (from === null && to === null)) {
-    return ok({ startsAt: null, endsAt: null });
+    return NO_RANGE;
   }
 
   if (from === null) {
-    return err({ startsAt: MESSAGES.oneTime });
+    return { kind: "invalid", errors: { startsAt: MESSAGES.oneTime } };
   }
 
   if (to === null) {
-    return err({ endsAt: MESSAGES.oneTime });
+    return { kind: "invalid", errors: { endsAt: MESSAGES.oneTime } };
   }
 
   if (firstNight === null) {
-    return ok({ startsAt: null, endsAt: null });
+    return NO_RANGE;
   }
 
-  return toInstantRange({ firstNight, lastNight, from, to }, zone).mapErr((error): FieldErrors => {
-    switch (error.kind) {
-      case "to_before_from":
-        return { endsAt: MESSAGES.toBeforeFrom };
+  const range = toInstantRange({ firstNight, lastNight, from, to }, zone);
 
-      case "to_after_close":
-        return {
-          endsAt: `The night ends at ${formatTime(error.closes, zone)} on ${dayLabel(error.closes.toZonedDateTimeISO(zone).toPlainDate())}.`,
-        };
-
-      case "skipped_time":
-        return { [error.field === "from" ? "startsAt" : "endsAt"]: skippedMessage(error) };
-    }
-  });
+  return range.kind === "placed" ? range : { kind: "invalid", errors: rangeErrors(range, zone) };
 }
 
 const BodyOnly = AddNote.pick({ body: true });
@@ -174,15 +199,16 @@ export function sameTiming(values: NoteFormValues, initial: NoteFormValues): boo
  * Validates only the body, for a finding note's edit. Returns the body, or the body field's error
  * message.
  */
-export function toBodyInput(body: string): Result<Pick<AddNote, "body">, FieldErrors> {
+export function toBodyInput(body: string): InputReady<Pick<AddNote, "body">> | InputInvalid {
   const parsed = BodyOnly.safeParse({ body });
 
   return parsed.success
-    ? ok(parsed.data)
-    : err({ body: parsed.error.issues.map(bodyMessage)[0] ?? MESSAGES.emptyBody });
+    ? { kind: "ready", input: parsed.data }
+    : {
+        kind: "invalid",
+        errors: { body: parsed.error.issues.map(bodyMessage)[0] ?? MESSAGES.emptyBody },
+      };
 }
-
-type TimeRange = { startsAt: Temporal.Instant | null; endsAt: Temporal.Instant | null };
 
 /**
  * Turns the form's values into `notes.add` input, checked by the contract's `AddNote`, or returns
@@ -199,19 +225,16 @@ export function toNoteInput(
   values: NoteFormValues,
   zone: string,
   kept: InstantRange | null,
-): Result<AddNote, FieldErrors> {
+): InputReady<AddNote> | InputInvalid {
   const { datePrecision, from, to } = values;
   const firstNight = values.firstNight === null ? null : truncate(values.firstNight, datePrecision);
   const lastNight = values.lastNight === null ? null : truncate(values.lastNight, datePrecision);
-  const placed =
+  const placed: RangeReady | InputInvalid =
     kept === null
       ? placeRange({ firstNight, lastNight, datePrecision, from, to }, zone)
-      : ok<TimeRange, FieldErrors>(kept);
-  const range = placed.unwrapOr<TimeRange>({ startsAt: null, endsAt: null });
-  const errors: FieldErrors = placed.match(
-    () => ({}),
-    (found) => found,
-  );
+      : { kind: "placed", ...kept };
+  const { startsAt, endsAt } = placed.kind === "placed" ? placed : NO_RANGE;
+  const errors: FieldErrors = placed.kind === "placed" ? {} : { ...placed.errors };
 
   if (
     firstNight !== null &&
@@ -225,7 +248,8 @@ export function toNoteInput(
     firstNight: firstNight ?? undefined,
     lastNight,
     datePrecision,
-    ...range,
+    startsAt,
+    endsAt,
     category: values.category ?? undefined,
     body: values.body,
   });
@@ -242,7 +266,9 @@ export function toNoteInput(
     }
   }
 
-  return parsed.success && Object.keys(errors).length === 0 ? ok(parsed.data) : err(errors);
+  return parsed.success && Object.keys(errors).length === 0
+    ? { kind: "ready", input: parsed.data }
+    : { kind: "invalid", errors };
 }
 
 // JSON.stringify writes Temporal values as ISO strings, so equal values produce equal text.

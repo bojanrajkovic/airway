@@ -61,24 +61,27 @@ export function notePrefill(
   const invalid: NotePrefill = { values: EMPTY, range: null, notice: INVALID_NOTICE };
 
   // A missing param becomes an empty string, which `parseWaveformParams` rejects.
-  return parseWaveformParams({ night: night ?? "", from: from ?? "", to: to ?? "" })
-    .map((range): NotePrefill => {
-      const inside =
-        Temporal.Instant.compare(range.from, nightOpens(range.night, zone)) >= 0 &&
-        Temporal.Instant.compare(range.to, nightOpens(range.night.add({ days: 1 }), zone)) <= 0;
+  const parsed = parseWaveformParams({ night: night ?? "", from: from ?? "", to: to ?? "" });
 
-      return inside
-        ? {
-            values: {
-              ...EMPTY,
-              firstNight: range.night,
-              from: clockTime(range.from, zone),
-              to: clockTime(range.to, zone),
-            },
-            range: { startsAt: range.from, endsAt: range.to },
-            notice: PREFILLED_NOTICE,
-          }
-        : invalid;
-    })
-    .unwrapOr(invalid);
+  if (!parsed.success) {
+    return invalid;
+  }
+
+  const range = parsed.data;
+  const inside =
+    Temporal.Instant.compare(range.from, nightOpens(range.night, zone)) >= 0 &&
+    Temporal.Instant.compare(range.to, nightOpens(range.night.add({ days: 1 }), zone)) <= 0;
+
+  return inside
+    ? {
+        values: {
+          ...EMPTY,
+          firstNight: range.night,
+          from: clockTime(range.from, zone),
+          to: clockTime(range.to, zone),
+        },
+        range: { startsAt: range.from, endsAt: range.to },
+        notice: PREFILLED_NOTICE,
+      }
+    : invalid;
 }

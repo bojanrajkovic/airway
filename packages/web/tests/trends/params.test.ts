@@ -9,7 +9,7 @@ describe("parseTrendsParams", () => {
   it("parses a step and two dates", () => {
     const range = parseTrendsParams({ step: "week", from: "2030-01-01", to: "2030-01-31" });
 
-    expect(range._unsafeUnwrap()).toEqual({
+    expect(range.data).toEqual({
       step: SummaryStep.Week,
       from: date("2030-01-01"),
       to: date("2030-01-31"),
@@ -19,7 +19,7 @@ describe("parseTrendsParams", () => {
   it("accepts a range of one night", () => {
     const range = parseTrendsParams({ step: "night", from: "2030-01-01", to: "2030-01-01" });
 
-    expect(range.isOk()).toBe(true);
+    expect(range.success).toBe(true);
   });
 
   it.each([
@@ -35,13 +35,13 @@ describe("parseTrendsParams", () => {
       params: { step: "month", from: "2030-01-01", to: "2040-01-09" },
     },
   ])("rejects $case", ({ params }) => {
-    expect(parseTrendsParams(params).isErr()).toBe(true);
+    expect(parseTrendsParams(params).success).toBe(false);
   });
 
   it("accepts a range of 3,660 nights", () => {
     const range = parseTrendsParams({ step: "month", from: "2030-01-01", to: "2040-01-08" });
 
-    expect(range.isOk()).toBe(true);
+    expect(range.success).toBe(true);
   });
 });
 
