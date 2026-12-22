@@ -95,7 +95,7 @@ For a thrown error, `error.type` is the name that `errorKind(error)` in `src/db/
 
 - the error's `kind`, if it has one
 - `unavailable`, for a failed connection or a Postgres error that means the database is unavailable
-- `unavailable`, for a Drizzle statement that failed with a non-Postgres error, such as pg's error for a dropped connection
+- `unavailable`, for a Drizzle statement that failed with a plain `Error`, which pg throws for a dropped connection
 - the error's class name, such as `TypeError`, for any other error
 
 The helpers never log; see [Errors](#errors).

@@ -93,6 +93,7 @@ describe("GET /recordings/:night", () => {
     [404, { kind: "not_found" }],
     [412, { kind: "file_changed", path: "DATALOG/20300107/20300107_221500_BRP.edf" }],
     [408, { kind: "timeout" }],
+    [499, { kind: "cancelled" }],
     [500, { kind: "sql_error", code: "42P01", message: "relation does not exist" }],
   ])("responds with %i and the error's kind for %o", async (status, error) => {
     const failing = appWith(async () => await Promise.resolve(error));

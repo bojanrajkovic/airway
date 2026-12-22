@@ -267,11 +267,15 @@ function parseSignals(reader: FieldReader, count: number): EdfSignalHeader[] {
     };
 
     // Scaling a sample divides by the digital range, so an empty range would divide by zero.
-    if (signal.digitalMax <= signal.digitalMin || signal.samplesPerRecord <= 0) {
+    if (signal.digitalMax <= signal.digitalMin) {
       throw badField(
         `${label} digital range`,
         `${signal.digitalMin.toString()} to ${signal.digitalMax.toString()}`,
       );
+    }
+
+    if (signal.samplesPerRecord <= 0) {
+      throw badField(`${label} samples per record`, signal.samplesPerRecord.toString());
     }
 
     return signal;

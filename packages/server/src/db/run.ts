@@ -7,7 +7,7 @@ import { ATTR_DB_CLIENT_CONNECTION_POOL_NAME } from "../attributes.ts";
 import type { Logger } from "../logger.ts";
 import { currentSpan } from "../telemetry.ts";
 import { cellTypes } from "./pools.ts";
-import { ConnectionFailed, errorKind } from "./query.ts";
+import { ConnectionFailed, errorKind, isPlainError } from "./query.ts";
 
 export type Statement = { text: string; values?: unknown[] };
 
@@ -43,9 +43,9 @@ export type RunRefused =
 const QUERY_CANCELED = "57014";
 
 /**
- * Returns the `RunRefused` for an error that a statement threw. Throws when the database is
- * unavailable. The error is `ConnectionFailed` if the connection closed, or Postgres's own error
- * otherwise.
+ * Returns the `RunRefused` for a cancelled statement, a timeout, or an error in the SQL or its values.
+ * Throws `ConnectionFailed` if the connection closed. Rethrows any other error unchanged, such as
+ * Postgres's own error when the database is unavailable, or a `TypeError` from a bug in airway.
  */
 export function classify(error: unknown, aborted: boolean): RunRefused {
   if (aborted) {
@@ -70,8 +70,11 @@ export function classify(error: unknown, aborted: boolean): RunRefused {
     return { kind: "sql_error", code: undefined, message: error.message };
   }
 
-  // pg throws a plain `Error` when the connection closes during a statement.
-  throw new ConnectionFailed("connection_lost", { cause: error });
+  if (isPlainError(error)) {
+    throw new ConnectionFailed("connection_lost", { cause: error });
+  }
+
+  throw error;
 }
 
 /**

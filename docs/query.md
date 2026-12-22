@@ -418,6 +418,8 @@ When the database is unavailable, `QueryRunner.run` throws an error, and `errorK
 - When the connection drops during a statement, it throws a `ConnectionFailed` with the message `database connection lost`.
 - When Postgres ends the session or runs out of connection slots, or when a standby cancels the query so that it can keep replaying changes from the primary, it throws Postgres's own error.
 
+`QueryRunner.run` treats only a plain `Error` as a dropped connection, because pg and Node's sockets throw a plain `Error` when a connection closes. A plain `Error` is an instance of `Error` itself, not of a subclass. `QueryRunner.run` rethrows an error from a bug in airway, such as a `TypeError`, and `errorKind` returns its class name.
+
 `QueryRunner.run` doesn't log the errors that it throws. The [tRPC middleware](server.md#trpc), the [MCP tool wrapper](mcp.md#tools), `StatusService.readForAgent`, or the HTTP app's error handler logs them.
 
 When a statement runs out of memory or disk space, `QueryRunner.run` returns `sql_error`, because one heavy query can cause the failure. The `sql_error` includes Postgres's message, which an agent needs to fix the query.

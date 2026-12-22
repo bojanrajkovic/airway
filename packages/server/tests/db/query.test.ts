@@ -47,6 +47,11 @@ describe("errorKind", () => {
       "unavailable",
     ],
     [
+      "a TypeError during a Drizzle statement",
+      new DrizzleQueryError("select 1", [], new TypeError("x is undefined")),
+      "TypeError",
+    ],
+    [
       "a DrizzleQueryError whose cause has a kind",
       new DrizzleQueryError(
         "select 1",

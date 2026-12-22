@@ -310,6 +310,7 @@ When a request fails with one of these kinds, the server returns `{ "error": "<k
 | `not_found` | 404 | The night is missing from `derived.nights` |
 | `file_changed` | 412 | A file is gone, or its size differs from its size at import. The next import reads it again. |
 | `timeout` | 408 | The query ran past the pool's statement timeout |
+| `cancelled` | 499 | The browser closed the connection before the server finished |
 
 When the service throws, the HTTP app's [error handler](server.md#routes) logs the error and responds in plain text. The status is 503 when the database is unavailable, and 500 for any other error, such as a failed file read.
 

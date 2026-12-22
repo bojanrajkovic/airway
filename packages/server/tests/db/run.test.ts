@@ -119,4 +119,10 @@ describe("classify", () => {
       new ConnectionFailed("connection_lost", { cause: dropped }),
     );
   });
+
+  test("throws a TypeError unchanged, because a bug in airway caused it", () => {
+    const bug = new TypeError("x is undefined");
+
+    expect(() => classify(bug, false)).toThrow(bug);
+  });
 });
