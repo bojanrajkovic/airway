@@ -1,6 +1,7 @@
-import type { WaveformData, WaveformEvent, WaveformPiece } from "@airway/contract/api/waveform";
+import type { WaveformEvent } from "@airway/contract/api/waveform";
 import { EventType } from "@airway/contract/derived/values";
 import { describe, expect, it } from "vitest";
+import type { WaveformData, WaveformPiece } from "../../src/waveform/model.ts";
 import { eventsAt, valueAt, waveformTooltip } from "../../src/waveform/tooltip.ts";
 import { at, OVERVIEW, stretch, windowData } from "../support/waveform.ts";
 

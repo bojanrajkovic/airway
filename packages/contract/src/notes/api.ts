@@ -1,7 +1,5 @@
 import { createInsertSchema } from "drizzle-zod";
-import { err, ok, type Result } from "neverthrow";
 import { z } from "zod";
-import type { QuerySpec } from "../query/spec.ts";
 import { ShortCode } from "./inputs.ts";
 import { queryHistory } from "./schema.ts";
 
@@ -14,24 +12,6 @@ export {
   ShortLink,
   UpdateNote,
 } from "./inputs.ts";
-
-/** A finding covers the nights from `firstNight` through `lastNight`, and its note shows both. */
-export type FindingNights = { firstNight: Temporal.PlainDate; lastNight: Temporal.PlainDate };
-
-/**
- * Returns the first and last night of a spec saved as a finding. Returns `relative_nights` for a
- * `last` range, because a finding re-runs its query and needs fixed dates.
- */
-export function findingNights(spec: QuerySpec): Result<FindingNights, "relative_nights"> {
-  const { nights } = spec;
-
-  return "last" in nights
-    ? err("relative_nights")
-    : ok({
-        firstNight: Temporal.PlainDate.from(nights.from),
-        lastNight: Temporal.PlainDate.from(nights.to),
-      });
-}
 
 /** `history.list` takes the previous page's `before` value and a page size. */
 export const ListHistory = z.strictObject({

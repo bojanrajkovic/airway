@@ -1,8 +1,8 @@
 import { useChartHeight } from "../charts/useChartHeight.ts";
-import type { WaveformData } from "@airway/contract/api/waveform";
 import { Button } from "../ui/aria/Button.tsx";
 import { Pending } from "../ui/Pending.tsx";
 import type { TimeRange } from "./extent.ts";
+import type { WaveformData } from "./model.ts";
 import { signalsErrorText } from "./queries.ts";
 import { WaveformChart } from "./WaveformChart.tsx";
 import { waveformHeight } from "./waveformOption.ts";

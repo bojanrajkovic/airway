@@ -1,5 +1,5 @@
-import type { WaveformPiece } from "@airway/contract/api/waveform";
 import { describe, expect, it } from "vitest";
+import type { WaveformPiece } from "../../src/waveform/model.ts";
 import { lanePoints } from "../../src/waveform/points.ts";
 
 const START = Temporal.Instant.from("2030-01-08T08:12:00Z");

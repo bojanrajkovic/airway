@@ -1,8 +1,8 @@
-import type { WaveformPiece } from "@airway/contract/api/waveform";
 import { signalView } from "@airway/edf/signals";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { downsample, type Buckets, type Run } from "../../src/waveform/downsample.ts";
+import type { WaveformPiece } from "../../src/waveform/model.ts";
 
 const START = Temporal.Instant.from("2030-01-10T03:00:00Z");
 const STEP = 40;

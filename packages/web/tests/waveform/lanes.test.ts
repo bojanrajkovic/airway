@@ -1,6 +1,6 @@
-import { WaveformSignal, type WaveformPiece } from "@airway/contract/api/waveform";
 import { describe, expect, it } from "vitest";
 import { laneLabel, laneRange, LANES, type Lane } from "../../src/waveform/lanes.ts";
+import { WaveformSignal, type WaveformPiece } from "../../src/waveform/model.ts";
 
 const START = Temporal.Instant.from("2030-01-08T08:12:00Z");
 const samples = (...values: number[]): WaveformPiece => ({
