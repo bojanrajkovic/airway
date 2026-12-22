@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { DATASETS } from "@airway/contract/registry/datasets";
-import type { Column } from "@airway/contract/registry/define";
-import { nights } from "@airway/contract/registry/nights";
-import { samples } from "@airway/contract/registry/samples";
-import { PLD_SAMPLE_COLUMNS, storedUnit, STR_NIGHT_COLUMNS, STR_SETTINGS } from "../src/columns.ts";
+import { DATASETS } from "../../src/registry/datasets.ts";
+import type { Column } from "../../src/registry/define.ts";
+import { nights } from "../../src/registry/nights.ts";
+import { samples } from "../../src/registry/samples.ts";
+import {
+  PLD_SAMPLE_COLUMNS,
+  storedUnit,
+  STR_NIGHT_COLUMNS,
+  STR_SETTINGS,
+} from "../../src/registry/signals.ts";
 
 const column = (dataset: string, name: string): Column | undefined =>
   DATASETS.find((one) => one.name === dataset)?.columns.find((one) => one.name === name);

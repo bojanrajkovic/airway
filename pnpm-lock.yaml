@@ -340,6 +340,9 @@ importers:
 
   packages/contract:
     dependencies:
+      '@airway/edf':
+        specifier: workspace:*
+        version: link:../edf
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
@@ -390,9 +393,6 @@ importers:
         specifier: 'catalog:'
         version: 0.1.1
     devDependencies:
-      '@airway/contract':
-        specifier: workspace:*
-        version: link:../contract
       '@tsconfig/node':
         specifier: 'catalog:'
         version: '@tsconfig/node26@26.0.2'

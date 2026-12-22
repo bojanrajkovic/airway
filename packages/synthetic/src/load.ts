@@ -11,7 +11,7 @@ import {
 } from "@airway/contract/derived/ddl";
 import { rebuildAllPercentiles } from "@airway/contract/derived/percentiles";
 import type { DerivedRows, SignalValues } from "@airway/contract/derived/rows";
-import { COLUMN_UNITS } from "@airway/edf/columns";
+import { COLUMN_UNITS } from "@airway/contract/registry/signals";
 
 export type LoadOptions = {
   /** Defaults to `derived`, the schema that queries read. */

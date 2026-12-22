@@ -1,6 +1,13 @@
-import type { Column } from "@airway/contract/registry/define";
-import { decimalsForStep, type ColumnUnit } from "@airway/contract/registry/units";
-import { AIRSENSE, dataSignals, FLOW, step, type DataLabel, type EdfFileType } from "./airsense.ts";
+import {
+  AIRSENSE,
+  dataSignals,
+  FLOW,
+  step,
+  type DataLabel,
+  type EdfFileType,
+} from "@airway/edf/airsense";
+import type { Column } from "./define.ts";
+import { decimalsForStep, type ColumnUnit } from "./units.ts";
 
 /**
  * Pairs signal labels of the file type `F` with the names that airway stores their values under.

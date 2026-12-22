@@ -1,8 +1,7 @@
 import { crc32 } from "node:zlib";
 import { crc16 } from "../src/crc16.ts";
 import { describe, expect, it } from "vitest";
-import { FileChecksum } from "@airway/contract/derived/values";
-import { badRecords, checkCompanion } from "../src/checksum.ts";
+import { badRecords, companionMatches } from "../src/checksum.ts";
 import { readHeader, type EdfFileHeaders } from "../src/header.ts";
 import * as fc from "fast-check";
 import { crc16 as crc16Signal, file, flow, plain, withSamples } from "./bytes.ts";
@@ -138,7 +137,7 @@ function littleEndian(...values: number[]): Uint8Array {
   return bytes;
 }
 
-describe("checkCompanion", () => {
+describe("companionMatches", () => {
   const edf = signed([
     [1, 2, 0],
     [3, 4, 0],
@@ -146,28 +145,28 @@ describe("checkCompanion", () => {
   const nightCrc = littleEndian(crc32(edf.subarray(0, 256)), crc32(edf.subarray(256)));
 
   it("matches a night file with its two CRC-32s, one over the first 256 bytes and one over the rest", () => {
-    expect(checkCompanion(edf, nightCrc)).toBe(FileChecksum.Match);
+    expect(companionMatches(edf, nightCrc)).toBe(true);
   });
 
   it.each([
     ["the first 256 bytes", 10],
     ["the rest of the file", 770],
-  ])("reports a mismatch after one byte of %s changes", (_, offset) => {
+  ])("returns false after one byte of %s changes", (_, offset) => {
     const changed = edf.slice();
 
     changed[offset] = (changed[offset] ?? 0) ^ 0x01;
 
-    expect(checkCompanion(changed, nightCrc)).toBe(FileChecksum.Mismatch);
+    expect(companionMatches(changed, nightCrc)).toBe(false);
   });
 
   it("matches a .crc that holds one CRC-32 of the whole file, as Identification.crc does", () => {
     const tgt = new TextEncoder().encode("#SRN 00000000000\n#PNA AirSense_11\n");
 
-    expect(checkCompanion(tgt, littleEndian(crc32(tgt)))).toBe(FileChecksum.Match);
-    expect(checkCompanion(tgt, littleEndian(crc32(tgt) ^ 1))).toBe(FileChecksum.Mismatch);
+    expect(companionMatches(tgt, littleEndian(crc32(tgt)))).toBe(true);
+    expect(companionMatches(tgt, littleEndian(crc32(tgt) ^ 1))).toBe(false);
   });
 
-  it.each([0, 3, 12])("reports a mismatch for a %i-byte .crc", (length) => {
-    expect(checkCompanion(edf, new Uint8Array(length))).toBe(FileChecksum.Mismatch);
+  it.each([0, 3, 12])("returns false for a %i-byte .crc", (length) => {
+    expect(companionMatches(edf, new Uint8Array(length))).toBe(false);
   });
 });

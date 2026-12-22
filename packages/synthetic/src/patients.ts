@@ -1,5 +1,5 @@
 import { EventType } from "@airway/contract/derived/values";
-import type { StrSetting } from "@airway/edf/columns";
+import type { StrSetting } from "@airway/contract/registry/signals";
 
 // These round numbers are invented. They resemble how a child and an adult breathe on an AutoSet
 // machine.

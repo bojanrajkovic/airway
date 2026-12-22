@@ -11,7 +11,7 @@ import type {
   EdfFileType,
   EdfSignalFileType,
 } from "@airway/edf/airsense";
-import { checkCompanion } from "@airway/edf/checksum";
+import { companionMatches } from "@airway/edf/checksum";
 import {
   readEdf,
   type EdfAnnotationFile,
@@ -236,7 +236,12 @@ export class EdfFiles {
           file,
           check: {
             path,
-            checksum: crc === null ? FileChecksum.Unchecked : checkCompanion(bytes, crc),
+            checksum:
+              crc === null
+                ? FileChecksum.Unchecked
+                : companionMatches(bytes, crc)
+                  ? FileChecksum.Match
+                  : FileChecksum.Mismatch,
             bad_records: file.badRecords.length,
           },
         })),

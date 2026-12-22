@@ -2,7 +2,7 @@
 import { err, errAsync, ok, okAsync, ResultAsync, type Result } from "neverthrow";
 import type { DeviceRow } from "@airway/contract/derived/rows";
 import { FileChecksum } from "@airway/contract/derived/values";
-import { checkCompanion } from "@airway/edf/checksum";
+import { companionMatches } from "@airway/edf/checksum";
 import { ATTR_AIRWAY_DEVICE_MODEL, ATTR_AIRWAY_FILE_CHECKSUM } from "../../attributes.ts";
 import { isNotFound, type CpapFolder, type ReadFailed } from "../../cpap-folder.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
@@ -66,7 +66,9 @@ export class Identification {
           .asyncAndThen((device) =>
             this.folder
               .read("Identification.crc")
-              .map((crc): FileChecksum => checkCompanion(tgt, crc))
+              .map((crc): FileChecksum =>
+                companionMatches(tgt, crc) ? FileChecksum.Match : FileChecksum.Mismatch,
+              )
               .orElse((error) =>
                 isNotFound(error.cause) ? okAsync(FileChecksum.Unchecked) : errAsync(error),
               )

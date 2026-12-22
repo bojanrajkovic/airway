@@ -1,9 +1,9 @@
 // Reads each night's PLD files into columns for the samples table.
 import { ResultAsync } from "neverthrow";
 import { toInstant } from "@airway/contract/clock";
+import { PLD_SAMPLE_COLUMNS } from "@airway/contract/registry/signals";
 import { decimalsForStep } from "@airway/contract/registry/units";
 import { AIRSENSE, PLD_SAMPLE_SECONDS, step, type DataLabel } from "@airway/edf/airsense";
-import { PLD_SAMPLE_COLUMNS } from "@airway/edf/columns";
 import type { EdfSignalFile } from "@airway/edf/file";
 import {
   ATTR_AIRWAY_INGEST_FILES,

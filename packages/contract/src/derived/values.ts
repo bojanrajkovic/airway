@@ -26,6 +26,15 @@ export enum EventType {
   Other = "other",
 }
 
+/** Maps each event type that the machine scores to its label in EVE files. */
+export const EVENT_LABELS: Readonly<Record<Exclude<EventType, EventType.Other>, string>> = {
+  [EventType.ObstructiveApnea]: "Obstructive Apnea",
+  [EventType.CentralApnea]: "Central Apnea",
+  [EventType.UnclassifiedApnea]: "Apnea",
+  [EventType.Hypopnea]: "Hypopnea",
+  [EventType.Arousal]: "Arousal",
+};
+
 export enum EventSource {
   Resmed = "resmed",
   AirwayCandidate = "airway_candidate",

@@ -3,7 +3,6 @@
 import { crc32 } from "node:zlib";
 import { plan } from "simdkit/plan";
 import { crc16 } from "./crc16.ts";
-import { FileChecksum } from "@airway/contract/derived/values";
 import { FIXED_BYTES, isReadable, recordBytes, type EdfFileHeaders } from "./header.ts";
 
 // Returns x^power mod P, where P is the CRC's polynomial, x^16 + x^12 + x^5 + 1.
@@ -73,25 +72,20 @@ export function badRecords(bytes: Uint8Array, headers: EdfFileHeaders): number[]
   return bad;
 }
 
-/** Resolves to the outcome of comparing a file with its `.crc` file. */
-export type CompanionCheck = Exclude<FileChecksum, FileChecksum.Unchecked>;
-
 /**
- * Compares `bytes` with `crc`, the contents of the file's `.crc` file. The `.crc` holds
- * little-endian CRC-32s, and its length sets the format:
+ * Returns whether a file's `bytes` match the checksums in `crc`, the contents of its `.crc` file.
+ * The `.crc` contains little-endian CRC-32s, and its length determines the format:
  *
  * - 8 bytes: one CRC-32 of the first 256 bytes and one of the rest, as in a night file's `.crc`.
  * - 4 bytes: one CRC-32 of the whole file, as in Identification.crc.
  *
- * Returns `mismatch` for a `.crc` of any other length.
+ * Returns false for a `.crc` of any other length.
  */
-export function checkCompanion(bytes: Uint8Array, crc: Uint8Array): CompanionCheck {
+export function companionMatches(bytes: Uint8Array, crc: Uint8Array): boolean {
   const view = new DataView(crc.buffer, crc.byteOffset, crc.byteLength);
-  const matches =
-    crc.length === 8
-      ? view.getUint32(0, true) === crc32(bytes.subarray(0, FIXED_BYTES)) &&
-        view.getUint32(4, true) === crc32(bytes.subarray(FIXED_BYTES))
-      : crc.length === 4 && view.getUint32(0, true) === crc32(bytes);
 
-  return matches ? FileChecksum.Match : FileChecksum.Mismatch;
+  return crc.length === 8
+    ? view.getUint32(0, true) === crc32(bytes.subarray(0, FIXED_BYTES)) &&
+        view.getUint32(4, true) === crc32(bytes.subarray(FIXED_BYTES))
+    : crc.length === 4 && view.getUint32(0, true) === crc32(bytes);
 }

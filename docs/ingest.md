@@ -174,7 +174,7 @@ EVE and CSL are EDF+D files. Their records last 0 s and hold an `EDF Annotations
 The machine writes two kinds of checksum to the card, and `@airway/edf/checksum` checks both:
 
 - Every record ends with a Crc16 sample, which stores the CRC-16/CCITT-FALSE of the record's other bytes as a little-endian number. `badRecords(bytes, headers)` returns the 0-based numbers of the records whose Crc16 doesn't match, and `readEdf` returns them as `badRecords`. simdkit runs once per file. For each record, it reduces the bytes that fill whole 16-byte blocks to 16 bytes, with carry-less multiply instructions. `crc16`, the table-driven CRC, then computes the CRC of those 16 bytes and continues it over the record's remaining bytes.
-- Some files have a `.crc` file beside them. `checkCompanion(bytes, crc)` compares a file with its `.crc` and returns `match` or `mismatch`. A night file's `.crc` is 8 bytes long and contains two little-endian CRC-32s, one of the file's first 256 bytes and one of the rest. Identification.tgt's `.crc` is 4 bytes long and contains one CRC-32 of the whole file. `checkCompanion` returns `mismatch` for a `.crc` of any other length.
+- Some files have a `.crc` file beside them. `companionMatches(bytes, crc)` returns whether a file matches its `.crc`. A night file's `.crc` is 8 bytes long and contains two little-endian CRC-32s, one of the file's first 256 bytes and one of the rest. Identification.tgt's `.crc` is 4 bytes long and contains one CRC-32 of the whole file. `companionMatches` returns false for a `.crc` of any other length.
 
 The machine writes a `.crc` for only some night files, and never for `STR.edf`.
 
@@ -185,8 +185,9 @@ flowchart TD
   read["NightComputation's steps read the file?"] -->|no: header-only, or a PLD outside every segment| unread["unchecked, bad_records null"]
   read -->|yes| crc["a .crc beside it?"]
   crc -->|no| none["unchecked, bad_records counted"]
-  crc -->|yes| compare["checkCompanion"]
-  compare --> result["match or mismatch, bad_records counted"]
+  crc -->|yes| compare["companionMatches"]
+  compare -->|true| match["match, bad_records counted"]
+  compare -->|false| mismatch["mismatch, bad_records counted"]
 ```
 
 A night is possibly corrupted when one of its files:
@@ -280,7 +281,7 @@ flowchart LR
 
 `toEvents(night, files, sessions)` does the conversion:
 
-- Label matching ignores case. "Obstructive Apnea", "Central Apnea", "Apnea", "Hypopnea", and "Arousal" map to their event types. `EVENT_LABELS` in `@airway/edf/airsense` defines these labels, and the synthetic generator writes the same labels. `toEvents` drops "Recording starts" and turns any other label into an `other` event, with the original text in its `label`.
+- Label matching ignores case. "Obstructive Apnea", "Central Apnea", "Apnea", "Hypopnea", and "Arousal" map to their event types. `EVENT_LABELS` in `@airway/contract/derived/values` defines these labels, and the synthetic generator writes the same labels. `toEvents` drops "Recording starts" and turns any other label into an `other` event, with the original text in its `label`.
 - An onset marks the event's end, so an event starts at its onset minus its duration. The machine doesn't time hypopneas and arousals, so it writes a duration of 0 for them. `toEvents` stores that 0 as a null `duration`, and those events start at their onset.
 - `toEvents` merges the events from all of a night's EVE files in time order, and `assignEvents` places each event in a session.
 

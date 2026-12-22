@@ -10,8 +10,8 @@ import {
 } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
 import type { Dataset } from "@airway/contract/registry/define";
+import { COLUMN_UNITS } from "@airway/contract/registry/signals";
 import { displayUnit, type ColumnUnit } from "@airway/contract/registry/units";
-import { COLUMN_UNITS } from "@airway/edf/columns";
 import type { Marker } from "../../src/charts/markers.ts";
 
 /**

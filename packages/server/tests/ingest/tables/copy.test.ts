@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { PLD_SAMPLE_COLUMNS } from "@airway/edf/columns";
+import { PLD_SAMPLE_COLUMNS } from "@airway/contract/registry/signals";
 import type { BreathBlock } from "../../../src/ingest/night/breaths.ts";
 import {
   binaryCopy,

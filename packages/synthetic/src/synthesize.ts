@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Result } from "neverthrow";
-import { EventSource, FileChecksum, FileKind } from "@airway/contract/derived/values";
+import { EVENT_LABELS, EventSource, FileChecksum, FileKind } from "@airway/contract/derived/values";
 import type { EdfReadError } from "@airway/edf/header";
 import type { FileSizeCheck } from "@airway/edf/size";
 import type {
@@ -17,8 +17,12 @@ import { nightRow, possiblyCorrupted } from "@airway/contract/derived/nights";
 import { assignEvents, buildSessions } from "@airway/contract/derived/sessions";
 import { settingsChanges } from "@airway/contract/derived/settings";
 import type { StrDay, UsedStrDay } from "@airway/contract/derived/str";
-import { EVENT_LABELS, PLD_SAMPLE_SECONDS } from "@airway/edf/airsense";
-import { PLD_SAMPLE_COLUMNS, STR_NIGHT_COLUMNS, STR_SETTINGS } from "@airway/edf/columns";
+import {
+  PLD_SAMPLE_COLUMNS,
+  STR_NIGHT_COLUMNS,
+  STR_SETTINGS,
+} from "@airway/contract/registry/signals";
+import { PLD_SAMPLE_SECONDS } from "@airway/edf/airsense";
 import { RuleSet } from "@airway/contract/profile";
 import { datalogFiles, folderFiles, type CpapFile, type DatalogFile } from "./cpap-data.ts";
 import {

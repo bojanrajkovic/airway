@@ -1,5 +1,4 @@
 import { err, ok, Result } from "neverthrow";
-import { isOneOf, valuesOf } from "@airway/contract/enum";
 import { checkFileSize, type FileSizeCheck } from "./size.ts";
 
 /** Describes one signal with the values that its 256-byte signal header declares. */
@@ -114,7 +113,8 @@ export const recordBytes = (file: { signals: readonly EdfSignalHeader[] }): numb
 /** Every header starts with this many fixed bytes, which include the length of the whole header. */
 export const FIXED_BYTES = 256;
 const SIGNAL_BYTES = 256;
-const isFormat = (value: string): value is EdfFormat => isOneOf(valuesOf(EdfFormat), value);
+const isFormat = (value: string): value is EdfFormat =>
+  Object.values<string>(EdfFormat).includes(value);
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 // The machine writes header text as UTF-8. The decoder replaces a byte that isn't valid UTF-8 with
 // U+FFFD, so a stray byte can't fail the decode.

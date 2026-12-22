@@ -18,7 +18,6 @@
     "simdkit": "catalog:"
   },
   "devDependencies": {
-    "@airway/contract": "workspace:*",
     "@tsconfig/node": "catalog:",
     "@tsconfig/strictest": "catalog:",
     "@types/node": "catalog:",
