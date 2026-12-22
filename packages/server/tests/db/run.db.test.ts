@@ -4,21 +4,22 @@ import { afterEach, describe, expect } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 import { QueryRunner, type Statement } from "../../src/db/run.ts";
 
-type Harness = { db: Pools; runner: QueryRunner };
+type Harness = { db: Pools; runner: QueryRunner; lines: unknown[] };
 
 let pools: Pools | undefined = undefined;
 
 /**
  * Returns the server's own pools and a runner that reads from the api pool. A pool reuses its
  * one idle connection, so two calls in a row use the same connection unless the first call destroyed
- * it.
+ * it. `lines` collects each line that the runner logs.
  */
-function harness(databaseUrl: string): Harness {
-  const logger = pino({ level: "silent" });
-  const db = createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, logger);
+function harness(databaseUrl: string, options?: { connectionTimeoutMillis: number }): Harness {
+  const lines: unknown[] = [];
+  const logger = pino({ level: "info" }, { write: (line) => lines.push(JSON.parse(line)) });
+  const db = createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, logger, options);
   pools = db;
 
-  return { db, runner: new QueryRunner(db.api, "api", logger) };
+  return { db, runner: new QueryRunner(db.api, "api", logger), lines };
 }
 
 afterEach(async () => {
@@ -217,10 +218,25 @@ describe("QueryRunner.run", () => {
 
   test("returns unavailable when the database can't be reached", async () => {
     // Port 1 is closed, so the connection fails.
-    const { runner } = harness("postgres://airway:secret@127.0.0.1:1/airway");
+    const { runner, lines } = harness("postgres://airway:secret@127.0.0.1:1/airway");
 
     const result = await runner.run([{ text: "select 1" }], never());
 
     expect(result._unsafeUnwrapErr()).toMatchObject({ kind: "unavailable" });
+    expect(lines).toMatchObject([{ msg: "database unavailable" }]);
+  });
+
+  test('returns unavailable and logs "no free connection" when callers hold every connection', async ({
+    databaseUrl,
+  }) => {
+    const { db, runner, lines } = harness(databaseUrl, { connectionTimeoutMillis: 200 });
+    db.api.options.max = 1;
+    const held = await db.api.connect();
+
+    const result = await runner.run([{ text: "select 1" }], never());
+    held.release();
+
+    expect(result._unsafeUnwrapErr()).toMatchObject({ kind: "unavailable" });
+    expect(lines).toMatchObject([{ msg: "no free connection" }]);
   });
 });

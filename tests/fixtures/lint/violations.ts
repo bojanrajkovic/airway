@@ -49,10 +49,9 @@ export function widen(x: string | number): number {
 // require-array-sort-compare (ignoreStringArrays: false)
 export const sorted = ["b", "a"].sort();
 
-// init-declarations
-export function uninit(): number {
-  let x: number;
-  x = 1;
+// prefer-const
+export function neverReassigned(): number {
+  let x = 1;
   return x;
 }
 

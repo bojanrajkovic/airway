@@ -8,6 +8,7 @@ import { ATTR_DB_CLIENT_CONNECTION_POOL_NAME } from "../attributes.ts";
 import type { Logger } from "../logger.ts";
 import { currentSpan } from "../telemetry.ts";
 import { cellTypes } from "./pools.ts";
+import { ConnectionFailed, errorKind } from "./query.ts";
 
 export type Statement = { text: string; values?: unknown[] };
 
@@ -24,15 +25,21 @@ export type RunError =
   | { kind: "timeout" }
   /** The caller's signal aborted. */
   | { kind: "cancelled" }
-  /** The database couldn't be reached, the connection failed, or a standby cancelled the query. */
+  /**
+   * The query failed for one of these reasons:
+   *
+   * - The pool couldn't provide a connection.
+   * - The connection dropped.
+   * - Postgres ended the session.
+   * - Postgres ran out of connection slots.
+   * - A standby cancelled the query.
+   *
+   * `UNAVAILABLE` in `query.ts` matches the SQLSTATE codes.
+   */
   | { kind: "unavailable"; cause: unknown };
 
 // Postgres reports a statement timeout with this code.
 const QUERY_CANCELED = "57014";
-// Class 08 is a connection failure. 57P is a server shutdown or a terminated backend. A standby
-// returns a class 40 code when it cancels a query that blocks it from replaying a change from the
-// primary. The schema rename at the end of a rebuild is one such change.
-const UNAVAILABLE = /^(?:08|57P|40)/v;
 
 /** Returns the `RunError` for an error that a statement threw. */
 export function classify(error: unknown, aborted: boolean): RunError {
@@ -45,7 +52,7 @@ export function classify(error: unknown, aborted: boolean): RunError {
       return { kind: "timeout" };
     }
 
-    return UNAVAILABLE.test(error.code ?? "")
+    return errorKind(error) === "unavailable"
       ? { kind: "unavailable", cause: error }
       : { kind: "sql_error", message: error.message };
   }
@@ -84,7 +91,12 @@ function logError(log: Logger, error: RunError): void {
       log.warn("statement timed out");
       break;
     case "unavailable":
-      log.error({ err: error.cause }, "database unavailable");
+      log.error(
+        { err: error.cause },
+        error.cause instanceof ConnectionFailed && error.cause.reason === "no_free_connection"
+          ? "no free connection"
+          : "database unavailable",
+      );
       break;
   }
 }

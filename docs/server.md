@@ -145,7 +145,9 @@ Each pool's connections appear in `pg_stat_activity` as `airway-<pool>`. The `ap
 
 The pools are small enough that two servers can overlap during a deploy without exceeding Postgres's default `max_connections` of 100. A pool closes a connection that has been idle for 10 minutes. It also sends TCP keepalive probes, so when the database's host dies, it drops its idle connections within about 20 seconds.
 
-Pools connect on their first query, so a server with no database still starts and answers `/healthz`. A connection attempt to an unreachable database host times out after 5 seconds and releases its pool slot. Shutdown closes the pools after the listener stops. When an idle connection drops, the pool logs the error and opens a replacement on the next query. When a checked-out connection drops, the statement that was running fails, and its caller handles the error.
+Pools connect on their first query, so a server with no database still starts and answers `/healthz`. When an idle connection drops, the pool logs the error and opens a replacement on the next query. When a checked-out connection drops, the statement that was running fails, and its caller handles the error. Shutdown closes the pools after the listener stops.
+
+A connection attempt to an unreachable database host times out after 5 seconds and releases its pool slot. A call that waits 5 seconds for a connection also fails. When a pool can't provide a connection, `pool.connect`, `pool.query`, and Drizzle fail with `ConnectionFailed`, whose cause is pg's error. The message is `no free connection` when the call timed out while other callers held every connection in the pool, and `database connection failed` when airway couldn't connect.
 
 `pools.ts` has one table that maps each Postgres type airway parses to its parser and its kind. Each pool parses these types, and `kindOf(oid)` returns a result column's kind:
 

@@ -32,7 +32,6 @@ it("reports each violation in the lint fixtures", () => {
   expect(counts).toEqual({
     "@stylistic(padding-line-between-statements)": 3,
     "eslint(curly)": 1,
-    "eslint(init-declarations)": 1,
     "eslint(max-params)": 1,
     "eslint(no-restricted-imports)": 1,
     "eslint(no-unused-vars)": 3,

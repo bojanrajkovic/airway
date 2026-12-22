@@ -34,6 +34,7 @@ describe("capRows", () => {
 describe("classify", () => {
   const dropped = new Error("Connection terminated unexpectedly");
   const terminated = databaseError("terminating connection due to administrator command", "57P01");
+  const full = databaseError("sorry, too many clients already", "53300");
   const conflict = databaseError("canceling statement due to conflict with recovery", "40001");
   const deadlock = databaseError("canceling statement due to conflict with recovery", "40P01");
 
@@ -67,6 +68,18 @@ describe("classify", () => {
       terminated,
       false,
       { kind: "unavailable", cause: terminated },
+    ],
+    [
+      "a server with no connection slots left is unavailable",
+      full,
+      false,
+      { kind: "unavailable", cause: full },
+    ],
+    [
+      "an out-of-memory error is a SQL error with Postgres's message",
+      databaseError("out of memory", "53200"),
+      false,
+      { kind: "sql_error", message: "out of memory" },
     ],
     [
       "a query that a standby cancels is unavailable",
