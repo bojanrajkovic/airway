@@ -1,8 +1,10 @@
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { SpanStatusCode } from "@opentelemetry/api";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import { err, errAsync, ok, okAsync } from "neverthrow";
 import { beforeEach, describe, expect, it } from "vitest";
+import { ConnectionFailed } from "../src/db/query.ts";
 import { inSpan, inSpanAsync } from "../src/telemetry.ts";
 
 const { spans } = inMemoryTelemetry();
@@ -58,6 +60,16 @@ describe("inSpan", () => {
     expect(onlySpan().attributes["error.type"]).toBe("not_found");
   });
 
+  it("records unavailable as error.type when the database connection fails", () => {
+    expect(() =>
+      inSpan("work", () => {
+        throw new ConnectionFailed("connect_failed", { cause: new Error("refused") });
+      }),
+    ).toThrow(ConnectionFailed);
+
+    expect(onlySpan().attributes["error.type"]).toBe("unavailable");
+  });
+
   it("records a thrown error's class, message, and stack, and rethrows it", () => {
     expect(() =>
       inSpan("work", () => {
@@ -73,6 +85,24 @@ describe("inSpan", () => {
     expect(span.events[0]?.attributes?.["exception.stacktrace"]).toContain(
       "telemetry.telemetry.test.ts",
     );
+  });
+
+  it("leaves the row's values out of the exception when a Drizzle query fails", () => {
+    const failed = new DrizzleQueryError(
+      "insert into notes",
+      ["synthetic body"],
+      new Error("violates a check constraint"),
+    );
+
+    expect(() =>
+      inSpan("work", () => {
+        throw failed;
+      }),
+    ).toThrow(failed);
+
+    const exception = onlySpan().events[0]?.attributes;
+    expect(exception?.["exception.message"]).toBe("violates a check constraint");
+    expect(exception?.["exception.stacktrace"]).not.toContain("synthetic body");
   });
 
   it("makes the span the parent of spans that the work starts", () => {
@@ -106,6 +136,22 @@ describe("inSpanAsync", () => {
     ).rejects.toBeInstanceOf(PoolExhausted);
 
     expect(onlySpan().attributes["error.type"]).toBe("PoolExhausted");
+  });
+
+  it("returns a Promise's value and ends the span when the Promise settles", async () => {
+    expect(await inSpanAsync("work", async () => await Promise.resolve(42))).toBe(42);
+    expect(onlySpan().status.code).toBe(SpanStatusCode.UNSET);
+  });
+
+  it("records a rejected Promise's error and rejects with it", async () => {
+    const failed = new ConnectionFailed("connect_failed", { cause: new Error("refused") });
+
+    await expect(inSpanAsync("work", async () => await Promise.reject(failed))).rejects.toBe(
+      failed,
+    );
+
+    expect(onlySpan().status.code).toBe(SpanStatusCode.ERROR);
+    expect(onlySpan().attributes["error.type"]).toBe("unavailable");
   });
 
   it("keeps its span active across awaits inside the work", async () => {

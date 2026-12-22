@@ -15,6 +15,8 @@ import {
 import { W3CTraceContextPropagator } from "@opentelemetry/core";
 import { Err, ResultAsync, type Result } from "neverthrow";
 import { ATTR_ERROR_TYPE } from "./attributes.ts";
+import { driverError } from "./db/failure.ts";
+import { errorKind } from "./db/query.ts";
 
 // The trace API returns a proxy, so a tracer created at module load works once the SDK starts.
 const tracer = trace.getTracer("airway");
@@ -29,7 +31,7 @@ export type Tagged = { kind: string };
  * - When `fn` returns an `Err`, `inSpan` marks the span failed and sets `error.type` to the error's
  *   `kind`.
  * - When `fn` throws, `inSpan` marks the span failed, records the exception, sets `error.type` to
- *   the exception's class, and rethrows.
+ *   the name that `errorKind` returns for the exception, and rethrows.
  */
 export function inSpan<T, E extends Tagged>(
   name: string,
@@ -46,14 +48,36 @@ export function inSpan<T>(name: string, fn: (span: Span) => T): T {
   });
 }
 
-/** Runs `fn` in a span, as `inSpan` does, and ends the span when the `ResultAsync` settles. */
+/**
+ * Runs `fn` in a span, as `inSpan` does. `fn` returns a `ResultAsync` or a `Promise`, and the span
+ * ends when that value settles. If `fn` throws before it returns, `inSpanAsync` returns a
+ * `ResultAsync` that rejects with the error.
+ */
 export function inSpanAsync<T, E extends Tagged>(
   name: string,
   fn: (span: Span) => ResultAsync<T, E>,
-): ResultAsync<T, E> {
-  return new ResultAsync(
-    tracer.startActiveSpan(name, async (span) => await settle(span, () => fn(span))),
-  );
+): ResultAsync<T, E>;
+export function inSpanAsync<T>(name: string, fn: (span: Span) => Promise<T>): Promise<T>;
+export function inSpanAsync(
+  name: string,
+  fn: (span: Span) => ResultAsync<unknown, Tagged> | Promise<unknown>,
+): ResultAsync<unknown, Tagged> | Promise<unknown> {
+  return tracer.startActiveSpan(name, (span): ResultAsync<unknown, Tagged> | Promise<unknown> => {
+    let result: ResultAsync<unknown, Tagged> | Promise<unknown>;
+    try {
+      result = fn(span);
+    } catch (error) {
+      return new ResultAsync(
+        settle(span, () => {
+          throw error;
+        }),
+      );
+    }
+
+    return result instanceof ResultAsync
+      ? new ResultAsync(settle(span, () => result))
+      : settle(span, async () => await result);
+  });
 }
 
 /**
@@ -138,15 +162,14 @@ function finish<T>(span: Span, value: T): T {
 
 /**
  * Records the error on `span` (class, message, and stack), marks the span failed, ends it, and
- * rethrows the error.
+ * rethrows the error. For an error that Drizzle wrapped, records the original error, because
+ * Drizzle's message includes the row's values.
  */
 function fail(span: Span, error: unknown): never {
-  span.recordException(error instanceof Error ? error : String(error));
+  const recorded = driverError(error);
+  span.recordException(recorded instanceof Error ? recorded : String(recorded));
   span.setStatus({ code: SpanStatusCode.ERROR });
-  span.setAttribute(
-    ATTR_ERROR_TYPE,
-    error instanceof Error ? error.constructor.name : typeof error,
-  );
+  span.setAttribute(ATTR_ERROR_TYPE, errorKind(error));
   span.end();
 
   throw error;

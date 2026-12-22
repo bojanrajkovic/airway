@@ -45,7 +45,7 @@ The instructions stay under 1,500 characters, because every connected agent hold
 `buildServer` in `src/mcp/server.ts` registers every tool in `TOOLS`. Each tool lives in its own file under `src/mcp/tools/` and is built with `defineTool(spec, handler)` from `src/mcp/tool.ts`:
 
 - `spec` supplies the fields that `tools/list` returns: the name, title, description, a strict zod schema for the input, and `access`. The SDK checks a call's arguments against the input and rejects a call that doesn't match, before the handler runs.
-- `handler(args, { services, author, signal })` calls a service and returns a `ResultAsync` with the text for the agent, or a `ToolError`. `signal` aborts when the client cancels the call.
+- `handler(args, { services, author, signal })` calls a service and returns a `Promise` or a `ResultAsync` that contains either the text for the agent or a `ToolError`. `signal` aborts when the client cancels the call.
 
 A tool that matches a tRPC procedure builds its input from the procedure's contract schema with `agentInput(schema, fields)` from `@airway/contract/api/agent`. Agents send JSON with snake_case names, and procedures take camelCase fields with Temporal values. `agentInput` publishes the schema's fields under snake_case names, renames the arguments to camelCase, and parses them with the contract schema. The handler receives the procedure's own input type, and the SDK rejects a call that breaks any of the contract's checks.
 
@@ -62,7 +62,7 @@ A tool is a controller, like a tRPC procedure: it calls the same services ([Serv
 
 `access` is `read` or `write`, and `defineTool` turns it into the hints that `tools/list` returns. A `read` tool is marked read-only and idempotent. A `write` tool sets `readOnlyHint`, `idempotentHint`, and `destructiveHint` to false, because it adds a record on every call and never removes one. `add_note` and `save_finding` are the `write` tools.
 
-`defineTool` wraps each call. The call runs in a span named `tools/call <name>` and records its duration on the `mcp.server.operation.duration` histogram, both with `mcp.method.name` and `gen_ai.tool.name`. A failed call sets `error.type` to its kind. The wrapper logs one line per call with the tool, the outcome, and the duration. A handler that throws is a bug, so the wrapper logs the exception and returns `internal_error`. The span, the histogram, and the log omit arguments and results, because those contain queries and data.
+`defineTool` wraps each call. The call runs in a span named `tools/call <name>` and records its duration on the `mcp.server.operation.duration` histogram, both with `mcp.method.name` and `gen_ai.tool.name`. A failed call sets `error.type` to its kind. The wrapper logs one line per call with the tool, the outcome, and the duration. When the handler throws, the wrapper logs the error, sets `error.type` to the name that [`errorKind`](observability.md#traces) returns, and returns `internal_error`. The span, the histogram, and the log omit arguments and results, because those contain queries and data.
 
 | Tool | Input | What it does |
 |---|---|---|

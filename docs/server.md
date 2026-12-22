@@ -220,6 +220,8 @@ export const linksRouter = router({
 
 If the service's error has a `message`, `toTRPC` copies it into the `TRPCError`, and tRPC sends it to the client. For a SQL error, the message is the one that Postgres returned. For an error that has no `message`, the client receives only the code. The service has already logged the failure ([Observability](observability.md#errors)).
 
+When a procedure throws an error that isn't a `TRPCError`, a middleware in `src/trpc/init.ts` logs the error with the message "procedure failed". It responds with `SERVICE_UNAVAILABLE` if `errorKind(error)` returns `unavailable`, or with `INTERNAL_SERVER_ERROR` for any other error. The client receives only the code.
+
 The query, SQL, link, and history procedures map their services' errors to these codes:
 
 | Error | Code |

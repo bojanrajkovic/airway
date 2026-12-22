@@ -2,7 +2,7 @@
 // and errors.
 import { transformer } from "@airway/contract/transformer";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
-import { initTRPC, type TRPCError } from "@trpc/server";
+import { initTRPC, TRPCError } from "@trpc/server";
 import { getHTTPStatusCodeFromError } from "@trpc/server/http";
 import {
   ATTR_ERROR_TYPE,
@@ -10,6 +10,7 @@ import {
   ATTR_RPC_SYSTEM_NAME,
   ATTR_TRPC_TYPE,
 } from "../attributes.ts";
+import { errorKind } from "../db/query.ts";
 import { HistogramMetric } from "../metrics.ts";
 import type { TrpcContext } from "./context.ts";
 
@@ -64,7 +65,35 @@ const observed = t.middleware(async ({ path, type, ctx, next }) => {
   });
 });
 
+/**
+ * Logs an error that a procedure threw, and throws a `TRPCError` that contains only a tRPC code. The
+ * client therefore doesn't receive the original error's message. If the procedure threw a
+ * `TRPCError`, the middleware returns that error unchanged.
+ */
+const mapped = t.middleware(async ({ ctx, next }) => {
+  const result = await next();
+  // When a procedure throws an error that isn't a `TRPCError`, `next` returns an
+  // INTERNAL_SERVER_ERROR whose `cause` is that error.
+  if (
+    result.ok ||
+    result.error.code !== "INTERNAL_SERVER_ERROR" ||
+    result.error.cause === undefined
+  ) {
+    return result;
+  }
+
+  const { cause } = result.error;
+  ctx.log.error({ err: cause }, "procedure failed");
+
+  throw new TRPCError({
+    code: errorKind(cause) === "unavailable" ? "SERVICE_UNAVAILABLE" : "INTERNAL_SERVER_ERROR",
+  });
+});
+
 export const { router } = t;
 
-/** Every procedure extends this one, which traces and times each call and logs under its path. */
-export const procedure = t.procedure.use(observed);
+/**
+ * Every procedure extends this one, which traces and times each call, logs under its path, and maps
+ * a thrown error to a tRPC code.
+ */
+export const procedure = t.procedure.use(observed).use(mapped);
