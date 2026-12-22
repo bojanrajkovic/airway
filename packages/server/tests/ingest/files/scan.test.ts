@@ -1,8 +1,9 @@
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { errAsync } from "neverthrow";
 import { describe, expect, it } from "vitest";
 import { FileKind } from "@airway/contract/derived/values";
-import { CpapFolder } from "../../../src/cpap-folder.ts";
+import { CpapFolder, readFailed } from "../../../src/cpap-folder.ts";
 import { FolderScanner, type Scan, SkipReason } from "../../../src/ingest/files/scan.ts";
 import { syntheticFolder, writeFolder } from "../../support/cpap-folder.ts";
 
@@ -108,5 +109,30 @@ describe("FolderScanner.scan", () => {
       path: night,
       cause: { code: "EACCES" },
     });
+  });
+
+  it("leaves the remaining night folders unread after one can't be read", async () => {
+    const root = await writeFolder([]);
+    const first = Temporal.PlainDate.from("2030-01-01");
+    for (let days = 0; days < 100; days++) {
+      const night = first.add({ days }).toString().replaceAll("-", "");
+      await mkdir(join(root, "DATALOG", night), { recursive: true });
+    }
+
+    const folder = new CpapFolder(root);
+    const listed: string[] = [];
+    const result = await new FolderScanner({
+      stat: (path) => folder.stat(path),
+      list: (path) => {
+        listed.push(path);
+
+        return path.startsWith("DATALOG/")
+          ? errAsync(readFailed(path)(new Error("synthetic failure")))
+          : folder.list(path);
+      },
+    }).scan();
+
+    expect(result._unsafeUnwrapErr().kind).toBe("read_failed");
+    expect(listed.length).toBeLessThan(50);
   });
 });

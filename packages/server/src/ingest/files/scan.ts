@@ -1,5 +1,5 @@
 import { okAsync, Result, ResultAsync } from "neverthrow";
-import pMap from "p-map";
+import { pMapIterable } from "p-map";
 import { FileKind } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
 import { nightFileType, NightFileType } from "@airway/edf/airsense";
@@ -198,11 +198,35 @@ const walkNight = (
     return ResultAsync.combine(files).map((found) => ({ files: found, skipped }));
   });
 
+type NightFolder = { path: string; night: Temporal.PlainDate };
+
+/** Scans the night folders in order, and starts no more after one of them can't be read. */
+async function scanNights(
+  cpapFolder: ScanFolder,
+  nights: readonly NightFolder[],
+): Promise<Result<Scan[], ScanError>> {
+  const scans: Result<Scan, ScanError>[] = [];
+
+  for await (const scan of pMapIterable(
+    nights,
+    async ({ path, night }) => await walkNight(cpapFolder, path, night),
+    { concurrency: CONCURRENT_FOLDERS },
+  )) {
+    scans.push(scan);
+
+    if (scan.isErr()) {
+      break;
+    }
+  }
+
+  return Result.combine(scans);
+}
+
 /** Scans every night folder in DATALOG, and counts the entries that aren't night folders. */
 const walkNights = (cpapFolder: ScanFolder): ResultAsync<Scan, ScanError> =>
   cpapFolder.list("DATALOG").andThen((entries) => {
     const skipped = noneSkipped();
-    const nights = entries.flatMap((entry) => {
+    const nights = entries.flatMap((entry): NightFolder[] => {
       const night = entry.isDirectory() ? nightOf(entry.name) : null;
 
       if (night === null) {
@@ -214,14 +238,9 @@ const walkNights = (cpapFolder: ScanFolder): ResultAsync<Scan, ScanError> =>
       return [{ path: `DATALOG/${entry.name}`, night }];
     });
 
-    // `pMap` returns one scan per folder, in the order of `nights`.
-    return ResultAsync.fromSafePromise(
-      pMap(nights, async ({ path, night }) => await walkNight(cpapFolder, path, night), {
-        concurrency: CONCURRENT_FOLDERS,
-      }),
-    )
-      .andThen((scans) => Result.combine(scans))
-      .map((scans) => joinScans([{ files: [], skipped }, ...scans]));
+    return new ResultAsync(scanNights(cpapFolder, nights)).map((scans) =>
+      joinScans([{ files: [], skipped }, ...scans]),
+    );
   });
 
 const walk = (cpapFolder: ScanFolder): ResultAsync<Scan, ScanError> =>
