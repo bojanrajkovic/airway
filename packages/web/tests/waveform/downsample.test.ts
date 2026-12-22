@@ -32,7 +32,7 @@ function file(values: number[]): Run {
     view.setInt16(2 * i, Number.isNaN(value) ? MISSING : value, true);
   });
 
-  const samples = signalView(bytes, { signals: [SIGNAL] }, "Flow.40ms")._unsafeUnwrap();
+  const samples = signalView(bytes, { signals: [SIGNAL] }, "Flow.40ms");
 
   return { start: START, step: STEP, samples };
 }

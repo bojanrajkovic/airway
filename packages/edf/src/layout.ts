@@ -1,12 +1,11 @@
 // Finds each signal's samples in a file's records. `signals.ts` and `signals.node.ts` share this
 // code. Each passes in its own loop that decodes the samples.
-import { err, ok, Result } from "neverthrow";
 import { step } from "./airsense.ts";
 import {
   coversRecords,
+  EdfFormatError,
   recordBytes,
   type EdfFileHeaders,
-  type EdfReadError,
   type EdfSignalHeader,
   type ReadableEdfFileHeaders,
 } from "./header.ts";
@@ -43,27 +42,26 @@ export type Layout = {
  */
 export type Decode = (bytes: Uint8Array, layout: Layout) => Float64Array;
 
-export function layoutOf(
-  signals: readonly EdfSignalHeader[],
-  label: string,
-): Result<Layout, EdfReadError> {
+export function layoutOf(signals: readonly EdfSignalHeader[], label: string): Layout {
   const index = signals.findIndex((signal) => signal.label === label);
   const signal = signals[index];
 
-  return signal === undefined
-    ? err({ kind: "missing_signal", label })
-    : ok({
-        stride: recordBytes({ signals }),
-        // A record stores the signals' samples back to back, in header order.
-        offset: signals
-          .slice(0, index)
-          .reduce((sum, { samplesPerRecord }) => sum + 2 * samplesPerRecord, 0),
-        perRecord: signal.samplesPerRecord,
-        digitalMin: signal.digitalMin,
-        digitalMax: signal.digitalMax,
-        physicalMin: Number(signal.physicalMin),
-        scale: step(signal),
-      });
+  if (signal === undefined) {
+    throw new EdfFormatError({ kind: "missing_signal", label });
+  }
+
+  return {
+    stride: recordBytes({ signals }),
+    // A record stores the signals' samples back to back, in header order.
+    offset: signals
+      .slice(0, index)
+      .reduce((sum, { samplesPerRecord }) => sum + 2 * samplesPerRecord, 0),
+    perRecord: signal.samplesPerRecord,
+    digitalMin: signal.digitalMin,
+    digitalMax: signal.digitalMax,
+    physicalMin: Number(signal.physicalMin),
+    scale: step(signal),
+  };
 }
 
 /** The two functions that read samples. `signalReader` returns them for a given `Decode`. */
@@ -76,23 +74,27 @@ export type SignalReader = {
    * machine marks a missing sample with a digital value outside the signal's digital range.
    * `readSignals` returns NaN for any such value. It skips the signals that aren't in `labels`,
    * such as Crc16.
+   *
+   * Throws an `EdfFormatError` when the file lacks one of the signals, when `range` is
+   * reversed or extends outside the file's records, or when `bytes` ends before the range's last
+   * record does.
    */
   readSignals: <L extends string>(
     bytes: Uint8Array,
     file: ReadableEdfFileHeaders,
     labels: readonly L[],
     range?: RecordRange,
-  ) => Result<EdfSamples<L>, EdfReadError>;
+  ) => EdfSamples<L>;
   /**
    * Reads the samples of the signals named in `labels` from `bytes`, which holds only records and
    * starts at the first byte of a record. The function decodes every whole record in `bytes`, as
-   * `readSignals` does.
+   * `readSignals` does. Throws an `EdfFormatError` when the file lacks one of the signals.
    */
   readRecords: <L extends string>(
     bytes: Uint8Array,
     file: Pick<EdfFileHeaders, "signals">,
     labels: readonly L[],
-  ) => Result<EdfSamples<L>, EdfReadError>;
+  ) => EdfSamples<L>;
 };
 
 /** Returns `readSignals` and `readRecords` functions that decode each signal with `decode`. */
@@ -102,15 +104,10 @@ export function signalReader(decode: Decode): SignalReader {
     { signals }: Pick<EdfFileHeaders, "signals">,
     labels: readonly L[],
   ) =>
-    Result.combine(
-      labels.map((label) =>
-        layoutOf(signals, label).map((layout) => [label, decode(bytes, layout)] as const),
-      ),
-    ).map(
-      (entries) =>
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `entries` has one entry for every label
-        Object.fromEntries(entries) as EdfSamples<L>,
-    );
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the entries include every label
+    Object.fromEntries(
+      labels.map((label) => [label, decode(bytes, layoutOf(signals, label))]),
+    ) as EdfSamples<L>;
 
   return {
     readRecords,
@@ -125,14 +122,14 @@ export function signalReader(decode: Decode): SignalReader {
         fromRecord > toRecord ||
         toRecord > records
       ) {
-        return err({ kind: "range_out_of_bounds", fromRecord, toRecord, records });
+        throw new EdfFormatError({ kind: "range_out_of_bounds", fromRecord, toRecord, records });
       }
 
       const record = (n: number): number => file.header.headerBytes + n * recordBytes(file);
 
-      return coversRecords(bytes, file, toRecord).andThen(() =>
-        readRecords(bytes.subarray(record(fromRecord), record(toRecord)), file, labels),
-      );
+      coversRecords(bytes, file, toRecord);
+
+      return readRecords(bytes.subarray(record(fromRecord), record(toRecord)), file, labels);
     },
   };
 }

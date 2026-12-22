@@ -94,22 +94,25 @@ Import starts at the first DATALOG folder, because every night comes from a DATA
 
 `@airway/edf` reads the card's EDF files. BRP, PLD, SAD, and `STR.edf` are plain EDF. EVE and CSL are EDF+D, and hold annotations.
 
+A function that can't read a file throws an `EdfFormatError`. The sections below refer to each error by its `kind`, such as `bad_field`. The error's `reason` has the details.
+
 ### Whole files
 
 `readEdf(bytes, type, labels?)` in `@airway/edf/file` reads one whole file. `type` is the `EdfFileType` that the caller expects, such as `AIRSENSE.str`:
 
 ```ts
-// The error is format_mismatch, record_length_mismatch, missing_signal, size_rejected, or a
-// header error.
-readEdf(bytes, AIRSENSE.brp).map(({ header, signals, records, samples }) => {
-  // samples["Flow.40ms"] is a Float64Array with every record's flow values.
-});
+const { header, signals, records, samples } = readEdf(bytes, AIRSENSE.brp);
+// samples["Flow.40ms"] is a Float64Array with every record's flow values.
 ```
 
 - The result has the main header, the signal headers as the file declares them, the number of whole records on disk, and any warnings.
 - For a signal file type, the result has `samples`: one `Float64Array` for each label in `labels`, or for each of the type's data labels when `labels` is left out. `readEdf` checks every signal of the type, whatever `labels` holds. For an annotation file type, the result has `annotations`.
-- `readEdf` returns `format_mismatch` when the file's format differs from the type's, `record_length_mismatch` when the record length differs, and `missing_signal` when the file lacks one of the type's signals. A file may declare signals that the type doesn't list.
-- `readEdf` returns `size_rejected` for a file that `checkFileSize` rejects. `readEdf` reads a file that holds only a header as a file with no records.
+- For a file that contains only a header, `readEdf` returns a result with `records` set to 0.
+- `readEdf` throws one of these errors when the file doesn't match `type` or has the wrong size:
+  - `format_mismatch`: the file's format differs from the type's.
+  - `record_length_mismatch`: the file's record length differs from the type's.
+  - `missing_signal`: the file lacks one of the type's signals. A file may declare signals that the type doesn't list.
+  - `size_rejected`: `checkFileSize` rejects the file.
 
 `readStr` and the server's `EdfFiles.read` call `readEdf`. Each function in the next sections reads one part of a file.
 
@@ -123,11 +126,11 @@ An EDF file starts with a 256-byte main header, followed by a 256-byte signal he
 - `readHeader` decodes header text as UTF-8, which is how the machine writes it, and replaces an invalid byte with U+FFFD.
 - `warnings` lists each inconsistency that `readHeader` found in the header and read past. A `startdate_mismatch` means the recording field's `Startdate` names a different day from the header's start date.
 
-`readHeader(bytes, size)` parses bytes already in memory. `bytes` must hold the whole header, and `size` defaults to `bytes.length`. When `bytes` ends inside the header, `readHeader` returns `header_too_short`, with `headerBytes` set to the header's length.
+`readHeader(bytes, size)` parses bytes already in memory. `bytes` must hold the whole header, and `size` defaults to `bytes.length`. When `bytes` ends inside the header, `readHeader` throws `header_too_short`, with `headerBytes` set to the header's length.
 
 The start date has a two-digit year. As EDF+ specifies, 85 to 99 mean 19xx and the rest mean 20xx.
 
-`readHeader` returns `bad_field`, with the field's name and text, for a field that won't parse.
+When a field doesn't parse, `readHeader` throws `bad_field` with the field's name and text.
 
 ### Data records
 
@@ -142,18 +145,13 @@ flowchart LR
 
 ```ts
 const signals = readSignals(bytes, file, ["Flow.40ms", "Press.40ms"], { fromRecord: 3, toRecord: 5 });
-
-if (signals.isErr()) {
-  return err(signals.error); // missing_signal, range_out_of_bounds, or bytes_too_short
-}
-
-const flow = signals.value["Flow.40ms"];
+const flow = signals["Flow.40ms"];
 ```
 
 - It reads every whole record on disk by default, including records past the header's count. The range follows `Array.slice`: 0-based, with `toRecord` excluded.
 - A physical value is `physicalMin + (digital - digitalMin) × step`. A digital value outside the signal's digital range reads as NaN, because the machine writes -1 there to mean "no value".
 - Signals that weren't asked for, Crc16 among them, are skipped by byte offset.
-- `readSignals` and `readAnnotations` both need the file's bytes through its last record. When the bytes end sooner, as they do after a header-only read, each function returns `bytes_too_short`.
+- `readSignals` and `readAnnotations` both need the file's bytes through its last record. When the bytes end sooner, as they do after a header-only read, each function throws `bytes_too_short`. `readSignals` also throws `missing_signal` for a label that the file lacks, and `range_out_of_bounds` for an invalid record range, such as one that extends past the last record.
 - `readRecords(bytes, file, labels)` decodes bytes that hold only records and start at the first byte of a record. `readSignals` calls it.
 - `@airway/edf/signals` has two builds, and both return the same samples, bit for bit. Node resolves the import to `signals.node.ts`, which decodes with [simdkit](https://github.com/bojanrajkovic/simdkit), a native addon that runs the loop with SIMD instructions. A browser bundle resolves it to `signals.ts`, which decodes in JavaScript, because a browser can't load the addon. `readEdf` imports `signals.node.ts` by its path, because an import inside a package doesn't go through the package's `exports`.
 - `signalView(bytes, file, label)` takes the same bytes and returns a `SignalView` of the samples of the signal named `label`. A view decodes samples only when a caller calls one of its two methods. `values(from, to)` returns a stretch of samples, which it decodes with the function that `readRecords` uses. `extents(from, to, perBucket)` splits the samples into buckets of `perBucket` samples and returns each bucket's lowest and highest value. It has its own loop, which compares the samples as stored 16-bit values and converts only each bucket's lowest and highest to physical units. The waveform viewer needs two values per bucket, and with `readRecords` it would first allocate an array of every sample.
@@ -167,7 +165,7 @@ EVE and CSL are EDF+D files. Their records last 0 s and hold an `EDF Annotations
 +1260 \x15 12 \x14 Hypopnea \x14 \0     onset 1260 s, duration 12 s
 ```
 
-`readAnnotations(bytes, file)` returns `{onset, duration, label}` for every text, in record order, with labels as written, "Recording starts" included. It drops timekeeping TALs, which on the card are always `+0`. A missing or empty duration reads as 0. `readAnnotations` returns `bad_annotation`, with the record number, for a TAL that doesn't parse.
+`readAnnotations(bytes, file)` returns `{onset, duration, label}` for every text, in record order, with labels as written, "Recording starts" included. It drops timekeeping TALs, which on the card are always `+0`. A missing or empty duration reads as 0. `readAnnotations` throws `bad_annotation`, with the record number, for a TAL that doesn't parse. It throws `no_annotations` for a file without an `EDF Annotations` signal.
 
 ### Checksums
 

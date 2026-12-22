@@ -1,4 +1,3 @@
-import { err, ok, Result } from "neverthrow";
 import { checkFileSize, type FileSizeCheck } from "./size.ts";
 
 /** Describes one signal with the values that its 256-byte signal header declares. */
@@ -47,7 +46,7 @@ export type EdfWarning =
   /** The recording field's `Startdate` names a different day from the header's start date. */
   { kind: "startdate_mismatch"; headerDate: Temporal.PlainDate; startdate: Temporal.PlainDate };
 
-export type EdfReadError =
+export type EdfFormatReason =
   /**
    * `bytes` ends before the header ends. `headerBytes` is the header's length, or 256 when `bytes`
    * is shorter than 256 bytes.
@@ -75,6 +74,26 @@ export type EdfReadError =
   | { kind: "bad_annotation"; record: number; tal: string };
 
 /**
+ * Reports why a function in this package couldn't read a file. `reason` has the details. The cause
+ * is one of these:
+ *
+ * - The file isn't valid EDF.
+ * - The file doesn't match the file type that the caller expects.
+ * - The caller asked for records or signals that the file lacks.
+ */
+export class EdfFormatError extends Error {
+  override readonly name = "EdfFormatError";
+  readonly kind: EdfFormatReason["kind"];
+  /** The file's path. The functions in this package receive only bytes, so the caller sets `path`. */
+  path: string | undefined = undefined;
+
+  constructor(readonly reason: EdfFormatReason) {
+    super(`EDF format error: ${reason.kind}`);
+    this.kind = reason.kind;
+  }
+}
+
+/**
  * Holds the main header, the signal headers in file order, the `checkFileSize` result, and any
  * warnings that `readHeader` produces.
  */
@@ -93,17 +112,13 @@ export type ReadableEdfFileHeaders = EdfFileHeaders & {
 export const isReadable = (file: EdfFileHeaders): file is ReadableEdfFileHeaders =>
   file.size.verdict === "read";
 
-/** Checks that `bytes` covers every record before `toRecord`. */
-export function coversRecords(
-  bytes: Uint8Array,
-  file: EdfFileHeaders,
-  toRecord: number,
-): Result<void, EdfReadError> {
+/** Throws an `EdfFormatError` unless `bytes` covers every record before `toRecord`. */
+export function coversRecords(bytes: Uint8Array, file: EdfFileHeaders, toRecord: number): void {
   const needed = file.header.headerBytes + toRecord * recordBytes(file);
 
-  return bytes.length >= needed
-    ? ok(undefined)
-    : err({ kind: "bytes_too_short", needed, got: bytes.length });
+  if (bytes.length < needed) {
+    throw new EdfFormatError({ kind: "bytes_too_short", needed, got: bytes.length });
+  }
 }
 
 /** Returns the number of bytes in one data record, including the Crc16. */
@@ -138,67 +153,47 @@ class FieldReader {
   }
 
   /** Reads a numeric field. `field` is the name that a `bad_field` error reports. */
-  readNumber(
-    field: string,
-    width: number,
-    kind: NumberKind = "integer",
-  ): Result<number, EdfReadError> {
+  readNumber(field: string, width: number, kind: NumberKind = "integer"): number {
     return parseNumber(field, this.readString(width), kind);
   }
 
   /**
    * Reads one field for every signal. The signal headers list every signal's label, then every
    * signal's transducer, and so on for each field.
-   * Given `parse`, `readColumn` parses each signal's text and returns the first failure.
    */
-  readColumn(signals: number, width: number): string[];
-  readColumn<T>(
-    signals: number,
-    width: number,
-    parse: (text: string, signal: number) => Result<T, EdfReadError>,
-  ): Result<T[], EdfReadError>;
-  readColumn<T>(
-    signals: number,
-    width: number,
-    parse?: (text: string, signal: number) => Result<T, EdfReadError>,
-  ): string[] | Result<T[], EdfReadError> {
-    const texts = Array.from({ length: signals }, () => this.readString(width));
-
-    return parse === undefined ? texts : Result.combine(texts.map(parse));
+  readColumn(signals: number, width: number): string[] {
+    return Array.from({ length: signals }, () => this.readString(width));
   }
 }
 
-const badField = (field: string, value: string): EdfReadError => ({
-  kind: "bad_field",
-  field,
-  value,
-});
+const badField = (field: string, value: string): EdfFormatError =>
+  new EdfFormatError({ kind: "bad_field", field, value });
 
-function parseNumber(
-  field: string,
-  text: string,
-  kind: NumberKind = "integer",
-): Result<number, EdfReadError> {
+function parseNumber(field: string, text: string, kind: NumberKind = "integer"): number {
   const value = Number(text);
   const valid =
     text !== "" && (kind === "integer" ? Number.isInteger(value) : Number.isFinite(value));
 
-  return valid ? ok(value) : err(badField(field, text));
+  if (!valid) {
+    throw badField(field, text);
+  }
+
+  return value;
 }
 
 // EDF+ reads two-digit years 85 to 99 as 19xx and the rest as 20xx.
 const fullYear = (yy: number): number => (yy >= 85 ? 1900 + yy : 2000 + yy);
 
-function parseStart(date: string, time: string): Result<Temporal.PlainDateTime, EdfReadError> {
+function parseStart(date: string, time: string): Temporal.PlainDateTime {
   const d = /^(\d\d)\.(\d\d)\.(\d\d)$/v.exec(date);
   const t = /^(\d\d)\.(\d\d)\.(\d\d)$/v.exec(time);
 
   if (d === null) {
-    return err(badField("start date", date));
+    throw badField("start date", date);
   }
 
   if (t === null) {
-    return err(badField("start time", time));
+    throw badField("start time", time);
   }
 
   const fields = {
@@ -210,10 +205,11 @@ function parseStart(date: string, time: string): Result<Temporal.PlainDateTime, 
     second: Number(t[3]),
   };
 
-  return Result.fromThrowable(
-    () => Temporal.PlainDateTime.from(fields, { overflow: "reject" }),
-    () => badField("start", `${date} ${time}`),
-  )();
+  try {
+    return Temporal.PlainDateTime.from(fields, { overflow: "reject" });
+  } catch {
+    throw badField("start", `${date} ${time}`);
+  }
 }
 
 // EDF+ starts the recording field with "Startdate 07-JAN-2030". Returns null for any other
@@ -226,77 +222,70 @@ function startdate(recording: string): Temporal.PlainDate | null {
     return null;
   }
 
-  return Result.fromThrowable(
-    () =>
-      Temporal.PlainDate.from(
-        { year: Number(match[3]), month, day: Number(match[1]) },
-        { overflow: "reject" },
-      ),
-    () => null,
-  )().unwrapOr(null);
+  try {
+    return Temporal.PlainDate.from(
+      { year: Number(match[3]), month, day: Number(match[1]) },
+      { overflow: "reject" },
+    );
+  } catch {
+    return null;
+  }
 }
 
-function parseSignals(reader: FieldReader, count: number): Result<EdfSignalHeader[], EdfReadError> {
+function parseSignals(reader: FieldReader, count: number): EdfSignalHeader[] {
   const labels = reader.readColumn(count, 16);
   const name = (signal: number, field: string): string => `${labels[signal] ?? ""} ${field}`;
-  const integer =
-    (field: string) =>
-    (text: string, signal: number): Result<number, EdfReadError> =>
-      parseNumber(name(signal, field), text);
+  const integers = (field: string): number[] =>
+    reader.readColumn(count, 8).map((text, signal) => parseNumber(name(signal, field), text));
   // Keeps each physical value as text so that it round-trips exactly, and parses the text only to
   // check that it's a number.
-  const physical =
-    (field: string) =>
-    (text: string, signal: number): Result<string, EdfReadError> =>
-      parseNumber(name(signal, field), text, "decimal").map(() => text);
+  const physical = (field: string): string[] =>
+    reader.readColumn(count, 8).map((text, signal) => {
+      parseNumber(name(signal, field), text, "decimal");
+
+      return text;
+    });
 
   reader.readColumn(count, 80); // transducer
   const units = reader.readColumn(count, 8);
-  const physicalMins = reader.readColumn(count, 8, physical("physical minimum"));
-  const physicalMaxes = reader.readColumn(count, 8, physical("physical maximum"));
-  const digitalMins = reader.readColumn(count, 8, integer("digital minimum"));
-  const digitalMaxes = reader.readColumn(count, 8, integer("digital maximum"));
+  const physicalMin = physical("physical minimum");
+  const physicalMax = physical("physical maximum");
+  const digitalMin = integers("digital minimum");
+  const digitalMax = integers("digital maximum");
   reader.readColumn(count, 80); // prefiltering
-  const samples = reader.readColumn(count, 8, integer("samples per record"));
+  const samplesPerRecord = integers("samples per record");
 
-  return Result.combine([physicalMins, physicalMaxes, digitalMins, digitalMaxes, samples]).andThen(
-    ([physicalMin, physicalMax, digitalMin, digitalMax, samplesPerRecord]) =>
-      Result.combine(
-        labels.map((label, i): Result<EdfSignalHeader, EdfReadError> => {
-          const signal = {
-            label,
-            unit: units[i] ?? "",
-            physicalMin: physicalMin[i] ?? "",
-            physicalMax: physicalMax[i] ?? "",
-            digitalMin: digitalMin[i] ?? 0,
-            digitalMax: digitalMax[i] ?? 0,
-            samplesPerRecord: samplesPerRecord[i] ?? 0,
-          };
+  return labels.map((label, i): EdfSignalHeader => {
+    const signal = {
+      label,
+      unit: units[i] ?? "",
+      physicalMin: physicalMin[i] ?? "",
+      physicalMax: physicalMax[i] ?? "",
+      digitalMin: digitalMin[i] ?? 0,
+      digitalMax: digitalMax[i] ?? 0,
+      samplesPerRecord: samplesPerRecord[i] ?? 0,
+    };
 
-          // Scaling a sample divides by the digital range, so an empty range would divide by zero.
-          return signal.digitalMax > signal.digitalMin && signal.samplesPerRecord > 0
-            ? ok(signal)
-            : err(
-                badField(
-                  `${label} digital range`,
-                  `${signal.digitalMin.toString()} to ${signal.digitalMax.toString()}`,
-                ),
-              );
-        }),
-      ),
-  );
+    // Scaling a sample divides by the digital range, so an empty range would divide by zero.
+    if (signal.digitalMax <= signal.digitalMin || signal.samplesPerRecord <= 0) {
+      throw badField(
+        `${label} digital range`,
+        `${signal.digitalMin.toString()} to ${signal.digitalMax.toString()}`,
+      );
+    }
+
+    return signal;
+  });
 }
 
 /**
  * Parses an EDF or EDF+ header and checks the file's size against it. `bytes` must contain the
  * whole header. `size` is the file's size on disk, and defaults to `bytes.length`.
+ * Throws an `EdfFormatError` when `bytes` ends inside the header or when a field doesn't parse.
  */
-export function readHeader(
-  bytes: Uint8Array,
-  size = bytes.length,
-): Result<EdfFileHeaders, EdfReadError> {
+export function readHeader(bytes: Uint8Array, size = bytes.length): EdfFileHeaders {
   if (bytes.length < FIXED_BYTES) {
-    return err({ kind: "header_too_short", headerBytes: FIXED_BYTES });
+    throw new EdfFormatError({ kind: "header_too_short", headerBytes: FIXED_BYTES });
   }
 
   const reader = new FieldReader(bytes);
@@ -305,69 +294,59 @@ export function readHeader(
   const recording = reader.readString(80);
   const date = reader.readString(8);
   const time = reader.readString(8);
+  const headerBytes = reader.readNumber("header bytes", 8);
+  // Plain EDF leaves the reserved field blank; the card writes "EDF" there.
+  const format = reader.readString(44).replace(/^$/v, EdfFormat.Edf);
+  const declaredRecords = reader.readNumber("records", 8);
+  const recordSeconds = reader.readNumber("record duration", 8, "decimal");
+  const count = reader.readNumber("signals", 4);
 
-  return Result.combine([
-    reader.readNumber("header bytes", 8),
-    // Plain EDF leaves the reserved field blank; the card writes "EDF" there.
-    ok(reader.readString(44).replace(/^$/v, EdfFormat.Edf)),
-    reader.readNumber("records", 8),
-    reader.readNumber("record duration", 8, "decimal"),
-    reader.readNumber("signals", 4),
-  ])
-    .andThen(([headerBytes, format, declaredRecords, recordSeconds, count]) => {
-      if (version !== "0") {
-        return err(badField("version", version));
-      }
+  if (version !== "0") {
+    throw badField("version", version);
+  }
 
-      if (!isFormat(format)) {
-        return err(badField("reserved", format));
-      }
+  if (!isFormat(format)) {
+    throw badField("reserved", format);
+  }
 
-      if (declaredRecords < -1) {
-        return err(badField("records", declaredRecords.toString()));
-      }
+  if (declaredRecords < -1) {
+    throw badField("records", declaredRecords.toString());
+  }
 
-      if (recordSeconds < 0) {
-        return err(badField("record duration", recordSeconds.toString()));
-      }
+  if (recordSeconds < 0) {
+    throw badField("record duration", recordSeconds.toString());
+  }
 
-      if (count < 1 || headerBytes !== FIXED_BYTES + SIGNAL_BYTES * count) {
-        return err(badField("header bytes", headerBytes.toString()));
-      }
+  if (count < 1 || headerBytes !== FIXED_BYTES + SIGNAL_BYTES * count) {
+    throw badField("header bytes", headerBytes.toString());
+  }
 
-      if (bytes.length < headerBytes) {
-        return err({ kind: "header_too_short" as const, headerBytes });
-      }
+  if (bytes.length < headerBytes) {
+    throw new EdfFormatError({ kind: "header_too_short", headerBytes });
+  }
 
-      return Result.combine([parseStart(date, time), parseSignals(reader, count)]).map(
-        ([start, signals]) => ({
-          header: {
-            format,
-            start,
-            patient,
-            recording,
-            headerBytes,
-            declaredRecords,
-            recordSeconds,
-          } satisfies EdfHeader,
-          signals,
-        }),
-      );
-    })
-    .map(({ header, signals }): EdfFileHeaders => {
-      const stated = startdate(header.recording);
-      const date = header.start.toPlainDate();
-      const warnings: EdfWarning[] =
-        stated !== null && !stated.equals(date)
-          ? [{ kind: "startdate_mismatch", headerDate: date, startdate: stated }]
-          : [];
-      const check = checkFileSize({
-        size,
-        headerBytes: header.headerBytes,
-        recordBytes: recordBytes({ signals }),
-        declaredRecords: header.declaredRecords,
-      });
+  const header: EdfHeader = {
+    format,
+    start: parseStart(date, time),
+    patient,
+    recording,
+    headerBytes,
+    declaredRecords,
+    recordSeconds,
+  };
+  const signals = parseSignals(reader, count);
+  const stated = startdate(header.recording);
+  const day = header.start.toPlainDate();
+  const warnings: EdfWarning[] =
+    stated !== null && !stated.equals(day)
+      ? [{ kind: "startdate_mismatch", headerDate: day, startdate: stated }]
+      : [];
+  const check = checkFileSize({
+    size,
+    headerBytes: header.headerBytes,
+    recordBytes: recordBytes({ signals }),
+    declaredRecords: header.declaredRecords,
+  });
 
-      return { header, signals, size: check, warnings };
-    });
+  return { header, signals, size: check, warnings };
 }

@@ -93,10 +93,10 @@ describe("windowData", () => {
       ({ kind, segment }) => kind === FileKind.Brp && segment === SEGMENT?.segment,
     )?.path;
     const bytes = RECORDING_FILES.find((file) => file.path === path)?.bytes ?? new Uint8Array();
-    const file = readHeader(bytes)._unsafeUnwrap();
+    const file = readHeader(bytes);
     const { "Press.40ms": stored } = readRecords(bytes.subarray(file.header.headerBytes), file, [
       "Press.40ms",
-    ])._unsafeUnwrap();
+    ]);
     // The window starts 10 minutes, or 15,000 samples, into the file. A bucket holds 75 samples.
     const buckets = Array.from({ length: 100 }, (_, i) =>
       Array.from(stored.subarray(15_000 + 75 * i, 15_075 + 75 * i)),

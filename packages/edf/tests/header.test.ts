@@ -1,20 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { isReadable, readHeader, type EdfReadError } from "../src/header.ts";
+import { EdfFormatError, isReadable, readHeader, type EdfFormatReason } from "../src/header.ts";
 import type { FileSizeCheck } from "../src/size.ts";
 import { crc16, file, flow, header, plain } from "./bytes.ts";
 
 // plain() has a 768-byte header. Each record is 6 bytes: two Flow samples and one Crc16 sample.
 const RECORD = 6;
 
-const check = (records: string, bodyBytes: number): FileSizeCheck | EdfReadError =>
-  readHeader(file(plain({ records }), bodyBytes)).match(
-    ({ size }) => size,
-    (error) => error,
-  );
+const check = (records: string, bodyBytes: number): FileSizeCheck =>
+  readHeader(file(plain({ records }), bodyBytes)).size;
 
 describe("readHeader", () => {
   it("parses the header's fields", () => {
-    const parsed = readHeader(file(plain(), 2 * RECORD))._unsafeUnwrap();
+    const parsed = readHeader(file(plain(), 2 * RECORD));
 
     expect(parsed.header).toEqual({
       format: "EDF",
@@ -54,7 +51,7 @@ describe("readHeader", () => {
     // Flow's unit field follows both signals' labels and transducers.
     bytes.set([0xc2, 0xb0, 0x43], 256 + 2 * (16 + 80));
 
-    expect(readHeader(bytes)._unsafeUnwrap().signals[0]?.unit).toBe("°C");
+    expect(readHeader(bytes).signals[0]?.unit).toBe("°C");
   });
 
   it.each<[string, string, number, FileSizeCheck]>([
@@ -87,22 +84,20 @@ describe("readHeader", () => {
 
   it("checks the size on disk when given only the header's bytes", () => {
     const head = header(plain());
-    const parsed = readHeader(head, head.length + 3 * RECORD)._unsafeUnwrap();
+    const parsed = readHeader(head, head.length + 3 * RECORD);
 
     expect(parsed.size).toEqual({ verdict: "read", header: "undercounted", records: 3 });
   });
 
-  it("returns header_too_short with the header's length when the bytes end before the header ends", () => {
+  it("throws header_too_short with the header's length when the bytes end before the header ends", () => {
     const head = header(plain());
 
-    expect(readHeader(head.subarray(0, 100))._unsafeUnwrapErr()).toEqual({
-      kind: "header_too_short",
-      headerBytes: 256,
-    });
-    expect(readHeader(head.subarray(0, 256), 10_000)._unsafeUnwrapErr()).toEqual({
-      kind: "header_too_short",
-      headerBytes: 768,
-    });
+    expect(() => readHeader(head.subarray(0, 100))).toThrow(
+      new EdfFormatError({ kind: "header_too_short", headerBytes: 256 }),
+    );
+    expect(() => readHeader(head.subarray(0, 256), 10_000)).toThrow(
+      new EdfFormatError({ kind: "header_too_short", headerBytes: 768 }),
+    );
   });
 
   it.each([
@@ -113,13 +108,13 @@ describe("readHeader", () => {
   ])("reads the two-digit year %s as %i", (yy, year) => {
     const fields = plain({ startDate: `07.01.${yy}`, recording: "" });
 
-    expect(readHeader(file(fields, 0))._unsafeUnwrap().header.start.year).toBe(year);
+    expect(readHeader(file(fields, 0)).header.start.year).toBe(year);
   });
 
   it("warns when the recording field's Startdate differs from the start date", () => {
     const fields = plain({ recording: "Startdate 08-JAN-2030 X X X" });
 
-    expect(readHeader(file(fields, 0))._unsafeUnwrap().warnings).toEqual([
+    expect(readHeader(file(fields, 0)).warnings).toEqual([
       {
         kind: "startdate_mismatch",
         headerDate: Temporal.PlainDate.from("2030-01-07"),
@@ -131,11 +126,11 @@ describe("readHeader", () => {
   it.each(["", "Startdate X X X", "Startdate 31-FEB-2030 X"])(
     "doesn't warn when the recording field is %j",
     (recording) => {
-      expect(readHeader(file(plain({ recording }), 0))._unsafeUnwrap().warnings).toEqual([]);
+      expect(readHeader(file(plain({ recording }), 0)).warnings).toEqual([]);
     },
   );
 
-  it.each<[string, Parameters<typeof plain>[0], EdfReadError]>([
+  it.each<[string, Parameters<typeof plain>[0], EdfFormatReason]>([
     [
       "an unknown format",
       { reserved: "EDF+X" },
@@ -171,17 +166,17 @@ describe("readHeader", () => {
       { signals: [{ ...flow, digitalMax: "-32768" }, crc16] },
       { kind: "bad_field", field: "Flow.40ms digital range", value: "-32768 to -32768" },
     ],
-  ])("rejects %s", (_, overrides, error) => {
-    expect(readHeader(file(plain(overrides), 0))._unsafeUnwrapErr()).toEqual(error);
+  ])("rejects %s", (_, overrides, reason) => {
+    expect(() => readHeader(file(plain(overrides), 0))).toThrow(new EdfFormatError(reason));
   });
 
   it("reads a blank reserved field as plain EDF", () => {
-    expect(readHeader(file(plain({ reserved: "" }), 0))._unsafeUnwrap().header.format).toBe("EDF");
+    expect(readHeader(file(plain({ reserved: "" }), 0)).header.format).toBe("EDF");
   });
 
   it("isReadable returns true only for a file with a 'read' verdict", () => {
-    const read = readHeader(file(plain(), 2 * RECORD))._unsafeUnwrap();
-    const skipped = readHeader(file(plain({ records: "-1" }), 0))._unsafeUnwrap();
+    const read = readHeader(file(plain(), 2 * RECORD));
+    const skipped = readHeader(file(plain({ records: "-1" }), 0));
 
     expect([isReadable(read), isReadable(skipped)]).toEqual([true, false]);
   });

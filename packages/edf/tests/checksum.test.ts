@@ -22,7 +22,7 @@ function signed(records: number[][]): Uint8Array {
   return bytes;
 }
 
-const headersOf = (bytes: Uint8Array): EdfFileHeaders => readHeader(bytes)._unsafeUnwrap();
+const headersOf = (bytes: Uint8Array): EdfFileHeaders => readHeader(bytes);
 
 describe("badRecords", () => {
   it("returns an empty list when every Crc16 matches", () => {

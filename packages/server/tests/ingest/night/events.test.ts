@@ -134,7 +134,7 @@ describe("EventScorer.score", () => {
     const rest = input.files.filter((file) => file !== target);
     // An empty EVE file on the card is only a header, and the record count at byte 236 is -1.
     const headerOnly = (bytes: Uint8Array): Uint8Array => {
-      const copy = bytes.slice(0, readHeader(bytes)._unsafeUnwrap().header.headerBytes);
+      const copy = bytes.slice(0, readHeader(bytes).header.headerBytes);
 
       copy.set(new TextEncoder().encode("-1".padEnd(8)), 236);
 
@@ -146,12 +146,11 @@ describe("EventScorer.score", () => {
     );
     const edf = readHeader(emptied.find((f) => f.path === target?.path)?.bytes ?? new Uint8Array());
     const core = folderCore(await writeFolder(emptied));
-    const eveFiles =
-      target === undefined ? rest : [{ ...target, edf: edf._unsafeUnwrap() }, ...rest];
+    const eveFiles = target === undefined ? rest : [{ ...target, edf }, ...rest];
     const scored = (await eventScorer(core).score({ ...input, files: eveFiles }))._unsafeUnwrap();
     const withoutIt = (await eventScorer(core).score({ ...input, files: rest }))._unsafeUnwrap();
 
-    expect(edf._unsafeUnwrap().size.verdict).toBe("skip");
+    expect(edf.size.verdict).toBe("skip");
     expect(scored.events).toEqual(withoutIt.events);
     expect(scored.events.length).toBeLessThan(whole.events.length);
   });
@@ -161,7 +160,7 @@ describe("EventScorer.score", () => {
     // Replaces the leading "+" of the first time-stamped annotation list with "x". An onset must start with "+" or "-".
     const corrupt = (bytes: Uint8Array): Uint8Array => {
       const copy = bytes.slice();
-      const { headerBytes } = readHeader(bytes)._unsafeUnwrap().header;
+      const { headerBytes } = readHeader(bytes).header;
 
       copy[copy.indexOf(0x2b, headerBytes)] = 0x78;
 

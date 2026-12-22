@@ -1,10 +1,11 @@
-import type { Result } from "neverthrow";
+import { Result } from "neverthrow";
 import { STR_NIGHT_COLUMNS, STR_SETTINGS } from "@airway/contract/registry/signals";
 import { decimalsForStep, round } from "@airway/contract/registry/units";
 import type { StrDay } from "@airway/derived/str";
 import { AIRSENSE, step, type DataLabel } from "@airway/edf/airsense";
 import { readEdf } from "@airway/edf/file";
-import type { EdfReadError } from "@airway/edf/header";
+import type { EdfFormatReason } from "@airway/edf/header";
+import { formatReason } from "./edf.ts";
 
 /** Reports a record whose Date signal differs from the header's start date plus the record index. `date` is null when the machine wrote -1 as the Date. */
 export type StrWarning = {
@@ -32,8 +33,10 @@ const EPOCH = Temporal.PlainDate.from("1970-01-01");
  * Values are physical, rounded to their signal's step, and null where the machine wrote -1.
  * Unused MaskOn and MaskOff slots stay NaN because `buildSessions` expects NaN there.
  */
-export function readStr(bytes: Uint8Array): Result<StrFile, EdfReadError> {
-  return readEdf(bytes, AIRSENSE.str).map((file) => {
+export function readStr(bytes: Uint8Array): Result<StrFile, EdfFormatReason> {
+  const read = Result.fromThrowable(() => readEdf(bytes, AIRSENSE.str), formatReason);
+
+  return read().map((file) => {
     const start = file.header.start.toPlainDate();
     const headers = new Map(file.signals.map((signal) => [signal.label, signal]));
     const values = file.samples;

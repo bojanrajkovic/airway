@@ -15,7 +15,7 @@ import type {
 import { assignEvents, buildSessions } from "@airway/derived/sessions";
 import { settingsChanges } from "@airway/derived/settings";
 import type { StrDay, UsedStrDay } from "@airway/derived/str";
-import type { EdfReadError } from "@airway/edf/header";
+import type { EdfFormatReason } from "@airway/edf/header";
 import type { FileSizeCheck } from "@airway/edf/size";
 import {
   PLD_SAMPLE_COLUMNS,
@@ -236,7 +236,7 @@ type NightInputs = {
 };
 
 // Ingest imports BRP, PLD, and EVE files that checkFileSize doesn't reject, and skips SAD and CSL.
-const importedFiles = (files: readonly DatalogFile[]): Result<ImportedFile[], EdfReadError> =>
+const importedFiles = (files: readonly DatalogFile[]): Result<ImportedFile[], EdfFormatReason> =>
   Result.combine(
     files.map((file) =>
       sizeCheck(file).map(({ verdict }): ImportedFile[] =>

@@ -1,14 +1,15 @@
-import { err, ok, Result } from "neverthrow";
+import { err, Result } from "neverthrow";
 import { toDeviceTime } from "@airway/contract/clock";
 import { EVENT_LABELS } from "@airway/contract/derived/values";
 import { AIRSENSE, dataSignals, PLD_SAMPLE_SECONDS, type DataLabel } from "@airway/edf/airsense";
-import { readHeader, type EdfReadError } from "@airway/edf/header";
+import { EdfFormatError, readHeader, type EdfFormatReason } from "@airway/edf/header";
 import type { FileSizeCheck } from "@airway/edf/size";
 import {
+  EdfWriteError,
   samplesFor,
   writeAnnotations,
   writeSignals,
-  type EdfWriteError,
+  type EdfWriteReason,
   type PerFileHeader,
 } from "@airway/edf/write";
 import {
@@ -35,7 +36,16 @@ export type NightFile = {
   segment: number | null;
 };
 
-export type SyntheticFileError = EdfWriteError | EdfReadError | { kind: "no_nights" };
+export type SyntheticFileError = EdfWriteReason | EdfFormatReason | { kind: "no_nights" };
+
+// Returns `error.reason` when `error` is an `EdfWriteError`, and rethrows any other error.
+function writeReason(error: unknown): EdfWriteReason {
+  if (error instanceof EdfWriteError) {
+    return error.reason;
+  }
+
+  throw error;
+}
 
 /**
  * Returns the duration that the machine writes to EVE for `event`. The machine times only apneas,
@@ -69,38 +79,44 @@ const missing = (length: number): Float64Array => new Float64Array(length).fill(
  * `withCsl`. Each start time is on the device clock. Like the machine, this function writes each
  * event's end as its EVE onset.
  */
-export function nightFiles(
+export const nightFiles = (
   night: SyntheticNight,
   zone: string,
-): Result<NightFile[], SyntheticFileError> {
-  const segmentFiles = night.segments.map((segment, i) => {
+): Result<NightFile[], SyntheticFileError> =>
+  Result.fromThrowable(() => writeNight(night, zone), writeReason)();
+
+function writeNight(night: SyntheticNight, zone: string): NightFile[] {
+  const segmentFiles = night.segments.flatMap((segment, i): NightFile[] => {
     const start = toDeviceTime(segment.start, zone);
     const pldSadStart = start.add({ seconds: PLD_LAG_SECONDS });
     const { flow, pressure } = renderBrp(segment, night);
     const seconds = segment.start.until(segment.end).total("seconds");
+    const brp = { "Flow.40ms": flow, "Press.40ms": pressure };
     const sad = { "Pulse.1s": missing(seconds), "SpO2.1s": missing(seconds) };
-    const file =
-      (kind: NightFile["kind"], at: Temporal.PlainDateTime, damage: FileDamage) =>
-      (bytes: Uint8Array): NightFile[] => [
-        { kind, start: at, bytes: applyDamage(bytes, damage), segment: i },
-      ];
 
-    return Result.combine([
-      writeSignals(AIRSENSE.brp, header(start), { "Flow.40ms": flow, "Press.40ms": pressure }).map(
-        file("brp", start, segment.brp),
-      ),
-      ...pldParts(segment).map(({ series, offsetSeconds, damage }) => {
+    return [
+      {
+        kind: "brp",
+        start,
+        bytes: applyDamage(writeSignals(AIRSENSE.brp, header(start), brp), segment.brp),
+        segment: i,
+      },
+      ...pldParts(segment).map(({ series, offsetSeconds, damage }): NightFile => {
         const at = pldSadStart.add({ seconds: offsetSeconds });
+        const bytes = writeSignals(AIRSENSE.pld, header(at), series);
 
-        return writeSignals(AIRSENSE.pld, header(at), series).map(file("pld", at, damage));
+        return { kind: "pld", start: at, bytes: applyDamage(bytes, damage), segment: i };
       }),
-      writeSignals(AIRSENSE.sad, header(pldSadStart), sad).map(
-        file("sad", pldSadStart, segment.sad),
-      ),
-    ]).map((files) => files.flat());
+      {
+        kind: "sad",
+        start: pldSadStart,
+        bytes: applyDamage(writeSignals(AIRSENSE.sad, header(pldSadStart), sad), segment.sad),
+        segment: i,
+      },
+    ];
   });
 
-  const annotationFiles = night.eventFiles.map((file) => {
+  const annotationFiles = night.eventFiles.flatMap((file): NightFile[] => {
     const start = toDeviceTime(file.start, zone);
     const events = night.events
       .filter((event) => eventFileFor(night, event.at) === file)
@@ -109,20 +125,24 @@ export function nightFiles(
         duration: writtenDuration(event),
         label: EVENT_LABELS[event.type],
       }));
+    const eve = writeAnnotations(AIRSENSE.eve, header(start), [RECORDING_STARTS, ...events]);
 
-    return Result.combine([
-      writeAnnotations(AIRSENSE.eve, header(start), [RECORDING_STARTS, ...events]).map(
-        (bytes): NightFile[] => [{ kind: "eve", start, bytes, segment: null }],
-      ),
-      file.withCsl
-        ? writeAnnotations(AIRSENSE.csl, header(start), [RECORDING_STARTS]).map(
-            (bytes): NightFile[] => [{ kind: "csl", start, bytes, segment: null }],
-          )
-        : ok<NightFile[], SyntheticFileError>([]),
-    ]).map((files) => files.flat());
+    return [
+      { kind: "eve", start, bytes: eve, segment: null },
+      ...(file.withCsl
+        ? [
+            {
+              kind: "csl" as const,
+              start,
+              bytes: writeAnnotations(AIRSENSE.csl, header(start), [RECORDING_STARTS]),
+              segment: null,
+            },
+          ]
+        : []),
+    ];
   });
 
-  return Result.combine([...segmentFiles, ...annotationFiles]).map((files) => files.flat());
+  return [...segmentFiles, ...annotationFiles];
 }
 
 /**
@@ -213,8 +233,17 @@ function applyDamage(bytes: Uint8Array, damage: FileDamage): Uint8Array {
 }
 
 /** Parses a written file's header as ingest does, and returns the header's size check. */
-export const sizeCheck = (file: NightFile): Result<FileSizeCheck, EdfReadError> =>
-  readHeader(file.bytes).map(({ size }) => size);
+export const sizeCheck = (file: NightFile): Result<FileSizeCheck, EdfFormatReason> =>
+  Result.fromThrowable(
+    () => readHeader(file.bytes).size,
+    (error) => {
+      if (error instanceof EdfFormatError) {
+        return error.reason;
+      }
+
+      throw error;
+    },
+  )();
 
 const SLOTS = 10;
 const EPOCH = Temporal.PlainDate.from("1970-01-01");
@@ -291,5 +320,8 @@ export function strFile(
     }
   }
 
-  return writeSignals(AIRSENSE.str, header(first.night.toPlainDateTime("12:00")), values);
+  return Result.fromThrowable(
+    () => writeSignals(AIRSENSE.str, header(first.night.toPlainDateTime("12:00")), values),
+    writeReason,
+  )();
 }

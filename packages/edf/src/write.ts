@@ -1,5 +1,4 @@
 import { crc16 } from "./crc16.ts";
-import { err, ok, Result } from "neverthrow";
 import {
   dataSignals,
   step,
@@ -15,7 +14,7 @@ import type { EdfSamples } from "./signals.ts";
 /** These header fields change from file to file. The file type sets the rest. */
 export type PerFileHeader = Pick<EdfHeader, "start" | "patient" | "recording">;
 
-export type EdfWriteError =
+export type EdfWriteReason =
   | { kind: "partial_record"; label: string; samples: number }
   | { kind: "missing_not_representable"; label: string }
   | { kind: "uneven_signals"; label: string; records: number; expected: number }
@@ -23,6 +22,17 @@ export type EdfWriteError =
   | { kind: "annotation_too_long"; annotation: EdfAnnotation }
   // The machine writes every onset at or after the file's start.
   | { kind: "negative_onset"; annotation: EdfAnnotation };
+
+/** Reports values that an EDF file can't store. `reason` has the details. */
+export class EdfWriteError extends Error {
+  override readonly name = "EdfWriteError";
+  readonly kind: EdfWriteReason["kind"];
+
+  constructor(readonly reason: EdfWriteReason) {
+    super(`EDF write error: ${reason.kind}`);
+    this.kind = reason.kind;
+  }
+}
 
 const HEADER_BYTES = 256;
 const SIGNAL_HEADER_BYTES = 256;
@@ -51,27 +61,21 @@ class HeaderBuilder {
   }
 
   // `width` is in bytes. "°C" is 3 bytes in UTF-8.
-  field(name: string, value: string, width: number): Result<void, EdfWriteError> {
+  field(name: string, value: string, width: number): void {
     const encoded = encoder.encode(value);
 
     if (encoded.length > width) {
-      return err({ kind: "field_too_long", field: name, value });
+      throw new EdfWriteError({ kind: "field_too_long", field: name, value });
     }
 
     this.bytes.set(encoded, this.offset);
     this.offset += width;
-
-    return ok(undefined);
   }
 }
 
 const two = (value: number): string => value.toString().padStart(2, "0");
 
-function writeHeader(
-  file: EdfFileType,
-  header: PerFileHeader,
-  records: number,
-): Result<Uint8Array, EdfWriteError> {
+function writeHeader(file: EdfFileType, header: PerFileHeader, records: number): Uint8Array {
   const { signals } = file;
   const headerBytes = HEADER_BYTES + SIGNAL_HEADER_BYTES * signals.length;
   const builder = new HeaderBuilder(headerBytes);
@@ -100,9 +104,11 @@ function writeHeader(
     ...perSignal(signals, "signal reserved", 32, () => ""),
   ];
 
-  return Result.combine(
-    fields.map(([name, value, width]) => builder.field(name, value, width)),
-  ).map(() => builder.bytes);
+  for (const [name, value, width] of fields) {
+    builder.field(name, value, width);
+  }
+
+  return builder.bytes;
 }
 
 function perSignal(
@@ -114,10 +120,7 @@ function perSignal(
   return signals.map((signal) => [`${signal.label} ${name}`, value(signal), width]);
 }
 
-function digitize(
-  signal: EdfSignalHeader,
-  samples: Float64Array,
-): Result<Int16Array, EdfWriteError> {
+function digitize(signal: EdfSignalHeader, samples: Float64Array): Int16Array {
   const physicalMin = Number(signal.physicalMin);
   const size = step(signal);
   const missingAllowed = signal.digitalMin > MISSING || signal.digitalMax < MISSING;
@@ -128,7 +131,7 @@ function digitize(
 
     if (Number.isNaN(value)) {
       if (!missingAllowed) {
-        return err({ kind: "missing_not_representable", label: signal.label });
+        throw new EdfWriteError({ kind: "missing_not_representable", label: signal.label });
       }
 
       digital[i] = MISSING;
@@ -139,7 +142,7 @@ function digitize(
     }
   }
 
-  return ok(digital);
+  return digital;
 }
 
 // Every record ends with its Crc16 sample, which is the CRC-16/CCITT-FALSE of the record's other
@@ -160,14 +163,18 @@ function signRecords(bytes: Uint8Array, first: number, size: number): Uint8Array
 function recordCount<F extends EdfSignalFileType>(
   file: F,
   values: EdfSamples<DataLabel<F>>,
-): Result<number, EdfWriteError> {
+): number {
   const counts: { label: string; records: number }[] = [];
 
   for (const signal of dataSignals(file)) {
     const samples = values[signal.label];
 
     if (samples.length % signal.samplesPerRecord !== 0) {
-      return err({ kind: "partial_record", label: signal.label, samples: samples.length });
+      throw new EdfWriteError({
+        kind: "partial_record",
+        label: signal.label,
+        samples: samples.length,
+      });
     }
 
     counts.push({ label: signal.label, records: samples.length / signal.samplesPerRecord });
@@ -177,90 +184,88 @@ function recordCount<F extends EdfSignalFileType>(
   const expected = first?.records ?? 0;
   const uneven = counts.find(({ records }) => records !== expected);
 
-  return uneven === undefined ? ok(expected) : err({ kind: "uneven_signals", ...uneven, expected });
+  if (uneven !== undefined) {
+    throw new EdfWriteError({ kind: "uneven_signals", ...uneven, expected });
+  }
+
+  return expected;
 }
 
 /**
  * Writes a signal file (BRP, PLD, SAD, or STR) from physical values, one array per label.
- * docs/synthetic-data.md describes the rounding and how `NaN` is written.
+ * docs/synthetic-data.md describes the rounding and how `NaN` is written. Throws an
+ * `EdfWriteError` for values that the file can't store.
  */
 export function writeSignals<F extends EdfSignalFileType>(
   file: F,
   header: PerFileHeader,
   values: EdfSamples<DataLabel<F>>,
-): Result<Uint8Array, EdfWriteError> {
+): Uint8Array {
   const signals = dataSignals(file);
 
-  return recordCount(file, values)
-    .andThen((records) =>
-      Result.combine(signals.map((signal) => digitize(signal, values[signal.label]))).map(
-        (digital) => ({ records, digital }),
-      ),
-    )
-    .andThen(({ records, digital }) =>
-      writeHeader(file, header, records).map((headerBytes) => {
-        const bytes = new Uint8Array(headerBytes.length + records * recordBytes(file));
-        // Int16Array writes the host's byte order. EDF is little-endian, as are the hosts airway runs
-        // on. The header's length is a multiple of 256, so the data starts on a 2-byte boundary.
-        const samples = new Int16Array(bytes.buffer, headerBytes.length);
-        const stride = recordBytes(file) / 2;
+  const records = recordCount(file, values);
+  const digital = signals.map((signal) => digitize(signal, values[signal.label]));
+  const headerBytes = writeHeader(file, header, records);
+  const bytes = new Uint8Array(headerBytes.length + records * recordBytes(file));
+  // Int16Array writes the host's byte order. EDF is little-endian, as are the hosts that airway
+  // runs on. The header's length is a multiple of 256, so the data starts on a 2-byte boundary.
+  const samples = new Int16Array(bytes.buffer, headerBytes.length);
+  const stride = recordBytes(file) / 2;
 
-        bytes.set(headerBytes);
+  bytes.set(headerBytes);
 
-        // Each record holds every signal's next run of samples in header order. The trailing
-        // Crc16 is left at 0 for signRecords to fill.
-        for (let record = 0; record < records; record += 1) {
-          let offset = record * stride;
+  // Each record holds every signal's next run of samples in header order. The trailing Crc16 is
+  // left at 0 for signRecords to fill.
+  for (let record = 0; record < records; record += 1) {
+    let offset = record * stride;
 
-          for (const [i, { samplesPerRecord: per }] of signals.entries()) {
-            samples.set(digital[i]?.subarray(record * per, (record + 1) * per) ?? [], offset);
-            offset += per;
-          }
-        }
+    for (const [i, { samplesPerRecord: per }] of signals.entries()) {
+      samples.set(digital[i]?.subarray(record * per, (record + 1) * per) ?? [], offset);
+      offset += per;
+    }
+  }
 
-        return signRecords(bytes, headerBytes.length, recordBytes(file));
-      }),
-    );
+  return signRecords(bytes, headerBytes.length, recordBytes(file));
 }
 
 /**
  * Writes an EDF+D annotation file (EVE or CSL), one annotation per data record, as the machine
  * does. Each record starts with the timekeeping entry that EDF+ requires. The annotation follows,
- * padded with zeros, and the checksum ends the record.
+ * padded with zeros, and the checksum ends the record. Throws an `EdfWriteError` for values that
+ * the file can't store, such as a negative onset.
  */
 export function writeAnnotations(
   file: EdfAnnotationFileType,
   header: PerFileHeader,
   annotations: readonly EdfAnnotation[],
-): Result<Uint8Array, EdfWriteError> {
+): Uint8Array {
   const [annotationSignal] = file.signals;
   const capacity = 2 * (annotationSignal?.samplesPerRecord ?? 0);
   const records: Uint8Array[] = [];
 
   for (const annotation of annotations) {
     if (annotation.onset < 0) {
-      return err({ kind: "negative_onset", annotation });
+      throw new EdfWriteError({ kind: "negative_onset", annotation });
     }
 
     const text = `+0\x14\x14\0+${annotation.onset.toString()}\x15${annotation.duration.toString()}\x14${annotation.label}\x14\0`;
     const encoded = encoder.encode(text);
 
     if (encoded.length > capacity) {
-      return err({ kind: "annotation_too_long", annotation });
+      throw new EdfWriteError({ kind: "annotation_too_long", annotation });
     }
 
     records.push(encoded);
   }
 
-  return writeHeader(file, header, records.length).map((headerBytes) => {
-    const size = recordBytes(file);
-    const bytes = new Uint8Array(headerBytes.length + records.length * size);
+  const headerBytes = writeHeader(file, header, records.length);
+  const size = recordBytes(file);
+  const bytes = new Uint8Array(headerBytes.length + records.length * size);
 
-    bytes.set(headerBytes);
-    records.forEach((record, i) => {
-      bytes.set(record, headerBytes.length + i * size);
-    });
-
-    return signRecords(bytes, headerBytes.length, size);
+  bytes.set(headerBytes);
+  records.forEach((record, i) => {
+    bytes.set(record, headerBytes.length + i * size);
   });
+
+  return signRecords(bytes, headerBytes.length, size);
 }
