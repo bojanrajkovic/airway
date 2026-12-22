@@ -101,6 +101,8 @@ export function createPools(
       application_name: `airway-${name}`,
       // Without a timeout, an attempt to an unreachable host holds a pool slot until TCP times out.
       connectionTimeoutMillis,
+      // With pg's default of 10 seconds, most page loads would open new connections.
+      idleTimeoutMillis: 5 * 60_000,
       ...settings,
     });
     // pg emits this when an idle connection drops, and crashes the process if nothing listens. The
@@ -126,11 +128,12 @@ export function createPools(
     statement_timeout: timeoutMs,
     options: "-c search_path=derived",
   });
-  // Ingest holds 5 connections during an import: 1 for the advisory lock and 4 for night writes.
-  // Notes writes and query cancellation use the other 2.
-  const write = pool("write", 7);
-  const api = pool("api", 5, query(10_000));
-  const agent = pool("agent", 3, query(15_000));
+  // An import uses 5 connections: 1 for the advisory lock and 4 for night writes. A rebuild uses 6
+  // while it builds indexes and computes percentiles. Notes writes and query cancellation use the rest.
+  const write = pool("write", 10);
+  // One load of the trends page runs 5 queries at the same time.
+  const api = pool("api", 20, query(10_000));
+  const agent = pool("agent", 10, query(15_000));
 
   return {
     write: { pool: write, db: drizzle({ client: write }) },

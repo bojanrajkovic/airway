@@ -431,7 +431,7 @@ When the signal aborts, `QueryRunner.run` sends `select pg_cancel_backend($1)` t
 - An abort always returns `cancelled`, even when the statement finished before the cancel arrived.
 - If the signal has already aborted, `QueryRunner.run` returns `cancelled` without borrowing a connection. It also returns `cancelled` if the signal aborts while the call waits for a free connection. The pool can't withdraw a connection request, so `QueryRunner.run` releases the connection as soon as the pool provides it.
 - Postgres drops a cancel that arrives between statements, so `QueryRunner.run` checks the signal before each statement and skips the rest after an abort.
-- The cancel waits for a free connection on the write pool. While a rebuild holds every write connection, the cancel is delayed, and the statement timeout still ends the statement.
+- The cancel waits up to 5 seconds for a free connection from the write pool. If the wait times out, the statement runs until it finishes or reaches its statement timeout.
 
 ### Connections
 
