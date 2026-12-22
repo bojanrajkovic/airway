@@ -117,8 +117,14 @@ When the database is unavailable, `QueryRunner` throws instead, and the error's 
 
 To cancel a run, the caller aborts the `AbortSignal` that it passed to `QueryRunner.run`. `run` then returns `cancelled` at once and closes the connection that was running the statements. The `api` and `agent` pools set `client_connection_check_interval` to 1 second, so Postgres checks the connection every second while a statement runs. If airway has closed the connection, Postgres ends the statement. Without the setting, the statement would run until it finished or reached its timeout.
 
-- `QueryRunner.run` closes the connection instead of calling `pg_cancel_backend`, because `pg_cancel_backend` works only on the server that runs the statement. When a host name resolves to several servers, a second connection can reach a different server.
-- airway must connect to Postgres directly. A connection pooler can keep its Postgres connection open after airway disconnects, and Postgres would then keep running the statement.
+`QueryRunner.run` closes the connection instead of calling `pg_cancel_backend`, because `pg_cancel_backend` works only on the server that runs the statement. When a host name resolves to several servers, a second connection can reach a different server.
+
+### Connection poolers
+
+Connect airway to Postgres directly, because airway isn't tested with a connection pooler. PgBouncer conflicts with airway in two ways:
+
+- **Settings.** The `api` and `agent` pools send `statement_timeout` and `client_connection_check_interval` when they connect. By default, PgBouncer rejects a connection that sends either setting. If you list both settings in PgBouncer's `ignore_startup_parameters`, PgBouncer accepts the connection but ignores the settings. In that case, set them in Postgres, for example on the role. Without `client_connection_check_interval`, Postgres keeps running a cancelled statement until it finishes or times out.
+- **Transaction pooling.** Imports, rebuilds, and notes migrations hold a [session-level advisory lock](https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS). With transaction pooling, PgBouncer can run each of airway's transactions on a different Postgres connection, so the lock can't reliably stop two imports or rebuilds from running at the same time. If `DATABASE_URL` points to PgBouncer, use session pooling.
 
 ### Raw SQL
 

@@ -6,7 +6,7 @@ This page covers deploying and running airway, the rebuild command, and runbooks
 
 airway runs as one container from the published image, which is built only for `linux/amd64`. Before you deploy airway, set up:
 
-- **Postgres 19**, and a `DATABASE_URL` for a user that can create schemas. airway creates the `notes`, `drizzle`, and `derived` schemas itself. airway must connect to Postgres directly, not through a connection pooler ([Cancellation](query.md#cancellation)).
+- **Postgres 19**, and a `DATABASE_URL` for a user that can create schemas. airway creates the `notes`, `drizzle`, and `derived` schemas itself. Connect airway to Postgres directly, not through a connection pooler ([Connection poolers](query.md#connection-poolers)).
 - **A standby**, if you want one to answer queries. Set `DATABASE_READ_URL` to its URL. A standby that lags behind the primary can briefly return data from before the latest import. Until the standby has the `derived` tables, `/readyz` returns 503 with [`derived_unreadable`](#fix-unreadable-derived-tables).
 - **An auth proxy**, such as Pomerium, that passes a signed JWT whose `aud` and `iss` are the public hostname of each route ([Auth](auth.md)). Without a proxy, set `AIRWAY_AUTH=none`, and every request acts as the local author.
 - **The CPAP data folder**, mounted read-only at the path in `AIRWAY_CPAP_DATA_PATH`.
