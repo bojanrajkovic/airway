@@ -3,6 +3,7 @@ import type { Hono } from "hono";
 import { pino } from "pino";
 import { LogLevel, type Config } from "../../src/config.ts";
 import { errAsync } from "neverthrow";
+import { CpapFolder } from "../../src/cpap-folder.ts";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 import { HistoryModule } from "../../src/history/module.ts";
 import { createApp, type AppOptions } from "../../src/http/app.ts";
@@ -31,18 +32,27 @@ const CONFIG: Config = {
   auth: { mode: "none", author: { name: "Sam Rivera", email: "sam@example.test" } },
 };
 
-/** Holds the config, logger, and clock that a test passes to the class or module it builds. */
-export type TestCore = Pick<CoreModule, "config" | "logger" | "clock">;
+/**
+ * Holds the config, logger, clock, and CPAP data folder that a test passes to the class or module it
+ * builds.
+ */
+export type TestCore = Pick<CoreModule, "config" | "logger" | "clock" | "folder">;
 
 /** Holds the members of `NightPool` that tests use, `notReady` and `run`. */
 export type TestNightPool = Pick<NightPool, "notReady" | "run">;
 
-/** Returns a test core with a synthetic config, a silent logger, and a fixed clock. */
+/**
+ * Returns a test core with a synthetic config, a silent logger, a fixed clock, and a `CpapFolder`
+ * that reads the config's `cpapDataPath`.
+ */
 export function testCore(overrides: Partial<TestCore> = {}): TestCore {
+  const config = overrides.config ?? CONFIG;
+
   return {
-    config: CONFIG,
+    config,
     logger: pino({ level: "silent" }),
     clock: () => Temporal.Instant.from("2026-01-15T12:00:00Z"),
+    folder: new CpapFolder(config.cpapDataPath),
     ...overrides,
   };
 }

@@ -4,9 +4,8 @@ import type { DeviceRow } from "@airway/contract/derived/rows";
 import { FileChecksum } from "@airway/contract/derived/values";
 import { checkCompanion } from "@airway/edf/checksum";
 import { ATTR_AIRWAY_DEVICE_MODEL, ATTR_AIRWAY_FILE_CHECKSUM } from "../../attributes.ts";
-import type { Config } from "../../config.ts";
+import { isNotFound, type CpapFolder, type ReadFailed } from "../../cpap-folder.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
-import { isNotFound, readCpapFile, type ReadFailed } from "./read.ts";
 
 /** Reports an Identification.tgt that has no `#SRN` or no `#PNA` line. */
 export type IdentificationError = { kind: "missing_key"; key: "SRN" | "PNA" };
@@ -48,7 +47,7 @@ export function parseIdentification(bytes: Uint8Array): Result<DeviceRow, Identi
  * the CPAP data folder.
  */
 export class Identification {
-  constructor(private readonly config: Pick<Config, "cpapDataPath">) {}
+  constructor(private readonly folder: Pick<CpapFolder, "read">) {}
 
   /**
    * Reads Identification.tgt and Identification.crc, and returns the device row and the checksum
@@ -59,12 +58,14 @@ export class Identification {
   read(): ResultAsync<DeviceIdentification, ReadIdentificationError> {
     const span = currentSpan();
 
-    return readCpapFile(this.config, "Identification.tgt")
+    return this.folder
+      .read("Identification.tgt")
       .andThen((tgt) =>
         parseIdentification(tgt)
           .mapErr((error) => ({ ...error, path: "Identification.tgt" }))
           .asyncAndThen((device) =>
-            readCpapFile(this.config, "Identification.crc")
+            this.folder
+              .read("Identification.crc")
               .map((crc): FileChecksum => checkCompanion(tgt, crc))
               .orElse((error) =>
                 isNotFound(error.cause) ? okAsync(FileChecksum.Unchecked) : errAsync(error),

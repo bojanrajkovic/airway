@@ -1,14 +1,11 @@
-import { readdir, stat } from "node:fs/promises";
-import { join } from "node:path";
-import { ResultAsync } from "neverthrow";
-import pMap from "p-map";
+import { okAsync, Result, ResultAsync } from "neverthrow";
+import { pMapIterable } from "p-map";
 import { FileKind } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
 import { nightFileType, NightFileType } from "@airway/edf/airsense";
 import { ATTR_AIRWAY_FILES, ATTR_AIRWAY_SKIPPED } from "../../attributes.ts";
-import type { Config } from "../../config.ts";
+import type { CpapFolder, ReadFailed } from "../../cpap-folder.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
-import { readFailed, type ReadFailed } from "./read.ts";
 
 /**
  * Describes a file that ingest reads. `size`, `ctime`, and `mtime` come from one stat call. `path`
@@ -98,9 +95,11 @@ function nightOf(name: string): Temporal.PlainDate | null {
   }
 }
 
+type ScanFolder = Pick<CpapFolder, "stat" | "list">;
+
 /** Scans the CPAP data folder for the files that ingest reads. */
 export class FolderScanner {
-  constructor(private readonly config: Pick<Config, "cpapDataPath">) {}
+  constructor(private readonly folder: ScanFolder) {}
 
   /**
    * Lists the files that ingest reads in the CPAP data folder, each with its .crc file:
@@ -121,9 +120,8 @@ export class FolderScanner {
   @Traced()
   scan(): ResultAsync<Scan, ScanError> {
     const span = currentSpan();
-    const root = this.config.cpapDataPath;
 
-    return ResultAsync.fromPromise(walk(root), readFailed(root)).map((scan) => {
+    return walk(this.folder).map((scan) => {
       span.setAttribute(ATTR_AIRWAY_FILES, scan.files.length);
       for (const reason of valuesOf(SkipReason)) {
         span.setAttribute(ATTR_AIRWAY_SKIPPED(reason), scan.skipped[reason]);
@@ -148,89 +146,127 @@ const noneSkipped = (): Skipped => ({
   [SkipReason.Folder]: 0,
 });
 
-async function scanned(
-  root: string,
+/** Joins `scans` into one, with their files in order and their skip counts added up. */
+function joinScans(scans: readonly Scan[]): Scan {
+  const skipped = noneSkipped();
+
+  for (const scan of scans) {
+    for (const reason of valuesOf(SkipReason)) {
+      skipped[reason] += scan.skipped[reason];
+    }
+  }
+
+  return { files: scans.flatMap(({ files }) => files), skipped };
+}
+
+const scanned = (
+  cpapFolder: ScanFolder,
   path: string,
   kind: ScannedFile["kind"],
   night: Temporal.PlainDate | null,
-): Promise<ScannedFile> {
-  const stats = await stat(join(root, path), { bigint: true });
-
-  return {
+): ResultAsync<ScannedFile, ScanError> =>
+  cpapFolder.stat(path).map((stats) => ({
     path,
     kind,
     night,
     size: Number(stats.size),
     ctime: Temporal.Instant.fromEpochNanoseconds(stats.ctimeNs),
     mtime: Temporal.Instant.fromEpochNanoseconds(stats.mtimeNs),
-  };
-}
+  }));
 
 /** Scans one night's DATALOG folder. Returns its files in the order that `readdir` lists them. */
-async function walkNight(root: string, folder: string, night: Temporal.PlainDate): Promise<Scan> {
-  const skipped = noneSkipped();
-  const files: Promise<ScannedFile>[] = [];
+const walkNight = (
+  cpapFolder: ScanFolder,
+  path: string,
+  night: Temporal.PlainDate,
+): ResultAsync<Scan, ScanError> =>
+  cpapFolder.list(path).andThen((entries) => {
+    const skipped = noneSkipped();
+    const files: ResultAsync<ScannedFile, ScanError>[] = [];
 
-  for (const entry of await readdir(join(root, "DATALOG", folder), { withFileTypes: true })) {
-    const name = entry.isFile() ? entry.name : "";
-    const kind = nightFileKind(name);
+    for (const entry of entries) {
+      const name = entry.isFile() ? entry.name : "";
+      const kind = nightFileKind(name);
 
-    if (kind === undefined) {
-      skipped[skipReason(name) ?? SkipReason.Other]++;
-    } else {
-      files.push(scanned(root, `DATALOG/${folder}/${entry.name}`, kind, night));
-    }
-  }
-
-  return { files: await Promise.all(files), skipped };
-}
-
-async function walk(root: string): Promise<Scan> {
-  const scan: Scan = { files: [], skipped: noneSkipped() };
-  let hasDatalog = false;
-
-  for (const entry of await readdir(root, { withFileTypes: true })) {
-    const kind = entry.isFile() ? ROOT_FILES[entry.name] : undefined;
-
-    if (kind !== undefined) {
-      scan.files.push(await scanned(root, entry.name, kind, null));
-    } else if (entry.name === "DATALOG" && entry.isDirectory()) {
-      hasDatalog = true;
-    } else {
-      scan.skipped[SkipReason.Other]++;
-    }
-  }
-
-  // The scan treats a missing DATALOG folder as empty.
-  const folders = hasDatalog ? await readdir(join(root, "DATALOG"), { withFileTypes: true }) : [];
-  const nights = folders.flatMap((folder) => {
-    const night = folder.isDirectory() ? nightOf(folder.name) : null;
-
-    if (night === null) {
-      scan.skipped[SkipReason.Folder]++;
-
-      return [];
+      if (kind === undefined) {
+        skipped[skipReason(name) ?? SkipReason.Other]++;
+      } else {
+        files.push(scanned(cpapFolder, `${path}/${entry.name}`, kind, night));
+      }
     }
 
-    return [{ folder: folder.name, night }];
+    return ResultAsync.combine(files).map((found) => ({ files: found, skipped }));
   });
 
-  // `pMap` returns one scan per folder, in the order of `nights`.
-  const scans = await pMap(
+type NightFolder = { path: string; night: Temporal.PlainDate };
+
+/** Scans the night folders in order, and stops at the first one that it can't read. */
+async function scanNights(
+  cpapFolder: ScanFolder,
+  nights: readonly NightFolder[],
+): Promise<Result<Scan[], ScanError>> {
+  const scans: Result<Scan, ScanError>[] = [];
+
+  for await (const scan of pMapIterable(
     nights,
-    async ({ folder, night }) => await walkNight(root, folder, night),
-    {
-      concurrency: CONCURRENT_FOLDERS,
-    },
-  );
+    async ({ path, night }) => await walkNight(cpapFolder, path, night),
+    { concurrency: CONCURRENT_FOLDERS },
+  )) {
+    scans.push(scan);
 
-  for (const { files, skipped } of scans) {
-    scan.files.push(...files);
-
-    for (const reason of valuesOf(SkipReason)) {
-      scan.skipped[reason] += skipped[reason];
+    if (scan.isErr()) {
+      break;
     }
   }
 
-  return scan;
+  return Result.combine(scans);
 }
+
+/** Scans every night folder in DATALOG, and counts the entries that aren't night folders. */
+const walkNights = (cpapFolder: ScanFolder): ResultAsync<Scan, ScanError> =>
+  cpapFolder.list("DATALOG").andThen((entries) => {
+    const skipped = noneSkipped();
+    const nights = entries.flatMap((entry): NightFolder[] => {
+      const night = entry.isDirectory() ? nightOf(entry.name) : null;
+
+      if (night === null) {
+        skipped[SkipReason.Folder]++;
+
+        return [];
+      }
+
+      return [{ path: `DATALOG/${entry.name}`, night }];
+    });
+
+    return new ResultAsync(scanNights(cpapFolder, nights)).map((scans) =>
+      joinScans([{ files: [], skipped }, ...scans]),
+    );
+  });
+
+const walk = (cpapFolder: ScanFolder): ResultAsync<Scan, ScanError> =>
+  cpapFolder.list(".").andThen((entries) => {
+    const skipped = noneSkipped();
+    const files: ResultAsync<ScannedFile, ScanError>[] = [];
+    let hasDatalog = false;
+
+    for (const entry of entries) {
+      const kind = entry.isFile() ? ROOT_FILES[entry.name] : undefined;
+
+      if (kind !== undefined) {
+        files.push(scanned(cpapFolder, entry.name, kind, null));
+      } else if (entry.name === "DATALOG" && entry.isDirectory()) {
+        hasDatalog = true;
+      } else {
+        skipped[SkipReason.Other]++;
+      }
+    }
+
+    return ResultAsync.combine(files).andThen((found) => {
+      const root: Scan = { files: found, skipped };
+
+      // The scan treats a missing DATALOG folder as empty.
+      return hasDatalog
+        ? walkNights(cpapFolder).map((nights) => joinScans([root, nights]))
+        : okAsync(root);
+    });
+  });

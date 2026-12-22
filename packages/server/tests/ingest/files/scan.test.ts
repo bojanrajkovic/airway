@@ -1,14 +1,16 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { errAsync } from "neverthrow";
 import { describe, expect, it } from "vitest";
 import { FileKind } from "@airway/contract/derived/values";
+import { CpapFolder, readFailed } from "../../../src/cpap-folder.ts";
 import { FolderScanner, type Scan, SkipReason } from "../../../src/ingest/files/scan.ts";
 import { syntheticFolder, writeFolder } from "../../support/cpap-folder.ts";
 
 const byText = (a: string, b: string): number => a.localeCompare(b);
 
 async function scan(root: string): Promise<Scan> {
-  return (await new FolderScanner({ cpapDataPath: root }).scan())._unsafeUnwrap();
+  return (await new FolderScanner(new CpapFolder(root)).scan())._unsafeUnwrap();
 }
 
 describe("FolderScanner.scan", () => {
@@ -83,12 +85,54 @@ describe("FolderScanner.scan", () => {
   });
 
   it("fails when the CPAP data folder can't be read", async () => {
-    const result = await new FolderScanner({ cpapDataPath: "/nonexistent/cpap-data" }).scan();
+    const result = await new FolderScanner(new CpapFolder("/nonexistent/cpap-data")).scan();
 
     expect(result._unsafeUnwrapErr()).toMatchObject({
       kind: "read_failed",
-      path: "/nonexistent/cpap-data",
+      path: ".",
       cause: { code: "ENOENT" },
     });
+  });
+
+  it("fails with the path of a night folder that can't be read", async () => {
+    const files = syntheticFolder(2);
+    const root = await writeFolder(files);
+    const night = files.find(({ path }) => path.startsWith("DATALOG/"))?.path.slice(0, 16) ?? "";
+    await chmod(join(root, night), 0o000);
+
+    const result = await new FolderScanner(new CpapFolder(root)).scan();
+    // Vitest can't remove a folder that it can't read.
+    await chmod(join(root, night), 0o755);
+
+    expect(result._unsafeUnwrapErr()).toMatchObject({
+      kind: "read_failed",
+      path: night,
+      cause: { code: "EACCES" },
+    });
+  });
+
+  it("stops scanning night folders after a read fails", async () => {
+    const root = await writeFolder([]);
+    const first = Temporal.PlainDate.from("2030-01-01");
+    for (let days = 0; days < 100; days++) {
+      const night = first.add({ days }).toString().replaceAll("-", "");
+      await mkdir(join(root, "DATALOG", night), { recursive: true });
+    }
+
+    const folder = new CpapFolder(root);
+    const listed: string[] = [];
+    const result = await new FolderScanner({
+      stat: (path) => folder.stat(path),
+      list: (path) => {
+        listed.push(path);
+
+        return path.startsWith("DATALOG/")
+          ? errAsync(readFailed(path)(new Error("synthetic failure")))
+          : folder.list(path);
+      },
+    }).scan();
+
+    expect(result._unsafeUnwrapErr().kind).toBe("read_failed");
+    expect(listed.length).toBeLessThan(50);
   });
 });

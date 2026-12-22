@@ -26,7 +26,7 @@ export class ChannelModule {
   readonly runs: RunService;
 
   constructor(
-    { config, logger, clock }: Pick<CoreModule, "config" | "logger" | "clock">,
+    { config, logger, clock, folder }: Pick<CoreModule, "config" | "logger" | "clock" | "folder">,
     pools: Pick<Pools, QueryPool | "write">,
     { links }: Pick<LinksModule, "links">,
     { history }: Pick<HistoryModule, "history">,
@@ -41,7 +41,7 @@ export class ChannelModule {
       cutoff: config.dataMissingCutoff,
     });
     this.imported = new ImportedDataService(runner);
-    this.waveform = new WaveformService(runner, config, logger);
+    this.waveform = new WaveformService(runner, folder, config, logger);
     this.findings = new FindingsService(pools.write.db, links, this.query, clock, logger, channel);
     this.runs = new RunService({ query: this.query, sql: this.sql, links, history }, channel);
   }

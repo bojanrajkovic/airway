@@ -6,6 +6,7 @@ import { EdgeCaseName } from "@airway/synthetic/cases";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { pino } from "pino";
 import { beforeEach, describe, expect, it } from "vitest";
+import { CpapFolder } from "../../../src/cpap-folder.ts";
 import type { SeenFile } from "../../../src/ingest/files/readiness.ts";
 import { FolderScanner, type ScannedFile } from "../../../src/ingest/files/scan.ts";
 import {
@@ -31,10 +32,10 @@ const silent = pino({ level: "silent" });
 type Steps = { scanner: FolderScanner; versions: FileVersions };
 
 const stepsFor = (root: string, logger: Logger = silent): Steps => ({
-  scanner: new FolderScanner({ cpapDataPath: root }),
+  scanner: new FolderScanner(new CpapFolder(root)),
   versions: new FileVersions(
-    { cpapDataPath: root },
-    new EdfFiles({ cpapDataPath: root }, logger),
+    new CpapFolder(root),
+    new EdfFiles(new CpapFolder(root), logger),
     logger,
   ),
 });

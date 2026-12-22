@@ -1,7 +1,6 @@
 // Reads EDF files from the CPAP data folder and runs each read in its own span. @airway/edf
 // parses the bytes.
-import { open, type FileHandle } from "node:fs/promises";
-import { join } from "node:path";
+import type { FileHandle } from "node:fs/promises";
 import type { Attributes, Span } from "@opentelemetry/api";
 import { errAsync, okAsync, ResultAsync, type Result } from "neverthrow";
 import type { FileRow } from "@airway/contract/derived/rows";
@@ -39,10 +38,9 @@ import {
   ATTR_EDF_WARNING_KIND,
   ATTR_EDF_WARNING_STARTDATE,
 } from "../../attributes.ts";
-import type { Config } from "../../config.ts";
+import { isNotFound, readFailed, type CpapFolder, type ReadFailed } from "../../cpap-folder.ts";
 import type { Logger } from "../../logger.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
-import { isNotFound, readCpapFile, readFailed, type ReadFailed } from "./read.ts";
 
 /**
  * Reports why a file in the CPAP data folder couldn't be read or parsed. `path` is the file's path
@@ -137,12 +135,13 @@ export type CheckedFile<T> = { file: T; check: FileCheck };
 // Reads the .crc beside the EDF file at `path`. Returns null when the file has no .crc, and an
 // error with the .crc's path when it can't read the .crc.
 function readCompanion(
-  config: Pick<Config, "cpapDataPath">,
+  folder: Pick<CpapFolder, "read">,
   path: string,
 ): ResultAsync<Uint8Array | null, EdfFileError> {
   const crcPath = path.replace(/\.edf$/v, ".crc");
 
-  return readCpapFile(config, crcPath)
+  return folder
+    .read(crcPath)
     .map((bytes): Uint8Array | null => bytes)
     .orElse((error) => (isNotFound(error.cause) ? okAsync(null) : errAsync(error)));
 }
@@ -155,7 +154,7 @@ export class EdfFiles {
   private readonly log: Logger;
 
   constructor(
-    private readonly config: Pick<Config, "cpapDataPath">,
+    private readonly folder: Pick<CpapFolder, "read" | "open">,
     logger: Logger,
   ) {
     this.log = logger.child({ module: "EdfFiles" });
@@ -173,10 +172,8 @@ export class EdfFiles {
     const span = currentSpan();
     span.setAttribute(ATTR_AIRWAY_FILE_PATH, path);
 
-    return ResultAsync.fromPromise(
-      open(join(this.config.cpapDataPath, path), "r"),
-      readFailed(path),
-    )
+    return this.folder
+      .open(path)
       .andThen((handle) => closeAfter(handle, headerFromHandle(handle, path)))
       .map((file) => {
         span.setAttributes({
@@ -227,14 +224,15 @@ export class EdfFiles {
     const span = currentSpan();
     span.setAttribute(ATTR_AIRWAY_FILE_PATH, path);
 
-    return readCpapFile(this.config, path)
+    return this.folder
+      .read(path)
       .andThen((bytes) =>
         readEdf(bytes, type, labels)
           .map((file) => ({ bytes, file }))
           .mapErr(withPath(path)),
       )
       .andThen(({ bytes, file }) =>
-        readCompanion(this.config, path).map((crc) => ({
+        readCompanion(this.folder, path).map((crc) => ({
           file,
           check: {
             path,

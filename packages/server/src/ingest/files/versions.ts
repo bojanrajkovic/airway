@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { ResultAsync } from "neverthrow";
 import pMap from "p-map";
 import type { FileRow } from "@airway/contract/derived/rows";
@@ -13,7 +11,7 @@ import {
   ATTR_AIRWAY_FILE_PATH,
 } from "../../attributes.ts";
 import type { Logger } from "../../logger.ts";
-import type { Config } from "../../config.ts";
+import type { CpapFolder, ReadFailed } from "../../cpap-folder.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
 import type { EdfFiles } from "./edf.ts";
 import { checkReadiness, type HeaderRead, type RejectReason, type SeenFile } from "./readiness.ts";
@@ -44,8 +42,6 @@ export type FileStates = {
   unchanged: UnchangedFile[];
 };
 
-type HashError = { kind: "hash_failed"; path: string; cause: unknown };
-
 type Checked =
   | { state: "ready"; file: ReadyFile }
   | { state: "unchanged"; file: UnchangedFile }
@@ -61,7 +57,7 @@ export class FileVersions {
   private readonly log: Logger;
 
   constructor(
-    private readonly config: Pick<Config, "cpapDataPath">,
+    private readonly folder: Pick<CpapFolder, "read">,
     private readonly edf: Pick<EdfFiles, "readHeader">,
     logger: Logger,
   ) {
@@ -262,15 +258,13 @@ export class FileVersions {
    * rebuild hashes every file on the card.
    */
   @Traced()
-  private hash(path: string): ResultAsync<string, HashError> {
+  private hash(path: string): ResultAsync<string, ReadFailed> {
     currentSpan().setAttribute(ATTR_AIRWAY_FILE_PATH, path);
 
-    return ResultAsync.fromPromise(
-      readFile(join(this.config.cpapDataPath, path))
-        .then(async (bytes) => await crypto.subtle.digest("SHA-256", bytes))
-        .then((digest) => Buffer.from(digest).toString("hex")),
-      (cause): HashError => ({ kind: "hash_failed", path, cause }),
-    );
+    return this.folder
+      .read(path)
+      .map(async (bytes) => await crypto.subtle.digest("SHA-256", bytes))
+      .map((digest) => Buffer.from(digest).toString("hex"));
   }
 }
 

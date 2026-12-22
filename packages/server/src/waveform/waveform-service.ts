@@ -21,8 +21,8 @@ import {
   ATTR_AIRWAY_WAVEFORM_SESSIONS,
   ATTR_AIRWAY_WAVEFORM_UNCHANGED,
 } from "../attributes.ts";
-import { isNotFound, readCpapFile, type ReadFailed } from "../ingest/files/read.ts";
 import type { Config } from "../config.ts";
+import { isNotFound, type CpapFolder, type ReadFailed } from "../cpap-folder.ts";
 import type { Logger } from "../logger.ts";
 import type { QueryRunner, RunError } from "../query/run.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
@@ -179,7 +179,8 @@ export class WaveformService {
 
   constructor(
     private readonly runner: QueryRunner,
-    private readonly config: Pick<Config, "cpapDataPath" | "publicUrl">,
+    private readonly folder: Pick<CpapFolder, "read">,
+    private readonly config: Pick<Config, "publicUrl">,
     logger: Logger,
   ) {
     this.logger = logger.child({ module: "WaveformService" });
@@ -206,7 +207,8 @@ export class WaveformService {
     });
 
     const read = ({ path, kind, size }: RecordingFile): ResultAsync<Recording, RecordingsError> =>
-      readCpapFile(this.config, path)
+      this.folder
+        .read(path)
         .mapErr((error): RecordingsError => {
           if (isNotFound(error.cause)) {
             return { kind: "file_changed", path };
