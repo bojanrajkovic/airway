@@ -3,9 +3,14 @@ import { createRequire } from "node:module";
 import { test } from "@airway/testing/postgres";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { SpanKind } from "@opentelemetry/api";
+import { sql } from "drizzle-orm";
+import { DrizzleQueryError } from "drizzle-orm/errors";
+import { DatabaseError } from "pg";
 import { pino } from "pino";
 import { afterEach, beforeAll, describe, expect } from "vitest";
+import { driverError } from "../../src/db/failure.ts";
 import { createPools, type Pools } from "../../src/db/pools.ts";
+import { ConnectionFailed, errorKind } from "../../src/db/query.ts";
 import { instrumentations } from "../../src/instrument.ts";
 
 const { spans } = inMemoryTelemetry({ instrumentations: await instrumentations() });
@@ -21,9 +26,13 @@ type Settings = { timeout: string; path: string };
 let pools: Pools | undefined = undefined;
 
 /** Clears the spans that creating the test's database recorded, then creates pools on it. */
-function poolsFor(databaseUrl: string): Pools {
+function poolsFor(databaseUrl: string, options?: { connectionTimeoutMillis: number }): Pools {
   spans.reset();
-  pools = createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, pino({ level: "silent" }));
+  pools = createPools(
+    { databaseUrl, readDatabaseUrl: databaseUrl },
+    pino({ level: "silent" }),
+    options,
+  );
 
   return pools;
 }
@@ -104,6 +113,96 @@ describe("createPools", () => {
     const { rows } = await write.db.execute<{ one: number }>("select 1 as one");
 
     expect(rows).toEqual([{ one: 1 }]);
+  });
+});
+
+/** Returns the error that `work` rejects with. */
+const failureOf = async (work: Promise<unknown>): Promise<unknown> =>
+  await work.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+
+describe("ConnectionFailed", () => {
+  // Port 1 is closed, so the OS refuses the connection.
+  const CLOSED = "postgres://airway@127.0.0.1:1/airway";
+  const refused = { reason: "connect_failed", cause: { code: "ECONNREFUSED" } };
+
+  test.for<[string, (write: Pools["write"]) => Promise<unknown>]>([
+    ["pool.query", async ({ pool }) => await pool.query("select 1")],
+    ["pool.connect", async ({ pool }) => await pool.connect()],
+    [
+      "a Drizzle transaction",
+      async ({ db }) => await db.transaction(async (tx) => await tx.execute("select 1")),
+    ],
+  ])("%s fails with ConnectionFailed when the database refuses the connection", async ([, run]) => {
+    const { write } = poolsFor(CLOSED);
+
+    const error = await failureOf(run(write));
+
+    expect(error).toBeInstanceOf(ConnectionFailed);
+    expect(error).toMatchObject(refused);
+  });
+
+  test("a Drizzle select fails with a DrizzleQueryError whose cause is ConnectionFailed", async () => {
+    const { write } = poolsFor(CLOSED);
+
+    const error = await failureOf(write.db.select({ one: sql`1` }).from(sql`pg_class`));
+
+    expect(error).toBeInstanceOf(DrizzleQueryError);
+    expect(driverError(error)).toBeInstanceOf(ConnectionFailed);
+    expect(driverError(error)).toMatchObject(refused);
+  });
+
+  test("reports no_free_connection when a call times out while callers hold every connection", async ({
+    databaseUrl,
+  }) => {
+    const { api } = poolsFor(databaseUrl, { connectionTimeoutMillis: 100 });
+    api.options.max = 1;
+    await api.query("select 1");
+    const client = await api.connect();
+
+    const waits = await Promise.all([failureOf(api.connect()), failureOf(api.query("select 1"))]);
+    client.release();
+
+    for (const error of waits) {
+      expect(error).toBeInstanceOf(ConnectionFailed);
+      expect(error).toMatchObject({ reason: "no_free_connection", message: "no free connection" });
+    }
+
+    expect((await api.query("select 1 as one")).rows).toEqual([{ one: 1 }]);
+  });
+
+  test("reports connect_failed when connection attempts to an unreachable database fill the pool", async () => {
+    const { api } = poolsFor(CLOSED);
+    api.options.max = 1;
+
+    const waits = await Promise.all(
+      Array.from({ length: 3 }, async () => await failureOf(api.connect())),
+    );
+
+    expect(waits).toMatchObject([refused, refused, refused]);
+  });
+});
+
+describe("errorKind", () => {
+  test("returns unavailable when the connection drops during a Drizzle transaction", async ({
+    databaseUrl,
+  }) => {
+    const { write } = poolsFor(databaseUrl);
+
+    const error = await failureOf(
+      write.db.transaction(
+        async (tx) => await tx.execute("select pg_terminate_backend(pg_backend_pid())"),
+      ),
+    );
+
+    // The `select` fails with 57P01. Drizzle then runs `rollback` on the closed connection. The
+    // rollback fails with a plain `Error` from pg, and Drizzle throws that error instead of the
+    // 57P01 error.
+    expect(driverError(error)).not.toBeInstanceOf(DatabaseError);
+    expect(driverError(error)).toBeInstanceOf(Error);
+    expect(errorKind(error)).toBe("unavailable");
   });
 });
 

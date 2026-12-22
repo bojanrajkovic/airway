@@ -409,7 +409,11 @@ When a call fails, `QueryRunner.run` logs the error once and returns a `RunError
 | `sql_error` | Postgres rejected or failed a statement. The error has Postgres's message. | info |
 | `timeout` | A statement ran past the pool's `statement_timeout`. | warn |
 | `cancelled` | The caller's signal aborted. | info |
-| `unavailable` | The pool couldn't provide a connection, the connection dropped, Postgres ended the session, or a standby cancelled the query so that it could keep replaying changes from the primary. | error |
+| `unavailable` | The pool couldn't provide a connection, the connection dropped, Postgres ended the session, Postgres ran out of connection slots, or a standby cancelled the query so that it could keep replaying changes from the primary. | error |
+
+The log message for `unavailable` is `no free connection` when the call [timed out](server.md#database-pools) while other callers held every connection in the pool. Otherwise, the message is `database unavailable`.
+
+When a statement runs out of memory or disk space, `QueryRunner.run` returns `sql_error`, because one heavy query can cause the failure. The `sql_error` includes Postgres's message, which an agent needs to fix the query.
 
 A value that its type can't represent, such as an `infinity` timestamp or an `int8` past 2^53, is a `sql_error` with the parser's message. Casting the column to `text` returns the value as text.
 

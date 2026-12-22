@@ -93,7 +93,23 @@ describe("HistogramMetric.time", () => {
     expect(recorded[0]?.value).toMatchObject({ count: 1 });
   });
 
-  it("rethrows an error from fn without recording a duration", async () => {
+  it("rethrows an error from fn and records the duration with the attributes that failed returns", async () => {
+    await points("airway.test.duration");
+
+    await expect(
+      histogram.time(
+        async () => await Promise.reject(new TypeError("boom")),
+        () => ({}),
+        (error) => ({ [ATTR_ERROR_TYPE]: error instanceof TypeError ? "TypeError" : "other" }),
+      ),
+    ).rejects.toThrow("boom");
+
+    const recorded = await points("airway.test.duration");
+    expect(recorded.map(({ attributes }) => attributes)).toEqual([{ "error.type": "TypeError" }]);
+    expect(recorded[0]?.value).toMatchObject({ count: 1 });
+  });
+
+  it("rethrows an error from fn without recording a duration when the caller doesn't pass failed", async () => {
     await points("airway.test.duration");
 
     await expect(

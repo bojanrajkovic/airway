@@ -2,6 +2,7 @@ import { DrizzleQueryError } from "drizzle-orm/errors";
 import { DatabaseError } from "pg";
 import { describe, expect, it } from "vitest";
 import { databaseFailure } from "../../src/db/failure.ts";
+import { ConnectionFailed } from "../../src/db/query.ts";
 
 const wrapped = (cause: Error): DrizzleQueryError =>
   new DrizzleQueryError("insert into notes", ["synthetic body"], cause);
@@ -19,6 +20,20 @@ describe("databaseFailure", () => {
       code: "23514",
       constraint: "notes_body",
       message: "violates a check constraint",
+    });
+  });
+
+  it("includes the socket error that made a pool's connection fail", () => {
+    const refused = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:5432"), {
+      code: "ECONNREFUSED",
+    });
+
+    expect(
+      databaseFailure(wrapped(new ConnectionFailed("connect_failed", { cause: refused }))),
+    ).toEqual({
+      name: "ConnectionFailed",
+      message: "database connection failed",
+      cause: { name: "Error", code: "ECONNREFUSED", message: refused.message },
     });
   });
 

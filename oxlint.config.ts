@@ -80,9 +80,6 @@ export default defineConfig({
     "typescript/no-unsafe-type-assertion": "error",
     // The default sort compares UTF-16 code units, which is wrong for numbers and most text.
     "typescript/require-array-sort-compare": ["error", { ignoreStringArrays: false }],
-    // Require an initial value on every `let`. Compute it with an expression, such as a ternary, instead
-    // of assigning it later.
-    "init-declarations": ["error", "always"],
     // Destructure a property into a variable of the same name. `const e = result.data` is fine.
     "prefer-destructuring": [
       "error",

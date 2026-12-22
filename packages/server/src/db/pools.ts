@@ -6,6 +6,7 @@ import type { Cell } from "@airway/contract/api/query";
 import type { SqlKind } from "@airway/contract/api/sql";
 import type { Config } from "../config.ts";
 import type { Logger } from "../logger.ts";
+import { ConnectionFailed } from "./query.ts";
 
 /**
  * Parses an int8 as a number. Throws on a value past 2^53, such as a corrupt counter, instead of
@@ -66,6 +67,48 @@ export const cellTypes: pg.CustomTypesConfig = {
 /** Returns the kind of a result column from its type OID. A type outside `TYPES` is text. */
 export const kindOf = (oid: number): SqlKind => TYPES.get(oid)?.kind ?? "text";
 
+/**
+ * Throws `ConnectionFailed` when the pool can't provide a connection. `pool.query` calls `connect`
+ * with a callback and other callers await its promise, so `connect` wraps the error in both forms.
+ */
+class Pool extends pg.Pool {
+  // The number of connections that callers hold. `totalCount - idleCount` also includes connections
+  // that the pool is still opening, and those can fill the pool when the database is down.
+  private held = 0;
+
+  constructor(config: pg.PoolConfig) {
+    super(config);
+    this.on("acquire", () => {
+      this.held += 1;
+    });
+    this.on("release", () => {
+      this.held -= 1;
+    });
+  }
+
+  override connect(): Promise<pg.PoolClient>;
+  override connect(callback: ConnectCallback): void;
+  override connect(callback?: ConnectCallback): Promise<pg.PoolClient> | void {
+    if (callback === undefined) {
+      return super.connect().catch((cause: unknown) => {
+        throw this.failure(cause);
+      });
+    }
+
+    super.connect((error, client, done) => {
+      callback(error === undefined ? undefined : this.failure(error), client, done);
+    });
+  }
+
+  private failure(cause: unknown): ConnectionFailed {
+    const busy = this.held >= this.options.max;
+
+    return new ConnectionFailed(busy ? "no_free_connection" : "connect_failed", { cause });
+  }
+}
+
+type ConnectCallback = Parameters<pg.Pool["connect"]>[0];
+
 /** Holds the write pool and a Drizzle database that runs its statements on that pool. */
 export type WriteDatabase = { pool: pg.Pool; db: NodePgDatabase };
 
@@ -93,7 +136,7 @@ export function createPools(
   const log = logger.child({ module: "db" });
 
   function pool(name: string, max: number, settings: pg.PoolConfig = {}): pg.Pool {
-    const created = new pg.Pool({
+    const created = new Pool({
       connectionString: config.databaseUrl,
       max,
       types,
