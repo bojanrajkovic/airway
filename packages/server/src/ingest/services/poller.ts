@@ -1,14 +1,14 @@
 // Polls the CPAP data folder and imports what changed into derived.
 import { DERIVED_VERSION } from "@airway/derived/ddl";
-import { err, ok, type ResultAsync, type Result } from "neverthrow";
+import { err, ok, ResultAsync, type Result } from "neverthrow";
 import type pg from "pg";
 import { ATTR_AIRWAY_INGEST_POLL_OUTCOME } from "../../attributes.ts";
 import { withAdvisoryLock, type LockFailure } from "../../db/lock.ts";
-import { query, type QueryError } from "../../db/query.ts";
+import { thrown, type ThrownError } from "../../db/query.ts";
 import type { Logger } from "../../logger.ts";
 import { GaugeMetric } from "../../metrics.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
-import type { Importer, ImportError, ImportSummary, PollState } from "./import.ts";
+import type { Importer, ImportSummary, PollState } from "./import.ts";
 import { readMeta, type StoredMeta } from "../tables/meta.ts";
 import type { ImportedFile } from "../files/versions.ts";
 
@@ -18,7 +18,7 @@ export const POLL_INTERVAL = Temporal.Duration.from({ minutes: 5 });
 export const LOCK_RETRY_INTERVAL = Temporal.Duration.from({ seconds: 10 });
 
 type UnusableDerived = { kind: "version_mismatch"; stored: number } | { kind: "derived_empty" };
-type PollError = ImportError | QueryError | LockFailure | UnusableDerived;
+type PollError = ThrownError | LockFailure | UnusableDerived;
 type StepError = Exclude<PollError, { kind: "lock_unavailable" } | UnusableDerived>;
 
 /**
@@ -74,22 +74,26 @@ export function pollOutcome(
       return { kind: summary.failed.length === 0 ? "ok" : "failed", summary };
     })
     .orElse((error): Result<PollOutcome, StepError> => {
+      if ("cause" in error) {
+        return err(error);
+      }
+
       if (error.kind === "lock_unavailable") {
         return ok({ kind: "skipped" });
       }
 
-      return error.kind === "version_mismatch" || error.kind === "derived_empty"
-        ? ok(error)
-        : err(error);
+      return ok(error);
     });
 }
 
 // Reads size as float8, because pg returns a bigint column as a string.
-const importedVersions = (client: pg.ClientBase): ResultAsync<ImportedFile[], QueryError> =>
-  query<ImportedFile>(
-    client,
+async function importedVersions(client: pg.ClientBase): Promise<ImportedFile[]> {
+  const { rows } = await client.query<ImportedFile>(
     "select path, size::float8 as size, sha256, ctime from derived.files",
-  ).map(({ rows }) => rows);
+  );
+
+  return rows;
+}
 
 /**
  * Imports what changed in the CPAP data folder into derived, one poll per call to `poll()`. Between
@@ -135,20 +139,23 @@ export class Poller {
 
     return pollOutcome(
       withAdvisoryLock(this.write, { kind: "try" }, (client) =>
-        readMeta(client)
+        ResultAsync.fromPromise(readMeta(client), thrown)
           .andThen(checkMeta)
-          .andThen(() => importedVersions(client))
+          .andThen(() => ResultAsync.fromPromise(importedVersions(client), thrown))
           .andThen((imported) =>
-            this.importer.importFolder(
-              {
-                schema: "derived",
-                client,
-                pool: this.write,
-                imported,
-                state: this.state,
-                now,
-              },
-              pollLogger,
+            ResultAsync.fromPromise(
+              this.importer.importFolder(
+                {
+                  schema: "derived",
+                  client,
+                  pool: this.write,
+                  imported,
+                  state: this.state,
+                  now,
+                },
+                pollLogger,
+              ),
+              thrown,
             ),
           ),
       ),
@@ -165,7 +172,7 @@ export class Poller {
         return outcome;
       })
       .mapErr((error) => {
-        log.warn({ error }, "poll failed");
+        log.warn({ err: error.cause }, "poll failed");
 
         return error;
       });

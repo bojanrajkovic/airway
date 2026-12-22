@@ -1,6 +1,5 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { errAsync, ResultAsync } from "neverthrow";
 import pg from "pg";
 import { expect, onTestFinished } from "vitest";
 import { z } from "zod";
@@ -8,8 +7,14 @@ import { FileKind } from "@airway/contract/derived/values";
 import { derivedIndexes, derivedKeys, derivedTables } from "@airway/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
-import type { Importer, ImportTarget, PollState } from "../../../src/ingest/services/import.ts";
+import { ReadFailed } from "../../../src/cpap-folder.ts";
+import type {
+  ImportSummary,
+  ImportTarget,
+  PollState,
+} from "../../../src/ingest/services/import.ts";
 import type { ImportedFile } from "../../../src/ingest/files/versions.ts";
+import { nightFailed } from "../../../src/ingest/night/night.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
 import { folderImport, syntheticFolder, type FolderImport } from "../../support/cpap-folder.ts";
 
@@ -35,11 +40,11 @@ type DerivedTarget = Extract<ImportTarget, { schema: "derived" }>;
  * `imported` and `state.seen` are empty, and `now` is 3 minutes before the core's clock, so every file
  * is ready at once. `target` can override all three.
  */
-const importFolder = (
+const importFolder = async (
   { core, nights }: FolderImport,
   target: Pick<DerivedTarget, "client" | "pool"> & Partial<DerivedTarget>,
-): ReturnType<Importer["importFolder"]> =>
-  new IngestModule(core, target.pool, nights).importer.importFolder(
+): Promise<ImportSummary> =>
+  await new IngestModule(core, target.pool, nights).importer.importFolder(
     {
       schema: "derived",
       imported: [],
@@ -76,9 +81,7 @@ test("imports every night, the STR.edf tables, and the period percentiles", asyn
 
   const { summary, nights, percentiles, usage } = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
-    const summary = (
-      await importFolder(folder, { client, pool: poolFor(databaseUrl) })
-    )._unsafeUnwrap();
+    const summary = await importFolder(folder, { client, pool: poolFor(databaseUrl) });
 
     return {
       summary,
@@ -102,9 +105,7 @@ test("lists a night that fails in `failed` and commits the other nights", async 
 
   const { summary, imported } = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
-    const summary = (
-      await importFolder(folder, { client, pool: poolFor(databaseUrl) })
-    )._unsafeUnwrap();
+    const summary = await importFolder(folder, { client, pool: poolFor(databaseUrl) });
     const { rows } = await client.query(
       "select count(*)::int as n from derived.files where night = $1",
       [asked[1]?.toString()],
@@ -128,9 +129,7 @@ test("imports nothing and returns a null STR.edf count while STR.edf isn't ready
     await client.query(FRESH);
 
     // A poll's first look at a file makes it wait 2 minutes.
-    return (
-      await importFolder(folder, { client, pool: poolFor(databaseUrl), now })
-    )._unsafeUnwrap();
+    return await importFolder(folder, { client, pool: poolFor(databaseUrl), now });
   });
 
   expect(summary).toEqual({ planned: 0, committed: 0, failed: [], nightsBeforeStr: null });
@@ -144,16 +143,14 @@ test("plans zero nights on a second pass that reads `imported` from the files ta
 
   const second = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
-    (await importFolder(folder, { client, pool: poolFor(databaseUrl), state }))._unsafeUnwrap();
+    await importFolder(folder, { client, pool: poolFor(databaseUrl), state });
 
-    return (
-      await importFolder(folder, {
-        client,
-        pool: poolFor(databaseUrl),
-        imported: await importedVersions(client),
-        state,
-      })
-    )._unsafeUnwrap();
+    return await importFolder(folder, {
+      client,
+      pool: poolFor(databaseUrl),
+      imported: await importedVersions(client),
+      state,
+    });
   });
 
   expect(second).toEqual({ planned: 0, committed: 0, failed: [], nightsBeforeStr: 0 });
@@ -169,16 +166,14 @@ test("skips the STR.edf tables while Identification.tgt is missing, and writes t
 
   const { before, after } = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
-    (await importFolder(folder, { client, pool: poolFor(databaseUrl) }))._unsafeUnwrap();
+    await importFolder(folder, { client, pool: poolFor(databaseUrl) });
     const before = await count(client, "daily_usage");
     await writeFile(join(root, "Identification.tgt"), identification);
-    (
-      await importFolder(folder, {
-        client,
-        pool: poolFor(databaseUrl),
-        imported: await importedVersions(client),
-      })
-    )._unsafeUnwrap();
+    await importFolder(folder, {
+      client,
+      pool: poolFor(databaseUrl),
+      imported: await importedVersions(client),
+    });
 
     return { before, after: await count(client, "daily_usage") };
   });
@@ -198,7 +193,7 @@ test("writes the nights on four connections from the pool", async ({ databaseUrl
   const summary = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
 
-    return (await importFolder(folder, { client, pool }))._unsafeUnwrap();
+    return await importFolder(folder, { client, pool });
   });
 
   expect(summary).toMatchObject({ planned: 4, committed: 4, failed: [] });
@@ -220,22 +215,19 @@ test("keeps at most two nights per worker computing or waiting for a write", asy
   const folder = {
     ...base,
     nights: {
-      compute: (task: Parameters<typeof base.nights.compute>[0]) => {
+      compute: async (task: Parameters<typeof base.nights.compute>[0]) => {
         committedAtStart.push(-1);
         const slot = committedAtStart.length - 1;
+        committedAtStart[slot] = await count(counter, "nights");
 
-        return ResultAsync.fromSafePromise(
-          count(counter, "nights").then((n) => {
-            committedAtStart[slot] = n;
-          }),
-        ).andThen(() => base.nights.compute(task));
+        return await base.nights.compute(task);
       },
     },
   };
 
   await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
-    (await importFolder(folder, { client, pool: poolFor(databaseUrl) }))._unsafeUnwrap();
+    await importFolder(folder, { client, pool: poolFor(databaseUrl) });
   });
 
   expect(committedAtStart).toHaveLength(9);
@@ -271,7 +263,7 @@ test("records the row counts, files read, and step durations of the computed nig
 
   const { rows, files } = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
-    (await importFolder(folder, { client, pool: poolFor(databaseUrl) }))._unsafeUnwrap();
+    await importFolder(folder, { client, pool: poolFor(databaseUrl) });
     const rows: Point[] = [];
 
     for (const table of tables) {
@@ -311,10 +303,13 @@ test("counts one `pld` read error when a night fails on its PLD file", async ({ 
   const folder: FolderImport = {
     ...base,
     nights: {
-      compute: ({ files }) => {
+      compute: async ({ files }) => {
         const pld = files.find(({ kind }) => kind === FileKind.Pld);
+        const cause = new Error("synthetic failure");
 
-        return errAsync({ kind: "read_failed", path: pld?.path ?? "no PLD file", cause: null });
+        return await Promise.resolve(
+          nightFailed(new ReadFailed(pld?.path ?? "no PLD file", { cause })),
+        );
       },
     },
   };
@@ -323,7 +318,7 @@ test("counts one `pld` read error when a night fails on its PLD file", async ({ 
   const summary = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
 
-    return (await importFolder(folder, { client, pool: poolFor(databaseUrl) }))._unsafeUnwrap();
+    return await importFolder(folder, { client, pool: poolFor(databaseUrl) });
   });
 
   expect(summary).toMatchObject({ planned: 1, committed: 0 });

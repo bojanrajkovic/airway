@@ -354,11 +354,13 @@ flowchart LR
 
 `possiblyCorrupted(result.checks, task.rejected.length)` computes a night's `possibly_corrupted`.
 
-If a step fails, `NightComputation.compute` returns that step's `EdfFileError`, which includes the failing file's path.
+If a step fails, `NightComputation.compute` throws that step's error. When airway can't read or parse a file, the error's `path` is that file's path.
 
 Structured cloning can't copy Temporal values, so the sending thread serializes the config, tasks, and results with contract's superjson `transformer`. `encodeNight` serializes everything in a result except the sample and breath blocks.
 
-Structured cloning copies the blocks' typed arrays directly. `encodeNight` lists the arrays' buffers, so the sender can transfer the buffers instead of copying them. An error contains only plain values and `Error` objects, so structured cloning copies it directly. When the error's `cause` is an `Error`, structured cloning preserves that `Error`'s message and stack. `decodeNight` converts a `NightWire` back into a `Result`.
+Structured cloning copies the blocks' typed arrays directly. `encodeNight` lists the arrays' buffers, so the sender can transfer the buffers instead of copying them. `decodeNight` rebuilds the result on the main thread.
+
+Structured cloning copies an `Error`'s message, stack, and cause, but it drops the error's class and other properties, such as `kind` and `path`. When a night fails, the worker therefore catches the error and returns a `NightFailed`. This plain object contains the error, the error's kind in `reason`, and the failing file's path in `path`.
 
 ## Night workers
 
@@ -380,7 +382,8 @@ sequenceDiagram
 - Each worker logs through its own root logger, which binds `thread` to the worker's thread ID. Each module in the worker adds its own `module` field, as it does on the main thread.
 - Workers wait for tasks with `Atomics.waitAsync` (`atomics: "async"`). A blocking wait would freeze an idle worker's event loop and stop its telemetry from exporting.
 - Workers run at a lower priority (`niceIncrement: 10`), so the main thread's requests run first when the CPUs are busy.
-- When a worker crashes during a task, `compute` returns `worker_failed`. When a worker fails outside a task, for example because it can't load, `NightWorkers` logs the failure at `error` level.
+- `NightWorkers.compute` never rejects. The importer starts computing nights before a write connection is free, so a night can fail before the importer awaits its promise. If that promise rejected, Node would stop the process on the unhandled rejection. When a night fails, the promise resolves to a `NightFailed`. Its `reason` is `worker_failed` if the worker crashed during the task.
+- When a worker fails outside a task, for example because it can't load, `NightWorkers` logs the failure at `error` level.
 - `compute` records each night's duration and queue wait on the main thread ([Observability](observability.md#metrics)).
 
 ## Night writes
@@ -413,17 +416,18 @@ If a statement fails, the transaction rolls back and the night keeps its previou
 | Percentiles | Recomputed on `target.client`, for every week and month when `target.state.percentilesDue` is true, and otherwise for the weeks and months of the committed nights | Filled for every week and month, on several connections from `target.pool`, after the indexes are built |
 
 - `importFolder` opens one connection from `pool` per night, up to 4, and writes the nights on them at once. Each connection takes the next night when its previous write finishes. A rebuild's index, foreign key, and percentile statements also run on connections from `pool`. Every other statement runs on `client`, the session that holds the advisory lock. Each night commits in its own transaction, so the order of the writes doesn't matter. `importFolder` keeps at most twice `AIRWAY_INGEST_WORKERS` nights computing or waiting for their write, and starts the next night's compute when a connection claims a night. Computes finish faster than writes. Without the cap, every result reaches the main thread early, and the main thread spends its time decoding results and collecting garbage instead of driving the writes.
-- When a night's compute or write fails, `importFolder` logs the error at `warn`, lists the night in `failed`, and continues with the other nights. Ingest writes `files` rows only for nights that commit, so the next poll plans the failed night again.
+- When a night's compute or write fails, `importFolder` logs the error and its kind at `warn`, lists the night in `failed`, and continues with the other nights. Ingest writes `files` rows only for nights that commit, so the next poll plans the failed night again.
 - When STR.edf isn't ready, a pass stops after the readiness check, before it writes anything. A rebuild then fails with `str_not_ready`.
 - A process can stop after it commits a night and before it recomputes the percentiles of that night's week and month. `state.percentilesDue` is therefore true when a process starts. While it's true, a poll that finds STR.edf ready recomputes every period, even when all the nights are already imported. A successful recompute sets `percentilesDue` to false, and a failed one sets it to true. On a year of synthetic nights, recomputing every period takes about 2.4 seconds.
 - A poll skips `writePercentiles` when `state.percentilesDue` is false and the list of committed nights is empty.
-- A failure in any of these steps ends the pass and returns its error:
+- A failure in any of these steps ends the pass, and `importFolder` throws the step's error:
   - scanning the folder
   - reading STR.edf or Identification.tgt
   - `writePercentiles` in a poll
   - a rebuild's index, foreign key, or percentile statements
   - `StrWriter.write`
   - `StrWriter.checkHistory`
+- When one of a rebuild's parallel statements fails, `importFolder` waits for the others to finish before it throws. It waits because the rebuild drops `derived_next` after a failure, and the other statements still use that schema.
 
 `ImportSummary` counts the nights planned and committed, lists the nights that failed, and includes the count that `StrWriter.checkHistory` returns. That count is null when STR.edf isn't ready, because the planner then holds back every night.
 
@@ -559,7 +563,7 @@ When a poll ends as `derived_empty`, the loop goes back to the starting phase wi
 Ingest is ready whenever queries can read `derived` on the primary. They can read it in the polling phase, and during a rebuild if the old tables have the image's schema. Otherwise, `/readyz` reports one of two reasons:
 
 - `derived_rebuilding`: the loop is deciding or rebuilding. The loop enters this state as soon as a poll finds `derived` empty.
-- `derived_blocked`: the last starting pass failed. `reason` is the error's `kind`, or `pass_threw` when the pass threw.
+- `derived_blocked`: the last starting pass failed. `reason` is the failed span's [`error.type`](observability.md#traces), such as `str_not_ready` or `unavailable`. It's `pass_threw` when the pass threw an error instead of returning one.
 
 When a starting pass throws, the loop waits 2 minutes and decides again. Disposing the `IngestLoop` cancels the next pass and waits for the pass in flight.
 

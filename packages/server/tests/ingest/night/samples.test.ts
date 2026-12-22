@@ -47,7 +47,7 @@ describe("SampleReader.read", () => {
     const core = folderCore(await writeFolder(files));
 
     for (const plan of planned) {
-      const { blocks } = (await sampleReader(core).read(plan))._unsafeUnwrap();
+      const { blocks } = await sampleReader(core).read(plan);
 
       expect(toSampleRows(plan.night, blocks)).toEqual(
         rows.samples.filter((row) => row.night.equals(plan.night)),
@@ -64,7 +64,7 @@ describe("SampleReader.read", () => {
       throw new Error("expected a segment with a split PLD file");
     }
 
-    const { blocks } = (await sampleReader(core).read(split))._unsafeUnwrap();
+    const { blocks } = await sampleReader(core).read(split);
     const [first, second] = blocks.filter(({ segment }) =>
       split.segments.some((s) => s.segment === segment && s.plds.length === 2),
     );
@@ -72,7 +72,7 @@ describe("SampleReader.read", () => {
     expect(second?.ts[0]).toBe((first?.ts.at(-1) ?? 0) + PLD_SAMPLE_SECONDS * 1000);
   });
 
-  it("returns a read_failed error with the path of a missing PLD file", async () => {
+  it("throws a read_failed error with the path of a missing PLD file", async () => {
     const { planned, files } = synthesizedNights([], 1);
     const [first] = planned;
     const pld = first?.segments[0]?.plds[0]?.path;
@@ -82,8 +82,10 @@ describe("SampleReader.read", () => {
     }
 
     const core = folderCore(await writeFolder(files.filter(({ path }) => path !== pld)));
-    const error = (await sampleReader(core).read(first))._unsafeUnwrapErr();
 
-    expect(error).toMatchObject({ kind: "read_failed", path: pld });
+    await expect(sampleReader(core).read(first)).rejects.toMatchObject({
+      kind: "read_failed",
+      path: pld,
+    });
   });
 });

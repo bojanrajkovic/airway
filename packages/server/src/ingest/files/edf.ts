@@ -22,7 +22,6 @@ import {
   FIXED_BYTES,
   readHeader,
   type EdfFileHeaders,
-  type EdfFormatReason,
   type EdfWarning,
 } from "@airway/edf/header";
 import {
@@ -43,26 +42,11 @@ import type { Logger } from "../../logger.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
 
 /**
- * Reports why a file in the CPAP data folder couldn't be read or parsed. `path` is the file's path
- * relative to the CPAP data folder. This is a plain object because a worker posts it to the main
- * thread, and an `Error` loses its `kind` and `path` when it's posted.
+ * Returns the path of the file that `error` is about, or undefined when `error` isn't a
+ * `ReadFailed` or an `EdfFormatError`.
  */
-export type EdfFileError =
-  | (EdfFormatReason & { path: string | undefined })
-  | Pick<ReadFailed, "kind" | "path" | "cause">;
-
-/** Converts an `EdfFormatError` or a `ReadFailed` to an `EdfFileError`, and rethrows any other error. */
-export function fileError(error: unknown): EdfFileError {
-  if (error instanceof EdfFormatError) {
-    return { ...error.reason, path: error.path };
-  }
-
-  if (error instanceof ReadFailed) {
-    return { kind: error.kind, path: error.path, cause: error.cause };
-  }
-
-  throw error;
-}
+export const failedPath = (error: unknown): string | undefined =>
+  error instanceof ReadFailed || error instanceof EdfFormatError ? error.path : undefined;
 
 /**
  * Calls `parse` and returns its result. When `parse` throws an `EdfFormatError`, sets the error's

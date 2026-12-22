@@ -1,14 +1,14 @@
 // Runs each night's computation in a piscina worker pool, so a long import never blocks the main
 // thread's HTTP handling.
-import { err, ResultAsync, type Result } from "neverthrow";
+import { SpanStatusCode } from "@opentelemetry/api";
 import { Piscina } from "piscina";
 import { transformer } from "@airway/contract/transformer";
-import { ATTR_AIRWAY_NIGHT, ATTR_OUTCOME } from "../../attributes.ts";
+import { ATTR_AIRWAY_NIGHT, ATTR_ERROR_TYPE, ATTR_OUTCOME } from "../../attributes.ts";
 import type { Config } from "../../config.ts";
 import type { Logger } from "../../logger.ts";
 import { HistogramMetric, type Outcome } from "../../metrics.ts";
 import { currentSpan, currentTraceparent, Traced } from "../../telemetry.ts";
-import type { ComputeNightError, NightResult } from "./night.ts";
+import type { NightComputed, NightFailed } from "./night.ts";
 import type { NightFiles } from "./segments.ts";
 import { decodeNight, type NightWire, type WorkerConfig, type WorkerMessage } from "./wire.ts";
 
@@ -16,8 +16,6 @@ import { decodeNight, type NightWire, type WorkerConfig, type WorkerMessage } fr
 export type NightWorkersNotReady = { kind: "night_workers_not_ready" };
 
 type Workers = Piscina<WorkerMessage, "ready" | NightWire>;
-
-const workerFailed = (cause: unknown): ComputeNightError => ({ kind: "worker_failed", cause });
 
 /**
  * Computes nights in a pool of up to `config.ingestWorkers` threads, each of which runs the worker
@@ -87,60 +85,76 @@ export class NightWorkers implements AsyncDisposable {
    * `notReady()` keeps returning `night_workers_not_ready`.
    */
   async warmUp(): Promise<void> {
-    await this.send({ kind: "warm_up" }).match(
-      (answer) => {
-        this.warm = answer === "ready";
-      },
-      (error) => {
-        this.log.error({ error }, "night worker failed to start");
-      },
-    );
+    try {
+      this.warm = (await this.send({ kind: "warm_up" })) === "ready";
+    } catch (error) {
+      this.log.error({ err: error }, "night worker failed to start");
+    }
   }
 
   /**
    * Computes one night in a worker. Records how long the call took and, if the night succeeds, how
    * long the night waited for a worker.
+   *
+   * The returned promise never rejects. The importer starts nights before it awaits them, and Node
+   * stops the process on an unhandled rejection. When a night fails, `compute` returns a
+   * `NightFailed` and sets the span's `error.type` to the night's `reason`.
    */
   @Traced()
-  compute(task: NightFiles): ResultAsync<NightResult, ComputeNightError> {
-    currentSpan().setAttribute(ATTR_AIRWAY_NIGHT, task.night.toString());
+  async compute(task: NightFiles): Promise<NightComputed | NightFailed> {
+    const span = currentSpan();
+    span.setAttribute(ATTR_AIRWAY_NIGHT, task.night.toString());
+
     const started = performance.now();
-    const message: WorkerMessage = {
-      kind: "night",
-      task: transformer.serialize(task),
-      traceparent: currentTraceparent(),
-    };
+    const outcome = await this.computeInWorker(task);
+    const seconds = (performance.now() - started) / 1000;
 
-    const elapsed = (): number => (performance.now() - started) / 1000;
+    if (outcome.kind === "failed") {
+      span.setStatus({ code: SpanStatusCode.ERROR });
+      span.setAttribute(ATTR_ERROR_TYPE, outcome.reason);
+      this.nightDuration.record(seconds, { [ATTR_OUTCOME]: "error" });
 
-    return this.send(message)
-      .andThen((answer): Result<NightResult, ComputeNightError> =>
-        answer === "ready"
-          ? err(workerFailed(new Error('the worker returned "ready" for a night task')))
-          : decodeNight(answer),
-      )
-      .andTee(({ steps }) => {
-        const seconds = elapsed();
-        const computing = Object.values(steps).reduce((sum, step) => sum + step, 0);
+      return outcome;
+    }
 
-        this.queueDuration.record(Math.max(0, seconds - computing), {});
-        this.nightDuration.record(seconds, { [ATTR_OUTCOME]: "ok" });
-      })
-      .orTee(() => {
-        this.nightDuration.record(elapsed(), { [ATTR_OUTCOME]: "error" });
-      });
+    const computing = Object.values(outcome.night.steps).reduce((sum, step) => sum + step, 0);
+
+    this.queueDuration.record(Math.max(0, seconds - computing), {});
+    this.nightDuration.record(seconds, { [ATTR_OUTCOME]: "ok" });
+
+    return outcome;
   }
 
   async [Symbol.asyncDispose](): Promise<void> {
     await this.workers?.destroy();
   }
 
-  // Sends `message` to a worker. Before `start()`, it returns `worker_failed`, the same error as for
-  // a crashed worker.
-  private send(message: WorkerMessage): ResultAsync<"ready" | NightWire, ComputeNightError> {
-    return ResultAsync.fromPromise(
-      this.workers?.run(message) ?? Promise.reject(new Error("the night workers haven't started")),
-      workerFailed,
-    );
+  // Returns a `NightFailed` whose `reason` is `worker_failed` when the worker crashes, when it
+  // can't load, or when `start()` hasn't run.
+  private async computeInWorker(task: NightFiles): Promise<NightComputed | NightFailed> {
+    try {
+      const answer = await this.send({
+        kind: "night",
+        task: transformer.serialize(task),
+        traceparent: currentTraceparent(),
+      });
+
+      if (answer === "ready") {
+        throw new Error('the worker returned "ready" for a night task');
+      }
+
+      return decodeNight(answer);
+    } catch (error) {
+      return { kind: "failed", reason: "worker_failed", path: undefined, error };
+    }
+  }
+
+  // Sends `message` to a worker. Throws if `start()` hasn't run.
+  private async send(message: WorkerMessage): Promise<"ready" | NightWire> {
+    if (this.workers === undefined) {
+      throw new Error("the night workers haven't started");
+    }
+
+    return await this.workers.run(message);
   }
 }

@@ -51,12 +51,7 @@ test(
           throw new Error(`rebuild failed: ${JSON.stringify(error)}`);
         },
       );
-    const counts = await countDerived(db.write.pool, "derived").match(
-      (value) => value,
-      (error) => {
-        throw new Error(`counting failed: ${JSON.stringify(error)}`);
-      },
-    );
+    const counts = await countDerived(db.write.pool, "derived");
 
     // The first run writes the file, and `pnpm check:real -u` overwrites it with changed counts.
     await expect(

@@ -1,7 +1,7 @@
-import { err } from "neverthrow";
 import { describe, expect, it } from "vitest";
 import { transformer } from "@airway/contract/transformer";
-import type { NightResult } from "../../../src/ingest/night/night.ts";
+import { nightFailed, type NightResult } from "../../../src/ingest/night/night.ts";
+import { ReadFailed } from "../../../src/cpap-folder.ts";
 import { decodeNight, encodeNight } from "../../../src/ingest/night/wire.ts";
 import {
   computationFor,
@@ -27,32 +27,39 @@ describe("encodeNight", () => {
       throw new Error("expected a night");
     }
 
-    const result = await computationFor(folderCore(await writeFolder(synthetic.files))).compute(
+    const night = await computationFor(folderCore(await writeFolder(synthetic.files))).compute(
       task,
     );
-    const expected = asText(result._unsafeUnwrap());
-    const { wire, transfer } = encodeNight(result);
+    const expected = asText(night);
+    const { wire, transfer } = encodeNight({ kind: "computed", night });
 
     expect(transfer.length).toBeGreaterThan(0);
 
-    const back = decodeNight(structuredClone(wire, { transfer }))._unsafeUnwrap();
+    const decoded = decodeNight(structuredClone(wire, { transfer }));
+
+    if (decoded.kind === "failed") {
+      throw new Error("expected a computed night");
+    }
+
+    const back = decoded.night;
 
     expect(back.night).toBeInstanceOf(Temporal.PlainDate);
     expect(back.scored.events[0]?.ts).toBeInstanceOf(Temporal.Instant);
     expect(asText(back)).toBe(expected);
   });
 
-  it("round-trips an error with its cause's message and stack", () => {
+  it("round-trips a failed night's reason, path, and error, including the error's message, stack, and cause", () => {
     const cause = new Error("ENOENT: no such file or directory");
-    const error = { kind: "read_failed", path: "DATALOG/20300101/a_EVE.edf", cause } as const;
-    const { wire, transfer } = encodeNight(err(error));
+    const error = new ReadFailed("DATALOG/20300101/a_EVE.edf", { cause });
+    const { wire, transfer } = encodeNight(nightFailed(error));
 
-    const back = decodeNight(structuredClone(wire, { transfer }))._unsafeUnwrapErr();
+    const back = decodeNight(structuredClone(wire, { transfer }));
 
-    expect(back).toMatchObject({ kind: "read_failed", path: error.path });
-    expect(back.kind === "read_failed" && back.cause).toMatchObject({
-      message: cause.message,
-      stack: cause.stack,
+    expect(back).toMatchObject({
+      kind: "failed",
+      reason: "read_failed",
+      path: error.path,
+      error: { message: error.message, stack: error.stack, cause: { message: cause.message } },
     });
   });
 });

@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { NightWorkers } from "../../../src/ingest/night/workers.ts";
 import {
   folderCore,
@@ -25,12 +25,12 @@ if (task === undefined) {
   throw new Error("expected a synthetic night");
 }
 
-// Returns "ready" for the warm-up, and returns a read_failed error for a night, with the night's
-// date as the error's path.
+// Returns "ready" for the warm-up. For a night task, returns a `NightFailed` whose `reason` is
+// `read_failed` and whose `path` is the night's date.
 const ECHO = `
 export default async function (message) {
   if (message.kind === "warm_up") return "ready";
-  return { ok: false, error: { kind: "read_failed", path: message.task.json.night, cause: null } };
+  return { kind: "failed", reason: "read_failed", path: message.task.json.night, error: null };
 }
 `;
 
@@ -54,10 +54,11 @@ describe("NightWorkers", () => {
   it("sends the task to a worker and decodes its result", async () => {
     const nights = startWorkers(await worker(ECHO));
 
-    expect((await nights.compute(task))._unsafeUnwrapErr()).toEqual({
-      kind: "read_failed",
+    expect(await nights.compute(task)).toEqual({
+      kind: "failed",
+      reason: "read_failed",
       path: task.night.toString(),
-      cause: null,
+      error: null,
     });
   });
 
@@ -65,9 +66,7 @@ describe("NightWorkers", () => {
     const { config, logger } = testCore();
     const nights = new NightWorkers(config, logger, await worker(ECHO));
 
-    expect((await nights.compute(task))._unsafeUnwrapErr()).toMatchObject({
-      kind: "worker_failed",
-    });
+    expect(await nights.compute(task)).toMatchObject({ kind: "failed", reason: "worker_failed" });
   });
 
   it("returns worker_failed when the worker throws", async () => {
@@ -75,9 +74,47 @@ describe("NightWorkers", () => {
       await worker(`export default async function () { throw new Error("crashed"); }`),
     );
 
-    expect((await nights.compute(task))._unsafeUnwrapErr()).toMatchObject({
-      kind: "worker_failed",
+    expect(await nights.compute(task)).toMatchObject({ kind: "failed", reason: "worker_failed" });
+  });
+
+  it("resolves every queued night without an unhandled rejection when some nights fail in the worker", async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+
+    process.on("unhandledRejection", onUnhandled);
+    onTestFinished(() => {
+      process.off("unhandledRejection", onUnhandled);
     });
+    const tasks = nightTasks(synthesizedNights([], 3));
+    // testCore configures one worker, so the second and third nights wait while the first night
+    // fails.
+    const nights = startWorkers(
+      await worker(`
+export default async function (message) {
+  const { night } = message.task.json;
+  if (night !== "${tasks.at(-1)?.night.toString() ?? ""}") throw new Error("crashed on " + night);
+  return { kind: "computed", payload: { json: { steps: {} } }, samples: [], breaths: [] };
+}
+`),
+    );
+
+    const computing = tasks.map(async (night) => await nights.compute(night));
+    // The importer awaits a night only when a writer takes it, so the first nights can fail before
+    // anything awaits them.
+    await computing.at(-1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(await Promise.all(computing)).toMatchObject([
+      ...tasks.slice(0, -1).map(({ night }) => ({
+        kind: "failed",
+        reason: "worker_failed",
+        error: { message: `crashed on ${night.toString()}` },
+      })),
+      { kind: "computed" },
+    ]);
+    expect(unhandled).toEqual([]);
   });
 
   it("keeps an idle worker's event loop running between tasks", async () => {
@@ -88,14 +125,14 @@ describe("NightWorkers", () => {
 let ticks = 0;
 setInterval(() => { ticks += 1; }, 10);
 export default async function () {
-  return { ok: false, error: { kind: "read_failed", path: String(ticks), cause: null } };
+  return { kind: "failed", reason: "read_failed", path: String(ticks), error: null };
 }
 `),
     );
     const ticks = async (): Promise<number> => {
-      const error = (await nights.compute(task))._unsafeUnwrapErr();
+      const outcome = await nights.compute(task);
 
-      return error.kind === "worker_failed" ? Number.NaN : Number(error.path);
+      return outcome.kind === "failed" ? Number(outcome.path) : Number.NaN;
     };
 
     const before = await ticks();
@@ -115,7 +152,13 @@ export default async function () {
     const core = folderCore(await writeFolder(synthetic.files));
     const nights = startWorkers(await bundledWorker(), core);
     await nights.warmUp();
-    const result = (await nights.compute(night))._unsafeUnwrap();
+    const outcome = await nights.compute(night);
+
+    if (outcome.kind === "failed") {
+      throw new Error("expected a computed night", { cause: outcome.error });
+    }
+
+    const result = outcome.night;
 
     expect(nights.notReady()).toEqual([]);
     expect(result.night.equals(night.night)).toBe(true);

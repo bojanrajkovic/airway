@@ -1,7 +1,6 @@
 // Writes the tables that come from STR.edf and Identification.tgt: daily_usage, settings_changes,
 // device, and those files' `files` rows.
 import type pg from "pg";
-import { okAsync, type ResultAsync } from "neverthrow";
 import type { DerivedSchema } from "@airway/derived/ddl";
 import { settingsChanges } from "@airway/derived/settings";
 import type { UsedStrDay } from "@airway/derived/str";
@@ -11,8 +10,7 @@ import {
   ATTR_AIRWAY_DEVICE_SERIAL,
   ATTR_AIRWAY_ROWS,
 } from "../../attributes.ts";
-import { query, type QueryError } from "../../db/query.ts";
-import { inTransaction, type WriteError } from "../../db/transaction.ts";
+import { inTransaction } from "../../db/transaction.ts";
 import type { Logger } from "../../logger.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
 import type { DeviceIdentification } from "../files/identification.ts";
@@ -60,11 +58,11 @@ export class StrWriter {
    * rows stay in place.
    */
   @Traced()
-  write(
+  async write(
     client: pg.ClientBase,
     schema: DerivedSchema,
     { str, identification, files }: StrInput,
-  ): ResultAsync<StrCounts, WriteError> {
+  ): Promise<StrCounts> {
     const span = currentSpan();
     const first = firstUsedDay(str);
     const days =
@@ -78,7 +76,13 @@ export class StrWriter {
     const badRecords = ({ kind }: ReadyFile): number | null =>
       kind === FileKind.Str ? str.badRecords.length : null;
 
-    return inTransaction(client, schema, async () => {
+    const counts: StrCounts = {
+      daily_usage: days.length,
+      settings_changes: changes.length,
+      files: rootFiles.length,
+    };
+
+    await inTransaction(client, schema, async () => {
       await client.query("delete from daily_usage");
       await client.query("delete from settings_changes");
       await client.query("delete from device");
@@ -119,33 +123,27 @@ export class StrWriter {
           rootFiles.map(badRecords),
         ],
       );
-
-      return {
-        daily_usage: days.length,
-        settings_changes: changes.length,
-        files: rootFiles.length,
-      };
-    }).map((counts) => {
-      span.setAttributes({
-        [ATTR_AIRWAY_ROWS("daily_usage")]: counts.daily_usage,
-        [ATTR_AIRWAY_ROWS("settings_changes")]: counts.settings_changes,
-        [ATTR_AIRWAY_ROWS("files")]: counts.files,
-        [ATTR_AIRWAY_DEVICE_SERIAL]: identification.device.serial,
-        [ATTR_AIRWAY_DEVICE_MODEL]: identification.device.model,
-      });
-      if (str.badRecords.length > 0) {
-        this.log.warn({ badRecords: str.badRecords }, "STR.edf records don't match their Crc16");
-      }
-
-      if (str.warnings.length > 0) {
-        this.log.warn(
-          { warnings: str.warnings },
-          "STR.edf records' Date fields don't match their positions",
-        );
-      }
-
-      return counts;
     });
+
+    span.setAttributes({
+      [ATTR_AIRWAY_ROWS("daily_usage")]: counts.daily_usage,
+      [ATTR_AIRWAY_ROWS("settings_changes")]: counts.settings_changes,
+      [ATTR_AIRWAY_ROWS("files")]: counts.files,
+      [ATTR_AIRWAY_DEVICE_SERIAL]: identification.device.serial,
+      [ATTR_AIRWAY_DEVICE_MODEL]: identification.device.model,
+    });
+    if (str.badRecords.length > 0) {
+      this.log.warn({ badRecords: str.badRecords }, "STR.edf records don't match their Crc16");
+    }
+
+    if (str.warnings.length > 0) {
+      this.log.warn(
+        { warnings: str.warnings },
+        "STR.edf records' Date fields don't match their positions",
+      );
+    }
+
+    return counts;
   }
 
   /**
@@ -155,32 +153,26 @@ export class StrWriter {
    * STR.edf has no used day.
    */
   @Traced()
-  checkHistory(
-    client: pg.ClientBase,
-    schema: DerivedSchema,
-    str: StrFile,
-  ): ResultAsync<number, QueryError> {
+  async checkHistory(client: pg.ClientBase, schema: DerivedSchema, str: StrFile): Promise<number> {
     const first = firstUsedDay(str);
 
     if (first === undefined) {
-      return okAsync(0);
+      return 0;
     }
 
-    return query<{ count: string }>(
-      client,
+    const { rows } = await client.query<{ count: string }>(
       `select count(*) as count from ${schema}.nights where night < $1::date`,
       [first.toString()],
-    ).map(({ rows }) => {
-      const count = Number(rows[0]?.count ?? 0);
+    );
+    const count = Number(rows[0]?.count ?? 0);
 
-      if (count > 0) {
-        this.log.warn(
-          { nights: count, firstUsedDay: first.toString() },
-          "nights are older than STR.edf's first used day",
-        );
-      }
+    if (count > 0) {
+      this.log.warn(
+        { nights: count, firstUsedDay: first.toString() },
+        "nights are older than STR.edf's first used day",
+      );
+    }
 
-      return count;
-    });
+    return count;
   }
 }

@@ -40,9 +40,7 @@ function replaceText(bytes: Uint8Array, from: string, to: string): Uint8Array {
 describe("EventScorer.score", () => {
   it("records the night, its file and event counts, and the AHI check on an EventScorer.score span", async () => {
     const { input, files } = caseNight(EdgeCaseName.SplitFiles);
-    const scored = (
-      await eventScorer(folderCore(await writeFolder(files))).score(input)
-    )._unsafeUnwrap();
+    const scored = await eventScorer(folderCore(await writeFolder(files))).score(input);
 
     expect(eventsSpan()?.attributes).toMatchObject({
       "airway.night": input.night.toString(),
@@ -103,7 +101,7 @@ describe("EventScorer.score", () => {
       logger,
     });
 
-    await eventScorer(core).score(input);
+    await expect(eventScorer(core).score(input)).rejects.toMatchObject({ kind: "read_failed" });
 
     const span = eventsSpan();
 
@@ -115,7 +113,7 @@ describe("EventScorer.score", () => {
 
     expect(line).toMatchObject({
       level: "error",
-      error: { kind: "read_failed", path: input.files[0]?.path, cause: { code: "ENOENT" } },
+      err: { kind: "read_failed", path: input.files[0]?.path, cause: { code: "ENOENT" } },
     });
     // The log line includes the cause's stack, and a stack starts with the error's message.
     expect(JSON.stringify(line)).toContain('"stack":"Error: ENOENT');

@@ -29,7 +29,7 @@ async function computed(): Promise<ComputedNight[]> {
   return await Promise.all(
     nightTasks(synthetic).map(async (task) => ({
       task,
-      result: (await computationFor(folder).compute(task))._unsafeUnwrap(),
+      result: await computationFor(folder).compute(task),
     })),
   );
 }
@@ -110,7 +110,7 @@ test("writes the rows that synthesize expects for each night", async ({ database
     await client.query(FRESH);
 
     for (const night of nights) {
-      (await writeNight(client, "derived", night))._unsafeUnwrap();
+      await writeNight(client, "derived", night);
     }
 
     expect(sorted(await tableRows(client, "nights", ["arrived_at"]))).toEqual(
@@ -151,7 +151,7 @@ test("stores sample values that match their decimal literal", async ({ databaseU
 
   await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
-    (await writeNight(client, "derived", night))._unsafeUnwrap();
+    await writeNight(client, "derived", night);
 
     const matches = Number(
       await scalar(
@@ -181,16 +181,15 @@ test("replaces a night's rows, and keeps them when a write fails", async ({ data
 
   await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
-    (await writeNight(client, "derived", night))._unsafeUnwrap();
-    (await writeNight(client, "derived", night))._unsafeUnwrap();
+    await writeNight(client, "derived", night);
+    await writeNight(client, "derived", night);
     const before = {
       samples: await count(client, "samples"),
       breaths: await count(client, "breaths"),
     };
 
-    expect((await writeNight(client, "derived", broken))._unsafeUnwrapErr().kind).toBe(
-      "write_failed",
-    );
+    // 23503 is Postgres's SQLSTATE for a foreign key violation.
+    await expect(writeNight(client, "derived", broken)).rejects.toMatchObject({ code: "23503" });
     expect({
       samples: await count(client, "samples"),
       breaths: await count(client, "breaths"),
@@ -221,13 +220,13 @@ test("keeps arrived_at for unchanged files and moves it forward when one changes
 
   await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
-    (await writeNight(client, "derived", night))._unsafeUnwrap();
+    await writeNight(client, "derived", night);
     const once = await arrived(client);
 
-    (await writeNight(client, "derived", night))._unsafeUnwrap();
+    await writeNight(client, "derived", night);
     const twice = await arrived(client);
 
-    (await writeNight(client, "derived", { ...night, task: touched }))._unsafeUnwrap();
+    await writeNight(client, "derived", { ...night, task: touched });
 
     expect(twice).toEqual(once);
     expect(await arrived(client)).toEqual(later);

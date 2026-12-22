@@ -8,10 +8,10 @@ import {
   ATTR_AIRWAY_INGEST_NIGHTS_PLANNED,
 } from "../../attributes.ts";
 import { withAdvisoryLock, type LockFailure } from "../../db/lock.ts";
-import type { QueryError } from "../../db/query.ts";
+import { thrown, type ThrownError } from "../../db/query.ts";
 import type { Logger } from "../../logger.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
-import type { Importer, ImportError, ImportSummary } from "./import.ts";
+import type { Importer, ImportSummary } from "./import.ts";
 import {
   countDroppedNights,
   discardNext,
@@ -19,13 +19,12 @@ import {
   swapNext,
   writeMeta,
 } from "../tables/meta.ts";
-import { fileError, type EdfFileError } from "../files/edf.ts";
 import type { FolderScanner } from "../files/scan.ts";
 
 type NightsDropped = { kind: "nights_dropped"; count: number };
 type RefusedRebuild = NightsDropped | { kind: "str_not_ready" } | { kind: "nothing_imported" };
 /** Lists the ways a rebuild can fail. */
-export type RebuildError = LockFailure | ImportError | RefusedRebuild | QueryError;
+export type RebuildError = LockFailure | RefusedRebuild | ThrownError;
 
 /**
  * Returns `nights_dropped` when a rebuild would delete `count` nights whose folders are gone,
@@ -63,15 +62,15 @@ function prepare(
   scanner: Pick<FolderScanner, "scan">,
   client: pg.ClientBase,
   allowDroppedNights: boolean,
-): ResultAsync<void, EdfFileError | QueryError | NightsDropped> {
-  return ResultAsync.fromPromise(scanner.scan(), fileError)
+): ResultAsync<void, ThrownError | NightsDropped> {
+  return ResultAsync.fromPromise(scanner.scan(), thrown)
     .andThen(({ files }) => {
       const folders = files.flatMap(({ night }) => (night === null ? [] : [night.toString()]));
 
-      return countDroppedNights(client, [...new Set(folders)]);
+      return ResultAsync.fromPromise(countDroppedNights(client, [...new Set(folders)]), thrown);
     })
     .andThen((count) => checkDropped(count, allowDroppedNights))
-    .andThen(() => prepareNext(client));
+    .andThen(() => ResultAsync.fromPromise(prepareNext(client), thrown));
 }
 
 /**
@@ -124,8 +123,14 @@ export class Rebuilder {
     return withAdvisoryLock(this.write, { kind: "wait", timeout: lockTimeout }, (client) =>
       prepare(this.scanner, client, allowDroppedNights)
         .andThen(() => this.load(client))
-        .orElse((error) => discardNext(client, this.log).andThen(() => errAsync(error)))
-        .andThen((summary) => swapNext(client, this.log).map(() => summary)),
+        .orElse((error) =>
+          ResultAsync.fromPromise(discardNext(client, this.log), thrown).andThen(() =>
+            errAsync(error),
+          ),
+        )
+        .andThen((summary) =>
+          ResultAsync.fromPromise(swapNext(client, this.log), thrown).map(() => summary),
+        ),
     ).map((summary) => {
       span.setAttributes({
         [ATTR_AIRWAY_INGEST_NIGHTS_PLANNED]: summary.planned,
@@ -146,12 +151,14 @@ export class Rebuilder {
    * advisory lock. `load` waits for those statements, so the rebuild still holds the lock while they
    * run.
    */
-  private load(
-    client: pg.ClientBase,
-  ): ResultAsync<ImportSummary, ImportError | RefusedRebuild | QueryError> {
-    return this.importer
-      .importFolder({ schema: "derived_next", client, pool: this.write }, this.logger)
+  private load(client: pg.ClientBase): ResultAsync<ImportSummary, RefusedRebuild | ThrownError> {
+    return ResultAsync.fromPromise(
+      this.importer.importFolder({ schema: "derived_next", client, pool: this.write }, this.logger),
+      thrown,
+    )
       .andThen((summary): Result<ImportSummary, RefusedRebuild> => checkImport(summary))
-      .andThen((summary) => writeMeta(client, this.clock()).map(() => summary));
+      .andThen((summary) =>
+        ResultAsync.fromPromise(writeMeta(client, this.clock()), thrown).map(() => summary),
+      );
   }
 }

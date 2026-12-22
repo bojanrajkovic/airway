@@ -22,9 +22,7 @@ describe("BreathReader.read", () => {
       throw new Error("expected a planned night");
     }
 
-    const { blocks } = (
-      await breathReader(folderCore(await writeFolder(files))).read(plan)
-    )._unsafeUnwrap();
+    const { blocks } = await breathReader(folderCore(await writeFolder(files))).read(plan);
 
     const span = spans.getFinishedSpans().find(({ name }) => name === "BreathReader.read");
     expect(span?.attributes).toEqual({

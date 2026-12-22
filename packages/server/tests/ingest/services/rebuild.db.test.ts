@@ -243,3 +243,70 @@ test("rebuilds after a crashed rebuild left derived_old and derived_next behind"
   expect(result._unsafeUnwrap()).toMatchObject({ planned: 2, committed: 2 });
   expect(await schemas(pool)).toEqual(["derived"]);
 });
+
+// After the load, the rebuild runs both statements of a pair at the same time. The `fails`
+// statement fails while the `slow` statement is still running.
+test.for([
+  { fails: "create index samples_ts ", slow: "create index samples_night_ts " },
+  { fails: "create index samples_ts ", slow: "alter table derived_next.files " },
+  {
+    fails: "alter table derived_next.samples ",
+    slow: "insert into derived_next.period_percentiles ",
+  },
+])(
+  'waits for "$slow" to finish before it drops derived_next, when "$fails" fails',
+  async ({ fails, slow }, { databaseUrl }) => {
+    const pool = await cleanPool(databaseUrl);
+    // Event triggers run for each statement that builds an index, adds a foreign key, or drops a
+    // schema. An insert trigger runs for the percentile statements. The triggers raise an error in
+    // the `fails` statement. They make the `slow` statement wait 1 second and then log it. They
+    // also log the statement that drops derived_next when that statement starts.
+    await pool.query(`
+      create table statement_log (at timestamptz not null, statement text not null);
+      create function wait_and_log() returns void language plpgsql as $$ begin
+        if position('${slow}' in current_query()) > 0 then
+          perform pg_sleep(1);
+          insert into statement_log values (clock_timestamp(), 'slow');
+        end if;
+      end $$;
+      create function on_insert() returns trigger language plpgsql as $$ begin
+        perform wait_and_log();
+        return null;
+      end $$;
+      create function on_ddl() returns event_trigger language plpgsql as $$ begin
+        if tg_tag = 'CREATE TABLE' then
+          if to_regclass('derived_next.period_percentiles') is not null then
+            create or replace trigger percentiles_inserted
+              after insert on derived_next.period_percentiles execute function on_insert();
+          end if;
+        elsif position('${fails}' in current_query()) > 0 then
+          raise exception 'synthetic failure';
+        elsif current_query() = 'drop schema if exists derived_next cascade' then
+          insert into statement_log values (clock_timestamp(), 'drop');
+        else
+          perform wait_and_log();
+        end if;
+      end $$;
+      create event trigger log_start on ddl_command_start
+        when tag in ('DROP SCHEMA') execute function on_ddl();
+      create event trigger log_end on ddl_command_end
+        when tag in ('CREATE TABLE', 'CREATE INDEX', 'ALTER TABLE') execute function on_ddl();
+    `);
+    onTestFinished(async () => {
+      await pool.query(
+        `drop event trigger log_start; drop event trigger log_end;
+         drop function on_ddl; drop function on_insert cascade; drop function wait_and_log;
+         drop table statement_log`,
+      );
+    });
+
+    const result = await run(await folderImport(syntheticFolder(1)), pool);
+
+    expect(result._unsafeUnwrapErr()).toMatchObject({ cause: { message: "synthetic failure" } });
+    const { rows } = await pool.query(
+      "select statement from statement_log group by statement order by max(at)",
+    );
+    expect(rows).toMatchObject([{ statement: "slow" }, { statement: "drop" }]);
+    expect(await schemas(pool)).toEqual([]);
+  },
+);

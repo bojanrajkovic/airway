@@ -3,7 +3,8 @@ import { EventSource, SessionSource } from "@airway/contract/derived/values";
 import type { Session } from "@airway/derived/sessions";
 import { readHeader } from "@airway/edf/header";
 import { EdgeCaseName } from "@airway/synthetic/cases";
-import { toEvents, type FileAnnotations } from "../../../src/ingest/night/events.ts";
+import { ReadFailed } from "../../../src/cpap-folder.ts";
+import { EventScorer, toEvents, type FileAnnotations } from "../../../src/ingest/night/events.ts";
 import {
   caseNight,
   editEve,
@@ -11,6 +12,7 @@ import {
   folderCore,
   writeFolder,
 } from "../../support/cpap-folder.ts";
+import { testCore } from "../../support/core.ts";
 
 const night = Temporal.PlainDate.from("2030-01-07");
 const start = Temporal.Instant.from("2030-01-08T02:00:00Z");
@@ -106,7 +108,7 @@ describe("EventScorer.score", () => {
 
     expect(input.files).toHaveLength(3);
 
-    const scored = (await eventScorer(core).score(input))._unsafeUnwrap();
+    const scored = await eventScorer(core).score(input);
     const expected = rows.nights.find(({ night: n }) => n.equals(input.night));
 
     expect(scored.events).toEqual(rows.events.filter((row) => row.night.equals(input.night)));
@@ -121,12 +123,11 @@ describe("EventScorer.score", () => {
   it("scores a night with a header-only EVE file the same as the night without that file", async () => {
     const { input, files } = caseNight(EdgeCaseName.SplitFiles);
     const wholeCore = folderCore(await writeFolder(files));
-    const whole = (await eventScorer(wholeCore).score(input))._unsafeUnwrap();
+    const whole = await eventScorer(wholeCore).score(input);
     const counts = await Promise.all(
       input.files.map(
         async (file) =>
-          (await eventScorer(wholeCore).score({ ...input, files: [file] }))._unsafeUnwrap().events
-            .length,
+          (await eventScorer(wholeCore).score({ ...input, files: [file] })).events.length,
       ),
     );
     // Picks an EVE file with events, so emptying it removes events from the night.
@@ -147,8 +148,8 @@ describe("EventScorer.score", () => {
     const edf = readHeader(emptied.find((f) => f.path === target?.path)?.bytes ?? new Uint8Array());
     const core = folderCore(await writeFolder(emptied));
     const eveFiles = target === undefined ? rest : [{ ...target, edf }, ...rest];
-    const scored = (await eventScorer(core).score({ ...input, files: eveFiles }))._unsafeUnwrap();
-    const withoutIt = (await eventScorer(core).score({ ...input, files: rest }))._unsafeUnwrap();
+    const scored = await eventScorer(core).score({ ...input, files: eveFiles });
+    const withoutIt = await eventScorer(core).score({ ...input, files: rest });
 
     expect(edf.size.verdict).toBe("skip");
     expect(scored.events).toEqual(withoutIt.events);
@@ -169,9 +170,30 @@ describe("EventScorer.score", () => {
 
     const core = folderCore(await writeFolder(editEve(files, corrupt)));
 
-    expect((await eventScorer(core).score(input))._unsafeUnwrapErr()).toMatchObject({
+    await expect(eventScorer(core).score(input)).rejects.toMatchObject({
       kind: "bad_annotation",
       path: input.files[0]?.path,
     });
+  });
+
+  it("waits for every EVE file, then throws the error of the first file in the list, even when another file fails before it", async () => {
+    const { input } = caseNight(EdgeCaseName.SplitFiles);
+    const paths = input.files.map(({ path }) => path);
+    const failed: string[] = [];
+    // The files fail in reverse order.
+    const read = async (path: string): Promise<never> => {
+      await new Promise((resolve) => setTimeout(resolve, 20 * (3 - paths.indexOf(path))));
+
+      failed.push(path);
+
+      throw new ReadFailed(path, { cause: new Error("synthetic failure") });
+    };
+
+    const { config, logger } = testCore();
+
+    await expect(new EventScorer(config, { read }, logger).score(input)).rejects.toMatchObject({
+      path: paths[0],
+    });
+    expect(failed).toEqual(paths.toReversed());
   });
 });
