@@ -129,14 +129,15 @@ export function createPools(
   }
 
   // Query pools set search_path to derived, so Postgres finds unqualified tables such as `nights`
-  // there.
+  // there. client_connection_check_interval makes Postgres check the connection every second while a
+  // statement runs. Postgres ends the statement if airway has closed the connection.
   const query = (timeoutMs: number): pg.PoolConfig => ({
     statement_timeout: timeoutMs,
-    options: "-c search_path=derived",
+    options: "-c search_path=derived -c client_connection_check_interval=1000",
   });
   // An import uses 5 connections: 1 for the advisory lock and 4 for night writes. A rebuild uses 6
   // while it builds indexes and computes percentiles. The remaining connections are for other
-  // work, such as notes, short links, and query cancellation.
+  // work, such as notes and short links.
   const write = pool("write", 10);
   // One load of the trends page runs 5 queries at the same time.
   const api = pool("api", 20, query(10_000));

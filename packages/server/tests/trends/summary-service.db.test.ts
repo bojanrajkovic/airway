@@ -60,7 +60,7 @@ async function service(databaseUrl: string, now = "2030-01-16T12:00:00Z"): Promi
   pools ??= createPools({ databaseUrl }, logger);
 
   return new SummaryService(
-    new QueryRunner(pools.api, "api", logger, pools.write.pool),
+    new QueryRunner(pools.api, "api", logger),
     new URL("https://airway.example.test"),
     () => Temporal.Instant.from(now),
     HOME,

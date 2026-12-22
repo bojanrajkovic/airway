@@ -376,23 +376,13 @@ sequenceDiagram
   participant Caller
   participant Run as QueryRunner.run
   participant Conn as query pool connection
-  participant Write as write pool
   Caller->>Run: statements, signal
   Run->>Conn: begin read only, repeatable read
   Run->>Conn: each statement
-  alt the signal aborts
-    Caller-->>Run: abort
-    Run->>Write: select pg_cancel_backend(pid)
-    Conn-->>Run: error 57014
-    Run->>Conn: rollback, discard all
-    Run->>Conn: destroy
-    Run-->>Caller: cancelled
-  else the statements finish
-    Conn-->>Run: rows
-    Run->>Conn: rollback, discard all
-    Run->>Conn: release to the pool
-    Run-->>Caller: rows
-  end
+  Conn-->>Run: rows
+  Run->>Conn: rollback, discard all
+  Run->>Conn: release to the pool
+  Run-->>Caller: rows
 ```
 
 ### The transaction
@@ -400,7 +390,7 @@ sequenceDiagram
 Every call runs inside `begin read only isolation level repeatable read`. Postgres rejects any statement that writes. Every statement of the call reads the same snapshot, so a rebuild that commits during the call can't change its results. The transaction always ends with `rollback`, then `discard all`:
 
 - `rollback` undoes a session setting that a statement changed, such as `set_config('statement_timeout', '0', false)`. A commit would keep the setting for the connection's next caller.
-- `discard all` releases session state that a rollback leaves in place, such as a session-level advisory lock. The pools set `search_path` and `statement_timeout` when a connection starts, so both survive the reset.
+- `discard all` releases session state that a rollback leaves in place, such as a session-level advisory lock. The pools set `search_path`, `statement_timeout`, and `client_connection_check_interval` when a connection starts, so `discard all` resets all three to the pool's values.
 
 Each statement runs with the extended protocol, which rejects a text that contains two statements.
 
@@ -419,23 +409,21 @@ When a call fails, `QueryRunner.run` logs the error once and returns a `RunError
 | `sql_error` | Postgres rejected or failed a statement. The error has Postgres's message. | info |
 | `timeout` | A statement ran past the pool's `statement_timeout`. | warn |
 | `cancelled` | The caller's signal aborted. | info |
-| `unavailable` | No connection could be borrowed, the connection dropped, or Postgres ended the session. | error |
+| `unavailable` | The pool couldn't provide a connection, the connection dropped, Postgres ended the session, or a standby cancelled the query so that it could keep replaying changes from the primary. | error |
 
 A value that its type can't represent, such as an `infinity` timestamp or an `int8` past 2^53, is a `sql_error` with the parser's message. Casting the column to `text` returns the value as text.
 
 ### Cancellation
 
-When the signal aborts, `QueryRunner.run` sends `select pg_cancel_backend($1)` through the write pool, where `$1` is the backend process ID of the connection that runs the statements. Postgres then fails the running statement.
+When the signal aborts, `QueryRunner.run` returns `cancelled` at once and closes the connection that was running the statements. The `api` and `agent` pools set `client_connection_check_interval` to 1 second, so Postgres checks the connection every second while a statement runs. If airway has closed the connection, Postgres ends the statement. Without the setting, the statement would run until it finished or reached its timeout.
 
-- Postgres reports a cancel and a statement timeout with the same error code, 57014. The error is `cancelled` when the signal has aborted, and `timeout` otherwise.
-- An abort always returns `cancelled`, even when the statement finished before the cancel arrived.
+- `QueryRunner.run` closes the connection instead of calling `pg_cancel_backend`, because `pg_cancel_backend` works only on the server that runs the statement. When a host name resolves to several servers, a second connection can reach a different server.
+- airway must connect to Postgres directly. A connection pooler can keep its Postgres connection open after airway disconnects, and Postgres would then keep running the statement.
 - If the signal has already aborted, `QueryRunner.run` returns `cancelled` without borrowing a connection. It also returns `cancelled` if the signal aborts while the call waits for a free connection. The pool can't withdraw a connection request, so `QueryRunner.run` releases the connection as soon as the pool provides it.
-- Postgres drops a cancel that arrives between statements, so `QueryRunner.run` checks the signal before each statement and skips the rest after an abort.
-- The cancel waits up to 5 seconds for a free connection from the write pool. If the wait times out, the statement runs until it finishes or reaches its statement timeout.
 
 ### Connections
 
-A connection goes back to its pool after a `sql_error` or a `timeout`, because both leave it usable. `QueryRunner.run` destroys the connection after an abort, because a late cancel could otherwise fail the connection's next statement. It also destroys a connection whose `rollback` or `discard all` failed. The pool opens a replacement on its next query.
+A connection goes back to its pool after a `sql_error` or a `timeout`, because both leave it usable. `QueryRunner.run` removes a connection from the pool after an abort, because it has already closed that connection. It also removes a connection whose `rollback` or `discard all` failed. The pool opens a replacement on its next query.
 
 ### Raw SQL
 
@@ -468,7 +456,7 @@ Each call runs in a `SqlService.run` span with these attributes:
 | `airway.sql.truncated` | whether the statement had more rows than the cap |
 | `error.type` | the error's kind, when the call fails |
 
-When `QueryRunner.run` sends a cancel, it adds a `query.cancel_sent` event to the span. The Postgres client span beneath it records the SQL text in [normalized](observability.md#traces) form.
+When `QueryRunner.run` closes the connection after an abort, it adds a `query.connection_closed` event to the span. The Postgres client span beneath it records the SQL text in [normalized](observability.md#traces) form.
 
 ## Short links
 

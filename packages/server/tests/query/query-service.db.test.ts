@@ -55,11 +55,7 @@ async function service(databaseUrl: string): Promise<QueryService> {
   await loading;
   pools ??= createPools({ databaseUrl }, logger);
 
-  return new QueryService(
-    new QueryRunner(pools.api, "api", logger, pools.write.pool),
-    () => NOW.toInstant(),
-    ZONE,
-  );
+  return new QueryService(new QueryRunner(pools.api, "api", logger), () => NOW.toInstant(), ZONE);
 }
 
 afterAll(async () => {

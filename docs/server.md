@@ -128,11 +128,11 @@ sequenceDiagram
 
 | Pool | Size | `statement_timeout` | `search_path` | Used for |
 |---|---|---|---|---|
-| `write` | 10 | none | Postgres's default | every write, through Drizzle (`db.write.db`) or pg (`db.write.pool`), and [cancelling a query](query.md#cancellation) on the other two pools |
+| `write` | 10 | none | Postgres's default | every write, through Drizzle (`db.write.db`) or pg (`db.write.pool`) |
 | `api` | 20 | 10 s | `derived` | the web API's queries |
 | `agent` | 10 | 15 s | `derived` | agents' queries over MCP |
 
-Each pool's connections appear in `pg_stat_activity` as `airway-<pool>`. The `api` and `agent` pools set `search_path`, so SQL from the explorer or an agent can name a table such as `nights` without its schema.
+Each pool's connections appear in `pg_stat_activity` as `airway-<pool>`. The `api` and `agent` pools set `search_path`, so SQL from the explorer or an agent can name a table such as `nights` without its schema. They also set `client_connection_check_interval`, so Postgres ends a running statement soon after airway [closes the connection](query.md#cancellation).
 
 The pools are small enough that two servers can overlap during a deploy without exceeding Postgres's default `max_connections` of 100. A pool closes a connection that has been idle for 10 minutes. It also sends TCP keepalive probes, so when the database's host dies, it drops its idle connections within about 20 seconds.
 

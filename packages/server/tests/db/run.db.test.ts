@@ -18,7 +18,7 @@ function harness(databaseUrl: string): Harness {
   const db = createPools({ databaseUrl }, logger);
   pools = db;
 
-  return { db, runner: new QueryRunner(db.api, "api", logger, db.write.pool) };
+  return { db, runner: new QueryRunner(db.api, "api", logger) };
 }
 
 afterEach(async () => {
@@ -143,16 +143,20 @@ describe("QueryRunner.run", () => {
     const result = await runner.run([{ text: "select pg_sleep(30)" }], AbortSignal.timeout(100));
 
     expect(result._unsafeUnwrapErr()).toEqual({ kind: "cancelled" });
-    // Postgres ends the backend a moment after the client closes the socket.
+    // Postgres checks for a closed connection once a second, so the backend can take up to a second
+    // to exit.
     await expect
-      .poll(async () => {
-        const { rowCount } = await db.write.pool.query(
-          "select pid from pg_stat_activity where pid = $1",
-          [backend],
-        );
+      .poll(
+        async () => {
+          const { rowCount } = await db.write.pool.query(
+            "select pid from pg_stat_activity where pid = $1",
+            [backend],
+          );
 
-        return rowCount;
-      })
+          return rowCount;
+        },
+        { timeout: 2_000 },
+      )
       .toBe(0);
     expect(await backendOf(runner)).not.toBe(backend);
   });
