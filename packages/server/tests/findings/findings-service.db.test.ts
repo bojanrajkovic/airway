@@ -10,12 +10,11 @@ import { test, withClient } from "@airway/testing/postgres";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { pino } from "pino";
 import { describe, expect } from "vitest";
-import { QueryRunner } from "../../src/db/run.ts";
 import { FindingsService, SQL_QUERY_MESSAGE } from "../../src/findings/findings-service.ts";
 import { LinkStore } from "../../src/links/link-store.ts";
 import { findings as findingsTable, findingSnapshots, notes } from "../../src/notes/schema.ts";
 import { QueryService } from "../../src/query/query-service.ts";
-import { notesPools } from "../support/notes.ts";
+import { notesDb } from "../support/notes.ts";
 
 const ZONE = "America/New_York";
 const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
@@ -51,15 +50,11 @@ async function harness(databaseUrl: string, channel = AGENT.channel): Promise<Ha
   });
   await loading;
 
-  const pools = await notesPools(databaseUrl);
+  const module = await notesDb(databaseUrl);
   const logger = pino({ level: "silent" });
-  const { db } = pools.write;
+  const { db } = module.write;
   const links = new LinkStore(db, new URL("https://airway.example.test"), logger);
-  const query = new QueryService(
-    new QueryRunner(pools.agent, "agent", logger, pools.write.pool),
-    () => NOW,
-    ZONE,
-  );
+  const query = new QueryService(module.runner("agent"), () => NOW, ZONE);
   const findings = new FindingsService(db, links, query, () => NOW, logger, channel);
 
   return { findings, links, db };

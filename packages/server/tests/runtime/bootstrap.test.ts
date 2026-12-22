@@ -1,4 +1,5 @@
 import net from "node:net";
+import pg from "pg";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { LogLevel } from "../../src/config.ts";
 import { runRebuild, Server, type Paths } from "../../src/runtime/bootstrap.ts";
@@ -16,17 +17,18 @@ describe("Server", () => {
   it("builds its modules without opening a connection, starting a timer, or binding a port", async () => {
     vi.useFakeTimers();
     const listen = vi.spyOn(net.Server.prototype, "listen");
+    const connect = vi.spyOn(pg.Client.prototype, "connect");
     onTestFinished(() => {
       vi.useRealTimers();
       listen.mockRestore();
+      connect.mockRestore();
     });
 
     const server = new Server(config, paths);
-    const { write, api, agent } = server.db.pools;
 
     expect(vi.getTimerCount()).toBe(0);
     expect(listen).not.toHaveBeenCalled();
-    expect([write.pool.totalCount, api.totalCount, agent.totalCount]).toEqual([0, 0, 0]);
+    expect(connect).not.toHaveBeenCalled();
 
     await server[Symbol.asyncDispose]();
   });

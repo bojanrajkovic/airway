@@ -1,4 +1,4 @@
-import type { Pools } from "../db/pools.ts";
+import type { DbModule } from "../db/module.ts";
 import type { CoreModule } from "../runtime/core.ts";
 import { HistoryStore } from "./history-store.ts";
 
@@ -6,7 +6,7 @@ import { HistoryStore } from "./history-store.ts";
 export class HistoryModule {
   readonly history: HistoryStore;
 
-  constructor({ logger }: Pick<CoreModule, "logger">, pools: Pick<Pools, "write">) {
-    this.history = new HistoryStore(pools.write.db, logger);
+  constructor({ logger }: Pick<CoreModule, "logger">, db: Pick<DbModule, "write">) {
+    this.history = new HistoryStore(db.write.db, logger);
   }
 }

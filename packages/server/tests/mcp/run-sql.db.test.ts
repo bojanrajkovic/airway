@@ -4,10 +4,10 @@ import type { Client } from "@modelcontextprotocol/client";
 import { expect } from "vitest";
 import { alwaysReady, testApp, testCore } from "../support/core.ts";
 import { call, connect } from "../support/mcp.ts";
-import { notesPools } from "../support/notes.ts";
+import { notesDb } from "../support/notes.ts";
 
 async function clientOn(databaseUrl: string): Promise<Client> {
-  const db = await notesPools(databaseUrl);
+  const db = await notesDb(databaseUrl);
   const app = testApp(testCore(), db, { webRoot: undefined, readiness: alwaysReady });
 
   return await connect(async (request) => await app.request(request));

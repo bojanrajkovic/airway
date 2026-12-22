@@ -1,6 +1,6 @@
 import { Channel } from "@airway/contract/author";
-import type { Pools } from "../db/pools.ts";
-import { QueryRunner, type QueryPool } from "../db/run.ts";
+import type { DbModule } from "../db/module.ts";
+import type { QueryPool } from "../db/run.ts";
 import { FindingsService } from "../findings/findings-service.ts";
 import type { HistoryModule } from "../history/module.ts";
 import { RunService } from "../history/run-service.ts";
@@ -27,13 +27,12 @@ export class ChannelModule {
 
   constructor(
     { config, logger, clock, folder }: Pick<CoreModule, "config" | "logger" | "clock" | "folder">,
-    pools: Pick<Pools, QueryPool | "write">,
+    db: Pick<DbModule, "write" | "runner">,
     { links }: Pick<LinksModule, "links">,
     { history }: Pick<HistoryModule, "history">,
     channel: Channel,
   ) {
-    const pool = POOLS[channel];
-    const runner = new QueryRunner(pools[pool], pool, logger, pools.write.pool);
+    const runner = db.runner(POOLS[channel]);
 
     this.query = new QueryService(runner, clock, config.timeZone);
     this.sql = new SqlService(runner);
@@ -43,7 +42,7 @@ export class ChannelModule {
     });
     this.imported = new ImportedDataService(runner);
     this.waveform = new WaveformService(runner, folder, config, logger);
-    this.findings = new FindingsService(pools.write.db, links, this.query, clock, logger, channel);
+    this.findings = new FindingsService(db.write.db, links, this.query, clock, logger, channel);
     this.runs = new RunService({ query: this.query, sql: this.sql, links, history }, channel);
   }
 }

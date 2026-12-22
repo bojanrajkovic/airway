@@ -1,11 +1,10 @@
 import { Channel } from "@airway/contract/author";
 import { test } from "@airway/testing/postgres";
 import { onTestFinished, expect } from "vitest";
-import { createPools } from "../../src/db/pools.ts";
 import { HistoryModule } from "../../src/history/module.ts";
 import { LinksModule } from "../../src/links/module.ts";
 import { ChannelModule } from "../../src/runtime/channel.ts";
-import { testCore } from "../support/core.ts";
+import { testCore, testDb } from "../support/core.ts";
 
 /**
  * Runs a query through a channel's `SqlService` and returns the rows, which hold the connection's
@@ -13,15 +12,15 @@ import { testCore } from "../support/core.ts";
  */
 async function poolOf(databaseUrl: string, channel: Channel): Promise<unknown> {
   const core = testCore();
-  const pools = createPools({ databaseUrl }, core.logger);
+  const db = testDb(databaseUrl);
   onTestFinished(async () => {
-    await pools[Symbol.asyncDispose]();
+    await db[Symbol.asyncDispose]();
   });
   const { sql } = new ChannelModule(
     core,
-    pools,
-    new LinksModule(core, pools),
-    new HistoryModule(core, pools),
+    db,
+    new LinksModule(core, db),
+    new HistoryModule(core, db),
     channel,
   );
 

@@ -13,7 +13,7 @@ The server in `packages/server` is one Node process, a Hono app that serves the 
 ```mermaid
 flowchart TD
   core["CoreModule: config, logger, clock, CPAP data folder"]
-  db["DbModule: pools, migrator"]
+  db["DbModule: write pool, runners, migrator"]
   night["NightWorkers"]
   ingest["IngestModule"]
   links["LinksModule"]
@@ -26,13 +26,13 @@ flowchart TD
   app["createApp"]
   core --> db & night & ingest & links & history & notes & web & mcp & app
   db -- "write pool" --> ingest & links & history & notes
-  db -- "api and write pools" --> web
-  db -- "agent and write pools" --> mcp
+  db -- "api runner, write pool" --> web
+  db -- "agent runner, write pool" --> mcp
   night --> ingest
   links & history --> web & mcp
   web & mcp & links & history & notes --> services
   services --> app
-  db -- "api pool, migrator" --> ready
+  db -- "database check, migrator" --> ready
   night & ingest --> ready
   ready --> app
   subgraph worker["each worker thread"]
@@ -124,11 +124,11 @@ sequenceDiagram
 
 ## Database pools
 
-`createPools(config, logger)` in `src/db/pools.ts` creates three pools that connect to `DATABASE_URL`. `DbModule` calls `createPools` and stores the pools in its `pools` field:
+`DbModule` creates three pools that connect to `DATABASE_URL` and stores them in a private field. Its `write` field has the write pool (`write.pool`) and a Drizzle database on that pool (`write.db`). Its `runner(pool)` method returns the [`QueryRunner`](query.md#running-sql) for `pool`, which is `api` or `agent`. The pools have these settings:
 
 | Pool | Size | `statement_timeout` | `search_path` | Used for |
 |---|---|---|---|---|
-| `write` | 7 | none | Postgres's default | every write, through Drizzle (`pools.write.db`), and [cancelling a query](query.md#cancellation) on the other two pools |
+| `write` | 7 | none | Postgres's default | every write, through Drizzle (`db.write.db`) or pg (`db.write.pool`), and [cancelling a query](query.md#cancellation) on the other two pools |
 | `api` | 5 | 10 s | `derived` | the web API's queries |
 | `agent` | 3 | 15 s | `derived` | agents' queries over MCP |
 

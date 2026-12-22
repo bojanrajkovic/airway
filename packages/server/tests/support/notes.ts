@@ -1,25 +1,20 @@
-import { fileURLToPath } from "node:url";
 import { emptyNotes } from "@airway/testing/database";
-import { pino } from "pino";
 import { onTestFinished } from "vitest";
-import { NotesMigrator } from "../../src/db/migrate.ts";
-import { createPools, type Pools } from "../../src/db/pools.ts";
-
-const folder = fileURLToPath(new URL("../../drizzle", import.meta.url));
+import type { DbModule } from "../../src/db/module.ts";
+import { testDb } from "./core.ts";
 
 /**
- * Returns pools on a database whose `notes` schema is migrated and whose notes, short links,
- * and history tables are empty. The tests in a file share one database, so each test starts by
- * emptying the tables.
+ * Migrates the `notes` schema, empties the notes, short links, and query history tables, and
+ * returns a `DbModule` for the database. The tests in a file share one database, so each test
+ * starts by calling this function.
  */
-export async function notesPools(databaseUrl: string): Promise<Pools> {
-  const logger = pino({ level: "silent" });
-  const db = createPools({ databaseUrl }, logger);
+export async function notesDb(databaseUrl: string): Promise<DbModule> {
+  const db = testDb(databaseUrl);
   onTestFinished(async () => {
     await db[Symbol.asyncDispose]();
   });
 
-  (await new NotesMigrator(db.write.pool, folder, logger).migrate())._unsafeUnwrap();
+  (await db.migrator.migrate())._unsafeUnwrap();
   await emptyNotes(databaseUrl);
 
   return db;

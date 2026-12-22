@@ -8,12 +8,12 @@ import { expect } from "vitest";
 import { findingSnapshots } from "../../src/notes/schema.ts";
 import { alwaysReady, testApp, testCore } from "../support/core.ts";
 import { call, connect } from "../support/mcp.ts";
-import { notesPools } from "../support/notes.ts";
+import { notesDb } from "../support/notes.ts";
 
 test("list_notes returns a note that add_note stored, with the agent as its author", async ({
   databaseUrl,
 }) => {
-  const db = await notesPools(databaseUrl);
+  const db = await notesDb(databaseUrl);
   const app = testApp(testCore(), db, { webRoot: undefined, readiness: alwaysReady });
   const client = await connect(async (request) => await app.request(request));
 
@@ -58,7 +58,7 @@ test(
     await withClient(databaseUrl, async (client) => {
       await loadDerived(client, rows, { builtAt: Temporal.Instant.from("2030-03-01T12:00:00Z") });
     });
-    const db = await notesPools(databaseUrl);
+    const db = await notesDb(databaseUrl);
     const app = testApp(testCore(), db, { webRoot: undefined, readiness: alwaysReady });
     const client = await connect(async (request) => await app.request(request));
 

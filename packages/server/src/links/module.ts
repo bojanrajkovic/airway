@@ -1,4 +1,4 @@
-import type { Pools } from "../db/pools.ts";
+import type { DbModule } from "../db/module.ts";
 import type { CoreModule } from "../runtime/core.ts";
 import { LinkStore } from "./link-store.ts";
 
@@ -8,8 +8,8 @@ export class LinksModule {
 
   constructor(
     { config, logger }: Pick<CoreModule, "config" | "logger">,
-    pools: Pick<Pools, "write">,
+    db: Pick<DbModule, "write">,
   ) {
-    this.links = new LinkStore(pools.write.db, config.publicUrl, logger);
+    this.links = new LinkStore(db.write.db, config.publicUrl, logger);
   }
 }

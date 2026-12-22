@@ -5,14 +5,14 @@ import { test, withClient } from "@airway/testing/postgres";
 import { pino } from "pino";
 import { describe, expect } from "vitest";
 import { LinkStore } from "../../src/links/link-store.ts";
-import { notesPools } from "../support/notes.ts";
+import { notesDb } from "../support/notes.ts";
 
 const PUBLIC_URL = new URL("https://airway.example.test");
 
 async function linksOn(databaseUrl: string): Promise<LinkStore> {
-  const pools = await notesPools(databaseUrl);
+  const db = await notesDb(databaseUrl);
 
-  return new LinkStore(pools.write.db, PUBLIC_URL, pino({ level: "silent" }));
+  return new LinkStore(db.write.db, PUBLIC_URL, pino({ level: "silent" }));
 }
 
 const parsed = (clauses: Record<string, unknown>): QuerySpec =>

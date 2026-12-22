@@ -5,7 +5,8 @@ import { ResultAsync } from "neverthrow";
 import type pg from "pg";
 import type { CoreModule } from "../runtime/core.ts";
 import { NotesMigrator } from "./migrate.ts";
-import { createPools, type Pools } from "./pools.ts";
+import { createPools, type Pools, type WriteDatabase } from "./pools.ts";
+import { QueryRunner, type QueryPool } from "./run.ts";
 
 // Kubernetes probes /readyz every few seconds, so the check treats a database that takes longer
 // than this to respond as unreachable.
@@ -36,20 +37,35 @@ export async function databaseReasons(api: pg.Pool): Promise<DatabaseNotReady[]>
 }
 
 /**
- * Builds the database pools and the notes migrator. A pool connects on its first query. The
- * migrator runs only after a caller calls its `start()`, and the rebuild command never calls
- * `start()`. Disposing the module closes the pools.
+ * Builds the database pools, a `QueryRunner` for each read pool, and the notes migrator. A pool
+ * connects on its first query. The migrator runs only after a caller calls its `start()`, and the
+ * rebuild command never calls `start()`. Disposing the module closes the pools.
  */
 export class DbModule implements AsyncDisposable {
-  readonly pools: Pools;
+  readonly write: WriteDatabase;
   readonly migrator: NotesMigrator;
+  private readonly pools: Pools;
+  private readonly runners: Record<QueryPool, QueryRunner>;
 
   constructor(
     core: Pick<CoreModule, "config" | "logger">,
-    { migrationsFolder }: { migrationsFolder: string },
+    options: { migrationsFolder: string; connectionTimeoutMillis?: number },
   ) {
-    this.pools = createPools(core.config, core.logger);
-    this.migrator = new NotesMigrator(this.pools.write.pool, migrationsFolder, core.logger);
+    this.pools = createPools(core.config, core.logger, options);
+
+    const { write, api, agent } = this.pools;
+
+    this.write = write;
+    this.migrator = new NotesMigrator(write.pool, options.migrationsFolder, core.logger);
+    this.runners = {
+      api: new QueryRunner(api, "api", core.logger, write.pool),
+      agent: new QueryRunner(agent, "agent", core.logger, write.pool),
+    };
+  }
+
+  /** Returns the runner for `pool`. The web app reads from `api`, and agents read from `agent`. */
+  runner(pool: QueryPool): QueryRunner {
+    return this.runners[pool];
   }
 
   /** Returns `database_unreachable` when `select 1` on the `api` pool fails or times out. */

@@ -2,12 +2,11 @@ import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { poolsForFakeTimers, testApp } from "../support/core.ts";
+import { testApp, testDb } from "../support/core.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import { test, withClient } from "@airway/testing/postgres";
 import { MIGRATION_RETRY, NotesMigrator } from "../../src/db/migrate.ts";
-import { databaseReasons } from "../../src/db/module.ts";
-import type { Pools } from "../../src/db/pools.ts";
+import type { DbModule } from "../../src/db/module.ts";
 import { ReadinessCheck } from "../../src/runtime/startup.ts";
 import { folderImport, syntheticFolder, type FolderImport } from "../support/cpap-folder.ts";
 import { testIngestLoop } from "../support/ingest.ts";
@@ -23,11 +22,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Holds a synthetic folder's import and the server's pools. */
-type Fresh = { folder: FolderImport; pools: Pools };
+type Fresh = { folder: FolderImport; db: DbModule };
 
 /**
- * Drops every schema that startup creates. Returns the server's pools and a `FolderImport` for
+ * Drops every schema that startup creates. Returns a `DbModule` and a `FolderImport` for
  * a 2-night synthetic folder.
  */
 async function fresh(databaseUrl: string): Promise<Fresh> {
@@ -38,33 +36,29 @@ async function fresh(databaseUrl: string): Promise<Fresh> {
   });
 
   const folder = await folderImport(syntheticFolder(2));
-  const db = poolsForFakeTimers(databaseUrl);
+  const db = testDb(databaseUrl, { connectionTimeoutMillis: 0 });
   onTestFinished(async () => {
     await db[Symbol.asyncDispose]();
   });
 
-  return { folder, pools: db };
+  return { folder, db };
 }
 
 /** Starts the server's startup work and returns a function that fetches `path` from its app. */
 function started(
-  { folder, pools }: Fresh,
+  { folder, db }: Fresh,
   migrations = migrationsFolder,
 ): (path: string) => Promise<Response> {
-  const migrator = new NotesMigrator(pools.write.pool, migrations, folder.core.logger, lockTimeout);
+  const migrator = new NotesMigrator(db.write.pool, migrations, folder.core.logger, lockTimeout);
   migrator.start();
-  const ingest = testIngestLoop(folder, pools.write.pool, lockTimeout);
+  const ingest = testIngestLoop(folder, db.write.pool, lockTimeout);
   ingest.start();
   onTestFinished(async () => {
     await migrator[Symbol.asyncDispose]();
     await ingest[Symbol.asyncDispose]();
   });
-  const readiness = new ReadinessCheck([
-    { notReady: async () => await databaseReasons(pools.api) },
-    migrator,
-    ingest,
-  ]);
-  const app = testApp(folder.core, pools, {
+  const readiness = new ReadinessCheck([db, migrator, ingest]);
+  const app = testApp(folder.core, db, {
     webRoot: undefined,
     readiness: async () => await readiness.check(),
   });

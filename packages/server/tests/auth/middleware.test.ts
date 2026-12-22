@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Hono } from "hono";
-import { alwaysReady, testApp, testCore, testPools } from "../support/core.ts";
+import { alwaysReady, testApp, testCore, testDb } from "../support/core.ts";
 import { MCP_HOST, testIssuer, UI_HOST, type MintOptions } from "../support/tokens.ts";
 
 const issuer = testIssuer();
@@ -35,7 +35,7 @@ function pomeriumApp(jwksUrl = issuer.jwksUrl()): Hono {
         auth: { mode: "pomerium", mcpHost: MCP_HOST, jwksUrl },
       },
     },
-    testPools(),
+    testDb(),
     { webRoot, readiness: alwaysReady },
   );
 }
@@ -131,7 +131,7 @@ describe("requireAuthor with Pomerium", () => {
 
 describe("requireAuthor with auth off", () => {
   it("lets a request with no token through", async () => {
-    const response = await testApp(testCore(), testPools(), {
+    const response = await testApp(testCore(), testDb(), {
       webRoot,
       readiness: alwaysReady,
     }).request("/trpc/ping");

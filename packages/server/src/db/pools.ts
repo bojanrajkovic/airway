@@ -66,9 +66,12 @@ export const cellTypes: pg.CustomTypesConfig = {
 /** Returns the kind of a result column from its type OID. A type outside `TYPES` is text. */
 export const kindOf = (oid: number): SqlKind => TYPES.get(oid)?.kind ?? "text";
 
+/** Holds the write pool and a Drizzle database that runs its statements on that pool. */
+export type WriteDatabase = { pool: pg.Pool; db: NodePgDatabase };
+
 export type Pools = AsyncDisposable & {
-  /** Runs every write, through Drizzle. Its statements have no timeout. */
-  write: { pool: pg.Pool; db: NodePgDatabase };
+  /** Runs every write. Its statements have no timeout. */
+  write: WriteDatabase;
   /** Runs the web API's queries. */
   api: pg.Pool;
   /** Runs agents' queries over MCP. */
@@ -78,8 +81,15 @@ export type Pools = AsyncDisposable & {
 /**
  * Creates airway's three pools. They connect lazily, on their first query, so creating them never
  * fails and a server with no database still answers /healthz.
+ *
+ * A connection attempt that takes longer than `connectionTimeoutMillis` fails. Pass 0 to turn the
+ * timeout off.
  */
-export function createPools(config: Pick<Config, "databaseUrl">, logger: Logger): Pools {
+export function createPools(
+  config: Pick<Config, "databaseUrl">,
+  logger: Logger,
+  { connectionTimeoutMillis = 5_000 }: { connectionTimeoutMillis?: number } = {},
+): Pools {
   const log = logger.child({ module: "db" });
 
   function pool(name: string, max: number, settings: pg.PoolConfig = {}): pg.Pool {
@@ -90,7 +100,7 @@ export function createPools(config: Pick<Config, "databaseUrl">, logger: Logger)
       // Shows which pool a connection belongs to in pg_stat_activity.
       application_name: `airway-${name}`,
       // Without a timeout, an attempt to an unreachable host holds a pool slot until TCP times out.
-      connectionTimeoutMillis: 5_000,
+      connectionTimeoutMillis,
       ...settings,
     });
     // pg emits this when an idle connection drops, and crashes the process if nothing listens. The
