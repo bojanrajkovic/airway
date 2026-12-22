@@ -1,4 +1,4 @@
-import type { Pools } from "../db/pools.ts";
+import type { DbModule } from "../db/module.ts";
 import type { CoreModule } from "../runtime/core.ts";
 import { NotesService } from "./notes-service.ts";
 
@@ -8,8 +8,8 @@ export class NotesModule {
 
   constructor(
     { config, logger }: Pick<CoreModule, "config" | "logger">,
-    pools: Pick<Pools, "write">,
+    db: Pick<DbModule, "write">,
   ) {
-    this.notes = new NotesService(pools.write.db, config.timeZone, config.publicUrl, logger);
+    this.notes = new NotesService(db.write.db, config.timeZone, config.publicUrl, logger);
   }
 }

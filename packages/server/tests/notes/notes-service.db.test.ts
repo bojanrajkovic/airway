@@ -8,7 +8,7 @@ import { pino, type Logger } from "pino";
 import { describe, expect } from "vitest";
 import { NotesService } from "../../src/notes/notes-service.ts";
 import { notes as notesTable } from "../../src/notes/schema.ts";
-import { notesPools } from "../support/notes.ts";
+import { notesDb } from "../support/notes.ts";
 
 const SAM: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Web };
 const ALEX: Author = { email: "alex@example.test", name: "Alex Kim", channel: Channel.Web };
@@ -35,7 +35,7 @@ async function harness(
   databaseUrl: string,
   logger: Logger = pino({ level: "silent" }),
 ): Promise<Harness> {
-  const { db } = (await notesPools(databaseUrl)).write;
+  const { db } = (await notesDb(databaseUrl)).write;
 
   return {
     notes: new NotesService(db, "America/New_York", new URL("https://airway.example.test"), logger),

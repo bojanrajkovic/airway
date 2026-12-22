@@ -4,7 +4,7 @@ import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { SpanStatusCode } from "@opentelemetry/api";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
 import { errAsync, okAsync, ResultAsync } from "neverthrow";
-import { poolsForFakeTimers } from "../../support/core.ts";
+import { testDb } from "../../support/core.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../../src/db/lock.ts";
@@ -62,7 +62,7 @@ async function polling(
   let now = START;
   let reads = 0;
   const base = await folderImport(syntheticFolder(nights), fails);
-  const db = poolsForFakeTimers(databaseUrl);
+  const db = testDb(databaseUrl, { connectionTimeoutMillis: 0 });
   onTestFinished(async () => {
     await db[Symbol.asyncDispose]();
   });

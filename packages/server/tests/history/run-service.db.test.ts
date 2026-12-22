@@ -11,7 +11,7 @@ import type { RunError } from "../../src/db/run.ts";
 import { RunService, type RunServiceDependencies } from "../../src/history/run-service.ts";
 import { HistoryStore } from "../../src/history/history-store.ts";
 import { LinkStore } from "../../src/links/link-store.ts";
-import { notesPools } from "../support/notes.ts";
+import { notesDb } from "../support/notes.ts";
 
 const SAM: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Web };
 const AGENT: Author = { ...SAM, channel: Channel.Mcp };
@@ -48,9 +48,9 @@ type Harness = { runs: Record<Channel, RunService>; history: HistoryStore; caps:
 
 /** Builds a `RunService` for each channel with real links and history, and with query and SQL services that return fixed results. */
 async function runsOn(databaseUrl: string, fail: Fakes = {}): Promise<Harness> {
-  const pools = await notesPools(databaseUrl);
+  const db = await notesDb(databaseUrl);
   const logger = pino({ level: "silent" });
-  const history = new HistoryStore(pools.write.db, logger);
+  const history = new HistoryStore(db.write.db, logger);
   const caps: number[] = [];
   const query: RunServiceDependencies["query"] = {
     run: () =>
@@ -65,7 +65,7 @@ async function runsOn(databaseUrl: string, fail: Fakes = {}): Promise<Harness> {
       return fail.sql === undefined ? okAsync(TABLE) : errAsync(fail.sql);
     },
   };
-  const links = new LinkStore(pools.write.db, new URL("https://airway.example.test"), logger);
+  const links = new LinkStore(db.write.db, new URL("https://airway.example.test"), logger);
   const dependencies = { query, sql, links, history };
   const runs = {
     [Channel.Web]: new RunService(dependencies, Channel.Web),

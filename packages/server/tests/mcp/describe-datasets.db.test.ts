@@ -8,7 +8,7 @@ import { expect } from "vitest";
 import { z } from "zod";
 import { alwaysReady, testApp, testCore } from "../support/core.ts";
 import { call, connect } from "../support/mcp.ts";
-import { notesPools } from "../support/notes.ts";
+import { notesDb } from "../support/notes.ts";
 
 const ZONE = "America/Chicago";
 const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
@@ -23,7 +23,7 @@ const { rows } = synthesize(nights, ZONE, { patient: Patient.Child, arrivedAt })
 const Described = z.object({ derived_version: z.number().nullable(), nights: z.unknown() });
 
 test("describe_datasets and the instructions report what was imported", async ({ databaseUrl }) => {
-  const db = await notesPools(databaseUrl);
+  const db = await notesDb(databaseUrl);
   const app = testApp(testCore(), db, { webRoot: undefined, readiness: alwaysReady });
   const before = await connect(async (request) => await app.request(request));
   const empty = await call(before, "describe_datasets", {});

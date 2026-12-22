@@ -42,7 +42,7 @@ export class Server implements AsyncDisposable {
     this.nightWorkers = this.resources.use(
       new NightWorkers(config, this.core.logger, paths.nightWorker),
     );
-    this.ingest = new IngestModule(this.core, this.db.pools.write.pool, this.nightWorkers);
+    this.ingest = new IngestModule(this.core, this.db.write.pool, this.nightWorkers);
 
     // Before `start()` runs, `ingest.loop` reports `rebuilding`.
     const readiness = new ReadinessCheck([
@@ -51,13 +51,12 @@ export class Server implements AsyncDisposable {
       this.db.migrator,
       this.ingest.loop,
     ]);
-    const { pools } = this.db;
-    const links = new LinksModule(this.core, pools);
-    const history = new HistoryModule(this.core, pools);
-    const notes = new NotesModule(this.core, pools);
+    const links = new LinksModule(this.core, this.db);
+    const history = new HistoryModule(this.core, this.db);
+    const notes = new NotesModule(this.core, this.db);
     const services = (channel: Channel): Services =>
       createServices(
-        new ChannelModule(this.core, pools, links, history, channel),
+        new ChannelModule(this.core, this.db, links, history, channel),
         links,
         history,
         notes,
@@ -134,7 +133,7 @@ export async function runRebuild(
 
     nightWorkers.start();
 
-    return await new IngestModule(core, db.pools.write.pool, nightWorkers).rebuildCommand.run(args);
+    return await new IngestModule(core, db.write.pool, nightWorkers).rebuildCommand.run(args);
   } finally {
     await resources.disposeAsync();
   }

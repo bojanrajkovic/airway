@@ -7,7 +7,7 @@ import { test, withClient } from "@airway/testing/postgres";
 import { expect } from "vitest";
 import { z } from "zod";
 import { alwaysReady, testApp, testCore } from "../support/core.ts";
-import { notesPools } from "../support/notes.ts";
+import { notesDb } from "../support/notes.ts";
 
 const ZONE = "America/Chicago";
 const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
@@ -30,7 +30,7 @@ test(
   "query.run over /trpc returns the result with both links and records one history row",
   { timeout: 30_000 },
   async ({ databaseUrl }) => {
-    const db = await notesPools(databaseUrl);
+    const db = await notesDb(databaseUrl);
     await withClient(databaseUrl, async (client) => {
       await loadDerived(client, rows, { builtAt: arrivedAt });
     });

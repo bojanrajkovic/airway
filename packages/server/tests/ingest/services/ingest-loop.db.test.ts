@@ -2,7 +2,7 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { okAsync, ResultAsync } from "neverthrow";
 import type pg from "pg";
-import { poolsForFakeTimers } from "../../support/core.ts";
+import { testDb } from "../../support/core.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import { DERIVED_VERSION } from "@airway/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
@@ -47,7 +47,7 @@ async function startup(databaseUrl: string, nights: number): Promise<Startup> {
   });
 
   const folder = await folderImport(syntheticFolder(nights));
-  const db = poolsForFakeTimers(databaseUrl);
+  const db = testDb(databaseUrl, { connectionTimeoutMillis: 0 });
   onTestFinished(async () => {
     await db[Symbol.asyncDispose]();
   });

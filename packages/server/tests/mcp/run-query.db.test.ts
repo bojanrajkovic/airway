@@ -7,7 +7,7 @@ import { test, withClient } from "@airway/testing/postgres";
 import { expect } from "vitest";
 import { alwaysReady, testApp, testCore } from "../support/core.ts";
 import { call, connect } from "../support/mcp.ts";
-import { notesPools } from "../support/notes.ts";
+import { notesDb } from "../support/notes.ts";
 
 const ZONE = "America/Chicago";
 const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
@@ -23,7 +23,7 @@ test(
   "run_query returns one row per night with both links and records the run as an agent's",
   { timeout: 30_000 },
   async ({ databaseUrl }) => {
-    const db = await notesPools(databaseUrl);
+    const db = await notesDb(databaseUrl);
     await withClient(databaseUrl, async (client) => {
       await loadDerived(client, rows, { builtAt: arrivedAt });
     });
