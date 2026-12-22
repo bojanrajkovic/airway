@@ -44,6 +44,10 @@ const SERIES = Array.from({ length: 10 }, (_, index) => `--color-series-${String
 const BOTH_SURFACES = ["--color-page", "--color-row-selected"];
 
 // WCAG AA requires 4.5:1 for text and 3:1 for icons, borders, focus rings, and chart lines.
+//
+// The list leaves out colors that are faint on purpose. Grid lines only give a chart its structure,
+// each marker line ends at a glyph that the list includes, and the lowest heatmap steps are close
+// to the page color.
 const PAIRS = [
   ...TEXT.flatMap((fg) => BOTH_SURFACES.map((bg) => ({ fg, bg, min: 4.5 }))),
   ...NON_TEXT.flatMap((fg) => BOTH_SURFACES.map((bg) => ({ fg, bg, min: 3 }))),

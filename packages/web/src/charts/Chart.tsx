@@ -35,7 +35,8 @@ const BAND_WIDTH = 24;
 
 /**
  * Returns the `markLine` option that draws a dotted vertical line on each bucket in `buckets` and
- * at each x in `clockChanges`. The lines are `silent` because the axis tooltip lists the markers.
+ * at each x in `clockChanges`. ECharts doesn't show a line's own tooltip when the chart uses an axis
+ * tooltip, so the lines are `silent` and the axis tooltip lists the markers.
  *
  * A line at a clock change has the text "Clocks change" above it. The text starts at the line when
  * the line is in the left half of the axis and ends at the line when the line is in the right

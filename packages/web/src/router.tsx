@@ -33,7 +33,8 @@ import { waveformQueries } from "./waveform/queries.ts";
 import { recordingsQuery } from "./waveform/recordings.ts";
 import { WaveformPage } from "./waveform/WaveformPage.tsx";
 
-// A navigation fetches app.status again once the cached copy is a minute old.
+// A navigation fetches app.status again once the cached copy is a minute old, so a tab that stays
+// open picks up the nights that a later import adds.
 const STATUS_STALE_MS = 60_000;
 
 /** Resolves to the API client that every route can read with `useRouteContext`. */

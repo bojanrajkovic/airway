@@ -9,7 +9,8 @@ export type Marker = { kind: "settings" | "note"; night: Temporal.PlainDate; lab
 /**
  * Maps each kind of marker to the SVG path data of its shape, in a 10 by 10 box: a diamond for a
  * settings change and an up-pointing triangle for a note. The chart canvas and the tooltip both
- * draw these paths.
+ * draw these paths. Text glyphs such as `◆` and `▲` come from different fallback fonts, so they
+ * would render at different sizes.
  */
 export const MARKER_PATHS: Record<Marker["kind"], string> = {
   settings: "M5 0L10 5L5 10L0 5Z",
