@@ -2,6 +2,7 @@
 // thread's HTTP handling.
 import { err, ResultAsync, type Result } from "neverthrow";
 import { Piscina } from "piscina";
+import { transformer } from "@airway/contract/transformer";
 import { ATTR_AIRWAY_NIGHT, ATTR_OUTCOME } from "../../attributes.ts";
 import type { Config } from "../../config.ts";
 import type { Logger } from "../../logger.ts";
@@ -9,14 +10,7 @@ import { HistogramMetric, type Outcome } from "../../metrics.ts";
 import { currentSpan, currentTraceparent, Traced } from "../../telemetry.ts";
 import type { ComputeNightError, NightResult } from "./night.ts";
 import type { NightFiles } from "./segments.ts";
-import {
-  decodeNight,
-  encodeTask,
-  workerData,
-  type NightWire,
-  type WorkerConfig,
-  type WorkerMessage,
-} from "./wire.ts";
+import { decodeNight, type NightWire, type WorkerConfig, type WorkerMessage } from "./wire.ts";
 
 /** The reason that /readyz reports until the warm-up succeeds. */
 export type NightWorkersNotReady = { kind: "night_workers_not_ready" };
@@ -63,6 +57,7 @@ export class NightWorkers implements AsyncDisposable {
 
   /** Starts the first worker thread. */
   start(): void {
+    const { cpapDataPath, patient, logLevel } = this.config;
     const workers: Workers = new Piscina({
       filename: this.filename,
       minThreads: 1,
@@ -73,7 +68,11 @@ export class NightWorkers implements AsyncDisposable {
       idleTimeout: 60_000,
       atomics: "async",
       niceIncrement: 10,
-      workerData: workerData(this.config),
+      workerData: transformer.serialize({
+        cpapDataPath,
+        patient,
+        logLevel,
+      } satisfies WorkerConfig),
     });
     // piscina emits `error` when a worker fails outside a task, for example when it can't load. An
     // `error` event with no listener throws and stops the server.
@@ -108,7 +107,7 @@ export class NightWorkers implements AsyncDisposable {
     const started = performance.now();
     const message: WorkerMessage = {
       kind: "night",
-      task: encodeTask(task),
+      task: transformer.serialize(task),
       traceparent: currentTraceparent(),
     };
 

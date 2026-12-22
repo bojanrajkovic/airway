@@ -2,12 +2,7 @@ import { err } from "neverthrow";
 import { describe, expect, it } from "vitest";
 import { transformer } from "@airway/contract/transformer";
 import type { NightResult } from "../../../src/ingest/night/night.ts";
-import {
-  decodeNight,
-  decodeTask,
-  encodeNight,
-  encodeTask,
-} from "../../../src/ingest/night/wire.ts";
+import { decodeNight, encodeNight } from "../../../src/ingest/night/wire.ts";
 import {
   computationFor,
   folderCore,
@@ -59,22 +54,5 @@ describe("encodeNight", () => {
       message: cause.message,
       stack: cause.stack,
     });
-  });
-});
-
-describe("encodeTask", () => {
-  it("round-trips a task through structured cloning, Temporal values included", () => {
-    const [task] = nightTasks(synthesizedNights([], 1));
-
-    if (task === undefined) {
-      throw new Error("expected a night");
-    }
-
-    const back = decodeTask(structuredClone(encodeTask(task)));
-
-    expect(back.night.equals(task.night)).toBe(true);
-    expect(back.files[0]?.edf.header.start).toBeInstanceOf(Temporal.PlainDateTime);
-    expect(back.files[0]?.ctime.equals(task.files[0]?.ctime ?? "")).toBe(true);
-    expect(transformer.stringify(back)).toBe(transformer.stringify(task));
   });
 });

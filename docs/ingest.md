@@ -357,7 +357,7 @@ flowchart LR
 
 If a step fails, `NightComputation.compute` returns that step's `EdfFileError`, which includes the failing file's path.
 
-Structured cloning can't copy Temporal values, so `encodeTask` and `encodeNight` serialize them with contract's superjson `transformer`. `encodeTask` serializes the whole task. `encodeNight` serializes everything in the result except the sample and breath blocks. On the receiving thread, `decodeTask` and `decodeNight` rebuild each Temporal value.
+Structured cloning can't copy Temporal values, so the sending thread serializes the config, tasks, and results with contract's superjson `transformer`. `encodeNight` serializes everything in a result except the sample and breath blocks.
 
 Structured cloning copies the blocks' typed arrays directly. `encodeNight` lists the arrays' buffers, so the sender can transfer the buffers instead of copying them. An error contains only plain values and `Error` objects, so structured cloning copies it directly. When the error's `cause` is an `Error`, structured cloning preserves that `Error`'s message and stack. `decodeNight` converts a `NightWire` back into a `Result`.
 
@@ -369,7 +369,7 @@ Structured cloning copies the blocks' typed arrays directly. `encodeNight` lists
 sequenceDiagram
   participant Main as main thread
   participant Worker as worker thread
-  Main->>Main: NightWorkers.compute span, encodeTask, traceparent
+  Main->>Main: NightWorkers.compute span, serialized task, traceparent
   Main->>Worker: { kind: night, task, traceparent }
   Worker->>Worker: computeNight span, NightComputation.compute
   Worker-->>Main: encodeNight result, buffers transferred

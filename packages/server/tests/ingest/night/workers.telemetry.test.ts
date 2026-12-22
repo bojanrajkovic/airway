@@ -3,7 +3,6 @@ import { context, trace, type Attributes } from "@opentelemetry/api";
 import { DataPointType } from "@opentelemetry/sdk-metrics";
 import { beforeEach, describe, expect, it } from "vitest";
 import { computeNight } from "../../../src/ingest/night/night-worker.ts";
-import { encodeTask, workerData } from "../../../src/ingest/night/wire.ts";
 import { currentTraceparent } from "../../../src/telemetry.ts";
 import {
   folderCore,
@@ -51,10 +50,7 @@ describe("the night worker", () => {
     const traceparent = context.with(trace.setSpan(context.active(), parent), currentTraceparent);
     parent.end();
 
-    await computeNight(
-      { kind: "night", task: encodeTask(task), traceparent },
-      workerData(core.config),
-    );
+    await computeNight(task, traceparent, core.config);
 
     const compute = spans.getFinishedSpans().find(({ name }) => name === "computeNight");
     expect(compute?.parentSpanContext?.spanId).toBe(parent.spanContext().spanId);

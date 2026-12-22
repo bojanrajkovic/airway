@@ -1,5 +1,5 @@
-// Defines the messages that `NightWorkers` and its worker threads exchange, and encodes them for
-// `postMessage`.
+// Defines the messages that `NightWorkers` and its worker threads exchange, and encodes a night's
+// result for `postMessage`.
 import { err, ok, type Result } from "neverthrow";
 import { transformer } from "@airway/contract/transformer";
 import type { Config } from "../../config.ts";
@@ -7,7 +7,6 @@ import type { EdfFileError } from "../files/edf.ts";
 import type { BreathBlock } from "./breaths.ts";
 import type { NightResult } from "./night.ts";
 import type { SampleBlock } from "./samples.ts";
-import type { NightFiles } from "./segments.ts";
 
 type Serialized = ReturnType<typeof transformer.serialize>;
 
@@ -16,22 +15,12 @@ export type WorkerConfig = Pick<Config, "cpapDataPath" | "patient" | "logLevel">
 
 /**
  * Lists the messages a worker handles. For `warm_up`, the worker returns `"ready"` to tell
- * `NightWorkers` that the bundle loaded. For `night`, it computes one night.
+ * `NightWorkers` that the bundle loaded. For `night`, the worker computes one night. `task` contains
+ * a `NightFiles` that `NightWorkers` serialized with superjson.
  */
 export type WorkerMessage =
   | { kind: "warm_up" }
   | { kind: "night"; task: Serialized; traceparent: string | null };
-
-/** Resolves to the data that `NightWorkers` passes to each worker thread at startup. */
-export type WorkerData = { config: Serialized };
-
-/**
- * Serializes only the fields in `WorkerConfig`, because a caller can pass an object with more
- * fields, such as the whole `Config`.
- */
-export const workerData = ({ cpapDataPath, patient, logLevel }: WorkerConfig): WorkerData => ({
-  config: transformer.serialize({ cpapDataPath, patient, logLevel } satisfies WorkerConfig),
-});
 
 /**
  * Stores a night's result in a form that `postMessage` can send. Structured cloning can't copy
@@ -44,8 +33,7 @@ export type NightWire =
   | { ok: true; payload: Serialized; samples: SampleBlock[]; breaths: BreathBlock[] }
   | { ok: false; error: EdfFileError };
 
-/** Pairs a `NightWire` with the buffers to transfer along with it. */
-export type EncodedNight = { wire: NightWire; transfer: ArrayBuffer[] };
+type EncodedNight = { wire: NightWire; transfer: ArrayBuffer[] };
 
 // Returns each distinct ArrayBuffer that backs the blocks' typed arrays.
 function buffersOf(
@@ -93,13 +81,3 @@ export function decodeNight(wire: NightWire): Result<NightResult, EdfFileError> 
       })
     : err(wire.error);
 }
-
-/**
- * Encodes a night's files for `postMessage`. Structured cloning can't copy the task's Temporal
- * values, which are the night, each file's ctime, and each header's start.
- */
-export const encodeTask = (task: NightFiles): Serialized => transformer.serialize(task);
-
-/** Rebuilds the task that `encodeTask` encoded. */
-export const decodeTask = (payload: Serialized): NightFiles =>
-  transformer.deserialize<NightFiles>(payload);
