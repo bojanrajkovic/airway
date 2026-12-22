@@ -297,7 +297,7 @@ MCP's `save_finding` calls the findings service directly, so the table lists onl
 
 `age` holds whole years and months. It replaces the birth date, because a name and a birth date together identify a minor. Before the first import, `deviceModel`, `nights`, and `derivedVersion` are null.
 
-`buildInstructions` also takes the name, age, rule set, and device model from `StatusService` ([MCP](mcp.md#instructions)).
+The MCP instructions state the same name, age, rule set, and device model ([MCP](mcp.md#instructions)). When airway can't read the imported data, `app.status` returns an error, and the instructions tell the agent that the read failed.
 
 ## The web build
 

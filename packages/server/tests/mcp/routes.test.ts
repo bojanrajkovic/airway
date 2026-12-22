@@ -44,6 +44,18 @@ describe("/mcp", () => {
     });
   });
 
+  it("connects a client when the database is unreachable, and sends instructions that say the read failed", async () => {
+    // testDb()'s host doesn't resolve, so the read fails.
+    const client = await connect(async (request) => await app.request(request));
+
+    const instructions = client.getInstructions();
+
+    expect(instructions).toContain("airway couldn't read its data when you connected");
+    expect(instructions).not.toContain("no data has been imported");
+    expect(instructions).toContain("Test Patient is 13 years old");
+    expect(instructions).toContain("Today the rule set is pediatric.");
+  });
+
   it("rejects arguments that don't match the tool's input, before the tool runs", async () => {
     const client = await connect(async (request) => await app.request(request));
 
