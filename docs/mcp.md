@@ -45,7 +45,7 @@ The instructions stay under 1,500 characters, because every connected agent hold
 `buildServer` in `src/mcp/server.ts` registers every tool in `TOOLS`. Each tool lives in its own file under `src/mcp/tools/` and is built with `defineTool(spec, handler)` from `src/mcp/tool.ts`:
 
 - `spec` supplies the fields that `tools/list` returns: the name, title, description, a strict zod schema for the input, and `access`. The SDK checks a call's arguments against the input and rejects a call that doesn't match, before the handler runs.
-- `handler(args, { services, author, signal })` calls a service and returns a `Promise` or a `ResultAsync` that contains either the text for the agent or a `ToolError`. `signal` aborts when the client cancels the call.
+- `handler(args, { services, author, signal })` calls a service and returns a `Promise` of either the text for the agent or a `ToolError`. `signal` aborts when the client cancels the call.
 
 A tool that matches a tRPC procedure builds its input from the procedure's contract schema with `agentInput(schema, fields)` from `@airway/contract/api/agent`. Agents send JSON with snake_case names, and procedures take camelCase fields with Temporal values. `agentInput` publishes the schema's fields under snake_case names, renames the arguments to camelCase, and parses them with the contract schema. The handler receives the procedure's own input type, and the SDK rejects a call that breaks any of the contract's checks.
 

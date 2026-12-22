@@ -3,7 +3,6 @@
 import type { Author } from "@airway/contract/author";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { SpanStatusCode } from "@opentelemetry/api";
-import { Err, Ok, type ResultAsync } from "neverthrow";
 import type { z } from "zod";
 import {
   ATTR_ERROR_TYPE,
@@ -111,10 +110,7 @@ const callDuration = new HistogramMetric<{
  */
 export function defineTool<Input extends z.ZodType<object>>(
   spec: ToolSpec<Input>,
-  handler: (
-    args: z.infer<Input>,
-    call: ToolCall,
-  ) => ResultAsync<string, ToolError> | Promise<string | ToolError>,
+  handler: (args: z.infer<Input>, call: ToolCall) => Promise<string | ToolError>,
 ): Tool {
   return {
     spec,
@@ -160,20 +156,13 @@ export function defineTool<Input extends z.ZodType<object>>(
               // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the SDK parsed args with spec.input
               const parsed = args as z.infer<Input>;
               const returned = await handler(parsed, { services, author, signal: mcpReq.signal });
-              const settled =
-                returned instanceof Ok || returned instanceof Err
-                  ? returned.match<string | ToolError>(
-                      (text) => text,
-                      (error) => error,
-                    )
-                  : returned;
 
-              if (typeof settled !== "string") {
+              if (typeof returned !== "string") {
                 span.setStatus({ code: SpanStatusCode.ERROR });
-                span.setAttribute(ATTR_ERROR_TYPE, settled.kind);
+                span.setAttribute(ATTR_ERROR_TYPE, returned.kind);
               }
 
-              return settled;
+              return returned;
             });
 
             return finish(answer);

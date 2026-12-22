@@ -15,7 +15,7 @@ The server logs JSON lines to stdout with pino, through the root logger from `pa
 Code logs an error under one of two fields:
 
 - `err` is a thrown error. For an error from pg or Drizzle, the logger writes only the name, code, constraint, and message of the error and its cause. It omits Drizzle's message and Postgres's `detail`, because both include the row's values. For any other error, it writes the type, message, stack, and cause.
-- `error` is a service's own error object. When that object has a `cause` that is an `Error`, the logger writes the cause with its type, code, message, and stack.
+- `error` is a [named outcome](#errors) that the server logs as a failure, such as `{ kind: "lock_unavailable" }`.
 
 Each class logs through a child logger, such as `logger.child({ module: "NotesService" })`, whose `module` is the class name. The identity check's `module` is `requireAuthor`, the middleware that runs the check. The tRPC logger's `module` is `trpc`, the MCP logger's is `mcp`, and the HTTP logger's is `http`. Other code uses a lowercase name for its area, such as `db`. The code that creates a logger also binds the IDs of the work it's doing, such as the night or the tool's name. A class's `module` matches the first part of its [span names](#span-names), so a search for `NotesService` finds the class's logs and spans.
 
@@ -23,11 +23,12 @@ Each class logs through a child logger, such as `logger.child({ module: "NotesSe
 
 ## Errors
 
-A function that can fail returns a `Result`, and each service module has one error union of tagged objects, such as `{ kind: "not_found" }`.
+A method returns a named outcome when its caller handles each result differently. A named outcome is an object with a `kind`, such as `{ kind: "not_found" }`. When the caller doesn't handle a failure, the method throws. airway's own error classes, such as `ConnectionFailed`, extend `Error` and have a `kind` too.
 
-- **The code that returns an `Err` logs it** through the module's child logger, and chooses the level. A routine outcome, such as a night with no data, can go unlogged.
-- **Boundaries turn the `Err` into a response and leave the logging to the code that returned it.** The boundaries are tRPC procedures, MCP tools, and middleware.
+- **The code that returns a named outcome logs it** through the module's child logger, and chooses the level. A routine outcome, such as a night with no data, can go unlogged.
+- **Boundaries turn a named outcome into a response and leave the logging to the code that returned it.** The boundaries are tRPC procedures, MCP tools, and middleware.
 - **Boundaries catch a thrown error, log it, and return a general error.** A tRPC procedure returns only a [code](server.md#trpc), and an MCP tool returns [`internal_error`](mcp.md#tools). The HTTP app's error handler logs an error that any other route throws.
+- **Other code catches an error only to act on it.** For example, the importer logs the error of a night that fails and continues with the next night.
 
 ## Telemetry startup
 
@@ -50,7 +51,7 @@ typed:     select night, ahi from nights where ahi > 5
 recorded:  select night, ahi from nights where ahi > $1
 ```
 
-The `@Traced()` decorator runs a class method in a span. The span's name is `Class.method`, such as `LinkStore.resolve`. The decorator reads the class name from the instance each time the method runs, so an inherited method's span has the subclass's name. `@Traced("name")` sets the span's name to `name`. The method can return a plain value, a `Promise`, a `Result`, or a `ResultAsync`, and the span ends when that value settles. The method sets attributes on the span that `currentSpan()` returns. In a method without `@Traced()`, `currentSpan()` returns the caller's span:
+The `@Traced()` decorator runs a class method in a span. The span's name is `Class.method`, such as `LinkStore.resolve`. The decorator reads the class name from the instance each time the method runs, so an inherited method's span has the subclass's name. `@Traced("name")` sets the span's name to `name`. The method can return a plain value, a `Promise`, or another thenable. The span ends when the method returns a plain value, or when the `Promise` or thenable settles. The method sets attributes on the span that `currentSpan()` returns. In a method without `@Traced()`, `currentSpan()` returns the caller's span:
 
 ```ts
 import { ATTR_AIRWAY_LINK_CODE } from "../attributes.ts";
@@ -72,19 +73,21 @@ Use `inSpan` or `inSpanAsync` in a plain function, or in a closure passed to tRP
 import { ATTR_AIRWAY_NIGHT } from "../attributes.ts";
 import { inSpanAsync } from "../telemetry.ts";
 
-function loadNight(pool: pg.Pool, night: Temporal.PlainDate): ResultAsync<Night, NightsError> {
-  return inSpanAsync("loadNight", (span) => {
+async function loadNight(
+  pool: pg.Pool,
+  night: Temporal.PlainDate,
+): Promise<NightFound | NightMissing> {
+  return await inSpanAsync("loadNight", async (span) => {
     span.setAttribute(ATTR_AIRWAY_NIGHT, night.toString());
 
-    return readNight(pool, night);
+    return await readNight(pool, night);
   });
 }
 ```
 
 `@Traced` and the helpers end a span the same way:
 
-- An `Ok` or a plain value ends the span and leaves its status unset. Pure work, such as planning a night's segments, can therefore return its value directly.
-- An `Err` sets the span's status to error and records its `kind` as `error.type`.
+- When the work returns a value or its `Promise` resolves, the wrapper leaves the span's status unset, even if the value is a named outcome that reports a failure. To mark its span as failed for such an outcome, the code sets the span's status and `error.type` itself, as the notes migration does.
 - When the work throws or its `Promise` rejects, the wrapper sets the span's status to error, records the error's message and stack, sets `error.type`, and rethrows the error. If Drizzle wrapped the error, the wrapper records the original error, because Drizzle's message includes the row's values.
 
 For a thrown error, `error.type` is the name that `errorKind(error)` in `src/db/query.ts` returns. The name is:

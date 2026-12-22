@@ -1,7 +1,6 @@
 // Classifies the errors that pg and Drizzle throw.
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import pg from "pg";
-import type { Tagged } from "../telemetry.ts";
 import { driverError } from "./failure.ts";
 
 /** Matches a client or a pool. Both run each statement on one connection. */
@@ -44,6 +43,8 @@ export class ConnectionFailed extends Error {
 // - Class 40: a standby cancelled a query that blocked it from replaying a change from the primary,
 //   such as the schema rename at the end of a rebuild.
 const UNAVAILABLE = /^(?:08|53300|57P|40)/v;
+
+type Tagged = { kind: string };
 
 const isTagged = (error: unknown): error is Tagged =>
   typeof error === "object" && error !== null && "kind" in error && typeof error.kind === "string";

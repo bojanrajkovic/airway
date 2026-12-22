@@ -13,7 +13,6 @@ import {
   type Span,
 } from "@opentelemetry/api";
 import { W3CTraceContextPropagator } from "@opentelemetry/core";
-import { Err, ResultAsync, type Result } from "neverthrow";
 import { ATTR_ERROR_TYPE } from "./attributes.ts";
 import { driverError } from "./db/failure.ts";
 import { errorKind } from "./db/query.ts";
@@ -21,27 +20,20 @@ import { errorKind } from "./db/query.ts";
 // The trace API returns a proxy, so a tracer created at module load works once the SDK starts.
 const tracer = trace.getTracer("airway");
 
-/** A service's error is one case of the service's error union, and `kind` names the case. */
-export type Tagged = { kind: string };
-
 /**
  * Runs `fn` in an active span named `name`, ends the span when `fn` returns, and returns `fn`'s
  * result. `fn` sets its own attributes on `span`.
  *
- * - When `fn` returns an `Err`, `inSpan` marks the span failed and sets `error.type` to the error's
- *   `kind`.
- * - When `fn` throws, `inSpan` marks the span failed, records the exception, sets `error.type` to
- *   the name that `errorKind` returns for the exception, and rethrows.
+ * When `fn` throws, `inSpan` marks the span failed, records the exception, sets `error.type` to the
+ * name that `errorKind` returns for the exception, and rethrows.
  */
-export function inSpan<T, E extends Tagged>(
-  name: string,
-  fn: (span: Span) => Result<T, E>,
-): Result<T, E>;
-export function inSpan<T>(name: string, fn: (span: Span) => T): T;
 export function inSpan<T>(name: string, fn: (span: Span) => T): T {
   return tracer.startActiveSpan(name, (span) => {
     try {
-      return finish(span, fn(span));
+      const value = fn(span);
+      span.end();
+
+      return value;
     } catch (error) {
       fail(span, error);
     }
@@ -49,42 +41,22 @@ export function inSpan<T>(name: string, fn: (span: Span) => T): T {
 }
 
 /**
- * Runs `fn` in a span, as `inSpan` does. `fn` returns a `ResultAsync` or a `Promise`, and the span
- * ends when that value settles. If `fn` throws before it returns, `inSpanAsync` returns a
- * `ResultAsync` that rejects with the error.
+ * Runs `fn` in a span, as `inSpan` does. The span ends when `fn`'s `Promise` settles. If `fn`
+ * throws before it returns, `inSpanAsync` returns a `Promise` that rejects with the error.
  */
-export function inSpanAsync<T, E extends Tagged>(
-  name: string,
-  fn: (span: Span) => ResultAsync<T, E>,
-): ResultAsync<T, E>;
-export function inSpanAsync<T>(name: string, fn: (span: Span) => Promise<T>): Promise<T>;
-export function inSpanAsync(
-  name: string,
-  fn: (span: Span) => ResultAsync<unknown, Tagged> | Promise<unknown>,
-): ResultAsync<unknown, Tagged> | Promise<unknown> {
-  return tracer.startActiveSpan(name, (span): ResultAsync<unknown, Tagged> | Promise<unknown> => {
-    let result: ResultAsync<unknown, Tagged> | Promise<unknown>;
-    try {
-      result = fn(span);
-    } catch (error) {
-      return new ResultAsync(
-        settle(span, () => {
-          throw error;
-        }),
-      );
-    }
-
-    return result instanceof ResultAsync
-      ? new ResultAsync(settle(span, () => result))
-      : settle(span, async () => await result);
-  });
+export async function inSpanAsync<T>(name: string, fn: (span: Span) => Promise<T>): Promise<T> {
+  return await tracer.startActiveSpan(
+    name,
+    async (span) => await settle(span, async () => await fn(span)),
+  );
 }
 
 /**
  * Returns a method decorator that runs the method in an active span, as `inSpan` does. The method
- * can return a plain value, a `Promise` or another thenable, a `Result`, or a `ResultAsync`, and
- * the span ends when the value settles. A caller gets a `Promise` in place of another thenable.
- * Inside the method, `currentSpan()` returns this span.
+ * can return a plain value, a `Promise`, or another thenable. The span ends when the method returns
+ * a plain value, or when the `Promise` or thenable settles. If the method returns a thenable that
+ * isn't a `Promise`, the caller receives a `Promise`. Inside the method, `currentSpan()` returns
+ * this span.
  *
  * `@Traced()` names the span `Class.method`, and reads the class name from the instance.
  * `@Traced("name")` sets the span's name to `name`.
@@ -103,17 +75,14 @@ export function Traced(name?: string) {
       return tracer.startActiveSpan(spanName, (span): R => {
         try {
           const result = method.apply(this, args);
-          if (result instanceof ResultAsync) {
-            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- R is this ResultAsync's type
-            return new ResultAsync(settle(span, () => result)) as R;
-          }
-
           if (isThenable(result)) {
             // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- R is this thenable's type
             return settle(span, () => result) as R;
           }
 
-          return finish(span, result);
+          span.end();
+
+          return result;
         } catch (error) {
           fail(span, error);
         }
@@ -135,29 +104,18 @@ export function currentSpan(): Span {
 }
 
 /**
- * Awaits the value that `run` returns. Ends `span` with `finish` when the value resolves, and with
- * `fail` when it rejects or `run` throws.
+ * Awaits the `Promise` or thenable that `run` returns, then ends `span`. If it rejects or `run`
+ * throws, `settle` calls `fail`, which records the error, ends the span, and rethrows the error.
  */
 async function settle<T>(span: Span, run: () => PromiseLike<T>): Promise<T> {
   try {
-    return finish(span, await run());
+    const value = await run();
+    span.end();
+
+    return value;
   } catch (error) {
     fail(span, error);
   }
-}
-
-// The overloads guarantee that any `Err` checked here wraps a `Tagged` error.
-const isFailure = (value: unknown): value is Err<unknown, Tagged> => value instanceof Err;
-
-function finish<T>(span: Span, value: T): T {
-  if (isFailure(value)) {
-    span.setStatus({ code: SpanStatusCode.ERROR });
-    span.setAttribute(ATTR_ERROR_TYPE, value.error.kind);
-  }
-
-  span.end();
-
-  return value;
 }
 
 /**
