@@ -13,7 +13,7 @@ let pools: Pools | undefined = undefined;
 
 function service(databaseUrl: string): SqlService {
   const logger = pino({ level: "silent" });
-  pools = createPools({ databaseUrl }, logger);
+  pools = createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, logger);
 
   return new SqlService(new QueryRunner(pools.api, "api", logger));
 }

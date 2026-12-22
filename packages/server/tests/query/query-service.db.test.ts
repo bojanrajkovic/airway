@@ -53,7 +53,7 @@ async function service(databaseUrl: string): Promise<QueryService> {
     await loadDerived(client, rows, { builtAt: arrivedAt });
   });
   await loading;
-  pools ??= createPools({ databaseUrl }, logger);
+  pools ??= createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, logger);
 
   return new QueryService(new QueryRunner(pools.api, "api", logger), () => NOW.toInstant(), ZONE);
 }

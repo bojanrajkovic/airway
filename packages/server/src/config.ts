@@ -31,6 +31,11 @@ export type AuthConfig =
 
 export type Config = {
   databaseUrl: string;
+  /**
+   * The URL that the `api` and `agent` pools connect to. It's `databaseUrl` when `DATABASE_READ_URL`
+   * is unset.
+   */
+  readDatabaseUrl: string;
   patient: PatientProfile;
   /** `timeZone` is the home IANA time zone. docs/configuration.md describes its uses. */
   timeZone: string;
@@ -70,6 +75,7 @@ const postgresUrl = z.url({ protocol: /^postgres(?:ql)?$/v, error: "must be a po
 
 const Env = z.object({
   DATABASE_URL: postgresUrl,
+  DATABASE_READ_URL: postgresUrl.optional(),
   AIRWAY_PATIENT_NAME: z.string().trim().min(1, "must not be blank").max(80),
   AIRWAY_PATIENT_BIRTH_DATE: PlainDateString,
   AIRWAY_ADULT_RULES_FROM_13: z.enum(["true", "false"]).default("false"),
@@ -128,6 +134,7 @@ export function parseConfig(env: Record<string, string | undefined>): Result<Con
 
   return ok({
     databaseUrl: data.DATABASE_URL,
+    readDatabaseUrl: data.DATABASE_READ_URL ?? data.DATABASE_URL,
     patient: {
       name: data.AIRWAY_PATIENT_NAME,
       birthDate: data.AIRWAY_PATIENT_BIRTH_DATE,

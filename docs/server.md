@@ -74,7 +74,7 @@ Disposing the server waits for a migration, poll, or rebuild in flight. A rebuil
 | `derived_rebuilding` | Ingest is deciding whether to rebuild, or a rebuild is running and queries can't read the old tables. |
 | `derived_blocked` | Ingest's startup loop is blocked. The `reason` field contains the loop's error, such as `nights_dropped`. |
 
-`DbModule`, `NightWorkers`, the notes migrator, and ingest each report their own reasons from a `notReady()` method. `ReadinessCheck` calls them in that order and concatenates their lists. `/readyz` runs the database check on each request, so Kubernetes stops sending traffic to a pod that loses its database. Both endpoints skip authentication and tracing.
+`DbModule`, `NightWorkers`, the notes migrator, and ingest each report their own reasons from a `notReady()` method. `ReadinessCheck` calls them in that order and concatenates their lists. `/readyz` runs the database check on each request, so Kubernetes stops sending traffic to a pod that loses its database. The check runs `select 1` on the server at `DATABASE_READ_URL`, so a pod whose queries run on a standby stays ready while the primary fails over. Until the failover ends, every request that uses the `write` pool returns `unavailable`. That includes explorer runs, because each one saves a short link. Both endpoints skip authentication and tracing.
 
 ## Ingest flow
 
@@ -124,7 +124,9 @@ sequenceDiagram
 
 ## Database pools
 
-`DbModule` creates three pools that connect to `DATABASE_URL` and stores them in a private field. Its `write` field has the write pool (`write.pool`) and a Drizzle database on that pool (`write.db`). Its `runner(pool)` method returns the [`QueryRunner`](query.md#running-sql) for `pool`, which is `api` or `agent`. The pools have these settings:
+`DbModule` creates three pools and stores them in a private field. Its `write` field has the write pool (`write.pool`) and a Drizzle database on that pool (`write.db`). Its `runner(pool)` method returns the [`QueryRunner`](query.md#running-sql) for `pool`, which is `api` or `agent`.
+
+The `write` pool connects to `DATABASE_URL`. The `api` and `agent` pools connect to `DATABASE_READ_URL`, which defaults to `DATABASE_URL`. airway reads notes, findings, short links, and query history through the `write` pool, so a reader sees a change as soon as it's saved. The pools have these settings:
 
 | Pool | Size | `statement_timeout` | `search_path` | Used for |
 |---|---|---|---|---|

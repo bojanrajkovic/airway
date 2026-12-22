@@ -107,7 +107,7 @@ export class Rebuilder {
    * 5. Fails with `str_not_ready` or `nothing_imported` when the import would empty the tables.
    *    Otherwise writes the meta row.
    * 6. Renames derived to derived_old and derived_next to derived in one statement, then drops
-   *    derived_old. The drop waits until queries on the old tables finish.
+   *    derived_old. The drop waits until the primary's queries on the old tables finish.
    *
    * On a failure before the swap, it drops derived_next, and derived keeps serving.
    */

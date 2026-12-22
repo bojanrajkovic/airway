@@ -42,7 +42,7 @@ async function command(databaseUrl: string): Promise<Command> {
 
   const { logger, lines } = capturingLogger();
   const base = await folderImport(syntheticFolder(2));
-  const db = createPools({ databaseUrl }, pino({ level: "silent" }));
+  const db = createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, pino({ level: "silent" }));
   onTestFinished(async () => {
     await db[Symbol.asyncDispose]();
   });

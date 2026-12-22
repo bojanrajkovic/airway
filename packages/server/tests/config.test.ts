@@ -34,6 +34,7 @@ describe("parseConfig", () => {
     expect(result.isOk()).toBe(true);
 
     if (result.isOk()) {
+      expect(result.value.readDatabaseUrl).toBe(VALID.DATABASE_URL);
       expect(result.value.port).toBe(3000);
       expect(result.value.logLevel).toBe("info");
       expect(result.value.patient.adultRulesFrom13).toBe(false);
@@ -46,6 +47,14 @@ describe("parseConfig", () => {
         author: { name: AIRWAY_LOCAL_AUTHOR_NAME, email: AIRWAY_LOCAL_AUTHOR_EMAIL },
       });
     }
+  });
+
+  it("reads the query pools' URL from DATABASE_READ_URL", () => {
+    const url = "postgres://airway:secret@db-read.test:5432/airway";
+    const config = parseConfig({ ...VALID, DATABASE_READ_URL: url })._unsafeUnwrap();
+
+    expect(config.databaseUrl).toBe(VALID.DATABASE_URL);
+    expect(config.readDatabaseUrl).toBe(url);
   });
 
   it("parses a data-missing cutoff", () => {

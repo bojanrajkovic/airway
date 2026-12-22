@@ -20,6 +20,7 @@ const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url)
 
 const CONFIG: Config = {
   databaseUrl: "postgres://airway:secret@db.test:5432/airway",
+  readDatabaseUrl: "postgres://airway:secret@db.test:5432/airway",
   patient: {
     name: "Test Patient",
     birthDate: Temporal.PlainDate.from("2012-06-15"),
@@ -69,7 +70,7 @@ export function testDb(
   databaseUrl = CONFIG.databaseUrl,
   options: { connectionTimeoutMillis?: number } = {},
 ): DbModule {
-  const core = testCore({ config: { ...CONFIG, databaseUrl } });
+  const core = testCore({ config: { ...CONFIG, databaseUrl, readDatabaseUrl: databaseUrl } });
 
   return new DbModule(core, { migrationsFolder, ...options });
 }

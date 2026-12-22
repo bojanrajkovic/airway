@@ -57,7 +57,7 @@ async function service(databaseUrl: string, now = "2030-01-16T12:00:00Z"): Promi
     await loadDerived(client, loaded, { builtAt: Temporal.Instant.from("2030-03-01T12:00:00Z") });
   });
   await loading;
-  pools ??= createPools({ databaseUrl }, logger);
+  pools ??= createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, logger);
 
   return new SummaryService(
     new QueryRunner(pools.api, "api", logger),

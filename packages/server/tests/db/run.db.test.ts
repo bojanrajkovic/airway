@@ -15,7 +15,7 @@ let pools: Pools | undefined = undefined;
  */
 function harness(databaseUrl: string): Harness {
   const logger = pino({ level: "silent" });
-  const db = createPools({ databaseUrl }, logger);
+  const db = createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, logger);
   pools = db;
 
   return { db, runner: new QueryRunner(db.api, "api", logger) };
