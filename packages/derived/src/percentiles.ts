@@ -56,13 +56,14 @@ ${SIGNAL_ROWS};
 }
 
 /**
- * Returns the SQL that fills one part of an empty `period_percentiles` from `samples`, for a
- * rebuild. It numbers the weeks and months in the `nights` table, and computes the percentiles of
- * each period whose number, modulo `parts`, equals `part`. Running every part from 0 to
+ * Returns the SQL that fills one part of `period_percentiles` from `samples`. The caller must empty
+ * the table first. The SQL numbers the weeks and months in the `nights` table, and computes the
+ * percentiles of each period whose number, modulo `parts`, equals `part`. Running every part from 0 to
  * `parts - 1` stores the same rows as `rebuildAllPercentiles`.
  *
  * `percentile_cont` runs on one core per statement, so a rebuild runs the parts at the same time
- * on separate connections.
+ * on separate connections. A poll that recomputes every period runs part 0 of 1 in the transaction
+ * that empties the table.
  */
 export function rebuildPercentilesPart(schema: DerivedSchema, part: number, parts: number): string {
   const periods = valuesOf(Period)

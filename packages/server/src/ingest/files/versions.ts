@@ -130,9 +130,10 @@ export class FileVersions {
       }
     }
 
-    rememberImported(seen, scan, imported);
+    const rows = new Map(imported.map((row) => [row.path, row]));
+    rememberImported(seen, scan, rows);
 
-    const unchanged = unchangedNights(seen, scan);
+    const unchanged = unchangedNights(seen, scan, rows);
 
     const check = async (file: ScannedFile): Promise<Checked> => {
       const previous = seen.get(file.path);
@@ -289,10 +290,8 @@ const IMPORTED_SINCE = Temporal.Instant.fromEpochMilliseconds(0);
 function rememberImported(
   seen: Map<string, SeenFile>,
   scan: Scan,
-  imported: readonly ImportedFile[],
+  rows: ReadonlyMap<string, ImportedFile>,
 ): void {
-  const rows = new Map(imported.map((row) => [row.path, row]));
-
   for (const file of scan.files) {
     const row = rows.get(file.path);
 
@@ -311,20 +310,31 @@ function rememberImported(
 
 /**
  * Returns the nights where every scanned file has an unread header and the same size and ctime as
- * its `seen` entry.
+ * both its `seen` entry and its `files` row. It checks the rows because a rebuild in another process
+ * can remove a night's rows while `seen` still contains the night's files.
  */
-function unchangedNights(seen: ReadonlyMap<string, SeenFile>, scan: Scan): Set<string> {
+function unchangedNights(
+  seen: ReadonlyMap<string, SeenFile>,
+  scan: Scan,
+  rows: ReadonlyMap<string, ImportedFile>,
+): Set<string> {
   const changed = new Set<string>();
   const nights = new Set<string>();
 
   for (const file of scan.files) {
     const night = file.night?.toString();
     const entry = seen.get(file.path);
+    const row = rows.get(file.path);
 
     if (night !== undefined) {
       nights.add(night);
 
-      if (entry?.header.kind !== "unread" || !sameVersion(file, entry)) {
+      if (
+        entry?.header.kind !== "unread" ||
+        !sameVersion(file, entry) ||
+        row === undefined ||
+        !sameVersion(file, row)
+      ) {
         changed.add(night);
       }
     }

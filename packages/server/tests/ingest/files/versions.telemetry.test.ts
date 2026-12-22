@@ -297,6 +297,24 @@ describe("FileVersions.check with imported files", () => {
     expect(second.unchanged).toHaveLength(first.unchanged.length);
   });
 
+  it("lists a night's files in `ready` when `seen` contains the files and `imported` is missing their rows", async () => {
+    const steps = stepsFor(await writeFolder(syntheticFolder(2)));
+    const imported = await importedFrom(steps);
+    const seen = new Map<string, SeenFile>();
+    await poll(steps, seen, at(10), { imported });
+    const night = imported.find(inNight)?.path.split("/")[1] ?? "";
+    const ofNight = ({ path }: { path: string }): boolean => path.startsWith(`DATALOG/${night}/`);
+
+    const next = await poll(steps, seen, at(15), {
+      imported: imported.filter((row) => !ofNight(row)),
+    });
+
+    expect(sortedPaths(next.ready.filter(ofNight))).toEqual(sortedPaths(imported.filter(ofNight)));
+    expect(next.unchanged.some(ofNight)).toBe(false);
+    expect(next.unchanged.length).toBeGreaterThan(0);
+    expect(next).toMatchObject({ waiting: [], hashes: 0 });
+  });
+
   it("makes every file wait when the rows' ctimes differ from the files'", async () => {
     const steps = stepsFor(await writeFolder(syntheticFolder(1)));
     const imported = (await importedFrom(steps)).map((row) => ({

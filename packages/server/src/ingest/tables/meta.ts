@@ -125,11 +125,15 @@ export function swapNext(client: Queryable, logger: Logger): ResultAsync<void, Q
 }
 
 /**
- * Drops derived_next. Ignores a failed drop, because the next rebuild drops any leftover
- * derived_next before it imports.
+ * Drops derived_next. Logs a failed drop and still succeeds, because the next rebuild drops any
+ * leftover derived_next before it imports.
  */
-export function discardNext(client: Queryable): ResultAsync<void, never> {
+export function discardNext(client: Queryable, logger: Logger): ResultAsync<void, never> {
   return query(client, "drop schema if exists derived_next cascade")
     .map(() => undefined)
-    .orElse(() => okAsync(undefined));
+    .orElse((error) => {
+      logger.warn({ error }, "derived_next not dropped");
+
+      return okAsync(undefined);
+    });
 }

@@ -124,7 +124,7 @@ export class Rebuilder {
     return withAdvisoryLock(this.write, { kind: "wait", timeout: lockTimeout }, (client) =>
       prepare(this.scanner, client, allowDroppedNights)
         .andThen(() => this.load(client))
-        .orElse((error) => discardNext(client).andThen(() => errAsync(error)))
+        .orElse((error) => discardNext(client, this.log).andThen(() => errAsync(error)))
         .andThen((summary) => swapNext(client, this.log).map(() => summary)),
     ).map((summary) => {
       span.setAttributes({
