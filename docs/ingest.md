@@ -460,8 +460,8 @@ flowchart TD
 - The poll reads `imported` from the `files` table on the client that holds the lock. It passes the poll's start time as `now`, so the 2-minute readiness wait for a new file version starts at the poll that first scans it. The `Poller` creates one `PollState`, which holds `seen` and `percentilesDue`, and every poll reuses it.
 - A poll succeeds when STR.edf is ready and `importFolder` returns a summary with an empty `failed` list. An idle poll, where every ready file is already imported, also succeeds. A poll that finds STR.edf not ready ends as `waiting`, because the planner defers every night until STR.edf is ready. After a successful poll, the poller records the poll's start time in the `airway.ingest.last_success` gauge. While STR.edf stays unreadable, the gauge's value falls further behind the current time.
 - The poller logs a warning when `nightsBeforeStr`, the count of nights older than STR.edf's first used day, is above 0 and differs from the last poll's count. A rebuild doesn't reset the last count.
-- When a poll throws, the loop logs the error at `error` and polls again 5 minutes later.
-- The poll runs in a `Poller.poll` span with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. `importFolder` sets the night-count attributes on its `Importer.importFolder` span, which is a child of `Poller.poll`. Only a poll that returns an error, such as a failed query, sets the span's status to error. A skipped poll's span ends with an unset status.
+- When a step throws, for example because a query fails or STR.edf can't be read, `Poller.poll` logs "poll failed" at `warn` with the error and returns the outcome `error`. The loop polls again 5 minutes later.
+- The poll runs in a `Poller.poll` span with `airway.ingest.poll.outcome` set to `ok`, `failed`, `waiting`, `skipped`, `version_mismatch`, or `derived_empty`. `importFolder` sets the night-count attributes on its `Importer.importFolder` span, which is a child of `Poller.poll`. When a step throws, `Poller.poll` sets the span's status to error and `airway.ingest.poll.outcome` to `failed`. The span of any other poll, including a skipped one, ends with an unset status.
 - Each poll logs through a child logger with a `poll` number that counts up from 1 and keeps counting after a rebuild. Skipped, waiting, and idle polls log only at `debug`.
 
 ## Rebuild
@@ -499,7 +499,9 @@ sequenceDiagram
 6. One statement renames `derived` to `derived_old` and `derived_next` to `derived`. A query that's already running keeps its locks on the old tables and finishes there. A query that starts after the swap reads the new tables, because the API and agent pools look tables up through `search_path=derived`.
 7. It drops `derived_old`. The drop waits until the primary's queries on the old tables finish. It doesn't wait for queries on a standby, so the standby can cancel a long query, which then returns [`unavailable`](query.md#errors). The API pool's statement timeout ends its queries within 10 s, and the agent pool's ends its queries within 15 s. A session without a timeout, such as psql, can delay the drop and keep the lock held longer. When the drop fails, the rebuild logs a warning and still succeeds. The next rebuild drops `derived_old`.
 
-The rebuild continues when a night fails to import. The failed night has no `files` rows, so the next poll imports it. When any step before the swap fails, the rebuild drops `derived_next`, and `derived` keeps serving. If that drop fails too, the rebuild logs a warning, and the next rebuild drops `derived_next`. The `Rebuilder.run` span records the outcome and the night counts.
+The rebuild continues when a night fails to import. The failed night has no `files` rows, so the next poll imports it. When any step before the swap fails, the rebuild drops `derived_next`, and `derived` keeps serving. If that drop fails too, the rebuild logs a warning, and the next rebuild drops `derived_next`.
+
+When a step fails, `Rebuilder.run` rethrows that step's error. It throws a `RebuildRefused` when a check stops the rebuild or the lock wait times out. The `kind` of a `RebuildRefused` is `nights_dropped`, `str_not_ready`, `nothing_imported`, or `lock_unavailable`. The `Rebuilder.run` span records the outcome and the night counts.
 
 ### Rebuild command
 
@@ -563,8 +565,8 @@ When a poll ends as `derived_empty`, the loop goes back to the starting phase wi
 Ingest is ready whenever queries can read `derived` on the primary. They can read it in the polling phase, and during a rebuild if the old tables have the image's schema. Otherwise, `/readyz` reports one of two reasons:
 
 - `derived_rebuilding`: the loop is deciding or rebuilding. The loop enters this state as soon as a poll finds `derived` empty.
-- `derived_blocked`: the last starting pass failed. `reason` is the failed span's [`error.type`](observability.md#traces), such as `str_not_ready` or `unavailable`. It's `pass_threw` when the pass threw an error instead of returning one.
+- `derived_blocked`: the last starting pass failed. `reason` is the failed span's [`error.type`](observability.md#traces), such as `str_not_ready`, `unavailable`, or `DatabaseError`.
 
-When a starting pass throws, the loop waits 2 minutes and decides again. Disposing the `IngestLoop` cancels the next pass and waits for the pass in flight.
+Disposing the `IngestLoop` cancels the next pass and waits for the pass in flight.
 
 Each starting pass runs in an `IngestLoop.startUp` span, which sets `airway.ingest.startup.decision` (`none` or `rebuild`) and, for a rebuild, `airway.ingest.startup.reason`. The `Rebuilder.run` span is a child of `IngestLoop.startUp`.

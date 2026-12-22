@@ -47,12 +47,10 @@ test(
     });
     const { files, rows } = synthesizedNights(edgeCaseNames("all"), 2);
     const { core, nights } = await folderImport(files);
-    (
-      await new IngestModule(core, pool, nights).rebuilder.run({
-        allowDroppedNights: false,
-        lockTimeout: Temporal.Duration.from({ seconds: 1 }),
-      })
-    )._unsafeUnwrap();
+    await new IngestModule(core, pool, nights).rebuilder.run({
+      allowDroppedNights: false,
+      lockTimeout: Temporal.Duration.from({ seconds: 1 }),
+    });
 
     expect(await countDerived(pool, "derived")).toEqual(expectedCounts(rows));
   },

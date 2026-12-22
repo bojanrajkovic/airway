@@ -1,17 +1,18 @@
 // Runs the notes migrations at startup, under the advisory lock that polls and rebuilds take.
 import type pg from "pg";
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate as applyMigrations } from "drizzle-orm/node-postgres/migrator";
-import { readMigrationFiles, type MigrationMeta } from "drizzle-orm/migrator";
-import { errAsync, okAsync, ResultAsync, Result } from "neverthrow";
-import { ATTR_AIRWAY_NOTES_MIGRATIONS_APPLIED } from "../attributes.ts";
+import { readMigrationFiles } from "drizzle-orm/migrator";
+import { SpanStatusCode } from "@opentelemetry/api";
+import { ATTR_AIRWAY_NOTES_MIGRATIONS_APPLIED, ATTR_ERROR_TYPE } from "../attributes.ts";
 import type { Logger } from "../logger.ts";
 import { Loop, type Next } from "../loop.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
-import { withAdvisoryLock, type LockFailure } from "./lock.ts";
-import { query, type Queryable, type QueryError } from "./query.ts";
+import { withAdvisoryLock, type LockUnavailable } from "./lock.ts";
+import type { Queryable } from "./query.ts";
 
-// When the lock wait times out, the migration fails with lock_unavailable, and the migrator tries again.
+// When the lock wait times out, the run returns lock_unavailable, and the migrator tries again.
 const LOCK_TIMEOUT = Temporal.Duration.from({ minutes: 5 });
 
 /** Defines how long the migrator waits before it retries a failed run. */
@@ -35,25 +36,11 @@ export function checkMigrations(
   return hashes.length === 0 ? { kind: "ok" } : { kind: "unknown", hashes };
 }
 
-/**
- * Reports why `NotesMigrator.migrate` stopped. `migrate` returns `migration_failed` when the
- * migrations folder is missing or unreadable, or when Postgres rejects a migration.
- */
-export type MigrateError =
-  | { kind: "unknown_migration"; hashes: string[] }
-  | { kind: "migration_failed"; cause: unknown }
-  | LockFailure
-  | QueryError;
+/** Lists the applied migrations that a newer image added. */
+type UnknownMigration = { kind: "unknown_migration"; hashes: string[] };
 
-/** Resolves to the number of migrations that the run applied. */
-export type Migrated = { applied: number };
-
-const migrationFailed = (cause: unknown): MigrateError => ({ kind: "migration_failed", cause });
-
-const readFolder = Result.fromThrowable(
-  (folder: string): MigrationMeta[] => readMigrationFiles({ migrationsFolder: folder }),
-  migrationFailed,
-);
+/** Counts the migrations that a run applied. */
+export type Migrated = { kind: "migrated"; applied: number };
 
 /**
  * Tracks the notes migrations:
@@ -91,7 +78,10 @@ export class NotesMigrator implements AsyncDisposable {
     async () => await this.run(),
     (error) => {
       this.current = { kind: "failed" };
-      this.log.error({ err: error }, "notes migrations threw; retrying in 2 minutes");
+      // The logger leaves the SQL out of a database error, because most statements include a row's
+      // values. A migration's SQL comes from the image, so this handler logs it.
+      const sql = error instanceof DrizzleQueryError ? error.query : undefined;
+      this.log.warn({ err: error, sql }, "notes migrations failed; retrying in 2 minutes");
 
       return MIGRATION_RETRY;
     },
@@ -123,70 +113,70 @@ export class NotesMigrator implements AsyncDisposable {
    * lock. If the database has applied a migration that `folder` doesn't contain, it returns
    * `unknown_migration` before it applies any migration. Drizzle records each migration in
    * `drizzle.__drizzle_migrations`.
+   *
+   * Throws when it can't read `folder`, or when a statement fails.
    */
   @Traced()
-  migrate(): ResultAsync<Migrated, MigrateError> {
+  async migrate(): Promise<Migrated | UnknownMigration | LockUnavailable> {
     const span = currentSpan();
+    const known = readMigrationFiles({ migrationsFolder: this.folder });
 
-    return readFolder(this.folder)
-      .asyncAndThen((known) =>
-        withAdvisoryLock(
-          this.pool,
-          { kind: "wait", timeout: this.lockTimeout },
-          (client): ResultAsync<Migrated, MigrateError> =>
-            appliedHashes(client)
-              .andThen((applied) => {
-                const check = checkMigrations(
-                  applied,
-                  known.map(({ hash }) => hash),
-                );
+    const outcome = await withAdvisoryLock(
+      this.pool,
+      { kind: "wait", timeout: this.lockTimeout },
+      async (client): Promise<Migrated | UnknownMigration> => {
+        const applied = await appliedHashes(client);
+        const check = checkMigrations(
+          applied,
+          known.map(({ hash }) => hash),
+        );
 
-                return check.kind === "ok"
-                  ? okAsync(applied.length)
-                  : errAsync({ kind: "unknown_migration" as const, hashes: check.hashes });
-              })
-              .andThen((before) =>
-                ResultAsync.fromPromise(
-                  applyMigrations(drizzle({ client }), { migrationsFolder: this.folder }),
-                  migrationFailed,
-                ).map(() => ({ applied: known.length - before })),
-              ),
-        ),
-      )
-      .map((migrated) => {
-        span.setAttribute(ATTR_AIRWAY_NOTES_MIGRATIONS_APPLIED, migrated.applied);
+        if (check.kind === "unknown") {
+          return { kind: "unknown_migration", hashes: check.hashes };
+        }
 
-        return migrated;
-      });
+        await applyMigrations(drizzle({ client }), { migrationsFolder: this.folder });
+
+        return { kind: "migrated", applied: known.length - applied.length };
+      },
+    );
+
+    if (outcome.kind === "migrated") {
+      span.setAttribute(ATTR_AIRWAY_NOTES_MIGRATIONS_APPLIED, outcome.applied);
+    } else {
+      span.setStatus({ code: SpanStatusCode.ERROR });
+      span.setAttribute(ATTR_ERROR_TYPE, outcome.kind);
+    }
+
+    return outcome;
   }
 
   private async run(): Promise<Next> {
     this.current = { kind: "migrating" };
 
-    return await this.migrate().match(
-      ({ applied }): Next => {
-        this.current = { kind: "done" };
-        this.log.info({ applied }, "notes migrated");
+    const outcome = await this.migrate();
 
-        return "stop";
-      },
-      (error): Next => {
-        if (error.kind === "unknown_migration") {
-          this.current = { kind: "unknown" };
-          this.log.error(
-            { error },
-            "the database has notes migrations from a newer image; deploy that image again",
-          );
+    if (outcome.kind === "migrated") {
+      this.current = { kind: "done" };
+      this.log.info({ applied: outcome.applied }, "notes migrated");
 
-          return "stop";
-        }
+      return "stop";
+    }
 
-        this.current = { kind: "failed" };
-        this.log.warn({ error }, "notes migrations failed; retrying in 2 minutes");
+    if (outcome.kind === "unknown_migration") {
+      this.current = { kind: "unknown" };
+      this.log.error(
+        { error: outcome },
+        "the database has notes migrations from a newer image; deploy that image again",
+      );
 
-        return MIGRATION_RETRY;
-      },
-    );
+      return "stop";
+    }
+
+    this.current = { kind: "failed" };
+    this.log.warn({ error: outcome }, "notes migrations failed; retrying in 2 minutes");
+
+    return MIGRATION_RETRY;
   }
 
   /** Cancels the next retry and waits for the run in flight. */
@@ -196,15 +186,18 @@ export class NotesMigrator implements AsyncDisposable {
 }
 
 // Returns an empty list when `drizzle.__drizzle_migrations` doesn't exist, as on a fresh database.
-function appliedHashes(client: Queryable): ResultAsync<string[], QueryError> {
-  return query<{ exists: boolean }>(
-    client,
+async function appliedHashes(client: Queryable): Promise<string[]> {
+  const { rows } = await client.query<{ exists: boolean }>(
     "select to_regclass('drizzle.__drizzle_migrations') is not null as exists",
-  ).andThen(({ rows }) =>
-    rows[0]?.exists === true
-      ? query<{ hash: string }>(client, "select hash from drizzle.__drizzle_migrations").map(
-          ({ rows: hashes }) => hashes.map(({ hash }) => hash),
-        )
-      : okAsync<string[]>([]),
   );
+
+  if (rows[0]?.exists !== true) {
+    return [];
+  }
+
+  const applied = await client.query<{ hash: string }>(
+    "select hash from drizzle.__drizzle_migrations",
+  );
+
+  return applied.rows.map(({ hash }) => hash);
 }

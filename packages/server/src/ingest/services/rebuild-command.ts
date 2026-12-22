@@ -1,6 +1,5 @@
 // Runs `main.js rebuild`: rebuilds derived by hand and logs what the rebuild produced.
 import { parseArgs } from "node:util";
-import { Result } from "neverthrow";
 import type pg from "pg";
 import type { Logger } from "../../logger.ts";
 import { countDerived } from "../tables/counts.ts";
@@ -13,16 +12,13 @@ const LOCK_TIMEOUT = Temporal.Duration.from({ minutes: 5 });
 
 const USAGE = "usage: main.js rebuild [--allow-dropped-nights]";
 
-// parseArgs throws on a flag it doesn't know.
-const parseFlags = Result.fromThrowable(
-  (argv: string[]): boolean =>
-    parseArgs({
-      args: argv,
-      options: { "allow-dropped-nights": { type: "boolean", default: false } },
-      strict: true,
-    }).values["allow-dropped-nights"],
-  (error) => error,
-);
+// Returns the value of `--allow-dropped-nights`. Throws on any other flag.
+const parseFlags = (argv: string[]): boolean =>
+  parseArgs({
+    args: argv,
+    options: { "allow-dropped-nights": { type: "boolean", default: false } },
+    strict: true,
+  }).values["allow-dropped-nights"];
 
 /**
  * Runs `main.js rebuild`. After the rebuild, it counts the new tables on `write`, the same pool that
@@ -54,37 +50,33 @@ export class RebuildCommand {
     argv: string[],
     { lockTimeout = LOCK_TIMEOUT }: { lockTimeout?: Temporal.Duration } = {},
   ): Promise<number> {
-    return await parseFlags(argv).match(
-      async (allowDroppedNights) => await this.rebuild({ allowDroppedNights, lockTimeout }),
-      (error) => {
-        this.log.error({ err: error, usage: USAGE }, "invalid arguments");
+    let allowDroppedNights: boolean;
+    try {
+      allowDroppedNights = parseFlags(argv);
+    } catch (error) {
+      this.log.error({ err: error, usage: USAGE }, "invalid arguments");
 
-        return 2;
-      },
-    );
-  }
+      return 2;
+    }
 
-  private async rebuild(options: {
-    allowDroppedNights: boolean;
-    lockTimeout: Temporal.Duration;
-  }): Promise<number> {
-    return await this.rebuilder.run(options).match(
-      async ({ failed }) => {
-        try {
-          const counts = await countDerived(this.write, "derived");
-          this.log.info({ failedNights: failed.length, counts }, "rebuild counts");
-        } catch (error) {
-          // The swap committed, so the rebuild succeeded even though the count query failed.
-          this.log.warn({ err: error }, "rebuild succeeded, but counting the tables failed");
-        }
+    let failedNights: number;
+    try {
+      const { failed } = await this.rebuilder.run({ allowDroppedNights, lockTimeout });
+      failedNights = failed.length;
+    } catch (error) {
+      this.log.error({ err: error }, "rebuild failed");
 
-        return 0;
-      },
-      (error) => {
-        this.log.error("cause" in error ? { err: error.cause } : { error }, "rebuild failed");
+      return 1;
+    }
 
-        return 1;
-      },
-    );
+    try {
+      const counts = await countDerived(this.write, "derived");
+      this.log.info({ failedNights, counts }, "rebuild counts");
+    } catch (error) {
+      // The swap committed, so the rebuild succeeded even though the count query failed.
+      this.log.warn({ err: error }, "rebuild succeeded, but counting the tables failed");
+    }
+
+    return 0;
   }
 }
