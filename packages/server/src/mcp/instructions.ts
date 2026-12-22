@@ -1,4 +1,4 @@
-import type { AppStatus } from "@airway/contract/api/status";
+import type { AgentStatus, Device } from "../status.ts";
 
 const RULES = [
   "Call describe_datasets before you query. It lists every dataset and column with its units, and the nights that have data.",
@@ -10,24 +10,25 @@ const RULES = [
   "Every query and summary result has a `short_link`, a `link`, or both, and each opens the result in airway. Include one of them in your answer.",
 ];
 
+function describeDevice(device: Device): string {
+  switch (device.kind) {
+    case "known":
+      return `The device is a ${device.model}.`;
+    case "not_imported":
+      return "The device model isn't known yet, because no data has been imported.";
+    case "read_failed":
+      return "airway couldn't read its data when you connected, so tool calls may fail. If one fails, try again later.";
+  }
+}
+
 /**
  * Returns the instructions that an agent reads when it connects. They name the patient and the
  * device, say that the machine scores the nights, name the rule set that applies at the patient's
  * age, and explain the tools. They state the patient's age in whole years.
  */
-export function buildInstructions({
-  displayName,
-  age,
-  ruleSet,
-  deviceModel,
-}: Pick<AppStatus, "displayName" | "age" | "ruleSet" | "deviceModel">): string {
-  const device =
-    deviceModel === null
-      ? "The device model isn't known yet, because no data has been imported."
-      : `The device is a ${deviceModel}.`;
-
+export function buildInstructions({ displayName, age, ruleSet, device }: AgentStatus): string {
   return [
-    `airway holds ${displayName}'s CPAP data. ${displayName} is ${String(age.years)} years old. ${device} The machine flags every event and scores the AHI. airway records the AASM rule set for ${displayName}'s age on each night in nights.rule_set. Today the rule set is ${ruleSet}. Use it to pick thresholds when you judge a night's numbers.`,
+    `airway holds ${displayName}'s CPAP data. ${displayName} is ${String(age.years)} years old. ${describeDevice(device)} The machine flags every event and scores the AHI. airway records the AASM rule set for ${displayName}'s age on each night in nights.rule_set. Today the rule set is ${ruleSet}. Use it to pick thresholds when you judge a night's numbers.`,
     ...RULES.map((rule) => `- ${rule}`),
   ].join("\n");
 }

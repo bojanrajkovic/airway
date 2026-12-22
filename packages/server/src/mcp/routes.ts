@@ -14,7 +14,7 @@ import type { ToolServices } from "./tool.ts";
  */
 export function routes(
   logger: Logger,
-  services: ToolServices & { status: Pick<StatusService, "readOrEmpty"> },
+  services: ToolServices & { status: Pick<StatusService, "readForAgent"> },
 ): Hono<AuthorEnv> {
   const app = new Hono<AuthorEnv>();
   const log = logger.child({ module: "mcp" });
@@ -23,7 +23,7 @@ export function routes(
     const { signal } = c.req.raw;
     const handler = createMcpHandler(
       async () => {
-        const instructions = buildInstructions(await services.status.readOrEmpty(signal));
+        const instructions = buildInstructions(await services.status.readForAgent(signal));
 
         return buildServer({ services, author: c.var.author, logger }, instructions);
       },
