@@ -46,7 +46,7 @@ Timestamps are `timestamptz` and nights are `date`. Drizzle's node-postgres driv
 
 ## Inputs
 
-`@airway/contract/notes/inputs` defines the zod schemas that validate the input of the note procedures and MCP's note tools. The web app validates its note forms with the same schemas. A type test makes `typecheck` fail when a field of `AddNote` isn't assignable to its column in the `notes` table.
+`@airway/contract/notes/inputs` defines the zod schemas that validate the input of the note procedures and MCP's note tools. The web app validates its note forms with the same schemas.
 
 | Schema | Taken by |
 |---|---|
@@ -66,6 +66,8 @@ Nights and times arrive as `Temporal` values, because tRPC's transformer rebuild
 ## Service
 
 `NotesService` in `packages/server/src/notes/notes-service.ts` reads and writes notes with Drizzle on the write pool. The web app's procedures and MCP's note tools both call it.
+
+A type test makes `typecheck` fail when a row of the `notes` table and the API's `Note` have different fields. The server sends whole rows, so a column missing from `Note` would still reach API clients.
 
 | Method | What it does |
 |---|---|
