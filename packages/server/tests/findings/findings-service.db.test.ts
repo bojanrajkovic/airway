@@ -44,7 +44,7 @@ type Harness = { findings: FindingsService; links: LinkStore; db: NodePgDatabase
 let loading: Promise<void> | undefined = undefined;
 
 /** Loads the synthetic nights once, empties the notes tables, and builds the service on real services. */
-async function harness(databaseUrl: string, channel = AGENT.channel): Promise<Harness> {
+async function harness(databaseUrl: string): Promise<Harness> {
   loading ??= withClient(databaseUrl, async (client) => {
     await loadDerived(client, rows, { builtAt: arrivedAt });
   });
@@ -55,7 +55,7 @@ async function harness(databaseUrl: string, channel = AGENT.channel): Promise<Ha
   const { db } = module.write;
   const links = new LinkStore(db, new URL("https://airway.example.test"), logger);
   const query = new QueryService(module.runner("agent"), () => NOW, ZONE);
-  const findings = new FindingsService(db, links, query, () => NOW, logger, channel);
+  const findings = new FindingsService(db, links, query, () => NOW, logger);
 
   return { findings, links, db };
 }
@@ -173,7 +173,7 @@ describe("FindingsService.get", { timeout: 30_000 }, () => {
 
 describe("FindingsService.runNow", { timeout: 30_000 }, () => {
   test("returns the live result without saving it", async ({ databaseUrl }) => {
-    const { findings, links, db } = await harness(databaseUrl, Channel.Web);
+    const { findings, links, db } = await harness(databaseUrl);
     const shortCode = await shorten(links, FIXED);
     const { note } = (
       await findings.save({ shortCode, body: BODY }, AGENT, never())
@@ -187,7 +187,7 @@ describe("FindingsService.runNow", { timeout: 30_000 }, () => {
   });
 
   test("returns not_found for an unknown ID", async ({ databaseUrl }) => {
-    const { findings } = await harness(databaseUrl, Channel.Web);
+    const { findings } = await harness(databaseUrl);
 
     expect((await findings.runNow(404_404, never()))._unsafeUnwrapErr()).toEqual({
       kind: "not_found",

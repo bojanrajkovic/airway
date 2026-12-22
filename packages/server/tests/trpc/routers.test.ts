@@ -1,8 +1,10 @@
 import type { BucketRows, Finding, Note, Snapshot } from "@airway/contract/api/procedures";
 import type { QueryResult } from "@airway/contract/api/query";
 import type { SqlResult } from "@airway/contract/api/sql";
+import type { AppStatus } from "@airway/contract/api/status";
 import { Channel, type Author } from "@airway/contract/author";
 import { DatePrecision, NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
+import { RuleSet } from "@airway/contract/profile";
 import { TRPCError } from "@trpc/server";
 import { Hono } from "hono";
 import { errAsync, okAsync, type ResultAsync } from "neverthrow";
@@ -65,10 +67,14 @@ const SNAPSHOT: Snapshot = {
   },
 };
 const FINDING: Finding = { note: NOTE, shortCode: "0123456789", snapshots: [SNAPSHOT] };
-const IMPORTED = {
+const STATUS: AppStatus = {
+  displayName: "Test Patient",
+  age: { years: 13, months: 7 },
+  ruleSet: RuleSet.Pediatric,
   deviceModel: "AirSense 11",
-  nights: { from: RESULT.nights.from, to: RESULT.nights.to },
+  nights: { first: RESULT.nights.from, last: RESULT.nights.to },
   derivedVersion: 1,
+  timeZone: "America/Chicago",
 };
 
 const AUTHOR: Author = { email: "sam@example.test", name: "Sam", channel: Channel.Web };
@@ -133,19 +139,17 @@ function harness(fail?: RunServiceError | NoteError | FindingError | NightError)
       remove: () => answer("notes.remove", NOTE),
       restore: () => answer("notes.restore", NOTE),
     },
-    imported: { read: () => answer(`imported.read on ${AUTHOR.channel}`, IMPORTED) },
+    status: { read: () => answer("status.read", STATUS) },
     findings: {
       get: () => answer("findings.get", FINDING),
       runNow: () => answer(`findings.runNow on ${AUTHOR.channel}`, SNAPSHOT),
     },
   };
-  const core = testCore();
   const caller = appRouter.createCaller({
-    core,
     services,
     author: AUTHOR,
     signal: new AbortController().signal,
-    log: core.logger,
+    log: testCore().logger,
   });
 
   return { caller, calls, services };
@@ -304,19 +308,11 @@ describe("the notes router", () => {
 });
 
 describe("app.status", () => {
-  it("reads the imported data on the caller's channel and returns the status", async () => {
+  it("returns the status from StatusService", async () => {
     const { caller, calls } = harness();
 
-    expect(await caller.app.status()).toEqual({
-      displayName: "Test Patient",
-      age: { years: 13, months: 7 },
-      ruleSet: "pediatric",
-      deviceModel: "AirSense 11",
-      nights: { first: RESULT.nights.from, last: RESULT.nights.to },
-      derivedVersion: 1,
-      timeZone: "America/Chicago",
-    });
-    expect(calls).toEqual(["imported.read on web"]);
+    expect(await caller.app.status()).toEqual(STATUS);
+    expect(calls).toEqual(["status.read"]);
   });
 
   it("responds with SERVICE_UNAVAILABLE when the read fails", async () => {
@@ -386,7 +382,7 @@ describe("createContext", () => {
           await next();
         })
         .get("/", (c) => {
-          picked = createContext(testCore(), services, c).services;
+          picked = createContext(testCore().logger, services, c).services;
 
           return c.body(null);
         });

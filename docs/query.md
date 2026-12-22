@@ -482,7 +482,7 @@ flowchart TD
   R -->|error or cancelled| E["the error, and no history row"]
 ```
 
-- **Channel.** A web run uses the `api` pool and keeps up to 10,000 SQL rows. An agent's run uses the `agent` pool and keeps up to 200 (`SQL_ROW_LIMITS`).
+- **Channel.** A web run uses the `api` pool and returns up to 10,000 SQL rows. An agent's run uses the `agent` pool and returns up to 200.
 - **Row count.** A builder run records its number of groups plus its number of series rows. A SQL run records its number of rows.
 - **Failed runs.** The short link is stored before the query runs, so a run that fails or is cancelled leaves only its link row. The next run of the same target reuses the link row.
 

@@ -84,11 +84,11 @@ export function createApp(
       endpoint: "/trpc",
       // Explorer queries can be long, so the client may send them as POST.
       allowMethodOverride: true,
-      createContext: (_options, c: Context<AuthorEnv>) => createContext(core, services, c),
+      createContext: (_options, c: Context<AuthorEnv>) => createContext(logger, services, c),
     }),
   );
 
-  app.route("/mcp", mcpRoutes(core, services));
+  app.route("/mcp", mcpRoutes(logger, services));
   app.route("/recordings", waveformRoutes(services));
 
   if (webRoot !== undefined) {

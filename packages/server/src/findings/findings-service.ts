@@ -4,7 +4,7 @@ import { AGENT_CHARACTER_LIMIT } from "@airway/contract/api/agent";
 import type { Finding, Note, Snapshot, SnapshotResult } from "@airway/contract/api/procedures";
 import type { QueryResult, ResultColumn } from "@airway/contract/api/query";
 import { BUCKET_LABELS, SUMMARY_STEPS } from "@airway/contract/api/summary";
-import type { Author, Channel } from "@airway/contract/author";
+import type { Author } from "@airway/contract/author";
 import type { SaveFinding } from "@airway/contract/notes/inputs";
 import { NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import type { QuerySpec } from "@airway/contract/query/spec";
@@ -100,7 +100,6 @@ export class FindingsService {
     private readonly query: Pick<QueryService, "run">,
     private readonly clock: () => Temporal.Instant,
     logger: Logger,
-    private readonly channel: Channel,
   ) {
     this.log = logger.child(
       { module: "FindingsService" },
@@ -159,7 +158,7 @@ export class FindingsService {
     signal: AbortSignal,
   ): ResultAsync<SavedFinding, FindingError> {
     const span = currentSpan();
-    span.setAttribute(ATTR_AIRWAY_CHANNEL, this.channel);
+    span.setAttribute(ATTR_AIRWAY_CHANNEL, author.channel);
 
     return this.spec(shortCode)
       .andThen((spec) =>
@@ -260,7 +259,7 @@ export class FindingsService {
   @Traced()
   runNow(id: number, signal: AbortSignal): ResultAsync<Snapshot, FindingError> {
     const span = currentSpan();
-    span.setAttributes({ [ATTR_AIRWAY_NOTE_ID]: id, [ATTR_AIRWAY_CHANNEL]: this.channel });
+    span.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
     return this.attempt(
       this.db

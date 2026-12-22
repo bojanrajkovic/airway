@@ -9,6 +9,7 @@ import type { NotesService } from "../notes/notes-service.ts";
 import type { ImportedDataService } from "../query/imported-data-service.ts";
 import type { QueryService } from "../query/query-service.ts";
 import type { SqlService } from "../sql/sql-service.ts";
+import type { StatusService } from "../status.ts";
 import type { SummaryService } from "../trends/summary-service.ts";
 import type { WaveformService } from "../waveform/waveform-service.ts";
 import type { ChannelModule } from "./channel.ts";
@@ -25,16 +26,17 @@ export type Services = {
   findings: FindingsService;
   /** Reads the device, the night range, and the version. */
   imported: ImportedDataService;
+  status: StatusService;
   /** Runs a query and records it in the history. */
   runs: RunService;
 };
 
 /** Returns one channel's services, with the links, history, and notes that every channel shares. */
 export function createServices(
-  { query, sql, summary, waveform, findings, imported, runs }: ChannelModule,
+  { query, sql, summary, waveform, findings, imported, status, runs }: ChannelModule,
   { links }: Pick<LinksModule, "links">,
   { history }: Pick<HistoryModule, "history">,
   { notes }: Pick<NotesModule, "notes">,
 ): Services {
-  return { query, sql, summary, waveform, links, history, notes, findings, imported, runs };
+  return { query, sql, summary, waveform, links, history, notes, findings, imported, status, runs };
 }
