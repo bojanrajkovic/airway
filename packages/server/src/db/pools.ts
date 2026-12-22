@@ -6,6 +6,7 @@ import type { Cell } from "@airway/contract/api/query";
 import type { SqlKind } from "@airway/contract/api/sql";
 import type { Config } from "../config.ts";
 import type { Logger } from "../logger.ts";
+import { reportPools } from "./pool-metrics.ts";
 import { ConnectionFailed } from "./query.ts";
 
 /**
@@ -186,12 +187,14 @@ export function createPools(
   // One load of the trends page runs 5 queries at the same time.
   const api = pool("api", 20, query(10_000));
   const agent = pool("agent", 10, query(15_000));
+  const stopReporting = reportPools({ write, api, agent });
 
   return {
     write: { pool: write, db: drizzle({ client: write }) },
     api,
     agent,
     async [Symbol.asyncDispose]() {
+      stopReporting();
       await Promise.all([write.end(), api.end(), agent.end()]);
     },
   };

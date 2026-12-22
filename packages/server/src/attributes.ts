@@ -16,6 +16,7 @@ export {
 // Copies the standard keys that only the package's incubating entry point exports. A minor release
 // can make breaking changes to that entry point, so the package's README recommends copying the keys.
 export const ATTR_DB_CLIENT_CONNECTION_POOL_NAME = "db.client.connection.pool.name";
+export const ATTR_DB_CLIENT_CONNECTION_STATE = "db.client.connection.state";
 export const ATTR_GEN_AI_OPERATION_NAME = "gen_ai.operation.name";
 export const ATTR_GEN_AI_TOOL_NAME = "gen_ai.tool.name";
 export const ATTR_HTTP_RESPONSE_BODY_SIZE = "http.response.body.size";

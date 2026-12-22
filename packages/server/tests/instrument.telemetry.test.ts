@@ -11,8 +11,19 @@ import type { ReadableSpan } from "@opentelemetry/sdk-trace";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { hostname } from "node:os";
 import { detectResources } from "@opentelemetry/resources";
+import {
+  AggregationTemporality,
+  InMemoryMetricExporter,
+  MeterProvider,
+  PeriodicExportingMetricReader,
+} from "@opentelemetry/sdk-metrics";
 import { bundle } from "../rolldown.config.ts";
-import { instrumentations, resourceDetectors, serviceInstanceId } from "../src/instrument.ts";
+import {
+  instrumentations,
+  resourceDetectors,
+  serviceInstanceId,
+  views,
+} from "../src/instrument.ts";
 
 const { spans } = inMemoryTelemetry({ instrumentations: await instrumentations() });
 
@@ -78,6 +89,37 @@ describe("resourceDetectors", () => {
 
     expect(attributes["service.instance.id"]).toBeUndefined();
     expect(attributes["host.name"]).toBe(hostname());
+  });
+});
+
+describe("views", () => {
+  it("drop the pg instrumentation's connection metrics, and keep its query durations and airway's connection metrics", async () => {
+    const reader = new PeriodicExportingMetricReader({
+      exporter: new InMemoryMetricExporter(AggregationTemporality.DELTA),
+      exportIntervalMillis: 60_000,
+    });
+    const provider = new MeterProvider({ views, readers: [reader] });
+    onTestFinished(async () => {
+      await provider.shutdown();
+    });
+
+    for (const scope of ["@opentelemetry/instrumentation-pg", "airway/db"]) {
+      const meter = provider.getMeter(scope);
+      meter.createUpDownCounter("db.client.connection.count").add(1);
+      meter.createHistogram("db.client.operation.duration").record(1);
+    }
+
+    const { resourceMetrics } = await reader.collect();
+
+    expect(
+      resourceMetrics.scopeMetrics.map(({ scope, metrics }) => [
+        scope.name,
+        metrics.map(({ descriptor }) => descriptor.name),
+      ]),
+    ).toEqual([
+      ["@opentelemetry/instrumentation-pg", ["db.client.operation.duration"]],
+      ["airway/db", ["db.client.operation.duration", "db.client.connection.count"]],
+    ]);
   });
 });
 

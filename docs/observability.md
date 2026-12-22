@@ -139,10 +139,18 @@ Sample those traces in your collector with tail sampling, which keeps or drops e
 The SDK exports metrics every 60 seconds. Histograms are exponential, so their buckets adapt to the recorded values and instruments leave bucket boundaries unset. Built-in metrics come from the instrumentations:
 
 - `http.server.request.duration` for inbound requests, except probes
-- `db.client.operation.duration` for queries, and each pool's connection counts
+- `db.client.operation.duration` for queries
 - `rpc.server.call.duration` for each tRPC procedure, by procedure and error type ([Server](server.md#trpc))
 - `mcp.server.operation.duration` for each MCP tool call, by tool and error type ([MCP](mcp.md#tools))
 - the Node runtime's event loop delay and utilization, heap, and GC
+
+`createPools` reports three metrics for each pool, and sets `db.client.connection.pool.name` to `write`, `api`, or `agent`:
+
+- `db.client.connection.count`, by `db.client.connection.state`
+- `db.client.connection.pending_requests`
+- `db.client.connection.max`
+
+The pg instrumentation reports these metrics too. It adds the change since its previous reading of the connections, but all pools share that one reading, so its counts for each pool are wrong. A view in `instrument.ts` drops the instrumentation's connection metrics.
 
 airway's own metrics are named `airway.<area>.<name>`, such as `airway.ingest.last_success`, with [semconv units](https://opentelemetry.io/docs/specs/semconv/general/metrics/#instrument-units) (`s`, `By`, `{night}`). Their attributes never carry values from the data, because each distinct value starts a new time series.
 

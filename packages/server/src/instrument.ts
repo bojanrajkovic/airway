@@ -95,6 +95,26 @@ export const resourceDetectors: ResourceDetector[] = [
   serviceNameEnvDetector,
 ];
 
+/**
+ * Changes how the SDK aggregates two sets of instruments:
+ *
+ * - Every histogram uses exponential buckets. They adapt to the recorded values, so the code that
+ *   creates a histogram leaves its bucket boundaries unset.
+ * - The SDK drops the pg instrumentation's connection metrics, because pool-metrics.ts reports metrics
+ *   with the same names.
+ */
+export const views: sdkMetrics.ViewOptions[] = [
+  {
+    instrumentType: sdkMetrics.InstrumentType.HISTOGRAM,
+    aggregation: { type: sdkMetrics.AggregationType.EXPONENTIAL_HISTOGRAM },
+  },
+  {
+    meterName: "@opentelemetry/instrumentation-pg",
+    instrumentName: "db.client.connection.*",
+    aggregation: { type: sdkMetrics.AggregationType.DROP },
+  },
+];
+
 async function startSdk(): Promise<void> {
   // airway logs to stdout, not over OTLP.
   process.env["OTEL_LOGS_EXPORTER"] ??= "none";
@@ -109,14 +129,7 @@ async function startSdk(): Promise<void> {
       [ATTR_VCS_REF_HEAD_REVISION]: process.env["AIRWAY_GIT_SHA"] ?? "dev",
       [ATTR_SERVICE_INSTANCE_ID]: serviceInstanceId(),
     }),
-    // Exponential histograms adapt their buckets to what's recorded, so no instrument picks bucket
-    // boundaries.
-    views: [
-      {
-        instrumentType: sdkMetrics.InstrumentType.HISTOGRAM,
-        aggregation: { type: sdkMetrics.AggregationType.EXPONENTIAL_HISTOGRAM },
-      },
-    ],
+    views,
     instrumentations: await instrumentations(),
   });
   started.start();
