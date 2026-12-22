@@ -22,6 +22,7 @@ import {
 import type { Config } from "../config.ts";
 import { isNotFound, ReadFailed, type CpapFolder } from "../cpap-folder.ts";
 import type { QueryRunner, Ran, RunRefused } from "../db/run.ts";
+import type { Logger } from "../logger.ts";
 import { settleAll } from "../promises.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 
@@ -176,11 +177,16 @@ export type RecordingsError = NightError | FileChanged;
 export type WaveformOpened = { kind: "opened"; link: string };
 
 export class WaveformService {
+  private readonly log: Logger;
+
   constructor(
     private readonly runner: QueryRunner,
     private readonly folder: Pick<CpapFolder, "read">,
     private readonly config: Pick<Config, "publicUrl">,
-  ) {}
+    logger: Logger,
+  ) {
+    this.log = logger.child({ module: "WaveformService" });
+  }
 
   /** Reads one file. Returns `file_changed` when the file is gone or its size differs from `size`. */
   private async read({ path, kind, size }: RecordingFile): Promise<Recording | FileChanged> {
@@ -203,8 +209,8 @@ export class WaveformService {
    * Returns the whole of each BRP and PLD file that holds a segment's data for one night, in path
    * order. Returns `unchanged` before it reads any file when `known` is the files' current version.
    *
-   * Returns `file_changed` when a file is gone or its size differs from its size at import. Throws
-   * `ReadFailed` when a file exists but can't be read.
+   * When a file is gone or its size differs from its size at import, `recordings` logs the path of
+   * the first such file and returns `file_changed`. Throws `ReadFailed` when a file exists but can't be read.
    */
   @Traced()
   async recordings(
@@ -248,6 +254,11 @@ export class WaveformService {
     const recordings: Recording[] = [];
     for (const read of await settleAll(files.map(async (file) => await this.read(file)))) {
       if (read.kind === "file_changed") {
+        this.log.warn(
+          { night: night.toString(), path: read.path },
+          "recording file is gone, or its size changed since its import",
+        );
+
         return read;
       }
 

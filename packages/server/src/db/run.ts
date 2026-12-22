@@ -87,10 +87,28 @@ export type Capped<Row> = { rows: Row[]; truncated: boolean };
 export const capRows = <Row>(rows: Row[], cap: number): Capped<Row> =>
   rows.length > cap ? { rows: rows.slice(0, cap), truncated: true } : { rows, truncated: false };
 
+// Matches the SQLSTATE codes that mean a problem with the server or its setup:
+// - Class 53: the server ran out of a resource, such as memory or disk space.
+// - Class 58: a system error, such as a failed file read.
+// - Class XX: an internal error, such as corrupt data.
+// - 42501: the database user lacks a permission.
+const SERVER_PROBLEM = /^(?:53|58|XX|42501)/v;
+
+/**
+ * Returns the log level for a `sql_error` with this `code`. The level is `error` when
+ * `SERVER_PROBLEM` matches the code. For any other code it's `info`, because the caller's own SQL can
+ * cause it.
+ */
+export const sqlErrorLevel = (code: string | undefined): "error" | "info" =>
+  SERVER_PROBLEM.test(code ?? "") ? "error" : "info";
+
 function logRefused(log: Logger, refused: RunRefused): void {
   switch (refused.kind) {
     case "sql_error":
-      log.info({ code: refused.code, reason: refused.message }, "statement failed");
+      log[sqlErrorLevel(refused.code)](
+        { code: refused.code, reason: refused.message },
+        "statement failed",
+      );
       break;
     case "cancelled":
       log.info("query cancelled");

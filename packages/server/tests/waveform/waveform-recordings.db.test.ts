@@ -15,7 +15,7 @@ import { createPools, type Pools } from "../../src/db/pools.ts";
 import { QueryRunner } from "../../src/db/run.ts";
 import { WaveformService } from "../../src/waveform/waveform-service.ts";
 import { testCore } from "../support/core.ts";
-import { folderCore, writeFolder } from "../support/cpap-folder.ts";
+import { capturingLogger, folderCore, writeFolder } from "../support/cpap-folder.ts";
 
 const ZONE = testCore().config.timeZone;
 const { nights } = syntheticNights({
@@ -50,9 +50,17 @@ function runnerOn(databaseUrl: string): QueryRunner {
   return new QueryRunner(pools.api, "api", logger);
 }
 
-type Read = { root: string; service: WaveformService; signal: AbortSignal };
+type Read = {
+  root: string;
+  service: WaveformService;
+  signal: AbortSignal;
+  lines: Record<string, unknown>[];
+};
 
-/** Writes the synthetic folder for this test and returns a service that reads from it. */
+/**
+ * Writes the synthetic folder for this test and returns a service that reads from it. `lines`
+ * contains each line that the service logs.
+ */
 async function reader(databaseUrl: string): Promise<Read> {
   loading ??= withClient(databaseUrl, async (client) => {
     await loadDerived(client, rows, { builtAt: Temporal.Instant.from("2030-03-01T12:00:00Z") });
@@ -61,9 +69,10 @@ async function reader(databaseUrl: string): Promise<Read> {
 
   const root = await writeFolder(files);
   const { folder, config } = folderCore(root);
-  const service = new WaveformService(runnerOn(databaseUrl), folder, config);
+  const { logger: captured, lines } = capturingLogger();
+  const service = new WaveformService(runnerOn(databaseUrl), folder, config, captured);
 
-  return { root, service, signal: new AbortController().signal };
+  return { root, service, signal: new AbortController().signal, lines };
 }
 
 afterAll(async () => {
@@ -107,9 +116,11 @@ describe("WaveformService.recordings", { timeout: 30_000 }, () => {
     });
   });
 
-  test("returns file_changed for a file that grew after the import", async ({ databaseUrl }) => {
-    const { root, service, signal } = await reader(databaseUrl);
-    const path = RECORDED[0]?.path ?? "";
+  test("returns file_changed for a file that grew after the import, and logs its path", async ({
+    databaseUrl,
+  }) => {
+    const { root, service, signal, lines } = await reader(databaseUrl);
+    const path = RECORDED.at(-1)?.path ?? "";
 
     await appendFile(join(root, path), new Uint8Array(3002));
 
@@ -117,18 +128,24 @@ describe("WaveformService.recordings", { timeout: 30_000 }, () => {
       kind: "file_changed",
       path,
     });
+    expect(lines).toMatchObject([
+      { level: "warn", module: "WaveformService", night: NIGHT.toString(), path },
+    ]);
   });
 
-  test("returns file_changed for a file that is gone", async ({ databaseUrl }) => {
-    const { root, service, signal } = await reader(databaseUrl);
-    const path = RECORDED.at(-1)?.path ?? "";
+  test("returns file_changed for the first file and logs once when every file is gone", async ({
+    databaseUrl,
+  }) => {
+    const { root, service, signal, lines } = await reader(databaseUrl);
+    const path = RECORDED[0]?.path ?? "";
 
-    await rm(join(root, path));
+    await rm(join(root, "DATALOG"), { recursive: true });
 
     expect(await service.recordings({ night: NIGHT }, null, signal)).toEqual({
       kind: "file_changed",
       path,
     });
+    expect(lines).toHaveLength(1);
   });
 
   test("waits for the other reads to settle, then throws ReadFailed for a file that can't be read", async ({
@@ -149,7 +166,7 @@ describe("WaveformService.recordings", { timeout: 30_000 }, () => {
         throw new ReadFailed(path, { cause: new Error("the disk failed") });
       },
     };
-    const service = new WaveformService(runnerOn(databaseUrl), folder, testCore().config);
+    const service = new WaveformService(runnerOn(databaseUrl), folder, testCore().config, logger);
     let settled = false;
 
     const recordings = service.recordings({ night: NIGHT }, null, signal).finally(() => {

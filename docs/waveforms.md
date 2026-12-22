@@ -313,7 +313,7 @@ When a request fails with one of these kinds, the server returns `{ "error": "<k
 
 When the service throws, the HTTP app's [error handler](server.md#routes) logs the error and responds in plain text. The status is 503 when the database is unavailable, and 500 for any other error, such as a failed file read.
 
-The `WaveformService.recordings` span records the night, the pool, the number of files, whether the request's `If-None-Match` matched the version, and the bytes read.
+The `WaveformService.recordings` span records the night, the pool, the number of files, whether the request's `If-None-Match` matched the version, and the bytes read. When a file is gone, or its size differs from its size at import, `recordings` logs the path of the first such file at `warn`. In that case, the span's status is error and its `error.type` is `file_changed`.
 
 ## Downsampling
 

@@ -406,9 +406,11 @@ A row is an array with one value per column, because two columns of a result may
 
 | Kind | When | Log level |
 |---|---|---|
-| `sql_error` | Postgres rejected or failed a statement. `message` is Postgres's message, and `code` is Postgres's error code. | info |
+| `sql_error` | Postgres rejected or failed a statement. `message` is Postgres's message, and `code` is Postgres's error code (SQLSTATE). | error for a server problem, info otherwise |
 | `timeout` | A statement ran past the pool's `statement_timeout`. | warn |
 | `cancelled` | The caller's signal aborted. | info |
+
+`QueryRunner.run` logs a `sql_error` at the `error` level when its code means a server problem, such as a full disk, corrupt data, or a missing permission. It logs any other code at the `info` level, because the caller's own SQL can cause it. For example, an attempted write returns 25006.
 
 When the database is unavailable, `QueryRunner.run` throws an error, and `errorKind` returns `unavailable` for it. The error depends on the failure:
 
@@ -463,7 +465,7 @@ Each call runs in a `SqlService.run` span with these attributes:
 | `db.client.connection.pool.name` | `api` or `agent` |
 | `airway.sql.rows` | the number of rows returned |
 | `airway.sql.truncated` | whether the statement had more rows than the cap |
-| `error.type` | the name that [`errorKind`](observability.md#traces) returns, when the call throws |
+| `error.type` | `sql_error` or `timeout` when the call returns one, or the name that [`errorKind`](observability.md#traces) returns when the call throws |
 
 When `QueryRunner.run` closes the connection after an abort, it adds a `query.connection_closed` event to the span. The Postgres client span beneath it records the SQL text in [normalized](observability.md#traces) form.
 

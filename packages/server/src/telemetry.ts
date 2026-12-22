@@ -15,14 +15,28 @@ import {
 import { W3CTraceContextPropagator } from "@opentelemetry/core";
 import { ATTR_ERROR_TYPE } from "./attributes.ts";
 import { driverError } from "./db/failure.ts";
-import { errorKind } from "./db/query.ts";
+import { errorKind, isTagged } from "./db/query.ts";
+import type { RunRefused } from "./db/run.ts";
+import type { FileChanged } from "./waveform/waveform-service.ts";
 
 // The trace API returns a proxy, so a tracer created at module load works once the SDK starts.
 const tracer = trace.getTracer("airway");
 
+// The named outcomes that report an error. For any other outcome, `finish` leaves the span's status
+// unset. Most other outcomes are expected results, such as `not_found` or `cancelled`. Code that
+// returns another kind of failure, such as the notes migration, sets the status itself.
+const FAILED_KINDS: ReadonlySet<string> = new Set<(RunRefused | FileChanged)["kind"]>([
+  "sql_error",
+  "timeout",
+  "file_changed",
+]);
+
 /**
  * Runs `fn` in an active span named `name`, ends the span when `fn` returns, and returns `fn`'s
  * result. `fn` sets its own attributes on `span`.
+ *
+ * When `fn` returns a named outcome whose `kind` is in `FAILED_KINDS`, `inSpan` marks the span failed
+ * and sets `error.type` to the `kind`.
  *
  * When `fn` throws, `inSpan` marks the span failed, records the exception, sets `error.type` to the
  * name that `errorKind` returns for the exception, and rethrows.
@@ -31,7 +45,7 @@ export function inSpan<T>(name: string, fn: (span: Span) => T): T {
   return tracer.startActiveSpan(name, (span) => {
     try {
       const value = fn(span);
-      span.end();
+      finish(span, value);
 
       return value;
     } catch (error) {
@@ -80,7 +94,7 @@ export function Traced(name?: string) {
             return settle(span, () => result) as R;
           }
 
-          span.end();
+          finish(span, result);
 
           return result;
         } catch (error) {
@@ -103,14 +117,25 @@ export function currentSpan(): Span {
   return trace.getActiveSpan() ?? NON_RECORDING;
 }
 
+/** Marks `span` failed if `value` is a named outcome whose `kind` is in `FAILED_KINDS`, then ends it. */
+function finish(span: Span, value: unknown): void {
+  if (isTagged(value) && FAILED_KINDS.has(value.kind)) {
+    span.setStatus({ code: SpanStatusCode.ERROR });
+    span.setAttribute(ATTR_ERROR_TYPE, value.kind);
+  }
+
+  span.end();
+}
+
 /**
- * Awaits the `Promise` or thenable that `run` returns, then ends `span`. If it rejects or `run`
- * throws, `settle` calls `fail`, which records the error, ends the span, and rethrows the error.
+ * Awaits the `Promise` or thenable that `run` returns, then calls `finish` to end `span`. If the
+ * `Promise` or thenable rejects, or `run` throws, `settle` calls `fail`, which records the error, ends
+ * the span, and rethrows the error.
  */
 async function settle<T>(span: Span, run: () => PromiseLike<T>): Promise<T> {
   try {
     const value = await run();
-    span.end();
+    finish(span, value);
 
     return value;
   } catch (error) {

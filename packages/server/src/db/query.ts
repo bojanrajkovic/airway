@@ -46,8 +46,9 @@ const UNAVAILABLE = /^(?:08|53300|57P|40)/v;
 
 type Tagged = { kind: string };
 
-const isTagged = (error: unknown): error is Tagged =>
-  typeof error === "object" && error !== null && "kind" in error && typeof error.kind === "string";
+/** Returns true for an object with a `kind`, such as a named outcome or one of airway's errors. */
+export const isTagged = (value: unknown): value is Tagged =>
+  typeof value === "object" && value !== null && "kind" in value && typeof value.kind === "string";
 
 /**
  * Returns true when a system call on a socket caused the error, such as `ECONNRESET`. Node sets
