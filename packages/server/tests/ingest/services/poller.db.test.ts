@@ -1,16 +1,11 @@
 import type pg from "pg";
+import { DERIVED_VERSION, derivedIndexes, derivedKeys, derivedTables } from "@airway/derived/ddl";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { SpanStatusCode } from "@opentelemetry/api";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
 import { errAsync, okAsync, ResultAsync } from "neverthrow";
 import { poolsForFakeTimers } from "../../support/core.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
-import {
-  DERIVED_VERSION,
-  derivedIndexes,
-  derivedKeys,
-  derivedTables,
-} from "@airway/contract/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../../src/db/lock.ts";
 import { DERIVED_SCHEMA_HASH } from "../../../src/ingest/tables/meta.ts";

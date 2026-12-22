@@ -2,9 +2,9 @@
 // device, and those files' `files` rows.
 import type pg from "pg";
 import { okAsync, type ResultAsync } from "neverthrow";
-import type { DerivedSchema } from "@airway/contract/derived/ddl";
-import { settingsChanges } from "@airway/contract/derived/settings";
-import type { UsedStrDay } from "@airway/contract/derived/str";
+import type { DerivedSchema } from "@airway/derived/ddl";
+import { settingsChanges } from "@airway/derived/settings";
+import type { UsedStrDay } from "@airway/derived/str";
 import { FileChecksum, FileKind } from "@airway/contract/derived/values";
 import {
   ATTR_AIRWAY_DEVICE_MODEL,

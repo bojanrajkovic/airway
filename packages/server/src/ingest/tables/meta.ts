@@ -3,12 +3,7 @@
 // drops derived_old.
 import { createHash } from "node:crypto";
 import { okAsync, type ResultAsync } from "neverthrow";
-import {
-  DERIVED_VERSION,
-  derivedIndexes,
-  derivedKeys,
-  derivedTables,
-} from "@airway/contract/derived/ddl";
+import { DERIVED_VERSION, derivedIndexes, derivedKeys, derivedTables } from "@airway/derived/ddl";
 import { query, type Queryable, type QueryError } from "../../db/query.ts";
 import type { Logger } from "../../logger.ts";
 

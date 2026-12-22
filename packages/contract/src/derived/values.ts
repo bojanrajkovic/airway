@@ -1,5 +1,5 @@
-// Each enum lists the values that one text column accepts. `ddl.ts` builds the tables' CHECK
-// constraints from these enums.
+// Each enum lists the values that one text column accepts. `@airway/derived/ddl` builds the tables'
+// CHECK constraints from these enums.
 
 /** Lists the outcomes of comparing a night's event count with the machine's AHI. */
 export enum AhiOutcome {

@@ -1,8 +1,8 @@
 import { pino } from "pino";
 import { expect } from "vitest";
 import { z } from "zod";
-import { derivedIndexes, derivedKeys, derivedTables } from "@airway/contract/derived/ddl";
 import { FileChecksum } from "@airway/contract/derived/values";
+import { derivedIndexes, derivedKeys, derivedTables } from "@airway/derived/ddl";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import { test, withClient } from "@airway/testing/postgres";
 import { parseIdentification } from "../../../src/ingest/files/identification.ts";

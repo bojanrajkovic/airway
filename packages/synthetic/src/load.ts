@@ -8,9 +8,9 @@ import {
   derivedKeys,
   derivedTables,
   type DerivedSchema,
-} from "@airway/contract/derived/ddl";
-import { rebuildAllPercentiles } from "@airway/contract/derived/percentiles";
-import type { BreathRow, DerivedRows, SignalValues } from "@airway/contract/derived/rows";
+} from "@airway/derived/ddl";
+import { rebuildAllPercentiles } from "@airway/derived/percentiles";
+import type { BreathRow, DerivedRows, SignalValues } from "@airway/derived/rows";
 import { DATASETS } from "@airway/contract/registry/datasets";
 
 export type LoadOptions = {

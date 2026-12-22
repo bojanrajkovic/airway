@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@airway/contract": "workspace:*",
+    "@airway/derived": "workspace:*",
     "@airway/edf": "workspace:*",
     "@hono/node-server": "catalog:",
     "@hono/trpc-server": "catalog:",

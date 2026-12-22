@@ -1,8 +1,8 @@
 import { Channel, type Author } from "@airway/contract/author";
-import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
 import { findings as findingsTable, findingSnapshots, notes } from "@airway/contract/notes/schema";
 import { NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
+import { DERIVED_VERSION } from "@airway/derived/ddl";
 import { loadDerived } from "@airway/synthetic/load";
 import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";

@@ -1,7 +1,7 @@
 import { ResultAsync } from "neverthrow";
 import pMap from "p-map";
-import type { FileRow } from "@airway/contract/derived/rows";
 import { FileKind } from "@airway/contract/derived/values";
+import type { FileRow } from "@airway/derived/rows";
 import { recordBytes, type EdfFileHeaders } from "@airway/edf/header";
 import {
   ATTR_AIRWAY_FILES_READY,

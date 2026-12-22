@@ -196,7 +196,7 @@ A night is possibly corrupted when one of its files:
 - has a bad record
 - failed the readiness check
 
-`possiblyCorrupted(files, rejected)` in `@airway/contract` computes the flag, and the `nights` table's `possibly_corrupted` column holds it.
+`possiblyCorrupted(files, rejected)` in `@airway/derived/nights` computes the flag, and the `nights` table's `possibly_corrupted` column holds it.
 
 ## Segments
 
@@ -223,7 +223,7 @@ flowchart TD
 
 ## Sessions
 
-A session is one mask-on period. `buildSessions` in `@airway/contract/derived/sessions` builds a night's sessions from `STR.edf` and the night's BRP segments:
+A session is one mask-on period. `buildSessions` in `@airway/derived/sessions` builds a night's sessions from `STR.edf` and the night's BRP segments:
 
 1. Each used `STR.edf` slot is a session with `source = str`. Its times are the slot's minutes since noon on the device clock, converted with the home zone's winter offset ([Configuration](configuration.md#the-cpaps-clock)). A slot 0 with a mask-off but no mask-on starts at noon. `buildSessions` skips a slot whose mask-on and mask-off are the same minute, because the period lasted under a minute. That night's session count then can't match `MaskEvents`.
 2. Each BRP segment joins the `str` session it overlaps most, allowing 60 s on either side, because `STR.edf` keeps whole minutes.
@@ -236,7 +236,7 @@ The 90 s join can't be exact: the machine starts new BRP files inside one period
 
 ## STR.edf
 
-`STR.edf` is the machine's daily summary, with one 86,400 s record per day. `readStr(bytes)` reads it into one `StrDay` per record, oldest first. `StrDay` is defined in `@airway/contract/derived/str`, because the synthetic data generator builds the same days from its model.
+`STR.edf` is the machine's daily summary, with one 86,400 s record per day. `readStr(bytes)` reads it into one `StrDay` per record, oldest first. `StrDay` is defined in `@airway/derived/str`, because the synthetic data generator builds the same days from its model.
 
 - A day's date is the header's start date plus the record's index. When the `Date` signal disagrees, `readStr` returns a `date_mismatch` warning with both dates, and the caller logs it.
 - `readStr` also returns the numbers of the records whose Crc16 doesn't match, as `badRecords`, and the caller logs them. `possiblyCorrupted` looks only at a night's BRP, PLD, and EVE files, because `STR.edf` covers every night.
@@ -260,7 +260,7 @@ The 90 s join can't be exact: the machine starts new BRP files inside one period
 
 ## Settings changes
 
-`settingsChanges(days, from)` in `@airway/contract/derived/settings` turns `STR.edf`'s days into `settings_changes` rows. It compares each used day's S.* settings with the previous used day's, and returns a row for each setting that changed. Only days on or after `from` get rows. Ingest passes STR.edf's first used day as `from`.
+`settingsChanges(days, from)` in `@airway/derived/settings` turns `STR.edf`'s days into `settings_changes` rows. It compares each used day's S.* settings with the previous used day's, and returns a row for each setting that changed. Only days on or after `from` get rows. Ingest passes STR.edf's first used day as `from`.
 
 The comparison skips unused days and includes days with no DATALOG folder, so the row for a change made on a day with no folder is dated that day. `settingsChanges` names four settings: `min_pressure`, `max_pressure`, `epr_level`, and `ramp_time`. The rest keep their S.* label.
 

@@ -1,8 +1,8 @@
 import type { Attributes } from "@opentelemetry/api";
 import { toInstant } from "@airway/contract/clock";
-import { buildSessions, type Sessions, type Span } from "@airway/contract/derived/sessions";
-import type { UsedStrDay } from "@airway/contract/derived/str";
 import { FileKind } from "@airway/contract/derived/values";
+import { buildSessions, type Sessions, type Span } from "@airway/derived/sessions";
+import type { UsedStrDay } from "@airway/derived/str";
 import type { EdfFileHeaders } from "@airway/edf/header";
 import type { FileSizeCheck } from "@airway/edf/size";
 import {

@@ -1,7 +1,7 @@
 import type { Result } from "neverthrow";
-import type { StrDay } from "@airway/contract/derived/str";
 import { STR_NIGHT_COLUMNS, STR_SETTINGS } from "@airway/contract/registry/signals";
 import { decimalsForStep, round } from "@airway/contract/registry/units";
+import type { StrDay } from "@airway/derived/str";
 import { AIRSENSE, step, type DataLabel } from "@airway/edf/airsense";
 import { readEdf } from "@airway/edf/file";
 import type { EdfReadError } from "@airway/edf/header";

@@ -1,6 +1,6 @@
-import { nightOpens } from "../clock.ts";
+import { nightOpens } from "@airway/contract/clock";
+import { SessionSource } from "@airway/contract/derived/values";
 import type { UsedStrDay } from "./str.ts";
-import { SessionSource } from "./values.ts";
 
 /** Describes a stretch of time, such as a BRP segment or an event. */
 export type Span = { start: Temporal.Instant; end: Temporal.Instant };

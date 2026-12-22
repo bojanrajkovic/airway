@@ -1,6 +1,6 @@
 import { SummaryStep, type SummaryBucket } from "@airway/contract/api/summary";
-import type { SettingsChangeRow } from "@airway/contract/derived/rows";
 import { loadDerived } from "@airway/synthetic/load";
+import type { SettingsChangeRow } from "@airway/derived/rows";
 import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";

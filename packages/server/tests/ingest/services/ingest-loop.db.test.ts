@@ -4,7 +4,7 @@ import { okAsync, ResultAsync } from "neverthrow";
 import type pg from "pg";
 import { poolsForFakeTimers } from "../../support/core.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
-import { DERIVED_VERSION } from "@airway/contract/derived/ddl";
+import { DERIVED_VERSION } from "@airway/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../../src/db/lock.ts";
 import { POLL_INTERVAL } from "../../../src/ingest/services/poller.ts";

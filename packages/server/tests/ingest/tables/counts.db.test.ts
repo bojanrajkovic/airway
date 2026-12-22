@@ -1,7 +1,7 @@
 import pg from "pg";
 import { expect, onTestFinished } from "vitest";
-import type { DerivedRows } from "@airway/contract/derived/rows";
 import { AhiOutcome, FileChecksum } from "@airway/contract/derived/values";
+import type { DerivedRows } from "@airway/derived/rows";
 import { edgeCaseNames } from "@airway/synthetic/cases";
 import { test } from "@airway/testing/postgres";
 import { countDerived, type DerivedCounts } from "../../../src/ingest/tables/counts.ts";

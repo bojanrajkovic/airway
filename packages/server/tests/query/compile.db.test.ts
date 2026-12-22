@@ -1,7 +1,7 @@
 import type { Cell, SeriesRow } from "@airway/contract/api/query";
-import type { DerivedRows } from "@airway/contract/derived/rows";
 import { spec as anySpec } from "@airway/contract/query/arbitrary";
 import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
+import type { DerivedRows } from "@airway/derived/rows";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import { loadDerived } from "@airway/synthetic/load";
 import { syntheticNights } from "@airway/synthetic/model";

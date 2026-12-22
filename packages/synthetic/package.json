@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@airway/contract": "workspace:*",
+    "@airway/derived": "workspace:*",
     "@airway/edf": "workspace:*",
     "d3-random": "catalog:",
     "neverthrow": "catalog:",

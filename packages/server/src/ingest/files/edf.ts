@@ -3,8 +3,8 @@
 import type { FileHandle } from "node:fs/promises";
 import type { Attributes, Span } from "@opentelemetry/api";
 import { errAsync, okAsync, ResultAsync, type Result } from "neverthrow";
-import type { FileRow } from "@airway/contract/derived/rows";
 import { FileChecksum } from "@airway/contract/derived/values";
+import type { FileRow } from "@airway/derived/rows";
 import type {
   DataLabel,
   EdfAnnotationFileType,

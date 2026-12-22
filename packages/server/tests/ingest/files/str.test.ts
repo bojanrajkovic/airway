@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { DerivedRows } from "@airway/contract/derived/rows";
-import { settingsChanges } from "@airway/contract/derived/settings";
 import {
   isReadable,
   readHeader,
   recordBytes,
   type ReadableEdfFileHeaders,
 } from "@airway/edf/header";
+import type { DerivedRows } from "@airway/derived/rows";
+import { settingsChanges } from "@airway/derived/settings";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import { maskSlots, strFile } from "@airway/synthetic/files";
 import { syntheticNights, type Synthetic } from "@airway/synthetic/model";

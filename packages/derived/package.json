@@ -1,0 +1,25 @@
+{
+  "name": "@airway/derived",
+  "version": "0.3.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --project . && tsc --project tests"
+  },
+  "dependencies": {
+    "@airway/contract": "workspace:*"
+  },
+  "devDependencies": {
+    "@airway/testing": "workspace:*",
+    "@tsconfig/node": "catalog:",
+    "@tsconfig/strictest": "catalog:",
+    "@types/node": "catalog:",
+    "@types/pg": "catalog:",
+    "pg": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  }
+}

@@ -1,8 +1,8 @@
 import type pg from "pg";
 import { expect } from "vitest";
 import { z } from "zod";
-import { derivedIndexes, derivedKeys, derivedTables } from "@airway/contract/derived/ddl";
 import { EdgeCaseName } from "@airway/synthetic/cases";
+import { derivedIndexes, derivedKeys, derivedTables } from "@airway/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import type { NightFiles } from "../../../src/ingest/night/segments.ts";
 import { writeNight, type ComputedNight } from "../../../src/ingest/tables/write.ts";

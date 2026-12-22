@@ -1,9 +1,9 @@
 // Counts what a rebuild produced, for the rebuild command.
 import { err, ok, type ResultAsync } from "neverthrow";
 import { z } from "zod";
-import type { DerivedSchema } from "@airway/contract/derived/ddl";
 import { AhiOutcome, FileChecksum } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
+import type { DerivedSchema } from "@airway/derived/ddl";
 import { query, type Queryable, type QueryError } from "../../db/query.ts";
 
 const Counts = z.object({

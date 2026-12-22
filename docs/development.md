@@ -56,6 +56,8 @@ A new package needs:
 
 `@airway/edf` parses and writes the bytes of the card's EDF files. It contains the AirSense signal list, `checkFileSize`, `readEdf`, and the writer. `@airway/contract` imports the AirSense signal list to get the units of the dataset columns, so `@airway/edf` can't import `@airway/contract`.
 
+`@airway/derived` contains the SQL that creates and fills the derived tables, and the functions that compute their rows. The server and `@airway/synthetic` both import it. It's a separate package because `@airway/synthetic` can't import the server. The enums for the tables' text columns are in `@airway/contract/derived/values`, because the web app and the dataset registry use them too.
+
 `@airway/synthetic` generates the synthetic CPAP data that tests and local development use ([Synthetic data](synthetic-data.md)). Like `@airway/testing`, only tests and scripts import it, so it never ships in the image.
 
 ## Dependencies

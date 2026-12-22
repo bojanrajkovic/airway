@@ -1,6 +1,6 @@
-import { valuesOf } from "../enum.ts";
+import { PercentileSignal, Period } from "@airway/contract/derived/values";
+import { valuesOf } from "@airway/contract/enum";
 import type { DerivedSchema } from "./ddl.ts";
-import { PercentileSignal, Period } from "./values.ts";
 
 /**
  * Selects one column per percentile signal, named after the signal. Each column is a two-element

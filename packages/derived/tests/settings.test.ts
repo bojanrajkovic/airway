@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { settingsChanges } from "../../src/derived/settings.ts";
-import type { StrDay } from "../../src/derived/str.ts";
+import { settingsChanges } from "../src/settings.ts";
+import type { StrDay } from "../src/str.ts";
 
 const date = (day: number): Temporal.PlainDate =>
   Temporal.PlainDate.from("2030-01-01").add({ days: day });

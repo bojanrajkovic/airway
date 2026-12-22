@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Session } from "@airway/contract/derived/sessions";
 import { EventSource, SessionSource } from "@airway/contract/derived/values";
+import type { Session } from "@airway/derived/sessions";
 import { readHeader } from "@airway/edf/header";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import { toEvents, type FileAnnotations } from "../../../src/ingest/night/events.ts";

@@ -1,4 +1,4 @@
-import type { StrDay } from "@airway/contract/derived/str";
+import type { StrDay } from "@airway/derived/str";
 import { FileKind } from "@airway/contract/derived/values";
 import type { EveFile } from "./events.ts";
 import type { ScannedFile } from "../files/scan.ts";
