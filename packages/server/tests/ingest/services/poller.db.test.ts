@@ -1,19 +1,20 @@
+import { rm } from "node:fs/promises";
 import type pg from "pg";
 import { DERIVED_VERSION, derivedIndexes, derivedKeys, derivedTables } from "@airway/derived/ddl";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { SpanStatusCode } from "@opentelemetry/api";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
-import { errAsync, okAsync, ResultAsync } from "neverthrow";
 import { testDb } from "../../support/core.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../../src/db/lock.ts";
 import { DERIVED_SCHEMA_HASH } from "../../../src/ingest/tables/meta.ts";
 import { LOCK_RETRY_INTERVAL, POLL_INTERVAL, Poller } from "../../../src/ingest/services/poller.ts";
-import type { Rebuilder } from "../../../src/ingest/services/rebuild.ts";
+import { RebuildRefused, type Rebuilder } from "../../../src/ingest/services/rebuild.ts";
 import { IngestLoop } from "../../../src/ingest/services/ingest-loop.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
 import {
+  capturingLogger,
   firstNightFolder,
   folderImport,
   syntheticFolder,
@@ -227,10 +228,9 @@ test("returns `skipped`, leaves the span status unset, and records no last_succe
   await lastSuccess();
   const held = Promise.withResolvers<undefined>();
   const released = Promise.withResolvers<undefined>();
-  const holding = withAdvisoryLock(write, { kind: "try" }, () => {
+  const holding = withAdvisoryLock(write, { kind: "try" }, async () => {
     held.resolve(undefined);
-
-    return ResultAsync.fromSafePromise(released.promise).andThen(() => okAsync(undefined));
+    await released.promise;
   });
   await held.promise;
 
@@ -280,12 +280,12 @@ test("returns derived_empty, stops polling, and sets ingest's status to rebuildi
   const rebuilder = {
     run: vi
       .fn<Rebuilder["run"]>()
-      .mockReturnValueOnce(okAsync({ planned: 0, committed: 0, failed: [], nightsBeforeStr: 0 }))
-      .mockReturnValue(
-        ResultAsync.fromSafePromise(release.promise).andThen(() =>
-          errAsync({ kind: "lock_unavailable" as const }),
-        ),
-      ),
+      .mockResolvedValueOnce({ planned: 0, committed: 0, failed: [], nightsBeforeStr: 0 })
+      .mockImplementation(async () => {
+        await release.promise;
+
+        throw new RebuildRefused({ kind: "lock_unavailable" });
+      }),
   };
 
   const ingest = new IngestLoop(folder.core.logger, write, rebuilder, testPoller(folder, write));
@@ -303,6 +303,30 @@ test("returns derived_empty, stops polling, and sets ingest's status to rebuildi
   expect(await count(databaseUrl, "files")).toBe(0);
 });
 
+test("returns `error`, sets the span's status to error, and logs the error once when a step throws", async ({
+  databaseUrl,
+}) => {
+  const { folder, write } = await polling(databaseUrl, 1);
+  const { logger, lines } = capturingLogger();
+  const core = { ...folder.core, logger };
+  await rm(core.config.cpapDataPath, { recursive: true });
+
+  const outcome = await testPoller({ ...folder, core }, write).poll();
+
+  expect(outcome).toEqual({ kind: "error" });
+  expect(lastOutcome()).toBe("failed");
+  expect(pollSpans()[0]?.status.code).toBe(SpanStatusCode.ERROR);
+  expect(pollSpans()[0]?.attributes["error.type"]).toBe("read_failed");
+  expect(lines).toMatchObject([
+    {
+      level: "warn",
+      msg: "poll failed",
+      poll: 1,
+      err: { kind: "read_failed", path: ".", cause: { code: "ENOENT" } },
+    },
+  ]);
+});
+
 /**
  * A `Polling` whose derived schema is already built, with a `Poller` that hasn't polled yet.
  * `rebuild` runs another rebuild.
@@ -315,12 +339,10 @@ async function rebuilt(...args: Parameters<typeof polling>): Promise<Rebuilt> {
   const { core, nights } = base.folder;
   const { importer, rebuilder } = new IngestModule(core, base.write, nights);
   const rebuild = async (): Promise<void> => {
-    (
-      await rebuilder.run({
-        allowDroppedNights: false,
-        lockTimeout: Temporal.Duration.from({ seconds: 5 }),
-      })
-    )._unsafeUnwrap();
+    await rebuilder.run({
+      allowDroppedNights: false,
+      lockTimeout: Temporal.Duration.from({ seconds: 5 }),
+    });
   };
 
   await rebuild();

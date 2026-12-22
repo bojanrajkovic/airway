@@ -39,18 +39,13 @@ test(
     });
     const core = testCore({ config, clock: () => Temporal.Now.instant() });
 
-    const summary = await new IngestModule(core, db.write.pool, inThreadNights(core)).rebuilder
-      .run({
+    // The rebuild fails with str_not_ready if any file in the folder changed in the last 2 minutes.
+    const summary = await new IngestModule(core, db.write.pool, inThreadNights(core)).rebuilder.run(
+      {
         allowDroppedNights: false,
         lockTimeout: Temporal.Duration.from({ seconds: 1 }),
-      })
-      .match(
-        (value) => value,
-        (error) => {
-          // The rebuild fails with str_not_ready if any file in the folder changed in the last 2 minutes.
-          throw new Error(`rebuild failed: ${JSON.stringify(error)}`);
-        },
-      );
+      },
+    );
     const counts = await countDerived(db.write.pool, "derived");
 
     // The first run writes the file, and `pnpm check:real -u` overwrites it with changed counts.

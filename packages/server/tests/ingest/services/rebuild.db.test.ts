@@ -7,7 +7,8 @@ import { edgeCaseNames } from "@airway/synthetic/cases";
 import { DERIVED_VERSION, derivedIndexStatements } from "@airway/derived/ddl";
 import { test } from "@airway/testing/postgres";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
-import type { Rebuilder } from "../../../src/ingest/services/rebuild.ts";
+import type { ImportSummary } from "../../../src/ingest/services/import.ts";
+import { RebuildRefused } from "../../../src/ingest/services/rebuild.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
 import {
   folderImport,
@@ -36,12 +37,12 @@ async function cleanPool(databaseUrl: string): Promise<pg.Pool> {
   return pool;
 }
 
-const run = (
+const run = async (
   { core, nights }: FolderImport,
   pool: pg.Pool,
   allowDroppedNights = false,
-): ReturnType<Rebuilder["run"]> =>
-  new IngestModule(core, pool, nights).rebuilder.run({ allowDroppedNights, lockTimeout });
+): Promise<ImportSummary> =>
+  await new IngestModule(core, pool, nights).rebuilder.run({ allowDroppedNights, lockTimeout });
 
 async function count(pool: pg.Pool | pg.Client, table: string): Promise<number> {
   const { rows } = await pool.query(`select count(*)::int as n from ${table}`);
@@ -81,7 +82,7 @@ test(
     const pool = await cleanPool(databaseUrl);
     const { files, rows } = synthesizedNights(edgeCaseNames("all"), 2);
 
-    const summary = (await run(await folderImport(files), pool))._unsafeUnwrap();
+    const summary = await run(await folderImport(files), pool);
 
     expect(summary.failed).toEqual([]);
     for (const table of [
@@ -104,7 +105,7 @@ test(
 test("builds every index and adds the foreign keys after the load", async ({ databaseUrl }) => {
   const pool = await cleanPool(databaseUrl);
 
-  (await run(await folderImport(syntheticFolder(1)), pool))._unsafeUnwrap();
+  await run(await folderImport(syntheticFolder(1)), pool);
 
   const { rows: indexes } = await pool.query(
     "select indexname from pg_indexes where schemaname = 'derived' and indexname = any($1)",
@@ -129,7 +130,7 @@ test("lets a query that started before the swap finish on the old tables, and ru
 }) => {
   const pool = await cleanPool(databaseUrl);
   const folder = await folderImport(syntheticFolder(3));
-  (await run(folder, pool))._unsafeUnwrap();
+  await run(folder, pool);
   // Leaves the old tables one night short, so the two builds differ.
   await pool.query(
     "delete from derived.nights where night = (select min(night) from derived.nights)",
@@ -146,11 +147,10 @@ test("lets a query that started before the swap finish on the old tables, and ru
   await until(async () => (await count(pool, "derived.nights")) === 3);
   const oldWhileOpen = await count(reader, "derived_old.nights");
   await reader.query("commit");
-  const summary = await pending;
+  await pending;
 
   expect(before).toBe(2);
   expect(oldWhileOpen).toBe(2);
-  expect(summary.isOk()).toBe(true);
   expect(await schemas(pool)).toEqual(["derived"]);
 });
 
@@ -159,17 +159,15 @@ test("fails with str_not_ready, skips the indexes, and keeps derived while STR.e
 }) => {
   const pool = await cleanPool(databaseUrl);
   const folder = await folderImport(syntheticFolder(2));
-  (await run(folder, pool))._unsafeUnwrap();
+  await run(folder, pool);
   const str = join(folder.core.config.cpapDataPath, "STR.edf");
   await writeFile(str, await readFile(str));
   spans.reset();
 
-  const result = await run(
-    { ...folder, core: { ...folder.core, clock: () => Temporal.Now.instant() } },
-    pool,
-  );
+  await expect(
+    run({ ...folder, core: { ...folder.core, clock: () => Temporal.Now.instant() } }, pool),
+  ).rejects.toThrow(new RebuildRefused({ kind: "str_not_ready" }));
 
-  expect(result._unsafeUnwrapErr()).toEqual({ kind: "str_not_ready" });
   expect(spans.getFinishedSpans().map(({ name }) => name)).not.toContain("Importer.finishTables");
   expect(await count(pool, "derived.nights")).toBe(2);
   expect(await schemas(pool)).toEqual(["derived"]);
@@ -191,12 +189,8 @@ test("rebuilds a fresh copy at once when the copy preserved the files' old mtime
     }
   }
 
-  const result = await run(
-    { ...folder, core: { ...folder.core, clock: () => Temporal.Now.instant() } },
-    pool,
-  );
+  await run({ ...folder, core: { ...folder.core, clock: () => Temporal.Now.instant() } }, pool);
 
-  expect(result.isOk()).toBe(true);
   expect(await count(pool, "derived.nights")).toBe(2);
 });
 
@@ -205,11 +199,12 @@ test("fails with nothing_imported when every night fails, and keeps derived", as
 }) => {
   const pool = await cleanPool(databaseUrl);
   const files = syntheticFolder(2);
-  (await run(await folderImport(files), pool))._unsafeUnwrap();
+  await run(await folderImport(files), pool);
 
-  const result = await run(await folderImport(files, () => true), pool);
+  await expect(run(await folderImport(files, () => true), pool)).rejects.toThrow(
+    new RebuildRefused({ kind: "nothing_imported" }),
+  );
 
-  expect(result._unsafeUnwrapErr()).toEqual({ kind: "nothing_imported" });
   expect(await count(pool, "derived.nights")).toBe(2);
   expect(await schemas(pool)).toEqual(["derived"]);
 });
@@ -219,16 +214,16 @@ test("fails with nights_dropped when a night's folder is gone, and swaps when al
 }) => {
   const pool = await cleanPool(databaseUrl);
   const folder = await folderImport(syntheticFolder(3));
-  (await run(folder, pool))._unsafeUnwrap();
+  await run(folder, pool);
   const datalog = join(folder.core.config.cpapDataPath, "DATALOG");
   const [first] = (await readdir(datalog)).toSorted((a, b) => a.localeCompare(b));
   await rm(join(datalog, first ?? ""), { recursive: true });
 
-  const refused = await run(folder, pool);
-  const allowed = await run(folder, pool, true);
+  await expect(run(folder, pool)).rejects.toThrow(
+    new RebuildRefused({ kind: "nights_dropped", count: 1 }),
+  );
+  await run(folder, pool, true);
 
-  expect(refused._unsafeUnwrapErr()).toEqual({ kind: "nights_dropped", count: 1 });
-  expect(allowed.isOk()).toBe(true);
   expect(await count(pool, "derived.nights")).toBe(2);
 });
 
@@ -238,9 +233,9 @@ test("rebuilds after a crashed rebuild left derived_old and derived_next behind"
   const pool = await cleanPool(databaseUrl);
   await pool.query("create schema derived_old; create schema derived_next");
 
-  const result = await run(await folderImport(syntheticFolder(2)), pool);
+  const summary = await run(await folderImport(syntheticFolder(2)), pool);
 
-  expect(result._unsafeUnwrap()).toMatchObject({ planned: 2, committed: 2 });
+  expect(summary).toMatchObject({ planned: 2, committed: 2 });
   expect(await schemas(pool)).toEqual(["derived"]);
 });
 
@@ -300,9 +295,10 @@ test.for([
       );
     });
 
-    const result = await run(await folderImport(syntheticFolder(1)), pool);
+    await expect(run(await folderImport(syntheticFolder(1)), pool)).rejects.toThrow(
+      "synthetic failure",
+    );
 
-    expect(result._unsafeUnwrapErr()).toMatchObject({ cause: { message: "synthetic failure" } });
     const { rows } = await pool.query(
       "select statement from statement_log group by statement order by max(at)",
     );

@@ -1,19 +1,18 @@
 // Runs ingest's loop: decides at startup whether derived needs a rebuild, rebuilds it if so, and
 // then polls.
 import { DERIVED_VERSION } from "@airway/derived/ddl";
-import { okAsync, ResultAsync } from "neverthrow";
 import type pg from "pg";
 import {
   ATTR_AIRWAY_INGEST_STARTUP_DECISION,
   ATTR_AIRWAY_INGEST_STARTUP_REASON,
 } from "../../attributes.ts";
-import { thrown, type Queryable, type ThrownError } from "../../db/query.ts";
+import { errorKind, type Queryable } from "../../db/query.ts";
 import type { Logger } from "../../logger.ts";
 import { Loop, type Next } from "../../loop.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
 import { DERIVED_SCHEMA_HASH, readMeta, type StoredMeta } from "../tables/meta.ts";
 import { LOCK_RETRY_INTERVAL, POLL_INTERVAL, type Poller, type PollOutcome } from "./poller.ts";
-import type { Rebuilder, RebuildError } from "./rebuild.ts";
+import type { Rebuilder } from "./rebuild.ts";
 
 /** Defines the wait before the loop decides again after a failed startup pass. */
 export const RETRY = Temporal.Duration.from({ minutes: 2 });
@@ -68,16 +67,13 @@ export async function derivedReasons(server: Queryable): Promise<DerivedNotReady
   }
 }
 
-type StartupError = RebuildError | ThrownError;
-
 /**
  * Reports what ingest is doing:
  *
  * - `rebuilding`: the loop is deciding or rebuilding.
  * - `ready`: derived is current and the loop is polling.
  * - `blocked`: the last pass failed with `reason`, and the loop tries again after `RETRY`.
- *   `reason` is the error's `errorKind`, or `pass_threw` when the pass threw an error instead of
- *   returning one.
+ *   `reason` is the error's `errorKind`.
  */
 export type IngestStatus =
   | { kind: "rebuilding" }
@@ -186,35 +182,27 @@ export class IngestLoop implements AsyncDisposable {
 
   /** Reads derived.meta, decides whether to rebuild, and rebuilds if so. */
   @Traced()
-  startUp(): ResultAsync<void, StartupError> {
+  async startUp(): Promise<void> {
     const span = currentSpan();
+    const decision = decideStartupRebuild(await readMeta(this.write), DERIVED_SCHEMA_HASH);
 
-    return ResultAsync.fromPromise(readMeta(this.write), thrown)
-      .map((meta) => decideStartupRebuild(meta, DERIVED_SCHEMA_HASH))
-      .andThen((decision) => {
-        span.setAttribute(ATTR_AIRWAY_INGEST_STARTUP_DECISION, decision.kind);
-        this.log.info({ decision }, "startup decision");
+    span.setAttribute(ATTR_AIRWAY_INGEST_STARTUP_DECISION, decision.kind);
+    this.log.info({ decision }, "startup decision");
 
-        if (decision.kind === "none") {
-          return okAsync(undefined);
-        }
+    if (decision.kind === "none") {
+      return;
+    }
 
-        span.setAttribute(ATTR_AIRWAY_INGEST_STARTUP_REASON, decision.reason);
-        this.current = { kind: "rebuilding" };
-        this.serving = decision.serveOld;
+    span.setAttribute(ATTR_AIRWAY_INGEST_STARTUP_REASON, decision.reason);
+    this.current = { kind: "rebuilding" };
+    this.serving = decision.serveOld;
 
-        return this.rebuilder
-          .run({ allowDroppedNights: false, lockTimeout: this.lockTimeout })
-          .map(() => undefined);
-      });
+    await this.rebuilder.run({ allowDroppedNights: false, lockTimeout: this.lockTimeout });
   }
 
   private async pass(): Promise<Next> {
     if (this.current.kind === "ready") {
-      const kind = await this.poller.poll().match(
-        ({ kind }) => kind,
-        () => "failed" as const,
-      );
+      const { kind } = await this.poller.poll();
       const { phase, wait } = afterPoll(kind);
 
       if (phase === "starting") {
@@ -225,34 +213,22 @@ export class IngestLoop implements AsyncDisposable {
       return wait;
     }
 
-    return await this.startUp().match(
-      (): Next => {
-        this.current = { kind: "ready" };
-        this.serving = true;
+    await this.startUp();
+    this.current = { kind: "ready" };
+    this.serving = true;
 
-        return NO_WAIT;
-      },
-      (error): Next => {
-        this.log.warn(
-          "cause" in error ? { err: error.cause } : { error },
-          "startup pass failed; deciding again after the retry wait",
-        );
-        this.current = { kind: "blocked", reason: error.kind };
-
-        return RETRY;
-      },
-    );
+    return NO_WAIT;
   }
 
   private threw(error: unknown): Next {
     if (this.current.kind === "ready") {
       this.log.error({ err: error }, "poll threw");
 
-      return afterPoll("failed").wait;
+      return afterPoll("error").wait;
     }
 
-    this.log.error({ err: error }, "startup pass threw; deciding again after the retry wait");
-    this.current = { kind: "blocked", reason: "pass_threw" };
+    this.log.warn({ err: error }, "startup pass failed; deciding again after the retry wait");
+    this.current = { kind: "blocked", reason: errorKind(error) };
 
     return RETRY;
   }

@@ -1,8 +1,7 @@
-import { errAsync, okAsync, ResultAsync } from "neverthrow";
 import pg from "pg";
-import { expect, onTestFinished } from "vitest";
+import { expect, onTestFinished, vi } from "vitest";
 import { test } from "@airway/testing/postgres";
-import { withAdvisoryLock } from "../../src/db/lock.ts";
+import { withAdvisoryLock, type LockUnavailable } from "../../src/db/lock.ts";
 
 function poolFor(databaseUrl: string): pg.Pool {
   const pool = new pg.Pool({ connectionString: databaseUrl });
@@ -13,12 +12,9 @@ function poolFor(databaseUrl: string): pg.Pool {
   return pool;
 }
 
-/** Runs a try-mode lock in a second session and returns the error kind, or "ok" when it takes the lock. */
-async function tryFromAnotherSession(pool: pg.Pool): Promise<string> {
-  return (await withAdvisoryLock(pool, { kind: "try" }, () => okAsync("ok"))).match(
-    (value) => value,
-    (error) => error.kind,
-  );
+/** Requests the lock in try mode from a second session. Resolves to "ok" when that session takes the lock. */
+async function tryFromAnotherSession(pool: pg.Pool): Promise<"ok" | LockUnavailable> {
+  return await withAdvisoryLock(pool, { kind: "try" }, async () => await Promise.resolve("ok"));
 }
 
 test("returns lock_unavailable to a try-mode call while another session holds the lock", async ({
@@ -26,25 +22,49 @@ test("returns lock_unavailable to a try-mode call while another session holds th
 }) => {
   const pool = poolFor(databaseUrl);
 
-  const inside = await withAdvisoryLock(pool, { kind: "try" }, () =>
-    ResultAsync.fromSafePromise(tryFromAnotherSession(pool)),
+  const inside = await withAdvisoryLock(
+    pool,
+    { kind: "try" },
+    async () => await tryFromAnotherSession(pool),
   );
 
-  expect(inside._unsafeUnwrap()).toBe("lock_unavailable");
+  expect(inside).toEqual({ kind: "lock_unavailable" });
   expect(await tryFromAnotherSession(pool)).toBe("ok");
 });
 
 test("returns lock_unavailable to a wait-mode call after its timeout", async ({ databaseUrl }) => {
   const pool = poolFor(databaseUrl);
   const timeout = Temporal.Duration.from({ milliseconds: 100 });
+  const fn = vi.fn<() => Promise<void>>();
 
-  const inside = await withAdvisoryLock(pool, { kind: "try" }, () =>
-    withAdvisoryLock(pool, { kind: "wait", timeout }, () => okAsync("ok")).orElse((error) =>
-      okAsync(error.kind),
-    ),
+  const inside = await withAdvisoryLock(
+    pool,
+    { kind: "try" },
+    async () => await withAdvisoryLock(pool, { kind: "wait", timeout }, fn),
   );
 
-  expect(inside._unsafeUnwrap()).toBe("lock_unavailable");
+  expect(inside).toEqual({ kind: "lock_unavailable" });
+  expect(fn).not.toHaveBeenCalled();
+});
+
+test("rethrows Postgres's error and closes the connection when a lock query fails", async ({
+  databaseUrl,
+}) => {
+  const pool = poolFor(databaseUrl);
+  // Postgres cancels this pool's lock query after 100 ms, long before the lock wait times out.
+  const impatient = new pg.Pool({ connectionString: databaseUrl, statement_timeout: 100 });
+  onTestFinished(async () => {
+    await impatient.end();
+  });
+  const timeout = Temporal.Duration.from({ seconds: 30 });
+
+  await withAdvisoryLock(pool, { kind: "try" }, async () => {
+    await expect(
+      withAdvisoryLock(impatient, { kind: "wait", timeout }, vi.fn<() => Promise<void>>()),
+    ).rejects.toMatchObject({ code: "57014" });
+  });
+
+  expect(impatient.totalCount).toBe(0);
 });
 
 test("resets lock_timeout before a wait-mode client returns to the pool", async ({
@@ -56,23 +76,16 @@ test("resets lock_timeout before a wait-mode client returns to the pool", async 
   });
   const timeout = Temporal.Duration.from({ seconds: 5 });
 
-  (
-    await withAdvisoryLock(pool, { kind: "wait", timeout }, () => okAsync(undefined))
-  )._unsafeUnwrap();
+  expect(
+    await withAdvisoryLock(
+      pool,
+      { kind: "wait", timeout },
+      async () => await Promise.resolve("ok"),
+    ),
+  ).toBe("ok");
   const { rows } = await pool.query<{ lock_timeout: string }>("show lock_timeout");
 
   expect(rows[0]?.lock_timeout).toBe("0");
-});
-
-test("releases the lock when fn returns an error", async ({ databaseUrl }) => {
-  const pool = poolFor(databaseUrl);
-
-  const failed = await withAdvisoryLock(pool, { kind: "try" }, () =>
-    errAsync({ kind: "boom" as const }),
-  );
-
-  expect(failed._unsafeUnwrapErr()).toEqual({ kind: "boom" });
-  expect(await tryFromAnotherSession(pool)).toBe("ok");
 });
 
 test("releases the lock when fn throws", async ({ databaseUrl }) => {

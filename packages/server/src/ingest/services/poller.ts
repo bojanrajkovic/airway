@@ -1,10 +1,10 @@
 // Polls the CPAP data folder and imports what changed into derived.
 import { DERIVED_VERSION } from "@airway/derived/ddl";
-import { err, ok, ResultAsync, type Result } from "neverthrow";
+import { SpanStatusCode } from "@opentelemetry/api";
 import type pg from "pg";
-import { ATTR_AIRWAY_INGEST_POLL_OUTCOME } from "../../attributes.ts";
-import { withAdvisoryLock, type LockFailure } from "../../db/lock.ts";
-import { thrown, type ThrownError } from "../../db/query.ts";
+import { ATTR_AIRWAY_INGEST_POLL_OUTCOME, ATTR_ERROR_TYPE } from "../../attributes.ts";
+import { withAdvisoryLock, type LockUnavailable } from "../../db/lock.ts";
+import { errorKind } from "../../db/query.ts";
 import type { Logger } from "../../logger.ts";
 import { GaugeMetric } from "../../metrics.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
@@ -18,26 +18,27 @@ export const POLL_INTERVAL = Temporal.Duration.from({ minutes: 5 });
 export const LOCK_RETRY_INTERVAL = Temporal.Duration.from({ seconds: 10 });
 
 type UnusableDerived = { kind: "version_mismatch"; stored: number } | { kind: "derived_empty" };
-type PollError = ThrownError | LockFailure | UnusableDerived;
-type StepError = Exclude<PollError, { kind: "lock_unavailable" } | UnusableDerived>;
 
 /**
  * Decides whether a poll can import into derived. Returns `version_mismatch` when derived.meta
  * stores another `DERIVED_VERSION`, as it does after a newer pod's rebuild during a rolling update.
- * Returns `derived_empty` when derived.meta is missing or has no row.
+ * Returns `derived_empty` when derived.meta is missing or has no row, and null when the poll can
+ * import.
  */
-export function checkMeta(meta: StoredMeta): Result<void, UnusableDerived> {
+export function checkMeta(meta: StoredMeta): UnusableDerived | null {
   if (meta.kind !== "present") {
-    return err({ kind: "derived_empty" });
+    return { kind: "derived_empty" };
   }
 
   return meta.version === DERIVED_VERSION
-    ? ok(undefined)
-    : err({ kind: "version_mismatch", stored: meta.version });
+    ? null
+    : { kind: "version_mismatch", stored: meta.version };
 }
 
 /** Resolves to the summary of an import pass that read STR.edf. */
 type StrSummary = ImportSummary & { nightsBeforeStr: number };
+
+type PollFailed = { kind: "error" };
 
 /**
  * Says how a poll ended:
@@ -48,42 +49,36 @@ type StrSummary = ImportSummary & { nightsBeforeStr: number };
  * - `skipped`: another session held the advisory lock.
  * - `version_mismatch`: derived.meta stored another `DERIVED_VERSION`, so the poll skipped the import.
  * - `derived_empty`: derived.meta was missing or had no row, so the poll skipped the import.
+ * - `error`: a step threw an error, which `Poller.poll` logged.
  */
 export type PollOutcome =
   | { kind: "ok"; summary: StrSummary }
   | { kind: "failed"; summary: StrSummary }
   | { kind: "waiting" }
   | { kind: "skipped" }
+  | PollFailed
   | UnusableDerived;
 
 /**
- * Turns a poll's result into its outcome. Converts `lock_unavailable` to `skipped`, returns
- * `version_mismatch` and `derived_empty` as outcomes, and passes every other error through.
+ * Converts the result of a poll's `withAdvisoryLock` call to the poll's outcome. Returns `skipped`
+ * for `lock_unavailable`, and returns `version_mismatch` and `derived_empty` unchanged.
  */
 export function pollOutcome(
-  result: ResultAsync<ImportSummary, PollError>,
-): ResultAsync<PollOutcome, StepError> {
-  return result
-    .map(({ nightsBeforeStr, ...rest }): PollOutcome => {
-      if (nightsBeforeStr === null) {
-        return { kind: "waiting" };
-      }
+  result: ImportSummary | LockUnavailable | UnusableDerived,
+): Exclude<PollOutcome, PollFailed> {
+  if ("kind" in result) {
+    return result.kind === "lock_unavailable" ? { kind: "skipped" } : result;
+  }
 
-      const summary = { ...rest, nightsBeforeStr };
+  const { nightsBeforeStr, ...rest } = result;
 
-      return { kind: summary.failed.length === 0 ? "ok" : "failed", summary };
-    })
-    .orElse((error): Result<PollOutcome, StepError> => {
-      if ("cause" in error) {
-        return err(error);
-      }
+  if (nightsBeforeStr === null) {
+    return { kind: "waiting" };
+  }
 
-      if (error.kind === "lock_unavailable") {
-        return ok({ kind: "skipped" });
-      }
+  const summary = { ...rest, nightsBeforeStr };
 
-      return ok(error);
-    });
+  return { kind: summary.failed.length === 0 ? "ok" : "failed", summary };
 }
 
 // Reads size as float8, because pg returns a bigint column as a string.
@@ -127,9 +122,12 @@ export class Poller {
     private readonly importer: Pick<Importer, "importFolder">,
   ) {}
 
-  /** Runs one poll: takes the lock, imports into derived, and logs the outcome. */
+  /**
+   * Runs one poll: takes the lock, imports into derived, and logs the outcome. When a step throws,
+   * it logs the error, sets the span's status to error, and returns `error`.
+   */
   @Traced()
-  poll(): ResultAsync<PollOutcome, StepError> {
+  async poll(): Promise<PollOutcome> {
     const span = currentSpan();
     this.polls += 1;
     // The importer logs through pollLogger, so its log lines include the poll number too.
@@ -137,48 +135,60 @@ export class Poller {
     const log = pollLogger.child({ module: "Poller" });
     const now = this.clock();
 
-    return pollOutcome(
-      withAdvisoryLock(this.write, { kind: "try" }, (client) =>
-        ResultAsync.fromPromise(readMeta(client), thrown)
-          .andThen(checkMeta)
-          .andThen(() => ResultAsync.fromPromise(importedVersions(client), thrown))
-          .andThen((imported) =>
-            ResultAsync.fromPromise(
-              this.importer.importFolder(
-                {
-                  schema: "derived",
-                  client,
-                  pool: this.write,
-                  imported,
-                  state: this.state,
-                  now,
-                },
-                pollLogger,
-              ),
-              thrown,
-            ),
-          ),
-      ),
-    )
-      .andTee(({ kind }) => {
-        span.setAttribute(ATTR_AIRWAY_INGEST_POLL_OUTCOME, kind);
-      })
-      .orTee(() => {
-        span.setAttribute(ATTR_AIRWAY_INGEST_POLL_OUTCOME, "failed");
-      })
-      .map((outcome) => {
-        this.report(log, now, outcome);
+    try {
+      const outcome = pollOutcome(
+        await withAdvisoryLock(
+          this.write,
+          { kind: "try" },
+          async (client) => await this.importChanges(client, now, pollLogger),
+        ),
+      );
 
-        return outcome;
-      })
-      .mapErr((error) => {
-        log.warn({ err: error.cause }, "poll failed");
+      span.setAttribute(ATTR_AIRWAY_INGEST_POLL_OUTCOME, outcome.kind);
+      this.report(log, now, outcome);
 
-        return error;
+      return outcome;
+    } catch (error) {
+      span.setStatus({ code: SpanStatusCode.ERROR });
+      span.setAttributes({
+        [ATTR_AIRWAY_INGEST_POLL_OUTCOME]: "failed",
+        [ATTR_ERROR_TYPE]: errorKind(error),
       });
+      log.warn({ err: error }, "poll failed");
+
+      return { kind: "error" };
+    }
   }
 
-  private report(log: Logger, now: Temporal.Instant, outcome: PollOutcome): void {
+  private async importChanges(
+    client: pg.PoolClient,
+    now: Temporal.Instant,
+    pollLogger: Logger,
+  ): Promise<ImportSummary | UnusableDerived> {
+    const unusable = checkMeta(await readMeta(client));
+
+    if (unusable !== null) {
+      return unusable;
+    }
+
+    return await this.importer.importFolder(
+      {
+        schema: "derived",
+        client,
+        pool: this.write,
+        imported: await importedVersions(client),
+        state: this.state,
+        now,
+      },
+      pollLogger,
+    );
+  }
+
+  private report(
+    log: Logger,
+    now: Temporal.Instant,
+    outcome: Exclude<PollOutcome, PollFailed>,
+  ): void {
     if (outcome.kind === "skipped") {
       log.debug("poll skipped; lock held");
 

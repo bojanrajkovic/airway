@@ -1,26 +1,11 @@
-// Runs statements for callers that chain them with andThen, and names thrown errors.
-import { ResultAsync } from "neverthrow";
+// Classifies the errors that pg and Drizzle throw.
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import pg from "pg";
 import type { Tagged } from "../telemetry.ts";
 import { driverError } from "./failure.ts";
 
-/** Reports a statement that failed. `cause` is the error that pg threw. */
-export type QueryError = { kind: "query_failed"; cause: unknown };
-
 /** Matches a client or a pool. Both run each statement on one connection. */
 export type Queryable = Pick<pg.ClientBase, "query">;
-
-/** Runs `text` with `values` on `client` and returns `query_failed` when the statement fails. */
-export const query = <R extends pg.QueryResultRow = pg.QueryResultRow>(
-  client: Queryable,
-  text: string,
-  values: unknown[] = [],
-): ResultAsync<pg.QueryResult<R>, QueryError> =>
-  ResultAsync.fromPromise(client.query<R>(text, values), (cause): QueryError => ({
-    kind: "query_failed",
-    cause,
-  }));
 
 /**
  * A pool throws this error when it can't provide a connection. `cause` is pg's error.
@@ -95,8 +80,3 @@ export function errorKind(error: unknown): string {
 
   return unavailable ? "unavailable" : cause.constructor.name;
 }
-
-/** Pairs a thrown error with its `errorKind`, for callers that chain ingest's steps with andThen. */
-export type ThrownError = { kind: string; cause: unknown };
-
-export const thrown = (cause: unknown): ThrownError => ({ kind: errorKind(cause), cause });

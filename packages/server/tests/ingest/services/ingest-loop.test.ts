@@ -74,6 +74,7 @@ describe("afterPoll", () => {
     { kind: "skipped", phase: "polling", wait: LOCK_RETRY_INTERVAL },
     { kind: "ok", phase: "polling", wait: POLL_INTERVAL },
     { kind: "failed", phase: "polling", wait: POLL_INTERVAL },
+    { kind: "error", phase: "polling", wait: POLL_INTERVAL },
     { kind: "waiting", phase: "polling", wait: POLL_INTERVAL },
     { kind: "version_mismatch", phase: "polling", wait: POLL_INTERVAL },
   ] as const)("after a $kind poll, moves to $phase", ({ kind, phase, wait }) => {

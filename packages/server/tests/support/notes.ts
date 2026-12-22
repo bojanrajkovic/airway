@@ -14,7 +14,7 @@ export async function notesDb(databaseUrl: string): Promise<DbModule> {
     await db[Symbol.asyncDispose]();
   });
 
-  (await db.migrator.migrate())._unsafeUnwrap();
+  await db.migrator.migrate();
   await emptyNotes(databaseUrl);
 
   return db;

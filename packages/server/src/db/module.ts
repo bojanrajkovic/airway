@@ -1,7 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { context } from "@opentelemetry/api";
 import { suppressTracing } from "@opentelemetry/core";
-import { ResultAsync } from "neverthrow";
 import type pg from "pg";
 import type { CoreModule } from "../runtime/core.ts";
 import { NotesMigrator } from "./migrate.ts";
@@ -29,8 +28,8 @@ async function databaseReasons<R>(
   api: pg.Pool,
   check: ServerCheck<R>,
 ): Promise<(DatabaseNotReady | R)[]> {
-  return await ResultAsync.fromPromise(
-    Promise.race([
+  try {
+    return await Promise.race([
       // The HTTP instrumentation skips probe requests, so without suppression each query would start
       // a root span on every probe.
       context.with(suppressTracing(context.active()), async () => {
@@ -49,12 +48,10 @@ async function databaseReasons<R>(
       sleep(DATABASE_TIMEOUT_MS, undefined, { ref: false }).then(() => {
         throw new Error("the database didn't answer in time");
       }),
-    ]),
-    () => undefined,
-  ).match(
-    (reasons): (DatabaseNotReady | R)[] => reasons,
-    (): (DatabaseNotReady | R)[] => [{ kind: "database_unreachable" }],
-  );
+    ]);
+  } catch {
+    return [{ kind: "database_unreachable" }];
+  }
 }
 
 /**

@@ -1,7 +1,6 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import type pg from "pg";
-import { okAsync, ResultAsync } from "neverthrow";
 import { pino } from "pino";
 import { expect, onTestFinished } from "vitest";
 import { test, withClient } from "@airway/testing/postgres";
@@ -70,7 +69,9 @@ test("returns 1 and logs how many nights would be dropped when a night's folder 
   });
 
   expect(await runRebuildCommand(folder, write, [], { lockTimeout })).toBe(1);
-  expect(line(lines, "rebuild failed")?.["error"]).toEqual({ kind: "nights_dropped", count: 1 });
+  expect(line(lines, "rebuild failed")?.["err"]).toMatchObject({
+    reason: { kind: "nights_dropped", count: 1 },
+  });
 
   expect(await runRebuildCommand(folder, write, ["--allow-dropped-nights"], { lockTimeout })).toBe(
     0,
@@ -81,10 +82,9 @@ test("returns 1 when another session holds the lock past the timeout", async ({ 
   const { folder, write, lines } = await command(databaseUrl);
   const held = Promise.withResolvers<undefined>();
   const released = Promise.withResolvers<undefined>();
-  const holding = withAdvisoryLock(write, { kind: "try" }, () => {
+  const holding = withAdvisoryLock(write, { kind: "try" }, async () => {
     held.resolve(undefined);
-
-    return ResultAsync.fromSafePromise(released.promise).andThen(() => okAsync(undefined));
+    await released.promise;
   });
   await held.promise;
 
@@ -94,5 +94,5 @@ test("returns 1 when another session holds the lock past the timeout", async ({ 
   await holding;
 
   expect(code).toBe(1);
-  expect(line(lines, "rebuild failed")?.["error"]).toEqual({ kind: "lock_unavailable" });
+  expect(line(lines, "rebuild failed")?.["err"]).toMatchObject({ kind: "lock_unavailable" });
 });

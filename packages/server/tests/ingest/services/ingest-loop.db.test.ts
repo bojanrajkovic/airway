@@ -1,6 +1,5 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { okAsync, ResultAsync } from "neverthrow";
 import type pg from "pg";
 import { testDb } from "../../support/core.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
@@ -110,10 +109,9 @@ test("serves the old tables while it rebuilds a version with the same schema", a
   // Holds the lock, so the rebuild waits while the test checks queryable().
   const held = Promise.withResolvers<undefined>();
   const released = Promise.withResolvers<undefined>();
-  const holding = withAdvisoryLock(write, { kind: "try" }, () => {
+  const holding = withAdvisoryLock(write, { kind: "try" }, async () => {
     held.resolve(undefined);
-
-    return ResultAsync.fromSafePromise(released.promise).andThen(() => okAsync(undefined));
+    await released.promise;
   });
   await held.promise;
 

@@ -2,8 +2,12 @@ import { fileURLToPath } from "node:url";
 import { pino } from "pino";
 import { expect, onTestFinished } from "vitest";
 import { test, withClient } from "@airway/testing/postgres";
+import { inMemoryTelemetry } from "@airway/testing/telemetry";
+import { SpanStatusCode } from "@opentelemetry/api";
 import { NotesMigrator } from "../../src/db/migrate.ts";
 import { createPools, type Pools } from "../../src/db/pools.ts";
+
+const { spans } = inMemoryTelemetry();
 
 const folder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 const silent = pino({ level: "silent" });
@@ -30,8 +34,8 @@ test("applies every migration to a fresh database and skips them all on the seco
 
   const migrator = new NotesMigrator(db.write.pool, folder, silent);
 
-  expect((await migrator.migrate())._unsafeUnwrap()).toEqual({ applied: 1 });
-  expect((await migrator.migrate())._unsafeUnwrap()).toEqual({ applied: 0 });
+  expect(await migrator.migrate()).toEqual({ kind: "migrated", applied: 1 });
+  expect(await migrator.migrate()).toEqual({ kind: "migrated", applied: 0 });
 
   const tables = await withClient(
     databaseUrl,
@@ -41,7 +45,7 @@ test("applies every migration to a fresh database and skips them all on the seco
   expect(tables.rows[0]).toEqual({ exists: true });
 });
 
-test("returns unknown_migration and skips every migration when the database has a migration from a newer image", async ({
+test("returns unknown_migration, sets the span's status to error, and skips every migration when the database has a migration from a newer image", async ({
   databaseUrl,
 }) => {
   const db = await freshPools(databaseUrl);
@@ -51,12 +55,17 @@ test("returns unknown_migration and skips every migration when the database has 
     );
   });
 
+  spans.reset();
+
   const result = await new NotesMigrator(db.write.pool, folder, silent).migrate();
 
-  expect(result._unsafeUnwrapErr()).toEqual({
+  expect(result).toEqual({
     kind: "unknown_migration",
     hashes: ["from-a-newer-image"],
   });
+  const span = spans.getFinishedSpans().find(({ name }) => name === "NotesMigrator.migrate");
+  expect(span?.status.code).toBe(SpanStatusCode.ERROR);
+  expect(span?.attributes["error.type"]).toBe("unknown_migration");
 
   const tables = await withClient(
     databaseUrl,
