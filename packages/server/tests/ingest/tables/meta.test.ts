@@ -11,9 +11,10 @@ test("discardNext logs a warning with the error when the drop fails", async () =
   });
   const { logger, lines } = capturingLogger();
 
-  expect((await discardNext(pool, logger)).isOk()).toBe(true);
+  await discardNext(pool, logger);
+
   expect(lines).toEqual([
     expect.objectContaining({ level: "warn", msg: "derived_next not dropped" }),
   ]);
-  expect(lines[0]).toHaveProperty("error.kind", "query_failed");
+  expect(lines[0]).toHaveProperty("err.code", "ECONNREFUSED");
 });

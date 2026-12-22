@@ -218,7 +218,7 @@ describe("BreathReader.read", () => {
     const core = folderCore(await writeFolder(files));
 
     for (const plan of planned) {
-      const { blocks } = (await breathReader(core).read(plan))._unsafeUnwrap();
+      const { blocks } = await breathReader(core).read(plan);
 
       expectNear(
         toBreathRows(plan.night, blocks),
@@ -227,7 +227,7 @@ describe("BreathReader.read", () => {
     }
   });
 
-  it("returns a read_failed error with the path of a missing BRP file", async () => {
+  it("throws a read_failed error with the path of a missing BRP file", async () => {
     const { planned, files } = synthesizedNights([], 1);
     const [first] = planned;
     const brp = first?.segments[0]?.brp.path;
@@ -238,7 +238,7 @@ describe("BreathReader.read", () => {
 
     const core = folderCore(await writeFolder(files.filter(({ path }) => path !== brp)));
 
-    expect((await breathReader(core).read(first))._unsafeUnwrapErr()).toMatchObject({
+    await expect(breathReader(core).read(first)).rejects.toMatchObject({
       kind: "read_failed",
       path: brp,
     });

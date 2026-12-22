@@ -36,8 +36,8 @@ test("writes the STR.edf tables, the device row, and the root files' `files` row
   const written = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
     // A second write must replace the first one's rows.
-    (await writer.write(client, "derived", input))._unsafeUnwrap();
-    (await writer.write(client, "derived", input))._unsafeUnwrap();
+    await writer.write(client, "derived", input);
+    await writer.write(client, "derived", input);
 
     const query = async <T extends z.ZodType>(schema: T, sql: string): Promise<z.infer<T>[]> =>
       z.array(schema).parse((await client.query(sql)).rows);
@@ -102,7 +102,7 @@ test("counts the nights older than STR.edf's first used day", async ({ databaseU
   const [before, after] = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
     const counted = async (): Promise<number> =>
-      (await writer.checkHistory(client, "derived", input.str))._unsafeUnwrap();
+      await writer.checkHistory(client, "derived", input.str);
     const none = await counted();
     const first = input.str.days.find(({ used }) => used)?.day.subtract({ days: 30 });
 

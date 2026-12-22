@@ -1,5 +1,4 @@
 // Reads each night's PLD files into columns for the samples table.
-import { ResultAsync } from "neverthrow";
 import { toInstant } from "@airway/contract/clock";
 import { PLD_SAMPLE_COLUMNS } from "@airway/contract/registry/signals";
 import { decimalsForStep } from "@airway/contract/registry/units";
@@ -11,7 +10,8 @@ import {
   ATTR_AIRWAY_NIGHT,
 } from "../../attributes.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
-import { fileError, type EdfFileError, type EdfFiles, type FileCheck } from "../files/edf.ts";
+import { settleAll } from "../../promises.ts";
+import type { EdfFiles, FileCheck } from "../files/edf.ts";
 import { roundAll } from "./round.ts";
 import type { PlannedNight } from "./segments.ts";
 
@@ -83,7 +83,7 @@ export class SampleReader {
    * rows.
    */
   @Traced()
-  read({ night, zone, segments }: PlannedNight): ResultAsync<SampleBlocks, EdfFileError> {
+  async read({ night, zone, segments }: PlannedNight): Promise<SampleBlocks> {
     const plds = segments.flatMap(({ segment, session, plds }) =>
       plds.map((file) => ({ segment, session, path: file.path })),
     );
@@ -94,28 +94,25 @@ export class SampleReader {
       [ATTR_AIRWAY_INGEST_FILES]: plds.length,
     });
 
-    return ResultAsync.combine(
-      plds.map(({ segment, session, path }) =>
-        ResultAsync.fromPromise(this.edf.read(path, AIRSENSE.pld), fileError).map(
-          ({ file, check }) => ({
-            block: {
-              segment,
-              session,
-              ...toSamples(file, toInstant(file.header.start, zone)),
-            } satisfies SampleBlock,
-            check,
-          }),
-        ),
-      ),
-    ).map((read) => {
-      const blocks = read.map(({ block }) => block);
+    const read = await settleAll(
+      plds.map(async ({ segment, session, path }) => {
+        const { file, check } = await this.edf.read(path, AIRSENSE.pld);
+        const block: SampleBlock = {
+          segment,
+          session,
+          ...toSamples(file, toInstant(file.header.start, zone)),
+        };
 
-      span.setAttribute(
-        ATTR_AIRWAY_INGEST_ROWS,
-        blocks.reduce((sum, { ts }) => sum + ts.length, 0),
-      );
+        return { block, check };
+      }),
+    );
+    const blocks = read.map(({ block }) => block);
 
-      return { blocks, checks: read.map(({ check }) => check) };
-    });
+    span.setAttribute(
+      ATTR_AIRWAY_INGEST_ROWS,
+      blocks.reduce((sum, { ts }) => sum + ts.length, 0),
+    );
+
+    return { blocks, checks: read.map(({ check }) => check) };
   }
 }

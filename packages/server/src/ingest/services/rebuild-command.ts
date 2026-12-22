@@ -69,22 +69,19 @@ export class RebuildCommand {
     lockTimeout: Temporal.Duration;
   }): Promise<number> {
     return await this.rebuilder.run(options).match(
-      async ({ failed }) =>
-        await countDerived(this.write, "derived").match(
-          (counts) => {
-            this.log.info({ failedNights: failed.length, counts }, "rebuild counts");
+      async ({ failed }) => {
+        try {
+          const counts = await countDerived(this.write, "derived");
+          this.log.info({ failedNights: failed.length, counts }, "rebuild counts");
+        } catch (error) {
+          // The swap committed, so the rebuild succeeded even though the count query failed.
+          this.log.warn({ err: error }, "rebuild succeeded, but counting the tables failed");
+        }
 
-            return 0;
-          },
-          (error) => {
-            // The swap committed, so the rebuild succeeded even though the count query failed.
-            this.log.warn({ error }, "rebuild succeeded, but counting the tables failed");
-
-            return 0;
-          },
-        ),
+        return 0;
+      },
       (error) => {
-        this.log.error({ error }, "rebuild failed");
+        this.log.error("cause" in error ? { err: error.cause } : { error }, "rebuild failed");
 
         return 1;
       },

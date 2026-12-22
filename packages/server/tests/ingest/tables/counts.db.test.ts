@@ -54,6 +54,6 @@ test(
       })
     )._unsafeUnwrap();
 
-    expect((await countDerived(pool, "derived"))._unsafeUnwrap()).toEqual(expectedCounts(rows));
+    expect(await countDerived(pool, "derived")).toEqual(expectedCounts(rows));
   },
 );

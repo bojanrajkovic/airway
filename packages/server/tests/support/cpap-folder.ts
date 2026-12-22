@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Writable } from "node:stream";
 import { onTestFinished } from "vitest";
-import { errAsync } from "neverthrow";
 import { z } from "zod";
 import { FileKind } from "@airway/contract/derived/values";
 import type { DerivedRows } from "@airway/derived/rows";
@@ -20,7 +19,11 @@ import { CpapFolder } from "../../src/cpap-folder.ts";
 import { EdfFiles } from "../../src/ingest/files/edf.ts";
 import { BreathReader } from "../../src/ingest/night/breaths.ts";
 import { EventScorer, type EveFile, type NightEvents } from "../../src/ingest/night/events.ts";
-import { nightComputation, type NightComputation } from "../../src/ingest/night/night.ts";
+import {
+  nightComputation,
+  nightFailed,
+  type NightComputation,
+} from "../../src/ingest/night/night.ts";
 import { SampleReader } from "../../src/ingest/night/samples.ts";
 import { inNight, isEveFile, isSegmentFile, planTasks } from "../../src/ingest/night/planner.ts";
 import {
@@ -231,8 +234,8 @@ export const breathReader = (core: FolderReader): BreathReader =>
 
 /**
  * Returns a stand-in for `NightWorkers` that computes each night of `core`'s folder in the test's
- * thread. It builds the same classes that a worker thread builds. Its `compute` returns
- * `worker_failed` when `fails` returns true for the night.
+ * thread. It builds the same classes that a worker thread builds. Its `compute` returns a
+ * `NightFailed` when `fails` returns true for the night.
  */
 export function inThreadNights(
   core: FolderReader,
@@ -241,10 +244,17 @@ export function inThreadNights(
   const computation = computationFor(core);
 
   return {
-    compute: (task) =>
-      fails(task.night)
-        ? errAsync({ kind: "worker_failed", cause: new Error("synthetic failure") })
-        : computation.compute(task),
+    compute: async (task) => {
+      try {
+        if (fails(task.night)) {
+          throw new Error("synthetic failure");
+        }
+
+        return { kind: "computed", night: await computation.compute(task) };
+      } catch (error) {
+        return nightFailed(error);
+      }
+    },
   };
 }
 

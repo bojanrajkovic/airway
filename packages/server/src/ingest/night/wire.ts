@@ -1,11 +1,9 @@
 // Defines the messages that `NightWorkers` and its worker threads exchange, and encodes a night's
 // result for `postMessage`.
-import { err, ok, type Result } from "neverthrow";
 import { transformer } from "@airway/contract/transformer";
 import type { Config } from "../../config.ts";
-import type { EdfFileError } from "../files/edf.ts";
 import type { BreathBlock } from "./breaths.ts";
-import type { NightResult } from "./night.ts";
+import type { NightComputed, NightFailed, NightResult } from "./night.ts";
 import type { SampleBlock } from "./samples.ts";
 
 type Serialized = ReturnType<typeof transformer.serialize>;
@@ -25,13 +23,13 @@ export type WorkerMessage =
 /**
  * Stores a night's result in a form that `postMessage` can send. Structured cloning can't copy
  * Temporal values, so `payload` stores them as superjson. The sample and breath columns stay typed
- * arrays, and the sender transfers their buffers instead of copying them. An error contains only
- * plain values and `Error` objects, so structured cloning copies it directly. When the error's
- * `cause` is an `Error`, structured cloning preserves that `Error`'s stack.
+ * arrays, and the sender transfers their buffers instead of copying them. Structured cloning copies
+ * a `NightFailed` directly, but it copies only the message, stack, and cause of the `Error` in
+ * `error`.
  */
 export type NightWire =
-  | { ok: true; payload: Serialized; samples: SampleBlock[]; breaths: BreathBlock[] }
-  | { ok: false; error: EdfFileError };
+  | { kind: "computed"; payload: Serialized; samples: SampleBlock[]; breaths: BreathBlock[] }
+  | NightFailed;
 
 type EncodedNight = { wire: NightWire; transfer: ArrayBuffer[] };
 
@@ -61,23 +59,31 @@ function buffersOf(
 }
 
 /** Encodes a night's result for `postMessage`, and lists the buffers to transfer. */
-export function encodeNight(result: Result<NightResult, EdfFileError>): EncodedNight {
-  return result.match(
-    ({ samples, breaths, ...rest }): EncodedNight => ({
-      wire: { ok: true, payload: transformer.serialize(rest), samples, breaths },
-      transfer: buffersOf(samples, breaths),
-    }),
-    (error): EncodedNight => ({ wire: { ok: false, error }, transfer: [] }),
-  );
+export function encodeNight(outcome: NightComputed | NightFailed): EncodedNight {
+  if (outcome.kind === "failed") {
+    return { wire: outcome, transfer: [] };
+  }
+
+  const { samples, breaths, ...rest } = outcome.night;
+
+  return {
+    wire: { kind: "computed", payload: transformer.serialize(rest), samples, breaths },
+    transfer: buffersOf(samples, breaths),
+  };
 }
 
 /** Rebuilds the result that `encodeNight` encoded, Temporal values included. */
-export function decodeNight(wire: NightWire): Result<NightResult, EdfFileError> {
-  return wire.ok
-    ? ok({
-        ...transformer.deserialize<Omit<NightResult, "samples" | "breaths">>(wire.payload),
-        samples: wire.samples,
-        breaths: wire.breaths,
-      })
-    : err(wire.error);
+export function decodeNight(wire: NightWire): NightComputed | NightFailed {
+  if (wire.kind === "failed") {
+    return wire;
+  }
+
+  return {
+    kind: "computed",
+    night: {
+      ...transformer.deserialize<Omit<NightResult, "samples" | "breaths">>(wire.payload),
+      samples: wire.samples,
+      breaths: wire.breaths,
+    },
+  };
 }

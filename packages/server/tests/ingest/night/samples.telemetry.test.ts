@@ -29,9 +29,11 @@ describe("SampleReader.read", () => {
 
     const plan = planSegments({ night: day.day, zone, day, files: segmentFiles(files, day.day) });
     const core = folderCore(await writeFolder(files));
-    const { blocks } = (
-      await sampleReader(core).read({ night: day.day, zone, segments: plan.segments })
-    )._unsafeUnwrap();
+    const { blocks } = await sampleReader(core).read({
+      night: day.day,
+      zone,
+      segments: plan.segments,
+    });
 
     const span = spans.getFinishedSpans().find(({ name }) => name === "SampleReader.read");
     expect(span?.attributes).toEqual({

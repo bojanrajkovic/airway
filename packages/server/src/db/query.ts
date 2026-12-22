@@ -95,3 +95,8 @@ export function errorKind(error: unknown): string {
 
   return unavailable ? "unavailable" : cause.constructor.name;
 }
+
+/** Pairs a thrown error with its `errorKind`, for callers that chain ingest's steps with andThen. */
+export type ThrownError = { kind: string; cause: unknown };
+
+export const thrown = (cause: unknown): ThrownError => ({ kind: errorKind(cause), cause });

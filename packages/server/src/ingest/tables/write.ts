@@ -1,5 +1,4 @@
 // Writes one night's rows, and recomputes the period percentiles after a poll writes its nights.
-import { errAsync, type ResultAsync } from "neverthrow";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type pg from "pg";
@@ -15,17 +14,11 @@ import {
   ATTR_AIRWAY_PERCENTILES_SCOPE,
   ATTR_AIRWAY_ROWS,
 } from "../../attributes.ts";
-import { inTransaction, type WriteError } from "../../db/transaction.ts";
+import { inTransaction } from "../../db/transaction.ts";
 import { inSpanAsync } from "../../telemetry.ts";
 import { binaryCopy, BREATH_COLUMNS, breathRows, SAMPLE_COLUMNS, sampleRows } from "./copy.ts";
 import type { NightResult } from "../night/night.ts";
 import type { NightFiles } from "../night/segments.ts";
-
-/**
- * Reports a night whose task lists zero ready files, so `arrivedAt` returns undefined. The planner
- * plans only nights that have a new ready file.
- */
-export type NoReadyFiles = { kind: "no_ready_files"; night: Temporal.PlainDate };
 
 /** Pairs a night's task with the result that `NightComputation.compute` returned for it. */
 export type ComputedNight = { task: NightFiles; result: NightResult };
@@ -116,18 +109,19 @@ async function copyRows(
  * number. Header-only files, PLD files outside every segment, EVE files, and `.crc` files have a
  * null segment.
  */
-export function writeNight(
+export async function writeNight(
   client: pg.ClientBase,
   schema: DerivedSchema,
   { task, result }: ComputedNight,
-): ResultAsync<NightCounts, WriteError | NoReadyFiles> {
+): Promise<NightCounts> {
+  const night = task.night.toString();
   const arrived = arrivedAt(task);
 
+  // This error means a bug in the planner, which plans only nights that have a new ready file.
   if (arrived === undefined) {
-    return errAsync({ kind: "no_ready_files", night: task.night });
+    throw new Error(`the task for ${night} has no ready files`);
   }
 
-  const night = task.night.toString();
   const { row } = result.scored;
   const { signals, ...computed } = row;
   const nightRow = {
@@ -147,10 +141,10 @@ export function writeNight(
     breaths: result.breaths.reduce((sum, { ts }) => sum + ts.length, 0),
   };
 
-  return inSpanAsync("writeNight", (span) => {
+  return await inSpanAsync("writeNight", async (span) => {
     span.setAttribute(ATTR_AIRWAY_NIGHT, night);
 
-    return inTransaction(client, schema, async () => {
+    await inTransaction(client, schema, async () => {
       const columns = Object.keys(nightRow);
 
       await client.query("delete from nights where night = $1", [night]);
@@ -257,17 +251,13 @@ export function writeNight(
         BREATH_COLUMNS,
         result.breaths.map((block) => breathRows(task.night, block)),
       );
-
-      return counts;
-    }).map((written) => {
-      span.setAttributes(
-        Object.fromEntries(
-          Object.entries(written).map(([table, n]) => [ATTR_AIRWAY_ROWS(table), n]),
-        ),
-      );
-
-      return written;
     });
+
+    span.setAttributes(
+      Object.fromEntries(Object.entries(counts).map(([table, n]) => [ATTR_AIRWAY_ROWS(table), n])),
+    );
+
+    return counts;
   });
 }
 
@@ -278,12 +268,12 @@ export function writeNight(
  * `all` or `nights`. When `nights` is a list, `airway.nights` is the number of
  * nights in it.
  */
-export function writePercentiles(
+export async function writePercentiles(
   client: pg.ClientBase,
   schema: DerivedSchema,
   nights: "all" | readonly [Temporal.PlainDate, ...Temporal.PlainDate[]],
-): ResultAsync<void, WriteError> {
-  return inSpanAsync("writePercentiles", (span) => {
+): Promise<void> {
+  await inSpanAsync("writePercentiles", async (span) => {
     span.setAttribute(ATTR_AIRWAY_PERCENTILES_SCOPE, nights === "all" ? "all" : "nights");
 
     if (nights !== "all") {
@@ -297,7 +287,7 @@ export function writePercentiles(
         ? `delete from ${schema}.period_percentiles; ${rebuildPercentilesPart(schema, 0, 1)}`
         : recomputePeriodPercentiles(schema, nights);
 
-    return inTransaction(client, schema, async () => {
+    await inTransaction(client, schema, async () => {
       await client.query(sql);
     });
   });

@@ -3,15 +3,19 @@
 // `--import instrument.js`, so each one exports its own spans.
 import { threadId } from "node:worker_threads";
 import { context } from "@opentelemetry/api";
-import type { Result } from "neverthrow";
 import { move, transferableSymbol, valueSymbol, workerData } from "piscina";
 import { transformer } from "@airway/contract/transformer";
 import { ATTR_AIRWAY_NIGHT } from "../../attributes.ts";
 import { CpapFolder } from "../../cpap-folder.ts";
 import { createLogger } from "../../logger.ts";
 import { contextOf, flushSpans, inSpanAsync } from "../../telemetry.ts";
-import type { EdfFileError } from "../files/edf.ts";
-import { nightComputation, type NightComputation, type NightResult } from "./night.ts";
+import {
+  nightComputation,
+  nightFailed,
+  type NightComputation,
+  type NightComputed,
+  type NightFailed,
+} from "./night.ts";
 import type { NightFiles } from "./segments.ts";
 import { encodeNight, type WorkerConfig, type WorkerMessage } from "./wire.ts";
 
@@ -27,21 +31,29 @@ function build(config: WorkerConfig): NightComputation {
  * Computes the night in `task` inside a `computeNight` span, whose parent is the span that
  * `traceparent` identifies. On the thread's first night, also builds the thread's
  * `NightComputation` from `config`. The build runs inside the span, so the span records a build
- * failure.
+ * failure. Returns a `NightFailed` when the night or the build fails.
  */
 export async function computeNight(
   task: NightFiles,
   traceparent: string | null,
   config: WorkerConfig,
-): Promise<Result<NightResult, EdfFileError>> {
-  return await context.with(contextOf(traceparent), () =>
-    inSpanAsync("computeNight", (span) => {
-      span.setAttribute(ATTR_AIRWAY_NIGHT, task.night.toString());
-      computation ??= build(config);
+): Promise<NightComputed | NightFailed> {
+  try {
+    const night = await context.with(
+      contextOf(traceparent),
+      async () =>
+        await inSpanAsync("computeNight", async (span) => {
+          span.setAttribute(ATTR_AIRWAY_NIGHT, task.night.toString());
+          computation ??= build(config);
 
-      return computation.compute(task);
-    }),
-  );
+          return await computation.compute(task);
+        }),
+    );
+
+    return { kind: "computed", night };
+  } catch (error) {
+    return nightFailed(error);
+  }
 }
 
 /**

@@ -1,7 +1,6 @@
 // Detects breaths in each night's 25 Hz flow and turns them into columns for the breaths table.
 // The filter, thresholds, and detector come from a breath-detection prototype. In the prototype,
 // they produced a breath rate that matched the machine's RespRate.
-import { ResultAsync } from "neverthrow";
 import { input, plan } from "simdkit/plan";
 import { toInstant } from "@airway/contract/clock";
 import { decimalsForStep } from "@airway/contract/registry/units";
@@ -13,7 +12,8 @@ import {
   ATTR_AIRWAY_NIGHT,
 } from "../../attributes.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
-import { fileError, type EdfFileError, type EdfFiles, type FileCheck } from "../files/edf.ts";
+import { settleAll } from "../../promises.ts";
+import type { EdfFiles, FileCheck } from "../files/edf.ts";
 import { roundAll } from "./round.ts";
 import type { PlannedNight } from "./segments.ts";
 
@@ -302,7 +302,7 @@ export class BreathReader {
    * number of BRP files, and the number of breaths.
    */
   @Traced()
-  read({ night, zone, segments }: PlannedNight): ResultAsync<BreathBlocks, EdfFileError> {
+  async read({ night, zone, segments }: PlannedNight): Promise<BreathBlocks> {
     const span = currentSpan();
 
     span.setAttributes({
@@ -310,36 +310,31 @@ export class BreathReader {
       [ATTR_AIRWAY_INGEST_FILES]: segments.length,
     });
 
-    return ResultAsync.combine(
-      segments.map(({ segment, session, brp }) =>
-        ResultAsync.fromPromise(
-          this.edf.read(brp.path, AIRSENSE.brp, ["Flow.40ms"]),
-          fileError,
-        ).map(({ file, check }) => {
-          const signal = file.signals.find(({ label }) => label === "Flow.40ms");
-          const block: BreathBlock = {
-            segment,
-            session,
-            ...toBreaths(
-              this.flowFilter,
-              file.samples["Flow.40ms"],
-              signal ?? FLOW,
-              toInstant(file.header.start, zone),
-            ),
-          };
+    const read = await settleAll(
+      segments.map(async ({ segment, session, brp }) => {
+        const { file, check } = await this.edf.read(brp.path, AIRSENSE.brp, ["Flow.40ms"]);
+        const signal = file.signals.find(({ label }) => label === "Flow.40ms");
+        const block: BreathBlock = {
+          segment,
+          session,
+          ...toBreaths(
+            this.flowFilter,
+            file.samples["Flow.40ms"],
+            signal ?? FLOW,
+            toInstant(file.header.start, zone),
+          ),
+        };
 
-          return { block, check };
-        }),
-      ),
-    ).map((read) => {
-      const blocks = read.map(({ block }) => block);
+        return { block, check };
+      }),
+    );
+    const blocks = read.map(({ block }) => block);
 
-      span.setAttribute(
-        ATTR_AIRWAY_INGEST_ROWS,
-        blocks.reduce((sum, { ts }) => sum + ts.length, 0),
-      );
+    span.setAttribute(
+      ATTR_AIRWAY_INGEST_ROWS,
+      blocks.reduce((sum, { ts }) => sum + ts.length, 0),
+    );
 
-      return { blocks, checks: read.map(({ check }) => check) };
-    });
+    return { blocks, checks: read.map(({ check }) => check) };
   }
 }

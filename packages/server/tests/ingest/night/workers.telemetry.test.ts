@@ -1,5 +1,5 @@
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
-import { context, trace, type Attributes } from "@opentelemetry/api";
+import { context, SpanStatusCode, trace, type Attributes } from "@opentelemetry/api";
 import { DataPointType } from "@opentelemetry/sdk-metrics";
 import { beforeEach, describe, expect, it } from "vitest";
 import { computeNight } from "../../../src/ingest/night/night-worker.ts";
@@ -72,7 +72,13 @@ describe("NightWorkers.compute", () => {
     const core = folderCore(await writeFolder(synthetic.files));
     const nights = startWorkers(await bundledWorker(), core);
 
-    const { steps } = (await nights.compute(task))._unsafeUnwrap();
+    const outcome = await nights.compute(task);
+
+    if (outcome.kind === "failed") {
+      throw new Error("expected a computed night", { cause: outcome.error });
+    }
+
+    const { steps } = outcome.night;
 
     const recorded = await histograms();
     const [night, ...otherNights] = recorded.get("airway.ingest.night.duration") ?? [];
@@ -83,5 +89,25 @@ describe("NightWorkers.compute", () => {
     expect(queue).toMatchObject({ count: 1 });
     // `compute` subtracts the worker's step times from the night's duration to get the wait.
     expect(queue?.sum).toBeCloseTo((night?.sum ?? Number.NaN) - computing, 9);
+  }, 60_000);
+
+  it("sets the span's error.type to the reason and records the duration with the outcome error when an EVE file can't be read", async () => {
+    const files = synthetic.files.filter(({ path }) => !path.endsWith("_EVE.edf"));
+    const nights = startWorkers(await bundledWorker(), folderCore(await writeFolder(files)));
+    await histograms();
+
+    const outcome = await nights.compute(task);
+
+    expect(outcome).toMatchObject({
+      kind: "failed",
+      reason: "read_failed",
+      path: task.eveFiles[0]?.path,
+    });
+    const span = spans.getFinishedSpans().find(({ name }) => name === "NightWorkers.compute");
+    expect(span?.status.code).toBe(SpanStatusCode.ERROR);
+    expect(span?.attributes["error.type"]).toBe("read_failed");
+    expect((await histograms()).get("airway.ingest.night.duration")).toMatchObject([
+      { attributes: { outcome: "error" }, count: 1 },
+    ]);
   }, 60_000);
 });

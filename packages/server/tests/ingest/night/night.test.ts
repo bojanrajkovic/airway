@@ -28,7 +28,7 @@ describe("NightComputation.compute", () => {
     expect(tasks.length).toBeGreaterThan(0);
 
     for (const task of tasks) {
-      const result = (await computationFor(core).compute(task))._unsafeUnwrap();
+      const result = await computationFor(core).compute(task);
       const ofNight = <T extends { night: Temporal.PlainDate }>(list: readonly T[]): T[] =>
         list.filter(({ night }) => night.equals(task.night));
 
@@ -51,7 +51,7 @@ describe("NightComputation.compute", () => {
     expect(tasks.some(({ rejected }) => rejected.length > 0)).toBe(true);
 
     for (const task of tasks) {
-      const { checks } = (await computationFor(core).compute(task))._unsafeUnwrap();
+      const { checks } = await computationFor(core).compute(task);
       const expected = synthetic.rows.files.filter(
         ({ night, kind }) =>
           night?.equals(task.night) === true &&
@@ -79,9 +79,7 @@ describe("NightComputation.compute", () => {
 
     // This byte is in the PLD file's first record.
     const files = flipByte(synthetic.files, pld.path, pld.edf.header.headerBytes + 1);
-    const { checks } = (
-      await computationFor(folderCore(await writeFolder(files))).compute(task)
-    )._unsafeUnwrap();
+    const { checks } = await computationFor(folderCore(await writeFolder(files))).compute(task);
 
     expect(checks.find(({ path }) => path === pld.path)).toEqual({
       path: pld.path,
@@ -100,15 +98,13 @@ describe("NightComputation.compute", () => {
     }
 
     const files = synthetic.files.filter(({ path }) => !path.endsWith(".crc"));
-    const { checks } = (
-      await computationFor(folderCore(await writeFolder(files))).compute(task)
-    )._unsafeUnwrap();
+    const { checks } = await computationFor(folderCore(await writeFolder(files))).compute(task);
 
     expect(checks.every(({ checksum }) => checksum === FileChecksum.Unchecked)).toBe(true);
     expect(possiblyCorrupted(checks, task.rejected.length)).toBe(false);
   });
 
-  it("returns a read_failed error with the path of a missing EVE file", async () => {
+  it("throws a read_failed error with the path of a missing EVE file", async () => {
     const synthetic = synthesizedNights([], 1);
     const [task] = nightTasks(synthetic);
     const eve = task?.eveFiles[0]?.path;
@@ -119,7 +115,7 @@ describe("NightComputation.compute", () => {
 
     const core = folderCore(await writeFolder(synthetic.files.filter(({ path }) => path !== eve)));
 
-    expect((await computationFor(core).compute(task))._unsafeUnwrapErr()).toMatchObject({
+    await expect(computationFor(core).compute(task)).rejects.toMatchObject({
       kind: "read_failed",
       path: eve,
     });

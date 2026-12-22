@@ -1,10 +1,9 @@
 // Counts what a rebuild produced, for the rebuild command.
-import { err, ok, type ResultAsync } from "neverthrow";
 import { z } from "zod";
 import { AhiOutcome, FileChecksum } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
 import type { DerivedSchema } from "@airway/derived/ddl";
-import { query, type Queryable, type QueryError } from "../../db/query.ts";
+import type { Queryable } from "../../db/query.ts";
 
 const Counts = z.object({
   nights: z.number(),
@@ -31,12 +30,11 @@ const countsBy = (column: string, values: readonly string[]): string =>
     .join(", ")})`;
 
 /** Counts the rows in `schema`'s tables in one query. */
-export function countDerived(
+export async function countDerived(
   client: Queryable,
   schema: DerivedSchema,
-): ResultAsync<DerivedCounts, QueryError> {
-  return query(
-    client,
+): Promise<DerivedCounts> {
+  const { rows } = await client.query(
     `select
        (select count(*)::int from ${schema}.nights) as "nights",
        (select count(*)::int from ${schema}.segments) as "segments",
@@ -50,11 +48,7 @@ export function countDerived(
        (select ${countsBy("checksum", valuesOf(FileChecksum))} from ${schema}.files)
          as "filesByChecksum",
        (select count(*)::int from ${schema}.files where bad_records > 0) as "filesWithBadRecords"`,
-  ).andThen(({ rows }) => {
-    const parsed = Counts.safeParse(rows[0]);
+  );
 
-    return parsed.success
-      ? ok(parsed.data)
-      : err({ kind: "query_failed" as const, cause: parsed.error });
-  });
+  return Counts.parse(rows[0]);
 }

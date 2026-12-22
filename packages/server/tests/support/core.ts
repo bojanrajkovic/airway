@@ -2,11 +2,11 @@ import { fileURLToPath } from "node:url";
 import type { Hono } from "hono";
 import { pino } from "pino";
 import { LogLevel, type Config } from "../../src/config.ts";
-import { errAsync } from "neverthrow";
 import { CpapFolder } from "../../src/cpap-folder.ts";
 import { DbModule } from "../../src/db/module.ts";
 import { HistoryModule } from "../../src/history/module.ts";
 import { createApp, type AppOptions, type Channels } from "../../src/http/app.ts";
+import { nightFailed } from "../../src/ingest/night/night.ts";
 import type { NightWorkers } from "../../src/ingest/night/workers.ts";
 import { LinksModule } from "../../src/links/module.ts";
 import { NotesModule } from "../../src/notes/module.ts";
@@ -77,10 +77,10 @@ export function testDb(
   return new DbModule(core, { migrationsFolder, ...options });
 }
 
-/** Replaces `NightWorkers` in tests that don't compute nights. `compute` returns `worker_failed`. */
+/** Replaces `NightWorkers` in tests that don't compute nights. `compute` returns a `NightFailed` for every night. */
 export const noNightWorkers: Pick<NightWorkers, "compute"> = {
-  compute: () =>
-    errAsync({ kind: "worker_failed", cause: new Error("this test has no night workers") }),
+  compute: async () =>
+    await Promise.resolve(nightFailed(new Error("this test has no night workers"))),
 };
 
 /** Builds each channel's services from `core` and `db`, as `Server` does. */

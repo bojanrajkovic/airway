@@ -1,13 +1,13 @@
 // Runs ingest's loop: decides at startup whether derived needs a rebuild, rebuilds it if so, and
 // then polls.
 import { DERIVED_VERSION } from "@airway/derived/ddl";
-import { okAsync, type ResultAsync } from "neverthrow";
+import { okAsync, ResultAsync } from "neverthrow";
 import type pg from "pg";
 import {
   ATTR_AIRWAY_INGEST_STARTUP_DECISION,
   ATTR_AIRWAY_INGEST_STARTUP_REASON,
 } from "../../attributes.ts";
-import type { Queryable, QueryError } from "../../db/query.ts";
+import { thrown, type Queryable, type ThrownError } from "../../db/query.ts";
 import type { Logger } from "../../logger.ts";
 import { Loop, type Next } from "../../loop.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
@@ -59,16 +59,16 @@ export type DerivedNotReady = { kind: "derived_unreadable" };
  * there, when its tables have another image's schema, or when the read fails.
  */
 export async function derivedReasons(server: Queryable): Promise<DerivedNotReady[]> {
-  return await readMeta(server)
-    .map((meta) => decideStartupRebuild(meta, DERIVED_SCHEMA_HASH))
-    .match(
-      (decision) =>
-        decision.kind === "none" || decision.serveOld ? [] : [{ kind: "derived_unreadable" }],
-      () => [{ kind: "derived_unreadable" }],
-    );
+  try {
+    const decision = decideStartupRebuild(await readMeta(server), DERIVED_SCHEMA_HASH);
+
+    return decision.kind === "none" || decision.serveOld ? [] : [{ kind: "derived_unreadable" }];
+  } catch {
+    return [{ kind: "derived_unreadable" }];
+  }
 }
 
-type StartupError = RebuildError | QueryError;
+type StartupError = RebuildError | ThrownError;
 
 /**
  * Reports what ingest is doing:
@@ -76,17 +76,18 @@ type StartupError = RebuildError | QueryError;
  * - `rebuilding`: the loop is deciding or rebuilding.
  * - `ready`: derived is current and the loop is polling.
  * - `blocked`: the last pass failed with `reason`, and the loop tries again after `RETRY`.
- *   `reason` is `pass_threw` when the pass threw.
+ *   `reason` is the error's `errorKind`, or `pass_threw` when the pass threw an error instead of
+ *   returning one.
  */
 export type IngestStatus =
   | { kind: "rebuilding" }
   | { kind: "ready" }
-  | { kind: "blocked"; reason: StartupError["kind"] | "pass_threw" };
+  | { kind: "blocked"; reason: string };
 
 /** A reason that /readyz reports while queries can't read derived. */
 export type IngestNotReady =
   | { kind: "derived_rebuilding" }
-  | { kind: "derived_blocked"; reason: Extract<IngestStatus, { kind: "blocked" }>["reason"] };
+  | { kind: "derived_blocked"; reason: string };
 
 /**
  * Returns the reason that /readyz reports for the ingest loop, or an empty list when `queryable` is
@@ -188,7 +189,7 @@ export class IngestLoop implements AsyncDisposable {
   startUp(): ResultAsync<void, StartupError> {
     const span = currentSpan();
 
-    return readMeta(this.write)
+    return ResultAsync.fromPromise(readMeta(this.write), thrown)
       .map((meta) => decideStartupRebuild(meta, DERIVED_SCHEMA_HASH))
       .andThen((decision) => {
         span.setAttribute(ATTR_AIRWAY_INGEST_STARTUP_DECISION, decision.kind);
@@ -232,7 +233,10 @@ export class IngestLoop implements AsyncDisposable {
         return NO_WAIT;
       },
       (error): Next => {
-        this.log.warn({ error }, "startup pass failed; deciding again after the retry wait");
+        this.log.warn(
+          "cause" in error ? { err: error.cause } : { error },
+          "startup pass failed; deciding again after the retry wait",
+        );
         this.current = { kind: "blocked", reason: error.kind };
 
         return RETRY;

@@ -1,5 +1,4 @@
 import type { Span as OtelSpan } from "@opentelemetry/api";
-import { errAsync, ResultAsync } from "neverthrow";
 import { toInstant } from "@airway/contract/clock";
 import {
   AhiOutcome,
@@ -29,16 +28,12 @@ import {
   ATTR_AIRWAY_NIGHT,
   ATTR_ERROR_TYPE,
 } from "../../attributes.ts";
+import { errorKind } from "../../db/query.ts";
 import type { Logger } from "../../logger.ts";
 import type { Config } from "../../config.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
-import {
-  fileError,
-  type CheckedFile,
-  type EdfFileError,
-  type EdfFiles,
-  type FileCheck,
-} from "../files/edf.ts";
+import { settleAll } from "../../promises.ts";
+import { failedPath, type CheckedFile, type EdfFiles, type FileCheck } from "../files/edf.ts";
 import type { ReadyFile } from "../files/versions.ts";
 
 /**
@@ -144,19 +139,17 @@ export function toEvents(
 }
 
 // Reads one EVE file's annotations. `readEdf` returns an empty list for a header-only file.
-function readEve(
+async function readEve(
   edf: Pick<EdfFiles, "read">,
   zone: string,
-  file: EveFile,
-): ResultAsync<CheckedFile<FileAnnotations>, EdfFileError> {
-  const { path } = file;
+  { path }: EveFile,
+): Promise<CheckedFile<FileAnnotations>> {
+  const { file, check } = await edf.read(path, AIRSENSE.eve);
 
-  return ResultAsync.fromPromise(edf.read(path, AIRSENSE.eve), fileError).map(
-    ({ file: { header, annotations }, check }) => ({
-      file: { path, start: toInstant(header.start, zone), annotations },
-      check,
-    }),
-  );
+  return {
+    file: { path, start: toInstant(file.header.start, zone), annotations: file.annotations },
+    check,
+  };
 }
 
 // Adds a span event and logs a warning for each unknown label and for an AHI mismatch.
@@ -197,11 +190,11 @@ export class EventScorer {
    * Reads a night's EVE files, places the events in the night's sessions, and builds the night's
    * row. Adds a span event and logs a warning for each unknown label and for an AHI mismatch. The
    * method's span records the night, the number of EVE files, the number of events, and the result
-   * of the AHI check. If an EVE file fails to read or parse, `score` returns an `EdfFileError`,
-   * adds an `ingest.event_file_failed` span event, and logs the error.
+   * of the AHI check. If `score` can't read or parse an EVE file, it adds an
+   * `ingest.event_file_failed` span event, logs the error, and rethrows the error.
    */
   @Traced()
-  score(input: NightEvents): ResultAsync<ScoredEvents, EdfFileError> {
+  async score(input: NightEvents): Promise<ScoredEvents> {
     const { night, zone, day, files, sessions } = input;
     const log = this.log.child({ night: night.toString() });
     const span = currentSpan();
@@ -211,36 +204,37 @@ export class EventScorer {
       [ATTR_AIRWAY_EVENT_FILES]: files.length,
     });
 
-    return ResultAsync.combine(files.map((file) => readEve(this.edf, zone, file)))
-      .orElse((error) => {
-        span.addEvent("ingest.event_file_failed", {
-          [ATTR_AIRWAY_FILE_PATH]: error.path,
-          [ATTR_ERROR_TYPE]: error.kind,
-        });
-        log.error({ error }, "EVE file failed to read or parse");
-
-        return errAsync(error);
-      })
-      .map((read) => {
-        const placed = toEvents(
-          night,
-          read.map(({ file }) => file),
-          sessions.sessions,
-        );
-        const scored = nightRow({
-          day,
-          sessions,
-          events: placed.events,
-          ruleSet: ruleSetFor(night, this.config.patient),
-        });
-
-        span.setAttributes({
-          [ATTR_AIRWAY_EVENTS]: placed.events.length,
-          [ATTR_AIRWAY_AHI_CHECK]: scored.ahi.outcome,
-        });
-        report(span, log, placed, scored);
-
-        return { ...scored, events: placed.events, checks: read.map(({ check }) => check) };
+    let read: CheckedFile<FileAnnotations>[];
+    try {
+      read = await settleAll(files.map(async (file) => await readEve(this.edf, zone, file)));
+    } catch (error) {
+      span.addEvent("ingest.event_file_failed", {
+        [ATTR_AIRWAY_FILE_PATH]: failedPath(error),
+        [ATTR_ERROR_TYPE]: errorKind(error),
       });
+      log.error({ err: error }, "EVE file failed to read or parse");
+
+      throw error;
+    }
+
+    const placed = toEvents(
+      night,
+      read.map(({ file }) => file),
+      sessions.sessions,
+    );
+    const scored = nightRow({
+      day,
+      sessions,
+      events: placed.events,
+      ruleSet: ruleSetFor(night, this.config.patient),
+    });
+
+    span.setAttributes({
+      [ATTR_AIRWAY_EVENTS]: placed.events.length,
+      [ATTR_AIRWAY_AHI_CHECK]: scored.ahi.outcome,
+    });
+    report(span, log, placed, scored);
+
+    return { ...scored, events: placed.events, checks: read.map(({ check }) => check) };
   }
 }
