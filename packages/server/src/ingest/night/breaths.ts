@@ -300,6 +300,9 @@ export class BreathReader {
    * each file's checksum checks. Detection never crosses a file boundary. Converts each header's
    * device-clock start time to an instant in `zone`. The method's span records the night, the
    * number of BRP files, and the number of breaths.
+   *
+   * Reads only the flow signal, because detection doesn't use pressure, and decoding both 25 Hz
+   * signals would double the decode time.
    */
   @Traced()
   async read({ night, zone, segments }: PlannedNight): Promise<BreathBlocks> {

@@ -129,7 +129,7 @@ async function copy(client: pg.Client, { schema, table, rows }: Target): Promise
   );
 }
 
-/** Creates `schema` and loads `rows` in one transaction. docs/synthetic-data.md lists each step. */
+/** Creates `schema` and loads `rows` in one transaction. */
 export async function loadDerived(
   client: pg.Client,
   rows: DerivedRows,

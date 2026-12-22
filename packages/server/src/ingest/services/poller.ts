@@ -14,7 +14,11 @@ import type { ImportedFile } from "../files/versions.ts";
 
 /** Defines the wait between the end of one poll and the start of the next. */
 export const POLL_INTERVAL = Temporal.Duration.from({ minutes: 5 });
-/** Defines the wait before the next poll after a poll that ended as `skipped`. */
+/**
+ * Defines the wait before the next poll after a poll that ended as `skipped`. It's short because the
+ * notes migrations can hold the lock during the first poll after a restart, and waiting for
+ * `POLL_INTERVAL` would delay the first import by 5 minutes.
+ */
 export const LOCK_RETRY_INTERVAL = Temporal.Duration.from({ seconds: 10 });
 
 type UnusableDerived = { kind: "version_mismatch"; stored: number } | { kind: "derived_empty" };

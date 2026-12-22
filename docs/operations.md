@@ -4,7 +4,7 @@ This page covers deploying and running airway, the rebuild command, and runbooks
 
 ## Deploy checklist
 
-airway runs as one container from the published image. Before you deploy it, set up:
+airway runs as one container from the published image, which is built only for `linux/amd64`. Before you deploy airway, set up:
 
 - **Postgres 19**, and a `DATABASE_URL` for a user that can create schemas. airway creates the `notes`, `drizzle`, and `derived` schemas itself. airway must connect to Postgres directly, not through a connection pooler ([Cancellation](query.md#cancellation)).
 - **A standby**, if you want one to answer queries. Set `DATABASE_READ_URL` to its URL. A standby that lags behind the primary can briefly return data from before the latest import. Until the standby has the `derived` tables, `/readyz` returns 503 with [`derived_unreadable`](#fix-unreadable-derived-tables).
@@ -33,7 +33,22 @@ The distroless image has no shell, and `node` isn't on its `PATH`, so the comman
 
 The write-ahead log (WAL) that a rebuild writes is larger than the `derived` tables. Before you run a rebuild, make sure that the database's disk, the standbys, and the WAL archive have room for that much WAL.
 
-The command waits up to 5 minutes for the advisory lock, rebuilds, and exits 0 when it swaps in the new tables ([Ingest](ingest.md#rebuild-command)). Like a startup rebuild, it sends a `Rebuilder.run` trace, because every `node` process in the container loads the telemetry preload ([Observability](observability.md#telemetry-startup)).
+The command [rebuilds `derived`](ingest.md#rebuild) and logs JSON, which `pino-pretty` formats for reading. It exits with one of the codes below. To check the code in a script, leave out the pipe, because the shell returns `pino-pretty`'s exit code for the whole pipeline.
+
+| Code | Meaning | What it logs |
+|---|---|---|
+| 0 | The new tables are in use | "rebuild counts", with the new tables' counts and the number of nights that failed to import (`failedNights`). The next poll retries those nights. If the count query fails, the command logs "rebuild succeeded, but counting the tables failed" instead |
+| 1 | The rebuild failed | "rebuild failed", with the error |
+| 1 | A setting is missing or malformed | Each problem with the settings, as plain text |
+| 2 | The command line has a flag other than `--allow-dropped-nights` | "invalid arguments", with the usage line |
+
+The counts are plain totals, so they're safe to share even when they come from real data.
+
+Like a startup rebuild, the command sends a `Rebuilder.run` trace, because every `node` process in the container loads the telemetry preload ([Observability](observability.md#telemetry-startup)).
+
+When the command fails with `lock_unavailable`, another import held the advisory lock for more than 5 minutes. A poll finishes sooner than that, but a startup rebuild can take longer. Run the command again when the startup rebuild finishes.
+
+When it fails with `str_not_ready`, STR.edf changed in the last 2 minutes, so it might be half-written. The machine rewrites it around noon, for example. Wait 2 minutes, then run the command again.
 
 When it fails with `nights_dropped`, the CPAP data folder is missing the folders of nights that `derived` holds, and a rebuild would delete them. The log line includes the count. If the folders are gone for good, run the command again with `--allow-dropped-nights`. The server's startup loop retries every 2 minutes, so `/readyz` returns 200 within 2 minutes of the swap, without a restart.
 

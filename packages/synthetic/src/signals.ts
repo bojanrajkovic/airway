@@ -126,7 +126,8 @@ export const breathPeaks = ({ inhale, exhale, volume }: Breath): BreathPeaks => 
  * Renders a segment's 25 Hz flow and pressure. Each breath is a half sine wave in and a half
  * sine wave out, sized so the inhale moves the breath's volume. Pressure follows the 2 s
  * pressure, dropping to the EPR pressure while breathing out. The segment's seed makes the noise
- * the same every time.
+ * the same every time. One hour of flow and pressure is about 1.4 MB, so the model doesn't
+ * include them. The generator calls this function when it writes a file.
  */
 export function renderBrp(
   segment: Segment,

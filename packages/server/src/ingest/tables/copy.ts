@@ -5,7 +5,7 @@ import { plan } from "simdkit/plan";
 import type { BreathBlock } from "../night/breaths.ts";
 import type { SampleBlock } from "../night/samples.ts";
 
-/** Lists the samples table's columns in the order that `sampleLines` writes them. */
+/** Lists the samples table's columns in the order that `sampleRows` writes them. */
 export const SAMPLE_COLUMNS = [
   "night",
   "segment",
@@ -14,7 +14,7 @@ export const SAMPLE_COLUMNS = [
   ...PLD_SAMPLE_COLUMNS.map(([, column]) => column),
 ] as const;
 
-/** Lists the breaths table's columns in the order that `breathLines` writes them. */
+/** Lists the breaths table's columns in the order that `breathRows` writes them. */
 export const BREATH_COLUMNS = [
   "night",
   "segment",

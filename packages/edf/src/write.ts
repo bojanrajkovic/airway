@@ -193,8 +193,9 @@ function recordCount<F extends EdfSignalFileType>(
 
 /**
  * Writes a signal file (BRP, PLD, SAD, or STR) from physical values, one array per label.
- * docs/synthetic-data.md describes the rounding and how `NaN` is written. Throws an
- * `EdfWriteError` for values that the file can't store.
+ * Rounds each value to the signal's step and clamps it to the digital range. Writes `NaN` as -1,
+ * the machine's marker for missing data. Throws an `EdfWriteError` for values that the file can't
+ * store, such as `NaN` in a signal whose digital range includes -1.
  */
 export function writeSignals<F extends EdfSignalFileType>(
   file: F,
