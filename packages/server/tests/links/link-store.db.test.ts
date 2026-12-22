@@ -2,9 +2,8 @@ import { ShortLinkKind } from "@airway/contract/notes/values";
 import { shortCode } from "@airway/contract/query/short-code";
 import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
 import { test, withClient } from "@airway/testing/postgres";
-import { pino } from "pino";
 import { describe, expect } from "vitest";
-import { LinkStore } from "../../src/links/link-store.ts";
+import { CodeCollision, LinkStore } from "../../src/links/link-store.ts";
 import { notesDb } from "../support/notes.ts";
 
 const PUBLIC_URL = new URL("https://airway.example.test");
@@ -12,7 +11,7 @@ const PUBLIC_URL = new URL("https://airway.example.test");
 async function linksOn(databaseUrl: string): Promise<LinkStore> {
   const db = await notesDb(databaseUrl);
 
-  return new LinkStore(db.write.db, PUBLIC_URL, pino({ level: "silent" }));
+  return new LinkStore(db.write.db, PUBLIC_URL);
 }
 
 const parsed = (clauses: Record<string, unknown>): QuerySpec =>
@@ -48,8 +47,8 @@ describe("LinkStore", () => {
     })._unsafeUnwrap();
 
     const codes = [
-      (await links.shorten({ kind: ShortLinkKind.Spec, spec: one }))._unsafeUnwrap(),
-      (await links.shorten({ kind: ShortLinkKind.Spec, spec: other }))._unsafeUnwrap(),
+      await links.shorten({ kind: ShortLinkKind.Spec, spec: one }),
+      await links.shorten({ kind: ShortLinkKind.Spec, spec: other }),
     ];
 
     expect(codes[0]).toBe(codes[1]);
@@ -63,7 +62,7 @@ describe("LinkStore", () => {
     const target = { kind: ShortLinkKind.Sql, text: "select 1" } as const;
 
     const codes = await Promise.all(
-      Array.from({ length: 10 }, async () => (await links.shorten(target))._unsafeUnwrap()),
+      Array.from({ length: 10 }, async () => await links.shorten(target)),
     );
 
     expect(new Set(codes).size).toBe(1);
@@ -75,13 +74,11 @@ describe("LinkStore", () => {
   test("resolves a code to the spec or the statement that it stores", async ({ databaseUrl }) => {
     const links = await linksOn(databaseUrl);
     const spec = parsed({ breakdowns: ["type"] });
-    const specCode = (await links.shorten({ kind: ShortLinkKind.Spec, spec }))._unsafeUnwrap();
-    const sqlCode = (
-      await links.shorten({ kind: ShortLinkKind.Sql, text: "  select 1  " })
-    )._unsafeUnwrap();
+    const specCode = await links.shorten({ kind: ShortLinkKind.Spec, spec });
+    const sqlCode = await links.shorten({ kind: ShortLinkKind.Sql, text: "  select 1  " });
 
-    expect((await links.resolve(specCode))._unsafeUnwrap()).toEqual({ kind: "spec", spec });
-    expect((await links.resolve(sqlCode))._unsafeUnwrap()).toEqual({
+    expect(await links.resolve(specCode)).toEqual({ kind: "spec", spec });
+    expect(await links.resolve(sqlCode)).toEqual({
       kind: "sql",
       text: "select 1",
     });
@@ -90,10 +87,10 @@ describe("LinkStore", () => {
   test("resolves an unknown code to not_found", async ({ databaseUrl }) => {
     const links = await linksOn(databaseUrl);
 
-    expect((await links.resolve("0123456789"))._unsafeUnwrapErr()).toEqual({ kind: "not_found" });
+    expect(await links.resolve("0123456789")).toEqual({ kind: "not_found" });
   });
 
-  test("returns code_collision and keeps the stored row when the code already holds another statement", async ({
+  test("throws CodeCollision and leaves the stored row unchanged when another statement already has the code", async ({
     databaseUrl,
   }) => {
     const links = await linksOn(databaseUrl);
@@ -106,12 +103,7 @@ describe("LinkStore", () => {
       );
     });
 
-    const result = await links.shorten(target);
-
-    expect(result._unsafeUnwrapErr()).toEqual({
-      kind: "code_collision",
-      message: `short code ${code} already holds a different query`,
-    });
+    await expect(links.shorten(target)).rejects.toThrow(new CodeCollision(code));
     expect(await storedRows(databaseUrl)).toEqual([{ code, kind: "sql", sql: "select 2" }]);
   });
 

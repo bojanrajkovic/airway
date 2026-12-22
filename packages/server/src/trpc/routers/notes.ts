@@ -1,49 +1,47 @@
+import type { Note } from "@airway/contract/api/procedures";
 import { AddNote, ListNotes, NoteId, UpdateNote } from "@airway/contract/notes/inputs";
-import type { TRPC_ERROR_CODE_KEY } from "@trpc/server";
-import type { NoteError } from "../../notes/notes-service.ts";
-import { toTRPC } from "../errors.ts";
+import { TRPCError } from "@trpc/server";
+import type { NoteFound, NoteMissing, NoteRefused, NoteSaved } from "../../notes/notes-service.ts";
 import { procedure, router } from "../init.ts";
 
-const code = (error: NoteError): TRPC_ERROR_CODE_KEY => {
-  switch (error.kind) {
+/** Returns the outcome's note. Throws a `TRPCError` when the outcome is `invalid` or `not_found`. */
+function noteOf(outcome: NoteSaved | NoteFound | NoteRefused | NoteMissing): Note {
+  switch (outcome.kind) {
+    case "saved":
+    case "found":
+      return outcome.note;
+
     case "invalid":
-      return "BAD_REQUEST";
+      throw new TRPCError({ code: "BAD_REQUEST", message: outcome.message });
 
     case "not_found":
-      return "NOT_FOUND";
-
-    case "unavailable":
-      return "SERVICE_UNAVAILABLE";
+      throw new TRPCError({ code: "NOT_FOUND" });
   }
-};
+}
 
 export const notesRouter = router({
   /** Returns the notes whose nights overlap the range, without deleted notes. */
   list: procedure
     .input(ListNotes)
-    .query(async ({ ctx, input }) => await toTRPC(ctx.services.notes.list(input), code)),
+    .query(async ({ ctx, input }) => await ctx.services.notes.list(input)),
   /** Returns one note. A deleted note has `deletedAt` set. */
   get: procedure
     .input(NoteId)
-    .query(async ({ ctx, input }) => await toTRPC(ctx.services.notes.get(input.id), code)),
+    .query(async ({ ctx, input }) => noteOf(await ctx.services.notes.get(input.id))),
   /** Stores a note with the caller as its author. */
   add: procedure
     .input(AddNote)
-    .mutation(
-      async ({ ctx, input }) => await toTRPC(ctx.services.notes.add(input, ctx.author), code),
-    ),
+    .mutation(async ({ ctx, input }) => noteOf(await ctx.services.notes.add(input, ctx.author))),
   /** Changes the fields in the input and records the caller as the editor. */
   update: procedure
     .input(UpdateNote)
-    .mutation(
-      async ({ ctx, input }) => await toTRPC(ctx.services.notes.update(input, ctx.author), code),
-    ),
+    .mutation(async ({ ctx, input }) => noteOf(await ctx.services.notes.update(input, ctx.author))),
   /** Marks a note deleted and returns it, so the web app can offer to undo the delete. */
   delete: procedure
     .input(NoteId)
-    .mutation(async ({ ctx, input }) => await toTRPC(ctx.services.notes.remove(input.id), code)),
+    .mutation(async ({ ctx, input }) => noteOf(await ctx.services.notes.remove(input.id))),
   /** Clears `deletedAt` and returns the note. */
   restore: procedure
     .input(NoteId)
-    .mutation(async ({ ctx, input }) => await toTRPC(ctx.services.notes.restore(input.id), code)),
+    .mutation(async ({ ctx, input }) => noteOf(await ctx.services.notes.restore(input.id))),
 });

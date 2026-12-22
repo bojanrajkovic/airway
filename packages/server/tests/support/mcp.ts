@@ -1,9 +1,13 @@
 import { type Client, connectClient } from "@airway/testing/mcp";
 import { errAsync } from "neverthrow";
 import { onTestFinished } from "vitest";
+import { ConnectionFailed } from "../../src/db/query.ts";
 import type { ToolServices } from "../../src/mcp/tool.ts";
 
 export { call, type Called } from "@airway/testing/mcp";
+
+const unavailable = async (): Promise<never> =>
+  await Promise.reject(new ConnectionFailed("connect_failed", {}));
 
 /** Holds services whose every call fails. A test replaces the services that its tool uses. */
 export const FAILING_SERVICES: ToolServices = {
@@ -15,8 +19,8 @@ export const FAILING_SERVICES: ToolServices = {
   summary: { range: () => errAsync({ kind: "cancelled" }) },
   waveform: { open: () => errAsync({ kind: "cancelled" }) },
   notes: {
-    list: () => errAsync({ kind: "unavailable", cause: null }),
-    add: () => errAsync({ kind: "unavailable", cause: null }),
+    list: unavailable,
+    add: unavailable,
     link: () => "",
   },
   findings: { save: () => errAsync({ kind: "cancelled" }) },

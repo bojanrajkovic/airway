@@ -71,13 +71,15 @@ A type test makes `typecheck` fail when a row of the `notes` table and the API's
 
 | Method | What it does |
 |---|---|
-| `add(input, author)` | Checks the note, stores it with the author, and returns it |
+| `add(input, author)` | Checks the note, stores it with the author, and returns it. Returns `invalid` for a note that fails a [check](#checks) |
 | `get(id)` | Returns the note, or `not_found` |
 | `list({ from, to, category })` | Returns the notes whose nights overlap the range, ordered by first night, newest first |
-| `update(patch, author)` | Changes the fields that the patch names, records the author as the editor, and returns the note |
+| `update(patch, author)` | Changes the fields that the patch names, records the author as the editor, and returns the note. Returns `invalid` for a note that fails a check |
 | `remove(id)` | Sets `deleted_at` and returns the note |
 | `restore(id)` | Clears `deleted_at` and returns the note |
 | `link(id)` | Returns the URL that opens the note in the web app, `/notes/<id>` on the public URL |
+
+`get`, `update`, `remove`, and `restore` return `not_found` for an unknown ID. `get` returns a note as `{ kind: "found", note }`. The methods that write a note return it as `{ kind: "saved", note }`.
 
 `list` leaves out deleted notes. A note dated to the month or the year covers that whole period, so a note for March 2030 is in the list for 10 to 20 March 2030.
 
@@ -110,13 +112,13 @@ Three CHECK constraints on `notes.notes` check the dates. When an input fails `v
 | `notes_last_night_order` | The last night must be on or after the first night. |
 | `notes_time_range` | A time range needs a start and a later end, and only a note dated to the day can have one. |
 
-Any other failed statement returns `unavailable`.
+A method throws the database's error when a statement fails for any other reason.
 
 ### Logs and spans
 
 Each method runs in a span named after it, such as `NotesService.add`. `get`, `update`, `remove`, and `restore` set the note's ID as an attribute, and `add` sets the ID after it writes the note. `add` and `update` also set the category, and `list` sets the number of notes.
 
-Spans and logs leave out the note's body, which can hold medical details. When a statement fails, the service logs only the error fields that don't contain the row's values ([Observability](observability.md#logs)).
+Spans and logs leave out the note's body, which can hold medical details. For a failed statement, the log line has only the error fields that don't contain the row's values ([Observability](observability.md#logs)).
 
 ## Findings
 

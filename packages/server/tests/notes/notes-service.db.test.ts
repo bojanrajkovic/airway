@@ -1,12 +1,19 @@
-import { Writable } from "node:stream";
 import { Channel, type Author } from "@airway/contract/author";
+import type { Note } from "@airway/contract/api/procedures";
 import type { AddNote } from "@airway/contract/notes/inputs";
 import { DatePrecision, MAX_BODY_LENGTH, NoteCategory } from "@airway/contract/notes/values";
 import { test } from "@airway/testing/postgres";
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { pino, type Logger } from "pino";
+import { pino } from "pino";
 import { describe, expect } from "vitest";
-import { NotesService } from "../../src/notes/notes-service.ts";
+import {
+  NotesService,
+  type NoteFound,
+  type NoteMissing,
+  type NoteRefused,
+  type NoteSaved,
+} from "../../src/notes/notes-service.ts";
 import { notes as notesTable } from "../../src/notes/schema.ts";
 import { notesDb } from "../support/notes.ts";
 
@@ -20,22 +27,26 @@ const NOTE: AddNote = {
   body: "Switched to the nasal mask.",
 };
 
-async function notesOn(
-  databaseUrl: string,
-  logger: Logger = pino({ level: "silent" }),
-): Promise<NotesService> {
-  const { notes } = await harness(databaseUrl, logger);
+async function notesOn(databaseUrl: string): Promise<NotesService> {
+  const { notes } = await harness(databaseUrl);
 
   return notes;
 }
 
+/** Returns the outcome's note. An outcome without a note fails the test. */
+function noteOf(outcome: NoteSaved | NoteFound | NoteRefused | NoteMissing): Note {
+  if (!("note" in outcome)) {
+    throw new Error(`expected a note, got ${outcome.kind}`);
+  }
+
+  return outcome.note;
+}
+
 type Harness = { notes: NotesService; db: NodePgDatabase };
 
-async function harness(
-  databaseUrl: string,
-  logger: Logger = pino({ level: "silent" }),
-): Promise<Harness> {
+async function harness(databaseUrl: string): Promise<Harness> {
   const { db } = (await notesDb(databaseUrl)).write;
+  const logger = pino({ level: "silent" });
 
   return {
     notes: new NotesService(db, "America/New_York", new URL("https://airway.example.test"), logger),
@@ -47,7 +58,7 @@ describe("NotesService.add", () => {
   test("stores the note with its author and returns it", async ({ databaseUrl }) => {
     const notes = await notesOn(databaseUrl);
 
-    const added = (await notes.add(NOTE, SAM))._unsafeUnwrap();
+    const added = noteOf(await notes.add(NOTE, SAM));
 
     expect(added).toMatchObject({
       ...NOTE,
@@ -59,7 +70,7 @@ describe("NotesService.add", () => {
       updatedAt: null,
       deletedAt: null,
     });
-    expect((await notes.get(added.id))._unsafeUnwrap()).toEqual(added);
+    expect(noteOf(await notes.get(added.id))).toEqual(added);
   });
 
   test("refuses a time range outside the note's nights", async ({ databaseUrl }) => {
@@ -70,11 +81,11 @@ describe("NotesService.add", () => {
       endsAt: Temporal.Instant.from("2030-03-16T03:00:00Z"),
     };
 
-    expect((await notes.add(input, SAM))._unsafeUnwrapErr()).toMatchObject({
+    expect(await notes.add(input, SAM)).toMatchObject({
       kind: "invalid",
       reason: "time_range_outside_nights",
     });
-    expect((await notes.list({}))._unsafeUnwrap()).toEqual([]);
+    expect(await notes.list({})).toEqual([]);
   });
 
   test.for([
@@ -97,29 +108,22 @@ describe("NotesService.add", () => {
   ] as const)("refuses %s as invalid input", async ([, fields, reason], { databaseUrl }) => {
     const notes = await notesOn(databaseUrl);
 
-    const error = (await notes.add({ ...NOTE, ...fields }, SAM))._unsafeUnwrapErr();
+    const outcome = await notes.add({ ...NOTE, ...fields }, SAM);
 
-    expect(error).toMatchObject({ kind: "invalid", reason });
+    expect(outcome).toMatchObject({ kind: "invalid", reason });
   });
 
-  test("logs a failed insert's constraint and leaves the body out", async ({ databaseUrl }) => {
-    const lines: string[] = [];
-    const sink = new Writable({
-      write(chunk: Buffer, _encoding, done) {
-        lines.push(chunk.toString());
-        done();
-      },
-    });
-    const notes = await notesOn(databaseUrl, pino(sink));
+  test("throws the database's error when a write breaks a constraint that has no message", async ({
+    databaseUrl,
+  }) => {
+    const notes = await notesOn(databaseUrl);
     // The input schema refuses a body this long, so the service receives one only through a bug.
-    const body = "marker-text ".repeat(MAX_BODY_LENGTH);
+    const body = "a".repeat(MAX_BODY_LENGTH + 1);
 
-    const error = (await notes.add({ ...NOTE, body }, SAM))._unsafeUnwrapErr();
+    const adding = notes.add({ ...NOTE, body }, SAM);
 
-    expect(error.kind).toBe("unavailable");
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('"constraint":"notes_body_length"');
-    expect(lines[0]).not.toContain("marker-text");
+    await expect(adding).rejects.toThrow(DrizzleQueryError);
+    await expect(adding).rejects.toMatchObject({ cause: { constraint: "notes_body_length" } });
   });
 });
 
@@ -127,7 +131,7 @@ describe("NotesService.get", () => {
   test("returns not_found for an unknown ID", async ({ databaseUrl }) => {
     const notes = await notesOn(databaseUrl);
 
-    expect((await notes.get(404))._unsafeUnwrapErr()).toEqual({ kind: "not_found" });
+    expect(await notes.get(404)).toEqual({ kind: "not_found" });
   });
 });
 
@@ -137,7 +141,7 @@ describe("NotesService.list", () => {
   }) => {
     const notes = await notesOn(databaseUrl);
     const add = async (body: string, fields: Partial<AddNote>): Promise<void> => {
-      (await notes.add({ ...NOTE, body, ...fields }, SAM))._unsafeUnwrap();
+      noteOf(await notes.add({ ...NOTE, body, ...fields }, SAM));
     };
 
     await add("before", { firstNight: night("2030-03-09") });
@@ -155,9 +159,7 @@ describe("NotesService.list", () => {
     await add("the year", { firstNight: night("2030-01-01"), datePrecision: DatePrecision.Year });
     await add("last year", { firstNight: night("2029-01-01"), datePrecision: DatePrecision.Year });
 
-    const found = (
-      await notes.list({ from: night("2030-03-10"), to: night("2030-03-20") })
-    )._unsafeUnwrap();
+    const found = await notes.list({ from: night("2030-03-10"), to: night("2030-03-20") });
 
     expect(found.map(({ body }) => body)).toEqual([
       "starts on the last night",
@@ -169,12 +171,10 @@ describe("NotesService.list", () => {
 
   test("returns only the notes in the category", async ({ databaseUrl }) => {
     const notes = await notesOn(databaseUrl);
-    (await notes.add(NOTE, SAM))._unsafeUnwrap();
-    (
-      await notes.add({ ...NOTE, category: NoteCategory.Illness, body: "A cold." }, SAM)
-    )._unsafeUnwrap();
+    noteOf(await notes.add(NOTE, SAM));
+    noteOf(await notes.add({ ...NOTE, category: NoteCategory.Illness, body: "A cold." }, SAM));
 
-    const found = (await notes.list({ category: NoteCategory.Illness }))._unsafeUnwrap();
+    const found = await notes.list({ category: NoteCategory.Illness });
 
     expect(found.map(({ body }) => body)).toEqual(["A cold."]);
   });
@@ -183,14 +183,14 @@ describe("NotesService.list", () => {
 describe("NotesService.update", () => {
   test("changes only the fields in the patch and records the editor", async ({ databaseUrl }) => {
     const notes = await notesOn(databaseUrl);
-    const added = (await notes.add(NOTE, SAM))._unsafeUnwrap();
+    const added = noteOf(await notes.add(NOTE, SAM));
 
-    const edited = (
+    const edited = noteOf(
       await notes.update(
         { id: added.id, body: "Switched back.", lastNight: night("2030-03-16") },
         ALEX,
-      )
-    )._unsafeUnwrap();
+      ),
+    );
 
     expect(edited).toMatchObject({
       firstNight: NOTE.firstNight,
@@ -202,7 +202,7 @@ describe("NotesService.update", () => {
       updatedByName: ALEX.name,
     });
     expect(edited.updatedAt).toBeInstanceOf(Temporal.Instant);
-    expect((await notes.get(added.id))._unsafeUnwrap()).toEqual(edited);
+    expect(noteOf(await notes.get(added.id))).toEqual(edited);
   });
 
   test("checks the stored time range against the nights in the patch", async ({ databaseUrl }) => {
@@ -212,25 +212,21 @@ describe("NotesService.update", () => {
       startsAt: Temporal.Instant.from("2030-03-15T02:00:00Z"),
       endsAt: Temporal.Instant.from("2030-03-15T03:00:00Z"),
     };
-    const added = (await notes.add(timed, SAM))._unsafeUnwrap();
+    const added = noteOf(await notes.add(timed, SAM));
 
-    const error = (
-      await notes.update({ id: added.id, firstNight: night("2030-03-20") }, SAM)
-    )._unsafeUnwrapErr();
+    const outcome = await notes.update({ id: added.id, firstNight: night("2030-03-20") }, SAM);
 
-    expect(error).toMatchObject({ kind: "invalid", reason: "time_range_outside_nights" });
-    expect((await notes.get(added.id))._unsafeUnwrap()).toEqual(added);
+    expect(outcome).toMatchObject({ kind: "invalid", reason: "time_range_outside_nights" });
+    expect(noteOf(await notes.get(added.id))).toEqual(added);
   });
 
   test("returns a broken date constraint as invalid input", async ({ databaseUrl }) => {
     const notes = await notesOn(databaseUrl);
-    const added = (await notes.add(NOTE, SAM))._unsafeUnwrap();
+    const added = noteOf(await notes.add(NOTE, SAM));
 
-    const error = (
-      await notes.update({ id: added.id, lastNight: night("2030-03-01") }, SAM)
-    )._unsafeUnwrapErr();
+    const outcome = await notes.update({ id: added.id, lastNight: night("2030-03-01") }, SAM);
 
-    expect(error).toMatchObject({ kind: "invalid", reason: "notes_last_night_order" });
+    expect(outcome).toMatchObject({ kind: "invalid", reason: "notes_last_night_order" });
   });
 
   test("keeps a finding note read-only except for its body", async ({ databaseUrl }) => {
@@ -249,68 +245,64 @@ describe("NotesService.update", () => {
       .returning({ id: notesTable.id });
     const id = finding?.id ?? 0;
 
-    const error = (
-      await notes.update({ id, category: NoteCategory.Other }, SAM)
-    )._unsafeUnwrapErr();
-    const redated = (
-      await notes.update({ id, lastNight: night("2030-03-15") }, SAM)
-    )._unsafeUnwrapErr();
-    const edited = (await notes.update({ id, body: "Leak rose." }, SAM))._unsafeUnwrap();
+    const outcome = await notes.update({ id, category: NoteCategory.Other }, SAM);
+    const redated = await notes.update({ id, lastNight: night("2030-03-15") }, SAM);
+    const edited = noteOf(await notes.update({ id, body: "Leak rose." }, SAM));
 
-    expect(error).toMatchObject({ kind: "invalid", reason: "finding_read_only" });
+    expect(outcome).toMatchObject({ kind: "invalid", reason: "finding_read_only" });
     expect(redated).toMatchObject({ kind: "invalid", reason: "finding_read_only" });
     expect(edited).toMatchObject({ category: NoteCategory.Finding, body: "Leak rose." });
   });
 
   test("returns not_found for a deleted note and for an unknown ID", async ({ databaseUrl }) => {
     const notes = await notesOn(databaseUrl);
-    const added = (await notes.add(NOTE, SAM))._unsafeUnwrap();
-    (await notes.remove(added.id))._unsafeUnwrap();
+    const added = noteOf(await notes.add(NOTE, SAM));
+    noteOf(await notes.remove(added.id));
 
     const deleted = await notes.update({ id: added.id, body: "Edited." }, SAM);
     const missing = await notes.update({ id: added.id + 1, body: "Edited." }, SAM);
 
-    expect(deleted._unsafeUnwrapErr()).toEqual({ kind: "not_found" });
-    expect(missing._unsafeUnwrapErr()).toEqual({ kind: "not_found" });
+    expect(deleted).toEqual({ kind: "not_found" });
+    expect(missing).toEqual({ kind: "not_found" });
   });
 });
 
 describe("NotesService.remove and restore", () => {
   test("remove hides the note from the list, and get still returns it", async ({ databaseUrl }) => {
     const notes = await notesOn(databaseUrl);
-    const added = (await notes.add(NOTE, SAM))._unsafeUnwrap();
+    const added = noteOf(await notes.add(NOTE, SAM));
 
-    const removed = (await notes.remove(added.id))._unsafeUnwrap();
+    const removed = noteOf(await notes.remove(added.id));
 
     expect(removed.deletedAt).toBeInstanceOf(Temporal.Instant);
-    expect((await notes.list({}))._unsafeUnwrap()).toEqual([]);
-    expect((await notes.get(added.id))._unsafeUnwrap()).toEqual(removed);
+    expect(await notes.list({})).toEqual([]);
+    expect(noteOf(await notes.get(added.id))).toEqual(removed);
   });
 
   test("a second remove keeps the first deletion time", async ({ databaseUrl }) => {
     const notes = await notesOn(databaseUrl);
-    const added = (await notes.add(NOTE, SAM))._unsafeUnwrap();
-    const removed = (await notes.remove(added.id))._unsafeUnwrap();
+    const added = noteOf(await notes.add(NOTE, SAM));
+    const removed = noteOf(await notes.remove(added.id));
 
-    expect((await notes.remove(added.id))._unsafeUnwrap()).toEqual(removed);
+    expect(noteOf(await notes.remove(added.id))).toEqual(removed);
   });
 
   test("restore brings the note back with its fields intact", async ({ databaseUrl }) => {
     const notes = await notesOn(databaseUrl);
-    const added = (await notes.add(NOTE, SAM))._unsafeUnwrap();
-    (await notes.remove(added.id))._unsafeUnwrap();
+    const added = noteOf(await notes.add(NOTE, SAM));
+    noteOf(await notes.remove(added.id));
 
-    const restored = (await notes.restore(added.id))._unsafeUnwrap();
+    const restored = noteOf(await notes.restore(added.id));
 
     expect(restored).toEqual(added);
-    expect((await notes.list({}))._unsafeUnwrap()).toEqual([added]);
-    expect((await notes.restore(added.id))._unsafeUnwrap()).toEqual(added);
+    expect(await notes.list({})).toEqual([added]);
+    expect(noteOf(await notes.restore(added.id))).toEqual(added);
   });
 
   test("both return not_found for an unknown ID", async ({ databaseUrl }) => {
     const notes = await notesOn(databaseUrl);
 
-    expect((await notes.remove(404))._unsafeUnwrapErr()).toEqual({ kind: "not_found" });
-    expect((await notes.restore(404))._unsafeUnwrapErr()).toEqual({ kind: "not_found" });
+    expect(await notes.remove(404)).toEqual({ kind: "not_found" });
+    expect(await notes.restore(404)).toEqual({ kind: "not_found" });
   });
 });

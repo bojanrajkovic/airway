@@ -7,7 +7,6 @@ import type { AddNote, ListNotes, UpdateNote } from "@airway/contract/notes/inpu
 import { DatePrecision, NoteCategory } from "@airway/contract/notes/values";
 import { and, desc, eq, isNull, lte, sql, type SQL } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { err, ok, ResultAsync, type Result } from "neverthrow";
 import { DatabaseError } from "pg";
 import {
   ATTR_AIRWAY_CHANNEL,
@@ -15,7 +14,7 @@ import {
   ATTR_AIRWAY_NOTE_CATEGORY,
   ATTR_AIRWAY_NOTE_ID,
 } from "../attributes.ts";
-import { databaseFailure, driverError } from "../db/failure.ts";
+import { driverError } from "../db/failure.ts";
 import type { Logger } from "../logger.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 import { notes } from "./schema.ts";
@@ -93,21 +92,17 @@ const CHECK_VIOLATION = "23514";
 const isReason = (name: string | undefined): name is keyof typeof MESSAGES =>
   name !== undefined && name in MESSAGES;
 
-/**
- * `invalid` means the input broke a rule, and `message` states which one. `not_found`
- * means no note has the ID. `unavailable` means the database couldn't be reached or the statement
- * failed.
- */
-export type NoteError =
-  | { kind: "invalid"; reason: keyof typeof MESSAGES; message: string }
-  | { kind: "not_found" }
-  | { kind: "unavailable"; cause: unknown };
+/** `add`, `update`, `remove`, and `restore` return this. `note` is the note as stored. */
+export type NoteSaved = { kind: "saved"; note: Note };
 
-const invalid = (reason: keyof typeof MESSAGES): NoteError => ({
-  kind: "invalid",
-  reason,
-  message: MESSAGES[reason],
-});
+/** `get` returns this when a note has the ID. */
+export type NoteFound = { kind: "found"; note: Note };
+
+/** Reports that no note has the ID, or that the ID passed to `update` is a deleted note's. */
+export type NoteMissing = { kind: "not_found" };
+
+/** Reports that the input broke a rule. `message` tells the person which one. */
+export type NoteRefused = { kind: "invalid"; reason: keyof typeof MESSAGES; message: string };
 
 // Extends a note's last night to the last day of its month or year, so a note for March overlaps
 // every night in March.
@@ -134,10 +129,7 @@ export class NotesService {
     private readonly publicUrl: URL,
     logger: Logger,
   ) {
-    this.log = logger.child(
-      { module: "NotesService" },
-      { serializers: { failure: databaseFailure } },
-    );
+    this.log = logger.child({ module: "NotesService" });
   }
 
   /** Returns the URL that opens the note in the web app. */
@@ -145,94 +137,85 @@ export class NotesService {
     return new URL(`/notes/${String(id)}`, this.publicUrl).href;
   }
 
-  /**
-   * Runs a statement. It maps a broken CHECK constraint that has an entry in `MESSAGES` to
-   * `invalid`, and any other failure to `unavailable`.
-   */
-  private attempt<T>(work: Promise<T>): ResultAsync<T, NoteError> {
-    return ResultAsync.fromPromise(work, (error): NoteError => {
-      const cause = driverError(error);
+  private refused(reason: keyof typeof MESSAGES): NoteRefused {
+    this.log.info({ reason }, "note refused");
 
-      if (
-        cause instanceof DatabaseError &&
-        cause.code === CHECK_VIOLATION &&
-        isReason(cause.constraint)
-      ) {
-        this.log.info({ reason: cause.constraint }, "note refused");
-
-        return invalid(cause.constraint);
-      }
-
-      this.log.error({ failure: error }, "notes statement failed");
-
-      return { kind: "unavailable", cause };
-    });
+    return { kind: "invalid", reason, message: MESSAGES[reason] };
   }
 
-  /** Returns the first row, or `not_found` when the statement returned no rows. */
-  private readonly first = ([note]: Note[]): Result<Note, NoteError> => {
-    if (note === undefined) {
-      this.log.info("note not found");
+  /**
+   * Returns `invalid` when `error` comes from a CHECK constraint that has an entry in `MESSAGES`.
+   * Rethrows any other error.
+   */
+  private refusedWrite(error: unknown): NoteRefused {
+    const cause = driverError(error);
 
-      return err({ kind: "not_found" });
+    if (
+      cause instanceof DatabaseError &&
+      cause.code === CHECK_VIOLATION &&
+      isReason(cause.constraint)
+    ) {
+      return this.refused(cause.constraint);
     }
 
-    return ok(note);
-  };
+    throw error;
+  }
 
-  private validate(note: CheckedNote, stored?: CheckedNote): Result<void, NoteError> {
-    const validity = validateNote(note, this.zone, stored);
-    if (validity.kind === "ok") {
-      return ok();
-    }
+  private missing(): NoteMissing {
+    this.log.info("note not found");
 
-    this.log.info({ reason: validity.reason }, "note refused");
-
-    return err(invalid(validity.reason));
+    return { kind: "not_found" };
   }
 
   /** Writes a note with `author` as its author. Postgres sets the ID and the creation time. */
   @Traced()
-  add(input: AddNote, author: Author): ResultAsync<Note, NoteError> {
+  async add(input: AddNote, author: Author): Promise<NoteSaved | NoteRefused> {
     const span = currentSpan();
     span.setAttributes({
       [ATTR_AIRWAY_NOTE_CATEGORY]: input.category,
       [ATTR_AIRWAY_CHANNEL]: author.channel,
     });
 
-    const note = {
-      firstNight: input.firstNight,
-      lastNight: input.lastNight ?? null,
-      datePrecision: input.datePrecision ?? DatePrecision.Day,
-      startsAt: input.startsAt ?? null,
-      endsAt: input.endsAt ?? null,
-      category: input.category,
-    };
+    const validity = validateNote(
+      {
+        firstNight: input.firstNight,
+        lastNight: input.lastNight ?? null,
+        datePrecision: input.datePrecision ?? DatePrecision.Day,
+        startsAt: input.startsAt ?? null,
+        endsAt: input.endsAt ?? null,
+        category: input.category,
+      },
+      this.zone,
+    );
+    if (validity.kind === "invalid") {
+      return this.refused(validity.reason);
+    }
 
-    return this.validate(note)
-      .asyncAndThen(() =>
-        this.attempt(this.db.insert(notes).values(noteRow(input, author)).returning()),
-      )
-      .andThen(this.first)
-      .map((note) => {
-        span.setAttribute(ATTR_AIRWAY_NOTE_ID, note.id);
+    let rows: Note[];
+    try {
+      rows = await this.db.insert(notes).values(noteRow(input, author)).returning();
+    } catch (error) {
+      return this.refusedWrite(error);
+    }
 
-        return note;
-      });
+    const [note] = rows;
+    if (note === undefined) {
+      throw new Error("the note insert returned no row");
+    }
+
+    span.setAttribute(ATTR_AIRWAY_NOTE_ID, note.id);
+
+    return { kind: "saved", note };
   }
 
   /** Returns the note with this ID. A deleted note has `deletedAt` set. */
   @Traced()
-  get(id: number): ResultAsync<Note, NoteError> {
+  async get(id: number): Promise<NoteFound | NoteMissing> {
     currentSpan().setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
-    return this.attempt(
-      this.db
-        .select()
-        .from(notes)
-        .where(eq(notes.id, id))
-        .then((rows) => rows),
-    ).andThen(this.first);
+    const [note] = await this.db.select().from(notes).where(eq(notes.id, id));
+
+    return note === undefined ? this.missing() : { kind: "found", note };
   }
 
   /**
@@ -241,28 +224,23 @@ export class NotesService {
    * that period.
    */
   @Traced()
-  list({ from, to, category }: ListNotes): ResultAsync<Note[], NoteError> {
-    const span = currentSpan();
+  async list({ from, to, category }: ListNotes): Promise<Note[]> {
+    const found = await this.db
+      .select()
+      .from(notes)
+      .where(
+        and(
+          isNull(notes.deletedAt),
+          category === undefined ? undefined : eq(notes.category, category),
+          from === undefined ? undefined : sql`${periodEnd} >= ${from.toString()}::date`,
+          to === undefined ? undefined : lte(notes.firstNight, to),
+        ),
+      )
+      .orderBy(desc(notes.firstNight), desc(notes.id));
 
-    return this.attempt(
-      this.db
-        .select()
-        .from(notes)
-        .where(
-          and(
-            isNull(notes.deletedAt),
-            category === undefined ? undefined : eq(notes.category, category),
-            from === undefined ? undefined : sql`${periodEnd} >= ${from.toString()}::date`,
-            to === undefined ? undefined : lte(notes.firstNight, to),
-          ),
-        )
-        .orderBy(desc(notes.firstNight), desc(notes.id))
-        .then((rows) => rows),
-    ).map((found) => {
-      span.setAttribute(ATTR_AIRWAY_NOTES_COUNT, found.length);
+    currentSpan().setAttribute(ATTR_AIRWAY_NOTES_COUNT, found.length);
 
-      return found;
-    });
+    return found;
   }
 
   /**
@@ -271,66 +249,79 @@ export class NotesService {
    * restored.
    */
   @Traced()
-  update({ id, ...patch }: UpdateNote, author: Author): ResultAsync<Note, NoteError> {
+  async update(
+    { id, ...patch }: UpdateNote,
+    author: Author,
+  ): Promise<NoteSaved | NoteRefused | NoteMissing> {
     const span = currentSpan();
     span.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
-    // The row lock makes a second edit of the same note wait, so each edit checks the fields that
-    // the edit before it saved.
-    const edit = this.db.transaction(async (tx) => {
-      const rows = await tx
-        .select()
-        .from(notes)
-        .where(and(eq(notes.id, id), isNull(notes.deletedAt)))
-        .for("update");
+    let outcome: NoteSaved | NoteRefused | NoteMissing;
+    try {
+      // The row lock makes a second edit of the same note wait, so each edit checks the fields that
+      // the edit before it saved.
+      outcome = await this.db.transaction(async (tx) => {
+        const [stored] = await tx
+          .select()
+          .from(notes)
+          .where(and(eq(notes.id, id), isNull(notes.deletedAt)))
+          .for("update");
+        if (stored === undefined) {
+          return this.missing();
+        }
 
-      return await this.first(rows)
-        .andThen((stored) => this.validate(merge(stored, patch), stored))
-        .asyncAndThen(() =>
-          ResultAsync.fromSafePromise(
-            tx
-              .update(notes)
-              .set({
-                ...patch,
-                updatedAt: sql`now()`,
-                updatedByEmail: author.email,
-                updatedByName: author.name,
-              })
-              .where(eq(notes.id, id))
-              .returning(),
-          ),
-        )
-        .andThen(this.first);
-    });
+        const validity = validateNote(merge(stored, patch), this.zone, stored);
+        if (validity.kind === "invalid") {
+          return this.refused(validity.reason);
+        }
 
-    return this.attempt(edit)
-      .andThen((edited) => edited)
-      .map((note) => {
-        span.setAttribute(ATTR_AIRWAY_NOTE_CATEGORY, note.category);
+        const [note] = await tx
+          .update(notes)
+          .set({
+            ...patch,
+            updatedAt: sql`now()`,
+            updatedByEmail: author.email,
+            updatedByName: author.name,
+          })
+          .where(eq(notes.id, id))
+          .returning();
 
-        return note;
+        return note === undefined ? this.missing() : { kind: "saved", note };
       });
+    } catch (error) {
+      return this.refusedWrite(error);
+    }
+
+    if (outcome.kind === "saved") {
+      span.setAttribute(ATTR_AIRWAY_NOTE_CATEGORY, outcome.note.category);
+    }
+
+    return outcome;
   }
 
   /** Marks the note deleted and returns it. A second call leaves `deleted_at` at the first time. */
   @Traced()
-  remove(id: number): ResultAsync<Note, NoteError> {
-    return this.setDeleted(id, sql`coalesce(${notes.deletedAt}, now())`);
+  async remove(id: number): Promise<NoteSaved | NoteMissing> {
+    return await this.setDeleted(id, sql`coalesce(${notes.deletedAt}, now())`);
   }
 
   /** Sets `deleted_at` to null and returns the note. It returns a live note unchanged. */
   @Traced()
-  restore(id: number): ResultAsync<Note, NoteError> {
-    return this.setDeleted(id, null);
+  async restore(id: number): Promise<NoteSaved | NoteMissing> {
+    return await this.setDeleted(id, null);
   }
 
   /** Sets the note's `deleted_at`, returns the note, and records its ID on the caller's span. */
-  private setDeleted(id: number, deletedAt: SQL | null): ResultAsync<Note, NoteError> {
+  private async setDeleted(id: number, deletedAt: SQL | null): Promise<NoteSaved | NoteMissing> {
     currentSpan().setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
-    return this.attempt(
-      this.db.update(notes).set({ deletedAt }).where(eq(notes.id, id)).returning(),
-    ).andThen(this.first);
+    const [note] = await this.db
+      .update(notes)
+      .set({ deletedAt })
+      .where(eq(notes.id, id))
+      .returning();
+
+    return note === undefined ? this.missing() : { kind: "saved", note };
   }
 }
 

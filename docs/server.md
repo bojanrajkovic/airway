@@ -197,32 +197,28 @@ Every procedure builds on `procedure` from `src/trpc/init.ts`. Its `ctx` has:
 - `signal`: a signal that aborts when the client disconnects
 - `log`: a child logger bound to `module: "trpc"` and the procedure's path
 
-A procedure is a controller: it parses input, calls a service, and maps the result. A service returns a `Result` with its own error union and never imports tRPC. `toTRPC(result, codeFor)` in `src/trpc/errors.ts` returns the `Ok` value, or throws a `TRPCError` with the code that `codeFor` returns for the error. Each service has one `codeFor` that covers its whole union, so the build fails on a new error case until `codeFor` maps that case:
+A procedure is a controller: it parses input, calls a service, and maps the result. The link, history, and notes services don't depend on tRPC, so the procedure maps their outcomes. A method that can refuse a call or find nothing returns a union of outcomes, and each outcome has a `kind`. When the method succeeds, the procedure returns the data. For any other outcome, it throws a `TRPCError`:
 
 ```ts
-const code = (error: ResolveError): TRPC_ERROR_CODE_KEY => {
-  switch (error.kind) {
-    case "not_found":
-      return "NOT_FOUND";
-    case "unavailable":
-      return "SERVICE_UNAVAILABLE";
-    case "code_collision":
-      return "INTERNAL_SERVER_ERROR";
-  }
-};
-
 export const linksRouter = router({
-  resolve: procedure
-    .input(LinkCode)
-    .query(({ ctx, input }) => toTRPC(ctx.services.links.resolve(input.code), code)),
+  resolve: procedure.input(LinkCode).query(async ({ ctx, input }) => {
+    const target = await ctx.services.links.resolve(input.code);
+    if (target.kind === "not_found") {
+      throw new TRPCError({ code: "NOT_FOUND" });
+    }
+
+    return target;
+  }),
 });
 ```
 
-If the service's error has a `message`, `toTRPC` copies it into the `TRPCError`, and tRPC sends it to the client. For a SQL error, the message is the one that Postgres returned. For an error that has no `message`, the client receives only the code. The service has already logged the failure ([Observability](observability.md#errors)).
+Each of the other services returns a `Result` with its own error union. `toTRPC(result, codeFor)` in `src/trpc/errors.ts` returns the `Ok` value, or throws a `TRPCError` with the code that `codeFor` returns for the error. Each service has one `codeFor` that covers its whole union, so the build fails on a new error case until `codeFor` maps that case.
+
+If the error has a `message`, `toTRPC` copies it into the `TRPCError`, and tRPC sends it to the client. For a SQL error, the message is the one that Postgres returned. For an error that has no `message`, the client receives only the code. The service has already logged the failure ([Observability](observability.md#errors)).
 
 When a procedure throws an error that isn't a `TRPCError`, a middleware in `src/trpc/init.ts` logs the error with the message "procedure failed". It responds with `SERVICE_UNAVAILABLE` if `errorKind(error)` returns `unavailable`, or with `INTERNAL_SERVER_ERROR` for any other error. The client receives only the code.
 
-The query, SQL, link, and history procedures map their services' errors to these codes:
+The query, SQL, and link procedures map their services' errors to these codes:
 
 | Error | Code |
 |---|---|
@@ -231,18 +227,16 @@ The query, SQL, link, and history procedures map their services' errors to these
 | `timeout` | `TIMEOUT` |
 | `cancelled` | `CLIENT_CLOSED_REQUEST` |
 | `unavailable` | `SERVICE_UNAVAILABLE` |
-| `code_collision` | `INTERNAL_SERVER_ERROR` |
 | an unknown short code | `NOT_FOUND` |
 
-The notes procedures map the notes service's errors ([Notes](notes.md#checks)):
+The notes procedures map the notes service's outcomes ([Notes](notes.md#checks)):
 
-| Error | Code |
+| Outcome | Code |
 |---|---|
 | `invalid`, with the service's message | `BAD_REQUEST` |
 | `not_found` | `NOT_FOUND` |
-| `unavailable` | `SERVICE_UNAVAILABLE` |
 
-The findings procedures map the findings service's errors ([Notes](notes.md#findings)). Query and short link errors map as in the table above, with `INTERNAL_SERVER_ERROR` for `sql_error`:
+The findings procedures map the findings service's errors ([Notes](notes.md#findings)). Query errors map as in the first table, with `INTERNAL_SERVER_ERROR` for `sql_error`:
 
 | Error | Code |
 |---|---|
