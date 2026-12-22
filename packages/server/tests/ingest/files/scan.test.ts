@@ -111,7 +111,7 @@ describe("FolderScanner.scan", () => {
     });
   });
 
-  it("leaves the remaining night folders unread after one can't be read", async () => {
+  it("stops scanning night folders after a read fails", async () => {
     const root = await writeFolder([]);
     const first = Temporal.PlainDate.from("2030-01-01");
     for (let days = 0; days < 100; days++) {

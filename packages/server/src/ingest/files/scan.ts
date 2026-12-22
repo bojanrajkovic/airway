@@ -200,7 +200,7 @@ const walkNight = (
 
 type NightFolder = { path: string; night: Temporal.PlainDate };
 
-/** Scans the night folders in order, and starts no more after one of them can't be read. */
+/** Scans the night folders in order, and stops at the first one that it can't read. */
 async function scanNights(
   cpapFolder: ScanFolder,
   nights: readonly NightFolder[],
