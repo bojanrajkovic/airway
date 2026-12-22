@@ -24,7 +24,7 @@ describe("Server", () => {
       connect.mockRestore();
     });
 
-    const server = new Server(config, paths);
+    const server = Server.fromConfig(config, paths);
 
     expect(vi.getTimerCount()).toBe(0);
     expect(listen).not.toHaveBeenCalled();

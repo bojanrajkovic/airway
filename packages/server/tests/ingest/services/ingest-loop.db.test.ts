@@ -17,7 +17,6 @@ import {
   syntheticFolder,
   type FolderImport,
 } from "../../support/cpap-folder.ts";
-import { testIngestLoop } from "../../support/ingest.ts";
 
 const lockTimeout = Temporal.Duration.from({ seconds: 5 });
 
@@ -80,7 +79,7 @@ test("rebuilds an empty derived, writes meta, and then reports ready", async ({ 
   });
   await sql(databaseUrl, "truncate derived.meta");
 
-  const ingest = testIngestLoop(folder, write, lockTimeout);
+  const ingest = new IngestModule(folder.core, write, folder.nights, lockTimeout).loop;
   ingest.start();
   onTestFinished(async () => {
     await ingest[Symbol.asyncDispose]();
@@ -118,7 +117,7 @@ test("serves the old tables while it rebuilds a version with the same schema", a
   });
   await held.promise;
 
-  const ingest = testIngestLoop(folder, write, lockTimeout);
+  const ingest = new IngestModule(folder.core, write, folder.nights, lockTimeout).loop;
   ingest.start();
   onTestFinished(async () => {
     await ingest[Symbol.asyncDispose]();
@@ -152,7 +151,7 @@ test("stays blocked on nights_dropped until another rebuild with allowDroppedNig
     recursive: true,
   });
 
-  const ingest = testIngestLoop(folder, write, lockTimeout);
+  const ingest = new IngestModule(folder.core, write, folder.nights, lockTimeout).loop;
   ingest.start();
   onTestFinished(async () => {
     await ingest[Symbol.asyncDispose]();
@@ -179,7 +178,7 @@ test("rebuilds when a running poller finds derived.meta empty", async ({ databas
     lockTimeout,
   });
 
-  const ingest = testIngestLoop(folder, write, lockTimeout);
+  const ingest = new IngestModule(folder.core, write, folder.nights, lockTimeout).loop;
   ingest.start();
   onTestFinished(async () => {
     await ingest[Symbol.asyncDispose]();

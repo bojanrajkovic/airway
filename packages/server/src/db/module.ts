@@ -18,16 +18,14 @@ export type DatabaseNotReady = { kind: "database_unreachable" };
 
 /**
  * Queries a server and returns the reasons that the server isn't ready. A check returns its own
- * failures as reasons. If it rejects, `databaseReasons` returns `database_unreachable`.
+ * failures as reasons. If it rejects, `DbModule.notReady` returns `database_unreachable`.
  */
 export type ServerCheck<R> = (server: Queryable) => R[] | Promise<R[]>;
 
-/**
- * Runs `select 1` on a connection from `api`, then calls `check` with that connection and resolves to
- * the reasons that `check` returns. Resolves to `database_unreachable` when `select 1` fails, or when
- * the two steps take longer than 2 seconds in total.
- */
-export async function databaseReasons<R>(
+// Runs `select 1` on a connection from `api`, then calls `check` with that connection and resolves to
+// the reasons that `check` returns. Resolves to `database_unreachable` when `select 1` fails, or when
+// the two steps take longer than 2 seconds in total.
+async function databaseReasons<R>(
   api: pg.Pool,
   check: ServerCheck<R>,
 ): Promise<(DatabaseNotReady | R)[]> {
@@ -63,6 +61,8 @@ export async function databaseReasons<R>(
  * Builds the database pools, a `QueryRunner` for each read pool, and the notes migrator. A pool
  * connects on its first query. The migrator runs only after a caller calls its `start()`, and the
  * rebuild command never calls `start()`. Disposing the module closes the pools.
+ *
+ * `lockTimeout` sets how long a migration run waits for the advisory lock. Tests shorten it.
  */
 export class DbModule implements AsyncDisposable {
   readonly write: WriteDatabase;
@@ -72,14 +72,23 @@ export class DbModule implements AsyncDisposable {
 
   constructor(
     core: Pick<CoreModule, "config" | "logger">,
-    options: { migrationsFolder: string; connectionTimeoutMillis?: number },
+    options: {
+      migrationsFolder: string;
+      connectionTimeoutMillis?: number;
+      lockTimeout?: Temporal.Duration;
+    },
   ) {
     this.pools = createPools(core.config, core.logger, options);
 
     const { write, api, agent } = this.pools;
 
     this.write = write;
-    this.migrator = new NotesMigrator(write.pool, options.migrationsFolder, core.logger);
+    this.migrator = new NotesMigrator(
+      write.pool,
+      options.migrationsFolder,
+      core.logger,
+      options.lockTimeout,
+    );
     this.runners = {
       api: new QueryRunner(api, "api", core.logger),
       agent: new QueryRunner(agent, "agent", core.logger),

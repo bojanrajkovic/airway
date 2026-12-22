@@ -33,7 +33,7 @@ const paths: Paths = {
 if (command.value.kind === "rebuild") {
   process.exitCode = await runRebuild(config, paths, command.value.args);
 } else {
-  const server = new Server(config, paths);
+  const server = Server.fromConfig(config, paths);
   const { logger } = server.core;
 
   server.start();
