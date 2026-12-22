@@ -376,7 +376,7 @@ sequenceDiagram
   Main->>Main: decodeNight, record metrics
 ```
 
-- `NightWorkers` starts one thread immediately and adds threads, up to `AIRWAY_INGEST_WORKERS`, when tasks are waiting. A thread beyond the first stops after it has been idle for 60 s. With its default idle timeout of 0, piscina would stop that thread as soon as the thread went idle, and then start another for the next task. Each new thread loads the worker bundle and the telemetry preload again. Each worker deserializes its config from `workerData` and builds its logger and its `NightComputation` once.
+- `NightWorkers` starts one thread immediately and adds threads, up to `AIRWAY_INGEST_WORKERS`, when tasks are waiting. A thread beyond the first stops after it has been idle for 60 s. With its default idle timeout of 0, piscina would stop that thread as soon as the thread went idle, and then start another for the next task. Each new thread loads the worker bundle and the telemetry preload again. In `workerData`, `NightWorkers` sends each worker only the config fields that the worker reads. Each worker builds its logger and its `NightComputation` once, from those fields.
 - After the server starts the first thread, it runs a warm-up task, which checks that a worker can load the bundled `dist/night-worker.js`. `/readyz` returns 503 with `night_workers_not_ready` until a worker returns `"ready"` for the warm-up.
 - Each worker logs through its own root logger, which binds `thread` to the worker's thread ID. Each module in the worker adds its own `module` field, as it does on the main thread.
 - Workers wait for tasks with `Atomics.waitAsync` (`atomics: "async"`). A blocking wait would freeze an idle worker's event loop and stop its telemetry from exporting.

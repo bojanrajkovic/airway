@@ -2,9 +2,8 @@ import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { context, trace, type Attributes } from "@opentelemetry/api";
 import { DataPointType } from "@opentelemetry/sdk-metrics";
 import { beforeEach, describe, expect, it } from "vitest";
-import { transformer } from "@airway/contract/transformer";
-import { encodeTask } from "../../../src/ingest/night/night.ts";
 import { computeNight } from "../../../src/ingest/night/night-worker.ts";
+import { encodeTask, workerData } from "../../../src/ingest/night/wire.ts";
 import { currentTraceparent } from "../../../src/telemetry.ts";
 import {
   folderCore,
@@ -54,7 +53,7 @@ describe("the night worker", () => {
 
     await computeNight(
       { kind: "night", task: encodeTask(task), traceparent },
-      { config: transformer.serialize(core.config) },
+      workerData(core.config),
     );
 
     const compute = spans.getFinishedSpans().find(({ name }) => name === "computeNight");

@@ -3,9 +3,9 @@ import { CpapFolder } from "../cpap-folder.ts";
 import { createLogger, type Logger } from "../logger.ts";
 
 /**
- * Creates the root logger and the `CpapFolder` from the config, and provides the clock. The server,
- * the rebuild command, and each night worker build their own `CoreModule` and pass its members to
- * the classes that they build. Night workers don't use `clock`.
+ * Creates the root logger and the `CpapFolder` from the config, and provides the clock. The server
+ * and the rebuild command each build one `CoreModule` and pass its members to the classes that they
+ * build.
  */
 export class CoreModule {
   readonly logger: Logger;

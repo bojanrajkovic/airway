@@ -6,38 +6,28 @@ import { context } from "@opentelemetry/api";
 import { move, transferableSymbol, valueSymbol, workerData } from "piscina";
 import { transformer } from "@airway/contract/transformer";
 import { ATTR_AIRWAY_NIGHT } from "../../attributes.ts";
-import type { Config } from "../../config.ts";
-import { CoreModule } from "../../runtime/core.ts";
+import { CpapFolder } from "../../cpap-folder.ts";
+import { createLogger } from "../../logger.ts";
 import { contextOf, flushSpans, inSpanAsync } from "../../telemetry.ts";
+import { nightComputation, type NightComputation } from "./night.ts";
 import {
   decodeTask,
   encodeNight,
-  nightComputation,
   type EncodedNight,
-  type NightComputation,
-} from "./night.ts";
-
-type Serialized = ReturnType<typeof transformer.serialize>;
-
-/**
- * Lists the messages a worker handles. For `warm_up`, the worker returns `"ready"` to tell
- * `NightWorkers` that the bundle loaded. For `night`, it computes one night.
- */
-export type WorkerMessage =
-  | { kind: "warm_up" }
-  | { kind: "night"; task: Serialized; traceparent: string | null };
-
-/** Resolves to the data that `NightWorkers` passes to each worker thread at startup. */
-export type WorkerData = { config: Serialized };
+  type WorkerConfig,
+  type WorkerData,
+  type WorkerMessage,
+} from "./wire.ts";
 
 let computation: NightComputation | undefined = undefined;
 
 // Builds the thread's night computation once, from the config that `NightWorkers` passed in
 // `workerData`.
 function build(data: WorkerData): NightComputation {
-  const core = new CoreModule(transformer.deserialize<Config>(data.config));
+  const config = transformer.deserialize<WorkerConfig>(data.config);
+  const logger = createLogger(config.logLevel).child({ thread: threadId });
 
-  return nightComputation(core.folder, core.config, core.logger.child({ thread: threadId }));
+  return nightComputation(new CpapFolder(config.cpapDataPath), config, logger);
 }
 
 /**
