@@ -48,9 +48,7 @@ flowchart TD
 
 ## Dependencies
 
-Every dependency's version is written once, in the `catalog` in `pnpm-workspace.yaml`. Each `package.json` says `"catalog:"` instead of a version. Reviewers reject a version typed into a `package.json` by hand, because pnpm accepts it.
-
-To add a dependency, run `pnpm add <name> --filter @airway/<package>`. pnpm adds it to the catalog with an exact version (`savePrefix: ""`) and points the package at it.
+To add a dependency, run `pnpm add <name> --filter @airway/<package>`.
 
 ## Lint and format
 
