@@ -1,5 +1,6 @@
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
-import { context, trace } from "@opentelemetry/api";
+import { context, trace, type Attributes } from "@opentelemetry/api";
+import { DataPointType } from "@opentelemetry/sdk-metrics";
 import { beforeEach, describe, expect, it } from "vitest";
 import { transformer } from "@airway/contract/transformer";
 import { encodeTask } from "../../../src/ingest/night/night.ts";
@@ -11,8 +12,9 @@ import {
   synthesizedNights,
   writeFolder,
 } from "../../support/cpap-folder.ts";
+import { bundledWorker, startWorkers } from "../../support/night-workers.ts";
 
-const { spans } = inMemoryTelemetry();
+const { spans, metricReader } = inMemoryTelemetry();
 
 beforeEach(() => {
   spans.reset();
@@ -23,6 +25,24 @@ const [task] = nightTasks(synthetic);
 
 if (task === undefined) {
   throw new Error("expected a synthetic night");
+}
+
+type HistogramPoint = { attributes: Attributes; count: number; sum: number | undefined };
+
+// Returns the points that each histogram recorded since the last collection, keyed by the
+// histogram's name.
+async function histograms(): Promise<Map<string, HistogramPoint[]>> {
+  const { resourceMetrics } = await metricReader.collect();
+
+  return new Map(
+    resourceMetrics.scopeMetrics
+      .flatMap(({ metrics }) => metrics)
+      .filter((metric) => metric.dataPointType === DataPointType.HISTOGRAM)
+      .map(({ descriptor, dataPoints }) => [
+        descriptor.name,
+        dataPoints.map(({ attributes, value: { count, sum } }) => ({ attributes, count, sum })),
+      ]),
+  );
 }
 
 describe("the night worker", () => {
@@ -50,4 +70,23 @@ describe("the night worker", () => {
         .map(({ name }) => name),
     ).toEqual(["Segmenter.build", "EventScorer.score", "SampleReader.read", "BreathReader.read"]);
   });
+});
+
+describe("NightWorkers.compute", () => {
+  it("records how long the night took and how long it waited for a worker", async () => {
+    const core = folderCore(await writeFolder(synthetic.files));
+    const nights = startWorkers(await bundledWorker(), core);
+
+    const { steps } = (await nights.compute(task))._unsafeUnwrap();
+
+    const recorded = await histograms();
+    const [night, ...otherNights] = recorded.get("airway.ingest.night.duration") ?? [];
+    const [queue, ...otherQueues] = recorded.get("airway.ingest.queue.duration") ?? [];
+    const computing = Object.values(steps).reduce((sum, step) => sum + step, 0);
+    expect([otherNights, otherQueues]).toEqual([[], []]);
+    expect(night).toMatchObject({ attributes: { outcome: "ok" }, count: 1 });
+    expect(queue).toMatchObject({ count: 1 });
+    // `compute` subtracts the worker's step times from the night's duration to get the wait.
+    expect(queue?.sum).toBeCloseTo((night?.sum ?? Number.NaN) - computing, 9);
+  }, 60_000);
 });
