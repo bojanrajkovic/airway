@@ -19,7 +19,7 @@ import {
   syntheticFolder,
   type FolderImport,
 } from "../../support/cpap-folder.ts";
-import { testIngestLoop, testPoller } from "../../support/ingest.ts";
+import { testPoller } from "../../support/ingest.ts";
 
 const { spans, metricReader } = inMemoryTelemetry();
 
@@ -131,7 +131,7 @@ test("waits 2 minutes on new files, imports them on the next poll, and stops whe
   const { folder, write, setNow, clockReads } = await polling(databaseUrl, 2);
   await lastSuccess();
 
-  const ingest = testIngestLoop(folder, write);
+  const ingest = new IngestModule(folder.core, write, folder.nights).loop;
   ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   const waiting = pollSpans()[0];
@@ -172,7 +172,7 @@ test("waits 2 minutes on new files, imports them on the next poll, and stops whe
 test("nests the import's scan and readiness spans under the poll span", async ({ databaseUrl }) => {
   const { folder, write } = await polling(databaseUrl, 1);
 
-  const ingest = testIngestLoop(folder, write);
+  const ingest = new IngestModule(folder.core, write, folder.nights).loop;
   ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await ingest[Symbol.asyncDispose]();
@@ -201,7 +201,7 @@ test("returns `failed` while nights fail to import, and records last_success onc
   const { folder, write, setNow } = await polling(databaseUrl, 2, () => failing);
   await lastSuccess();
 
-  const ingest = testIngestLoop(folder, write);
+  const ingest = new IngestModule(folder.core, write, folder.nights).loop;
   ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await lastSuccess();
@@ -234,7 +234,7 @@ test("returns `skipped`, leaves the span status unset, and records no last_succe
   });
   await held.promise;
 
-  const ingest = testIngestLoop(folder, write);
+  const ingest = new IngestModule(folder.core, write, folder.nights).loop;
   ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   released.resolve(undefined);

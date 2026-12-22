@@ -18,6 +18,8 @@ import { StrWriter } from "./tables/write-str.ts";
  * calls `loop.start`, `importer.importFolder`, `rebuilder.run`, or `rebuildCommand.run`. The
  * caller builds and starts the `NightWorkers`, so a test can pass an object that computes nights in
  * the test's thread.
+ *
+ * `lockTimeout` sets how long the loop's rebuild waits for the advisory lock. Tests shorten it.
  */
 export class IngestModule {
   readonly importer: Importer;
@@ -29,6 +31,7 @@ export class IngestModule {
     core: Pick<CoreModule, "config" | "logger" | "clock" | "folder">,
     write: pg.Pool,
     nights: Pick<NightWorkers, "compute">,
+    lockTimeout?: Temporal.Duration,
   ) {
     const { config, logger, clock, folder } = core;
     const scanner = new FolderScanner(folder);
@@ -47,6 +50,7 @@ export class IngestModule {
       write,
       this.rebuilder,
       new Poller(logger, clock, write, this.importer),
+      lockTimeout,
     );
   }
 }

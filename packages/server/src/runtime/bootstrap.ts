@@ -20,49 +20,62 @@ import { ReadinessCheck, readServer } from "./startup.ts";
 export type Paths = { nightWorker: string; migrationsFolder: string; webRoot: string | undefined };
 
 /**
- * The constructor only builds the modules and the HTTP app. Disposing the server stops what
- * `start()` started, in the reverse order, and then closes the database pools.
+ * The modules that the `Server` constructor takes. `Server.fromConfig` builds them for production,
+ * and a test can build its own. `ingest` must write through `db`'s write pool.
+ */
+export type ServerParts = {
+  db: DbModule;
+  nightWorkers: Pick<NightWorkers, "start" | "warmUp" | "notReady"> & AsyncDisposable;
+  ingest: IngestModule;
+};
+
+/**
+ * The constructor builds the readiness check, the channels, and the HTTP app from `parts`. Disposing
+ * the server stops what `start()` started, in the reverse order, and then closes the database pools.
+ * The server disposes the modules in `parts`, so callers dispose only the server.
  */
 export class Server implements AsyncDisposable {
-  readonly core: CoreModule;
-  readonly db: DbModule;
-  readonly nightWorkers: NightWorkers;
-  readonly ingest: IngestModule;
   readonly app: Hono;
   private readonly resources = new AsyncDisposableStack();
 
   constructor(
-    config: Config,
-    private readonly paths: Paths,
+    readonly core: Pick<CoreModule, "config" | "logger" | "clock" | "folder">,
+    readonly parts: ServerParts,
+    private readonly paths: Pick<Paths, "webRoot">,
   ) {
-    this.core = new CoreModule(config);
-    this.db = this.resources.use(new DbModule(this.core, paths));
-    this.nightWorkers = this.resources.use(
-      new NightWorkers(config, this.core.logger, paths.nightWorker),
-    );
-    this.ingest = new IngestModule(this.core, this.db.write.pool, this.nightWorkers);
+    const { db, nightWorkers, ingest } = parts;
+
+    this.resources.use(db);
+    this.resources.use(nightWorkers);
 
     // Before `start()` runs, `ingest.loop` reports `rebuilding`.
     const readiness = new ReadinessCheck([
-      readServer(this.db, this.ingest.loop),
-      this.nightWorkers,
-      this.db.migrator,
-      this.ingest.loop,
+      readServer(db, ingest.loop),
+      nightWorkers,
+      db.migrator,
+      ingest.loop,
     ]);
     const shared = {
-      links: new LinksModule(this.core, this.db),
-      history: new HistoryModule(this.core, this.db),
-      notes: new NotesModule(this.core, this.db),
+      links: new LinksModule(core, db),
+      history: new HistoryModule(core, db),
+      notes: new NotesModule(core, db),
     };
 
     this.app = createApp(
-      this.core,
-      {
-        web: new WebChannel(this.core, this.db, shared),
-        mcp: new McpChannel(this.core, this.db, shared),
-      },
+      core,
+      { web: new WebChannel(core, db, shared), mcp: new McpChannel(core, db, shared) },
       { webRoot: paths.webRoot, readiness: async () => await readiness.check() },
     );
+  }
+
+  /** Builds the production modules from `config` and `paths`, and passes them to the constructor. */
+  static fromConfig(config: Config, paths: Paths): Server {
+    const core = new CoreModule(config);
+    const db = new DbModule(core, paths);
+    const nightWorkers = new NightWorkers(config, core.logger, paths.nightWorker);
+    const ingest = new IngestModule(core, db.write.pool, nightWorkers);
+
+    return new Server(core, { db, nightWorkers, ingest }, paths);
   }
 
   /**
@@ -72,6 +85,7 @@ export class Server implements AsyncDisposable {
    */
   start(): void {
     const { config, logger } = this.core;
+    const { db, nightWorkers, ingest } = this.parts;
 
     if (config.auth.mode === "none") {
       logger.warn("authentication is off, so every request acts as the configured local author");
@@ -81,9 +95,9 @@ export class Server implements AsyncDisposable {
       logger.info("no web build next to the server; serving the API only");
     }
 
-    this.nightWorkers.start();
+    nightWorkers.start();
     // warmUp logs its own failure, and /readyz reports it.
-    void this.nightWorkers.warmUp();
+    void nightWorkers.warmUp();
 
     const listener = serve({ fetch: this.app.fetch, port: config.port }, ({ port }) => {
       logger.info({ port }, "listening");
@@ -100,10 +114,10 @@ export class Server implements AsyncDisposable {
       });
     });
 
-    this.db.migrator.start();
-    this.resources.use(this.db.migrator);
-    this.ingest.loop.start();
-    this.resources.use(this.ingest.loop);
+    db.migrator.start();
+    this.resources.use(db.migrator);
+    ingest.loop.start();
+    this.resources.use(ingest.loop);
   }
 
   async [Symbol.asyncDispose](): Promise<void> {
