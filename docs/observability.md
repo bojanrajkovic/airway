@@ -118,7 +118,7 @@ For a key with a variable last part, such as `airway.skipped.<reason>`, the cons
 
 ### Worker traces
 
-Each night worker exports its own spans. Worker threads inherit the main thread's `--import` option, so every worker loads the same `instrument.js` preload.
+Each night worker exports its own spans. Worker threads inherit the main thread's `--import` option, so every worker loads the same `instrument.js` preload. In a worker, the preload registers only the Node runtime instrumentation, because the main thread handles every HTTP request and database query.
 
 - **Parent span.** `compute` opens a `NightWorkers.compute` span and puts its W3C `traceparent` in the task. The worker opens a `computeNight` span as that span's child, so a night's spans join the caller's trace.
 - **Propagator.** `OTEL_PROPAGATORS=none` makes the global propagator a no-op, so `currentTraceparent` and `contextOf` in `telemetry.ts` call `W3CTraceContextPropagator` directly.

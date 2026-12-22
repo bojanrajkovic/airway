@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { NightWorkers } from "../../../src/ingest/night/workers.ts";
@@ -141,7 +141,7 @@ export default async function () {
     expect((await ticks()) - before).toBeGreaterThan(5);
   });
 
-  it("computes a synthetic night in the bundled worker", async () => {
+  it("computes a synthetic night in a bundled worker that doesn't import pg or Drizzle", async () => {
     const synthetic = synthesizedNights([], 1);
     const [night] = nightTasks(synthetic);
 
@@ -150,7 +150,8 @@ export default async function () {
     }
 
     const core = folderCore(await writeFolder(synthetic.files));
-    const nights = startWorkers(await bundledWorker(), core);
+    const bundle = await bundledWorker();
+    const nights = startWorkers(bundle, core);
     await nights.warmUp();
     const outcome = await nights.compute(night);
 
@@ -160,6 +161,7 @@ export default async function () {
 
     const result = outcome.night;
 
+    expect(await readFile(bundle, "utf8")).not.toMatch(/(?:from|import) "(?:pg|drizzle-orm)[\/"]/v);
     expect(nights.notReady()).toEqual([]);
     expect(result.night.equals(night.night)).toBe(true);
     expect(result.scored.events).toHaveLength(

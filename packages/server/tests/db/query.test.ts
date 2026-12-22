@@ -6,6 +6,7 @@ import { ConnectionFailed, errorKind } from "../../src/db/query.ts";
 /** Builds the error that pg throws for a Postgres error with SQLSTATE `code`. */
 function databaseError(code: string): pg.DatabaseError {
   const error = new pg.DatabaseError("synthetic failure", 0, "error");
+  error.severity = "ERROR";
   error.code = code;
 
   return error;

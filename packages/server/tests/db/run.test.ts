@@ -12,6 +12,7 @@ import {
 /** Builds the error that pg throws for a Postgres error with `code`. */
 function databaseError(message: string, code: string): pg.DatabaseError {
   const error = new pg.DatabaseError(message, message.length, "error");
+  error.severity = "ERROR";
   error.code = code;
 
   return error;

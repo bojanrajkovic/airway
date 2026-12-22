@@ -115,6 +115,16 @@ export const views: sdkMetrics.ViewOptions[] = [
   },
 ];
 
+/**
+ * Loads node:http and pg with `require`. The instrumentations patch a module only when code calls
+ * `require` for it, and the bundle loads both modules with ESM imports.
+ */
+function requireInstrumented(): void {
+  const require = createRequire(import.meta.url);
+  require("node:http");
+  require("pg");
+}
+
 async function startSdk(): Promise<void> {
   // airway logs to stdout, not over OTLP.
   process.env["OTEL_LOGS_EXPORTER"] ??= "none";
@@ -130,14 +140,16 @@ async function startSdk(): Promise<void> {
       [ATTR_SERVICE_INSTANCE_ID]: serviceInstanceId(),
     }),
     views,
-    instrumentations: await instrumentations(),
+    // The main thread handles every HTTP request and database query, so a worker needs only the
+    // runtime metrics.
+    instrumentations: isMainThread ? await instrumentations() : [new RuntimeNodeInstrumentation()],
   });
   started.start();
-  // The instrumentations patch node:http and pg when something requires them. The bundle imports
-  // them as ESM, which require hooks never see, so require them here.
-  const require = createRequire(import.meta.url);
-  require("node:http");
-  require("pg");
+
+  if (isMainThread) {
+    requireInstrumented();
+  }
+
   // The exporters' timers don't hold the process open, so the event loop empties once main.ts has
   // closed everything else. Flush at that point, because every span has ended.
   process.once("beforeExit", () => {

@@ -1,7 +1,6 @@
 // Classifies the errors that pg and Drizzle throw.
-import { DrizzleQueryError } from "drizzle-orm/errors";
-import pg from "pg";
-import { driverError } from "./failure.ts";
+import type pg from "pg";
+import { driverError, isDatabaseError, isDrizzleQueryError } from "./failure.ts";
 
 /** Matches a client or a pool. Both run each statement on one connection. */
 export type Queryable = Pick<pg.ClientBase, "query">;
@@ -87,10 +86,9 @@ export function errorKind(error: unknown): string {
     return typeof cause;
   }
 
-  const unavailable =
-    cause instanceof pg.DatabaseError
-      ? UNAVAILABLE.test(cause.code ?? "")
-      : (error instanceof DrizzleQueryError && isPlainError(cause)) || isSocketError(cause);
+  const unavailable = isDatabaseError(cause)
+    ? UNAVAILABLE.test(cause.code ?? "")
+    : (isDrizzleQueryError(error) && isPlainError(cause)) || isSocketError(cause);
 
   return unavailable ? "unavailable" : cause.constructor.name;
 }

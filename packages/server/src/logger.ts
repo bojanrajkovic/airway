@@ -1,16 +1,14 @@
 import { isSpanContextValid, trace } from "@opentelemetry/api";
-import { DrizzleQueryError } from "drizzle-orm/errors";
-import pg from "pg";
 import { pino, stdSerializers, type DestinationStream, type Logger } from "pino";
 import type { LogLevel } from "./config.ts";
-import { databaseFailure } from "./db/failure.ts";
+import { databaseFailure, isDatabaseError, isDrizzleQueryError } from "./db/failure.ts";
 
 export type { Logger };
 
 // Serializes a thrown error, which code logs under `err`. For a pg or Drizzle error, calls
 // `databaseFailure`, because Drizzle's message and Postgres's `detail` include the row's values.
 const thrown = (error: unknown): unknown => {
-  if (error instanceof pg.DatabaseError || error instanceof DrizzleQueryError) {
+  if (isDatabaseError(error) || isDrizzleQueryError(error)) {
     return databaseFailure(error);
   }
 

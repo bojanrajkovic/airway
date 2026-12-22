@@ -37,6 +37,7 @@ describe("createLogger", () => {
   });
 
   const rejected = Object.assign(new DatabaseError("violates a check constraint", 0, "error"), {
+    severity: "ERROR",
     code: "23514",
     constraint: "notes_body",
     detail: "Failing row contains (synthetic body).",
