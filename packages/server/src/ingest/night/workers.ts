@@ -7,23 +7,23 @@ import { ATTR_AIRWAY_NIGHT } from "../../attributes.ts";
 import type { Config } from "../../config.ts";
 import type { Logger } from "../../logger.ts";
 import { currentSpan, currentTraceparent, Traced } from "../../telemetry.ts";
-import type { EdfFileError } from "../files/edf.ts";
 import { IngestMetrics } from "../metrics.ts";
-import { decodeNight, encodeTask, type NightResult, type NightWire } from "./night.ts";
+import {
+  decodeNight,
+  encodeTask,
+  type ComputeNightError,
+  type NightResult,
+  type NightWire,
+} from "./night.ts";
 import type { WorkerData, WorkerMessage } from "./night-worker.ts";
 import type { NightFiles } from "./segments.ts";
 
-/** The reason that /readyz reports until the pool's warm-up succeeds. */
-export type NightPoolNotReady = { kind: "night_pool_not_ready" };
-
-/**
- * Resolves to a step's `EdfFileError`, or to `worker_failed` when a worker crashed or couldn't load.
- */
-export type NightPoolError = EdfFileError | { kind: "worker_failed"; cause: unknown };
+/** The reason that /readyz reports until the warm-up succeeds. */
+export type NightWorkersNotReady = { kind: "night_workers_not_ready" };
 
 type Workers = Piscina<WorkerMessage, "ready" | NightWire>;
 
-const workerFailed = (cause: unknown): NightPoolError => ({ kind: "worker_failed", cause });
+const workerFailed = (cause: unknown): ComputeNightError => ({ kind: "worker_failed", cause });
 
 /**
  * Computes nights in a pool of up to `config.ingestWorkers` threads, each of which runs the worker
@@ -33,7 +33,7 @@ const workerFailed = (cause: unknown): NightPoolError => ({ kind: "worker_failed
  * exporting. The pool lowers their priority, so the main thread's requests run first when the CPUs
  * are busy.
  */
-export class NightPool implements AsyncDisposable {
+export class NightWorkers implements AsyncDisposable {
   private readonly log: Logger;
   private readonly metrics = new IngestMetrics();
   private workers: Workers | undefined = undefined;
@@ -44,15 +44,15 @@ export class NightPool implements AsyncDisposable {
     logger: Logger,
     private readonly filename: string,
   ) {
-    this.log = logger.child({ module: "NightPool" });
+    this.log = logger.child({ module: "NightWorkers" });
   }
 
-  /** Returns `night_pool_not_ready` until a worker returns `"ready"` for the warm-up. */
-  notReady(): NightPoolNotReady[] {
-    return this.warm ? [] : [{ kind: "night_pool_not_ready" }];
+  /** Returns `night_workers_not_ready` until a worker returns `"ready"` for the warm-up. */
+  notReady(): NightWorkersNotReady[] {
+    return this.warm ? [] : [{ kind: "night_workers_not_ready" }];
   }
 
-  /** Starts the pool's first thread. */
+  /** Starts the first worker thread. */
   start(): void {
     const workerData: WorkerData = { config: transformer.serialize(this.config) };
     const workers: Workers = new Piscina({
@@ -77,7 +77,7 @@ export class NightPool implements AsyncDisposable {
 
   /**
    * Runs a warm-up task, which checks that a worker loads. On failure, it logs the error, and
-   * `notReady()` keeps returning `night_pool_not_ready`.
+   * `notReady()` keeps returning `night_workers_not_ready`.
    */
   async warmUp(): Promise<void> {
     await this.send({ kind: "warm_up" }).match(
@@ -92,7 +92,7 @@ export class NightPool implements AsyncDisposable {
 
   /** Computes one night in a worker and records its metrics. */
   @Traced()
-  run(task: NightFiles): ResultAsync<NightResult, NightPoolError> {
+  compute(task: NightFiles): ResultAsync<NightResult, ComputeNightError> {
     currentSpan().setAttribute(ATTR_AIRWAY_NIGHT, task.night.toString());
     const started = performance.now();
     const message: WorkerMessage = {
@@ -104,7 +104,7 @@ export class NightPool implements AsyncDisposable {
     const elapsed = (): number => (performance.now() - started) / 1000;
 
     return this.send(message)
-      .andThen((answer): Result<NightResult, NightPoolError> =>
+      .andThen((answer): Result<NightResult, ComputeNightError> =>
         answer === "ready"
           ? err(workerFailed(new Error('the worker returned "ready" for a night task')))
           : decodeNight(answer),
@@ -123,9 +123,9 @@ export class NightPool implements AsyncDisposable {
 
   // Sends `message` to a worker. Before `start()`, it returns `worker_failed`, the same error as for
   // a crashed worker.
-  private send(message: WorkerMessage): ResultAsync<"ready" | NightWire, NightPoolError> {
+  private send(message: WorkerMessage): ResultAsync<"ready" | NightWire, ComputeNightError> {
     return ResultAsync.fromPromise(
-      this.workers?.run(message) ?? Promise.reject(new Error("the night pool hasn't started")),
+      this.workers?.run(message) ?? Promise.reject(new Error("the night workers haven't started")),
       workerFailed,
     );
   }

@@ -44,7 +44,7 @@ async function points(name: string): Promise<Point[]> {
 describe("the night worker", () => {
   it("opens the computeNight span as a child of the caller's span", async () => {
     const core = folderCore(await writeFolder(synthetic.files));
-    const parent = trace.getTracer("test").startSpan("NightPool.run");
+    const parent = trace.getTracer("test").startSpan("NightWorkers.compute");
     const traceparent = context.with(trace.setSpan(context.active(), parent), currentTraceparent);
     parent.end();
 

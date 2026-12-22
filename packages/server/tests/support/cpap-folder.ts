@@ -32,9 +32,10 @@ import {
 import { readStr } from "../../src/ingest/files/str.ts";
 import { createLogger, type Logger } from "../../src/logger.ts";
 import { nightFileKind, ROOT_FILES } from "../../src/ingest/files/scan.ts";
+import type { NightWorkers } from "../../src/ingest/night/workers.ts";
 import type { FileStates, RejectedFile } from "../../src/ingest/files/versions.ts";
 import { withClient } from "@airway/testing/postgres";
-import { noNightPool, testCore, type TestCore, type TestNightPool } from "./core.ts";
+import { testCore, type TestCore } from "./core.ts";
 
 /**
  * Returns the files of a synthetic CPAP data folder. The folder has `nights` plain nights from seed 3,
@@ -231,19 +232,18 @@ export const breathReader = (core: FolderReader): BreathReader =>
   new BreathReader(new EdfFiles(core.folder, core.logger));
 
 /**
- * Returns a night pool that computes each night of `core`'s folder in the test's thread. It builds
- * the same classes that a worker thread builds, and fails every night for which `fails` returns
- * true. It reports `night_pool_not_ready`.
+ * Returns a stand-in for `NightWorkers` that computes each night of `core`'s folder in the test's
+ * thread. It builds the same classes that a worker thread builds. Its `compute` returns
+ * `worker_failed` when `fails` returns true for the night.
  */
-export function inThreadNightPool(
+export function inThreadNights(
   core: FolderReader,
   fails: (night: Temporal.PlainDate) => boolean = () => false,
-): TestNightPool {
+): Pick<NightWorkers, "compute"> {
   const computation = computationFor(core);
 
   return {
-    ...noNightPool,
-    run: (task) =>
+    compute: (task) =>
       fails(task.night)
         ? errAsync({ kind: "worker_failed", cause: new Error("synthetic failure") })
         : computation.compute(task),
@@ -251,15 +251,15 @@ export function inThreadNightPool(
 }
 
 /**
- * Holds a test core that reads a synthetic folder, and a night pool that computes the folder's
- * nights.
+ * Pairs a test core that reads a synthetic folder with a stand-in for `NightWorkers` that computes
+ * the folder's nights.
  */
-export type FolderImport = { core: TestCore; nightPool: TestNightPool };
+export type FolderImport = { core: TestCore; nights: Pick<NightWorkers, "compute"> };
 
 /**
- * Writes `files` to a new folder and returns a core and a night pool for importing it. The core's
- * clock runs 3 minutes ahead of the system clock, so every file has already passed the 2-minute
- * wait. The night pool is `inThreadNightPool(core, fails)`.
+ * Writes `files` to a new folder and returns a `FolderImport` for that folder. The core's clock runs
+ * 3 minutes ahead of the system clock, so every file has already passed the 2-minute wait. A night
+ * for which `fails` returns true fails to compute.
  */
 export async function folderImport(
   files: readonly CpapFile[],
@@ -269,7 +269,7 @@ export async function folderImport(
     clock: () => Temporal.Now.instant().add({ minutes: 3 }),
   });
 
-  return { core, nightPool: inThreadNightPool(core, fails) };
+  return { core, nights: inThreadNights(core, fails) };
 }
 
 /** Pairs a logger with the parsed JSON of each line it has written. */

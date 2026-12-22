@@ -33,6 +33,9 @@ export type NightResult = {
   steps: Record<NightStep, number>;
 };
 
+/** Says why a night couldn't be computed. Either a file read failed or the worker thread failed. */
+export type ComputeNightError = EdfFileError | { kind: "worker_failed"; cause: unknown };
+
 /**
  * Returns a check for every BRP, PLD, and EVE file in `task`, taken from `read` by path. A file
  * missing from `read`, such as a header-only BRP or a PLD outside every segment, is `unchecked`,

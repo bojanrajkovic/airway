@@ -28,15 +28,15 @@ function poolFor(databaseUrl: string): pg.Pool {
 }
 
 /**
- * Builds an `IngestModule` from `core` and `nightPool`, and runs one import pass with its importer.
+ * Builds an `IngestModule` from `core` and `nights`, and runs one import pass with its importer.
  */
 const importFolder = (
-  { core, nightPool }: FolderImport,
+  { core, nights }: FolderImport,
   target: ImportTarget,
   state: ImportState,
   metrics: ImportMetrics,
 ): ReturnType<Importer["importFolder"]> =>
-  new IngestModule(core, target.pool, nightPool).importer.importFolder(
+  new IngestModule(core, target.pool, nights).importer.importFolder(
     target,
     state,
     metrics,
@@ -288,9 +288,8 @@ test("keeps at most two nights per worker computing or waiting for a write", asy
   const committedAtStart: number[] = [];
   const folder = {
     ...base,
-    nightPool: {
-      ...base.nightPool,
-      run: (task: Parameters<typeof base.nightPool.run>[0]) => {
+    nights: {
+      compute: (task: Parameters<typeof base.nights.compute>[0]) => {
         committedAtStart.push(-1);
         const slot = committedAtStart.length - 1;
 
@@ -298,7 +297,7 @@ test("keeps at most two nights per worker computing or waiting for a write", asy
           count(counter, "nights").then((n) => {
             committedAtStart[slot] = n;
           }),
-        ).andThen(() => base.nightPool.run(task));
+        ).andThen(() => base.nights.compute(task));
       },
     },
   };

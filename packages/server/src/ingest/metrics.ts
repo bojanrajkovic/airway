@@ -12,8 +12,7 @@ import {
   ATTR_OUTCOME,
 } from "../attributes.ts";
 import { CounterMetric, GaugeMetric, HistogramMetric } from "../metrics.ts";
-import { NightStep, type NightResult } from "./night/night.ts";
-import type { NightPoolError } from "./night/pool.ts";
+import { NightStep, type ComputeNightError, type NightResult } from "./night/night.ts";
 import type { NightFiles } from "./night/segments.ts";
 import type { ReadyFile } from "./files/versions.ts";
 
@@ -76,7 +75,7 @@ export class IngestMetrics {
     unit: "s",
   });
 
-  /** Records a night that `run` computed in `seconds`. */
+  /** Records a night that succeeded after `seconds`. */
   succeeded(task: NightFiles, night: NightResult, seconds: number): void {
     const rows = {
       segments: night.segments.segments.length,
@@ -113,7 +112,7 @@ export class IngestMetrics {
    * Records a night that failed after `seconds`. If a file read failed, it also counts one read
    * error for that file's kind.
    */
-  failed(task: NightFiles, error: NightPoolError, seconds: number): void {
+  failed(task: NightFiles, error: ComputeNightError, seconds: number): void {
     const failedFile =
       error.kind === "worker_failed"
         ? undefined

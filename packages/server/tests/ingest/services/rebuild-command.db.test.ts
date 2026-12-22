@@ -20,12 +20,11 @@ const lockTimeout = Temporal.Duration.from({ seconds: 1 });
 
 /** Builds an `IngestModule` from `folder` and the `write` pool, and runs its rebuild command. */
 const runRebuildCommand = async (
-  { core, nightPool }: FolderImport,
+  { core, nights }: FolderImport,
   write: pg.Pool,
   argv: string[],
   options: { lockTimeout: Temporal.Duration },
-): Promise<number> =>
-  await new IngestModule(core, write, nightPool).rebuildCommand.run(argv, options);
+): Promise<number> => await new IngestModule(core, write, nights).rebuildCommand.run(argv, options);
 
 /** Holds a synthetic folder's import, the write pool, and the lines that the core's logger writes. */
 type Command = { folder: FolderImport; write: pg.Pool; lines: Record<string, unknown>[] };

@@ -7,7 +7,7 @@ import { DbModule } from "../db/module.ts";
 import { HistoryModule } from "../history/module.ts";
 import { createApp } from "../http/app.ts";
 import { IngestModule } from "../ingest/module.ts";
-import { NightPool } from "../ingest/night/pool.ts";
+import { NightWorkers } from "../ingest/night/workers.ts";
 import { LinksModule } from "../links/module.ts";
 import { NotesModule } from "../notes/module.ts";
 import { ChannelModule } from "./channel.ts";
@@ -28,7 +28,7 @@ export type Paths = { nightWorker: string; migrationsFolder: string; webRoot: st
 export class Server implements AsyncDisposable {
   readonly core: CoreModule;
   readonly db: DbModule;
-  readonly nightPool: NightPool;
+  readonly nightWorkers: NightWorkers;
   readonly ingest: IngestModule;
   readonly app: Hono;
   private readonly resources = new AsyncDisposableStack();
@@ -39,13 +39,15 @@ export class Server implements AsyncDisposable {
   ) {
     this.core = new CoreModule(config);
     this.db = this.resources.use(new DbModule(this.core, paths));
-    this.nightPool = this.resources.use(new NightPool(config, this.core.logger, paths.nightWorker));
-    this.ingest = new IngestModule(this.core, this.db.pools.write.pool, this.nightPool);
+    this.nightWorkers = this.resources.use(
+      new NightWorkers(config, this.core.logger, paths.nightWorker),
+    );
+    this.ingest = new IngestModule(this.core, this.db.pools.write.pool, this.nightWorkers);
 
     // Before `start()` runs, `ingest.loop` reports `rebuilding`.
     const readiness = new ReadinessCheck([
       this.db,
-      this.nightPool,
+      this.nightWorkers,
       this.db.migrator,
       this.ingest.loop,
     ]);
@@ -69,7 +71,7 @@ export class Server implements AsyncDisposable {
   }
 
   /**
-   * Starts the night pool, the listener, the notes migrations, and ingest, in that order. The
+   * Starts the night workers, the listener, the notes migrations, and ingest, in that order. The
    * migrations and ingest run in the background, so the listener responds to /healthz while they run.
    * They run at the same time, because derived doesn't depend on notes.
    */
@@ -84,9 +86,9 @@ export class Server implements AsyncDisposable {
       logger.info("no web build next to the server; serving the API only");
     }
 
-    this.nightPool.start();
+    this.nightWorkers.start();
     // warmUp logs its own failure, and /readyz reports it.
-    void this.nightPool.warmUp();
+    void this.nightWorkers.warmUp();
 
     const listener = serve({ fetch: this.app.fetch, port: config.port }, ({ port }) => {
       logger.info({ port }, "listening");
@@ -116,7 +118,7 @@ export class Server implements AsyncDisposable {
 
 /**
  * Runs `main.js rebuild` with `args` and resolves to the process's exit code. It builds the same
- * modules as the server and starts only the night pool.
+ * modules as the server and starts only the night workers.
  */
 export async function runRebuild(
   config: Config,
@@ -128,11 +130,11 @@ export async function runRebuild(
 
   try {
     const db = resources.use(new DbModule(core, paths));
-    const nightPool = resources.use(new NightPool(config, core.logger, paths.nightWorker));
+    const nightWorkers = resources.use(new NightWorkers(config, core.logger, paths.nightWorker));
 
-    nightPool.start();
+    nightWorkers.start();
 
-    return await new IngestModule(core, db.pools.write.pool, nightPool).rebuildCommand.run(args);
+    return await new IngestModule(core, db.pools.write.pool, nightWorkers).rebuildCommand.run(args);
   } finally {
     await resources.disposeAsync();
   }

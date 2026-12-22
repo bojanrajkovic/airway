@@ -166,7 +166,7 @@ Each spec covers one area of the app:
 
 `pnpm check:real` rebuilds derived from your real CPAP data folder and compares the counts with the ones saved from an earlier run. Run it before any ingest change merges, because real folders contain files and values that the synthetic folders lack. CI skips it. Its output contains only counts.
 
-It reads settings from `.env` and then `.env.example`, as `pnpm dev` does. Set `AIRWAY_CPAP_DATA_PATH`, the patient, and the time zone in `.env`. It needs Postgres running from `pnpm db:up`. It rebuilds into a throwaway database and drops that database afterward. The test computes nights in its own thread instead of the worker pool, so a large folder takes a few minutes.
+It reads settings from `.env` and then `.env.example`, as `pnpm dev` does. Set `AIRWAY_CPAP_DATA_PATH`, the patient, and the time zone in `.env`. It needs Postgres running from `pnpm db:up`. It rebuilds into a throwaway database and drops that database afterward. The test computes nights in its own thread instead of in worker threads, so a large folder takes a few minutes.
 
 ```sh
 pnpm db:up

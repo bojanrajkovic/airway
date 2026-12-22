@@ -27,8 +27,8 @@ afterEach(() => {
 type Fresh = { folder: FolderImport; pools: Pools };
 
 /**
- * Drops every schema that startup creates. Returns the server's pools and the import of a
- * 2-night synthetic folder whose night pool reports ready.
+ * Drops every schema that startup creates. Returns the server's pools and a `FolderImport` for
+ * a 2-night synthetic folder.
  */
 async function fresh(databaseUrl: string): Promise<Fresh> {
   await withClient(databaseUrl, async (client) => {
@@ -37,13 +37,13 @@ async function fresh(databaseUrl: string): Promise<Fresh> {
     );
   });
 
-  const base = await folderImport(syntheticFolder(2));
+  const folder = await folderImport(syntheticFolder(2));
   const db = poolsForFakeTimers(databaseUrl);
   onTestFinished(async () => {
     await db[Symbol.asyncDispose]();
   });
 
-  return { folder: { ...base, nightPool: { ...base.nightPool, notReady: () => [] } }, pools: db };
+  return { folder, pools: db };
 }
 
 /** Starts the server's startup work and returns a function that fetches `path` from its app. */
@@ -61,7 +61,6 @@ function started(
   });
   const readiness = new ReadinessCheck([
     { notReady: async () => await databaseReasons(pools.api) },
-    folder.nightPool,
     migrator,
     ingest,
   ]);
