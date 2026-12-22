@@ -26,39 +26,25 @@ You need [mise](https://mise.jdx.dev) and a container runtime, [Podman](https://
 
 `pnpm dev`, `pnpm synth`, and the image build compile TypeScript into bundles with rolldown, and Node runs only the bundles, so code can use any TypeScript syntax, including enums and parameter properties.
 
-## Classes
-
-Declare a class's private members with TypeScript's `private` modifier instead of a `#` prefix. When a constructor parameter becomes a field with the same type, declare it as a parameter property: `constructor(private readonly runner: QueryRunner) {}`. A parameter property can't declare a `#` field, so `private` gives every private member the same syntax.
-
-End a class's name with its role. A `Service` runs a query or writes data for the API, and a `Store`, such as `HistoryStore`, saves and reads the rows of its own table. Name an ingest class for what it does instead.
-
 ## Workspace
 
-airway is a pnpm workspace. Each package lives in `packages/<name>/`, is private, and has the same version as every other package. Create a package only when you have code to put in it.
+airway is a pnpm workspace. To add a package, copy `package.json`, `tsconfig.json`, and `tests/tsconfig.json` from an existing package that runs where yours will. Copy from `derived` for the server, `web` for the browser, or `contract` for both.
 
-A new package needs:
+An arrow points from a package to one that it imports:
 
-1. `package.json` with `"private": true`, the shared version, `"type": "module"`, and `"exports": { "./*": "./src/*.ts" }`. Other packages then import `@airway/<name>/<file>`, which resolves to `src/<file>.ts`.
-2. `tsconfig.json` that includes only `src` and sets up the platform the package runs on.
+```mermaid
+flowchart TD
+  web["web: the web app"] --> contract & edf
+  server["server: the API, MCP, and ingest"] --> contract & derived & edf
+  synthetic["synthetic: the generator for synthetic CPAP data"] --> contract & derived & edf
+  derived["derived: the SQL and functions that create and fill the derived tables"] --> contract
+  contract["contract: types and logic that the server and the web app share"] --> edf
+  edf["edf: the reader and writer for EDF files"]
+```
 
-   | The package runs in | `extends` | Also set |
-   |---|---|---|
-   | The server, or only in tests | `["@tsconfig/node/tsconfig.json", "../../tsconfig.base.json"]` | |
-   | The browser | `"../../tsconfig.base.json"` | `"lib": ["ESNext", "DOM", "DOM.Iterable"]`, `"types": []` |
-   | Both | `"../../tsconfig.base.json"` | `"lib": ["ESNext"]`, `"types": []` |
-
-   With `"types": []` and no DOM in `lib`, code that uses `node:fs` or `window` fails to compile. `@airway/contract` adds DOM for `TextEncoder`, which browsers and Node both have, so `window` compiles there. `@airway/edf` runs in both places but extends the Node config, so the compiler accepts `node:fs` there.
-3. `src/` for the code.
-4. `tests/` for its tests, mirroring `src/`, with a `tests/tsconfig.json` that extends `../tsconfig.json`, includes `.`, and sets `"types": ["node"]` if the package's own config doesn't. [Testing](testing.md) covers where tests go.
-5. A `typecheck` script: `tsc --project . && tsc --project tests`. `pnpm typecheck` runs it in every package.
-
-`@airway/testing` holds test helpers that more than one package uses. It never ships in the image. A package that uses it lists `"@airway/testing": "workspace:*"` in its `devDependencies`.
-
-`@airway/edf` parses and writes the bytes of the card's EDF files. `@airway/contract` imports its list of AirSense signals to get the units of the dataset columns, so `@airway/edf` can't import `@airway/contract`.
-
-`@airway/derived` contains the SQL that creates and fills the derived tables, and the functions that compute their rows. The server and `@airway/synthetic` both import it. It's a separate package because `@airway/synthetic` can't import the server. The enums for the tables' text columns are in `@airway/contract/derived/values`, because the web app and the dataset registry use them too.
-
-`@airway/synthetic` generates the synthetic CPAP data that tests and local development use ([Synthetic data](synthetic-data.md)). Like `@airway/testing`, only tests and scripts import it, so it never ships in the image.
+- `contract` reads the units of the dataset columns from the list of AirSense signals in `edf`, so `edf` can't import `contract`.
+- `derived` is separate from the server so that `synthetic` can fill the derived tables without importing the server.
+- `testing` contains the test helpers that several packages share. Only tests and scripts import `testing` and `synthetic`, so the image build leaves both out.
 
 ## Dependencies
 
