@@ -5,9 +5,9 @@ export const driverError = (error: unknown): unknown =>
   error instanceof DrizzleQueryError ? error.cause : error;
 
 /**
- * Serializes the error of a failed database statement for a log line, as its name, code,
- * constraint, and message. Drizzle's message and Postgres's `detail` both include the row's values,
- * so the log omits them.
+ * Returns the name, code, constraint, and message to log for the error from a failed database
+ * statement. The result omits Drizzle's message and Postgres's `detail`, because both include the
+ * row's values.
  */
 export function databaseFailure(error: unknown): object {
   const cause = driverError(error);

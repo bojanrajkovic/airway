@@ -7,7 +7,7 @@ const wrapped = (cause: Error): DrizzleQueryError =>
   new DrizzleQueryError("insert into notes", ["synthetic body"], cause);
 
 describe("databaseFailure", () => {
-  it("leaves out the row's values when Postgres refuses a row", () => {
+  it("omits the row's values when Postgres rejects a row", () => {
     const cause = Object.assign(new DatabaseError("violates a check constraint", 0, "error"), {
       code: "23514",
       constraint: "notes_body",
@@ -22,7 +22,7 @@ describe("databaseFailure", () => {
     });
   });
 
-  it("keeps the code and message of a connection error, whether or not Drizzle wrapped it", () => {
+  it("returns the code and message of a connection error, whether or not Drizzle wrapped it", () => {
     const cause = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:5432"), {
       code: "ECONNREFUSED",
     });
