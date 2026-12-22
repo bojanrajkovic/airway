@@ -11,7 +11,7 @@ import { IngestMetrics } from "../metrics.ts";
 import {
   decodeNight,
   encodeTask,
-  type NightError,
+  type ComputeNightError,
   type NightResult,
   type NightWire,
 } from "./night.ts";
@@ -23,7 +23,7 @@ export type NightWorkersNotReady = { kind: "night_workers_not_ready" };
 
 type Workers = Piscina<WorkerMessage, "ready" | NightWire>;
 
-const workerFailed = (cause: unknown): NightError => ({ kind: "worker_failed", cause });
+const workerFailed = (cause: unknown): ComputeNightError => ({ kind: "worker_failed", cause });
 
 /**
  * Computes nights in a pool of up to `config.ingestWorkers` threads, each of which runs the worker
@@ -92,7 +92,7 @@ export class NightWorkers implements AsyncDisposable {
 
   /** Computes one night in a worker and records its metrics. */
   @Traced()
-  compute(task: NightFiles): ResultAsync<NightResult, NightError> {
+  compute(task: NightFiles): ResultAsync<NightResult, ComputeNightError> {
     currentSpan().setAttribute(ATTR_AIRWAY_NIGHT, task.night.toString());
     const started = performance.now();
     const message: WorkerMessage = {
@@ -104,7 +104,7 @@ export class NightWorkers implements AsyncDisposable {
     const elapsed = (): number => (performance.now() - started) / 1000;
 
     return this.send(message)
-      .andThen((answer): Result<NightResult, NightError> =>
+      .andThen((answer): Result<NightResult, ComputeNightError> =>
         answer === "ready"
           ? err(workerFailed(new Error('the worker returned "ready" for a night task')))
           : decodeNight(answer),
@@ -123,7 +123,7 @@ export class NightWorkers implements AsyncDisposable {
 
   // Sends `message` to a worker. Before `start()`, it returns `worker_failed`, the same error as for
   // a crashed worker.
-  private send(message: WorkerMessage): ResultAsync<"ready" | NightWire, NightError> {
+  private send(message: WorkerMessage): ResultAsync<"ready" | NightWire, ComputeNightError> {
     return ResultAsync.fromPromise(
       this.workers?.run(message) ?? Promise.reject(new Error("the night workers haven't started")),
       workerFailed,

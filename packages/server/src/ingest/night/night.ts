@@ -34,7 +34,7 @@ export type NightResult = {
 };
 
 /** Says why a night couldn't be computed. Either a file read failed or the worker thread failed. */
-export type NightError = EdfFileError | { kind: "worker_failed"; cause: unknown };
+export type ComputeNightError = EdfFileError | { kind: "worker_failed"; cause: unknown };
 
 /**
  * Returns a check for every BRP, PLD, and EVE file in `task`, taken from `read` by path. A file

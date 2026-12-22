@@ -19,7 +19,7 @@ import { currentSpan, Traced } from "../../telemetry.ts";
 import type { EdfFileError } from "../files/edf.ts";
 import type { Identification, ReadIdentificationError } from "../files/identification.ts";
 import { timed, WriteKind, type ImportMetrics, type Outcome } from "../metrics.ts";
-import type { NightError, NightResult } from "../night/night.ts";
+import type { ComputeNightError, NightResult } from "../night/night.ts";
 import { planNights, planTasks, type NightPlan } from "../night/planner.ts";
 import type { NightWorkers } from "../night/workers.ts";
 import type { SeenFile } from "../files/readiness.ts";
@@ -90,7 +90,7 @@ export type LoadedNights =
   | { kind: "loaded"; planned: Planned; tasks: number; outcomes: NightOutcomes };
 
 /** Pairs a night's task with its pending result from the night workers. */
-type ComputingNight = { task: NightFiles; result: ResultAsync<NightResult, NightError> };
+type ComputingNight = { task: NightFiles; result: ResultAsync<NightResult, ComputeNightError> };
 
 // A full rebuild loads its nights about 5 s faster on 4 write connections than on 2. Writing on 6
 // takes as long as on 4, because the main thread, which encodes the rows, is then the bottleneck.
