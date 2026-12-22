@@ -1,5 +1,3 @@
-// The web app imports these values, so keep drizzle imports out of this file.
-
 /** A note's body can be at most this many characters long. */
 export const MAX_BODY_LENGTH = 32_000;
 

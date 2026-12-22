@@ -1,7 +1,7 @@
 import { agentResult } from "@airway/contract/api/agent";
 import type { Note } from "@airway/contract/api/procedures";
 import { Channel, type Author } from "@airway/contract/author";
-import type { ListNotes } from "@airway/contract/notes/api";
+import type { ListNotes } from "@airway/contract/notes/inputs";
 import { DatePrecision, NoteCategory } from "@airway/contract/notes/values";
 import type { Client } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";

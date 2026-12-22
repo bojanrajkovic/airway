@@ -1,13 +1,13 @@
 import { Writable } from "node:stream";
 import { Channel, type Author } from "@airway/contract/author";
-import type { AddNote } from "@airway/contract/notes/api";
-import { notes as notesTable } from "@airway/contract/notes/schema";
+import type { AddNote } from "@airway/contract/notes/inputs";
 import { DatePrecision, MAX_BODY_LENGTH, NoteCategory } from "@airway/contract/notes/values";
 import { test } from "@airway/testing/postgres";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { pino, type Logger } from "pino";
 import { describe, expect } from "vitest";
 import { NotesService } from "../../src/notes/notes-service.ts";
+import { notes as notesTable } from "../../src/notes/schema.ts";
 import { notesPools } from "../support/notes.ts";
 
 const SAM: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Web };

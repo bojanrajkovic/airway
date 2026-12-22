@@ -1,4 +1,4 @@
-import { AddNote, ListNotes, NoteId, UpdateNote } from "@airway/contract/notes/api";
+import { AddNote, ListNotes, NoteId, UpdateNote } from "@airway/contract/notes/inputs";
 import type { TRPC_ERROR_CODE_KEY } from "@trpc/server";
 import type { NoteError } from "../../notes/notes-service.ts";
 import { toTRPC } from "../errors.ts";

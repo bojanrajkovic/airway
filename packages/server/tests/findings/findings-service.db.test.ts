@@ -1,5 +1,4 @@
 import { Channel, type Author } from "@airway/contract/author";
-import { findings as findingsTable, findingSnapshots, notes } from "@airway/contract/notes/schema";
 import { NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
 import { DERIVED_VERSION } from "@airway/derived/ddl";
@@ -13,6 +12,7 @@ import { pino } from "pino";
 import { describe, expect } from "vitest";
 import { FindingsService, SQL_QUERY_MESSAGE } from "../../src/findings/findings-service.ts";
 import { LinkStore } from "../../src/links/link-store.ts";
+import { findings as findingsTable, findingSnapshots, notes } from "../../src/notes/schema.ts";
 import { QueryService } from "../../src/query/query-service.ts";
 import { QueryRunner } from "../../src/query/run.ts";
 import { notesPools } from "../support/notes.ts";

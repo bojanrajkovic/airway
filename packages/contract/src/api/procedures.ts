@@ -1,12 +1,13 @@
 import { z } from "zod";
-import type { Author } from "../author.ts";
+import type { Author, Channel } from "../author.ts";
 import { Instant, PlainDate } from "../dates.ts";
-import { ShortCode } from "../notes/api.ts";
-import type { notes, SnapshotResult } from "../notes/schema.ts";
+import { ShortCode } from "../notes/inputs.ts";
+import type { DatePrecision, NoteCategory } from "../notes/values.ts";
 import type { ShortLinkTarget } from "../query/short-code.ts";
 import { granularityOf, querySpec } from "../query/spec.ts";
 import { DATASETS } from "../registry/datasets.ts";
 import { Granularity } from "../registry/define.ts";
+import type { AgentResult } from "./agent.ts";
 import type { Cell, ResultColumn } from "./query.ts";
 
 // Accepts every type in `Cell`, so a client can send a group's breakdown values back unchanged.
@@ -106,8 +107,38 @@ export type BucketRows = {
   truncated: boolean;
 };
 
-/** Resolves to a row of the `notes` table, which includes the note's author. */
-export type Note = typeof notes.$inferSelect;
+/**
+ * Describes a note as the server sends it. When `lastNight` is null, the note covers only
+ * `firstNight`, or only the month or year that starts on `firstNight`. `updatedAt`,
+ * `updatedByEmail`, and `updatedByName` are null until someone edits the note.
+ */
+export type Note = {
+  id: number;
+  firstNight: Temporal.PlainDate;
+  lastNight: Temporal.PlainDate | null;
+  datePrecision: DatePrecision;
+  startsAt: Temporal.Instant | null;
+  endsAt: Temporal.Instant | null;
+  category: NoteCategory;
+  body: string;
+  authorEmail: string;
+  authorName: string;
+  authorChannel: Channel;
+  createdAt: Temporal.Instant;
+  updatedAt: Temporal.Instant | null;
+  updatedByEmail: string | null;
+  updatedByName: string | null;
+  deletedAt: Temporal.Instant | null;
+};
+
+/**
+ * Resolves to the table that a snapshot stores. `columns` has the key, label, kind, and unit of
+ * each column, the same fields as a column of a builder result, so a page can format a snapshot's
+ * values the way it formats a builder result's values. For a query with a step, the first column
+ * has the key `bucket`. The rows are cut at the limits of an agent result. A date or a time in a
+ * row is ISO 8601 text.
+ */
+export type SnapshotResult = Pick<AgentResult, "rows" | "truncated"> & { columns: ResultColumn[] };
 
 /** Describes a finding's result, computed from the derived tables of one `derived_version`. */
 export type Snapshot = { derivedVersion: number; ranAt: Temporal.Instant; result: SnapshotResult };

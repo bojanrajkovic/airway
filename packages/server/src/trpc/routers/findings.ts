@@ -1,4 +1,4 @@
-import { NoteId } from "@airway/contract/notes/api";
+import { NoteId } from "@airway/contract/notes/inputs";
 import type { TRPC_ERROR_CODE_KEY } from "@trpc/server";
 import type { FindingError } from "../../findings/findings-service.ts";
 import { toTRPC } from "../errors.ts";

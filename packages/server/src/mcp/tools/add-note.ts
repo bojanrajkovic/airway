@@ -1,6 +1,6 @@
 import { agentInput } from "@airway/contract/api/agent";
 import { InstantString, PlainDateString } from "@airway/contract/dates";
-import { AddNote } from "@airway/contract/notes/api";
+import { AddNote } from "@airway/contract/notes/inputs";
 import { defineTool } from "../tool.ts";
 import { toNoteToolError } from "./list-notes.ts";
 

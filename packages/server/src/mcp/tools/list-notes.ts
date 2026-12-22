@@ -2,7 +2,7 @@ import { AGENT_CHARACTER_LIMIT, AGENT_ROW_LIMIT, agentInput } from "@airway/cont
 import type { Note } from "@airway/contract/api/procedures";
 import { authorLabel } from "@airway/contract/author";
 import { PlainDateString } from "@airway/contract/dates";
-import { ListNotes } from "@airway/contract/notes/api";
+import { ListNotes } from "@airway/contract/notes/inputs";
 import type { NoteError } from "../../notes/notes-service.ts";
 import type { AgentTable } from "../../query/agent-table.ts";
 import { toolResult } from "../result.ts";

@@ -1,11 +1,11 @@
 import { agentResult } from "@airway/contract/api/agent";
-import { findingSnapshots } from "@airway/contract/notes/schema";
 import { loadDerived } from "@airway/synthetic/load";
 import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
 import { expect } from "vitest";
+import { findingSnapshots } from "../../src/notes/schema.ts";
 import { alwaysReady, testApp, testCore } from "../support/core.ts";
 import { call, connect } from "../support/mcp.ts";
 import { notesPools } from "../support/notes.ts";

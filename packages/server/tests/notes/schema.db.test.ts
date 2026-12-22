@@ -1,11 +1,12 @@
 import { fileURLToPath } from "node:url";
+import { Channel } from "@airway/contract/author";
+import { DatePrecision, NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import { test } from "@airway/testing/postgres";
 import { eq, sql } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import { describe, expect } from "vitest";
-import { Channel } from "../../src/author.ts";
 import {
   findings,
   findingSnapshots,
@@ -13,7 +14,6 @@ import {
   queryHistory,
   shortLinks,
 } from "../../src/notes/schema.ts";
-import { DatePrecision, NoteCategory, ShortLinkKind } from "../../src/notes/values.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../drizzle", import.meta.url));
 

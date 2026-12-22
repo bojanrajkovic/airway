@@ -48,7 +48,7 @@ export const bundle = (name: string, entry: string, dir = here("dist")): BuildOp
 const copyMigrations: Plugin = {
   name: "copy-migrations",
   async writeBundle() {
-    await cp(here("../contract/drizzle"), here("dist/migrations"), { recursive: true });
+    await cp(here("drizzle"), here("dist/migrations"), { recursive: true });
   },
 };
 

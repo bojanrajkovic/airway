@@ -12,7 +12,7 @@ import { ReadinessCheck } from "../../src/runtime/startup.ts";
 import { folderImport, syntheticFolder, type FolderImport } from "../support/cpap-folder.ts";
 import { testIngestLoop } from "../support/ingest.ts";
 
-const migrationsFolder = fileURLToPath(new URL("../../../contract/drizzle", import.meta.url));
+const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 const lockTimeout = Temporal.Duration.from({ seconds: 5 });
 
 beforeEach(() => {

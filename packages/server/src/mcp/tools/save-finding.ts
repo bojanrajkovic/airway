@@ -1,4 +1,4 @@
-import { SaveFinding, ShortLink } from "@airway/contract/notes/api";
+import { SaveFinding, ShortLink } from "@airway/contract/notes/inputs";
 import { z } from "zod";
 import type { FindingError } from "../../findings/findings-service.ts";
 import { defineTool, type ToolError } from "../tool.ts";

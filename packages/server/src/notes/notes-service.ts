@@ -3,8 +3,7 @@
 import type { Note } from "@airway/contract/api/procedures";
 import type { Author } from "@airway/contract/author";
 import { nightOpens } from "@airway/contract/clock";
-import type { AddNote, ListNotes, UpdateNote } from "@airway/contract/notes/api";
-import { notes } from "@airway/contract/notes/schema";
+import type { AddNote, ListNotes, UpdateNote } from "@airway/contract/notes/inputs";
 import { DatePrecision, NoteCategory } from "@airway/contract/notes/values";
 import { and, desc, eq, isNull, lte, sql, type SQL } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
@@ -19,6 +18,7 @@ import {
 import { databaseFailure, driverError } from "../db/failure.ts";
 import type { Logger } from "../logger.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
+import { notes } from "./schema.ts";
 
 /** Holds the fields of a note that `validateNote` checks. */
 export type CheckedNote = Pick<

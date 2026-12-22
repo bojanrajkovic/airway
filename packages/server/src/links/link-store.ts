@@ -1,7 +1,6 @@
 // Stores and resolves short links. docs/query.md (Short links) describes codes and collisions.
 import type { RunLinks } from "@airway/contract/api/procedures";
 import { ShortLinkKind } from "@airway/contract/notes/values";
-import { shortLinks } from "@airway/contract/notes/schema";
 import { canonicalize } from "@airway/contract/query/canonical";
 import { toExploreUrl } from "@airway/contract/query/link";
 import { hashedText, shortCode, type ShortLinkTarget } from "@airway/contract/query/short-code";
@@ -11,6 +10,7 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
 import { ATTR_AIRWAY_LINK_CODE, ATTR_AIRWAY_LINK_KIND } from "../attributes.ts";
 import type { Logger } from "../logger.ts";
+import { shortLinks } from "../notes/schema.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 
 export type LinkError =

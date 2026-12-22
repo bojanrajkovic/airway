@@ -6,7 +6,7 @@ A note is text about one or more nights. It might record a procedure, a sleep st
 
 ## Tables
 
-Notes live in the `notes` Postgres schema, which is separate from the rebuildable `derived` schema. Only `@airway/contract/notes/schema` defines the tables, and it defines them with Drizzle.
+Notes live in the `notes` Postgres schema, which is separate from the rebuildable `derived` schema. The server's `notes/schema.ts` defines the tables with Drizzle.
 
 ```mermaid
 erDiagram
@@ -46,7 +46,7 @@ Timestamps are `timestamptz` and nights are `date`. Drizzle's node-postgres driv
 
 ## Inputs
 
-`@airway/contract/notes/inputs` defines the zod schemas that the note procedures and MCP's note tools accept as input. The file imports only zod and airway's own modules, so the web app can run the same schemas in the browser. `@airway/contract/notes/api` re-exports them and adds `ListHistory` and `HistoryEntry`, which drizzle-zod builds from `query_history`. A type test in `packages/contract/tests/notes/api.test.ts` checks that `AddNote` is assignable to the `notes` table's insert type, so `typecheck` fails when a column's type changes and `AddNote` still has the old one.
+`@airway/contract/notes/inputs` defines the zod schemas that validate the input of the note procedures and MCP's note tools. The web app validates its note forms with the same schemas.
 
 | Schema | Taken by |
 |---|---|
@@ -56,7 +56,6 @@ Timestamps are `timestamptz` and nights are `date`. Drizzle's node-postgres driv
 | `ListNotes` | `notes.list`, `list_notes`: an optional night range and category |
 | `SaveFinding` | `save_finding`: a builder query's short code and the finding's text |
 | `ListHistory` | `history.list`: a page of runs, newest first |
-| `HistoryEntry` | The server, when it records a run |
 
 The server sets the author from the request. An input that names an author fails validation. `AddNote` also refuses the `finding` category, because saving a finding is the only way to make a finding note.
 
@@ -67,6 +66,8 @@ Nights and times arrive as `Temporal` values, because tRPC's transformer rebuild
 ## Service
 
 `NotesService` in `packages/server/src/notes/notes-service.ts` reads and writes notes with Drizzle on the write pool. The web app's procedures and MCP's note tools both call it.
+
+A type test makes `typecheck` fail when a row of the `notes` table and the API's `Note` have different fields. The server sends whole rows, so a column missing from `Note` would still reach API clients.
 
 | Method | What it does |
 |---|---|
@@ -323,10 +324,10 @@ In a list row, `NoteBody` parses only the first 300 characters of the text, whic
 
 ## Migrations
 
-`drizzle-kit generate` writes the SQL migrations from the schema into `packages/contract/drizzle/`. After changing `notes/schema.ts`, run it and commit the new migration with the change:
+`drizzle-kit generate` reads the schema and writes SQL migrations to `packages/server/drizzle/`. After you change `notes/schema.ts`, run this command and commit the new migration with the change:
 
 ```sh
-pnpm --filter @airway/contract migrations:generate --name <what-changed>
+pnpm --filter @airway/server migrations:generate --name <what-changed>
 ```
 
 CI runs the same script in the step "Check the notes migrations are up to date". If the script creates a migration in CI, a schema change was committed without its migration, and the step fails.
