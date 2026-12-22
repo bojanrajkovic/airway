@@ -3,12 +3,10 @@ import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
-import { pino } from "pino";
 import { afterAll, describe, expect } from "vitest";
-import { createPools, type Pools } from "../../src/db/pools.ts";
-import { QueryRunner } from "../../src/db/run.ts";
+import type { DbModule } from "../../src/db/module.ts";
 import { WaveformService } from "../../src/waveform/waveform-service.ts";
-import { testCore } from "../support/core.ts";
+import { testCore, testDb } from "../support/core.ts";
 import { ran } from "../support/run.ts";
 
 const ZONE = "America/New_York";
@@ -45,8 +43,7 @@ const ofNight = <Row extends { night: Temporal.PlainDate; ts: Temporal.Instant }
     .filter(({ night }) => NIGHT !== undefined && night.equals(NIGHT))
     .toSorted((a, b) => Temporal.Instant.compare(a.ts, b.ts));
 
-const logger = pino({ level: "silent" });
-let pools: Pools | undefined = undefined;
+let db: DbModule | undefined = undefined;
 let loading: Promise<void> | undefined = undefined;
 
 async function service(databaseUrl: string): Promise<WaveformService> {
@@ -54,15 +51,15 @@ async function service(databaseUrl: string): Promise<WaveformService> {
     await loadDerived(client, loaded, { builtAt: Temporal.Instant.from("2030-03-01T12:00:00Z") });
   });
   await loading;
-  pools ??= createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, logger);
+  db ??= testDb(databaseUrl);
 
-  const { folder, config } = testCore();
+  const { folder, config, logger } = testCore();
 
-  return new WaveformService(new QueryRunner(pools.api, "api", logger), folder, config, logger);
+  return new WaveformService(db.runner("api"), folder, config, logger);
 }
 
 afterAll(async () => {
-  await pools?.[Symbol.asyncDispose]();
+  await db?.[Symbol.asyncDispose]();
 });
 
 // Loading the nights can take longer than Vitest's default timeout.

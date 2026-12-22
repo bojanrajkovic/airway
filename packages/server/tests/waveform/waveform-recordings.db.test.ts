@@ -8,13 +8,12 @@ import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
-import { pino } from "pino";
 import { afterAll, describe, expect } from "vitest";
 import { ReadFailed } from "../../src/cpap-folder.ts";
-import { createPools, type Pools } from "../../src/db/pools.ts";
-import { QueryRunner } from "../../src/db/run.ts";
+import type { DbModule } from "../../src/db/module.ts";
+import type { QueryRunner } from "../../src/db/run.ts";
 import { WaveformService } from "../../src/waveform/waveform-service.ts";
-import { testCore } from "../support/core.ts";
+import { testCore, testDb } from "../support/core.ts";
 import { capturingLogger, folderCore, writeFolder } from "../support/cpap-folder.ts";
 
 const ZONE = testCore().config.timeZone;
@@ -40,14 +39,13 @@ const RECORDED = rows.files
   )
   .toSorted((a, b) => (a.path < b.path ? -1 : 1));
 
-const logger = pino({ level: "silent" });
-let pools: Pools | undefined = undefined;
+let db: DbModule | undefined = undefined;
 let loading: Promise<void> | undefined = undefined;
 
 function runnerOn(databaseUrl: string): QueryRunner {
-  pools ??= createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, logger);
+  db ??= testDb(databaseUrl);
 
-  return new QueryRunner(pools.api, "api", logger);
+  return db.runner("api");
 }
 
 type Read = {
@@ -69,14 +67,14 @@ async function reader(databaseUrl: string): Promise<Read> {
 
   const root = await writeFolder(files);
   const { folder, config } = folderCore(root);
-  const { logger: captured, lines } = capturingLogger();
-  const service = new WaveformService(runnerOn(databaseUrl), folder, config, captured);
+  const { logger, lines } = capturingLogger();
+  const service = new WaveformService(runnerOn(databaseUrl), folder, config, logger);
 
   return { root, service, signal: new AbortController().signal, lines };
 }
 
 afterAll(async () => {
-  await pools?.[Symbol.asyncDispose]();
+  await db?.[Symbol.asyncDispose]();
 });
 
 // Loading the nights can take longer than Vitest's default timeout.
@@ -166,7 +164,8 @@ describe("WaveformService.recordings", { timeout: 30_000 }, () => {
         throw new ReadFailed(path, { cause: new Error("the disk failed") });
       },
     };
-    const service = new WaveformService(runnerOn(databaseUrl), folder, testCore().config, logger);
+    const { config, logger } = testCore();
+    const service = new WaveformService(runnerOn(databaseUrl), folder, config, logger);
     let settled = false;
 
     const recordings = service.recordings({ night: NIGHT }, null, signal).finally(() => {

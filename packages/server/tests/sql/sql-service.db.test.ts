@@ -2,27 +2,25 @@
 import { test } from "@airway/testing/postgres";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { SpanStatusCode } from "@opentelemetry/api";
-import { pino } from "pino";
 import { afterEach, describe, expect } from "vitest";
-import { createPools, type Pools } from "../../src/db/pools.ts";
-import { QueryRunner } from "../../src/db/run.ts";
+import type { DbModule } from "../../src/db/module.ts";
 import { SqlService, type RunSql } from "../../src/sql/sql-service.ts";
+import { testDb } from "../support/core.ts";
 import { ran } from "../support/run.ts";
 
 const { spans } = inMemoryTelemetry();
 
-let pools: Pools | undefined = undefined;
+let db: DbModule | undefined = undefined;
 
 function service(databaseUrl: string): SqlService {
-  const logger = pino({ level: "silent" });
-  pools = createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, logger);
+  db = testDb(databaseUrl);
 
-  return new SqlService(new QueryRunner(pools.api, "api", logger));
+  return new SqlService(db.runner("api"));
 }
 
 afterEach(async () => {
-  await pools?.[Symbol.asyncDispose]();
-  pools = undefined;
+  await db?.[Symbol.asyncDispose]();
+  db = undefined;
   spans.reset();
 });
 

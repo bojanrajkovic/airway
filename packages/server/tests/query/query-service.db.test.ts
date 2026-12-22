@@ -11,9 +11,9 @@ import { test, withClient } from "@airway/testing/postgres";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { pino } from "pino";
 import { afterAll, describe, expect } from "vitest";
-import { createPools, type Pools } from "../../src/db/pools.ts";
-import { QueryRunner } from "../../src/db/run.ts";
+import type { DbModule } from "../../src/db/module.ts";
 import { QueryService } from "../../src/query/query-service.ts";
+import { testDb } from "../support/core.ts";
 import { ran } from "../support/run.ts";
 
 const { spans } = inMemoryTelemetry();
@@ -45,7 +45,7 @@ const logger = pino(
   }),
 );
 
-let pools: Pools | undefined = undefined;
+let db: DbModule | undefined = undefined;
 let loading: Promise<void> | undefined = undefined;
 
 /** Loads the synthetic nights into the file's database once, and returns a service that reads it. */
@@ -54,13 +54,13 @@ async function service(databaseUrl: string): Promise<QueryService> {
     await loadDerived(client, rows, { builtAt: arrivedAt });
   });
   await loading;
-  pools ??= createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, logger);
+  db ??= testDb(databaseUrl, { logger });
 
-  return new QueryService(new QueryRunner(pools.api, "api", logger), () => NOW.toInstant(), ZONE);
+  return new QueryService(db.runner("api"), () => NOW.toInstant(), ZONE);
 }
 
 afterAll(async () => {
-  await pools?.[Symbol.asyncDispose]();
+  await db?.[Symbol.asyncDispose]();
 });
 
 const parsed = (clauses: { dataset: string; [clause: string]: unknown }): QuerySpec =>

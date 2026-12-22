@@ -1,12 +1,11 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import type pg from "pg";
-import { pino } from "pino";
 import { expect, onTestFinished } from "vitest";
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../../src/db/lock.ts";
-import { createPools } from "../../../src/db/pools.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
+import { testDb } from "../../support/core.ts";
 import {
   capturingLogger,
   firstNightFolder,
@@ -41,7 +40,7 @@ async function command(databaseUrl: string): Promise<Command> {
 
   const { logger, lines } = capturingLogger();
   const base = await folderImport(syntheticFolder(2));
-  const db = createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, pino({ level: "silent" }));
+  const db = testDb(databaseUrl);
   onTestFinished(async () => {
     await db[Symbol.asyncDispose]();
   });
