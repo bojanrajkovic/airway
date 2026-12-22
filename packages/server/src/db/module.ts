@@ -58,8 +58,8 @@ export class DbModule implements AsyncDisposable {
     this.write = write;
     this.migrator = new NotesMigrator(write.pool, options.migrationsFolder, core.logger);
     this.runners = {
-      api: new QueryRunner(api, "api", core.logger, write.pool),
-      agent: new QueryRunner(agent, "agent", core.logger, write.pool),
+      api: new QueryRunner(api, "api", core.logger),
+      agent: new QueryRunner(agent, "agent", core.logger),
     };
   }
 

@@ -9,15 +9,6 @@ import type { Logger } from "../logger.ts";
 import { currentSpan } from "../telemetry.ts";
 import { cellTypes } from "./pools.ts";
 
-// pg sets this on a connected client, but @types/pg doesn't declare it.
-declare module "pg" {
-  // oxlint-disable-next-line typescript/consistent-type-definitions -- only an interface merges with pg's ClientBase class
-  interface ClientBase {
-    /** Identifies the Postgres backend process behind the connection. */
-    processID: number;
-  }
-}
-
 export type Statement = { text: string; values?: unknown[] };
 
 /** Names a pool that runs queries. Each has its own statement timeout. */
@@ -33,13 +24,15 @@ export type RunError =
   | { kind: "timeout" }
   /** The caller's signal aborted. */
   | { kind: "cancelled" }
-  /** The database couldn't be reached, or the connection failed. */
+  /** The database couldn't be reached, the connection failed, or a standby cancelled the query. */
   | { kind: "unavailable"; cause: unknown };
 
-// Postgres reports a statement timeout and pg_cancel_backend with this code.
+// Postgres reports a statement timeout with this code.
 const QUERY_CANCELED = "57014";
-// Class 08 is a connection failure. 57P is a server shutdown or a terminated backend.
-const CONNECTION_LOST = /^(?:08|57P)/v;
+// Class 08 is a connection failure. 57P is a server shutdown or a terminated backend. A standby
+// returns a class 40 code when it cancels a query that blocks it from replaying a change from the
+// primary. The schema rename at the end of a rebuild is one such change.
+const UNAVAILABLE = /^(?:08|57P|40)/v;
 
 /** Returns the `RunError` for an error that a statement threw. */
 export function classify(error: unknown, aborted: boolean): RunError {
@@ -52,7 +45,7 @@ export function classify(error: unknown, aborted: boolean): RunError {
       return { kind: "timeout" };
     }
 
-    return CONNECTION_LOST.test(error.code ?? "")
+    return UNAVAILABLE.test(error.code ?? "")
       ? { kind: "unavailable", cause: error }
       : { kind: "sql_error", message: error.message };
   }
@@ -144,33 +137,21 @@ async function borrow(
 
 /**
  * Runs `statements` on `client` in a read-only transaction, rolls back, and releases `client`.
- * Cancels the running statement through `cancelPool` when `signal` aborts.
+ * When `signal` aborts, closes the connection, so Postgres ends the running statement.
  */
 async function transact(
   client: pg.PoolClient,
-  cancelPool: pg.Pool,
-  log: Logger,
   { statements, signal }: { statements: readonly Statement[]; signal: AbortSignal },
 ): Promise<Result<StatementResult[], RunError>> {
   // The abort listener runs outside this call's context, so take the span now.
   const span = trace.getActiveSpan();
-  const { processID } = client;
-  // Holds the cancel query once the signal aborts.
-  const cancels: Promise<void>[] = [];
-  const sendCancel = (): void => {
-    span?.addEvent("query.cancel_sent");
-    cancels.push(
-      cancelPool.query("select pg_cancel_backend($1)", [processID]).then(
-        () => undefined,
-        (error: unknown) => {
-          // The statement then runs until it finishes or times out.
-          log.warn({ err: error }, "couldn't send the cancel");
-        },
-      ),
-    );
+  // If a statement is running, `client.end()` destroys the socket, so `client.query` rejects at once.
+  const close = (): void => {
+    span?.addEvent("query.connection_closed");
+    void client.end();
   };
 
-  signal.addEventListener("abort", sendCancel, { once: true });
+  signal.addEventListener("abort", close, { once: true });
 
   let healthy = true;
   try {
@@ -179,7 +160,6 @@ async function transact(
 
     const results: StatementResult[] = [];
     for (const { text, values = [] } of statements) {
-      // Postgres drops a cancel that arrives between statements, so check before each one.
       if (isAborted(signal)) {
         return err({ kind: "cancelled" });
       }
@@ -200,9 +180,7 @@ async function transact(
   } catch (error) {
     return err(classify(error, isAborted(signal)));
   } finally {
-    signal.removeEventListener("abort", sendCancel);
-    // Until the cancel query returns, the cancel could still reach this connection.
-    await Promise.all(cancels);
+    signal.removeEventListener("abort", close);
 
     try {
       await client.query("rollback");
@@ -212,7 +190,8 @@ async function transact(
       healthy = false;
     }
 
-    // `true` destroys the connection. After an abort, a late cancel could hit its next query.
+    // `true` removes the connection from the pool. The connection is unusable if an abort
+    // closed it or if a reset query failed.
     client.release(isAborted(signal) || !healthy);
   }
 }
@@ -224,12 +203,10 @@ type Results<S extends readonly Statement[]> = { [K in keyof S]: StatementResult
 export class QueryRunner {
   private readonly logger: Logger;
 
-  /** `run` sends `pg_cancel_backend` through `cancels` when the caller's signal aborts. */
   constructor(
     private readonly pool: pg.Pool,
     private readonly name: QueryPool,
     logger: Logger,
-    private readonly cancels: pg.Pool,
   ) {
     this.logger = logger.child({ module: "query", pool: name });
   }
@@ -239,7 +216,8 @@ export class QueryRunner {
    * back. Returns all of each statement's rows, as arrays of cells. To cap the rows, use
    * `wrapStatement` and `capRows`. Records the pool's name on the caller's span.
    *
-   * When `signal` aborts, `run` cancels the running statement and returns `cancelled`.
+   * When `signal` aborts, `run` closes the connection and returns `cancelled`. Postgres ends the
+   * running statement within about a second.
    */
   run<const S extends readonly Statement[]>(
     statements: S,
@@ -249,10 +227,7 @@ export class QueryRunner {
 
     return (
       new ResultAsync(borrow(this.pool, signal))
-        .andThen(
-          (client) =>
-            new ResultAsync(transact(client, this.cancels, this.logger, { statements, signal })),
-        )
+        .andThen((client) => new ResultAsync(transact(client, { statements, signal })))
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- transact returns one result per statement
         .map((results) => results as Results<S>)
         .orTee((error) => {

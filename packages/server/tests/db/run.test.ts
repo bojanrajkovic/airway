@@ -34,6 +34,8 @@ describe("capRows", () => {
 describe("classify", () => {
   const dropped = new Error("Connection terminated unexpectedly");
   const terminated = databaseError("terminating connection due to administrator command", "57P01");
+  const conflict = databaseError("canceling statement due to conflict with recovery", "40001");
+  const deadlock = databaseError("canceling statement due to conflict with recovery", "40P01");
 
   test.for<[string, unknown, boolean, RunError]>([
     [
@@ -49,8 +51,8 @@ describe("classify", () => {
       { kind: "timeout" },
     ],
     [
-      "a cancelled statement is cancelled when the caller aborted",
-      databaseError("canceling statement due to user request", "57014"),
+      "a dropped connection is cancelled when the caller aborted",
+      dropped,
       true,
       { kind: "cancelled" },
     ],
@@ -65,6 +67,18 @@ describe("classify", () => {
       terminated,
       false,
       { kind: "unavailable", cause: terminated },
+    ],
+    [
+      "a query that a standby cancels is unavailable",
+      conflict,
+      false,
+      { kind: "unavailable", cause: conflict },
+    ],
+    [
+      "a query that a standby cancels to end a deadlock is unavailable",
+      deadlock,
+      false,
+      { kind: "unavailable", cause: deadlock },
     ],
     [
       "a dropped connection is unavailable",

@@ -52,7 +52,7 @@ async function loaded(databaseUrl: string): Promise<Loaded> {
   await loading;
   pools ??= createPools({ databaseUrl }, pino({ level: "silent" }));
 
-  const runner = new QueryRunner(pools.api, "api", pino({ level: "silent" }), pools.write.pool);
+  const runner = new QueryRunner(pools.api, "api", pino({ level: "silent" }));
 
   return { runner, db: pools, rows };
 }

@@ -15,7 +15,7 @@ function service(databaseUrl: string): SqlService {
   const logger = pino({ level: "silent" });
   pools = createPools({ databaseUrl }, logger);
 
-  return new SqlService(new QueryRunner(pools.api, "api", logger, pools.write.pool));
+  return new SqlService(new QueryRunner(pools.api, "api", logger));
 }
 
 afterEach(async () => {
