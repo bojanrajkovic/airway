@@ -180,8 +180,13 @@ export type TableStatement = { table: "events" | "files" | "samples" | "breaths"
 
 /**
  * Lists the statements that add the foreign keys from `files`, `samples`, and `breaths` to their
- * segment, one per key. A rebuild adds them after it loads every row, because checking every row in
- * one pass costs less than checking each row's key as it's inserted.
+ * segment, one per key. A rebuild adds them after it loads every row, because Postgres would
+ * otherwise check each row's key as it's inserted.
+ *
+ * The `samples` and `breaths` keys are `not valid`, so Postgres skips the rows that are already
+ * loaded and checks only the rows that are inserted later. Checking the loaded rows would take longer
+ * than any other step that runs at the same time. Airway writes a night's segments, samples, and
+ * breaths from one computed night, so every loaded row already has its segment.
  */
 export function derivedKeyStatements(schema: DerivedSchema): TableStatement[] {
   return [
@@ -191,7 +196,7 @@ export function derivedKeyStatements(schema: DerivedSchema): TableStatement[] {
     },
     ...(["samples", "breaths"] as const).map((table) => ({
       table,
-      sql: `alter table ${schema}.${table} add foreign key (night, segment, session)\n  references ${schema}.segments (night, segment, session) on delete cascade`,
+      sql: `alter table ${schema}.${table} add foreign key (night, segment, session)\n  references ${schema}.segments (night, segment, session) on delete cascade not valid`,
     })),
   ];
 }
