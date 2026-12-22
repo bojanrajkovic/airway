@@ -462,8 +462,11 @@ export class Importer {
   }
 
   /**
-   * Computes `tasks` on the night workers and writes the resulting nights on up to `WRITERS` pooled
-   * connections. Logs each night that fails and lists it in `failed`.
+   * Computes `tasks` on the night workers and writes the resulting nights, up to `WRITERS` at a time.
+   * Logs each night that fails and lists it in `failed`.
+   *
+   * `pass.client` holds airway's advisory lock. When its session ends, each writer stops after its
+   * current night, because another process can then take the lock and write to the same tables.
    */
   private async importNights(
     pass: ImportPass,
@@ -478,13 +481,25 @@ export class Importer {
     );
     const outcomes: NightOutcomes = { committed: [], failed: [] };
 
-    const writers = Array.from({ length: Math.min(WRITERS, tasks.length) }, async () => {
-      await this.writeNights(pass, nights, outcomes);
-    });
-    await settleAll(writers);
+    const lock = new AbortController();
+    const onEnd = (): void => {
+      pass.logger.warn("advisory lock lost");
+      lock.abort();
+    };
 
-    // Writers take nights in order. When no write connection opens, the remaining nights count as
-    // failed.
+    pass.client.once("end", onEnd);
+
+    try {
+      const writers = Array.from({ length: Math.min(WRITERS, tasks.length) }, async () => {
+        await this.writeNights(pass, nights, outcomes, lock.signal);
+      });
+      await settleAll(writers);
+    } finally {
+      pass.client.off("end", onEnd);
+    }
+
+    // Writers take nights in order, and `handled` is the number of nights they took. When every
+    // writer stops early, the rest of `tasks` were never taken, so those nights count as failed.
     const handled = outcomes.committed.length + outcomes.failed.length;
     outcomes.failed.push(...tasks.slice(handled).map(({ night }) => night));
 
@@ -534,14 +549,15 @@ export class Importer {
 
   /**
    * Waits for one night to compute, writes it on `connection`, and records whether it committed. Logs
-   * a night that failed to compute or to commit.
+   * a night that failed to compute or to commit. Returns false when the write fails, so the caller
+   * closes `connection`, which may be broken.
    */
   private async writeComputed(
     pass: ImportPass,
     connection: pg.PoolClient,
     { task, outcome }: ComputingNight,
     outcomes: NightOutcomes,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const night = task.night.toString();
     const computed = await outcome;
 
@@ -551,7 +567,7 @@ export class Importer {
       pass.logger.warn({ night, reason, path, err: error }, "night not imported");
       outcomes.failed.push(task.night);
 
-      return;
+      return true;
     }
 
     this.recordNight(task, computed.night);
@@ -562,9 +578,13 @@ export class Importer {
         async () => await writeNight(connection, pass.schema, { task, result: computed.night }),
       );
       outcomes.committed.push(task.night);
+
+      return true;
     } catch (error) {
       pass.logger.warn({ night, reason: errorKind(error), err: error }, "night not imported");
       outcomes.failed.push(task.night);
+
+      return false;
     }
   }
 
@@ -577,27 +597,43 @@ export class Importer {
     );
   }
 
-  /** Opens one pooled connection and writes nights from the iterator on it until the iterator ends. */
+  /**
+   * Writes nights from the iterator, one at a time, until the iterator ends or `lock` is aborted. Takes
+   * a pooled connection for each night, so when a connection drops, only the night on that connection
+   * fails.
+   *
+   * The writer takes a connection before it takes a night. If the pool can't provide a connection, the
+   * writer stops, and the remaining nights stay in the iterator for the other writers.
+   */
   private async writeNights(
     pass: ImportPass,
     nights: Iterator<ComputingNight>,
     outcomes: NightOutcomes,
+    lock: AbortSignal,
   ): Promise<void> {
-    let connection: pg.PoolClient;
-    try {
-      connection = await pass.pool.connect();
-    } catch (error) {
-      pass.logger.warn({ err: error }, "write connection not opened");
+    for (;;) {
+      let connection: pg.PoolClient;
+      try {
+        connection = await pass.pool.connect();
+      } catch (error) {
+        pass.logger.warn({ err: error }, "write connection not opened");
 
-      return;
-    }
-
-    try {
-      for (let night = nights.next(); night.done !== true; night = nights.next()) {
-        await this.writeComputed(pass, connection, night.value, outcomes);
+        return;
       }
-    } finally {
-      connection.release();
+
+      let healthy = true;
+      try {
+        const night = lock.aborted ? undefined : nights.next();
+
+        if (night === undefined || night.done === true) {
+          return;
+        }
+
+        healthy = await this.writeComputed(pass, connection, night.value, outcomes);
+      } finally {
+        // `release(true)` closes the connection instead of returning it to the pool.
+        connection.release(!healthy);
+      }
     }
   }
 

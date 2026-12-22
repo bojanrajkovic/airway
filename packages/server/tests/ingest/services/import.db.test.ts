@@ -1,4 +1,4 @@
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import pg from "pg";
 import { expect, onTestFinished } from "vitest";
@@ -8,6 +8,7 @@ import { derivedIndexes, derivedKeys, derivedTables } from "@airway/derived/ddl"
 import { test, withClient } from "@airway/testing/postgres";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { ReadFailed } from "../../../src/cpap-folder.ts";
+import { createPools } from "../../../src/db/pools.ts";
 import type {
   ImportSummary,
   ImportTarget,
@@ -119,6 +120,74 @@ test("lists a night that fails in `failed` and commits the other nights", async 
   expect(imported).toBe(0);
 });
 
+test("fails only the night whose connection drops", async ({ databaseUrl }) => {
+  const folder = await folderImport(syntheticFolder(9));
+  const folders = await readdir(join(folder.core.config.cpapDataPath, "DATALOG"));
+  const [night] = folders
+    .map((name) => Temporal.PlainDate.from(name))
+    .toSorted((a, b) => Temporal.PlainDate.compare(a, b));
+  // A connection emits an `error` event when it drops. `createPools` adds a listener for that event to
+  // each connection. `poolFor` doesn't, so with its pool the event would crash the test.
+  const pools = createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, folder.core.logger);
+  onTestFinished(async () => {
+    await pools[Symbol.asyncDispose]();
+  });
+
+  const summary = await withClient(databaseUrl, async (client) => {
+    await client.query(FRESH);
+    await client.query(`
+      create function derived.drop_connection() returns trigger language plpgsql as
+        'begin perform pg_terminate_backend(pg_backend_pid()); return new; end';
+      create trigger drop_connection before insert on derived.nights
+        for each row when (new.night = '${String(night)}')
+        execute function derived.drop_connection()`);
+
+    return await importFolder(folder, { client, pool: pools.write.pool });
+  });
+
+  expect(summary).toMatchObject({ planned: 9, committed: 8 });
+  expect(summary.failed).toEqual([night]);
+});
+
+test("stops taking nights after the session that holds the advisory lock ends", async ({
+  databaseUrl,
+}) => {
+  const base = await folderImport(syntheticFolder(9));
+
+  await withClient(databaseUrl, async (client) => {
+    await client.query(FRESH);
+    const ended = Promise.withResolvers<undefined>();
+    client.on("error", () => undefined);
+    client.on("end", () => {
+      ended.resolve(undefined);
+    });
+    let ending = false;
+    const nights: FolderImport["nights"] = {
+      compute: async (task) => {
+        if (!ending) {
+          ending = true;
+          await client
+            .query("select pg_terminate_backend(pg_backend_pid())")
+            .catch(() => undefined);
+        }
+
+        await ended.promise;
+
+        return await base.nights.compute(task);
+      },
+    };
+
+    await expect(
+      importFolder({ ...base, nights }, { client, pool: poolFor(databaseUrl) }),
+    ).rejects.toThrow();
+  });
+
+  // Each of the 4 writers can take one night before the session ends.
+  expect(
+    await withClient(databaseUrl, async (client) => await count(client, "nights")),
+  ).toBeLessThanOrEqual(4);
+});
+
 test("imports nothing and returns a null STR.edf count while STR.edf isn't ready", async ({
   databaseUrl,
 }) => {
@@ -182,12 +251,18 @@ test("skips the STR.edf tables while Identification.tgt is missing, and writes t
   expect(after).toBeGreaterThan(0);
 });
 
-test("writes the nights on four connections from the pool", async ({ databaseUrl }) => {
-  const folder = await folderImport(syntheticFolder(4));
+test("takes a connection for each night and opens at most four connections", async ({
+  databaseUrl,
+}) => {
+  const folder = await folderImport(syntheticFolder(9));
   const pool = poolFor(databaseUrl);
   let acquired = 0;
+  let opened = 0;
   pool.on("acquire", () => {
     acquired += 1;
+  });
+  pool.on("connect", () => {
+    opened += 1;
   });
 
   const summary = await withClient(databaseUrl, async (client) => {
@@ -196,8 +271,9 @@ test("writes the nights on four connections from the pool", async ({ databaseUrl
     return await importFolder(folder, { client, pool });
   });
 
-  expect(summary).toMatchObject({ planned: 4, committed: 4, failed: [] });
-  expect(acquired).toBe(4);
+  expect(summary).toMatchObject({ planned: 9, committed: 9, failed: [] });
+  expect(acquired).toBeGreaterThanOrEqual(9);
+  expect(opened).toBeLessThanOrEqual(4);
 });
 
 test("keeps at most two nights per worker computing or waiting for a write", async ({
@@ -231,7 +307,7 @@ test("keeps at most two nights per worker computing or waiting for a write", asy
   });
 
   expect(committedAtStart).toHaveLength(9);
-  // When night k starts, each of the other 3 write connections may still be writing a night.
+  // When night k starts, each of the other 3 writers may still be writing a night.
   committedAtStart.forEach((committed, k) => {
     expect(committed, `night ${String(k)}`).toBeGreaterThanOrEqual(k - window - 3);
   });
