@@ -8,35 +8,17 @@ The server in `packages/server` is one Node process, a Hono app that serves the 
 
 ```mermaid
 flowchart TD
-  core["CoreModule: config, logger, clock, CPAP data folder"]
-  db["DbModule: write pool, runners, migrator"]
-  night["NightWorkers"]
-  ingest["IngestModule"]
-  links["LinksModule"]
-  history["HistoryModule"]
-  notes["NotesModule"]
-  web["WebChannel"]
-  mcp["McpChannel"]
-  ready["ReadinessCheck"]
-  app["createApp"]
-  core --> db & night & ingest & links & history & notes & web & mcp & app
-  db -- "write pool" --> ingest & links & history & notes
-  db -- "api runner, write pool" --> web
-  db -- "agent runner, write pool" --> mcp
-  night --> ingest
-  links & history & notes --> web & mcp
-  web & mcp --> app
-  db -- "read server check, migrator" --> ready
-  night & ingest --> ready
-  ready --> app
-  subgraph worker["each worker thread"]
-    wlogger["logger"] --> compute["NightComputation"]
-    wfolder["CpapFolder"] --> compute
-  end
-  night -. "night task" .-> compute
+  night["NightWorkers"] --> ingest["IngestModule"]
+  db["DbModule"] -- "write pool" --> ingest
+  db -- "write pool" --> shared["LinksModule, HistoryModule,<br/>and NotesModule"]
+  db -- "api runner, write pool" --> web["WebChannel"]
+  db -- "agent runner, write pool" --> mcp["McpChannel"]
+  shared --> web & mcp
+  night & ingest & db --> ready["ReadinessCheck"]
+  ready & web & mcp --> app["createApp"]
 ```
 
-In the diagram, a solid arrow means "is passed to". The dotted arrow is the night task that `NightWorkers` sends to a worker thread. Each worker thread builds its own logger and `CpapFolder`.
+An arrow means "is passed to". `CoreModule` contains the config, the logger, the clock, and the `CpapFolder`. The diagram leaves it out because nearly every module uses it. `NightWorkers` starts the worker threads, and each thread builds its own logger and `CpapFolder`.
 
 `start()` starts the night workers, the HTTP listener, the notes migrations, and ingest, in that order. `/healthz` returns 200 as soon as the listener starts. `/readyz` returns 503 until every [readiness](#readiness) check passes. On SIGTERM or SIGINT, `main.ts` disposes the server, which shuts down in this order:
 
