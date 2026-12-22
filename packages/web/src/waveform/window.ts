@@ -9,14 +9,8 @@ import {
   type ColumnUnit,
 } from "@airway/contract/registry/units";
 import { AIRSENSE, step } from "@airway/edf/airsense";
-import {
-  EdfFormatError,
-  type EdfFileHeaders,
-  type EdfFormatReason,
-  type EdfSignalHeader,
-} from "@airway/edf/header";
+import type { EdfFileHeaders, EdfSignalHeader } from "@airway/edf/header";
 import { signalView } from "@airway/edf/signals";
-import { Result } from "neverthrow";
 import { downsample, type Buckets, type Run, type SampleClock } from "./downsample.ts";
 import { eventsIn } from "./events.ts";
 import {
@@ -98,36 +92,20 @@ function inDisplayUnit(piece: WaveformPiece, stored: ColumnUnit): WaveformPiece 
  */
 export type SignalRun = { signal: WaveformSignal; stored: ColumnUnit; run: Run };
 
-/** Returns `error.reason` when `error` is an `EdfFormatError`, and rethrows any other error. */
-export function formatReason(error: unknown): EdfFormatReason {
-  if (error instanceof EdfFormatError) {
-    return error.reason;
-  }
-
-  throw error;
-}
-
 /**
  * Returns a run for each signal that the viewer reads from a file of the recording's kind. `zone`
- * is the zone of the device's clock. Returns `missing_signal` when the file lacks one of those
+ * is the zone of the device's clock. Throws an `EdfFormatError` when the file lacks one of those
  * signals.
  */
-export function signalRuns(
-  { kind, file, records }: NightRecording,
-  zone: string,
-): Result<SignalRun[], EdfFormatReason> {
-  return Result.fromThrowable(
-    () =>
-      SOURCES.filter((one) => one.kind === kind).flatMap(({ signal, header }): SignalRun[] => {
-        const samples = signalView(records, file, header.label);
-        const clock = clockOf(file, header.label, zone);
+export function signalRuns({ kind, file, records }: NightRecording, zone: string): SignalRun[] {
+  return SOURCES.filter((one) => one.kind === kind).flatMap(({ signal, header }): SignalRun[] => {
+    const samples = signalView(records, file, header.label);
+    const clock = clockOf(file, header.label, zone);
 
-        return clock === undefined
-          ? []
-          : [{ signal, stored: storedUnit(header), run: { ...clock, samples } }];
-      }),
-    formatReason,
-  )();
+    return clock === undefined
+      ? []
+      : [{ signal, stored: storedUnit(header), run: { ...clock, samples } }];
+  });
 }
 
 /**

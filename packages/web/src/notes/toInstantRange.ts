@@ -1,19 +1,25 @@
 import { nightOpens } from "@airway/contract/clock";
-import { err, ok, type Result } from "neverthrow";
 
 /**
  * Resolves to a clock time that doesn't exist on `date`, because the spring clock change skips
  * from `clocksFrom` to `clocksTo` that day.
  */
 export type SkippedTime = {
+  kind: "skipped_time";
   date: Temporal.PlainDate;
   time: Temporal.PlainTime;
   clocksFrom: Temporal.PlainTime;
   clocksTo: Temporal.PlainTime;
 };
 
+/** Contains the instant that `placeTime` returns for a clock time. */
+export type TimePlaced = { kind: "placed"; instant: Temporal.Instant };
+
 /** Resolves to the start and end of a note's time range. */
 export type InstantRange = { startsAt: Temporal.Instant; endsAt: Temporal.Instant };
+
+/** Contains the time range that `toInstantRange` built. */
+export type RangePlaced = { kind: "placed" } & InstantRange;
 
 /**
  * Resolves to the reason that `toInstantRange` can't build a range. For a skipped time, `field`
@@ -23,24 +29,24 @@ export type InstantRange = { startsAt: Temporal.Instant; endsAt: Temporal.Instan
 export type RangeError =
   | { kind: "to_before_from" }
   | { kind: "to_after_close"; closes: Temporal.Instant }
-  | ({ kind: "skipped_time"; field: "from" | "to" } & SkippedTime);
+  | ({ field: "from" | "to" } & SkippedTime);
 
 /**
- * Returns the instant of `time` on `date` in `zone`. Returns a `SkippedTime` error for a time in
- * the skipped hour of the spring clock change. In the repeated hour of the autumn change, it
+ * Returns the instant of `time` on `date` in `zone`. Returns `skipped_time` for a time in the
+ * skipped hour of the spring clock change. For a time in the repeated hour of the autumn change,
  * returns the first occurrence.
  */
 function wallInstant(
   date: Temporal.PlainDate,
   time: Temporal.PlainTime,
   zone: string,
-): Result<Temporal.Instant, SkippedTime> {
+): TimePlaced | SkippedTime {
   const wall = date.toPlainDateTime(time);
   const zoned = wall.toZonedDateTime(zone);
 
   // Temporal moves a skipped time past the gap, so converting back returns a different clock time.
   if (zoned.toPlainDateTime().equals(wall)) {
-    return ok(zoned.toInstant());
+    return { kind: "placed", instant: zoned.toInstant() };
   }
 
   // getTimeZoneTransition("previous") excludes a transition at its starting instant. `zoned`
@@ -48,25 +54,25 @@ function wallInstant(
   const change = zoned.add({ nanoseconds: 1 }).getTimeZoneTransition("previous");
   const before = change?.subtract({ nanoseconds: 1 }).offset ?? zoned.offset;
 
-  return err({
+  return {
+    kind: "skipped_time",
     date,
     time,
     clocksFrom: change?.toInstant().toZonedDateTimeISO(before).toPlainTime() ?? time,
     clocksTo: change?.toPlainTime() ?? zoned.toPlainTime(),
-  });
+  };
 }
 
 /**
  * Returns the instant of the home-zone clock time `time` during `night`. It places the time on the
  * night's date when the resulting instant is at or after the night opens, and on the next day
- * otherwise. Returns a `SkippedTime` error when the spring clock change skips the time on that
- * date.
+ * otherwise. Returns `skipped_time` when the spring clock change skips the time on that date.
  */
 export function placeTime(
   night: Temporal.PlainDate,
   time: Temporal.PlainTime,
   zone: string,
-): Result<Temporal.Instant, SkippedTime> {
+): TimePlaced | SkippedTime {
   const sameDay = night.toPlainDateTime(time).toZonedDateTime(zone).toInstant();
   const date =
     Temporal.Instant.compare(sameDay, nightOpens(night, zone)) >= 0
@@ -95,33 +101,35 @@ export type TimeRangeInput = {
 export function toInstantRange(
   { firstNight, lastNight, from, to }: TimeRangeInput,
   zone: string,
-): Result<InstantRange, RangeError> {
+): RangePlaced | RangeError {
   const last = lastNight ?? firstNight;
-  const skipped =
-    (field: "from" | "to") =>
-    (time: SkippedTime): RangeError => ({ kind: "skipped_time", field, ...time });
+  const start = placeTime(firstNight, from, zone);
 
-  return placeTime(firstNight, from, zone)
-    .mapErr(skipped("from"))
-    .andThen((startsAt) =>
-      placeTime(last, to, zone)
-        .mapErr(skipped("to"))
-        .andThen((placed): Result<InstantRange, RangeError> => {
-          if (placed.equals(startsAt)) {
-            return err({ kind: "to_before_from" });
-          }
+  if (start.kind === "skipped_time") {
+    return { ...start, field: "from" };
+  }
 
-          // Moving `to` a day later always puts it after `from`, because both times fall within a
-          // day of the first night's opening.
-          const endsAt =
-            Temporal.Instant.compare(placed, startsAt) > 0
-              ? placed
-              : placed.toZonedDateTimeISO(zone).add({ days: 1 }).toInstant();
-          const closes = nightOpens(last.add({ days: 1 }), zone);
+  const end = placeTime(last, to, zone);
 
-          return Temporal.Instant.compare(endsAt, closes) <= 0
-            ? ok({ startsAt, endsAt })
-            : err({ kind: "to_after_close", closes });
-        }),
-    );
+  if (end.kind === "skipped_time") {
+    return { ...end, field: "to" };
+  }
+
+  const startsAt = start.instant;
+
+  if (end.instant.equals(startsAt)) {
+    return { kind: "to_before_from" };
+  }
+
+  // Moving `to` a day later always puts it after `from`, because both times fall within a day of
+  // the first night's opening.
+  const endsAt =
+    Temporal.Instant.compare(end.instant, startsAt) > 0
+      ? end.instant
+      : end.instant.toZonedDateTimeISO(zone).add({ days: 1 }).toInstant();
+  const closes = nightOpens(last.add({ days: 1 }), zone);
+
+  return Temporal.Instant.compare(endsAt, closes) <= 0
+    ? { kind: "placed", startsAt, endsAt }
+    : { kind: "to_after_close", closes };
 }

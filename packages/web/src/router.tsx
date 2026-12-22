@@ -113,19 +113,23 @@ const trendsRoute = createRoute({
   ),
 });
 
+// Returns the parsed path params. Throws `notFound()` if parsing failed, so that the router
+// shows the not-found panel.
+function parsedOrNotFound<T>(parsed: z.ZodSafeParseResult<T>): T {
+  if (!parsed.success) {
+    // oxlint-disable-next-line typescript/only-throw-error -- the router catches this object
+    throw notFound();
+  }
+
+  return parsed.data;
+}
+
 // The path matches `trendsLink` in the contract.
 const trendsRangeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "trends/$step/$from/$to",
   validateSearch: TrendsSearch,
-  beforeLoad: ({ params }) =>
-    parseTrendsParams(params).match(
-      (range) => ({ range }),
-      (): never => {
-        // oxlint-disable-next-line typescript/only-throw-error -- the router catches this object
-        throw notFound();
-      },
-    ),
+  beforeLoad: ({ params }) => ({ range: parsedOrNotFound(parseTrendsParams(params)) }),
   loaderDeps: ({ search }) => ({ events: search.events }),
   // The six calls start together, so the client sends them in one request. The page appears once
   // all of them have returned.
@@ -199,14 +203,7 @@ const sharedQueryRoute = createRoute({
 const waveformRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "waveform/$night/$from/$to",
-  beforeLoad: ({ params }) =>
-    parseWaveformParams(params).match(
-      (range) => ({ range }),
-      (): never => {
-        // oxlint-disable-next-line typescript/only-throw-error -- the router catches this object
-        throw notFound();
-      },
-    ),
+  beforeLoad: ({ params }) => ({ range: parsedOrNotFound(parseWaveformParams(params)) }),
   loader: async ({ cause, context: { api, range, status }, params }): Promise<void> => {
     const recordings = recordingsQuery(api.fetch, range.night, status.timeZone);
 
@@ -261,14 +258,9 @@ const newNoteRoute = createRoute({
 // `notes.get` returns `NOT_FOUND`.
 type NoteIdContext = { noteId: number };
 
-const noteIdContext = ({ params }: { params: { id: string } }): NoteIdContext =>
-  parseNoteId(params.id).match(
-    (noteId) => ({ noteId }),
-    (): never => {
-      // oxlint-disable-next-line typescript/only-throw-error -- the router catches this object
-      throw notFound();
-    },
-  );
+const noteIdContext = ({ params }: { params: { id: string } }): NoteIdContext => ({
+  noteId: parsedOrNotFound(parseNoteId(params.id)),
+});
 
 const loadNote = async (api: Api, noteId: number): Promise<Note> =>
   await api.queryClient.query(notesQueries(api.trpc).note(noteId)).catch((error: unknown) => {

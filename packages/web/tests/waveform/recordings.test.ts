@@ -1,4 +1,5 @@
 import { FileKind } from "@airway/contract/derived/values";
+import { EdfFormatError } from "@airway/edf/header";
 import { describe, expect, it, vi } from "vitest";
 import { HttpError, httpStatus } from "../../src/api/errors.ts";
 import { loadRecordings, readRecording } from "../../src/waveform/recordings.ts";
@@ -7,12 +8,11 @@ import { RECORDING_FILES, recordingsForm, RUNS, ZONE } from "../support/recordin
 
 const NIGHT = Temporal.PlainDate.from("2030-01-07");
 const BRP = RECORDING_FILES.find(({ kind }) => kind === FileKind.Brp)?.bytes ?? new Uint8Array();
-const NAME = "20300107_221500_BRP.edf";
 const { signal } = new AbortController();
 
 describe("readRecording", () => {
   it("returns the file's header and the bytes of its records", () => {
-    const { kind, file, records } = readRecording(FileKind.Brp, NAME, BRP)._unsafeUnwrap();
+    const { kind, file, records } = readRecording(FileKind.Brp, BRP);
 
     expect(kind).toBe(FileKind.Brp);
     expect(file.signals.map(({ label }) => label)).toEqual(
@@ -23,18 +23,18 @@ describe("readRecording", () => {
   });
 
   it.each([
-    ["ends inside its header", BRP.subarray(0, 100), { kind: "header_too_short" }],
+    [
+      "ends inside its header",
+      BRP.subarray(0, 100),
+      new EdfFormatError({ kind: "header_too_short", headerBytes: 256 }),
+    ],
     [
       "ends inside a record",
       BRP.subarray(0, BRP.length - 3),
-      { kind: "size_rejected", reason: "truncated" },
+      new EdfFormatError({ kind: "size_rejected", reason: "truncated" }),
     ],
-  ])("returns unreadable for a file that %s", (_case, bytes, cause) => {
-    expect(readRecording(FileKind.Brp, NAME, bytes)._unsafeUnwrapErr()).toMatchObject({
-      kind: "unreadable",
-      name: NAME,
-      cause,
-    });
+  ])("throws an EdfFormatError for a file that %s", (_case, bytes, error) => {
+    expect(() => readRecording(FileKind.Brp, bytes)).toThrow(error);
   });
 });
 
@@ -76,7 +76,9 @@ describe("loadRecordings", () => {
       await Promise.resolve(new Response(recordingsForm(cut)));
 
     await expect(loadRecordings(fetch, NIGHT, ZONE, signal)).rejects.toThrow(
-      `airway can't read ${first?.path.split("/").at(-1) ?? ""}: header_too_short`,
+      new Error(`airway can't read ${first?.path.split("/").at(-1) ?? ""}: header_too_short`, {
+        cause: new EdfFormatError({ kind: "header_too_short", headerBytes: 256 }),
+      }),
     );
   });
 });

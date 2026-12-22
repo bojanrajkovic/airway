@@ -39,10 +39,8 @@ export const RECORDING_FILES: RecordingFile[] = ROWS.files
   });
 
 /** The runs of every signal in `RECORDING_FILES`, as `loadRecordings` returns them. */
-export const RUNS: SignalRun[] = RECORDING_FILES.flatMap(({ path, kind, bytes }) =>
-  readRecording(kind, path, bytes)
-    .andThen((recording) => signalRuns(recording, ZONE))
-    ._unsafeUnwrap(),
+export const RUNS: SignalRun[] = RECORDING_FILES.flatMap(({ kind, bytes }) =>
+  signalRuns(readRecording(kind, bytes), ZONE),
 );
 
 /** Returns the multipart form that `/recordings` sends for `files`. */

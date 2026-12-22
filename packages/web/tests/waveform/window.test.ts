@@ -1,6 +1,6 @@
 import type { WaveformEvent } from "@airway/contract/api/waveform";
 import { FileKind } from "@airway/contract/derived/values";
-import { readHeader } from "@airway/edf/header";
+import { EdfFormatError, readHeader } from "@airway/edf/header";
 import { readRecords } from "@airway/edf/signals";
 import { describe, expect, it } from "vitest";
 import { WaveformSignal } from "../../src/waveform/model.ts";
@@ -31,13 +31,9 @@ const window = (
 const byTime = (a: Temporal.Instant, b: Temporal.Instant): number => Temporal.Instant.compare(a, b);
 
 describe("signalRuns", () => {
-  it("returns missing_signal for a file that lacks one of the viewer's signals", () => {
+  it("throws an EdfFormatError for a file that lacks one of the viewer's signals", () => {
     const brp = RECORDING_FILES.find(({ kind }) => kind === FileKind.Brp);
-    const recording = readRecording(
-      FileKind.Brp,
-      "20300107_221500_BRP.edf",
-      brp?.bytes ?? new Uint8Array(),
-    )._unsafeUnwrap();
+    const recording = readRecording(FileKind.Brp, brp?.bytes ?? new Uint8Array());
     const withoutPressure = {
       ...recording,
       file: {
@@ -46,10 +42,9 @@ describe("signalRuns", () => {
       },
     };
 
-    expect(signalRuns(withoutPressure, ZONE)._unsafeUnwrapErr()).toEqual({
-      kind: "missing_signal",
-      label: "Press.40ms",
-    });
+    expect(() => signalRuns(withoutPressure, ZONE)).toThrow(
+      new EdfFormatError({ kind: "missing_signal", label: "Press.40ms" }),
+    );
   });
 });
 

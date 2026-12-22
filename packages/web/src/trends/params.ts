@@ -1,7 +1,6 @@
 import { SummaryRange, SummaryStep } from "@airway/contract/api/summary";
 import { PlainDateString } from "@airway/contract/dates";
 import { AHI_EVENT_TYPES } from "@airway/contract/query/heatmap";
-import { err, ok, type Result } from "neverthrow";
 import { z } from "zod";
 
 // The path stores dates as text, so `PlainDateString` converts them to PlainDates before
@@ -14,8 +13,8 @@ const TrendsParams = z
 const DEFAULT_NIGHTS = 90;
 
 /**
- * Parses the trends route's `step`, `from`, and `to` path params into a `SummaryRange`. Returns a
- * `ZodError` when:
+ * Parses the trends route's `step`, `from`, and `to` path params into a `SummaryRange`. The parse
+ * fails when:
  *
  * - a date isn't an ISO date
  * - the step isn't a `SummaryStep`
@@ -26,10 +25,8 @@ export function parseTrendsParams(params: {
   step: string;
   from: string;
   to: string;
-}): Result<SummaryRange, z.ZodError> {
-  const parsed = TrendsParams.safeParse(params);
-
-  return parsed.success ? ok(parsed.data) : err(parsed.error);
+}): z.ZodSafeParseResult<SummaryRange> {
+  return TrendsParams.safeParse(params);
 }
 
 /** Returns a weekly range over the 90 nights that end on `last`, the last imported night. */

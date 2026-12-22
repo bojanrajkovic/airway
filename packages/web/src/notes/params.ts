@@ -1,6 +1,5 @@
 import { NoteId } from "@airway/contract/notes/inputs";
 import { NoteCategory } from "@airway/contract/notes/values";
-import { err, ok, type Result } from "neverthrow";
 import { z } from "zod";
 
 // Rejects leading zeros so that each note has one URL.
@@ -11,13 +10,11 @@ const NoteIdParam = z
   .pipe(NoteId.shape.id);
 
 /**
- * Parses the `$id` path param of `/notes/$id` into a note ID. Returns a `ZodError` for anything
- * other than a positive integer.
+ * Parses the `$id` path param of `/notes/$id` into a note ID. The parse succeeds
+ * only when `param` is a positive integer without leading zeros.
  */
-export function parseNoteId(param: string): Result<number, z.ZodError> {
-  const parsed = NoteIdParam.safeParse(param);
-
-  return parsed.success ? ok(parsed.data) : err(parsed.error);
+export function parseNoteId(param: string): z.ZodSafeParseResult<number> {
+  return NoteIdParam.safeParse(param);
 }
 
 /**
