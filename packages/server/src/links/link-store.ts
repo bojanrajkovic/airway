@@ -1,4 +1,4 @@
-// Stores and resolves short links. docs/query.md (Short links) describes codes and collisions.
+// Stores and resolves short links. docs/query.md (Short links) describes what they're for.
 import type { RunLinks } from "@airway/contract/api/procedures";
 import { ShortLinkKind } from "@airway/contract/notes/values";
 import { canonicalize } from "@airway/contract/query/canonical";

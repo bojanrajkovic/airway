@@ -11,9 +11,11 @@ airway runs behind an identity proxy that signs in each person and passes a sign
 
 With `none`, the server logs a warning at every startup. [Configuration](configuration.md) lists each mode's settings.
 
+Each mode is a verifier, a function that reads an identity from a request's headers. To support another identity provider, write a verifier in `src/auth/` and add an `AIRWAY_AUTH` value.
+
 ## What's checked
 
-`createApp` mounts `requireAuthor` on `/trpc/*`, `/recordings/*`, and `/mcp`, in one place, so every route under those paths runs it. The server serves static files and `/healthz` without running `requireAuthor`.
+`createApp` mounts `requireAuthor` on `/trpc/*`, `/recordings/*`, and `/mcp`, in one place, so every route under those paths runs it. Static files, `/healthz`, and `/readyz` skip it.
 
 The path sets the author's channel: `/trpc` and `/recordings` are `web`, and `/mcp` is `mcp`. The app shows an `mcp` author as "Agent for Sam".
 
@@ -42,10 +44,6 @@ The server compares the token with the configured hosts only, and ignores the `H
 
 The author's name is the token's `name` claim. When the claim is empty, as it is for a Google profile with no name, the server uses the email's local part.
 
-## How it's built
-
-Each mode is a verifier, which is a function that takes a request's headers and channel. The verifier returns either the request's identity or a failure with a `kind`. An identity is an email and an optional name. `src/auth/identity.ts` picks the verifier at startup. For every mode, it then records the span, logs each failure, and turns the identity into an author, applying the name fallback. `src/auth/pomerium.ts` is the Pomerium verifier. To add a provider, write a verifier and add an `AIRWAY_AUTH` value.
-
 ## Failures
 
 When a token check fails, the server responds with a JSON body that contains the failure kind, such as `{"error": "expired"}`. The server logs verification errors at `warn` with the kind, the channel, and the underlying jose or fetch error. The jose error includes the failed check's code, claim, reason, and message. For a failed claim check, it also includes the token's decoded claims, with the email and name, for debugging. The server leaves the raw token out of the log. The span records the kind as `error.type`. It also records the error's class, message, and stack, but omits the claims.
@@ -58,7 +56,3 @@ When a token check fails, the server responds with a JSON body that contains the
 | `wrong_issuer` | 403 | `iss` isn't the channel's host. A token for another host fails here first, because jose checks `iss` before `aud` |
 | `wrong_audience` | 403 | `aud` isn't the channel's host |
 | `provider_unavailable` | 503 | the identity provider couldn't be reached; with Pomerium, the JWKS couldn't be fetched or read. The token may be valid, so the status is a server error |
-
-## Testing token checks
-
-`packages/server/tests/support/tokens.ts` stands in for Pomerium. `testIssuer()` generates an ES256 key, serves its JWKS from a local HTTP server for the file's tests, and mints Pomerium-shaped tokens. The middleware tests run the real check against it, the JWKS fetch included. Everything else, including local dev, runs with `AIRWAY_AUTH=none`.

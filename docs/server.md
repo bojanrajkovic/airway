@@ -1,14 +1,10 @@
 # Server
 
-The server in `packages/server` is one Node process, a Hono app that serves the API and the built web app. `src/main.ts` is the entry point, and Rolldown bundles it to `dist/main.js`. Rolldown bundles the telemetry preload, `src/instrument.ts`, on its own to `dist/instrument.js`, and `node --import` runs the preload first ([Observability](observability.md#telemetry-startup)).
+The server in `packages/server` is one Node process, a Hono app that serves the API and the built web app. `src/main.ts` is the entry point, and Rolldown bundles it to `dist/main.js`. Rolldown bundles the telemetry preload, `src/instrument.ts`, on its own to `dist/instrument.js`, and `node --import` runs the preload first ([Observability](observability.md#telemetry-startup)). The night worker is a third bundle, `dist/night-worker.js`, because each worker thread loads its own file.
 
 ## Startup and shutdown
 
-`main.ts` reads its command-line arguments before it loads the config:
-
-- With no argument, it starts the server.
-- `rebuild` runs the rebuild command with the remaining arguments and exits with its code ([Ingest](ingest.md#rebuild-command)). The command builds `CoreModule`, `DbModule`, `NightWorkers`, and `IngestModule`, but starts only the night workers.
-- With any other argument, it writes the usage line `main.js [rebuild [--allow-dropped-nights]]` to stderr and exits with code 2.
+`main.js` starts the server. `main.js rebuild` runs the [rebuild command](operations.md#rebuild-by-hand) instead, with only the modules that a rebuild needs. Any other argument prints the usage and exits with code 2.
 
 ```mermaid
 flowchart TD
@@ -39,8 +35,6 @@ flowchart TD
   end
   night -. "night task" .-> compute
 ```
-
-`Server.fromConfig` builds `CoreModule`, `DbModule`, `NightWorkers`, and `IngestModule`. The `Server` constructor takes those modules and builds the rest. The `/readyz` tests pass their own modules to the constructor, so they run the same readiness checks and the same `start()` as production.
 
 In the diagram, a solid arrow means "is passed to". The dotted arrow is the night task that `NightWorkers` sends to a worker thread. Each worker thread builds its own logger and `CpapFolder`.
 
@@ -74,8 +68,6 @@ Disposing the server waits for a migration, poll, or rebuild in flight. A rebuil
 | `unknown_migration` | The database has a migration from a newer image, so this image is a rollback. |
 | `derived_rebuilding` | Ingest is deciding whether to rebuild, or a rebuild is running and queries can't read the old tables. |
 | `derived_blocked` | Ingest's startup loop is blocked. The `reason` field contains the loop's error, such as `nights_dropped`. |
-
-The read server check, `NightWorkers`, the notes migrator, and ingest each report their own reasons from a `notReady()` method. `ReadinessCheck` calls them in that order and concatenates their lists.
 
 The read server is the one at `DATABASE_READ_URL`, where the `api` pool's queries run. `/readyz` checks it on each request, so Kubernetes stops sending traffic to a pod that loses its database. When the URL's host resolves to several servers, each request checks only one of them.
 
@@ -131,73 +123,42 @@ sequenceDiagram
 
 ## Database pools
 
-`DbModule` creates three pools and stores them in a private field. Its `write` field has the write pool (`write.pool`) and a Drizzle database on that pool (`write.db`). Its `runner(pool)` method returns the [`QueryRunner`](query.md#running-sql) for `pool`, which is `api` or `agent`.
+airway has three Postgres pools, so agents can't use up the web app's connections:
 
-The `write` pool connects to `DATABASE_URL`. The `api` and `agent` pools connect to `DATABASE_READ_URL`, which defaults to `DATABASE_URL`. airway reads notes, findings, short links, and query history through the `write` pool, so a reader sees a change as soon as it's saved. The pools have these settings:
+| Pool | Size | `statement_timeout` | Used for |
+|---|---|---|---|
+| `write` | 10 | none | every write, and reads of notes, findings, short links, and query history |
+| `api` | 20 | 10 s | the web API's queries |
+| `agent` | 10 | 15 s | agents' queries over MCP |
 
-| Pool | Size | `statement_timeout` | `search_path` | Used for |
-|---|---|---|---|---|
-| `write` | 10 | none | Postgres's default | every write, through Drizzle (`db.write.db`) or pg (`db.write.pool`) |
-| `api` | 20 | 10 s | `derived` | the web API's queries |
-| `agent` | 10 | 15 s | `derived` | agents' queries over MCP |
+The `write` pool connects to `DATABASE_URL`. The `api` and `agent` pools connect to `DATABASE_READ_URL`, which defaults to `DATABASE_URL`. airway reads notes through the `write` pool, so a reader sees a change as soon as it's saved, even when the other pools read from a standby.
 
-Each pool's connections appear in `pg_stat_activity` as `airway-<pool>`. The `api` and `agent` pools set `search_path`, so SQL from the explorer or an agent can name a table such as `nights` without its schema. They also set `client_connection_check_interval`, so Postgres ends a running statement soon after airway [closes the connection](query.md#cancellation).
+The `api` and `agent` pools set `search_path` to `derived`, so SQL from the explorer or an agent can name a table such as `nights` without its schema. They also make Postgres end a running statement soon after airway [closes the connection](query.md#cancellation).
 
-The pools are small enough that two servers can overlap during a deploy without exceeding Postgres's default `max_connections` of 100. A pool closes a connection that has been idle for 10 minutes. It also sends TCP keepalive probes, so when the database's host dies, it drops its idle connections within about 20 seconds.
+The pools are small enough that two servers can overlap during a deploy without exceeding Postgres's default `max_connections` of 100. Each pool's connections appear in `pg_stat_activity` as `airway-<pool>`.
 
-Pools connect on their first query, so a server with no database still starts and answers `/healthz`. When an idle connection drops, the pool logs the error and opens a replacement on the next query. When a checked-out connection drops, the statement that was running fails, and its caller handles the error. Shutdown closes the pools after the listener stops.
+A pool connects on its first query, so a server with no database still starts and answers `/healthz`. When an idle connection drops, the pool logs a warning and opens a replacement on the next query. When the database's host dies, TCP keepalive probes drop the idle connections within about 20 seconds.
 
-A connection attempt to an unreachable database host times out after 5 seconds and releases its pool slot. A call that waits 5 seconds for a connection also fails. When a pool can't provide a connection, `pool.connect`, `pool.query`, and Drizzle fail with `ConnectionFailed`, whose cause is pg's error. The message is `no free connection` when the call timed out while other callers held every connection in the pool, and `database connection failed` when airway couldn't connect.
+A call that can't get a connection within 5 seconds fails with `ConnectionFailed`. Its message tells the two causes apart:
 
-`pools.ts` has one table that maps each Postgres type airway parses to its parser and its kind. Each pool parses these types, and `kindOf(oid)` returns a result column's kind:
-
-| Postgres type | Parsed to | Kind |
-|---|---|---|
-| `int2`, `int4`, `int8`, `oid`, `float4`, `float8`, `numeric` | `number` | `number` |
-| `bool` | `boolean` | `boolean` |
-| `timestamptz` | `Temporal.Instant` | `timestamp` |
-| `timestamp` | `Temporal.PlainDateTime` | `datetime` |
-| `date` | `Temporal.PlainDate` | `date` |
-| `time` | `Temporal.PlainTime` | `time` |
-
-- The `int8` parser throws a `RangeError` for a value past 2^53, such as a corrupt counter, because `number` would round the value.
-- `numeric` is what `avg()` and `sum()` of an integer column return. `number` rounds a `numeric` of more than 15 digits.
-- A Temporal parser throws a `RangeError` for a value that its type can't hold, such as `infinity`.
-
-A pool leaves every other type to pg's parser, which returns `jsonb` as an object and a Postgres array as a JavaScript array. [`QueryRunner.run`](query.md#running-sql) parses with `cellTypes`, which uses the same table and returns a value of any other type as the text that Postgres prints. `kindOf` reports that type as `text`.
-
-Each pool sets its own parsers and leaves pg's global `types` unchanged, so other pg clients in the process, such as the test database fixture, keep pg's defaults.
+- `no free connection`: other callers held every connection in the pool.
+- `database connection failed`: airway couldn't connect.
 
 ## Routes
 
-`createApp(core, { web, mcp }, { webRoot, readiness })` in `src/http/app.ts` builds the app from `CoreModule`, a `WebChannel`, and an `McpChannel`:
+`createApp` builds the HTTP app. A module that serves HTTP exports `routes(…): Hono` from its own folder, and `routes(…)` takes the services that its routes use. Mount it in `createApp`, before the fallback that returns the web app's page for every other `GET`.
 
-- `createApp` sets the Content-Security-Policy header from `@airway/contract/csp` on every response that doesn't already have one, including 404s and errors. The handler that serves `index.html` sets its own policy with a fresh style nonce ([Content-Security-Policy](web.md#content-security-policy)).
-- `GET /healthz` answers `{"status":"ok"}`.
-- `GET /readyz` returns the result of `readiness()` as JSON, with status 200 or 503 ([Readiness](#readiness)).
-- `/assets/*` serves the web build's hashed files and returns 404 for a file that's missing.
-- `GET` for a root-level `.png`, `.svg`, or `.webmanifest` file, such as `/icon-192.png`, serves the file from the web app's `public/` folder and returns 404 for a file that's missing ([Home screen](web.md#home-screen)).
-- Any other `GET` returns `index.html` with a fresh nonce in place of the placeholder. A deep link such as `/explore?q=…` loads the web app, which reads the URL.
-- The `onError` handler logs an unhandled error and returns a plain-text response without the error's details. The status is 503 if `errorKind(error)` returns `unavailable`, or 500 for any other error.
+A module's middleware stays inside its own sub-app. `requireAuthor` is the exception: `createApp` mounts it on every path that needs an author, so it also runs for a new route under one of those paths ([Auth](auth.md)).
 
-Each module that serves HTTP exports `routes(…): Hono` from its own folder. `routes(…)` takes the services and other values that the module's routes use. `createApp` mounts each module's routes with `app.route(path, routes(…))` before it adds the deep-link fallback. MCP's `routes(logger, services)` in `src/mcp/routes.ts` takes the root logger and the MCP channel's services, and `createApp` mounts it at `/mcp` ([MCP](mcp.md)). The waveform module's `routes(services)` in `src/waveform/routes.ts` takes the web channel's services, and `createApp` mounts it at `/recordings` ([Waveforms](waveforms.md#recording-files)). A module's middleware stays inside its own sub-app. The one exception is `requireAuthor`. `createApp` itself mounts `requireAuthor` on `/trpc/*`, `/recordings/*`, and `/mcp`, so every route under those paths runs it ([Auth](auth.md)).
+When a route throws, the app logs the error and responds in plain text without the error's details. The status is 503 when the database is unavailable, and 500 for any other error.
 
 ## tRPC
 
-The web app calls the server through tRPC, which `createApp` mounts at `/trpc` behind `requireAuthor` ([Auth](auth.md)). `src/trpc/router.ts` defines `appRouter`, and the web app imports its type, `AppRouter`, from `@airway/server/trpc` to get a typed client. `AppRouter` is only a type, so TypeScript erases the import when it compiles the web app.
+The web app calls the server through tRPC at `/trpc`. It imports the router's type, `AppRouter`, from `@airway/server/trpc` to get a typed client. TypeScript erases that import, so no server code reaches the web bundle.
 
-tRPC serializes values with `transformer` from `@airway/contract/transformer`, which is superjson with the contract's `Temporal` types registered. A procedure can return a `Temporal` value, such as a `Temporal.Instant` or a `Temporal.Duration`, and the client receives the same type. The client may send a query as a POST, because explorer queries can be too long for a URL.
+Both ends use the contract's `transformer`, so a `Temporal` value is still a `Temporal` value when it arrives. The client may send a query as a POST, because explorer queries can be too long for a URL.
 
-The `zstd` middleware in `src/http/zstd.ts` compresses tRPC responses and a night's recording files with zstd from `node:zlib`. When the request's `Accept-Encoding` lists zstd, it compresses a JSON or `multipart/form-data` response of 1 KB or more and sets `Content-Encoding: zstd` on the compressed response. It leaves every other response uncompressed. It adds `Vary: Accept-Encoding` to every JSON or `multipart/form-data` response, so a cache stores the compressed and the uncompressed response separately. For a request that accepts zstd, the request's span records the body's size as `http.response.body.size` and its size before compression as `airway.http.response.uncompressed_size`. `createApp` mounts the middleware only on `/trpc/*` and `/recordings/*`, so `/mcp` responses stay uncompressed.
-
-Every procedure builds on `procedure` from `src/trpc/init.ts`. Its `ctx` has:
-
-- `services`: the web channel's query, run, summary, link, history, notes, findings, waveform, and status services
-- `author`: the caller, which `requireAuthor` identifies
-- `signal`: a signal that aborts when the client disconnects
-- `log`: a child logger bound to `module: "trpc"` and the procedure's path
-
-A procedure is a controller: it parses input, calls a service, and maps the result. A service doesn't depend on tRPC, so the procedure maps the service's outcomes. A method that can refuse a call or find nothing returns a union of outcomes, and each outcome has a `kind`. When the method succeeds, the procedure returns the data. For any other outcome, it throws a `TRPCError`:
+A procedure is a controller: it parses the input, calls a service, and maps the result. A service doesn't depend on tRPC. A service method that can reject a call, or whose record can be missing, returns a union of outcomes, each with a `kind`. The procedure returns the data for a success and throws a `TRPCError` for any other outcome:
 
 ```ts
 export const linksRouter = router({
@@ -212,89 +173,12 @@ export const linksRouter = router({
 });
 ```
 
-In a procedure that runs a query, `resultOf(outcome, sqlError)` from `src/trpc/routers/codes.ts` returns the result or throws the `TRPCError`. For a SQL error, tRPC sends Postgres's message to the client. For a timeout or a cancelled run, the client receives only the code.
+- **SQL errors.** SQL that the caller wrote fails with `BAD_REQUEST`. SQL that airway compiled fails with `INTERNAL_SERVER_ERROR`. The client gets Postgres's message in both cases.
+- **Unexpected errors.** When a procedure throws any other error, the server logs it and the client gets only a code. The code is `SERVICE_UNAVAILABLE` when the database is unavailable.
+- **Mutations.** A run that records history is a mutation, because it writes.
+- **Outputs.** A zod schema checks each input. The server doesn't check outputs, because its types guarantee them and rows from Postgres are parsed where they're read.
 
-When a procedure throws an error that isn't a `TRPCError`, a middleware in `src/trpc/init.ts` logs the error with the message "procedure failed". It responds with `SERVICE_UNAVAILABLE` if `errorKind(error)` returns `unavailable`, or with `INTERNAL_SERVER_ERROR` for any other error. The client receives only the code.
-
-The query, SQL, summary, link, and status procedures map their services' outcomes to these codes:
-
-| Outcome | Code |
-|---|---|
-| `sql_error` from `sql.run`, whose SQL the caller wrote | `BAD_REQUEST` |
-| `sql_error` from a builder query, whose SQL the server compiled | `INTERNAL_SERVER_ERROR` |
-| `timeout` | `TIMEOUT` |
-| `cancelled` | `CLIENT_CLOSED_REQUEST` |
-| an unknown short code | `NOT_FOUND` |
-
-The notes procedures map the notes service's outcomes ([Notes](notes.md#checks)):
-
-| Outcome | Code |
-|---|---|
-| `invalid`, with the service's message | `BAD_REQUEST` |
-| `not_found` | `NOT_FOUND` |
-
-When a finding's query fails, the findings procedures respond with the codes that the first table lists for a builder query. They map the findings service's other outcomes ([Notes](notes.md#findings)) to these codes:
-
-| Outcome | Code |
-|---|---|
-| `invalid`, with the service's message | `BAD_REQUEST` |
-| `not_found` | `NOT_FOUND` |
-
-`waveform.night` maps the waveform service's `not_found` to `NOT_FOUND` ([Waveforms](waveforms.md#night-overview)). For a failed query, it responds with the same codes as the findings procedures.
-
-If a spec fails `querySpec`, the procedure responds with `BAD_REQUEST` before it calls a service. The message includes the field's name and, for an unknown column, the dataset's columns.
-
-Each call runs in a span named `trpc.<path>` and records its duration on the `rpc.server.call.duration` histogram. The server sets `rpc.method` to the procedure's path on both the span and the histogram point. When a call fails, the span records the tRPC code as `error.type`. Only a code that maps to a 5xx marks the span as an error. The server keeps procedure inputs out of the span and the histogram.
-
-### Procedures
-
-The contract defines the inputs and return types of the procedures in this table. The router serves `ping`, `app.status`, and the query, SQL, link, history, notes, findings, and summary procedures. The input schemas and return types are in these `@airway/contract` modules:
-
-- Queries: `api/procedures` and `query/spec`
-- Notes: `notes/inputs` and `api/procedures`
-- Trends: `api/summary`
-- Waveforms: `api/waveform`
-- App: `api/status`
-
-A zod schema validates each procedure's input. The server sends each output without validating it. The server's types guarantee each output, and rows from Postgres are parsed where they're read. A run that records history is a mutation, because it writes.
-
-| Procedure | Kind | Input | Returns |
-|---|---|---|---|
-| `query.run` | mutation | `querySpec` | `QueryResult & RunLinks` |
-| `query.tile` | query | `querySpec` | `QueryResult` |
-| `query.rows` | query | `BucketSelection` | `BucketRows` |
-| `sql.run` | mutation | `SqlStatement` | `SqlResult & { shortLink: string }` |
-| `links.resolve` | query | `LinkCode` | `ShortLinkTarget` |
-| `history.list` | query | `ListHistory` | `HistoryPage` |
-| `notes.list` | query | `ListNotes` | `Note[]` |
-| `notes.get` | query | `NoteId` | `Note` |
-| `notes.add` | mutation | `AddNote` | `Note` |
-| `notes.update` | mutation | `UpdateNote` | `Note` |
-| `notes.delete` | mutation | `NoteId` | `Note` |
-| `notes.restore` | mutation | `NoteId` | `Note` |
-| `findings.get` | query | `NoteId` | `Finding` |
-| `findings.runNow` | mutation | `NoteId` | `Snapshot` |
-| `summary.lastNight` | query | none | `LastNightSummary` |
-| `summary.range` | query | `SummaryRange` | `RangeSummary` |
-| `summary.settingsChanges` | query | `NightRange` | `SettingChange[]` |
-| `waveform.night` | query | `WaveformNight` | `WaveformOverview` |
-| `app.status` | query | none | `AppStatus` |
-
-MCP's `save_finding` calls the findings service directly, so the table lists only `findings.get` and `findings.runNow`.
-
-### app.status
-
-`app.status` returns the values that the web app's header shows. `StatusService` in `src/status.ts` reads the imported data, and `toAppStatus` combines that data with the config and today's date. Each field comes from one of these sources:
-
-| Field | Source |
-|---|---|
-| `displayName`, `timeZone` | The config |
-| `age`, `ruleSet` | The config's birth date and today's date in the home time zone |
-| `deviceModel`, `nights`, `derivedVersion` | One statement, which `ImportedDataService` runs |
-
-`age` holds whole years and months. It replaces the birth date, because a name and a birth date together identify a minor. Before the first import, `deviceModel`, `nights`, and `derivedVersion` are null.
-
-The MCP instructions state the same name, age, rule set, and device model ([MCP](mcp.md#instructions)). When airway can't read the imported data, `app.status` returns an error. The instructions tell the agent that the read failed. An MCP client can't connect until the read finishes, so `StatusService.readForAgent` waits 2 seconds at most, the same limit as `/readyz`. `readForAgent` logs a warning when the read takes longer than 2 seconds, and logs the error when the read throws one. A missing table (`42P01`) or a missing schema (`3F000`) means that nothing has been imported yet, and any other Postgres error is a failed read.
+Each call has a span and a duration metric ([Observability](observability.md#metrics)). Neither records the input, because inputs contain queries and note text.
 
 ## The web build
 

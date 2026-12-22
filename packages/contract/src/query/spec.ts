@@ -203,8 +203,7 @@ function valueSchema(column: Column): z.ZodType<Scalar, Scalar> {
  * - a list operation (`in`, `not-in`) with a list of values
  *
  * Each shape allows only the operations that `operationsFor` returns for the column, and the
- * values must have the column's type. docs/query.md has a diagram of how this fits into the whole
- * spec.
+ * values must have the column's type.
  */
 // oxlint-disable-next-line typescript/explicit-function-return-type -- zod infers this schema's type; writing it out would repeat the schema
 function filterSchema(column: Column) {
@@ -550,6 +549,9 @@ function specSchema(dataset: Dataset) {
 /**
  * Validates a builder query against the registry. A parsed spec uses only columns that its dataset
  * defines, with operations and values that each column's kind allows.
+ *
+ * The schema nests unions on `dataset`, then on `column` for a filter, then on `op`. zod picks a
+ * union's member by that one field, so it reports a wrong value at the field that holds it.
  */
 export const querySpec = z.discriminatedUnion("dataset", mapNonEmpty(DATASETS, specSchema));
 /** Describes a query as it's written. Only `v`, `dataset`, and `nights` are required. */

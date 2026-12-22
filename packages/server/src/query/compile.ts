@@ -1,5 +1,4 @@
-// Compiles a builder query's spec to SQL. docs/query.md (Compiling to SQL) describes the
-// statement and how each clause compiles.
+// Compiles a builder query's spec to SQL.
 import pg from "pg";
 import type { ResultColumn } from "@airway/contract/api/query";
 import {
@@ -68,7 +67,10 @@ export type CompileOptions = {
 /** Collects a statement's values and returns the placeholder for each one. */
 export type Binder = {
   values: unknown[];
-  /** Adds `value` and returns its placeholder with a cast, such as `$3::float8`. */
+  /**
+   * Adds `value` and returns its placeholder with a cast, such as `$3::float8`. Postgres reads the
+   * parameter's type from the cast instead of inferring it.
+   */
   bind: (value: unknown, cast: string) => string;
   /** Returns the number of the home zone's parameter. The first call adds the zone. */
   zone: () => number;
@@ -345,7 +347,8 @@ function havingPredicate({ dataset, spec }: Query, having: Having, binder: Binde
  * Returns the keys that rank the groups. The spec's orders come first, or the first calculation
  * descending when the spec has none. Each breakdown that the spec didn't order follows, ascending.
  * The breakdowns decide every tie, so each query returns the same ranks. Empty values sort last in
- * both directions.
+ * both directions. Postgres sorts them first in a descending order, which would rank a group with no
+ * total above every group that has one.
  */
 function orderKeys(spec: QuerySpec): string[] {
   const explicit = spec.orders.map(({ op, column, order }): [string, SortOrder] => [
@@ -411,8 +414,9 @@ export function bucketOf(step: Granularity, { zone }: Binder): string {
     }
 
     case Granularity.OneHour: {
-      // An hour starts on the zone's clock. The result is an instant, so a fall-back night's two
-      // 01:00 hours are two buckets.
+      // An hour starts on the zone's clock. Without the zone, a zone whose UTC offset ends in 30 or
+      // 45 minutes would have buckets that start at 30 or 45 minutes past the hour. The result is an
+      // instant, so a fall-back night's two 01:00 hours are two buckets.
       return `date_trunc('hour', ts, $${zone().toFixed(0)})`;
     }
 

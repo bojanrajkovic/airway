@@ -212,6 +212,7 @@ async function transact(
       const config: pg.QueryArrayConfig & { queryMode: "extended" } = {
         text,
         values,
+        // Two columns of a result may share a name, so a row is an array instead of an object.
         rowMode: "array",
         queryMode: "extended",
         types: cellTypes,

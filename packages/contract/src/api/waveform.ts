@@ -40,12 +40,15 @@ export type WaveformEvent = {
 
 /**
  * `waveform.night` returns a whole night's sessions, recorded time ranges, and events. The viewer
- * shows them in a strip above the signal plots.
+ * shows them in a strip under the signal plots.
  */
 export type WaveformOverview = {
   night: Temporal.PlainDate;
   sessions: { from: Temporal.Instant; to: Temporal.Instant }[];
-  /** BRP files cover these time ranges. The viewer can show waveforms only inside these ranges. */
+  /**
+   * BRP files cover these time ranges. A session can include time that no file recorded, and the
+   * viewer can show waveforms only inside these ranges.
+   */
   segments: { from: Temporal.Instant; to: Temporal.Instant }[];
   events: WaveformEvent[];
 };
