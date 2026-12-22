@@ -323,7 +323,7 @@ The tables hold [stored units](data-model.md#units), and a spec's numbers are in
 
 ## Running a query
 
-`QueryService.run(spec, signal)` in `packages/server/src/query/query-service.ts` runs a parsed spec and returns a `QueryResult` with the `derived_version` of the tables it read. `ChannelModule` builds one `QueryService` on the `api` pool for the web app and one on the `agent` pool for agents.
+`QueryService.run(spec, signal)` in `packages/server/src/query/query-service.ts` runs a parsed spec and returns a `QueryResult` with the `derived_version` of the tables it read. `WebChannel` builds one `QueryService` on the `api` pool, and `McpChannel` builds one on the `agent` pool.
 
 ```mermaid
 flowchart TD
@@ -427,7 +427,7 @@ A connection goes back to its pool after a `sql_error` or a `timeout`, because b
 
 ### Raw SQL
 
-`SqlService.run(text, { cap, signal })` in `packages/server/src/sql/sql-service.ts` runs one statement from the SQL view or an agent, and returns a `SqlResult`. `ChannelModule` builds one `SqlService` on the `api` pool for the web app and one on the `agent` pool for agents.
+`SqlService.run(text, { cap, signal })` in `packages/server/src/sql/sql-service.ts` runs one statement from the SQL view or an agent, and returns a `SqlResult`. `WebChannel` builds one `SqlService` on the `api` pool, and `McpChannel` builds one on the `agent` pool.
 
 `SqlService.run` removes white space and semicolons from the end of the text, wraps the text with `wrapStatement`, and passes it to `QueryRunner.run`. Only a statement that works inside `select * from (...)` runs: `SELECT`, `WITH ... SELECT`, `VALUES`, and `TABLE`. `EXPLAIN` and `SHOW` return Postgres's syntax error as a `sql_error`.
 
@@ -476,7 +476,7 @@ Each run that a person or an agent starts adds one row to `notes.query_history`:
 ```mermaid
 flowchart TD
   A["runSpec or runSql"] --> L["LinkStore.shorten: the code"]
-  L --> R["QueryService.run or SqlService.run, on the author's channel"]
+  L --> R["QueryService.run or SqlService.run, on the channel's pool"]
   R -->|ok| H["HistoryStore.record: one row"]
   H --> O["the result and its links"]
   R -->|error or cancelled| E["the error, and no history row"]

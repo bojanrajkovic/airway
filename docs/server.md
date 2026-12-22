@@ -19,9 +19,8 @@ flowchart TD
   links["LinksModule"]
   history["HistoryModule"]
   notes["NotesModule"]
-  web["ChannelModule, web"]
-  mcp["ChannelModule, MCP"]
-  services["createServices, per channel"]
+  web["WebChannel"]
+  mcp["McpChannel"]
   ready["ReadinessCheck"]
   app["createApp"]
   core --> db & night & ingest & links & history & notes & web & mcp & app
@@ -29,9 +28,8 @@ flowchart TD
   db -- "api runner, write pool" --> web
   db -- "agent runner, write pool" --> mcp
   night --> ingest
-  links & history --> web & mcp
-  web & mcp & links & history & notes --> services
-  services --> app
+  links & history & notes --> web & mcp
+  web & mcp --> app
   db -- "database check, migrator" --> ready
   night & ingest --> ready
   ready --> app
@@ -113,7 +111,7 @@ sequenceDiagram
   C->>A: request to /trpc, /recordings, or /mcp
   A-->>C: 403 when the identity check fails, 503 when the identity provider is unreachable
   A->>R: the author and the channel
-  R->>S: call the service for the request's channel
+  R->>S: call the channel's services
   S->>P: query or write
   P-->>S: rows
   S-->>R: Result
@@ -161,7 +159,7 @@ Each pool sets its own parsers and leaves pg's global `types` unchanged, so othe
 
 ## Routes
 
-`createApp(core, services, { webRoot, readiness })` in `src/http/app.ts` builds the app from `CoreModule` and each channel's services:
+`createApp(core, { web, mcp }, { webRoot, readiness })` in `src/http/app.ts` builds the app from `CoreModule`, a `WebChannel`, and an `McpChannel`:
 
 - `createApp` sets the Content-Security-Policy header from `@airway/contract/csp` on every response that doesn't already have one, including 404s and errors. The handler that serves `index.html` sets its own policy with a fresh style nonce ([Content-Security-Policy](web.md#content-security-policy)).
 - `GET /healthz` answers `{"status":"ok"}`.
@@ -171,7 +169,7 @@ Each pool sets its own parsers and leaves pg's global `types` unchanged, so othe
 - Any other `GET` returns `index.html` with a fresh nonce in place of the placeholder. A deep link such as `/explore?q=…` loads the web app, which reads the URL.
 - The `onError` handler logs an unhandled error and returns a plain-text 500 response without the error's details.
 
-Each module that serves HTTP exports `routes(…): Hono` from its own folder. `routes(…)` takes the services and other values that the module's routes use. `createApp` mounts each module's routes with `app.route(path, routes(…))` before it adds the deep-link fallback. MCP's `routes(logger, services)` in `src/mcp/routes.ts` takes the root logger and each channel's services, and `createApp` mounts it at `/mcp` ([MCP](mcp.md)). The waveform module's `routes(services)` in `src/waveform/routes.ts` takes only the services, and `createApp` mounts it at `/recordings` ([Waveforms](waveforms.md#recording-files)). A module's middleware stays inside its own sub-app. The one exception is `requireAuthor`. `createApp` itself mounts `requireAuthor` on `/trpc/*`, `/recordings/*`, and `/mcp`, so every route under those paths runs it ([Auth](auth.md)).
+Each module that serves HTTP exports `routes(…): Hono` from its own folder. `routes(…)` takes the services and other values that the module's routes use. `createApp` mounts each module's routes with `app.route(path, routes(…))` before it adds the deep-link fallback. MCP's `routes(logger, services)` in `src/mcp/routes.ts` takes the root logger and the MCP channel's services, and `createApp` mounts it at `/mcp` ([MCP](mcp.md)). The waveform module's `routes(services)` in `src/waveform/routes.ts` takes the web channel's services, and `createApp` mounts it at `/recordings` ([Waveforms](waveforms.md#recording-files)). A module's middleware stays inside its own sub-app. The one exception is `requireAuthor`. `createApp` itself mounts `requireAuthor` on `/trpc/*`, `/recordings/*`, and `/mcp`, so every route under those paths runs it ([Auth](auth.md)).
 
 ## tRPC
 
@@ -183,7 +181,7 @@ The `zstd` middleware in `src/http/zstd.ts` compresses tRPC responses and a nigh
 
 Every procedure builds on `procedure` from `src/trpc/init.ts`. Its `ctx` has:
 
-- `services`: the query, run, summary, link, history, notes, findings, waveform, and status services of the caller's channel
+- `services`: the web channel's query, run, summary, link, history, notes, findings, waveform, and status services
 - `author`: the caller, which `requireAuthor` identifies
 - `signal`: a signal that aborts when the client disconnects
 - `log`: a child logger bound to `module: "trpc"` and the procedure's path

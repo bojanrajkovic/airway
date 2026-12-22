@@ -1,4 +1,3 @@
-import { Channel } from "@airway/contract/author";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -8,14 +7,21 @@ import { trpcServer } from "@hono/trpc-server";
 import { Hono, type Context } from "hono";
 import { requireAuthor, type AuthorEnv } from "../auth/middleware.ts";
 import { routes as mcpRoutes } from "../mcp/routes.ts";
+import type { McpChannel, WebChannel } from "../runtime/channel.ts";
 import type { CoreModule } from "../runtime/core.ts";
-import type { Services } from "../runtime/services.ts";
 import type { Readiness } from "../runtime/startup.ts";
 import { createContext } from "../trpc/context.ts";
 import { appRouter } from "../trpc/router.ts";
 import { routes as waveformRoutes } from "../waveform/routes.ts";
 import { httpRoute } from "./route.ts";
 import { zstd } from "./zstd.ts";
+
+/**
+ * The tRPC procedures and the recordings routes call the services in `web`, and the MCP tools call
+ * the services in `mcp`. Passing one channel in place of the other is a type error, because each
+ * class's `channel` field has its own literal type.
+ */
+export type Channels = { web: WebChannel; mcp: McpChannel };
 
 export type AppOptions = {
   /**
@@ -37,7 +43,7 @@ const PUBLIC_FILE = "/:file{[\\w-]+\\.(?:png|svg|webmanifest)}";
  */
 export function createApp(
   core: CoreModule,
-  services: Record<Channel, Services>,
+  { web, mcp }: Channels,
   { webRoot, readiness }: AppOptions,
 ): Hono {
   const app = new Hono();
@@ -70,9 +76,9 @@ export function createApp(
 
   // requireAuthor is mounted here, rather than in each module, so it covers every route under these
   // paths.
-  app.use("/trpc/*", requireAuthor(config, logger, clock, Channel.Web));
-  app.use("/recordings/*", requireAuthor(config, logger, clock, Channel.Web));
-  app.use("/mcp", requireAuthor(config, logger, clock, Channel.Mcp));
+  app.use("/trpc/*", requireAuthor(config, logger, clock, web.channel));
+  app.use("/recordings/*", requireAuthor(config, logger, clock, web.channel));
+  app.use("/mcp", requireAuthor(config, logger, clock, mcp.channel));
 
   // zstd runs only on /trpc/* and /recordings/*, so /mcp responses stay uncompressed.
   app.use("/trpc/*", zstd);
@@ -84,12 +90,12 @@ export function createApp(
       endpoint: "/trpc",
       // Explorer queries can be long, so the client may send them as POST.
       allowMethodOverride: true,
-      createContext: (_options, c: Context<AuthorEnv>) => createContext(logger, services, c),
+      createContext: (_options, c: Context<AuthorEnv>) => createContext(logger, web, c),
     }),
   );
 
-  app.route("/mcp", mcpRoutes(logger, services));
-  app.route("/recordings", waveformRoutes(services));
+  app.route("/mcp", mcpRoutes(logger, mcp));
+  app.route("/recordings", waveformRoutes(web));
 
   if (webRoot !== undefined) {
     // Built assets have hashed names, so a request for a missing asset returns 404 instead of the

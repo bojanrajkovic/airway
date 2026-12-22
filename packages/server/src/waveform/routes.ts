@@ -1,10 +1,9 @@
-import type { Channel } from "@airway/contract/author";
 import { PlainDateString } from "@airway/contract/dates";
 import { Hono } from "hono";
 import type { AuthorEnv } from "../auth/middleware.ts";
 import type { RecordingsError, WaveformService } from "./waveform-service.ts";
 
-/** Lists the services that the recordings route calls on one channel. */
+/** Lists the services that the recordings route calls. */
 export type RecordingServices = {
   waveform: Pick<WaveformService, "recordings">;
 };
@@ -41,7 +40,7 @@ function statusOf(error: RecordingsError): 404 | 408 | 412 | 500 | 503 {
  * current version, the route responds with 304 before the service reads any file. `createApp`
  * mounts `requireAuthor` and `zstd` in front of these routes.
  */
-export function routes(services: Record<Channel, RecordingServices>): Hono<AuthorEnv> {
+export function routes(services: RecordingServices): Hono<AuthorEnv> {
   const app = new Hono<AuthorEnv>();
 
   app.get("/:night", async (c) => {
@@ -52,7 +51,7 @@ export function routes(services: Record<Channel, RecordingServices>): Hono<Autho
     }
 
     const known = ENTITY_TAG.exec(c.req.header("If-None-Match") ?? "")?.groups?.["version"] ?? null;
-    const result = await services[c.var.author.channel].waveform.recordings(
+    const result = await services.waveform.recordings(
       { night: night.data },
       known,
       c.req.raw.signal,

@@ -29,7 +29,7 @@ function appWith(recordings: Recordings): Hono<AuthorEnv> {
       c.set("author", AUTHOR);
       await next();
     })
-    .route("/recordings", routes({ [Channel.Web]: { waveform }, [Channel.Mcp]: { waveform } }));
+    .route("/recordings", routes({ waveform }));
 }
 
 // Serves the night 2030-01-07 with files at version "v1".

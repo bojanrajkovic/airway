@@ -1,5 +1,4 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import type { Channel } from "@airway/contract/author";
 import { Hono } from "hono";
 import type { AuthorEnv } from "../auth/middleware.ts";
 import type { Logger } from "../logger.ts";
@@ -15,7 +14,7 @@ import type { ToolServices } from "./tool.ts";
  */
 export function routes(
   logger: Logger,
-  services: Record<Channel, ToolServices & { status: Pick<StatusService, "readOrEmpty"> }>,
+  services: ToolServices & { status: Pick<StatusService, "readOrEmpty"> },
 ): Hono<AuthorEnv> {
   const app = new Hono<AuthorEnv>();
   const log = logger.child({ module: "mcp" });
@@ -24,11 +23,9 @@ export function routes(
     const { signal } = c.req.raw;
     const handler = createMcpHandler(
       async () => {
-        const { author } = c.var;
-        const channel = services[author.channel];
-        const instructions = buildInstructions(await channel.status.readOrEmpty(signal));
+        const instructions = buildInstructions(await services.status.readOrEmpty(signal));
 
-        return buildServer({ services: channel, author, logger }, instructions);
+        return buildServer({ services, author: c.var.author, logger }, instructions);
       },
       {
         onerror: (error) => {
