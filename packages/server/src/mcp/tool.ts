@@ -2,7 +2,8 @@
 // docs/mcp.md (Tools) describes a tool call.
 import type { Author } from "@airway/contract/author";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
-import { ResultAsync } from "neverthrow";
+import { SpanStatusCode } from "@opentelemetry/api";
+import { Err, Ok, type ResultAsync } from "neverthrow";
 import type { z } from "zod";
 import {
   ATTR_ERROR_TYPE,
@@ -10,6 +11,7 @@ import {
   ATTR_GEN_AI_TOOL_NAME,
   ATTR_MCP_METHOD_NAME,
 } from "../attributes.ts";
+import { errorKind } from "../db/query.ts";
 import type { FindingsService } from "../findings/findings-service.ts";
 import type { RunService } from "../history/run-service.ts";
 import type { Logger } from "../logger.ts";
@@ -89,7 +91,7 @@ const METHOD = "tools/call";
 const callDuration = new HistogramMetric<{
   [ATTR_MCP_METHOD_NAME]: typeof METHOD;
   [ATTR_GEN_AI_TOOL_NAME]: string;
-  [ATTR_ERROR_TYPE]?: ToolError["kind"];
+  [ATTR_ERROR_TYPE]?: string;
 }>({
   meter: "airway/mcp",
   name: "mcp.server.operation.duration",
@@ -102,13 +104,17 @@ const callDuration = new HistogramMetric<{
  * `ToolError` whose message the agent reads instead.
  *
  * `register` wraps the handler. Each call runs in a span named `tools/call <name>`, records its
- * duration, and logs one line with its outcome. A handler that throws is a bug, so the wrapper logs
- * the exception and returns `internal_error`. The span and the log omit arguments and results,
- * because those contain queries and data.
+ * duration, and logs one line with its outcome. When the handler throws, the wrapper logs the
+ * error, sets `error.type` on the span and the duration to the name that `errorKind` returns, and
+ * returns `internal_error`. The span and the log omit arguments and results, because those contain
+ * queries and data.
  */
 export function defineTool<Input extends z.ZodType<object>>(
   spec: ToolSpec<Input>,
-  handler: (args: z.infer<Input>, call: ToolCall) => ResultAsync<string, ToolError>,
+  handler: (
+    args: z.infer<Input>,
+    call: ToolCall,
+  ) => ResultAsync<string, ToolError> | Promise<string | ToolError>,
 ): Tool {
   return {
     spec,
@@ -132,30 +138,50 @@ export function defineTool<Input extends z.ZodType<object>>(
         async (args, { mcpReq }) => {
           const started = performance.now();
 
-          const finish = (text: string, errorType?: ToolError["kind"]): CallToolResult => {
+          const finish = (
+            answer: string | ToolError,
+            errorType: string | undefined = typeof answer === "string" ? undefined : answer.kind,
+          ): CallToolResult => {
             const failed = errorType === undefined ? {} : { [ATTR_ERROR_TYPE]: errorType };
             const seconds = (performance.now() - started) / 1000;
+            const [outcome, text] =
+              typeof answer === "string" ? ["ok", answer] : [answer.kind, answer.message];
 
             callDuration.record(seconds, { ...attributes, ...failed });
-            log.info({ outcome: errorType ?? "ok", seconds }, "tool call finished");
+            log.info({ outcome, seconds }, "tool call finished");
 
-            return { content: [{ type: "text", text }], isError: errorType !== undefined };
+            return { content: [{ type: "text", text }], isError: typeof answer !== "string" };
           };
 
-          const call = inSpanAsync(`${METHOD} ${spec.name}`, (span) => {
-            span.setAttributes({ ...attributes, [ATTR_GEN_AI_OPERATION_NAME]: "execute_tool" });
+          try {
+            const answer = await inSpanAsync(`${METHOD} ${spec.name}`, async (span) => {
+              span.setAttributes({ ...attributes, [ATTR_GEN_AI_OPERATION_NAME]: "execute_tool" });
 
-            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the SDK parsed args with spec.input
-            return handler(args as z.infer<Input>, { services, author, signal: mcpReq.signal });
-          });
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the SDK parsed args with spec.input
+              const parsed = args as z.infer<Input>;
+              const returned = await handler(parsed, { services, author, signal: mcpReq.signal });
+              const settled =
+                returned instanceof Ok || returned instanceof Err
+                  ? returned.match<string | ToolError>(
+                      (text) => text,
+                      (error) => error,
+                    )
+                  : returned;
 
-          return await ResultAsync.fromPromise(call, (cause) => {
-            log.error({ err: cause }, "tool threw");
+              if (typeof settled !== "string") {
+                span.setStatus({ code: SpanStatusCode.ERROR });
+                span.setAttribute(ATTR_ERROR_TYPE, settled.kind);
+              }
 
-            return INTERNAL_ERROR;
-          })
-            .andThen((result) => result)
-            .match(finish, (error) => finish(error.message, error.kind));
+              return settled;
+            });
+
+            return finish(answer);
+          } catch (error) {
+            log.error({ err: error }, "tool threw");
+
+            return finish(INTERNAL_ERROR, errorKind(error));
+          }
         },
       );
     },

@@ -1,7 +1,13 @@
 import { transformer } from "@airway/contract/transformer";
+import { Channel } from "@airway/contract/author";
+import { TRPCError } from "@trpc/server";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { alwaysReady, testApp, testCore, testDb } from "../support/core.ts";
+import { LogLevel } from "../../src/config.ts";
+import { ConnectionFailed } from "../../src/db/query.ts";
+import { createLogger } from "../../src/logger.ts";
+import { procedure, router } from "../../src/trpc/init.ts";
+import { alwaysReady, testApp, testCore, testDb, testServices } from "../support/core.ts";
 
 const app = testApp(testCore(), testDb(), { webRoot: undefined, readiness: alwaysReady });
 
@@ -40,5 +46,55 @@ describe("the tRPC API", () => {
 
   it("answers 404 for a procedure that doesn't exist", async () => {
     expect((await app.request("/trpc/missing")).status).toBe(404);
+  });
+});
+
+describe("a procedure that throws", () => {
+  /** `failure` is the error that the caller receives, and `lines` contains the parsed log lines. */
+  type Failed = { failure: unknown; lines: unknown[] };
+
+  /** Calls a procedure that throws `error`. */
+  async function failWith(error: Error): Promise<Failed> {
+    const lines: unknown[] = [];
+    const caller = router({
+      fail: procedure.query(() => {
+        throw error;
+      }),
+    }).createCaller({
+      services: testServices(testCore(), testDb()).web,
+      author: { email: "sam@example.test", name: "Sam", channel: Channel.Web },
+      signal: new AbortController().signal,
+      log: createLogger(LogLevel.Info, { write: (line) => lines.push(JSON.parse(line)) }),
+    });
+
+    const failure = await caller.fail().catch((thrown: unknown) => thrown);
+
+    return { failure, lines };
+  }
+
+  it.each([
+    [
+      "a failed database connection",
+      new ConnectionFailed("connect_failed", { cause: new Error("refused") }),
+      "SERVICE_UNAVAILABLE",
+    ],
+    ["any other error", new TypeError("bug"), "INTERNAL_SERVER_ERROR"],
+  ])("maps %s to a code, and logs the error once", async (_name, error, code) => {
+    const { failure, lines } = await failWith(error);
+
+    expect(failure).toBeInstanceOf(TRPCError);
+    expect(failure).toMatchObject({ code, message: code });
+    expect(lines).toMatchObject([
+      { path: "fail", msg: "procedure failed", err: { message: error.message } },
+    ]);
+  });
+
+  it("passes a TRPCError through unchanged and doesn't log it", async () => {
+    const missing = new TRPCError({ code: "NOT_FOUND", message: "no such note" });
+
+    const { failure, lines } = await failWith(missing);
+
+    expect(failure).toBe(missing);
+    expect(lines).toEqual([]);
   });
 });

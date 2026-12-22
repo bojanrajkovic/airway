@@ -7,7 +7,8 @@ import { errAsync, okAsync } from "neverthrow";
 import { pino } from "pino";
 import { beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defineTool, INTERNAL_ERROR, type Tool } from "../../src/mcp/tool.ts";
+import { ConnectionFailed } from "../../src/db/query.ts";
+import { defineTool, INTERNAL_ERROR, type Tool, type ToolError } from "../../src/mcp/tool.ts";
 import { call, connect, FAILING_SERVICES as services, type Called } from "../support/mcp.ts";
 
 const { spans, metricReader } = inMemoryTelemetry();
@@ -89,7 +90,39 @@ describe("defineTool", () => {
     expect(result).toEqual({ text: INTERNAL_ERROR.message, isError: true });
     expect(span?.attributes["error.type"]).toBe("TypeError");
     expect(span?.events.map((event) => event.name)).toEqual(["exception"]);
-    expect(await durations()).toEqual([{ ...NAMED, "error.type": "internal_error" }]);
+    expect(await durations()).toEqual([{ ...NAMED, "error.type": "TypeError" }]);
+  });
+
+  it("returns the text or the ToolError that a handler's Promise resolves to", async () => {
+    const answered = await callOnce(
+      defineTool(spec, async ({ text }) => await Promise.resolve(`got ${text}`)),
+    );
+    spans.reset();
+    const refused = await callOnce(
+      defineTool(
+        spec,
+        async () => await Promise.resolve<ToolError>({ kind: "not_found", message: "no nights" }),
+      ),
+    );
+
+    expect(answered.result).toEqual({ text: "got secret", isError: false });
+    expect(answered.span?.status.code).toBe(SpanStatusCode.UNSET);
+    expect(refused.result).toEqual({ text: "no nights", isError: true });
+    expect(refused.span?.attributes["error.type"]).toBe("not_found");
+    expect(refused.span?.status.code).toBe(SpanStatusCode.ERROR);
+    expect(await durations()).toContainEqual({ ...NAMED, "error.type": "not_found" });
+  });
+
+  it("returns internal_error and records unavailable as error.type when the database connection fails", async () => {
+    const failed = new ConnectionFailed("connect_failed", { cause: new Error("refused") });
+
+    const { result, span } = await callOnce(
+      defineTool(spec, async () => await Promise.reject<string>(failed)),
+    );
+
+    expect(result).toEqual({ text: INTERNAL_ERROR.message, isError: true });
+    expect(span?.attributes["error.type"]).toBe("unavailable");
+    expect(await durations()).toEqual([{ ...NAMED, "error.type": "unavailable" }]);
   });
 
   it("sets `readOnlyHint` and `destructiveHint` to false for a write tool", async () => {

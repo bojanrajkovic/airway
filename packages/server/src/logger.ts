@@ -1,6 +1,9 @@
 import { isSpanContextValid, trace } from "@opentelemetry/api";
+import { DrizzleQueryError } from "drizzle-orm/errors";
+import pg from "pg";
 import { pino, stdSerializers, type DestinationStream, type Logger } from "pino";
 import type { LogLevel } from "./config.ts";
+import { databaseFailure } from "./db/failure.ts";
 
 export type { Logger };
 
@@ -9,6 +12,16 @@ const withCause = (error: unknown): unknown =>
   typeof error === "object" && error !== null && "cause" in error && error.cause instanceof Error
     ? { ...error, cause: stdSerializers.errWithCause(error.cause) }
     : error;
+
+// Serializes a thrown error, which code logs under `err`. For a pg or Drizzle error, calls
+// `databaseFailure`, because Drizzle's message and Postgres's `detail` include the row's values.
+const thrown = (error: unknown): unknown => {
+  if (error instanceof pg.DatabaseError || error instanceof DrizzleQueryError) {
+    return databaseFailure(error);
+  }
+
+  return error instanceof Error ? stdSerializers.errWithCause(error) : error;
+};
 
 /**
  * Creates the root logger. It writes JSON to stdout and records each level by name, so log queries
@@ -21,8 +34,8 @@ export function createLogger(level: LogLevel, destination?: DestinationStream): 
       level,
       base: { service: "airway" },
       formatters: { level: (label) => ({ level: label }) },
-      // Without this serializer, pino writes an Error in the `cause` of a plain-object error as `{}`.
-      serializers: { error: withCause },
+      // Without the `error` serializer, pino writes an Error in the `cause` of a plain-object error as `{}`.
+      serializers: { err: thrown, error: withCause },
       mixin: () => {
         const span = trace.getActiveSpan()?.spanContext();
 

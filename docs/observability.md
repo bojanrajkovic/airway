@@ -10,7 +10,13 @@ flowchart LR
 
 ## Logs
 
-The server logs JSON lines to stdout with pino, through the root logger from `packages/server/src/logger.ts`. Each line includes `service: "airway"` and writes its level as a name, such as `"info"`, so log queries can filter on the level. `LOG_LEVEL` sets the lowest level logged. A line written inside a span also carries `trace_id` and `span_id`. When a logged `error` has a `cause` that is an `Error`, the logger writes the cause with its type, code, message, and stack. When a database statement in the notes or findings service fails, the service logs the error's name, code, constraint, and message under `failure`. If the error has a cause, `failure` also includes the cause's name, code, constraint, and message. In both services, the child logger's serializer omits Drizzle's message and Postgres's `detail`, because both include the row's values.
+The server logs JSON lines to stdout with pino, through the root logger from `packages/server/src/logger.ts`. Each line includes `service: "airway"` and writes its level as a name, such as `"info"`, so log queries can filter on the level. `LOG_LEVEL` sets the lowest level logged. A line written inside a span also carries `trace_id` and `span_id`.
+
+Code logs an error under one of three fields:
+
+- `err` is a thrown error. For an error from pg or Drizzle, the logger writes only the name, code, constraint, and message of the error and its cause. It omits Drizzle's message and Postgres's `detail`, because both include the row's values. For any other error, it writes the type, message, stack, and cause.
+- `error` is a service's own error object. When that object has a `cause` that is an `Error`, the logger writes the cause with its type, code, message, and stack.
+- `failure` is the error from a failed database statement in the notes or findings service. The log line contains the name, code, constraint, and message of the error and its cause.
 
 Each class logs through a child logger, such as `logger.child({ module: "NotesService" })`, whose `module` is the class name. The identity check's `module` is `requireAuthor`, the middleware that runs the check. The tRPC logger's `module` is `trpc`, the MCP logger's is `mcp`, and the HTTP logger's is `http`. Other code uses a lowercase name for its area, such as `db`. The code that creates a logger also binds the IDs of the work it's doing, such as the night or the tool's name. A class's `module` matches the first part of its [span names](#span-names), so a search for `NotesService` finds the class's logs and spans.
 
@@ -22,7 +28,7 @@ A function that can fail returns a `Result`, and each service module has one err
 
 - **The code that returns an `Err` logs it** through the module's child logger, and chooses the level. A routine outcome, such as a night with no data, can go unlogged.
 - **Boundaries turn the `Err` into a response and leave the logging to the code that returned it.** The boundaries are tRPC procedures, MCP tools, and middleware.
-- **Thrown errors are bugs.** The HTTP app's error handler logs them.
+- **Boundaries catch a thrown error, log it, and return a general error.** A tRPC procedure returns only a [code](server.md#trpc), and an MCP tool returns [`internal_error`](mcp.md#tools). The HTTP app's error handler logs an error that any other route throws.
 
 ## Telemetry startup
 
@@ -80,7 +86,14 @@ function loadNight(pool: pg.Pool, night: Temporal.PlainDate): ResultAsync<Night,
 
 - An `Ok` or a plain value ends the span and leaves its status unset. Pure work, such as planning a night's segments, can therefore return its value directly.
 - An `Err` sets the span's status to error and records its `kind` as `error.type`.
-- A throw sets the status to error, records the exception (its message and stack) with its class as `error.type`, and rethrows.
+- When the work throws or its `Promise` rejects, the wrapper sets the span's status to error, records the error's message and stack, sets `error.type`, and rethrows the error. If Drizzle wrapped the error, the wrapper records the original error, because Drizzle's message includes the row's values.
+
+For a thrown error, `error.type` is the name that `errorKind(error)` in `src/db/query.ts` returns. The name is:
+
+- the error's `kind`, if it has one
+- `unavailable`, for a failed connection or a Postgres error that means the database is unavailable
+- `unavailable`, for a Drizzle statement that failed with a non-Postgres error, such as pg's error for a dropped connection
+- the error's class name, such as `TypeError`, for any other error
 
 The helpers never log; see [Errors](#errors).
 
