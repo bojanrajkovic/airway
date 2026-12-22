@@ -171,7 +171,7 @@ Each pool sets its own parsers and leaves pg's global `types` unchanged, so othe
 - Any other `GET` returns `index.html` with a fresh nonce in place of the placeholder. A deep link such as `/explore?q=…` loads the web app, which reads the URL.
 - The `onError` handler logs an unhandled error and returns a plain-text 500 response without the error's details.
 
-Each module that serves HTTP exports `routes(…): Hono` from its own folder. `routes(…)` takes the modules and services that the module's routes use. `createApp` mounts each module's routes with `app.route(path, routes(…))` before it adds the deep-link fallback. MCP's `routes(core, services)` in `src/mcp/routes.ts` takes `CoreModule` and each channel's services, and `createApp` mounts it at `/mcp` ([MCP](mcp.md)). The waveform module's `routes(services)` in `src/waveform/routes.ts` takes only the services, and `createApp` mounts it at `/recordings` ([Waveforms](waveforms.md#recording-files)). A module's middleware stays inside its own sub-app. The one exception is `requireAuthor`. `createApp` itself mounts `requireAuthor` on `/trpc/*`, `/recordings/*`, and `/mcp`, so every route under those paths runs it ([Auth](auth.md)).
+Each module that serves HTTP exports `routes(…): Hono` from its own folder. `routes(…)` takes the services and other values that the module's routes use. `createApp` mounts each module's routes with `app.route(path, routes(…))` before it adds the deep-link fallback. MCP's `routes(logger, services)` in `src/mcp/routes.ts` takes the root logger and each channel's services, and `createApp` mounts it at `/mcp` ([MCP](mcp.md)). The waveform module's `routes(services)` in `src/waveform/routes.ts` takes only the services, and `createApp` mounts it at `/recordings` ([Waveforms](waveforms.md#recording-files)). A module's middleware stays inside its own sub-app. The one exception is `requireAuthor`. `createApp` itself mounts `requireAuthor` on `/trpc/*`, `/recordings/*`, and `/mcp`, so every route under those paths runs it ([Auth](auth.md)).
 
 ## tRPC
 
@@ -183,8 +183,7 @@ The `zstd` middleware in `src/http/zstd.ts` compresses tRPC responses and a nigh
 
 Every procedure builds on `procedure` from `src/trpc/init.ts`. Its `ctx` has:
 
-- `core`: the config and clock that `app.status` reads
-- `services`: the query, run, summary, link, history, notes, findings, and imported-data services of the caller's channel
+- `services`: the query, run, summary, link, history, notes, findings, waveform, and status services of the caller's channel
 - `author`: the caller, which `requireAuthor` identifies
 - `signal`: a signal that aborts when the client disconnects
 - `log`: a child logger bound to `module: "trpc"` and the procedure's path
@@ -283,7 +282,7 @@ MCP's `save_finding` calls the findings service directly, so the table lists onl
 
 ### app.status
 
-`app.status` returns the values that the web app's header shows. `toAppStatus` in `src/status.ts` builds them from the config, today's date, and the imported data:
+`app.status` returns the values that the web app's header shows. `StatusService` in `src/status.ts` reads the imported data, and `toAppStatus` combines that data with the config and today's date. Each field comes from one of these sources:
 
 | Field | Source |
 |---|---|
@@ -293,7 +292,7 @@ MCP's `save_finding` calls the findings service directly, so the table lists onl
 
 `age` holds whole years and months. It replaces the birth date, because a name and a birth date together identify a minor. Before the first import, `deviceModel`, `nights`, and `derivedVersion` are null.
 
-`buildInstructions` also takes the name, age, rule set, and device model from `toAppStatus` ([MCP](mcp.md#instructions)).
+`buildInstructions` also takes the name, age, rule set, and device model from `StatusService` ([MCP](mcp.md#instructions)).
 
 ## The web build
 

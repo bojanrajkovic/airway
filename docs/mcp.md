@@ -6,7 +6,7 @@ This page describes the MCP server and the tools that agents can call.
 
 The server speaks MCP over streamable HTTP at `/mcp`, built on `@modelcontextprotocol/server`. `createApp` mounts `requireAuthor` in front of it, so every call has an author on the `mcp` channel ([Auth](auth.md)).
 
-`routes(core, services)` in `src/mcp/routes.ts` builds a new MCP server for each request, so the endpoint is stateless. A client keeps working after the server restarts, without reconnecting. The route responds with 405 to a `GET` or `DELETE`, the requests a client uses to manage a session.
+`routes(logger, services)` in `src/mcp/routes.ts` builds a new MCP server for each request, so the endpoint is stateless. A client keeps working after the server restarts, without reconnecting. The route responds with 405 to a `GET` or `DELETE`, the requests a client uses to manage a session.
 
 ```mermaid
 sequenceDiagram
@@ -26,7 +26,7 @@ The server offers tools only.
 
 ## Instructions
 
-A client reads the server's instructions when it connects. `buildInstructions` in `src/mcp/instructions.ts` writes them for each request from the values that `toAppStatus` returns ([Server](server.md#appstatus)):
+A client reads the server's instructions when it connects. `buildInstructions` in `src/mcp/instructions.ts` writes them for each request from the values that `StatusService.readOrEmpty` returns ([Server](server.md#appstatus)):
 
 - The first paragraph gives the patient's name, their age in whole years, and the device model. It says that the machine flags every event and scores the AHI, and that `nights.rule_set` stores the AASM rule set for the patient's age on each night. It also names the rule set that applies today. airway stores the rule set so that the agent can pick the right thresholds. The birth date stays in the config. Before the first import, or when airway can't read the imported data, the paragraph says that the device model isn't known yet.
 - Seven fixed rules follow. They tell the agent to:

@@ -37,6 +37,7 @@ const TABLE: SqlResult = {
   rows: [[1], [2]],
   truncated: false,
 };
+const SQL_ROW_LIMIT = 25;
 const never = (): AbortSignal => new AbortController().signal;
 
 type Fakes = {
@@ -44,9 +45,9 @@ type Fakes = {
   sql?: RunError;
 };
 
-type Harness = { runs: Record<Channel, RunService>; history: HistoryStore; caps: number[] };
+type Harness = { runs: RunService; history: HistoryStore; caps: number[] };
 
-/** Builds a `RunService` for each channel with real links and history, and with query and SQL services that return fixed results. */
+/** Builds a `RunService` with real links and history, and with query and SQL services that return fixed results. */
 async function runsOn(databaseUrl: string, fail: Fakes = {}): Promise<Harness> {
   const db = await notesDb(databaseUrl);
   const logger = pino({ level: "silent" });
@@ -66,11 +67,7 @@ async function runsOn(databaseUrl: string, fail: Fakes = {}): Promise<Harness> {
     },
   };
   const links = new LinkStore(db.write.db, new URL("https://airway.example.test"), logger);
-  const dependencies = { query, sql, links, history };
-  const runs = {
-    [Channel.Web]: new RunService(dependencies, Channel.Web),
-    [Channel.Mcp]: new RunService(dependencies, Channel.Mcp),
-  };
+  const runs = new RunService({ query, sql, links, history }, SQL_ROW_LIMIT);
 
   return { runs, history, caps };
 }
@@ -90,7 +87,7 @@ describe("RunService", () => {
   }) => {
     const { runs, history } = await runsOn(databaseUrl);
 
-    const result = (await runs[SAM.channel].runSpec(SPEC, SAM, never()))._unsafeUnwrap();
+    const result = (await runs.runSpec(SPEC, SAM, never()))._unsafeUnwrap();
     const { entries } = (await history.list({ limit: 50 }))._unsafeUnwrap();
 
     expect(result.groups).toEqual(RESULT.groups);
@@ -108,20 +105,18 @@ describe("RunService", () => {
     expect(entries[0]?.ranAt).toBeInstanceOf(Temporal.Instant);
   });
 
-  test("records one run of a statement, and caps an agent's rows at 200 and the web app's at 10,000", async ({
+  test("records each run of a statement with its author's channel, and passes the row limit to SqlService", async ({
     databaseUrl,
   }) => {
     const { runs, history, caps } = await runsOn(databaseUrl);
 
-    const result = (
-      await runs[AGENT.channel].runSql("select n from numbers", AGENT, never())
-    )._unsafeUnwrap();
-    await runs[SAM.channel].runSql("select n from numbers", SAM, never());
+    const result = (await runs.runSql("select n from numbers", AGENT, never()))._unsafeUnwrap();
+    await runs.runSql("select n from numbers", SAM, never());
     const { entries } = (await history.list({ limit: 50 }))._unsafeUnwrap();
 
     expect(result.rows).toEqual(TABLE.rows);
     expect(result.shortLink).toMatch(/^https:\/\/airway\.example\.test\/s\/[0-9a-z]{10}$/v);
-    expect(caps).toEqual([200, 10_000]);
+    expect(caps).toEqual([SQL_ROW_LIMIT, SQL_ROW_LIMIT]);
     expect(
       entries.map(({ author, target, rowCount }) => [author.channel, target, rowCount]),
     ).toEqual([
@@ -136,12 +131,8 @@ describe("RunService", () => {
     async (error, { databaseUrl }) => {
       const { runs } = await runsOn(databaseUrl, { query: error, sql: error });
 
-      expect((await runs[SAM.channel].runSpec(SPEC, SAM, never()))._unsafeUnwrapErr()).toEqual(
-        error,
-      );
-      expect((await runs[SAM.channel].runSql("select 1", SAM, never()))._unsafeUnwrapErr()).toEqual(
-        error,
-      );
+      expect((await runs.runSpec(SPEC, SAM, never()))._unsafeUnwrapErr()).toEqual(error);
+      expect((await runs.runSql("select 1", SAM, never()))._unsafeUnwrapErr()).toEqual(error);
       expect(await count(databaseUrl, "query_history")).toBe(0);
     },
   );
@@ -152,9 +143,9 @@ describe("HistoryStore.list", () => {
     databaseUrl,
   }) => {
     const { runs, history } = await runsOn(databaseUrl);
-    await runs[SAM.channel].runSql("select 1", SAM, never());
-    await runs[SAM.channel].runSpec(SPEC, SAM, never());
-    await runs[SAM.channel].runSql("select 3", SAM, never());
+    await runs.runSql("select 1", SAM, never());
+    await runs.runSpec(SPEC, SAM, never());
+    await runs.runSql("select 3", SAM, never());
 
     const first = (await history.list({ limit: 2 }))._unsafeUnwrap();
     const second = (

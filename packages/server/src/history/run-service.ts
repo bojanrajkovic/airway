@@ -1,9 +1,8 @@
 // Runs a query for a person or an agent and records it. docs/query.md (History) describes a run.
-import { AGENT_ROW_LIMIT } from "@airway/contract/api/agent";
 import type { RunLinks } from "@airway/contract/api/procedures";
-import { WEB_ROW_LIMIT, type QueryResult } from "@airway/contract/api/query";
+import type { QueryResult } from "@airway/contract/api/query";
 import type { SqlResult } from "@airway/contract/api/sql";
-import { Channel, type Author } from "@airway/contract/author";
+import type { Author } from "@airway/contract/author";
 import { ShortLinkKind } from "@airway/contract/notes/values";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import type { ResultAsync } from "neverthrow";
@@ -15,12 +14,6 @@ import type { HistoryStore } from "./history-store.ts";
 
 export type RunServiceError = RunError | LinkError;
 
-/** Caps a SQL result's rows for each channel. */
-export const SQL_ROW_LIMITS: Record<Channel, number> = {
-  [Channel.Web]: WEB_ROW_LIMIT,
-  [Channel.Mcp]: AGENT_ROW_LIMIT,
-};
-
 export type RunServiceDependencies = {
   query: Pick<QueryService, "run">;
   sql: Pick<SqlService, "run">;
@@ -31,7 +24,7 @@ export type RunServiceDependencies = {
 export class RunService {
   constructor(
     private readonly services: RunServiceDependencies,
-    private readonly channel: Channel,
+    private readonly sqlRowLimit: number,
   ) {}
 
   /**
@@ -63,7 +56,7 @@ export class RunService {
   }
 
   /**
-   * Stores the statement's short link, runs it with the row limit of the service's channel, and
+   * Stores the statement's short link, runs the statement with the service's SQL row limit, and
    * records the run. A run that fails or is cancelled records nothing.
    */
   runSql(
@@ -77,7 +70,7 @@ export class RunService {
       .shorten({ kind: ShortLinkKind.Sql, text })
       .andThen((shortCode) =>
         sql
-          .run(text, { cap: SQL_ROW_LIMITS[this.channel], signal })
+          .run(text, { cap: this.sqlRowLimit, signal })
           .andThen((result) =>
             history
               .record(
