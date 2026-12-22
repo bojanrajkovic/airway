@@ -22,11 +22,11 @@ import {
   Comparison,
   Granularity,
   Membership,
+  metricUnit,
   NullCheck,
   type Column,
   type FilterOperation,
 } from "@airway/contract/registry/define";
-import { storedUnit } from "@airway/contract/registry/signals";
 import { displayUnit } from "@airway/contract/registry/units";
 import { axisTitle } from "../charts/axes.ts";
 import { formatCell, formatDateRange, formatDayTime, formatNumber } from "../lib/format.ts";
@@ -195,7 +195,7 @@ export function filterLabel(spec: QuerySpec, filter: Filter, zone: string): stri
   const kind = column?.kind ?? "number";
   const values = Array.isArray(filter.value) ? filter.value : [filter.value];
   const text = values.map((value) => filterValue(value, kind, zone)).join(", ");
-  const unit = column === undefined ? undefined : columnUnit(spec.dataset, column);
+  const unit = column === undefined ? undefined : columnUnit(column);
 
   return unit === undefined ? `${lead} ${text}` : `${lead} ${text} ${unit}`;
 }
@@ -255,8 +255,8 @@ export function truncatedMessage(result: QueryResult, spec: QuerySpec): string {
  * Returns the unit that the explorer shows a column's values in, such as `s` or `L/min`, or
  * undefined for a column without a unit.
  */
-export function columnUnit(dataset: string, column: Column): string | undefined {
-  const stored = storedUnit(dataset, column);
+export function columnUnit(column: Column): string | undefined {
+  const stored = metricUnit(column);
 
   // A metric such as an index has the unit "".
   return stored === undefined || stored.unit === "" ? undefined : displayUnit(stored).unit;
@@ -277,7 +277,7 @@ export function calculationUnit(
 
   const column = datasetOf(spec).columns.find((one) => one.name === name);
 
-  return column === undefined ? undefined : columnUnit(spec.dataset, column);
+  return column === undefined ? undefined : columnUnit(column);
 }
 
 /**

@@ -98,7 +98,7 @@ Two components draw tiles:
 | `LineTile` | Usage, AHI, sessions, longest unbroken stretch | One line for the metric |
 | `PercentileTile` | Leak P95, pressure P95 | The machine's value, plus a dashed line at the week and month steps |
 
-Each takes a metric of the `nights` registry, the `RangeSummary`, the tile's `spec`, and the `markers` to draw on the night axis. The metric's unit and rounding come from the registry. For a machine signal, `nightsUnit` reads the unit from `COLUMN_UNITS` in `@airway/contract/registry/signals` and converts it with `displayUnit`, which the server also uses. Usage and other values in minutes show as hours and minutes, such as `7h 12m`, and the chart plots them in hours. The tile writes a count, such as sessions, without a unit, because the tile's title says what the count measures. It writes a night's count as a whole number, and the mean of a count over a week or month with one decimal.
+Each takes a metric of the `nights` registry, the `RangeSummary`, the tile's `spec`, and the `markers` to draw on the night axis. The metric's unit and rounding come from the registry. For a machine signal, `nightsUnit` converts the column's unit with `displayUnit`, which the server also uses. Usage and other values in minutes show as hours and minutes, such as `7h 12m`, and the chart plots them in hours. The tile writes a count, such as sessions, without a unit, because the tile's title says what the count measures. It writes a night's count as a whole number, and the mean of a count over a week or month with one decimal.
 
 ### Series
 

@@ -10,7 +10,6 @@ import {
 } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
 import type { Dataset } from "@airway/contract/registry/define";
-import { COLUMN_UNITS } from "@airway/contract/registry/signals";
 import { displayUnit, type ColumnUnit } from "@airway/contract/registry/units";
 import type { Marker } from "../../src/charts/markers.ts";
 
@@ -27,19 +26,7 @@ const datasetOf = (spec: QuerySpec): Dataset =>
 function unitOf(dataset: Dataset, name: string): ColumnUnit | undefined {
   const column = dataset.columns.find((one) => one.name === name);
 
-  if (column?.role !== "metric") {
-    return undefined;
-  }
-
-  if (column.unit !== "from_header") {
-    return column.unit;
-  }
-
-  const stored = COLUMN_UNITS.find(
-    ({ dataset: table, column_name }) => table === dataset.name && column_name === name,
-  );
-
-  return stored === undefined ? undefined : displayUnit(stored);
+  return column?.role === "metric" ? displayUnit(column.unit) : undefined;
 }
 
 /** Returns the result columns for `spec`: its breakdowns, then its calculations. */

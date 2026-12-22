@@ -34,7 +34,7 @@ export function BreakdownEditor({
       value={spec.breakdowns[index] ?? null}
     >
       {breakdownChoices(spec, index).map((one) => (
-        <ColumnOption column={one} dataset={spec.dataset} key={one.name} />
+        <ColumnOption column={one} key={one.name} />
       ))}
     </ComboBox>
   );

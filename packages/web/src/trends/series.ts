@@ -1,7 +1,6 @@
 import { SummaryStep, type RangeSummary, type SummaryBucket } from "@airway/contract/api/summary";
 import type { PercentileSignal } from "@airway/contract/derived/values";
 import { Combine, type NightsMetric } from "@airway/contract/registry/define";
-import { COLUMN_UNITS } from "@airway/contract/registry/signals";
 import { displayUnit, type ColumnUnit } from "@airway/contract/registry/units";
 import type { TimeAxis } from "../charts/axes.ts";
 import type { Marker } from "../charts/markers.ts";
@@ -34,31 +33,25 @@ export function combineLabel(metric: NightsMetric, step: SummaryStep): string | 
 /**
  * Returns the unit and rounding that a tile uses to write `metric`'s values at `step`.
  *
- * - For a machine signal, it converts the signal's `COLUMN_UNITS` entry with `displayUnit`.
+ * - For a machine signal, it converts the registry's unit with `displayUnit`.
  * - For a computed metric, it returns the registry's unit.
  * - For a count, such as sessions, it returns an empty unit, because the tile's title says what
  *   the count measures. A night's count has 0 decimals, and the mean of a count over a week or
  *   month has 1.
  */
 export function nightsUnit(metric: NightsMetric, step: SummaryStep): ColumnUnit {
-  if (metric.unit !== "from_header") {
-    // The registry sets 0 decimals for a count and at least 1 for every other computed unit.
-    if (metric.unit.decimals > 0) {
-      return metric.unit;
-    }
-
-    const mean = step !== SummaryStep.Night && metric.combine === Combine.Mean;
-
-    return { unit: "", decimals: mean ? 1 : 0 };
+  if (metric.recorded !== null) {
+    return displayUnit(metric.unit);
   }
 
-  const stored = COLUMN_UNITS.find(
-    ({ dataset, column_name }) => dataset === "nights" && column_name === metric.name,
-  );
+  // The registry sets 0 decimals for a count and at least 1 for every other computed metric.
+  if (metric.unit.decimals > 0) {
+    return metric.unit;
+  }
 
-  // shortcut: a tile for a signal missing from COLUMN_UNITS shows its values without a unit.
-  // series.test.ts checks the tiles' metrics, so add a case there for each new tile.
-  return stored === undefined ? { unit: "", decimals: 1 } : displayUnit(stored);
+  const mean = step !== SummaryStep.Night && metric.combine === Combine.Mean;
+
+  return { unit: "", decimals: mean ? 1 : 0 };
 }
 
 /** Resolves to a measure's number and unit as separate strings, which a tile styles differently. */

@@ -118,7 +118,7 @@ export function compileRows(
   ].join("\n");
 
   const columns = dataset.columns.map((column) =>
-    withUnits(dataset, column, { key: column.name, label: column.name, kind: column.kind }),
+    withUnits(column, { key: column.name, label: column.name, kind: column.kind }),
   );
 
   return { statement: { text, values: binder.values }, columns };

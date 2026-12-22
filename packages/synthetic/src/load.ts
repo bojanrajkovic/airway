@@ -10,8 +10,8 @@ import {
   type DerivedSchema,
 } from "@airway/contract/derived/ddl";
 import { rebuildAllPercentiles } from "@airway/contract/derived/percentiles";
-import type { DerivedRows, SignalValues } from "@airway/contract/derived/rows";
-import { COLUMN_UNITS } from "@airway/contract/registry/signals";
+import type { BreathRow, DerivedRows, SignalValues } from "@airway/contract/derived/rows";
+import { DATASETS } from "@airway/contract/registry/datasets";
 
 export type LoadOptions = {
   /** Defaults to `derived`, the schema that queries read. */
@@ -22,8 +22,22 @@ export type LoadOptions = {
 
 const BATCH_ROWS = 5000;
 
+// These columns of the breaths table are the only computed columns that ingest rounds.
+const ROUNDED_BREATHS: ReadonlySet<string> = new Set<keyof BreathRow>([
+  "amplitude",
+  "inspiratory_volume",
+]);
+
+// For each column that ingest rounds, maps the key `table.column` to the column's number of decimals.
 const DECIMALS: ReadonlyMap<string, number> = new Map(
-  COLUMN_UNITS.map((unit) => [`${unit.dataset}.${unit.column_name}`, unit.decimals]),
+  DATASETS.flatMap(({ name: table, columns }) =>
+    columns.flatMap((column) =>
+      column.role === "metric" &&
+      (column.recorded !== null || (table === "breaths" && ROUNDED_BREATHS.has(column.name)))
+        ? [[`${table}.${column.name}`, column.unit.decimals] as const]
+        : [],
+    ),
+  ),
 );
 
 // Parent tables load first, so each foreign key references an existing row.

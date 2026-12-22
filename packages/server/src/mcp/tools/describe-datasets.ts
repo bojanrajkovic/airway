@@ -1,13 +1,12 @@
 import { DATASETS } from "@airway/contract/registry/datasets";
-import { operationsFor, type Column, type Dataset } from "@airway/contract/registry/define";
-import { storedUnit } from "@airway/contract/registry/signals";
+import { metricUnit, operationsFor, type Column } from "@airway/contract/registry/define";
 import { displayUnit } from "@airway/contract/registry/units";
 import { z } from "zod";
 import type { Imported } from "../../query/imported-data-service.ts";
 import { defineTool, INTERNAL_ERROR } from "../tool.ts";
 
-function describeColumn(dataset: Dataset, column: Column): Record<string, unknown> {
-  const stored = storedUnit(dataset.name, column);
+function describeColumn(column: Column): Record<string, unknown> {
+  const stored = metricUnit(column);
 
   return {
     name: column.name,
@@ -36,7 +35,7 @@ export function describeDatasets({ nights, derivedVersion }: Imported): string {
       name: dataset.name,
       description: dataset.description,
       grain: dataset.grain,
-      columns: dataset.columns.map((column) => describeColumn(dataset, column)),
+      columns: dataset.columns.map(describeColumn),
     })),
   });
 }

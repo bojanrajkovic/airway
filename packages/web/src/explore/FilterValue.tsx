@@ -16,14 +16,12 @@ export type EditedValue = NonNullable<FilterFields["value"]> | null;
 /**
  * Resolves to the value input's props.
  *
- * - `dataset` is the name of the column's dataset.
  * - `column` is the column that the filter compares.
  * - `op` is the filter's operation, a comparison or a list operation.
  * - `value` is the filter's value, or null before the reader enters one.
  * - `onChange` receives each new value, or null when the reader empties the input.
  */
 export type FilterValueProps = {
-  dataset: string;
   column: Column;
   op: FilterOperation;
   value: EditedValue;
@@ -41,7 +39,6 @@ export type FilterValueProps = {
  * - A yes/no column has a switch, whose label reads "True" or "False".
  */
 export function FilterValue({
-  dataset,
   column,
   op,
   value,
@@ -63,7 +60,7 @@ export function FilterValue({
         <ValueField
           kind={column.kind}
           onChange={onChange}
-          unit={columnUnit(dataset, column)}
+          unit={columnUnit(column)}
           value={typeof value === "number" || typeof value === "string" ? value : null}
         />
       );

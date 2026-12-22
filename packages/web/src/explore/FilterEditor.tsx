@@ -100,7 +100,7 @@ export function FilterEditor({ spec, index, onChange }: FilterEditorProps): Reac
         value={name}
       >
         {dataset.columns.map((one) => (
-          <ColumnOption column={one} dataset={spec.dataset} key={one.name} />
+          <ColumnOption column={one} key={one.name} />
         ))}
       </ComboBox>
       {column === undefined || op === null ? null : (
@@ -125,7 +125,6 @@ export function FilterEditor({ spec, index, onChange }: FilterEditorProps): Reac
           {NULL_CHECKS.includes(op) ? null : (
             <FilterValue
               column={column}
-              dataset={spec.dataset}
               // A new column remounts the input, which clears the text typed for the previous column.
               key={column.name}
               onChange={(next) => {

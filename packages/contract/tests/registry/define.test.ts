@@ -39,6 +39,16 @@ describe("a column's SQL", () => {
   });
 });
 
+describe("signal", () => {
+  it("reads the unit and decimals from the signal's header", () => {
+    expect(signal("pld", "Leak.2s", "leak", "Leak.").unit).toEqual({ unit: "L/s", decimals: 2 });
+    expect(signal("str", "Duration", "usage", "Usage.").unit).toEqual({
+      unit: "min.",
+      decimals: 0,
+    });
+  });
+});
+
 describe("operationsFor", () => {
   it.each([
     ["a metric", signal("pld", "Leak.2s", "leak", "Leak."), ["=", "!=", ">", ">=", "<", "<="]],
