@@ -9,6 +9,9 @@ import type { IdentityFailure, Verifier } from "./identity.ts";
 /** Pomerium sends its signed identity token in this header. */
 const TOKEN_HEADER = "X-Pomerium-Jwt-Assertion";
 
+/** The algorithms that Pomerium signs tokens with. The algorithm depends on the type of signing key. */
+const ALGORITHMS = ["ES256", "ES384", "RS256"];
+
 /**
  * Maps an error from jose to a kind of identity failure. A bad token is the caller's fault. Any
  * other error, such as a JWKS fetch that failed or timed out, is the key server's fault.
@@ -43,10 +46,15 @@ const Claims = z.object({ email: z.email(), name: z.string().optional() });
 
 /**
  * Verifies the token in `X-Pomerium-Jwt-Assertion` against the JWKS at `jwksUrl`. The jose library
- * fetches the JWKS on first use and caches it. The token must be signed with ES256, be unexpired at
- * `clock()`, contain an email, and name the channel's host as both `aud` and `iss`. The web
- * channel's host is `publicUrl`'s hostname, and the MCP channel's host is `auth.mcpHost`. The
- * verifier ignores the Host and X-Forwarded-Host headers.
+ * fetches the JWKS on first use and caches it. The token must:
+ *
+ * - be signed with an algorithm in `ALGORITHMS`
+ * - be unexpired at `clock()`
+ * - contain an email
+ * - have `aud` and `iss` set to the channel's host
+ *
+ * The web channel's host is `publicUrl`'s hostname, and the MCP channel's host is `auth.mcpHost`.
+ * The verifier ignores the Host and X-Forwarded-Host headers.
  */
 export function pomeriumVerifier(
   auth: Extract<AuthConfig, { mode: "pomerium" }>,
@@ -68,7 +76,7 @@ export function pomeriumVerifier(
     let payload: JWTPayload;
     try {
       ({ payload } = await jwtVerify(token, jwks, {
-        algorithms: ["ES256"],
+        algorithms: ALGORITHMS,
         audience: hosts[channel],
         issuer: hosts[channel],
         currentDate: new Date(clock().epochMilliseconds),

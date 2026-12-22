@@ -1,8 +1,12 @@
-// Stands in for Pomerium's token signing. It serves an ES256 key's JWKS over HTTP and signs tokens
-// shaped like the ones Pomerium sends in X-Pomerium-Jwt-Assertion, with synthetic identities.
+// Stands in for Pomerium's token signing. It generates a key pair, serves the public key in a JWKS
+// over HTTP, and signs tokens shaped like the ones Pomerium sends in X-Pomerium-Jwt-Assertion, with
+// synthetic identities.
 import http from "node:http";
 import { exportJWK, generateKeyPair, SignJWT, UnsecuredJWT, type CryptoKey } from "jose";
 import { afterAll, beforeAll } from "vitest";
+
+/** An algorithm that Pomerium signs tokens with. */
+export type PomeriumAlgorithm = "ES256" | "ES384" | "RS256";
 
 export const UI_HOST = "airway.example.test";
 export const MCP_HOST = "airway-mcp.example.test";
@@ -32,18 +36,21 @@ export type TestIssuer = {
 };
 
 /**
- * Serves a JWKS on a local port for the file's tests, and mints tokens signed with its key. Call
- * it at the top level of a test file.
+ * Generates a key pair for `algorithm`, serves the public key in a JWKS on a local port, and mints
+ * tokens signed with the private key. Call `testIssuer` at the top level of a test file or a
+ * `describe` block.
  */
-export function testIssuer(): TestIssuer {
+export function testIssuer(algorithm: PomeriumAlgorithm = "ES256"): TestIssuer {
   let keys: { signing: CryptoKey; foreign: CryptoKey } | undefined = undefined;
   let url = "";
   const server = http.createServer();
 
   beforeAll(async () => {
-    const signing = await generateKeyPair("ES256");
-    const foreign = await generateKeyPair("ES256");
-    const jwks = { keys: [{ ...(await exportJWK(signing.publicKey)), kid: "test", alg: "ES256" }] };
+    const signing = await generateKeyPair(algorithm);
+    const foreign = await generateKeyPair(algorithm);
+    const jwks = {
+      keys: [{ ...(await exportJWK(signing.publicKey)), kid: "test", alg: algorithm }],
+    };
     keys = { signing: signing.privateKey, foreign: foreign.privateKey };
     server.on("request", (_request, response) => {
       response.setHeader("content-type", "application/json");
@@ -81,7 +88,7 @@ export function testIssuer(): TestIssuer {
       const expires = expiresAt ?? now.add({ minutes: 5 });
 
       return await new SignJWT(claims(omitted))
-        .setProtectedHeader({ alg: "ES256", kid: "test" })
+        .setProtectedHeader({ alg: algorithm, kid: "test" })
         .setIssuer(host)
         .setAudience(audience)
         .setSubject("sam-subject")

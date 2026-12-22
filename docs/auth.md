@@ -33,7 +33,7 @@ flowchart TD
 
 With `pomerium`, a token must:
 
-- be signed with ES256 by a key in the JWKS at `AIRWAY_JWKS_URL`. jose fetches the JWKS on first use, caches it, and refetches when a token names a key it hasn't seen.
+- be signed with ES256, ES384, or RS256 by a key in the JWKS at `AIRWAY_JWKS_URL`. Pomerium uses ES256 for a P-256 signing key, ES384 for a P-384 key, and RS256 for an RSA key. An RSA key must have at least 2048 bits. jose fetches the JWKS on first use, caches it, and refetches when a token names a key it hasn't seen.
 - name the channel's host as both `aud` and `iss`: the hostname of `AIRWAY_PUBLIC_URL` for the `web` channel, and `AIRWAY_MCP_HOST` for `mcp`. Pomerium sets both to the route's bare hostname.
 - not have expired.
 - carry an `email`.
@@ -53,7 +53,7 @@ When a token check fails, the server responds with a JSON body that contains the
 | Kind | Status | Cause |
 |---|---|---|
 | `missing_identity` | 403 | no `X-Pomerium-Jwt-Assertion` header |
-| `invalid_identity` | 403 | a bad signature, an unknown key, an algorithm other than ES256 (including `none`), a malformed token, or no email |
+| `invalid_identity` | 403 | a bad signature, an unknown key, an unsupported algorithm such as `none`, a malformed token, or no email |
 | `expired` | 403 | past its `exp` |
 | `wrong_issuer` | 403 | `iss` isn't the channel's host. A token for another host fails here first, because jose checks `iss` before `aud` |
 | `wrong_audience` | 403 | `aud` isn't the channel's host |
