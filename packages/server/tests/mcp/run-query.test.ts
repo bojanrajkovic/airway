@@ -2,7 +2,7 @@ import { agentResult } from "@airway/contract/api/agent";
 import type { RunLinks } from "@airway/contract/api/procedures";
 import type { QueryResult } from "@airway/contract/api/query";
 import { Channel, type Author } from "@airway/contract/author";
-import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
+import { parseSpec, querySpec, type QuerySpec } from "@airway/contract/query/spec";
 import type { Client } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { pino } from "pino";
@@ -82,12 +82,12 @@ describe("run_query", () => {
     });
     expect(ran).toEqual([
       {
-        spec: parseSpec({
+        spec: querySpec.parse({
           v: 1,
           dataset: "events",
           nights: { last: 30 },
           breakdowns: ["type"],
-        })._unsafeUnwrap(),
+        }),
         author: AGENT,
       },
     ]);
@@ -142,7 +142,7 @@ describe("run_query", () => {
     for (const example of examples) {
       const args = runQuery.spec.input.parse(JSON.parse(example));
 
-      expect(parseSpec({ v: 1, ...args }).isOk()).toBe(true);
+      expect(parseSpec({ v: 1, ...args }).kind).toBe("parsed");
     }
   });
 });

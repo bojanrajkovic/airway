@@ -1,5 +1,5 @@
 import { spec as anySpec } from "@airway/contract/query/arbitrary";
-import { parseSpec, type Filter, type QuerySpec } from "@airway/contract/query/spec";
+import { querySpec, type Filter, type QuerySpec } from "@airway/contract/query/spec";
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { compile, type Compiled } from "../../src/query/compile.ts";
@@ -18,7 +18,7 @@ type Clauses = { dataset: string; [clause: string]: unknown };
 
 /** Compiles a spec that has only the clauses a test sets. */
 function compiled(clauses: Clauses): Compiled {
-  return compile(parseSpec({ v: 1, nights: { last: 1 }, ...clauses })._unsafeUnwrap(), OPTIONS);
+  return compile(querySpec.parse({ v: 1, nights: { last: 1 }, ...clauses }), OPTIONS);
 }
 
 describe("compile", () => {

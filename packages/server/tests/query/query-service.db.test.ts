@@ -1,6 +1,6 @@
 // This file can start an OpenTelemetry SDK because the db project isolates each test file.
 import { Writable } from "node:stream";
-import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
+import { querySpec, type QuerySpec } from "@airway/contract/query/spec";
 import { DERIVED_VERSION } from "@airway/derived/ddl";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import { loadDerived } from "@airway/synthetic/load";
@@ -64,7 +64,7 @@ afterAll(async () => {
 });
 
 const parsed = (clauses: { dataset: string; [clause: string]: unknown }): QuerySpec =>
-  parseSpec({ v: 1, nights: { last: 3 }, ...clauses })._unsafeUnwrap();
+  querySpec.parse({ v: 1, nights: { last: 3 }, ...clauses });
 const never = (): AbortSignal => new AbortController().signal;
 
 // Loading the nights can take longer than Vitest's default timeout.

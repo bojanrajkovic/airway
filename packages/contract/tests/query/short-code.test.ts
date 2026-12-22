@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ShortLinkKind } from "../../src/notes/values.ts";
 import { shortCode, type ShortLinkTarget } from "../../src/query/short-code.ts";
-import { parseSpec } from "../../src/query/spec.ts";
+import { querySpec } from "../../src/query/spec.ts";
 
 const spec = (input: unknown): ShortLinkTarget => ({
   kind: ShortLinkKind.Spec,
-  spec: parseSpec(input)._unsafeUnwrap(),
+  spec: querySpec.parse(input),
 });
 const events = { v: 1, dataset: "events", nights: { last: 7 } };
 

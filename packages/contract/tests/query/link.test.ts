@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { spec } from "../../src/query/arbitrary.ts";
 import { canonicalize } from "../../src/query/canonical.ts";
 import { parseExploreQuery, toExploreUrl } from "../../src/query/link.ts";
-import { parseSpec } from "../../src/query/spec.ts";
+import { querySpec } from "../../src/query/spec.ts";
 
 const events = { v: 1, dataset: "events", nights: { last: 7 } };
 /** Returns a link's `q`, decoded the way a router decodes it. */
@@ -12,11 +12,10 @@ const queryOf = (url: string): string =>
 
 describe("toExploreUrl", () => {
   it("puts the canonical JSON in q", () => {
-    const url = toExploreUrl(parseSpec({ ...events, limit: 100 })._unsafeUnwrap())._unsafeUnwrap();
-
-    expect(url).toBe(
-      `/explore?q=${encodeURIComponent('{"v":1,"dataset":"events","nights":{"last":7}}')}`,
-    );
+    expect(toExploreUrl(querySpec.parse({ ...events, limit: 100 }))).toEqual({
+      kind: "built",
+      url: `/explore?q=${encodeURIComponent('{"v":1,"dataset":"events","nights":{"last":7}}')}`,
+    });
   });
 
   it("returns too_long for a spec whose link is longer than LINK_LIMIT", () => {
@@ -25,9 +24,9 @@ describe("toExploreUrl", () => {
       op: "in",
       value: Array.from({ length: 50 }, (__, index) => 1_000_000 + filter * 50 + index),
     }));
-    const long = parseSpec({ ...events, filters })._unsafeUnwrap();
+    const long = querySpec.parse({ ...events, filters });
 
-    expect(toExploreUrl(long)._unsafeUnwrapErr()).toBe("too_long");
+    expect(toExploreUrl(long)).toEqual({ kind: "too_long" });
   });
 });
 
@@ -35,12 +34,13 @@ describe("parseExploreQuery", () => {
   it("reads back the query a link was made from", async () => {
     await fc.assert(
       fc.property(spec, (generated) => {
+        const built = toExploreUrl(generated);
         // A generated spec can be too long for a link, so it has no link to read back.
-        fc.pre(toExploreUrl(generated).isOk());
+        fc.pre(built.kind === "built");
 
-        const read = parseExploreQuery(queryOf(toExploreUrl(generated)._unsafeUnwrap()));
+        const read = parseExploreQuery(queryOf(built.url));
 
-        expect(canonicalize(read._unsafeUnwrap())).toEqual(canonicalize(generated));
+        expect(read.kind === "parsed" && canonicalize(read.spec)).toEqual(canonicalize(generated));
       }),
     );
   });
@@ -60,10 +60,11 @@ describe("parseExploreQuery", () => {
       says: "hour_of_night",
     },
   ])("keeps the raw text of $what, for the error view", ({ q, path, says }) => {
-    const { raw, issues } = parseExploreQuery(q)._unsafeUnwrapErr();
+    const read = parseExploreQuery(q);
+    const [issue] = read.kind === "unreadable" ? read.issues : [];
 
-    expect(raw).toBe(q);
-    expect(issues[0]?.path).toBe(path);
-    expect(issues[0]?.message).toContain(says);
+    expect(read).toMatchObject({ kind: "unreadable", raw: q });
+    expect(issue?.path).toBe(path);
+    expect(issue?.message).toContain(says);
   });
 });

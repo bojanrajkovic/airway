@@ -1,7 +1,7 @@
 import type { QueryResult } from "@airway/contract/api/query";
 import type { SqlResult } from "@airway/contract/api/sql";
 import { Channel, type Author } from "@airway/contract/author";
-import { parseSpec } from "@airway/contract/query/spec";
+import { querySpec } from "@airway/contract/query/spec";
 import { Granularity } from "@airway/contract/registry/define";
 import { test, withClient } from "@airway/testing/postgres";
 import { describe, expect } from "vitest";
@@ -14,7 +14,7 @@ import { ran } from "../support/run.ts";
 
 const SAM: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Web };
 const AGENT: Author = { ...SAM, channel: Channel.Mcp };
-const SPEC = parseSpec({ v: 1, dataset: "events", nights: { last: 7 } })._unsafeUnwrap();
+const SPEC = querySpec.parse({ v: 1, dataset: "events", nights: { last: 7 } });
 const RESULT: QueryResult = {
   columns: [{ key: "c0", label: "COUNT", kind: "integer" }],
   nights: {

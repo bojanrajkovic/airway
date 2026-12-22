@@ -2,9 +2,9 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { spec, specInput } from "../../src/query/arbitrary.ts";
 import { canonicalJson, canonicalize } from "../../src/query/canonical.ts";
-import { parseSpec, type QuerySpec } from "../../src/query/spec.ts";
+import { querySpec, type QuerySpec } from "../../src/query/spec.ts";
 
-const parsed = (input: unknown): QuerySpec => parseSpec(input)._unsafeUnwrap();
+const parsed = (input: unknown): QuerySpec => querySpec.parse(input);
 
 /** Returns `value` with every object's keys in the opposite order. */
 function reversed(value: unknown): unknown {

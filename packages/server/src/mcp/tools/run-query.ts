@@ -10,7 +10,7 @@ import { Comparison, Granularity, Membership, NullCheck } from "@airway/contract
 import { z } from "zod";
 import { toTable } from "../../query/agent-table.ts";
 import { toolResult } from "../result.ts";
-import { defineTool, type ToolError } from "../tool.ts";
+import { defineTool } from "../tool.ts";
 import { toToolError } from "./run-sql.ts";
 
 const column = z.string().describe("A column name from describe_datasets.");
@@ -88,26 +88,27 @@ Examples:
 
 export const runQuery = defineTool(
   { name: "run_query", title: "Run a query", description: DESCRIPTION, input, access: "read" },
-  async (args, { services, author, signal }) =>
-    await parseSpec({ v: 1, ...args }).match(
-      async (spec): Promise<string | ToolError> => {
-        const outcome = await services.runs.runSpec(spec, author, signal);
-        if (outcome.kind !== "ran") {
-          return toToolError(outcome);
-        }
-
-        const { truncated, link, shortLink, ...result } = outcome.result;
-
-        return toolResult({
-          ...toTable({ ...result, truncated }),
-          truncated,
-          ...(link === null ? {} : { link }),
-          shortLink,
-        });
-      },
-      (issues): ToolError => ({
+  async (args, { services, author, signal }) => {
+    const parsed = parseSpec({ v: 1, ...args });
+    if (parsed.kind === "rejected") {
+      return {
         kind: "invalid_input",
-        message: issues.map(({ path, message }) => `${path}: ${message}`).join("\n"),
-      }),
-    ),
+        message: parsed.issues.map(({ path, message }) => `${path}: ${message}`).join("\n"),
+      };
+    }
+
+    const outcome = await services.runs.runSpec(parsed.spec, author, signal);
+    if (outcome.kind !== "ran") {
+      return toToolError(outcome);
+    }
+
+    const { truncated, link, shortLink, ...result } = outcome.result;
+
+    return toolResult({
+      ...toTable({ ...result, truncated }),
+      truncated,
+      ...(link === null ? {} : { link }),
+      shortLink,
+    });
+  },
 );

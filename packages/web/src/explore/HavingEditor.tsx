@@ -63,12 +63,16 @@ export function HavingEditor({
     setValue(nextValue);
 
     if (nextValue !== null) {
-      setHaving(spec, index, {
+      const edited = setHaving(spec, index, {
         calculate_op: target.op,
         ...("column" in target ? { column: target.column } : {}),
         op: nextOp,
         value: nextValue,
-      }).map(onChange);
+      });
+
+      if (edited.kind === "parsed") {
+        onChange(edited.spec);
+      }
     }
   };
 

@@ -1,24 +1,34 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { spec, specInput } from "../../src/query/arbitrary.ts";
-import { granularityOf, parseSpec } from "../../src/query/spec.ts";
+import { granularityOf, parseSpec, type SpecIssue } from "../../src/query/spec.ts";
 import { Granularity } from "../../src/registry/define.ts";
 import { nights as nightsDataset } from "../../src/registry/nights.ts";
 import { samples } from "../../src/registry/samples.ts";
 
 const events = { v: 1, dataset: "events", nights: { last: 7 } };
 
+/** Returns the issues that `parseSpec` finds in `input`, or an empty list for a valid spec. */
+function issuesOf(input: unknown): SpecIssue[] {
+  const parsed = parseSpec(input);
+
+  return parsed.kind === "rejected" ? parsed.issues : [];
+}
+
 describe("parseSpec", () => {
   it("fills in every default", () => {
-    expect(parseSpec(events)._unsafeUnwrap()).toEqual({
-      ...events,
-      calculations: [{ op: "COUNT" }],
-      filters: [],
-      filter_combination: "AND",
-      breakdowns: [],
-      orders: [],
-      havings: [],
-      limit: 100,
+    expect(parseSpec(events)).toEqual({
+      kind: "parsed",
+      spec: {
+        ...events,
+        calculations: [{ op: "COUNT" }],
+        filters: [],
+        filter_combination: "AND",
+        breakdowns: [],
+        orders: [],
+        havings: [],
+        limit: 100,
+      },
     });
   });
 
@@ -51,12 +61,15 @@ describe("parseSpec", () => {
       granularity: "1h",
     };
 
-    expect(parseSpec(written)._unsafeUnwrap()).toEqual({
-      ...written,
-      orders: [
-        { op: "P95", column: "duration", order: "descending" },
-        { column: "type", order: "ascending" },
-      ],
+    expect(parseSpec(written)).toEqual({
+      kind: "parsed",
+      spec: {
+        ...written,
+        orders: [
+          { op: "P95", column: "duration", order: "descending" },
+          { column: "type", order: "ascending" },
+        ],
+      },
     });
   });
 
@@ -269,13 +282,19 @@ describe("parseSpec", () => {
       says: "'breaths'",
     },
     {
+      mistake: "a range with malformed dates",
+      input: { ...events, nights: { from: "yesterday", to: "today" } },
+      path: "nights",
+      says: "two dates such as 2026-06-01",
+    },
+    {
       mistake: "a misspelled clause",
       input: { ...events, filter: [] },
       path: "",
       says: '"filter"',
     },
   ])("rejects $mistake, naming the path and what's allowed", ({ input, path, says }) => {
-    const [issue] = parseSpec(input)._unsafeUnwrapErr();
+    const [issue] = issuesOf(input);
 
     expect(issue?.path).toBe(path);
     expect(issue?.message).toContain(says);
@@ -288,7 +307,7 @@ describe("parseSpec", () => {
   ])(
     "rejects a breakdown by the timestamp column $column and says to set granularity",
     ({ dataset, column }) => {
-      const [issue] = parseSpec({ ...events, dataset, breakdowns: [column] })._unsafeUnwrapErr();
+      const [issue] = issuesOf({ ...events, dataset, breakdowns: [column] });
 
       expect(issue?.path).toBe("breakdowns[0]");
       expect(issue?.message).toContain(`${column} is a timestamp column`);
@@ -297,7 +316,7 @@ describe("parseSpec", () => {
   );
 
   it("accepts a breakdown by the date column night", () => {
-    expect(parseSpec({ ...events, breakdowns: ["night"] }).isOk()).toBe(true);
+    expect(parseSpec({ ...events, breakdowns: ["night"] }).kind).toBe("parsed");
   });
 
   it.for([
@@ -308,13 +327,13 @@ describe("parseSpec", () => {
     { granularity: "month", nights: { last: 3660 } },
     { granularity: "auto", nights: { last: 3660 } },
   ])("accepts $granularity buckets over the longest range they cover", (range) => {
-    expect(parseSpec({ ...events, ...range }).isOk()).toBe(true);
+    expect(parseSpec({ ...events, ...range }).kind).toBe("parsed");
   });
 
   it("accepts every spec the generator writes", async () => {
     await fc.assert(
       fc.property(specInput, (input) => {
-        expect(parseSpec(input).isOk()).toBe(true);
+        expect(parseSpec(input).kind).toBe("parsed");
       }),
     );
   });
@@ -322,7 +341,7 @@ describe("parseSpec", () => {
   it("returns a parsed spec unchanged when it's parsed again", async () => {
     await fc.assert(
       fc.property(spec, (parsed) => {
-        expect(parseSpec(parsed)._unsafeUnwrap()).toEqual(parsed);
+        expect(parseSpec(parsed)).toEqual({ kind: "parsed", spec: parsed });
       }),
     );
   });

@@ -1,6 +1,6 @@
 import type { Cell, SeriesRow } from "@airway/contract/api/query";
 import { spec as anySpec } from "@airway/contract/query/arbitrary";
-import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
+import { querySpec, type QuerySpec } from "@airway/contract/query/spec";
 import type { DerivedRows } from "@airway/derived/rows";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import { loadDerived } from "@airway/synthetic/load";
@@ -72,7 +72,7 @@ async function totalsOf(runner: QueryRunner, { totals, columns }: Compiled): Pro
 type Clauses = { dataset: string; [clause: string]: unknown };
 
 const parsed = (clauses: Clauses): QuerySpec =>
-  parseSpec({ v: 1, nights: { last: 1 }, ...clauses })._unsafeUnwrap();
+  querySpec.parse({ v: 1, nights: { last: 1 }, ...clauses });
 const compiled = (clauses: Clauses): Compiled => compile(parsed(clauses), OPTIONS);
 
 /** Runs a spec's totals statement and returns its groups in display units. */

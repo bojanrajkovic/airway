@@ -1,5 +1,5 @@
 import type { AppStatus } from "@airway/contract/api/status";
-import { MAX_NIGHTS, type QuerySpec } from "@airway/contract/query/spec";
+import { MAX_NIGHTS, type Nights, type QuerySpec } from "@airway/contract/query/spec";
 import type { Granularity } from "@airway/contract/registry/define";
 import type { CalendarDate } from "@internationalized/date";
 import { useState } from "react";
@@ -78,18 +78,27 @@ export function NightsRow({
       return;
     }
 
-    setNights(draft, {
+    const ranged = setNights(draft, {
       from: fromCalendarDate(range.start).toString(),
       to: fromCalendarDate(range.end).toString(),
-    }).match(
-      (ranged) => {
-        setTyped(null);
-        onChange(ranged);
-      },
-      () => {
-        setTyped(range);
-      },
-    );
+    });
+
+    if (ranged.kind === "rejected") {
+      setTyped(range);
+
+      return;
+    }
+
+    setTyped(null);
+    onChange(ranged);
+  };
+
+  const choose = (next: Nights): void => {
+    const ranged = setNights(draft, next);
+
+    if (ranged.kind === "parsed") {
+      onChange(ranged);
+    }
   };
 
   return (
@@ -103,9 +112,9 @@ export function NightsRow({
 
               if (last !== undefined) {
                 setTyped(null);
-                setNights(draft, { last }).map(onChange);
+                choose({ last });
               } else if (keys.has(CUSTOM)) {
-                setNights(draft, fixedRange(dates, imported)).map(onChange);
+                choose(fixedRange(dates, imported));
               }
 
               // Pressing the selected preset reports an empty selection, so the range stays.

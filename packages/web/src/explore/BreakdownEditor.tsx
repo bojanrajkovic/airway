@@ -27,8 +27,14 @@ export function BreakdownEditor({
       label="Column"
       menuTrigger="focus"
       onChange={(key) => {
-        if (key !== null) {
-          setBreakdown(spec, index, String(key)).map(onChange);
+        if (key === null) {
+          return;
+        }
+
+        const edited = setBreakdown(spec, index, String(key));
+
+        if (edited.kind === "parsed") {
+          onChange(edited.spec);
         }
       }}
       value={spec.breakdowns[index] ?? null}

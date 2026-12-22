@@ -1,5 +1,10 @@
 import { valuesOf } from "@airway/contract/enum";
-import { CalculationOp, type QuerySpec } from "@airway/contract/query/spec";
+import {
+  CalculationOp,
+  type QuerySpec,
+  type SpecParsed,
+  type SpecRejected,
+} from "@airway/contract/query/spec";
 import { useState } from "react";
 import { ComboBox } from "../ui/aria/ComboBox.tsx";
 import { Select, SelectItem } from "../ui/aria/Select.tsx";
@@ -41,14 +46,20 @@ export function CalculationEditor({
   );
   const operations = operationChoices(spec, index);
 
+  const save = (edited: SpecParsed | SpecRejected): void => {
+    if (edited.kind === "parsed") {
+      onChange(edited.spec);
+    }
+  };
+
   const edit = (nextOp: CalculationOp, nextColumn: string | null): void => {
     setOp(nextOp);
     setColumn(nextColumn);
 
     if (nextOp === CalculationOp.Count) {
-      setCalculation(spec, index, { op: nextOp }).map(onChange);
+      save(setCalculation(spec, index, { op: nextOp }));
     } else if (nextColumn !== null) {
-      setCalculation(spec, index, { op: nextOp, column: nextColumn }).map(onChange);
+      save(setCalculation(spec, index, { op: nextOp, column: nextColumn }));
     }
   };
 

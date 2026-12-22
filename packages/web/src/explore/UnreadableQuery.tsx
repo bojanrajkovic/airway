@@ -12,7 +12,10 @@ const RouterLink = createLink(LinkButton);
  * Renders the panel for a link whose query airway can't read. The panel lists each issue, shows
  * the query text from the link, links to a new query, and has a button that copies the query text.
  */
-export function UnreadableQuery({ raw, issues }: BadExploreQuery): React.JSX.Element {
+export function UnreadableQuery({
+  raw,
+  issues,
+}: Pick<BadExploreQuery, "raw" | "issues">): React.JSX.Element {
   const titleId = useId();
   const { message, copy } = useCopyLink({
     copied: "Query text copied",

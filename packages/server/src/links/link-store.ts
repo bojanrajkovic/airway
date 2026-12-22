@@ -32,9 +32,9 @@ export function targetOf(row: Row): ShortLinkTarget | undefined {
     return { kind: ShortLinkKind.Sql, text: row.sql ?? "" };
   }
 
-  return parseSpec(row.spec)
-    .map((spec): ShortLinkTarget => ({ kind: ShortLinkKind.Spec, spec }))
-    .unwrapOr(undefined);
+  const parsed = parseSpec(row.spec);
+
+  return parsed.kind === "parsed" ? { kind: ShortLinkKind.Spec, spec: parsed.spec } : undefined;
 }
 
 export class LinkStore {
@@ -109,10 +109,10 @@ export class LinkStore {
    * the URL, and is null when that URL would be too long.
    */
   forSpec(spec: QuerySpec, code: string): RunLinks {
+    const built = toExploreUrl(spec);
+
     return {
-      link: toExploreUrl(spec)
-        .map((path): string | null => new URL(path, this.publicUrl).href)
-        .unwrapOr(null),
+      link: built.kind === "built" ? new URL(built.url, this.publicUrl).href : null,
       shortLink: this.shortLink(code),
     };
   }

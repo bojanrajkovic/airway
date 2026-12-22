@@ -24,9 +24,9 @@ import {
   type Order,
   type QuerySpec,
   type QuerySpecInput,
-  type SpecIssue,
+  type SpecParsed,
+  type SpecRejected,
 } from "@airway/contract/query/spec";
-import type { Result } from "neverthrow";
 
 /** Returns the query that a page without `?q=` starts from, which counts nights over the last 30. */
 export function newQuery(): QuerySpec {
@@ -55,7 +55,7 @@ function fits(
   { dataset, nights }: Pick<QuerySpec, "dataset" | "nights">,
   clauses: Partial<QuerySpecInput>,
 ): boolean {
-  return parseSpec({ v: 1, dataset, nights, ...clauses }).isOk();
+  return parseSpec({ v: 1, dataset, nights, ...clauses }).kind === "parsed";
 }
 
 /**
@@ -159,7 +159,7 @@ export function setCalculation(
   spec: QuerySpec,
   index: number,
   next: Calculation,
-): Result<QuerySpec, SpecIssue[]> {
+): SpecParsed | SpecRejected {
   const old = spec.calculations[index];
   const label = old === undefined ? undefined : calculationLabel(old);
   const calculations = spec.calculations.toSpliced(index, 1, next);
@@ -202,7 +202,7 @@ export function setBreakdown(
   spec: QuerySpec,
   index: number,
   column: string,
-): Result<QuerySpec, SpecIssue[]> {
+): SpecParsed | SpecRejected {
   const old = spec.breakdowns[index];
 
   return parseSpec({
@@ -237,7 +237,7 @@ export function setFilter(
   spec: QuerySpec,
   index: number,
   next: FilterFields,
-): Result<QuerySpec, SpecIssue[]> {
+): SpecParsed | SpecRejected {
   const addsSecond = index === 1 && spec.filters.length === 1;
 
   return parseSpec({
@@ -254,11 +254,7 @@ export function setFilter(
  * `parseSpec` rejects a having on a calculation that the query doesn't have. It also rejects a
  * value of the wrong kind, such as a date for COUNT.
  */
-export function setHaving(
-  spec: QuerySpec,
-  index: number,
-  next: Having,
-): Result<QuerySpec, SpecIssue[]> {
+export function setHaving(spec: QuerySpec, index: number, next: Having): SpecParsed | SpecRejected {
   return parseSpec({ ...spec, havings: spec.havings.toSpliced(index, 1, next) });
 }
 
@@ -380,13 +376,13 @@ export function fixedRange({ from, to }: NightDates, imported: AppStatus["nights
  * Resolves to the query with its new range and the step that `setNights` replaced with `auto`, or
  * null when the step stayed.
  */
-export type Ranged = Pick<Switched, "spec" | "resetStep">;
+export type Ranged = SpecParsed & Pick<Switched, "resetStep">;
 
 /**
  * Returns `spec` with the range `nights`, or the contract's issues when `parseSpec` rejects the
  * range. A step that can't cover the new range becomes `auto`.
  */
-export function setNights(spec: QuerySpec, nights: Nights): Result<Ranged, SpecIssue[]> {
+export function setNights(spec: QuerySpec, nights: Nights): Ranged | SpecRejected {
   const step = spec.granularity;
   const resetStep =
     step === undefined ||
@@ -395,11 +391,13 @@ export function setNights(spec: QuerySpec, nights: Nights): Result<Ranged, SpecI
       ? null
       : step;
 
-  return parseSpec({
+  const parsed = parseSpec({
     ...spec,
     nights,
     ...(resetStep === null ? {} : { granularity: "auto" }),
-  }).map((next) => ({ spec: next, resetStep }));
+  });
+
+  return parsed.kind === "parsed" ? { ...parsed, resetStep } : parsed;
 }
 
 /** Resolves to a choice in the Step select: `auto`, `none` for totals only, or a step. */

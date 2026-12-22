@@ -12,14 +12,14 @@ describe("stringifySearch and parseSearch", () => {
   it("write the same search string as toExploreUrl and read back the same q", async () => {
     await fc.assert(
       fc.property(spec, (generated) => {
-        const url = toExploreUrl(generated);
-        // toExploreUrl rejects a spec that's too long for a link, so skip those.
-        fc.pre(url.isOk());
+        const built = toExploreUrl(generated);
+        // Skip a generated spec when its link would be longer than LINK_LIMIT.
+        fc.pre(built.kind === "built");
 
         const q = canonicalJson(generated);
         const search = stringifySearch({ q });
 
-        expect(`/explore${search}`).toBe(url._unsafeUnwrap());
+        expect(built).toEqual({ kind: "built", url: `/explore${search}` });
         expect(parseSearch(search)).toEqual({ q });
       }),
     );

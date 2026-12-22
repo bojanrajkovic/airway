@@ -137,7 +137,7 @@ A query can have several clauses of one kind, such as several calculations. `Cla
 - `setCalculation(spec, index, next)` replaces the calculation at `index`. When `index` is the number of calculations, it adds `next` after the last one. Each order and having that named the replaced calculation names `next` in the result. `setCalculation` removes a having whose value `next` can't be compared with. For example, it removes a having that compares `MAX(night)` with a date when the calculation becomes `COUNT`.
 - `removeCalculation(spec, index)` removes a calculation and the orders and havings that name it. A query needs at least one calculation, so removing the only one leaves a `COUNT`.
 - `setBreakdown(spec, index, column)` replaces or adds a breakdown the same way as `setCalculation`. An order that sorted by the replaced breakdown sorts by `column` in the result. `removeBreakdown(spec, index)` removes a breakdown and the order that sorts by it.
-- `setCalculation` and `setBreakdown` return a neverthrow `Result`. They pass the edited query to `parseSpec`, and they return its issues when it rejects the query, for example because the query already has the calculation.
+- `setCalculation` and `setBreakdown` pass the edited query to `parseSpec` and return its outcome: `parsed` with the new spec, or `rejected` with the issues. For example, `parseSpec` rejects a query that has the same calculation twice.
 - `operationChoices`, `columnChoices`, `breakdownChoices`, and `orderChoices` list the choices for the clause at an index. A query can't repeat a calculation, a breakdown, or an order, so each list leaves out the choices that another clause of the query uses. `columnChoices` and `breakdownChoices` return `Column` objects from the registry, so an editor can show each column's unit and description.
 
 ## Results
@@ -419,7 +419,7 @@ A query has two links, both made from its [canonical form](query.md#canonical-fo
 
 The full link contains the whole query. A person or an agent can read and edit it. The page parses the query from the link without a database lookup. A full link is capped at 4,000 characters of path and query. Node rejects a request whose headers, request line included, exceed 16 KB in total. The 4,000-character cap reserves the rest of that 16 KB for cookies and the identity proxy's headers. When a spec's link would be longer than the cap, `toExploreUrl` returns `too_long`, and the short link is the link to share.
 
-`parseExploreQuery(q)` reads a link's decoded `q`. When the text isn't JSON or isn't a valid spec, the error includes the raw text and the issues, so the page can show the text of the bad link.
+`parseExploreQuery(q)` reads a link's decoded `q`. When the text isn't JSON or isn't a valid spec, `parseExploreQuery` returns `unreadable` with the raw text and the issues, so the page can show the text of the bad link.
 
 ### Sharing
 

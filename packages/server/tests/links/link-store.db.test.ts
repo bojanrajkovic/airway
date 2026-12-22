@@ -1,6 +1,6 @@
 import { ShortLinkKind } from "@airway/contract/notes/values";
 import { shortCode } from "@airway/contract/query/short-code";
-import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
+import { querySpec, type QuerySpec } from "@airway/contract/query/spec";
 import { test, withClient } from "@airway/testing/postgres";
 import { describe, expect } from "vitest";
 import { CodeCollision, LinkStore } from "../../src/links/link-store.ts";
@@ -15,7 +15,7 @@ async function linksOn(databaseUrl: string): Promise<LinkStore> {
 }
 
 const parsed = (clauses: Record<string, unknown>): QuerySpec =>
-  parseSpec({ v: 1, dataset: "events", nights: { last: 7 }, ...clauses })._unsafeUnwrap();
+  querySpec.parse({ v: 1, dataset: "events", nights: { last: 7 }, ...clauses });
 
 type StoredLink = { code: string; kind: string; sql: string | null };
 
@@ -33,18 +33,18 @@ describe("LinkStore", () => {
     databaseUrl,
   }) => {
     const links = await linksOn(databaseUrl);
-    const one = parseSpec({
+    const one = querySpec.parse({
       v: 1,
       dataset: "events",
       nights: { last: 7 },
       breakdowns: ["type"],
-    })._unsafeUnwrap();
-    const other = parseSpec({
+    });
+    const other = querySpec.parse({
       breakdowns: ["type"],
       nights: { last: 7 },
       dataset: "events",
       v: 1,
-    })._unsafeUnwrap();
+    });
 
     const codes = [
       await links.shorten({ kind: ShortLinkKind.Spec, spec: one }),
