@@ -1,19 +1,18 @@
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
-import { context, trace } from "@opentelemetry/api";
+import { context, trace, type Attributes } from "@opentelemetry/api";
+import { DataPointType } from "@opentelemetry/sdk-metrics";
 import { beforeEach, describe, expect, it } from "vitest";
-import { FileKind } from "@airway/contract/derived/values";
 import { transformer } from "@airway/contract/transformer";
-import { IngestMetrics } from "../../../src/ingest/metrics.ts";
 import { encodeTask } from "../../../src/ingest/night/night.ts";
 import { computeNight } from "../../../src/ingest/night/night-worker.ts";
 import { currentTraceparent } from "../../../src/telemetry.ts";
 import {
-  computationFor,
   folderCore,
   nightTasks,
   synthesizedNights,
   writeFolder,
 } from "../../support/cpap-folder.ts";
+import { bundledWorker, startWorkers } from "../../support/night-workers.ts";
 
 const { spans, metricReader } = inMemoryTelemetry();
 
@@ -28,17 +27,22 @@ if (task === undefined) {
   throw new Error("expected a synthetic night");
 }
 
-/** Resolves to one data point's attributes and value. */
-type Point = { attributes: unknown; value: unknown };
+type HistogramPoint = { attributes: Attributes; count: number; sum: number | undefined };
 
-// Returns each data point of the metric `name` since the last collect.
-async function points(name: string): Promise<Point[]> {
+// Returns the points that each histogram recorded since the last collection, keyed by the
+// histogram's name.
+async function histograms(): Promise<Map<string, HistogramPoint[]>> {
   const { resourceMetrics } = await metricReader.collect();
 
-  return resourceMetrics.scopeMetrics
-    .flatMap((scope) => scope.metrics)
-    .filter((metric) => metric.descriptor.name === name)
-    .flatMap((metric) => metric.dataPoints.map(({ attributes, value }) => ({ attributes, value })));
+  return new Map(
+    resourceMetrics.scopeMetrics
+      .flatMap(({ metrics }) => metrics)
+      .filter((metric) => metric.dataPointType === DataPointType.HISTOGRAM)
+      .map(({ descriptor, dataPoints }) => [
+        descriptor.name,
+        dataPoints.map(({ attributes, value: { count, sum } }) => ({ attributes, count, sum })),
+      ]),
+  );
 }
 
 describe("the night worker", () => {
@@ -68,49 +72,21 @@ describe("the night worker", () => {
   });
 });
 
-describe("IngestMetrics", () => {
-  it("records a computed night's rows, files read, steps, queue wait, and duration", async () => {
+describe("NightWorkers.compute", () => {
+  it("records how long the night took and how long it waited for a worker", async () => {
     const core = folderCore(await writeFolder(synthetic.files));
-    const night = (await computationFor(core).compute(task))._unsafeUnwrap();
-    await metricReader.collect();
+    const nights = startWorkers(await bundledWorker(), core);
 
-    new IngestMetrics().succeeded(task, night, 30);
-    const { resourceMetrics } = await metricReader.collect();
-    const byName = new Map(
-      resourceMetrics.scopeMetrics
-        .flatMap((scope) => scope.metrics)
-        .map((metric) => [metric.descriptor.name, metric.dataPoints]),
-    );
+    const { steps } = (await nights.compute(task))._unsafeUnwrap();
 
-    expect(byName.get("airway.ingest.rows")?.map(({ attributes }) => attributes)).toEqual(
-      ["segments", "sessions", "events", "samples", "breaths"].map((table) => ({
-        "airway.table": table,
-      })),
-    );
-    expect(byName.get("airway.ingest.files_read")).toContainEqual(
-      expect.objectContaining({
-        attributes: { "airway.file.kind": "eve", "airway.file.checksum": "match", outcome: "ok" },
-        value: task.eveFiles.length,
-      }),
-    );
-    expect(byName.get("airway.ingest.step.duration")).toHaveLength(4);
-    expect(byName.get("airway.ingest.queue.duration")).toHaveLength(1);
-    expect(byName.get("airway.ingest.night.duration")?.[0]?.attributes).toEqual({ outcome: "ok" });
-  });
-
-  it("records a failed night's file and outcome", async () => {
-    await metricReader.collect();
-
-    const pld = task.files.find(({ kind }) => kind === FileKind.Pld);
-
-    if (pld === undefined) {
-      throw new Error("expected a PLD file");
-    }
-
-    new IngestMetrics().failed(task, { kind: "read_failed", path: pld.path, cause: null }, 2);
-
-    expect(await points("airway.ingest.files_read")).toEqual([
-      { attributes: { "airway.file.kind": "pld", outcome: "error" }, value: 1 },
-    ]);
-  });
+    const recorded = await histograms();
+    const [night, ...otherNights] = recorded.get("airway.ingest.night.duration") ?? [];
+    const [queue, ...otherQueues] = recorded.get("airway.ingest.queue.duration") ?? [];
+    const computing = Object.values(steps).reduce((sum, step) => sum + step, 0);
+    expect([otherNights, otherQueues]).toEqual([[], []]);
+    expect(night).toMatchObject({ attributes: { outcome: "ok" }, count: 1 });
+    expect(queue).toMatchObject({ count: 1 });
+    // `compute` subtracts the worker's step times from the night's duration to get the wait.
+    expect(queue?.sum).toBeCloseTo((night?.sum ?? Number.NaN) - computing, 9);
+  }, 60_000);
 });

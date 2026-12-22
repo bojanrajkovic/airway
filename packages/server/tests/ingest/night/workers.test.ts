@@ -1,8 +1,6 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { build } from "rolldown";
-import { describe, expect, it, onTestFinished } from "vitest";
-import { bundle } from "../../../rolldown.config.ts";
+import { describe, expect, it } from "vitest";
 import { NightWorkers } from "../../../src/ingest/night/workers.ts";
 import {
   folderCore,
@@ -11,20 +9,7 @@ import {
   writeFolder,
 } from "../../support/cpap-folder.ts";
 import { testCore } from "../../support/core.ts";
-
-// The tests write workers under the package directory, so a bundled worker resolves its
-// dependencies from the package's node_modules.
-const WORKERS = join(import.meta.dirname, "../../../.test-workers");
-
-async function workerDir(): Promise<string> {
-  await mkdir(WORKERS, { recursive: true });
-  const dir = await mkdtemp(join(WORKERS, "workers-"));
-  onTestFinished(async () => {
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  return dir;
-}
+import { bundledWorker, startWorkers, workerDir } from "../../support/night-workers.ts";
 
 // Writes a worker module with `source` as its body and returns its path.
 async function worker(source: string): Promise<string> {
@@ -32,17 +17,6 @@ async function worker(source: string): Promise<string> {
   await writeFile(path, source);
 
   return path;
-}
-
-// Starts a `NightWorkers` that runs the worker at `filename`, and closes it when the test finishes.
-function startWorkers(filename: string, core = testCore()): NightWorkers {
-  const started = new NightWorkers(core.config, core.logger, filename);
-  started.start();
-  onTestFinished(async () => {
-    await started[Symbol.asyncDispose]();
-  });
-
-  return started;
 }
 
 const [task] = nightTasks(synthesizedNights([], 1));
@@ -131,8 +105,6 @@ export default async function () {
   });
 
   it("computes a synthetic night in the bundled worker", async () => {
-    const dir = await workerDir();
-    await build(bundle("night-worker", "src/ingest/night/night-worker.ts", dir));
     const synthetic = synthesizedNights([], 1);
     const [night] = nightTasks(synthetic);
 
@@ -141,7 +113,7 @@ export default async function () {
     }
 
     const core = folderCore(await writeFolder(synthetic.files));
-    const nights = startWorkers(join(dir, "night-worker.js"), core);
+    const nights = startWorkers(await bundledWorker(), core);
     await nights.warmUp();
     const result = (await nights.compute(night))._unsafeUnwrap();
 

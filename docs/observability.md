@@ -130,28 +130,30 @@ The SDK exports metrics every 60 seconds. Histograms are exponential, so their b
 
 airway's own metrics are named `airway.<area>.<name>`, such as `airway.ingest.last_success`, with [semconv units](https://opentelemetry.io/docs/specs/semconv/general/metrics/#instrument-units) (`s`, `By`, `{night}`). Their attributes never carry values from the data, because each distinct value starts a new time series.
 
-`IngestMetrics` in `ingest/metrics.ts` records ingest's metrics. `NightWorkers` records each night's result on the main thread, because a counter recorded in a worker would split into one series per thread and reset when the worker restarts. Each attribute has a small, fixed set of values:
+Each ingest metric is a private field of the class that records it. Those classes record on the main thread, because a counter recorded in a worker would split into one series per thread and reset when the worker restarts. Each attribute has a small, fixed set of values.
+
+`NightWorkers` records each night's total duration and how long the night waited for a worker:
+
+| Metric | Type | Attributes | What it measures |
+|---|---|---|---|
+| `airway.ingest.night.duration` | histogram, `s` | `outcome` | Time from asking the pool for a night to its result |
+| `airway.ingest.queue.duration` | histogram, `s` | none | Time a night waited for a free worker, computed as the night's duration minus the sum of its step durations |
+
+If the queue wait grows during a rebuild, raise `AIRWAY_INGEST_WORKERS`.
+
+`Importer` records metrics for each night's computation and for each import pass:
 
 | Metric | Type | Attributes | What it measures |
 |---|---|---|---|
 | `airway.ingest.rows` | counter, `{row}` | `airway.table`: `segments`, `sessions`, `events`, `samples`, `breaths` | Rows computed |
 | `airway.ingest.files_read` | counter, `{file}` | `airway.file.kind` (`brp`, `pld`, `eve`), `outcome` (`ok`, `error`), and `airway.file.checksum` (`match`, `mismatch`, `unchecked`) when `outcome` is `ok` | BRP, PLD, and EVE files read |
-| `airway.ingest.night.duration` | histogram, `s` | `outcome` | Time from asking the pool for a night to its result |
 | `airway.ingest.step.duration` | histogram, `s` | `airway.ingest.step`: `segments`, `events`, `samples`, `breaths` | Time each step of a night took |
-| `airway.ingest.queue.duration` | histogram, `s` | none | Time a night waited for a free worker, computed as the night's duration minus the sum of its step durations |
-
-If the queue wait grows during a rebuild, raise `AIRWAY_INGEST_WORKERS`.
-
-`ImportMetrics`, also in `ingest/metrics.ts`, records each import pass, its database writes, and its percentile recomputes. `importFolder` takes one as a parameter. The `Poller` creates one `ImportMetrics` and reuses it for every poll, and each rebuild creates its own. `timed(record, step)` runs a `ResultAsync` step and passes its outcome and duration to `record`.
-
-| Metric | Type | Attributes | What it measures |
-|---|---|---|---|
 | `airway.ingest.import.duration` | histogram, `s` | `outcome` | Time one import pass took |
 | `airway.ingest.nights_unused` | gauge, `{night}` | none | Nights in the last pass that STR.edf marks unused |
 | `airway.ingest.write.duration` | histogram, `s` | `airway.ingest.write` (`night`, `str`), `outcome` | Time one database write took |
 | `airway.ingest.percentiles.duration` | histogram, `s` | `outcome` | Time one recompute of the period percentiles took |
 
-The `Poller` creates one more gauge. An alert can fire when the gauge's value falls too far behind the current time, or when the gauge stops reporting because the process died.
+`Poller` records one gauge. An alert can fire when the gauge's value falls too far behind the current time, or when the gauge stops reporting because the process died.
 
 | Metric | Type | Attributes | What it measures |
 |---|---|---|---|
@@ -162,7 +164,7 @@ The `Poller` creates one more gauge. An alert can fire when the gauge's value fa
 The type parameter lists the attributes that a metric takes, so the compiler reports a wrong or missing key:
 
 ```ts
-export class ImportMetrics {
+export class Importer {
   private readonly importDuration = new HistogramMetric<{ [ATTR_OUTCOME]: Outcome }>({
     meter: "airway/ingest",
     name: "airway.ingest.import.duration",

@@ -6,6 +6,7 @@ import {
   type Gauge,
   type Histogram,
 } from "@opentelemetry/api";
+import type { ResultAsync } from "neverthrow";
 
 /**
  * The name, description, and unit of a metric's instrument, and the name of the meter that creates
@@ -85,4 +86,26 @@ export class HistogramMetric<A extends Attributes = Record<string, never>> {
 
     return settled;
   }
+}
+
+/** Names how a timed step ended. */
+export type Outcome = "ok" | "error";
+
+/**
+ * Runs `step` and passes its outcome and duration in seconds to `record`. Returns `step`'s result.
+ */
+export function timed<T, E>(
+  record: (outcome: Outcome, seconds: number) => void,
+  step: () => ResultAsync<T, E>,
+): ResultAsync<T, E> {
+  const start = performance.now();
+  const seconds = (): number => (performance.now() - start) / 1000;
+
+  return step()
+    .andTee(() => {
+      record("ok", seconds());
+    })
+    .orTee(() => {
+      record("error", seconds());
+    });
 }

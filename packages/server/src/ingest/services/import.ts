@@ -9,30 +9,37 @@ import {
   type TableStatement,
 } from "@airway/contract/derived/ddl";
 import { rebuildPercentilesPart } from "@airway/contract/derived/percentiles";
-import { FileKind } from "@airway/contract/derived/values";
+import { FileChecksum, FileKind } from "@airway/contract/derived/values";
+import { valuesOf } from "@airway/contract/enum";
 import {
+  ATTR_AIRWAY_FILE_CHECKSUM,
+  ATTR_AIRWAY_FILE_KIND,
   ATTR_AIRWAY_INGEST_NIGHTS_COMMITTED,
   ATTR_AIRWAY_INGEST_NIGHTS_FAILED,
   ATTR_AIRWAY_INGEST_NIGHTS_PLANNED,
   ATTR_AIRWAY_INGEST_NIGHTS_UNUSED,
+  ATTR_AIRWAY_INGEST_STEP,
+  ATTR_AIRWAY_INGEST_WRITE,
+  ATTR_AIRWAY_TABLE,
+  ATTR_OUTCOME,
 } from "../../attributes.ts";
 import { query, type QueryError } from "../../db/query.ts";
 import type { WriteError } from "../../db/transaction.ts";
 import type { Config } from "../../config.ts";
 import type { CpapFolder } from "../../cpap-folder.ts";
 import type { Logger } from "../../logger.ts";
+import { CounterMetric, GaugeMetric, HistogramMetric, timed, type Outcome } from "../../metrics.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
 import type { EdfFileError } from "../files/edf.ts";
 import type { Identification, ReadIdentificationError } from "../files/identification.ts";
-import { timed, WriteKind, type ImportMetrics, type Outcome } from "../metrics.ts";
-import type { ComputeNightError, NightResult } from "../night/night.ts";
+import { NightStep, type ComputeNightError, type NightResult } from "../night/night.ts";
 import { planNights, planTasks, type NightPlan } from "../night/planner.ts";
 import type { NightWorkers } from "../night/workers.ts";
 import type { SeenFile } from "../files/readiness.ts";
 import type { FolderScanner, ScanError, ScannedFile } from "../files/scan.ts";
 import type { NightFiles } from "../night/segments.ts";
 import { readStr, type StrFile } from "../files/str.ts";
-import type { FileStates, FileVersions, ImportedFile } from "../files/versions.ts";
+import type { FileStates, FileVersions, ImportedFile, ReadyFile } from "../files/versions.ts";
 import type { StrWriter } from "../tables/write-str.ts";
 import { writeNight, writePercentiles } from "../tables/write.ts";
 
@@ -94,8 +101,8 @@ export type ImportSteps = {
   str: Pick<StrWriter, "write" | "checkHistory">;
 };
 
-/** Collects the connections and telemetry that every step of one import pass reads. */
-export type ImportPass = ImportTarget & { metrics: ImportMetrics; logger: Logger; span: Span };
+/** Collects the connections, logger, and span that every step of one import pass uses. */
+export type ImportPass = ImportTarget & { logger: Logger; span: Span };
 
 /** Groups the plan, file states, and STR.edf that the steps after planning read. */
 type Planned = { plan: NightPlan; states: FileStates; str: StrFile };
@@ -109,6 +116,27 @@ export type LoadedNights =
 
 /** Pairs a night's task with its pending result from the night workers. */
 type ComputingNight = { task: NightFiles; result: ResultAsync<NightResult, ComputeNightError> };
+
+/** Names the data that a database write stores, as the value of the `airway.ingest.write` attribute. */
+export enum WriteKind {
+  Night = "night",
+  Str = "str",
+}
+
+const NIGHT_STEPS = valuesOf(NightStep);
+
+// Only an `ok` read includes a checksum, because the checksums come from the night's result.
+type FilesReadAttributes =
+  | {
+      [ATTR_AIRWAY_FILE_KIND]: FileKind;
+      [ATTR_AIRWAY_FILE_CHECKSUM]: FileChecksum;
+      [ATTR_OUTCOME]: "ok";
+    }
+  | { [ATTR_AIRWAY_FILE_KIND]: FileKind; [ATTR_OUTCOME]: "error" };
+
+// Returns every BRP, PLD, and EVE file in a night's files. Each file includes the `kind` that the
+// scan set.
+const filesOf = ({ files, eveFiles }: NightFiles): ReadyFile[] => [...files, ...eveFiles];
 
 // A full rebuild loads its nights about 5 s faster on 4 write connections than on 2. Writing on 6
 // takes as long as on 4, because the main thread, which encodes the rows, is then the bottleneck.
@@ -134,19 +162,19 @@ const inOrder = (pool: pg.Pool, statements: readonly string[]): ResultAsync<void
  * starts one more compute, which caps how many results wait for a writer.
  */
 function* computeAhead(
-  nights: Pick<NightWorkers, "compute">,
+  compute: (task: NightFiles) => ResultAsync<NightResult, ComputeNightError>,
   tasks: readonly NightFiles[],
   ahead: number,
 ): Generator<ComputingNight> {
-  const compute = (task: NightFiles): ComputingNight => ({ task, result: nights.compute(task) });
-  const queue = tasks.slice(0, ahead).map(compute);
+  const start = (task: NightFiles): ComputingNight => ({ task, result: compute(task) });
+  const queue = tasks.slice(0, ahead).map(start);
   let started = queue.length;
 
   for (let night = queue.shift(); night !== undefined; night = queue.shift()) {
     const following = tasks[started];
 
     if (following !== undefined) {
-      queue.push(compute(following));
+      queue.push(start(following));
       started += 1;
     }
 
@@ -154,92 +182,54 @@ function* computeAhead(
   }
 }
 
-/** Writes one computed night on `connection` and records whether it committed. */
-async function writeComputed(
-  pass: ImportPass,
-  connection: pg.PoolClient,
-  { task, result }: ComputingNight,
-  outcomes: NightOutcomes,
-): Promise<void> {
-  const record = (outcome: Outcome, seconds: number): void => {
-    pass.metrics.wrote(WriteKind.Night, outcome, seconds);
-  };
-
-  await result
-    .andThen((computed) =>
-      timed(record, () => writeNight(connection, pass.schema, { task, result: computed })),
-    )
-    .match(
-      () => {
-        outcomes.committed.push(task.night);
-      },
-      (error) => {
-        pass.logger.warn({ night: task.night.toString(), error }, "night not imported");
-        outcomes.failed.push(task.night);
-      },
-    );
-}
-
-/** Opens one pooled connection and writes nights from the iterator on it until the iterator ends. */
-async function writeNights(
-  pass: ImportPass,
-  nights: Iterator<ComputingNight>,
-  outcomes: NightOutcomes,
-): Promise<void> {
-  await ResultAsync.fromPromise(pass.pool.connect(), (cause) => cause).match(
-    async (connection) => {
-      try {
-        for (let night = nights.next(); night.done !== true; night = nights.next()) {
-          await writeComputed(pass, connection, night.value, outcomes);
-        }
-      } finally {
-        connection.release();
-      }
-    },
-    (cause) => {
-      pass.logger.warn({ err: cause }, "write connection not opened");
-    },
-  );
-}
-
-/**
- * Runs step 4 of an import pass: recomputes the period percentiles of the committed nights
- * in `loaded`. If that fails, deletes those nights' `files` rows so the next poll imports them again
- * and retries.
- */
-export function recomputePercentiles(
-  pass: ImportPass,
-  loaded: LoadedNights,
-): ResultAsync<void, WriteError> {
-  const committed = loaded.kind === "loaded" ? loaded.outcomes.committed : [];
-  const [first, ...rest] = committed;
-
-  if (first === undefined) {
-    return okAsync(undefined);
-  }
-
-  const record = (outcome: Outcome, seconds: number): void => {
-    pass.metrics.recomputedPercentiles(outcome, seconds);
-  };
-
-  const forget = (error: WriteError): ResultAsync<void, WriteError> =>
-    query(pass.client, `delete from ${pass.schema}.files where night = any($1::date[])`, [
-      committed.map(String),
-    ])
-      .mapErr(({ cause }) => {
-        pass.logger.error({ err: cause }, "files rows not deleted; percentiles stay stale");
-
-        return error;
-      })
-      .andThen(() => errAsync(error));
-
-  return timed(record, () => writePercentiles(pass.client, pass.schema, [first, ...rest])).orElse(
-    forget,
-  );
-}
-
 /** Runs import passes over the CPAP data folder, for polls and rebuilds. */
 export class Importer {
+  private readonly rows = new CounterMetric<{ [ATTR_AIRWAY_TABLE]: string }>({
+    meter: "airway/ingest",
+    name: "airway.ingest.rows",
+    description: "Rows that ingest computed, by table.",
+    unit: "{row}",
+  });
+  private readonly filesRead = new CounterMetric<FilesReadAttributes>({
+    meter: "airway/ingest",
+    name: "airway.ingest.files_read",
+    description: "BRP, PLD, and EVE files that ingest read, by kind and outcome.",
+    unit: "{file}",
+  });
+  private readonly stepDuration = new HistogramMetric<{ [ATTR_AIRWAY_INGEST_STEP]: NightStep }>({
+    meter: "airway/ingest",
+    name: "airway.ingest.step.duration",
+    description: "Time each step of a night's computation took, by step.",
+    unit: "s",
+  });
+  private readonly importDuration = new HistogramMetric<{ [ATTR_OUTCOME]: Outcome }>({
+    meter: "airway/ingest",
+    name: "airway.ingest.import.duration",
+    description: "Time one import pass took, by outcome.",
+    unit: "s",
+  });
+  private readonly writeDuration = new HistogramMetric<{
+    [ATTR_AIRWAY_INGEST_WRITE]: WriteKind;
+    [ATTR_OUTCOME]: Outcome;
+  }>({
+    meter: "airway/ingest",
+    name: "airway.ingest.write.duration",
+    description: "Time one database write took, by kind and outcome.",
+    unit: "s",
+  });
+  private readonly percentilesDuration = new HistogramMetric<{ [ATTR_OUTCOME]: Outcome }>({
+    meter: "airway/ingest",
+    name: "airway.ingest.percentiles.duration",
+    description: "Time one recompute of the period percentiles took, by outcome.",
+    unit: "s",
+  });
+  private readonly nightsUnused = new GaugeMetric({
+    meter: "airway/ingest",
+    name: "airway.ingest.nights_unused",
+    description: "Nights in the last import pass that STR.edf marks unused.",
+    unit: "{night}",
+  });
+
   constructor(
     private readonly config: Pick<Config, "ingestWorkers" | "timeZone">,
     private readonly clock: () => Temporal.Instant,
@@ -255,34 +245,32 @@ export class Importer {
   importFolder(
     target: ImportTarget,
     state: ImportState,
-    metrics: ImportMetrics,
     logger: Logger,
   ): ResultAsync<ImportSummary, ImportError> {
-    return this.importPass(target, metrics, logger, (pass) =>
+    return this.importPass(target, logger, (pass) =>
       this.loadNights(pass, state)
-        .andThen((loaded) => recomputePercentiles(pass, loaded).map(() => loaded))
+        .andThen((loaded) => this.recomputePercentiles(pass, loaded).map(() => loaded))
         .andThen((loaded) => this.finishImport(pass, loaded)),
     );
   }
 
   /**
-   * Runs `run` as one import pass into `target.schema`, and records the pass's duration in
-   * `metrics`. `logger` is the logger of the poll or rebuild that runs the pass.
+   * Runs `run` as one import pass into `target.schema`, and records the pass's duration. `logger` is
+   * the logger of the poll or rebuild that runs the pass.
    */
   @Traced()
   importPass(
     target: ImportTarget,
-    metrics: ImportMetrics,
     logger: Logger,
     run: (pass: ImportPass) => ResultAsync<ImportSummary, ImportError>,
   ): ResultAsync<ImportSummary, ImportError> {
     const log = logger.child({ module: "Importer", schema: target.schema });
     const span = currentSpan();
     const record = (outcome: Outcome, seconds: number): void => {
-      metrics.imported(outcome, seconds);
+      this.importDuration.record(seconds, { [ATTR_OUTCOME]: outcome });
     };
 
-    return timed(record, () => run({ ...target, metrics, logger: log, span }));
+    return timed(record, () => run({ ...target, logger: log, span }));
   }
 
   /**
@@ -319,6 +307,42 @@ export class Importer {
   }
 
   /**
+   * Runs step 4 of an import pass: recomputes the period percentiles of the committed nights
+   * in `loaded`. If that fails, deletes those nights' `files` rows so the next poll imports them again
+   * and retries.
+   */
+  private recomputePercentiles(
+    pass: ImportPass,
+    loaded: LoadedNights,
+  ): ResultAsync<void, WriteError> {
+    const committed = loaded.kind === "loaded" ? loaded.outcomes.committed : [];
+    const [first, ...rest] = committed;
+
+    if (first === undefined) {
+      return okAsync(undefined);
+    }
+
+    const record = (outcome: Outcome, seconds: number): void => {
+      this.percentilesDuration.record(seconds, { [ATTR_OUTCOME]: outcome });
+    };
+
+    const forget = (error: WriteError): ResultAsync<void, WriteError> =>
+      query(pass.client, `delete from ${pass.schema}.files where night = any($1::date[])`, [
+        committed.map(String),
+      ])
+        .mapErr(({ cause }) => {
+          pass.logger.error({ err: cause }, "files rows not deleted; percentiles stay stale");
+
+          return error;
+        })
+        .andThen(() => errAsync(error));
+
+    return timed(record, () => writePercentiles(pass.client, pass.schema, [first, ...rest])).orElse(
+      forget,
+    );
+  }
+
+  /**
    * Builds the indexes of `pass.schema`, adds its foreign keys, and fills `period_percentiles`. A
    * rebuild calls it after `loadNights`. Two sequences run at the same time on pooled connections:
    *
@@ -339,7 +363,7 @@ export class Importer {
     const indexes = derivedIndexStatements(schema);
     const keys = derivedKeyStatements(schema);
     const record = (outcome: Outcome, seconds: number): void => {
-      pass.metrics.recomputedPercentiles(outcome, seconds);
+      this.percentilesDuration.record(seconds, { [ATTR_OUTCOME]: outcome });
     };
 
     return ResultAsync.combine([
@@ -409,7 +433,7 @@ export class Importer {
       pass.logger.debug({ nights: unused.map(String) }, "nights unused in STR.edf");
     }
 
-    pass.metrics.nightsUnused(unused.length);
+    this.nightsUnused.set(unused.length, {});
     pass.span.setAttributes({
       [ATTR_AIRWAY_INGEST_NIGHTS_PLANNED]: tasks.length,
       [ATTR_AIRWAY_INGEST_NIGHTS_UNUSED]: unused.length,
@@ -430,11 +454,15 @@ export class Importer {
   ): Promise<NightOutcomes> {
     // Computing further ahead made a full rebuild about 15% slower, because the main thread spent its
     // time decoding results.
-    const nights = computeAhead(this.nights, tasks, this.config.ingestWorkers * 2);
+    const nights = computeAhead(
+      (task) => this.computeNight(task),
+      tasks,
+      this.config.ingestWorkers * 2,
+    );
     const outcomes: NightOutcomes = { committed: [], failed: [] };
 
     const writers = Array.from({ length: Math.min(WRITERS, tasks.length) }, async () => {
-      await writeNights(pass, nights, outcomes);
+      await this.writeNights(pass, nights, outcomes);
     });
     await Promise.all(writers);
 
@@ -444,6 +472,115 @@ export class Importer {
     outcomes.failed.push(...tasks.slice(handled).map(({ night }) => night));
 
     return outcomes;
+  }
+
+  /**
+   * Computes one night. If the night succeeds, records its row counts, files read, and step
+   * durations. If the night fails on a file, counts a read error.
+   */
+  private computeNight(task: NightFiles): ResultAsync<NightResult, ComputeNightError> {
+    return this.nights
+      .compute(task)
+      .andTee((night) => {
+        this.recordNight(task, night);
+      })
+      .orTee((error) => {
+        this.recordFailure(task, error);
+      });
+  }
+
+  private recordNight(task: NightFiles, night: NightResult): void {
+    const rows = {
+      segments: night.segments.segments.length,
+      sessions: night.segments.sessions.length,
+      events: night.scored.events.length,
+      samples: night.samples.reduce((sum, { ts }) => sum + ts.length, 0),
+      breaths: night.breaths.reduce((sum, { ts }) => sum + ts.length, 0),
+    };
+
+    for (const [table, count] of Object.entries(rows)) {
+      this.rows.add(count, { [ATTR_AIRWAY_TABLE]: table });
+    }
+
+    const checksums = new Map(night.checks.map(({ path, checksum }) => [path, checksum]));
+
+    for (const { kind, path } of filesOf(task)) {
+      this.filesRead.increment({
+        [ATTR_AIRWAY_FILE_KIND]: kind,
+        [ATTR_AIRWAY_FILE_CHECKSUM]: checksums.get(path) ?? FileChecksum.Unchecked,
+        [ATTR_OUTCOME]: "ok",
+      });
+    }
+
+    for (const step of NIGHT_STEPS) {
+      this.stepDuration.record(night.steps[step], { [ATTR_AIRWAY_INGEST_STEP]: step });
+    }
+  }
+
+  /** If the night failed on a file, counts one read error for that file's kind. */
+  private recordFailure(task: NightFiles, error: ComputeNightError): void {
+    const failedFile =
+      error.kind === "worker_failed"
+        ? undefined
+        : filesOf(task).find(({ path }) => path === error.path);
+
+    if (failedFile !== undefined) {
+      this.filesRead.increment({
+        [ATTR_AIRWAY_FILE_KIND]: failedFile.kind,
+        [ATTR_OUTCOME]: "error",
+      });
+    }
+  }
+
+  /** Writes one computed night on `connection` and records whether it committed. */
+  private async writeComputed(
+    pass: ImportPass,
+    connection: pg.PoolClient,
+    { task, result }: ComputingNight,
+    outcomes: NightOutcomes,
+  ): Promise<void> {
+    const record = (outcome: Outcome, seconds: number): void => {
+      this.writeDuration.record(seconds, {
+        [ATTR_AIRWAY_INGEST_WRITE]: WriteKind.Night,
+        [ATTR_OUTCOME]: outcome,
+      });
+    };
+
+    await result
+      .andThen((computed) =>
+        timed(record, () => writeNight(connection, pass.schema, { task, result: computed })),
+      )
+      .match(
+        () => {
+          outcomes.committed.push(task.night);
+        },
+        (error) => {
+          pass.logger.warn({ night: task.night.toString(), error }, "night not imported");
+          outcomes.failed.push(task.night);
+        },
+      );
+  }
+
+  /** Opens one pooled connection and writes nights from the iterator on it until the iterator ends. */
+  private async writeNights(
+    pass: ImportPass,
+    nights: Iterator<ComputingNight>,
+    outcomes: NightOutcomes,
+  ): Promise<void> {
+    await ResultAsync.fromPromise(pass.pool.connect(), (cause) => cause).match(
+      async (connection) => {
+        try {
+          for (let night = nights.next(); night.done !== true; night = nights.next()) {
+            await this.writeComputed(pass, connection, night.value, outcomes);
+          }
+        } finally {
+          connection.release();
+        }
+      },
+      (cause) => {
+        pass.logger.warn({ err: cause }, "write connection not opened");
+      },
+    );
   }
 
   /** Rewrites the STR.edf tables when `plan.rewriteStrTables` is set and Identification.tgt is ready. */
@@ -459,7 +596,10 @@ export class Importer {
     }
 
     const record = (outcome: Outcome, seconds: number): void => {
-      pass.metrics.wrote(WriteKind.Str, outcome, seconds);
+      this.writeDuration.record(seconds, {
+        [ATTR_AIRWAY_INGEST_WRITE]: WriteKind.Str,
+        [ATTR_OUTCOME]: outcome,
+      });
     };
 
     const files = states.ready.filter(({ night }) => night === null);

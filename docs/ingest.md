@@ -373,7 +373,7 @@ sequenceDiagram
   Main->>Worker: { kind: night, task, traceparent }
   Worker->>Worker: computeNight span, NightComputation.compute
   Worker-->>Main: encodeNight result, buffers transferred
-  Main->>Main: decodeNight, IngestMetrics
+  Main->>Main: decodeNight, record metrics
 ```
 
 - `NightWorkers` starts one thread immediately and adds threads, up to `AIRWAY_INGEST_WORKERS`, when tasks are waiting. A thread beyond the first stops after it has been idle for 60 s. With its default idle timeout of 0, piscina would stop that thread as soon as the thread went idle, and then start another for the next task. Each new thread loads the worker bundle and the telemetry preload again. Each worker deserializes its config from `workerData` and builds its logger and its `NightComputation` once.
@@ -382,7 +382,7 @@ sequenceDiagram
 - Workers wait for tasks with `Atomics.waitAsync` (`atomics: "async"`). A blocking wait would freeze an idle worker's event loop and stop its telemetry from exporting.
 - Workers run at a lower priority (`niceIncrement: 10`), so the main thread's requests run first when the CPUs are busy.
 - When a worker crashes during a task, `compute` returns `worker_failed`. When a worker fails outside a task, for example because it can't load, `NightWorkers` logs the failure at `error` level.
-- `compute` records each night's metrics on the main thread ([Observability](observability.md#metrics)).
+- `compute` records each night's duration and queue wait on the main thread ([Observability](observability.md#metrics)).
 
 ## Night writes
 
@@ -405,7 +405,7 @@ If a statement fails, the transaction rolls back and the night keeps its previou
 
 ## Import pass
 
-`Importer.importFolder({ client, pool, schema }, { imported, seen, since }, metrics, logger)` runs one import pass into `schema`. Polls run it against `derived`, with `imported` read from the `files` table.
+`Importer.importFolder({ client, pool, schema }, { imported, seen, since }, logger)` runs one import pass into `schema`. Polls run it against `derived`, with `imported` read from the `files` table.
 
 A pass runs in three parts. `loadNights(pass, { imported, seen, since })` runs the steps up to and including the night writes. `recomputePercentiles(pass, loaded)` recomputes the percentiles of the nights that committed. `finishImport(pass, loaded)` runs the steps after the percentiles. `importFolder` runs the three in order inside `importPass`, which opens the pass's span and records the pass's duration. A [rebuild](#rebuild) calls `importPass` and runs `loadNights`, `finishTables`, and `finishImport` itself. `finishTables` builds the indexes, adds the foreign keys, and fills the percentiles on several connections. The rebuild's pass writes to `derived_next` and starts with an empty `imported`.
 
@@ -437,7 +437,7 @@ flowchart TD
 
 `ImportSummary` counts the nights planned and committed, lists the nights that failed, and includes the count that `StrWriter.checkHistory` returns. That count is null when STR.edf isn't ready, because the planner then holds back every night.
 
-The pass runs in an `Importer.importPass` span with `airway.ingest.nights_planned`, `airway.ingest.nights_unused`, `airway.ingest.nights_committed`, and `airway.ingest.nights_failed`. `importFolder` reads STR.edf in an `Importer.readStrFile` span. `importFolder` logs the unused nights at `debug`. [Observability](observability.md#metrics) lists the metrics that `ImportMetrics` records.
+The pass runs in an `Importer.importPass` span with `airway.ingest.nights_planned`, `airway.ingest.nights_unused`, `airway.ingest.nights_committed`, and `airway.ingest.nights_failed`. `importFolder` reads STR.edf in an `Importer.readStrFile` span. `importFolder` logs the unused nights at `debug`. [Observability](observability.md#metrics) lists the metrics that `Importer` records.
 
 ## Polling
 
@@ -463,7 +463,7 @@ flowchart TD
 
 - Each poll takes the lock with `withAdvisoryLock` in try mode, on a client from the write pool. When a rebuild or a notes migration holds the lock, the poll ends with the outcome `skipped`, and the loop polls again 10 seconds later. The startup notes migration holds the lock for a few milliseconds while the first poll runs, so without the 10-second retry, a restart would delay the first import by 5 minutes.
 - With the lock held, the poll reads `derived.meta` through `readMeta`. When `derived.meta` stores a different `derived_version`, the poll ends as `version_mismatch` and skips the import. The check matters during a rolling update. The old pod keeps polling for a few seconds after the new pod swaps in its rebuild. Without the check, the old pod would write rows scored by the old code. When `meta` is missing or has no row, the poll ends as `derived_empty`. The loop then goes back to the starting phase, and the next pass rebuilds `derived`. A Postgres crash or failover empties `meta`, along with every other UNLOGGED table, while airway keeps running. Both outcomes leave `last_success` unchanged.
-- The poll reads `imported` from the `files` table on the client that holds the lock. It passes `since: () => now`, so the 2-minute readiness wait for a new file version starts at the poll that first scans it. The `Poller` creates one `seen` map and one `ImportMetrics`, and every poll reuses them. A `derived_empty` poll clears `seen`, because a night that fails in the rebuild that follows has no `files` rows. If that night's files stayed in `seen`, later polls would treat them as unchanged and never import the night.
+- The poll reads `imported` from the `files` table on the client that holds the lock. It passes `since: () => now`, so the 2-minute readiness wait for a new file version starts at the poll that first scans it. The `Poller` creates one `seen` map, and every poll reuses it. A `derived_empty` poll clears `seen`, because a night that fails in the rebuild that follows has no `files` rows. If that night's files stayed in `seen`, later polls would treat them as unchanged and never import the night.
 - A poll succeeds when STR.edf is ready and `importFolder` returns a summary with an empty `failed` list. An idle poll, where every ready file is already imported, also succeeds. A poll that finds STR.edf not ready ends as `waiting`, because the planner defers every night until STR.edf is ready. After a successful poll, the poller records the poll's start time in the `airway.ingest.last_success` gauge. While STR.edf stays unreadable, the gauge's value falls further behind the current time.
 - The poller logs a warning when `nightsBeforeStr`, the count of nights older than STR.edf's first used day, is above 0 and differs from the last poll's count. A rebuild doesn't reset the last count.
 - When a poll throws, the loop logs the error at `error` and polls again 5 minutes later.

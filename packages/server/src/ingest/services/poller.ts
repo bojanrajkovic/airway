@@ -10,7 +10,6 @@ import { GaugeMetric } from "../../metrics.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
 import type { Importer, ImportError, ImportSummary } from "./import.ts";
 import { readMeta, type StoredMeta } from "../tables/meta.ts";
-import { ImportMetrics } from "../metrics.ts";
 import type { SeenFile } from "../files/readiness.ts";
 import type { ImportedFile } from "../files/versions.ts";
 
@@ -106,7 +105,6 @@ const importedVersions = (client: pg.ClientBase): ResultAsync<ImportedFile[], Qu
  */
 export class Poller {
   private readonly seen = new Map<string, SeenFile>();
-  private readonly metrics = new ImportMetrics();
   private readonly lastSuccess = new GaugeMetric({
     meter: "airway/ingest",
     name: "airway.ingest.last_success",
@@ -147,7 +145,6 @@ export class Poller {
             this.importer.importFolder(
               { client, pool: this.write, schema: "derived" },
               { imported, seen: this.seen, since: () => now },
-              this.metrics,
               pollLogger,
             ),
           ),
