@@ -14,7 +14,6 @@
     "typecheck": "tsc --project . && tsc --project tests"
   },
   "dependencies": {
-    "neverthrow": "catalog:",
     "simdkit": "catalog:"
   },
   "devDependencies": {

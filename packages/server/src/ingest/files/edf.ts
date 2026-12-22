@@ -2,7 +2,7 @@
 // parses the bytes.
 import type { FileHandle } from "node:fs/promises";
 import type { Attributes, Span } from "@opentelemetry/api";
-import { errAsync, okAsync, ResultAsync, type Result } from "neverthrow";
+import { errAsync, okAsync, Result, ResultAsync } from "neverthrow";
 import { FileChecksum } from "@airway/contract/derived/values";
 import type { FileRow } from "@airway/derived/rows";
 import type {
@@ -19,10 +19,11 @@ import {
   type EdfSignalFile,
 } from "@airway/edf/file";
 import {
+  EdfFormatError,
   FIXED_BYTES,
   readHeader,
   type EdfFileHeaders,
-  type EdfReadError,
+  type EdfFormatReason,
   type EdfWarning,
 } from "@airway/edf/header";
 import {
@@ -46,15 +47,22 @@ import { currentSpan, Traced } from "../../telemetry.ts";
  * Reports why a file in the CPAP data folder couldn't be read or parsed. `path` is the file's path
  * relative to the CPAP data folder.
  */
-export type EdfFileError = (EdfReadError & { path: string }) | ReadFailed;
+export type EdfFileError = (EdfFormatReason & { path: string }) | ReadFailed;
 
-/**
- * Adds the file's path to an error, because the functions that parse a file's bytes don't know the
- * path.
- */
-export const withPath =
+/** Returns `error.reason` when `error` is an `EdfFormatError`, and rethrows any other error. */
+export function formatReason(error: unknown): EdfFormatReason {
+  if (error instanceof EdfFormatError) {
+    return error.reason;
+  }
+
+  throw error;
+}
+
+// Adds the file's path to the `reason` of an `EdfFormatError`. The functions that parse a file's
+// bytes don't receive the path.
+const withPath =
   (path: string) =>
-  (error: EdfReadError): EdfFileError => ({ ...error, path });
+  (error: unknown): EdfFileError => ({ ...formatReason(error), path });
 
 // Returns a header warning's kind and details as span event attributes. The build fails here when
 // a new warning kind has different fields.
@@ -91,8 +99,7 @@ function headerFromHandle(
       handle.read(new Uint8Array(length), 0, length, 0),
       readFailed(path),
     ).map(({ buffer, bytesRead }) => buffer.subarray(0, bytesRead));
-  const parse = (bytes: Uint8Array, size: number): Result<EdfFileHeaders, EdfFileError> =>
-    readHeader(bytes, size).mapErr(withPath(path));
+  const parse = Result.fromThrowable(readHeader, withPath(path));
 
   return ResultAsync.fromPromise(handle.stat(), readFailed(path)).andThen(({ size }) =>
     readFirstBytes(Math.min(FIXED_BYTES, size))
@@ -227,9 +234,10 @@ export class EdfFiles {
     return this.folder
       .read(path)
       .andThen((bytes) =>
-        readEdf(bytes, type, labels)
-          .map((file) => ({ bytes, file }))
-          .mapErr(withPath(path)),
+        Result.fromThrowable(
+          () => ({ bytes, file: readEdf(bytes, type, labels) }),
+          withPath(path),
+        )(),
       )
       .andThen(({ bytes, file }) =>
         readCompanion(this.folder, path).map((crc) => ({

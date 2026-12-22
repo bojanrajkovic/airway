@@ -399,9 +399,6 @@ importers:
 
   packages/edf:
     dependencies:
-      neverthrow:
-        specifier: 'catalog:'
-        version: 8.2.0
       simdkit:
         specifier: 'catalog:'
         version: 0.1.1

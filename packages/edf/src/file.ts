@@ -1,4 +1,3 @@
-import { err, ok, type Result } from "neverthrow";
 import {
   dataSignals,
   type DataLabel,
@@ -10,11 +9,11 @@ import { readAnnotations, type EdfAnnotation } from "./annotations.ts";
 import { badRecords } from "./checksum.ts";
 import {
   EdfFormat,
+  EdfFormatError,
   isReadable,
   readHeader,
   type EdfFileHeaders,
   type EdfHeader,
-  type EdfReadError,
   type EdfSignalHeader,
   type EdfWarning,
 } from "./header.ts";
@@ -53,15 +52,19 @@ export type EdfFile<F extends EdfFileType> = F extends EdfSignalFileType
 // Checks a file's headers against `type`. The format and the record length must match, and the
 // file must declare every signal that `type` lists. A file may declare signals that `type` doesn't
 // list.
-function checkType(headers: EdfFileHeaders, type: EdfFileType): Result<void, EdfReadError> {
+function checkType(headers: EdfFileHeaders, type: EdfFileType): void {
   const { format, recordSeconds } = headers.header;
 
   if (format !== type.header.format) {
-    return err({ kind: "format_mismatch", expected: type.header.format, got: format });
+    throw new EdfFormatError({
+      kind: "format_mismatch",
+      expected: type.header.format,
+      got: format,
+    });
   }
 
   if (recordSeconds !== type.header.recordSeconds) {
-    return err({
+    throw new EdfFormatError({
       kind: "record_length_mismatch",
       expected: type.header.recordSeconds,
       got: recordSeconds,
@@ -71,18 +74,23 @@ function checkType(headers: EdfFileHeaders, type: EdfFileType): Result<void, Edf
   const labels = new Set(headers.signals.map((signal) => signal.label));
   const missing = type.signals.find((signal) => !labels.has(signal.label));
 
-  return missing === undefined
-    ? ok(undefined)
-    : err({ kind: "missing_signal", label: missing.label });
+  if (missing !== undefined) {
+    throw new EdfFormatError({ kind: "missing_signal", label: missing.label });
+  }
 }
 
 /**
  * Reads one whole file of the kind that `type` describes: its main header, its signal headers,
  * and its samples or annotations. `bytes` must hold the whole file.
  *
- * Returns an error when the file's format or record length differs from `type`, when the file
- * lacks one of the signals that `type` lists, or when `checkFileSize` rejects the file. `readEdf`
- * reads a file that holds only a header as a file with no records.
+ * Throws an `EdfFormatError` when:
+ *
+ * - the header or an annotation doesn't parse
+ * - the file's format or record length differs from `type`
+ * - the file lacks one of the signals that `type` lists
+ * - `checkFileSize` rejects the file
+ *
+ * For a file that contains only a header, `readEdf` returns a result with `records` set to 0.
  *
  * For a signal file, `labels` names the data signals to decode, and `samples` contains only those
  * signals. When `labels` is left out, `readEdf` decodes every data signal of `type`. The checks
@@ -92,50 +100,45 @@ export function readEdf<F extends EdfSignalFileType, L extends DataLabel<F> = Da
   bytes: Uint8Array,
   type: F,
   labels?: readonly L[],
-): Result<EdfSignalFile<L>, EdfReadError>;
-export function readEdf<F extends EdfAnnotationFileType>(
-  bytes: Uint8Array,
-  type: F,
-): Result<EdfFile<F>, EdfReadError>;
+): EdfSignalFile<L>;
+export function readEdf<F extends EdfAnnotationFileType>(bytes: Uint8Array, type: F): EdfFile<F>;
 export function readEdf(
   bytes: Uint8Array,
   type: EdfFileType,
   labels?: readonly string[],
-): Result<EdfSignalFile<string> | EdfAnnotationFile, EdfReadError>;
+): EdfSignalFile<string> | EdfAnnotationFile;
 export function readEdf(
   bytes: Uint8Array,
   type: EdfFileType,
   requested?: readonly string[],
-): Result<EdfSignalFile<string> | EdfAnnotationFile, EdfReadError> {
-  return readHeader(bytes).andThen((headers) =>
-    checkType(headers, type).andThen(() => {
-      const { header, signals, size, warnings } = headers;
+): EdfSignalFile<string> | EdfAnnotationFile {
+  const headers = readHeader(bytes);
 
-      if (size.verdict === "reject") {
-        return err({ kind: "size_rejected" as const, reason: size.reason });
-      }
+  checkType(headers, type);
 
-      const base: EdfFileBase = {
-        header,
-        signals,
-        records: size.records,
-        badRecords: badRecords(bytes, headers),
-        warnings,
-      };
+  const { header, signals, size, warnings } = headers;
 
-      if (type.header.format === EdfFormat.EdfPlusD) {
-        // Skips parsing for a file that holds only a header.
-        return (isReadable(headers) ? readAnnotations(bytes, headers) : ok([])).map(
-          (annotations) => ({ ...base, annotations }),
-        );
-      }
+  if (size.verdict === "reject") {
+    throw new EdfFormatError({ kind: "size_rejected", reason: size.reason });
+  }
 
-      const labels = requested ?? dataSignals(type).map((signal) => signal.label);
-      const samples = isReadable(headers)
-        ? readSignals(bytes, headers, labels)
-        : ok(Object.fromEntries(labels.map((label) => [label, new Float64Array()])));
+  const base: EdfFileBase = {
+    header,
+    signals,
+    records: size.records,
+    badRecords: badRecords(bytes, headers),
+    warnings,
+  };
 
-      return samples.map((values) => ({ ...base, samples: values }));
-    }),
-  );
+  if (type.header.format === EdfFormat.EdfPlusD) {
+    // Skips parsing for a file that holds only a header.
+    return { ...base, annotations: isReadable(headers) ? readAnnotations(bytes, headers) : [] };
+  }
+
+  const labels = requested ?? dataSignals(type).map((signal) => signal.label);
+  const samples = isReadable(headers)
+    ? readSignals(bytes, headers, labels)
+    : Object.fromEntries(labels.map((label) => [label, new Float64Array()]));
+
+  return { ...base, samples };
 }

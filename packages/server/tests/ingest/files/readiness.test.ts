@@ -18,11 +18,9 @@ const brps = syntheticFolder(0, [EdgeCaseName.DamagedFiles]).filter(({ path }) =
 );
 const headerOf = (bytes: Uint8Array): HeaderRead => ({
   kind: "read",
-  file: readHeader(bytes)._unsafeUnwrap(),
+  file: readHeader(bytes),
 });
-const truncated = brps.find(
-  ({ bytes }) => readHeader(bytes)._unsafeUnwrap().size.verdict === "reject",
-);
+const truncated = brps.find(({ bytes }) => readHeader(bytes).size.verdict === "reject");
 const whole = brps[0];
 
 const seen = (overrides: Partial<SeenFile> = {}): SeenFile => ({

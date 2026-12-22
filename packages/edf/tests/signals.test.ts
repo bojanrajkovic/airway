@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { isReadable, readHeader, recordBytes } from "../src/header.ts";
+import { EdfFormatError, isReadable, readHeader, recordBytes } from "../src/header.ts";
 import * as native from "../src/signals.node.ts";
 import * as portable from "../src/signals.ts";
 import { signalView, type RecordRange, type SignalView } from "../src/signals.ts";
@@ -32,7 +32,7 @@ describe.each([
       [1, -50, 50, 0],
       [32767, -32768, -1, 0],
     ]);
-    const signals = readSignals(bytes, readable(bytes), ["Flow.40ms", "Leak.2s"])._unsafeUnwrap();
+    const signals = readSignals(bytes, readable(bytes), ["Flow.40ms", "Leak.2s"]);
 
     // Flow: -655.36 + (digital + 32768) × 0.02. Leak: digital × 0.02.
     expect(Array.from(signals["Flow.40ms"])).toEqual([
@@ -51,7 +51,7 @@ describe.each([
       [0, 0, 100, 0],
       [0, 0, 101, 0],
     ]);
-    const signals = readSignals(bytes, readable(bytes), ["Leak.2s"])._unsafeUnwrap();
+    const signals = readSignals(bytes, readable(bytes), ["Leak.2s"]);
 
     expect(Array.from(signals["Leak.2s"])).toEqual([
       Number.NaN,
@@ -67,10 +67,10 @@ describe.each([
       Array.from({ length: 6 }, (_, n) => record(n + 1)),
     );
     const file = readable(bytes);
-    const full = readSignals(bytes, file, ["Flow.40ms"])._unsafeUnwrap()["Flow.40ms"];
+    const full = readSignals(bytes, file, ["Flow.40ms"])["Flow.40ms"];
     const part = readSignals(bytes, file, ["Flow.40ms"], { fromRecord: 3, toRecord: 5 });
 
-    expect(part._unsafeUnwrap()["Flow.40ms"]).toEqual(full.subarray(6, 10));
+    expect(part["Flow.40ms"]).toEqual(full.subarray(6, 10));
   });
 
   it("reads the same samples from a range's bytes alone as from the whole file", () => {
@@ -89,7 +89,7 @@ describe.each([
 
   it("reads records past the header's count", () => {
     const bytes = withSamples(fields(2), [record(1), record(2), record(3)]);
-    const leakValues = readSignals(bytes, readable(bytes), ["Leak.2s"])._unsafeUnwrap()["Leak.2s"];
+    const leakValues = readSignals(bytes, readable(bytes), ["Leak.2s"])["Leak.2s"];
 
     expect(Array.from(leakValues)).toEqual([
       expect.closeTo(0.02, 10),
@@ -104,7 +104,7 @@ describe.each([
 
     shifted.set(bytes);
 
-    const leakValues = readSignals(shifted, readable(shifted), ["Leak.2s"])._unsafeUnwrap();
+    const leakValues = readSignals(shifted, readable(shifted), ["Leak.2s"]);
 
     expect(leakValues["Leak.2s"][0]).toBeCloseTo(0.1, 10);
   });
@@ -117,37 +117,36 @@ describe.each([
   ])("rejects the range %j", (range) => {
     const bytes = withSamples(fields(3), [record(1), record(2), record(3)]);
 
-    expect(readSignals(bytes, readable(bytes), ["Flow.40ms"], range)._unsafeUnwrapErr()).toEqual({
-      kind: "range_out_of_bounds",
-      fromRecord: range.fromRecord ?? 0,
-      toRecord: range.toRecord ?? 3,
-      records: 3,
-    });
+    expect(() => readSignals(bytes, readable(bytes), ["Flow.40ms"], range)).toThrow(
+      new EdfFormatError({
+        kind: "range_out_of_bounds",
+        fromRecord: range.fromRecord ?? 0,
+        toRecord: range.toRecord ?? 3,
+        records: 3,
+      }),
+    );
   });
 
   it("rejects bytes that end after the header", () => {
     const bytes = withSamples(fields(2), [record(1), record(2)]);
     const head = bytes.subarray(0, 1024);
-    const file = readHeader(head, bytes.length)._unsafeUnwrap();
+    const file = readHeader(head, bytes.length);
 
     if (!isReadable(file)) {
       throw new Error("expected a readable file");
     }
 
-    expect(readSignals(head, file, ["Flow.40ms"])._unsafeUnwrapErr()).toEqual({
-      kind: "bytes_too_short",
-      needed: 1024 + 2 * 8,
-      got: 1024,
-    });
+    expect(() => readSignals(head, file, ["Flow.40ms"])).toThrow(
+      new EdfFormatError({ kind: "bytes_too_short", needed: 1024 + 2 * 8, got: 1024 }),
+    );
   });
 
   it("rejects a label that's missing from the file", () => {
     const bytes = withSamples(fields(1), [record(1)]);
 
-    expect(readSignals(bytes, readable(bytes), ["Press.40ms"])._unsafeUnwrapErr()).toEqual({
-      kind: "missing_signal",
-      label: "Press.40ms",
-    });
+    expect(() => readSignals(bytes, readable(bytes), ["Press.40ms"])).toThrow(
+      new EdfFormatError({ kind: "missing_signal", label: "Press.40ms" }),
+    );
   });
 });
 
@@ -193,8 +192,8 @@ describe("signalView", () => {
     const body = bytes.subarray(file.header.headerBytes);
 
     return {
-      decoded: portable.readRecords(body, file, ["Press.40ms"])._unsafeUnwrap()["Press.40ms"],
-      view: signalView(body, file, "Press.40ms")._unsafeUnwrap(),
+      decoded: portable.readRecords(body, file, ["Press.40ms"])["Press.40ms"],
+      view: signalView(body, file, "Press.40ms"),
     };
   }
 
@@ -236,7 +235,7 @@ describe("signalView", () => {
     const file = readable(bytes);
     const view = signalView(bytes.subarray(file.header.headerBytes), file, "Press.40ms");
 
-    expect(view._unsafeUnwrap().extents(0, 2, 2)).toEqual({
+    expect(view.extents(0, 2, 2)).toEqual({
       min: [expect.closeTo(30, 10)],
       max: [expect.closeTo(40, 10)],
     });
@@ -246,9 +245,9 @@ describe("signalView", () => {
     const bytes = withSamples(fields(1), [record(1)]);
     const file = readable(bytes);
 
-    expect(
-      signalView(bytes.subarray(file.header.headerBytes), file, "Press.40ms")._unsafeUnwrapErr(),
-    ).toEqual({ kind: "missing_signal", label: "Press.40ms" });
+    expect(() => signalView(bytes.subarray(file.header.headerBytes), file, "Press.40ms")).toThrow(
+      new EdfFormatError({ kind: "missing_signal", label: "Press.40ms" }),
+    );
   });
 });
 
@@ -269,9 +268,7 @@ describe("signals.node.ts", () => {
   const both = (bytes: Uint8Array, labels: readonly string[]): Record<string, Float64Array>[] => {
     const body = bytes.subarray(readable(bytes).header.headerBytes);
 
-    return [portable, native].map(({ readRecords }) =>
-      readRecords(body, readable(bytes), labels)._unsafeUnwrap(),
-    );
+    return [portable, native].map(({ readRecords }) => readRecords(body, readable(bytes), labels));
   };
 
   it("returns the same bits as signals.ts, including NaN for a value outside the digital range", async () => {

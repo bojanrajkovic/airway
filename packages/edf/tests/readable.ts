@@ -2,7 +2,7 @@ import { isReadable, readHeader, type ReadableEdfFileHeaders } from "../src/head
 
 /** Reads the header of `bytes` and throws unless `isReadable` accepts the file. */
 export function readable(bytes: Uint8Array): ReadableEdfFileHeaders {
-  const file = readHeader(bytes)._unsafeUnwrap();
+  const file = readHeader(bytes);
 
   if (!isReadable(file)) {
     throw new Error(`expected a readable file, got ${JSON.stringify(file.size)}`);

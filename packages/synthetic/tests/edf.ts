@@ -3,7 +3,7 @@ import { isReadable, readHeader, type ReadableEdfFileHeaders } from "@airway/edf
 
 /** Reads the header of `bytes` and throws unless `isReadable` accepts the file. */
 export function readable(bytes: Uint8Array): ReadableEdfFileHeaders {
-  const file = readHeader(bytes)._unsafeUnwrap();
+  const file = readHeader(bytes);
 
   if (!isReadable(file)) {
     throw new Error(`expected a readable file, got ${JSON.stringify(file.size)}`);
@@ -14,4 +14,4 @@ export function readable(bytes: Uint8Array): ReadableEdfFileHeaders {
 
 /** Returns every annotation in an EVE or CSL file. */
 export const annotationsOf = (bytes: Uint8Array): EdfAnnotation[] =>
-  readAnnotations(bytes, readable(bytes))._unsafeUnwrap();
+  readAnnotations(bytes, readable(bytes));

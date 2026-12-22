@@ -12,7 +12,7 @@ import { fileStates, syntheticFolder, usedDays } from "../../support/cpap-folder
 // The model has three synthetic nights. STR.edf's records stop at the third night.
 const model = syntheticNights({ seed: 3, nights: 3 })._unsafeUnwrap();
 const [first, second, third] = model.nights.map(({ night }) => night);
-const strEdf = readHeader(strFile(model.nights, model.zone)._unsafeUnwrap())._unsafeUnwrap();
+const strEdf = readHeader(strFile(model.nights, model.zone)._unsafeUnwrap());
 const afterStr = model.nights.at(-1)?.night.add({ days: 1 });
 
 const scanned = (path: string, night: Temporal.PlainDate | null): ScannedFile => ({

@@ -1,11 +1,11 @@
 // Loads a night's recording files from `/recordings`. docs/waveforms.md describes the route.
 import { FileKind } from "@airway/contract/derived/values";
 import { isOneOf } from "@airway/contract/enum";
-import { readHeader, type EdfFileHeaders, type EdfReadError } from "@airway/edf/header";
+import { readHeader, type EdfFileHeaders, type EdfFormatReason } from "@airway/edf/header";
 import { queryOptions } from "@tanstack/react-query";
 import { err, ok, Result } from "neverthrow";
 import { HttpError } from "../api/errors.ts";
-import { signalRuns, type SignalRun } from "./window.ts";
+import { formatReason, signalRuns, type SignalRun } from "./window.ts";
 
 /** Names the two kinds of file that hold the viewer's signals. */
 export type WaveformFileKind = FileKind.Brp | FileKind.Pld;
@@ -19,7 +19,7 @@ const KINDS: readonly WaveformFileKind[] = [FileKind.Brp, FileKind.Pld];
 export type NightRecording = { kind: WaveformFileKind; file: EdfFileHeaders; records: Uint8Array };
 
 /** Reports that the file called `name` has a header that can't be parsed, or ends inside a record. */
-export type UnreadableRecording = { kind: "unreadable"; name: string; cause: EdfReadError };
+export type UnreadableRecording = { kind: "unreadable"; name: string; cause: EdfFormatReason };
 
 /** Parses the header of one recording file and returns it with the bytes of the file's records. */
 export function readRecording(
@@ -27,10 +27,10 @@ export function readRecording(
   name: string,
   bytes: Uint8Array,
 ): Result<NightRecording, UnreadableRecording> {
-  return readHeader(bytes)
+  return Result.fromThrowable(() => readHeader(bytes), formatReason)()
     .andThen((file) =>
       file.size.verdict === "reject"
-        ? err<never, EdfReadError>({ kind: "size_rejected", reason: file.size.reason })
+        ? err<never, EdfFormatReason>({ kind: "size_rejected", reason: file.size.reason })
         : ok({ kind, file, records: bytes.subarray(file.header.headerBytes) }),
     )
     .mapErr((cause) => ({ kind: "unreadable", name, cause }));

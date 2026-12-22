@@ -1,5 +1,4 @@
-import type { Result } from "neverthrow";
-import type { EdfFileHeaders, EdfReadError } from "./header.ts";
+import type { EdfFileHeaders } from "./header.ts";
 import { layoutOf, signalReader, type Layout } from "./layout.ts";
 
 export type { EdfSamples, RecordRange } from "./layout.ts";
@@ -154,14 +153,14 @@ function viewOf(view: DataView, layout: Layout): SignalView {
 /**
  * Returns a view of the samples of the signal named `label`. `bytes` holds only records and starts
  * at the first byte of a record, as in `readRecords`. The view returns the same values that
- * `readRecords` returns for the signal.
+ * `readRecords` returns for the signal. Throws an `EdfFormatError` when the file lacks the signal.
  */
 export function signalView(
   bytes: Uint8Array,
   { signals }: Pick<EdfFileHeaders, "signals">,
   label: string,
-): Result<SignalView, EdfReadError> {
+): SignalView {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
-  return layoutOf(signals, label).map((layout) => viewOf(view, layout));
+  return viewOf(view, layoutOf(signals, label));
 }

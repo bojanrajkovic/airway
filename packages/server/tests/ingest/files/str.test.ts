@@ -17,7 +17,7 @@ import { readStr } from "../../../src/ingest/files/str.ts";
 const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
 
 function readable(bytes: Uint8Array): ReadableEdfFileHeaders {
-  const file = readHeader(bytes)._unsafeUnwrap();
+  const file = readHeader(bytes);
 
   if (!isReadable(file)) {
     throw new Error("expected a readable STR.edf");

@@ -24,7 +24,7 @@ const pldOf = (files: readonly CpapFile[]): CpapFile => {
 
 describe("toSamples", () => {
   it("starts at `start`, spaces rows 2 s apart, and rounds each value to its signal's step", () => {
-    const pld = readEdf(pldOf(synthesizedNights([], 1).files).bytes, AIRSENSE.pld)._unsafeUnwrap();
+    const pld = readEdf(pldOf(synthesizedNights([], 1).files).bytes, AIRSENSE.pld);
     // Rounding Leak to its 0.02 L/s step removes float error of this size.
     pld.samples["Leak.2s"][0] = 0.4 + 1e-12;
     const start = Temporal.Instant.from("2030-01-01T05:00:00Z");

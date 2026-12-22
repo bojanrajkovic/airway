@@ -77,7 +77,7 @@ describe("EdfFiles.readHeader", () => {
     const { logger, lines } = capturingLogger();
     await new EdfFiles(new CpapFolder(await writeFolder([file])), logger).readHeader(file.path);
 
-    const [warning] = readHeader(file.bytes)._unsafeUnwrap().warnings;
+    const [warning] = readHeader(file.bytes).warnings;
     const span = spanNamed("EdfFiles.readHeader");
     expect(span?.attributes["edf.warning_count"]).toBe(1);
     expect(span?.events.map(({ name, attributes }) => ({ name, attributes }))).toEqual([

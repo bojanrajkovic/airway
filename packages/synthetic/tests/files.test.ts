@@ -97,7 +97,7 @@ describe("nightFiles", () => {
   it("writes every pulse sample in SAD as missing", () => {
     const sad = written.find((file) => file.kind === "sad");
     const bytes = sad?.bytes ?? new Uint8Array(256);
-    const pulse = readSignals(bytes, readable(bytes), ["Pulse.1s"])._unsafeUnwrap()["Pulse.1s"];
+    const pulse = readSignals(bytes, readable(bytes), ["Pulse.1s"])["Pulse.1s"];
 
     expect(pulse.every((value) => Number.isNaN(value))).toBe(true);
   });
@@ -115,7 +115,7 @@ describe("strFile", () => {
     Date: date,
     MaskOn: maskOn,
     OnDuration: onDuration,
-  } = readSignals(bytes, file, ["Date", "MaskOn", "OnDuration"])._unsafeUnwrap();
+  } = readSignals(bytes, file, ["Date", "MaskOn", "OnDuration"]);
 
   it("has one record per day from the first night to the last, with all 81 signals", () => {
     expect(file.size.records).toBe(3);

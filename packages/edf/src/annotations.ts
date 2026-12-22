@@ -1,8 +1,7 @@
-import { err, ok, Result } from "neverthrow";
 import {
   coversRecords,
+  EdfFormatError,
   recordBytes,
-  type EdfReadError,
   type ReadableEdfFileHeaders,
 } from "./header.ts";
 
@@ -37,11 +36,11 @@ function tals(chunk: Uint8Array): string[] {
   return found;
 }
 
-function parseTal(record: number, tal: string): Result<EdfAnnotation[], EdfReadError> {
+function parseTal(record: number, tal: string): EdfAnnotation[] {
   const match = TAL.exec(tal);
 
   if (match === null) {
-    return err({ kind: "bad_annotation", record, tal });
+    throw new EdfFormatError({ kind: "bad_annotation", record, tal });
   }
 
   const onset = Number(match[1]);
@@ -50,19 +49,17 @@ function parseTal(record: number, tal: string): Result<EdfAnnotation[], EdfReadE
   const labels = (match[3] ?? "").split("\x14").filter((text) => text !== "");
 
   // A TAL with no text is a timekeeping TAL, which only marks the record's start.
-  return ok(labels.map((label) => ({ onset, duration, label })));
+  return labels.map((label) => ({ onset, duration, label }));
 }
 
 /**
  * Reads every annotation in an EDF+ file, in record order. Each onset counts seconds from the
  * file's start, each duration is in seconds, and labels come back as written. Skips the timekeeping
  * annotations that mark each record's start. Reads every whole record on disk, including records
- * past the header's count.
+ * past the header's count. Throws an `EdfFormatError` when the file has no annotation signal, when
+ * `bytes` ends before the last record does, or when an annotation doesn't parse.
  */
-export function readAnnotations(
-  bytes: Uint8Array,
-  file: ReadableEdfFileHeaders,
-): Result<EdfAnnotation[], EdfReadError> {
+export function readAnnotations(bytes: Uint8Array, file: ReadableEdfFileHeaders): EdfAnnotation[] {
   const { header } = file;
   const stride = recordBytes(file);
   let offset = 0;
@@ -76,26 +73,23 @@ export function readAnnotations(
     offset += 2 * signal.samplesPerRecord;
   }
 
-  const found: Result<typeof spans, EdfReadError> =
-    spans.length === 0 ? err({ kind: "no_annotations" }) : ok(spans);
+  if (spans.length === 0) {
+    throw new EdfFormatError({ kind: "no_annotations" });
+  }
 
-  return found
-    .andThen((annotationSpans) =>
-      coversRecords(bytes, file, file.size.records).map(() => annotationSpans),
-    )
-    .andThen((annotationSpans) => {
-      const parsed: Result<EdfAnnotation[], EdfReadError>[] = [];
+  coversRecords(bytes, file, file.size.records);
 
-      for (let record = 0; record < file.size.records; record += 1) {
-        const base = header.headerBytes + record * stride;
+  const annotations: EdfAnnotation[] = [];
 
-        for (const span of annotationSpans) {
-          const chunk = bytes.subarray(base + span.offset, base + span.offset + span.length);
+  for (let record = 0; record < file.size.records; record += 1) {
+    const base = header.headerBytes + record * stride;
 
-          parsed.push(...tals(chunk).map((tal) => parseTal(record, tal)));
-        }
-      }
+    for (const span of spans) {
+      const chunk = bytes.subarray(base + span.offset, base + span.offset + span.length);
 
-      return Result.combine(parsed).map((lists) => lists.flat());
-    });
+      annotations.push(...tals(chunk).flatMap((tal) => parseTal(record, tal)));
+    }
+  }
+
+  return annotations;
 }

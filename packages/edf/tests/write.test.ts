@@ -1,7 +1,14 @@
 import { crc16 } from "../src/crc16.ts";
 import { describe, expect, it } from "vitest";
 import { AIRSENSE, type DataLabel, type EdfSignalFileType } from "../src/airsense.ts";
-import { samplesFor, writeAnnotations, writeSignals, type PerFileHeader } from "../src/write.ts";
+import {
+  EdfWriteError,
+  samplesFor,
+  writeAnnotations,
+  writeSignals,
+  type EdfWriteReason,
+  type PerFileHeader,
+} from "../src/write.ts";
 import { readAnnotations } from "../src/annotations.ts";
 import { badRecords } from "../src/checksum.ts";
 import type { EdfSamples } from "../src/signals.ts";
@@ -32,7 +39,7 @@ function stored(bytes: Uint8Array, from: number, count: number): number[] {
 }
 
 describe("writeSignals", () => {
-  const bytes = writeSignals(AIRSENSE.pld, header, filled(AIRSENSE.pld, 3))._unsafeUnwrap();
+  const bytes = writeSignals(AIRSENSE.pld, header, filled(AIRSENSE.pld, 3));
 
   it("puts the main header fields at their offsets, padded with spaces", () => {
     expect(ascii(bytes, 0, 8)).toBe("0       ");
@@ -55,7 +62,7 @@ describe("writeSignals", () => {
   });
 
   it("pads text by bytes, so the fields after a UTF-8 °C stay in place", () => {
-    const str = writeSignals(AIRSENSE.str, header, filled(AIRSENSE.str, 1))._unsafeUnwrap();
+    const str = writeSignals(AIRSENSE.str, header, filled(AIRSENSE.str, 1));
     const { signals } = readable(str);
     const temp = signals.find((signal) => signal.label === "S.Temp");
 
@@ -67,7 +74,7 @@ describe("writeSignals", () => {
     const values = filled(AIRSENSE.brp, 1, 0);
 
     values["Flow.40ms"].set([0.1234, -5, 9]);
-    const brp = writeSignals(AIRSENSE.brp, header, values)._unsafeUnwrap();
+    const brp = writeSignals(AIRSENSE.brp, header, values);
 
     // Flow's step is 0.002 L/s, and 0 L/s is digital 0. Flow's samples follow the 1024-byte header.
     expect(stored(brp, 1024, 3)).toEqual([62, -1000, 1500]);
@@ -75,19 +82,23 @@ describe("writeSignals", () => {
 
   it("writes NaN as -1 where -1 is outside the digital range", () => {
     const values = filled(AIRSENSE.sad, 1, Number.NaN);
-    const sad = writeSignals(AIRSENSE.sad, header, values)._unsafeUnwrap();
+    const sad = writeSignals(AIRSENSE.sad, header, values);
 
     // Pulse's 60 samples follow the 1024-byte header.
     expect(stored(sad, 1024, 60).every((value) => value === -1)).toBe(true);
   });
 
-  it.each([
-    ["a partial record", 31, "partial_record"],
-    ["signals with different record counts", 60, "uneven_signals"],
-  ])("rejects %s", (_case, leakSamples, kind) => {
+  it.each<[string, number, EdfWriteReason]>([
+    ["a partial record", 31, { kind: "partial_record", label: "Leak.2s", samples: 31 }],
+    [
+      "signals with different record counts",
+      60,
+      { kind: "uneven_signals", label: "Leak.2s", records: 2, expected: 3 },
+    ],
+  ])("rejects %s", (_case, leakSamples, reason) => {
     const values = { ...filled(AIRSENSE.pld, 3), "Leak.2s": new Float64Array(leakSamples) };
 
-    expect(writeSignals(AIRSENSE.pld, header, values)._unsafeUnwrapErr().kind).toBe(kind);
+    expect(() => writeSignals(AIRSENSE.pld, header, values)).toThrow(new EdfWriteError(reason));
   });
 
   it("ends each record with the CRC-16/CCITT-FALSE of its bytes, as the machine does", () => {
@@ -104,25 +115,22 @@ describe("writeSignals", () => {
     expect(badRecords(bytes, readable(bytes))).toEqual([]);
   });
 
-  it("returns missing_not_representable for NaN where -1 is in the digital range", () => {
+  it("throws missing_not_representable for NaN where -1 is in the digital range", () => {
     const values = filled(AIRSENSE.brp, 1, 0);
 
     values["Flow.40ms"].set([Number.NaN]);
 
-    expect(writeSignals(AIRSENSE.brp, header, values)._unsafeUnwrapErr()).toEqual({
-      kind: "missing_not_representable",
-      label: "Flow.40ms",
-    });
+    expect(() => writeSignals(AIRSENSE.brp, header, values)).toThrow(
+      new EdfWriteError({ kind: "missing_not_representable", label: "Flow.40ms" }),
+    );
   });
 
-  it("returns field_too_long for text longer than its field", () => {
+  it("throws field_too_long for text longer than its field", () => {
     const long = { ...header, patient: "x".repeat(81) };
 
-    expect(writeSignals(AIRSENSE.pld, long, filled(AIRSENSE.pld, 1))._unsafeUnwrapErr()).toEqual({
-      kind: "field_too_long",
-      field: "patient",
-      value: long.patient,
-    });
+    expect(() => writeSignals(AIRSENSE.pld, long, filled(AIRSENSE.pld, 1))).toThrow(
+      new EdfWriteError({ kind: "field_too_long", field: "patient", value: long.patient }),
+    );
   });
 });
 
@@ -132,12 +140,12 @@ describe("writeAnnotations", () => {
     { onset: 12_345, duration: 18, label: "Obstructive Apnea" },
     { onset: 20_000, duration: 9, label: "Hypopnea" },
   ];
-  const bytes = writeAnnotations(AIRSENSE.eve, header, annotations)._unsafeUnwrap();
+  const bytes = writeAnnotations(AIRSENSE.eve, header, annotations);
 
   it("round-trips annotations, one per record", () => {
     const file = readable(bytes);
 
-    expect(readAnnotations(bytes, file)._unsafeUnwrap()).toEqual(annotations);
+    expect(readAnnotations(bytes, file)).toEqual(annotations);
     expect(file.header).toMatchObject({ format: "EDF+D", recordSeconds: 0 });
     expect(file.size.records).toBe(3);
     expect(badRecords(bytes, file)).toEqual([]);
@@ -147,22 +155,20 @@ describe("writeAnnotations", () => {
     expect(bytes.length).toBe(768 + 3 * 40);
   });
 
-  it("returns annotation_too_long for an annotation longer than one record", () => {
+  it("throws annotation_too_long for an annotation longer than one record", () => {
     // This annotation takes 39 bytes with the timekeeping entry, and a record has room for 38.
     const long = { onset: 1_234_567.75, duration: 30, label: "Obstructive Apnea" };
 
-    expect(writeAnnotations(AIRSENSE.eve, header, [long])._unsafeUnwrapErr()).toEqual({
-      kind: "annotation_too_long",
-      annotation: long,
-    });
+    expect(() => writeAnnotations(AIRSENSE.eve, header, [long])).toThrow(
+      new EdfWriteError({ kind: "annotation_too_long", annotation: long }),
+    );
   });
 
-  it("returns negative_onset for an onset before the file's start", () => {
+  it("throws negative_onset for an onset before the file's start", () => {
     const early = { onset: -5, duration: 10, label: "Hypopnea" };
 
-    expect(writeAnnotations(AIRSENSE.eve, header, [early])._unsafeUnwrapErr()).toEqual({
-      kind: "negative_onset",
-      annotation: early,
-    });
+    expect(() => writeAnnotations(AIRSENSE.eve, header, [early])).toThrow(
+      new EdfWriteError({ kind: "negative_onset", annotation: early }),
+    );
   });
 });
