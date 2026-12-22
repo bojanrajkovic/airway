@@ -8,7 +8,6 @@ import { derivedIndexes, derivedKeys, derivedTables } from "@airway/derived/ddl"
 import { test, withClient } from "@airway/testing/postgres";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { ReadFailed } from "../../../src/cpap-folder.ts";
-import { createPools } from "../../../src/db/pools.ts";
 import type {
   ImportSummary,
   ImportTarget,
@@ -17,6 +16,7 @@ import type {
 import type { ImportedFile } from "../../../src/ingest/files/versions.ts";
 import { nightFailed } from "../../../src/ingest/night/night.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
+import { testDb } from "../../support/core.ts";
 import { folderImport, syntheticFolder, type FolderImport } from "../../support/cpap-folder.ts";
 
 const { metricReader } = inMemoryTelemetry();
@@ -126,11 +126,11 @@ test("fails only the night whose connection drops", async ({ databaseUrl }) => {
   const [night] = folders
     .map((name) => Temporal.PlainDate.from(name))
     .toSorted((a, b) => Temporal.PlainDate.compare(a, b));
-  // A connection emits an `error` event when it drops. `createPools` adds a listener for that event to
-  // each connection. `poolFor` doesn't, so with its pool the event would crash the test.
-  const pools = createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, folder.core.logger);
+  // A connection emits an `error` event when it drops. This test uses a pool from `testDb`, which adds
+  // an `error` listener to each connection. With a pool from `poolFor`, the event would crash the test.
+  const db = testDb(databaseUrl);
   onTestFinished(async () => {
-    await pools[Symbol.asyncDispose]();
+    await db[Symbol.asyncDispose]();
   });
 
   const summary = await withClient(databaseUrl, async (client) => {
@@ -142,7 +142,7 @@ test("fails only the night whose connection drops", async ({ databaseUrl }) => {
         for each row when (new.night = '${String(night)}')
         execute function derived.drop_connection()`);
 
-    return await importFolder(folder, { client, pool: pools.write.pool });
+    return await importFolder(folder, { client, pool: db.write.pool });
   });
 
   expect(summary).toMatchObject({ planned: 9, committed: 8 });

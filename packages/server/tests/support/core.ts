@@ -9,6 +9,7 @@ import { createApp, type AppOptions, type Channels } from "../../src/http/app.ts
 import { nightFailed } from "../../src/ingest/night/night.ts";
 import type { NightWorkers } from "../../src/ingest/night/workers.ts";
 import { LinksModule } from "../../src/links/module.ts";
+import type { Logger } from "../../src/logger.ts";
 import { NotesModule } from "../../src/notes/module.ts";
 import { McpChannel, WebChannel } from "../../src/runtime/channel.ts";
 import type { CoreModule } from "../../src/runtime/core.ts";
@@ -59,7 +60,7 @@ export function testCore(overrides: Partial<TestCore> = {}): TestCore {
 /**
  * Returns a `DbModule` for `databaseUrl`, which defaults to the synthetic config's URL. The query
  * pools connect to `readDatabaseUrl`, which defaults to `databaseUrl`. A pool connects only when a
- * test runs a query.
+ * test runs a query. `logger` defaults to a silent logger.
  *
  * node-postgres times each connection attempt with `setTimeout`. If a test fakes `setTimeout` and
  * advances the clock past 5 seconds, any attempt still in progress fails. Set
@@ -69,12 +70,13 @@ export function testDb(
   databaseUrl = CONFIG.databaseUrl,
   {
     readDatabaseUrl = databaseUrl,
+    logger = pino({ level: "silent" }),
     ...options
-  }: { readDatabaseUrl?: string; connectionTimeoutMillis?: number } = {},
+  }: { readDatabaseUrl?: string; logger?: Logger; connectionTimeoutMillis?: number } = {},
 ): DbModule {
-  const core = testCore({ config: { ...CONFIG, databaseUrl, readDatabaseUrl } });
+  const config = { ...CONFIG, databaseUrl, readDatabaseUrl };
 
-  return new DbModule(core, { migrationsFolder, ...options });
+  return new DbModule({ config, logger }, { migrationsFolder, ...options });
 }
 
 /** Replaces `NightWorkers` in tests that don't compute nights. `compute` returns a `NightFailed` for every night. */

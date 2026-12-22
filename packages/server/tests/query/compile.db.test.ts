@@ -9,13 +9,13 @@ import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
 import * as fc from "fast-check";
-import { pino } from "pino";
 import { afterAll, describe, expect } from "vitest";
-import { createPools, type Pools } from "../../src/db/pools.ts";
-import { QueryRunner } from "../../src/db/run.ts";
+import type { DbModule } from "../../src/db/module.ts";
+import type { QueryRunner } from "../../src/db/run.ts";
 import { compile, type Compiled } from "../../src/query/compile.ts";
 import { classifyGroups, toSeriesRows, type Groups } from "../../src/query/result.ts";
 import { toDisplayRows } from "../../src/query/units.ts";
+import { testDb } from "../support/core.ts";
 import { ran } from "../support/run.ts";
 
 const ZONE = "America/New_York";
@@ -37,9 +37,9 @@ const OPTIONS = {
 };
 const [fallBack, springForward] = nights.slice(5).map(({ night }) => night);
 
-type Loaded = { runner: QueryRunner; db: Pools; rows: DerivedRows };
+type Loaded = { runner: QueryRunner; db: DbModule; rows: DerivedRows };
 
-let pools: Pools | undefined = undefined;
+let db: DbModule | undefined = undefined;
 let loading: Promise<void> | undefined = undefined;
 
 /**
@@ -51,15 +51,13 @@ async function loaded(databaseUrl: string): Promise<Loaded> {
     await loadDerived(client, rows, { builtAt: arrivedAt });
   });
   await loading;
-  pools ??= createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, pino({ level: "silent" }));
+  db ??= testDb(databaseUrl);
 
-  const runner = new QueryRunner(pools.api, "api", pino({ level: "silent" }));
-
-  return { runner, db: pools, rows };
+  return { runner: db.runner("api"), db, rows };
 }
 
 afterAll(async () => {
-  await pools?.[Symbol.asyncDispose]();
+  await db?.[Symbol.asyncDispose]();
 });
 
 /** Runs a compiled query's totals statement and returns its rows in display units. */

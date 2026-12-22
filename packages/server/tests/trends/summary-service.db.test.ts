@@ -5,11 +5,10 @@ import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
-import { pino } from "pino";
 import { afterAll, describe, expect } from "vitest";
-import { createPools, type Pools } from "../../src/db/pools.ts";
-import { QueryRunner } from "../../src/db/run.ts";
+import type { DbModule } from "../../src/db/module.ts";
 import { SummaryService } from "../../src/trends/summary-service.ts";
+import { testDb } from "../support/core.ts";
 import { ran } from "../support/run.ts";
 
 const ZONE = "America/New_York";
@@ -47,8 +46,7 @@ const loaded = {
   ],
 };
 
-const logger = pino({ level: "silent" });
-let pools: Pools | undefined = undefined;
+let db: DbModule | undefined = undefined;
 let loading: Promise<void> | undefined = undefined;
 
 const HOME = { zone: ZONE, cutoff: Temporal.PlainTime.from("15:00") };
@@ -58,10 +56,10 @@ async function service(databaseUrl: string, now = "2030-01-16T12:00:00Z"): Promi
     await loadDerived(client, loaded, { builtAt: Temporal.Instant.from("2030-03-01T12:00:00Z") });
   });
   await loading;
-  pools ??= createPools({ databaseUrl, readDatabaseUrl: databaseUrl }, logger);
+  db ??= testDb(databaseUrl);
 
   return new SummaryService(
-    new QueryRunner(pools.api, "api", logger),
+    db.runner("api"),
     new URL("https://airway.example.test"),
     () => Temporal.Instant.from(now),
     HOME,
@@ -69,7 +67,7 @@ async function service(databaseUrl: string, now = "2030-01-16T12:00:00Z"): Promi
 }
 
 afterAll(async () => {
-  await pools?.[Symbol.asyncDispose]();
+  await db?.[Symbol.asyncDispose]();
 });
 
 async function weeks(databaseUrl: string, to: Temporal.PlainDate): Promise<SummaryBucket[]> {
