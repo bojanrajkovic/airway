@@ -7,7 +7,7 @@ import { CpapFolder } from "../../src/cpap-folder.ts";
 import { createPools, type Pools } from "../../src/db/pools.ts";
 import { HistoryModule } from "../../src/history/module.ts";
 import { createApp, type AppOptions } from "../../src/http/app.ts";
-import type { NightPool } from "../../src/ingest/night/pool.ts";
+import type { NightWorkers } from "../../src/ingest/night/workers.ts";
 import { LinksModule } from "../../src/links/module.ts";
 import { NotesModule } from "../../src/notes/module.ts";
 import { ChannelModule } from "../../src/runtime/channel.ts";
@@ -38,9 +38,6 @@ const CONFIG: Config = {
  */
 export type TestCore = Pick<CoreModule, "config" | "logger" | "clock" | "folder">;
 
-/** Holds the members of `NightPool` that tests use, `notReady` and `run`. */
-export type TestNightPool = Pick<NightPool, "notReady" | "run">;
-
 /**
  * Returns a test core with a synthetic config, a silent logger, a fixed clock, and a `CpapFolder`
  * that reads the config's `cpapDataPath`.
@@ -63,10 +60,10 @@ export function testCore(overrides: Partial<TestCore> = {}): TestCore {
  */
 export const testPools = (): Pools => createPools(CONFIG, pino({ level: "silent" }));
 
-/** Stubs the night pool for tests that don't compute nights. Its `run` returns `worker_failed`. */
-export const noNightPool: TestNightPool = {
-  notReady: () => [{ kind: "night_pool_not_ready" }],
-  run: () => errAsync({ kind: "worker_failed", cause: new Error("tests have no night pool") }),
+/** Replaces `NightWorkers` in tests that don't compute nights. `compute` returns `worker_failed`. */
+export const noNightWorkers: Pick<NightWorkers, "compute"> = {
+  compute: () =>
+    errAsync({ kind: "worker_failed", cause: new Error("this test has no night workers") }),
 };
 
 /** Builds each channel's services from `core` and `pools`, as `Server` does. */

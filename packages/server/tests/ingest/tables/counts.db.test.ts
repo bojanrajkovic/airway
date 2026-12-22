@@ -46,9 +46,9 @@ test(
       await pool.end();
     });
     const { files, rows } = synthesizedNights(edgeCaseNames("all"), 2);
-    const { core, nightPool } = await folderImport(files);
+    const { core, nights } = await folderImport(files);
     (
-      await new IngestModule(core, pool, nightPool).rebuilder.run({
+      await new IngestModule(core, pool, nights).rebuilder.run({
         allowDroppedNights: false,
         lockTimeout: Temporal.Duration.from({ seconds: 1 }),
       })

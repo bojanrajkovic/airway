@@ -4,7 +4,7 @@ import { EdfFiles } from "./files/edf.ts";
 import { Identification } from "./files/identification.ts";
 import { FolderScanner } from "./files/scan.ts";
 import { FileVersions } from "./files/versions.ts";
-import type { NightPool } from "./night/pool.ts";
+import type { NightWorkers } from "./night/workers.ts";
 import { Importer } from "./services/import.ts";
 import { Poller } from "./services/poller.ts";
 import { RebuildCommand } from "./services/rebuild-command.ts";
@@ -16,8 +16,8 @@ import { StrWriter } from "./tables/write-str.ts";
  * Builds the importer, the rebuilder, the rebuild command, and the ingest loop. They write through
  * `write`, the write pool. The constructor only builds these objects. Work starts when a caller
  * calls `loop.start`, `importer.importFolder`, `rebuilder.run`, or `rebuildCommand.run`. The
- * caller builds and starts `nightPool`, so a test can pass a night pool that computes nights in the
- * test's thread.
+ * caller builds and starts the `NightWorkers`, so a test can pass an object that computes nights in
+ * the test's thread.
  */
 export class IngestModule {
   readonly importer: Importer;
@@ -28,12 +28,12 @@ export class IngestModule {
   constructor(
     core: Pick<CoreModule, "config" | "logger" | "clock" | "folder">,
     write: pg.Pool,
-    nightPool: Pick<NightPool, "run">,
+    nights: Pick<NightWorkers, "compute">,
   ) {
     const { config, logger, clock, folder } = core;
     const scanner = new FolderScanner(folder);
 
-    this.importer = new Importer(config, clock, nightPool, {
+    this.importer = new Importer(config, clock, nights, {
       folder,
       scanner,
       versions: new FileVersions(folder, new EdfFiles(folder, logger), logger),

@@ -30,7 +30,7 @@ A function that can fail returns a `Result`, and each service module has one err
 
 The SDK starts only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. It reads the standard `OTEL_*` variables itself. airway sets two defaults. OTLP logs are off, because logs go to stdout. Propagators are off, so airway ignores an inbound `traceparent` header and starts its own trace.
 
-Every span and metric carries `service.name` `airway`, `service.version` from `AIRWAY_VERSION`, and `vcs.ref.head.revision` from `AIRWAY_GIT_SHA`. The image sets both variables, and both default to `dev` outside the image. `service.instance.id` is the host name on the main thread and `<host>/worker-<threadId>` in a night pool worker, so each worker's runtime metrics form their own series. Attributes in a deployment's `OTEL_RESOURCE_ATTRIBUTES` take precedence. Setting `service.instance.id` there overrides the computed ID on every thread and merges the workers' series into one, so leave it unset. The SDK flushes when the event loop empties, which happens after `main.ts` has closed everything at shutdown.
+Every span and metric carries `service.name` `airway`, `service.version` from `AIRWAY_VERSION`, and `vcs.ref.head.revision` from `AIRWAY_GIT_SHA`. The image sets both variables, and both default to `dev` outside the image. `service.instance.id` is the host name on the main thread and `<host>/worker-<threadId>` in a night worker, so each worker's runtime metrics form their own series. Attributes in a deployment's `OTEL_RESOURCE_ATTRIBUTES` take precedence. Setting `service.instance.id` there overrides the computed ID on every thread and merges the workers' series into one, so leave it unset. The SDK flushes when the event loop empties, which happens after `main.ts` has closed everything at shutdown.
 
 ## Traces
 
@@ -102,9 +102,9 @@ For a key with a variable last part, such as `airway.skipped.<reason>`, the cons
 
 ### Worker traces
 
-Each night pool worker exports its own spans. Worker threads inherit the main thread's `--import` option, so every worker loads the same `instrument.js` preload.
+Each night worker exports its own spans. Worker threads inherit the main thread's `--import` option, so every worker loads the same `instrument.js` preload.
 
-- **Parent span.** The pool's `run` opens a `NightPool.run` span and puts its W3C `traceparent` in the task. The worker opens a `computeNight` span as that span's child, so a night's spans join the caller's trace.
+- **Parent span.** `compute` opens a `NightWorkers.compute` span and puts its W3C `traceparent` in the task. The worker opens a `computeNight` span as that span's child, so a night's spans join the caller's trace.
 - **Propagator.** `OTEL_PROPAGATORS=none` makes the global propagator a no-op, so `currentTraceparent` and `contextOf` in `telemetry.ts` call `W3CTraceContextPropagator` directly.
 - **Flushing.** A worker exports its spans after each task. On the main thread, the SDK flushes on `beforeExit`, but piscina terminates workers, and a terminated worker never emits `beforeExit`.
 
@@ -130,7 +130,7 @@ The SDK exports metrics every 60 seconds. Histograms are exponential, so their b
 
 airway's own metrics are named `airway.<area>.<name>`, such as `airway.ingest.last_success`, with [semconv units](https://opentelemetry.io/docs/specs/semconv/general/metrics/#instrument-units) (`s`, `By`, `{night}`). Their attributes never carry values from the data, because each distinct value starts a new time series.
 
-`IngestMetrics` in `ingest/metrics.ts` records ingest's metrics. The night pool records each night's result on the main thread, because a counter recorded in a worker would split into one series per thread and reset when the worker restarts. Each attribute has a small, fixed set of values:
+`IngestMetrics` in `ingest/metrics.ts` records ingest's metrics. `NightWorkers` records each night's result on the main thread, because a counter recorded in a worker would split into one series per thread and reset when the worker restarts. Each attribute has a small, fixed set of values:
 
 | Metric | Type | Attributes | What it measures |
 |---|---|---|---|

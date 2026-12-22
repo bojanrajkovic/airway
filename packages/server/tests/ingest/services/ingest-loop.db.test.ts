@@ -73,7 +73,7 @@ const metaVersions = async (databaseUrl: string): Promise<unknown[]> =>
 
 test("rebuilds an empty derived, writes meta, and then reports ready", async ({ databaseUrl }) => {
   const { folder, write } = await startup(databaseUrl, 1);
-  await new IngestModule(folder.core, write, folder.nightPool).rebuilder.run({
+  await new IngestModule(folder.core, write, folder.nights).rebuilder.run({
     allowDroppedNights: false,
     lockTimeout,
   });
@@ -101,7 +101,7 @@ test("serves the old tables while it rebuilds a version with the same schema", a
   databaseUrl,
 }) => {
   const { folder, write } = await startup(databaseUrl, 1);
-  await new IngestModule(folder.core, write, folder.nightPool).rebuilder.run({
+  await new IngestModule(folder.core, write, folder.nights).rebuilder.run({
     allowDroppedNights: false,
     lockTimeout,
   });
@@ -142,7 +142,7 @@ test("stays blocked on nights_dropped until another rebuild with allowDroppedNig
   databaseUrl,
 }) => {
   const { folder, write } = await startup(databaseUrl, 2);
-  await new IngestModule(folder.core, write, folder.nightPool).rebuilder.run({
+  await new IngestModule(folder.core, write, folder.nights).rebuilder.run({
     allowDroppedNights: false,
     lockTimeout,
   });
@@ -161,7 +161,7 @@ test("stays blocked on nights_dropped until another rebuild with allowDroppedNig
     expect(ingest.status()).toEqual({ kind: "blocked", reason: "nights_dropped" });
   }, SLOW_RUNNER);
 
-  await new IngestModule(folder.core, write, folder.nightPool).rebuilder.run({
+  await new IngestModule(folder.core, write, folder.nights).rebuilder.run({
     allowDroppedNights: true,
     lockTimeout,
   });
@@ -173,7 +173,7 @@ test("stays blocked on nights_dropped until another rebuild with allowDroppedNig
 
 test("rebuilds when a running poller finds derived.meta empty", async ({ databaseUrl }) => {
   const { folder, write } = await startup(databaseUrl, 1);
-  await new IngestModule(folder.core, write, folder.nightPool).rebuilder.run({
+  await new IngestModule(folder.core, write, folder.nights).rebuilder.run({
     allowDroppedNights: false,
     lockTimeout,
   });

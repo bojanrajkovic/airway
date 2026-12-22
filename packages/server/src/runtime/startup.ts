@@ -1,11 +1,11 @@
 // Computes the /readyz response from the components that report their own readiness.
 import type { MigrationNotReady } from "../db/migrate.ts";
 import type { DatabaseNotReady } from "../db/module.ts";
-import type { NightPoolNotReady } from "../ingest/night/pool.ts";
+import type { NightWorkersNotReady } from "../ingest/night/workers.ts";
 import type { IngestNotReady } from "../ingest/services/ingest-loop.ts";
 
 /** Describes one check that hasn't passed. Every reason that /readyz can report is in this union. */
-export type NotReady = DatabaseNotReady | NightPoolNotReady | MigrationNotReady | IngestNotReady;
+export type NotReady = DatabaseNotReady | NightWorkersNotReady | MigrationNotReady | IngestNotReady;
 
 /**
  * A component that `ReadinessCheck` calls for its /readyz reasons. An empty list means the component

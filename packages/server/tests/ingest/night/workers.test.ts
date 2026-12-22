@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { build } from "rolldown";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { bundle } from "../../../rolldown.config.ts";
-import { NightPool } from "../../../src/ingest/night/pool.ts";
+import { NightWorkers } from "../../../src/ingest/night/workers.ts";
 import {
   folderCore,
   nightTasks,
@@ -18,7 +18,7 @@ const WORKERS = join(import.meta.dirname, "../../../.test-workers");
 
 async function workerDir(): Promise<string> {
   await mkdir(WORKERS, { recursive: true });
-  const dir = await mkdtemp(join(WORKERS, "pool-"));
+  const dir = await mkdtemp(join(WORKERS, "workers-"));
   onTestFinished(async () => {
     await rm(dir, { recursive: true, force: true });
   });
@@ -34,9 +34,9 @@ async function worker(source: string): Promise<string> {
   return path;
 }
 
-// Starts a pool on `filename` and closes it when the test finishes.
-function pool(filename: string, core = testCore()): NightPool {
-  const started = new NightPool(core.config, core.logger, filename);
+// Starts a `NightWorkers` that runs the worker at `filename`, and closes it when the test finishes.
+function startWorkers(filename: string, core = testCore()): NightWorkers {
+  const started = new NightWorkers(core.config, core.logger, filename);
   started.start();
   onTestFinished(async () => {
     await started[Symbol.asyncDispose]();
@@ -60,27 +60,27 @@ export default async function (message) {
 }
 `;
 
-describe("NightPool", () => {
-  it('reports night_pool_not_ready until a worker returns "ready" for the warm-up', async () => {
-    const nights = pool(await worker(ECHO));
+describe("NightWorkers", () => {
+  it('reports night_workers_not_ready until a worker returns "ready" for the warm-up', async () => {
+    const nights = startWorkers(await worker(ECHO));
 
-    expect(nights.notReady()).toEqual([{ kind: "night_pool_not_ready" }]);
+    expect(nights.notReady()).toEqual([{ kind: "night_workers_not_ready" }]);
     await nights.warmUp();
     expect(nights.notReady()).toEqual([]);
   });
 
-  it("keeps reporting night_pool_not_ready when the worker can't load", async () => {
-    const nights = pool(await worker(`throw new Error("can't load");`));
+  it("keeps reporting night_workers_not_ready when the worker can't load", async () => {
+    const nights = startWorkers(await worker(`throw new Error("can't load");`));
 
     await nights.warmUp();
 
-    expect(nights.notReady()).toEqual([{ kind: "night_pool_not_ready" }]);
+    expect(nights.notReady()).toEqual([{ kind: "night_workers_not_ready" }]);
   });
 
   it("sends the task to a worker and decodes its result", async () => {
-    const nights = pool(await worker(ECHO));
+    const nights = startWorkers(await worker(ECHO));
 
-    expect((await nights.run(task))._unsafeUnwrapErr()).toEqual({
+    expect((await nights.compute(task))._unsafeUnwrapErr()).toEqual({
       kind: "read_failed",
       path: task.night.toString(),
       cause: null,
@@ -89,23 +89,27 @@ describe("NightPool", () => {
 
   it("returns worker_failed before start", async () => {
     const { config, logger } = testCore();
-    const nights = new NightPool(config, logger, await worker(ECHO));
+    const nights = new NightWorkers(config, logger, await worker(ECHO));
 
-    expect((await nights.run(task))._unsafeUnwrapErr()).toMatchObject({ kind: "worker_failed" });
+    expect((await nights.compute(task))._unsafeUnwrapErr()).toMatchObject({
+      kind: "worker_failed",
+    });
   });
 
   it("returns worker_failed when the worker throws", async () => {
-    const nights = pool(
+    const nights = startWorkers(
       await worker(`export default async function () { throw new Error("crashed"); }`),
     );
 
-    expect((await nights.run(task))._unsafeUnwrapErr()).toMatchObject({ kind: "worker_failed" });
+    expect((await nights.compute(task))._unsafeUnwrapErr()).toMatchObject({
+      kind: "worker_failed",
+    });
   });
 
   it("keeps an idle worker's event loop running between tasks", async () => {
     // A blocking wait between tasks would freeze the worker's timers, including the timer that
     // exports telemetry.
-    const nights = pool(
+    const nights = startWorkers(
       await worker(`
 let ticks = 0;
 setInterval(() => { ticks += 1; }, 10);
@@ -115,7 +119,7 @@ export default async function () {
 `),
     );
     const ticks = async (): Promise<number> => {
-      const error = (await nights.run(task))._unsafeUnwrapErr();
+      const error = (await nights.compute(task))._unsafeUnwrapErr();
 
       return error.kind === "worker_failed" ? Number.NaN : Number(error.path);
     };
@@ -137,9 +141,9 @@ export default async function () {
     }
 
     const core = folderCore(await writeFolder(synthetic.files));
-    const nights = pool(join(dir, "night-worker.js"), core);
+    const nights = startWorkers(join(dir, "night-worker.js"), core);
     await nights.warmUp();
-    const result = (await nights.run(night))._unsafeUnwrap();
+    const result = (await nights.compute(night))._unsafeUnwrap();
 
     expect(nights.notReady()).toEqual([]);
     expect(result.night.equals(night.night)).toBe(true);

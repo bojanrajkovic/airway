@@ -7,14 +7,14 @@ The server in `packages/server` is one Node process, a Hono app that serves the 
 `main.ts` reads its command-line arguments before it loads the config:
 
 - With no argument, it starts the server.
-- `rebuild` runs the rebuild command with the remaining arguments and exits with its code ([Ingest](ingest.md#rebuild-command)). The command builds `CoreModule`, `DbModule`, the night pool, and `IngestModule`, but starts only the night pool.
+- `rebuild` runs the rebuild command with the remaining arguments and exits with its code ([Ingest](ingest.md#rebuild-command)). The command builds `CoreModule`, `DbModule`, `NightWorkers`, and `IngestModule`, but starts only the night workers.
 - With any other argument, it writes the usage line `main.js [rebuild [--allow-dropped-nights]]` to stderr and exits with code 2.
 
 ```mermaid
 flowchart TD
   core["CoreModule: config, logger, clock, CPAP data folder"]
   db["DbModule: pools, migrator"]
-  night["NightPool"]
+  night["NightWorkers"]
   ingest["IngestModule"]
   links["LinksModule"]
   history["HistoryModule"]
@@ -41,14 +41,14 @@ flowchart TD
   night -. "night task" .-> compute
 ```
 
-`Server` builds these modules in its constructor. A solid arrow means "is passed to". The dotted arrow is the night task that the night pool sends to a worker thread, which builds its own `CoreModule`.
+`Server` builds these modules in its constructor. A solid arrow means "is passed to". The dotted arrow is the night task that `NightWorkers` sends to a worker thread, which builds its own `CoreModule`.
 
-`start()` starts the night pool, the HTTP listener, the notes migrations, and ingest, in that order. `/healthz` returns 200 as soon as the listener starts. `/readyz` returns 503 until every [readiness](#readiness) check passes. On SIGTERM or SIGINT, `main.ts` disposes the server, which shuts down in this order:
+`start()` starts the night workers, the HTTP listener, the notes migrations, and ingest, in that order. `/healthz` returns 200 as soon as the listener starts. `/readyz` returns 503 until every [readiness](#readiness) check passes. On SIGTERM or SIGINT, `main.ts` disposes the server, which shuts down in this order:
 
 1. Stops ingest.
 2. Stops the notes migration retries.
 3. Closes the HTTP listener.
-4. Closes the night pool.
+4. Stops the night workers.
 5. Closes the database pools.
 
 The notes migrations ([Notes](notes.md#migrations)) and ingest ([Ingest](ingest.md#startup)) run at the same time, because `derived` doesn't depend on `notes`. Both acquire airway's advisory lock, so only one of them runs its locked steps at a time. Ingest reads `derived.meta` without the lock, so a migration never delays ingest's check that `derived` is current. The migrator retries a failed run after 2 minutes. When a run fails with `unknown_migration`, the migrator stops retrying and logs an error, because a person has to deploy the newer image again.
@@ -66,14 +66,14 @@ Disposing the server waits for a migration, poll, or rebuild in flight. A rebuil
 | Reason | Meaning |
 |---|---|
 | `database_unreachable` | `select 1` on the `api` pool failed or took more than 2 seconds. |
-| `night_pool_not_ready` | The night pool's warm-up task is still running or has failed. |
+| `night_workers_not_ready` | The night workers' warm-up task is still running or has failed. |
 | `notes_migrating` | The notes migrations are still running. |
 | `migration_failed` | A migration run failed, and the migrator retries it in 2 minutes. |
 | `unknown_migration` | The database has a migration from a newer image, so this image is a rollback. |
 | `derived_rebuilding` | Ingest is deciding whether to rebuild, or a rebuild is running and queries can't read the old tables. |
 | `derived_blocked` | Ingest's startup loop is blocked. The `reason` field contains the loop's error, such as `nights_dropped`. |
 
-`DbModule`, the night pool, the notes migrator, and ingest each report their own reasons from a `notReady()` method. `ReadinessCheck` calls them in that order and concatenates their lists. `/readyz` runs the database check on each request, so Kubernetes stops sending traffic to a pod that loses its database. Both endpoints skip authentication and tracing.
+`DbModule`, `NightWorkers`, the notes migrator, and ingest each report their own reasons from a `notReady()` method. `ReadinessCheck` calls them in that order and concatenates their lists. `/readyz` runs the database check on each request, so Kubernetes stops sending traffic to a pod that loses its database. Both endpoints skip authentication and tracing.
 
 ## Ingest flow
 
@@ -83,7 +83,7 @@ flowchart TD
   start["Ingest reads derived.meta"]
   rebuild["rebuild imports all nights"]
   poll["poll imports new and changed files"]
-  pool["night pool computes each night on a worker thread"]
+  workers["night workers compute each night"]
   next[("derived_next")]
   tables[("derived")]
   start -- "missing, empty, or another version" --> rebuild
@@ -92,9 +92,9 @@ flowchart TD
   poll -- "derived.meta is empty" --> rebuild
   poll -- "derived.meta has another version" --> skip["skip the import"]
   folder --> rebuild & poll
-  rebuild & poll --> pool
-  pool -- "during a rebuild" --> next
-  pool -- "during a poll" --> tables
+  rebuild & poll --> workers
+  workers -- "during a rebuild" --> next
+  workers -- "during a poll" --> tables
   next -- "swap" --> tables
 ```
 

@@ -361,28 +361,28 @@ Structured cloning can't copy Temporal values, so `encodeTask` and `encodeNight`
 
 Structured cloning copies the blocks' typed arrays directly. `encodeNight` lists the arrays' buffers, so the sender can transfer the buffers instead of copying them. An error contains only plain values and `Error` objects, so structured cloning copies it directly. When the error's `cause` is an `Error`, structured cloning preserves that `Error`'s message and stack. `decodeNight` converts a `NightWire` back into a `Result`.
 
-## Night pool
+## Night workers
 
-`NightPool` runs `computeNight` for each night in a worker thread from piscina, a worker pool library. Because worker threads compute the nights, a long import never blocks HTTP requests. `NightPool.start()` starts the pool's first thread. Shutdown closes the pool after the listener stops and before the database pools close. `NightPool.run(task)` computes one night.
+`NightWorkers.compute(task)` runs `computeNight` for one night in a worker thread. The threads come from piscina, a worker pool library. Because worker threads compute the nights, a long import never blocks HTTP requests. `NightWorkers.start()` starts the first thread. At shutdown, the server stops the threads after it closes the listener and before it closes the database pools.
 
 ```mermaid
 sequenceDiagram
   participant Main as main thread
   participant Worker as worker thread
-  Main->>Main: NightPool.run span, encodeTask, traceparent
+  Main->>Main: NightWorkers.compute span, encodeTask, traceparent
   Main->>Worker: { kind: night, task, traceparent }
   Worker->>Worker: computeNight span, NightComputation.compute
   Worker-->>Main: encodeNight result, buffers transferred
   Main->>Main: decodeNight, IngestMetrics
 ```
 
-- The pool starts one thread immediately and adds threads, up to `AIRWAY_INGEST_WORKERS`, when tasks are waiting. A thread beyond the first stops after it has been idle for 60 s. With piscina's default of 0, the pool would stop that thread as soon as it went idle and start another for the next task. Each new thread loads the worker bundle and the telemetry preload again. Each worker deserializes its config from `workerData` and builds its logger and its `NightComputation` once.
-- After the server starts the pool, it runs a warm-up task, which checks that a worker can load the bundled `dist/night-worker.js`. `ready` becomes true when a worker returns `"ready"` for the warm-up. `/readyz` returns 503 while `ready` is false.
+- `NightWorkers` starts one thread immediately and adds threads, up to `AIRWAY_INGEST_WORKERS`, when tasks are waiting. A thread beyond the first stops after it has been idle for 60 s. With its default idle timeout of 0, piscina would stop that thread as soon as the thread went idle, and then start another for the next task. Each new thread loads the worker bundle and the telemetry preload again. Each worker deserializes its config from `workerData` and builds its logger and its `NightComputation` once.
+- After the server starts the first thread, it runs a warm-up task, which checks that a worker can load the bundled `dist/night-worker.js`. `/readyz` returns 503 with `night_workers_not_ready` until a worker returns `"ready"` for the warm-up.
 - Each worker logs through its own root logger, which binds `thread` to the worker's thread ID. Each module in the worker adds its own `module` field, as it does on the main thread.
 - Workers wait for tasks with `Atomics.waitAsync` (`atomics: "async"`). A blocking wait would freeze an idle worker's event loop and stop its telemetry from exporting.
 - Workers run at a lower priority (`niceIncrement: 10`), so the main thread's requests run first when the CPUs are busy.
-- When a worker crashes during a task, `run` returns `worker_failed`. When a worker fails outside a task, for example because it can't load, the pool logs the failure at `error` level.
-- `run` records each night's metrics on the main thread ([Observability](observability.md#metrics)).
+- When a worker crashes during a task, `compute` returns `worker_failed`. When a worker fails outside a task, for example because it can't load, `NightWorkers` logs the failure at `error` level.
+- `compute` records each night's metrics on the main thread ([Observability](observability.md#metrics)).
 
 ## Night writes
 
@@ -416,7 +416,7 @@ flowchart TD
   plan --> strReady{STR.edf ready?}
   strReady -- no --> done[finishImport returns a summary, nightsBeforeStr null]
   strReady -- yes --> str[read STR.edf] --> tasks[planTasks]
-  tasks --> nights["night pool computes each task; writeNight writes on 4 connections"]
+  tasks --> nights["night workers compute each task; writeNight writes on 4 connections"]
   nights -- "loadNights ends" --> pct[recomputePercentiles: writePercentiles for committed nights]
   pct -- "finishImport starts" --> strTables{"rewriteStrTables and Identification.tgt ready?"}
   strTables -- yes --> writeStr["Identification.read, StrWriter.write"] --> history

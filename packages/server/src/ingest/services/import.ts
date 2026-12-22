@@ -19,9 +19,9 @@ import { currentSpan, Traced } from "../../telemetry.ts";
 import type { EdfFileError } from "../files/edf.ts";
 import type { Identification, ReadIdentificationError } from "../files/identification.ts";
 import { timed, WriteKind, type ImportMetrics, type Outcome } from "../metrics.ts";
-import type { NightResult } from "../night/night.ts";
+import type { NightError, NightResult } from "../night/night.ts";
 import { planNights, planTasks, type NightPlan } from "../night/planner.ts";
-import type { NightPool, NightPoolError } from "../night/pool.ts";
+import type { NightWorkers } from "../night/workers.ts";
 import type { SeenFile } from "../files/readiness.ts";
 import type { FolderScanner, ScanError, ScannedFile } from "../files/scan.ts";
 import type { NightFiles } from "../night/segments.ts";
@@ -89,8 +89,8 @@ export type LoadedNights =
   | { kind: "str_not_ready" }
   | { kind: "loaded"; planned: Planned; tasks: number; outcomes: NightOutcomes };
 
-/** Pairs a night's task with the night pool's pending result for it. */
-type ComputingNight = { task: NightFiles; result: ResultAsync<NightResult, NightPoolError> };
+/** Pairs a night's task with its pending result from the night workers. */
+type ComputingNight = { task: NightFiles; result: ResultAsync<NightResult, NightError> };
 
 // A full rebuild loads its nights about 5 s faster on 4 write connections than on 2. Writing on 6
 // takes as long as on 4, because the main thread, which encodes the rows, is then the bottleneck.
@@ -101,19 +101,19 @@ const WRITERS = 4;
  * starts one more compute, which caps how many results wait for a writer.
  */
 function* computeAhead(
-  nightPool: Pick<NightPool, "run">,
+  nights: Pick<NightWorkers, "compute">,
   tasks: readonly NightFiles[],
   ahead: number,
 ): Generator<ComputingNight> {
-  const run = (task: NightFiles): ComputingNight => ({ task, result: nightPool.run(task) });
-  const queue = tasks.slice(0, ahead).map(run);
+  const compute = (task: NightFiles): ComputingNight => ({ task, result: nights.compute(task) });
+  const queue = tasks.slice(0, ahead).map(compute);
   let started = queue.length;
 
   for (let night = queue.shift(); night !== undefined; night = queue.shift()) {
     const following = tasks[started];
 
     if (following !== undefined) {
-      queue.push(run(following));
+      queue.push(compute(following));
       started += 1;
     }
 
@@ -210,7 +210,7 @@ export class Importer {
   constructor(
     private readonly config: Pick<Config, "ingestWorkers" | "timeZone">,
     private readonly clock: () => Temporal.Instant,
-    private readonly nightPool: Pick<NightPool, "run">,
+    private readonly nights: Pick<NightWorkers, "compute">,
     private readonly steps: ImportSteps,
   ) {}
 
@@ -258,7 +258,7 @@ export class Importer {
    * 1. Scans the CPAP data folder and checks each file's version against `seen`. `since` returns the
    *    time at which a new version counts as first seen.
    * 2. Plans the nights whose ready files differ from `imported`.
-   * 3. Reads STR.edf, computes each planned night in the night pool, and writes it.
+   * 3. Reads STR.edf, computes each planned night on the night workers, and writes it.
    *
    * Records a failed night and continues. Returns `str_not_ready` without planning when STR.edf isn't
    * ready, because the planner waits for STR.edf before it plans any night.
@@ -343,8 +343,8 @@ export class Importer {
   }
 
   /**
-   * Computes `tasks` in the night pool and writes them on one pooled connection per task, up
-   * to `WRITERS` connections. Logs each night that fails and lists it in `failed`.
+   * Computes `tasks` on the night workers and writes the resulting nights on up to `WRITERS` pooled
+   * connections. Logs each night that fails and lists it in `failed`.
    */
   private async importNights(
     pass: ImportPass,
@@ -352,7 +352,7 @@ export class Importer {
   ): Promise<NightOutcomes> {
     // Computing further ahead made a full rebuild about 15% slower, because the main thread spent its
     // time decoding results.
-    const nights = computeAhead(this.nightPool, tasks, this.config.ingestWorkers * 2);
+    const nights = computeAhead(this.nights, tasks, this.config.ingestWorkers * 2);
     const outcomes: NightOutcomes = { committed: [], failed: [] };
 
     const writers = Array.from({ length: Math.min(WRITERS, tasks.length) }, async () => {

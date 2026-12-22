@@ -34,11 +34,11 @@ async function cleanPool(databaseUrl: string): Promise<pg.Pool> {
 }
 
 const run = (
-  { core, nightPool }: FolderImport,
+  { core, nights }: FolderImport,
   pool: pg.Pool,
   allowDroppedNights = false,
 ): ReturnType<Rebuilder["run"]> =>
-  new IngestModule(core, pool, nightPool).rebuilder.run({ allowDroppedNights, lockTimeout });
+  new IngestModule(core, pool, nights).rebuilder.run({ allowDroppedNights, lockTimeout });
 
 async function count(pool: pg.Pool | pg.Client, table: string): Promise<number> {
   const { rows } = await pool.query(`select count(*)::int as n from ${table}`);

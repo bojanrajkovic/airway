@@ -317,7 +317,7 @@ test("imports a night that failed in the rebuild that followed a derived_empty p
     2,
     (night) => night.toString().replaceAll("-", "") === failing,
   );
-  const { importer, rebuilder } = new IngestModule(folder.core, write, folder.nightPool);
+  const { importer, rebuilder } = new IngestModule(folder.core, write, folder.nights);
   const poller = new Poller(folder.core.logger, folder.core.clock, write, importer);
   const rebuild = {
     allowDroppedNights: false,
