@@ -144,6 +144,8 @@ export function ChartPanel({
               <h3 className={styles.heading}>
                 {column.label} <span className={styles.detail}>{detail}</span>
               </h3>
+              {/* The arrow keys don't open the chart's tooltip, so a keyboard user reads the bucket
+                  and the group here. */}
               <p aria-live="polite" className={styles.status}>
                 {shown?.bucket === null || shown?.bucket === undefined
                   ? null

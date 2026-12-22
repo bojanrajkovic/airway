@@ -128,7 +128,8 @@ export type DescriptionOptions = { format: (value: number) => string; markers: M
  * Returns the sentences that describe a tile's chart to screen readers. They state the title, the
  * step and range, the latest bucket's value, the lowest and highest values, and the number of
  * note and settings-change markers, such as "AHI by week, Sep 2 to Sep 29. Latest 2.4. Low 2.1,
- * high 3.4. 1 note, 2 settings changes."
+ * high 3.4. 1 note, 2 settings changes." The chart draws the markers on a canvas, which screen
+ * readers can't read, so the sentences count them.
  */
 export function tileDescription(
   title: string,

@@ -140,6 +140,9 @@ export type BandTheme = Pick<ChartTheme, "text" | "page" | "events">;
  *   without a color.
  * - `bandSpan` returns the rectangle's left edge and width.
  * - `bandLabel` returns the label inside the rectangle. The label is in `theme.page`.
+ *
+ * The band is a series in the lanes' chart, so the tooltip's line crosses it and the reader can
+ * zoom and pan over it.
  */
 function bandSeries(events: WaveformData["events"], theme: BandTheme): CustomSeries {
   return {

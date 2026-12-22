@@ -57,7 +57,8 @@
 }
 
 /* The box around the stretch that the viewer shows. The slider sets the box's `left` to the
-   stretch's middle and shifts the box left by half of the box's width. */
+   stretch's middle and shifts the box left by half of the box's width. The minimum width keeps a
+   10-second stretch visible. */
 .window {
   top: 10px;
   box-sizing: border-box;

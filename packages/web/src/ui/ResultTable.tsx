@@ -21,7 +21,8 @@ export type ResultRow = { id: string; cells: Value[]; lead: React.ReactNode; hre
 /**
  * Resolves to one of the table's columns. A builder result's column has a registry kind, and a SQL
  * result's column has a SQL kind. With `barMax`, each body cell of the column draws a bar before its
- * number, and a value equal to `barMax` fills the bar's track.
+ * number, and a value equal to `barMax` fills the bar's track. The footer cell has no bar, because
+ * its total can be larger than any group's value.
  */
 export type TableColumn = Omit<ResultColumn, "kind"> & {
   kind: ResultColumn["kind"] | SqlKind;

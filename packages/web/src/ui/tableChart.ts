@@ -62,13 +62,15 @@ function axisOf(from: Cell | undefined, to: Cell | undefined): TimeScaleAxis | n
  * Returns the x axis and one line for each of the first ten `number` or `integer` columns, with
  * the rows sorted by x. The x column is the first `timestamp`, `datetime`, or `date` column. Each
  * line's unit is its column's unit, and a column without a unit, such as a count, charts in whole
- * numbers. A null value breaks its line.
+ * numbers. A null value breaks its line. The rows need sorting because a SQL statement without
+ * `ORDER BY` returns them in any order.
  *
  * Returns null for a table that can't be charted as lines over time:
  *
  * - it has no time column or no number column;
  * - fewer than two rows have an x value;
- * - two rows have the same x value, such as two rows for one night.
+ * - two rows have the same x value, such as one night's rows for two event types. A line would join
+ *   values that belong to different series.
  */
 export function tableChart(columns: TableColumn[], rows: Cell[][]): TableChart | null {
   const xIndex = columns.findIndex(

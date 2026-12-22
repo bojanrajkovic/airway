@@ -14,7 +14,8 @@ type PinchStart = { window: TimeRange; anchor: Temporal.Instant };
  * - The wheel zooms and pans as `wheelWindow` describes. The page doesn't scroll while the
  *   pointer is over the element.
  * - A pinch with two fingers zooms around the time between them.
- * - A horizontal drag with one finger pans. The hook ignores a mouse drag.
+ * - A horizontal drag with one finger pans. The hook ignores a mouse drag, because a mouse drag
+ *   selects a time range.
  *
  * For each gesture event, the hook calls `onMove` with the next window, which is inside `extent`.
  * The element needs `touch-action: pan-y`, so that the browser scrolls the page for a vertical drag

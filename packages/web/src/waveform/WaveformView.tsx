@@ -65,6 +65,8 @@ export function WaveformView({
   const wide = useMediaQuery("(width >= 1024px)");
   const mouse = useMediaQuery("(pointer: fine)");
   const { message, copy } = useCopyLink();
+  // The address has only the night and the stretch, so a link or a reload opens the viewer without a
+  // selection.
   const [selection, setSelection] = useState<TimeRange | null>(null);
   const selected = selection !== null;
   const { night, sessions, segments } = overview;
@@ -154,6 +156,8 @@ export function WaveformView({
             )}
           </section>
           <OverviewStrip extent={extent} onMove={onMove} overview={overview} range={range} />
+          {/* The link is above the events table, so the number of events doesn't change its distance
+              from the signals. */}
           {wide ? null : (
             <div className={styles.addNote}>
               {addNote}
