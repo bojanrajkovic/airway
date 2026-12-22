@@ -23,11 +23,11 @@ const { nights } = syntheticNights({
   nights: 2,
   start: Temporal.PlainDate.from("2030-01-07"),
   zone: ZONE,
-})._unsafeUnwrap();
+});
 const { files, rows } = synthesize(nights, ZONE, {
   patient: Patient.Child,
   arrivedAt: Temporal.Instant.from("2030-03-01T12:00:00Z"),
-})._unsafeUnwrap();
+});
 
 const NIGHT = rows.nights[0]?.night ?? Temporal.PlainDate.from("2030-01-07");
 // The night's BRP and PLD files that hold a segment's data, in path order.

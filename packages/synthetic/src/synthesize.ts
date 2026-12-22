@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { Result } from "neverthrow";
 import { EVENT_LABELS, EventSource, FileChecksum, FileKind } from "@airway/contract/derived/values";
 import { nightRow, possiblyCorrupted } from "@airway/derived/nights";
 import type {
@@ -15,7 +14,7 @@ import type {
 import { assignEvents, buildSessions } from "@airway/derived/sessions";
 import { settingsChanges } from "@airway/derived/settings";
 import type { StrDay, UsedStrDay } from "@airway/derived/str";
-import type { EdfFormatReason } from "@airway/edf/header";
+import { readHeader } from "@airway/edf/header";
 import type { FileSizeCheck } from "@airway/edf/size";
 import {
   PLD_SAMPLE_COLUMNS,
@@ -32,9 +31,7 @@ import {
   writtenDuration,
   maskSlots,
   PLD_LAG_SECONDS,
-  sizeCheck,
   strFile,
-  type SyntheticFileError,
 } from "./files.ts";
 import { isNightStrLabel, type SyntheticNight } from "./model.ts";
 import { Patient } from "./patients.ts";
@@ -65,82 +62,74 @@ const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes)
  *
  * For a night without segments, `synthesize` returns only a `daily_usage` row, because that night
  * has no files for ingest to read. `loadDerived` writes the `meta` and `period_percentiles` rows.
+ *
+ * Throws an error for an empty list of nights.
  */
 export function synthesize(
   nights: readonly SyntheticNight[],
   zone: string,
   options: SynthesizeOptions,
-): Result<Synthesized, SyntheticFileError> {
+): Synthesized {
   const sorted = [...nights].sort((a, b) => Temporal.PlainDate.compare(a.night, b.night));
 
-  return Result.combine([
-    strFile(sorted, zone),
-    Result.combine(sorted.map((night) => datalogFiles(night, zone))),
-  ])
-    .andThen(([str, datalog]) =>
-      Result.combine(datalog.map((nightFiles) => importedFiles(nightFiles))).map((imported) => ({
-        str,
-        datalog,
-        imported,
-      })),
-    )
-    .map(({ str, datalog, imported }) => {
-      const files = folderFiles(str, datalog.flat());
-      const used = sorted.map((night) => usedDay(night, zone));
-      const days = strDays(used);
-      const rows = emptyRows(days);
+  const str = strFile(sorted, zone);
+  const datalog = sorted.map((night) => datalogFiles(night, zone));
+  const imported = datalog.map((nightFiles) => importedFiles(nightFiles));
+  const files = folderFiles(str, datalog.flat());
+  const used = sorted.map((night) => usedDay(night, zone));
+  const days = strDays(used);
+  const rows = emptyRows(days);
 
-      // Ingest checks Identification.tgt against Identification.crc. STR.edf has no .crc, so ingest
-      // checks only its records' Crc16s.
-      rows.files.push(
-        fileRow(
-          files,
-          { path: "Identification.tgt", kind: FileKind.Identification, night: null, segment: null },
-          options.arrivedAt,
-          { checksum: FileChecksum.Match, bad_records: null },
-        ),
-        fileRow(
-          files,
-          { path: "Identification.crc", kind: FileKind.Crc, night: null, segment: null },
-          options.arrivedAt,
-          UNCHECKED,
-        ),
-        fileRow(
-          files,
-          { path: "STR.edf", kind: FileKind.Str, night: null, segment: null },
-          options.arrivedAt,
-          { checksum: FileChecksum.Unchecked, bad_records: 0 },
-        ),
-      );
+  // Ingest checks Identification.tgt against Identification.crc. STR.edf has no .crc, so ingest
+  // checks only its records' Crc16s.
+  rows.files.push(
+    fileRow(
+      files,
+      { path: "Identification.tgt", kind: FileKind.Identification, night: null, segment: null },
+      options.arrivedAt,
+      { checksum: FileChecksum.Match, bad_records: null },
+    ),
+    fileRow(
+      files,
+      { path: "Identification.crc", kind: FileKind.Crc, night: null, segment: null },
+      options.arrivedAt,
+      UNCHECKED,
+    ),
+    fileRow(
+      files,
+      { path: "STR.edf", kind: FileKind.Str, night: null, segment: null },
+      options.arrivedAt,
+      { checksum: FileChecksum.Unchecked, bad_records: 0 },
+    ),
+  );
 
-      sorted.forEach((night, i) => {
-        const nightFiles = datalog[i] ?? [];
-        const day = used[i];
+  sorted.forEach((night, i) => {
+    const nightFiles = datalog[i] ?? [];
+    const day = used[i];
 
-        if (nightFiles.length === 0 || day === undefined) {
-          return;
-        }
+    if (nightFiles.length === 0 || day === undefined) {
+      return;
+    }
 
-        addNight(rows, {
-          night,
-          day,
-          zone,
-          files: nightFiles,
-          imported: imported[i] ?? [],
-          folder: files,
-          options,
-        });
-      });
-
-      const firstDay = days.find(({ used }) => used);
-
-      // Ingest's settings_changes, like its daily_usage, starts at STR.edf's first used day.
-      if (firstDay !== undefined) {
-        rows.settings_changes.push(...settingsChanges(days, firstDay.day));
-      }
-
-      return { files, rows };
+    addNight(rows, {
+      night,
+      day,
+      zone,
+      files: nightFiles,
+      imported: imported[i] ?? [],
+      folder: files,
+      options,
     });
+  });
+
+  const firstDay = days.find(({ used }) => used);
+
+  // Ingest's settings_changes, like its daily_usage, starts at STR.edf's first used day.
+  if (firstDay !== undefined) {
+    rows.settings_changes.push(...settingsChanges(days, firstDay.day));
+  }
+
+  return { files, rows };
 }
 
 // Builds the record that ingest reads from STR.edf for a night.
@@ -236,16 +225,15 @@ type NightInputs = {
 };
 
 // Ingest imports BRP, PLD, and EVE files that checkFileSize doesn't reject, and skips SAD and CSL.
-const importedFiles = (files: readonly DatalogFile[]): Result<ImportedFile[], EdfFormatReason> =>
-  Result.combine(
-    files.map((file) =>
-      sizeCheck(file).map(({ verdict }): ImportedFile[] =>
-        (file.kind === "brp" || file.kind === "pld" || file.kind === "eve") && verdict !== "reject"
-          ? [{ ...file, kind: file.kind, verdict }]
-          : [],
-      ),
-    ),
-  ).map((imported) => imported.flat());
+const importedFiles = (files: readonly DatalogFile[]): ImportedFile[] =>
+  files.flatMap((file): ImportedFile[] => {
+    const { verdict } = readHeader(file.bytes).size;
+
+    return (file.kind === "brp" || file.kind === "pld" || file.kind === "eve") &&
+      verdict !== "reject"
+      ? [{ ...file, kind: file.kind, verdict }]
+      : [];
+  });
 
 // Adds one night's rows to every table that stores rows by night.
 function addNight(

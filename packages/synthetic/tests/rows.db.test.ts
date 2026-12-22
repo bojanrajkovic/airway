@@ -18,7 +18,7 @@ const columnsOf = (row: object): string[] =>
 // COPY sets a column that rows.ts leaves out to null without an error, so this test compares
 // rows.ts's columns with ddl.ts's.
 test("builds rows with exactly the columns of each derived table", async ({ databaseUrl }) => {
-  const [first, second] = syntheticNights({ seed: 7, nights: 2 })._unsafeUnwrap().nights;
+  const [first, second] = syntheticNights({ seed: 7, nights: 2 }).nights;
 
   if (first === undefined || second === undefined) {
     throw new Error("expected two nights");
@@ -29,7 +29,7 @@ test("builds rows with exactly the columns of each derived table", async ({ data
   const { rows } = synthesize([first, raised], zone, {
     patient: Patient.Child,
     arrivedAt: Temporal.Instant.from("2030-03-01T12:00:00Z"),
-  })._unsafeUnwrap();
+  });
 
   const client = new pg.Client(databaseUrl);
   await client.connect();

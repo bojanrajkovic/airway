@@ -20,12 +20,12 @@ export async function prepareCpapData(
   databaseUrl: string,
   options: SyntheticOptions,
 ): Promise<Prepared> {
-  const model = syntheticNights(options)._unsafeUnwrap();
+  const model = syntheticNights(options);
   const arrivedAt = Temporal.Now.instant();
   const { files, rows } = synthesize(model.nights, model.zone, {
     patient: Patient.Child,
     arrivedAt,
-  })._unsafeUnwrap();
+  });
   const folder = await mkdtemp(join(tmpdir(), "airway-cpap-"));
 
   for (const { path, bytes } of files) {

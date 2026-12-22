@@ -3,9 +3,9 @@ import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { isOneOf, valuesOf } from "@airway/contract/enum";
-import { EdgeCaseName } from "./cases.ts";
+import { EdgeCaseError, EdgeCaseName } from "./cases.ts";
 import { cpapData } from "./cpap-data.ts";
-import { syntheticNights } from "./model.ts";
+import { syntheticNights, type Synthetic, type SyntheticOptions } from "./model.ts";
 import { Patient } from "./patients.ts";
 
 const USAGE =
@@ -65,6 +65,20 @@ async function isEmpty(dir: string): Promise<boolean> {
   }
 }
 
+function build(options: SyntheticOptions): Synthetic {
+  try {
+    return syntheticNights(options);
+  } catch (error) {
+    if (error instanceof EdgeCaseError) {
+      return fail(
+        `Couldn't build the ${error.caseName} nights, because ${error.zone} doesn't observe daylight saving time.`,
+      );
+    }
+
+    throw error;
+  }
+}
+
 const { values } = parseArgs({
   options: {
     out: { type: "string" },
@@ -80,7 +94,7 @@ const out = values.out ?? fail("--out is required.");
 const patient = isPatient(values.patient)
   ? values.patient
   : fail("--patient must be child or adult.");
-const model = syntheticNights({
+const { nights, zone } = build({
   seed: wholeNumber("seed", values.seed, 0),
   nights: wholeNumber("nights", values.nights, 1),
   patient,
@@ -88,26 +102,13 @@ const model = syntheticNights({
   zone: timeZone(values["time-zone"]),
 });
 
-if (model.isErr()) {
-  fail(
-    `Couldn't build the ${model.error.name} nights, because ${model.error.zone} doesn't observe daylight saving time.`,
-  );
-}
-
-const { nights, zone } = model.value;
 const dir = resolve(out);
 
 if (!(await isEmpty(dir))) {
   fail(`${dir} isn't empty. Pick a new folder, so synthetic files never mix with real ones.`);
 }
 
-const files = cpapData(nights, zone);
-
-if (files.isErr()) {
-  fail(`Couldn't write the folder: ${files.error.kind}.`);
-}
-
-for (const { path, bytes } of files.value) {
+for (const { path, bytes } of cpapData(nights, zone)) {
   const target = join(dir, path);
 
   await mkdir(dirname(target), { recursive: true });

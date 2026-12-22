@@ -19,8 +19,8 @@ beforeEach(() => {
 
 describe("SampleReader.read", () => {
   it("records the night, file count, and row count on a SampleReader.read span", async () => {
-    const { nights, zone } = syntheticNights({ seed: 7, nights: 1 })._unsafeUnwrap();
-    const files = cpapData(nights, zone)._unsafeUnwrap();
+    const { nights, zone } = syntheticNights({ seed: 7, nights: 1 });
+    const files = cpapData(nights, zone);
     const [day] = usedDays(files);
 
     if (day === undefined) {

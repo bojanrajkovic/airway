@@ -30,16 +30,10 @@ These details are the same on every AirSense 10. They come from the headers of r
 
 ## Synthetic nights
 
-`syntheticNights({ seed, nights, start, patient, zone, cases })` in `@airway/synthetic/model` builds the nights that every other function on this page writes from. It returns the nights and their zone in a neverthrow `Result`, or an error when a named edge case can't be built, such as a DST case in a zone without daylight saving time. The same options always produce the same nights. All randomness comes from d3-random distributions that share one seeded generator.
+`syntheticNights({ seed, nights, start, patient, zone, cases })` in `@airway/synthetic/model` builds the nights that every other function on this page writes from. It returns the nights and their zone. For a daylight saving time (DST) case in a zone that doesn't observe DST, it throws an `EdgeCaseError`. The same options always produce the same nights. All randomness comes from d3-random distributions that share one seeded generator.
 
 ```ts
-const model = syntheticNights({ seed: 7, nights: 30 });
-
-if (model.isErr()) {
-  throw new Error(`can't build the nights: ${model.error.kind}`);
-}
-
-const { nights, zone } = model.value;
+const { nights, zone } = syntheticNights({ seed: 7, nights: 30 });
 // nights[0].night is 2030-01-07; nights[0].str["AHI"] is the machine's AHI for it.
 // zone is America/Chicago, so the files' device clock runs at -06:00.
 ```
@@ -87,7 +81,7 @@ const { nights, zone } = syntheticNights({
   seed: 7,
   nights: 0,
   cases: ["noon-edge"],
-})._unsafeUnwrap();
+});
 ```
 
 A case generates ordinary nights with `randomNight`, or sets a night's mask-on periods and BRP file times by hand through `nightFromLayout`. With `randomEvents`, `nightFromLayout` adds the model's own events and pauses inside the segments, and `extraEvents` go wherever the case puts them. The model then generates the pauses, 2 s series, and STR.edf values as it does for any night, so they match the layout.
@@ -106,7 +100,7 @@ A case generates ordinary nights with `randomNight`, or sets a night's mask-on p
 | `fall-back` | A night from 21:00 across the zone's next fall-back, so 01:00 happens twice. |
 | `spring-forward` | A night from 21:00 across the zone's next spring-forward, so there's no 02:00. |
 
-`'all'` leaves out `fall-back` and `spring-forward`, because their dates depend on the time zone. A caller must request them by name. Each DST case calls Temporal's `getTimeZoneTransition` to find the zone's next transition after the first night, and returns a `no_dst_transition` error if the zone doesn't observe daylight saving time. Unit tests that bucket or format times request these cases.
+`'all'` leaves out `fall-back` and `spring-forward`, because their dates depend on the time zone. A caller must request them by name. Each DST case calls Temporal's `getTimeZoneTransition` to find the zone's next transition after the first night, and throws an `EdgeCaseError` if the zone doesn't observe DST. Unit tests that bucket or format times request these cases.
 
 ## The 25 Hz waveform
 
@@ -152,14 +146,8 @@ DATALOG/
 `synthesize(nights, zone, { patient, arrivedAt })` in `@airway/synthetic/synthesize` returns the CPAP data folder and the rows that ingest should derive from it, as one list per derived table. Both come from the same nights, so a test that edits a night gets files and rows that agree. The row types live in `@airway/derived/rows`, and ingest writes the same shapes.
 
 ```ts
-const { nights, zone } = syntheticNights({ seed: 7, nights: 10 })._unsafeUnwrap();
-const result = synthesize(nights, zone, { patient: "child", arrivedAt });
-
-if (result.isErr()) {
-  throw new Error(`can't synthesize: ${result.error.kind}`);
-}
-
-const { files, rows } = result.value;
+const { nights, zone } = syntheticNights({ seed: 7, nights: 10 });
+const { files, rows } = synthesize(nights, zone, { patient: "child", arrivedAt });
 // rows.nights[0].ahi_check is "match"; rows.samples holds one row per 2 s.
 ```
 
@@ -194,9 +182,9 @@ Ingesting `synthesize`'s files must produce its rows. The comparison skips `ctim
 
 ```ts
 test("counts a night with 12 mask-on periods", async ({ databaseUrl }) => {
-  const { nights, zone } = syntheticNights({ seed: 3, nights: 60 })._unsafeUnwrap();
+  const { nights, zone } = syntheticNights({ seed: 3, nights: 60 });
   const busy = nights.filter((night) => night.periods.length > 10);
-  const { rows } = synthesize(busy, zone, { patient: "child", arrivedAt })._unsafeUnwrap();
+  const { rows } = synthesize(busy, zone, { patient: "child", arrivedAt });
   const client = new pg.Client(databaseUrl);
   await client.connect();
 
@@ -248,6 +236,6 @@ A `read` or `skip` verdict includes `records`, the record count computed from th
 
 The header's start time is a zoneless `Temporal.PlainDateTime` on the device's clock. The writer pads header text fields with spaces to their length in bytes, because a character can take more than one byte: `°C` takes 3 bytes in UTF-8. The record count comes from the data, so a file's size is always its header plus its records.
 
-Both functions return a `Result`. The errors name the signal or field at fault: a missing signal, a signal that doesn't fill a whole number of records, `NaN` where -1 is a real value, signals with different record counts, text too long for its field, or an annotation too long for its record.
+Both functions throw an `EdfWriteError` when header text is too long for its field. `writeSignals` also throws when a signal doesn't fill a whole number of records, or when signals have different record counts. The error's `reason` includes the signal, field, or annotation that caused it.
 
 The writer's tests read each file back with `@airway/edf`'s reader. They also check the main header's byte offsets, the stored int16 values, and each record's checksum against the raw bytes. The reader's own tests build their bytes from literal text without the writer.

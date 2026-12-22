@@ -3,12 +3,12 @@ import { AIRSENSE, step, type EdfFileType } from "@airway/edf/airsense";
 import { syntheticNights, type NightStrLabel, type SyntheticNight } from "../src/model.ts";
 import { Patient } from "../src/patients.ts";
 
-const { nights } = syntheticNights({ seed: 7, nights: 30 })._unsafeUnwrap();
+const { nights } = syntheticNights({ seed: 7, nights: 30 });
 const { nights: adults } = syntheticNights({
   seed: 7,
   nights: 30,
   patient: Patient.Adult,
-})._unsafeUnwrap();
+});
 
 const seconds = (from: Temporal.Instant, to: Temporal.Instant): number =>
   from.until(to).total("seconds");
@@ -36,8 +36,8 @@ const median = (values: readonly number[]): number => {
 
 describe("syntheticNights", () => {
   it("returns the same nights for the same seed and different nights for a different seed", () => {
-    expect(syntheticNights({ seed: 7, nights: 30 })._unsafeUnwrap().nights).toEqual(nights);
-    expect(syntheticNights({ seed: 8, nights: 30 })._unsafeUnwrap().nights).not.toEqual(nights);
+    expect(syntheticNights({ seed: 7, nights: 30 }).nights).toEqual(nights);
+    expect(syntheticNights({ seed: 8, nights: 30 }).nights).not.toEqual(nights);
   });
 
   it("starts each night's EVE file 3 to 35 s before the night's first segment", () => {
@@ -156,12 +156,12 @@ describe("syntheticNights", () => {
   });
 
   describe("mask-on periods", () => {
-    const children = syntheticNights({ seed: 3, nights: 120 })._unsafeUnwrap().nights;
+    const children = syntheticNights({ seed: 3, nights: 120 }).nights;
     const grownUps = syntheticNights({
       seed: 3,
       nights: 120,
       patient: Patient.Adult,
-    })._unsafeUnwrap().nights;
+    }).nights;
 
     // Returns the seconds between consecutive BRP files inside each period.
     const gaps = (list: SyntheticNight[]): number[] =>
@@ -217,7 +217,7 @@ describe("syntheticNights", () => {
     it("ends every night by 11:00 on the device clock", () => {
       // Seed 1's 31st night ends near the deadline. The device clock runs at Chicago's winter
       // offset, UTC-6.
-      const { nights: late } = syntheticNights({ seed: 1, nights: 31 })._unsafeUnwrap();
+      const { nights: late } = syntheticNights({ seed: 1, nights: 31 });
 
       for (const night of [...children, ...grownUps, ...late]) {
         const last = night.periods.at(-1)?.off;

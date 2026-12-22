@@ -21,8 +21,8 @@ function damagedNight(): SegmentInputs {
     seed: 7,
     nights: 0,
     cases: [EdgeCaseName.DamagedFiles],
-  })._unsafeUnwrap();
-  const files = cpapData(nights, zone)._unsafeUnwrap();
+  });
+  const files = cpapData(nights, zone);
   const bytes = files.find(({ path }) => path === "STR.edf")?.bytes ?? new Uint8Array();
   const day = readStr(bytes).days.find((record) => record.used);
 

@@ -1,17 +1,7 @@
-import { err, Result } from "neverthrow";
 import { toDeviceTime } from "@airway/contract/clock";
 import { EVENT_LABELS } from "@airway/contract/derived/values";
 import { AIRSENSE, dataSignals, PLD_SAMPLE_SECONDS, type DataLabel } from "@airway/edf/airsense";
-import { EdfFormatError, readHeader, type EdfFormatReason } from "@airway/edf/header";
-import type { FileSizeCheck } from "@airway/edf/size";
-import {
-  EdfWriteError,
-  samplesFor,
-  writeAnnotations,
-  writeSignals,
-  type EdfWriteReason,
-  type PerFileHeader,
-} from "@airway/edf/write";
+import { samplesFor, writeAnnotations, writeSignals, type PerFileHeader } from "@airway/edf/write";
 import {
   isNightStrLabel,
   type EventFile,
@@ -35,17 +25,6 @@ export type NightFile = {
   bytes: Uint8Array;
   segment: number | null;
 };
-
-export type SyntheticFileError = EdfWriteReason | EdfFormatReason | { kind: "no_nights" };
-
-// Returns `error.reason` when `error` is an `EdfWriteError`, and rethrows any other error.
-function writeReason(error: unknown): EdfWriteReason {
-  if (error instanceof EdfWriteError) {
-    return error.reason;
-  }
-
-  throw error;
-}
 
 /**
  * Returns the duration that the machine writes to EVE for `event`. The machine times only apneas,
@@ -79,13 +58,7 @@ const missing = (length: number): Float64Array => new Float64Array(length).fill(
  * `withCsl`. Each start time is on the device clock. Like the machine, this function writes each
  * event's end as its EVE onset.
  */
-export const nightFiles = (
-  night: SyntheticNight,
-  zone: string,
-): Result<NightFile[], SyntheticFileError> =>
-  Result.fromThrowable(() => writeNight(night, zone), writeReason)();
-
-function writeNight(night: SyntheticNight, zone: string): NightFile[] {
+export function nightFiles(night: SyntheticNight, zone: string): NightFile[] {
   const segmentFiles = night.segments.flatMap((segment, i): NightFile[] => {
     const start = toDeviceTime(segment.start, zone);
     const pldSadStart = start.add({ seconds: PLD_LAG_SECONDS });
@@ -232,19 +205,6 @@ function applyDamage(bytes: Uint8Array, damage: FileDamage): Uint8Array {
   }
 }
 
-/** Parses a written file's header as ingest does, and returns the header's size check. */
-export const sizeCheck = (file: NightFile): Result<FileSizeCheck, EdfFormatReason> =>
-  Result.fromThrowable(
-    () => readHeader(file.bytes).size,
-    (error) => {
-      if (error instanceof EdfFormatError) {
-        return error.reason;
-      }
-
-      throw error;
-    },
-  )();
-
 const SLOTS = 10;
 const EPOCH = Temporal.PlainDate.from("1970-01-01");
 
@@ -274,18 +234,16 @@ export function maskSlots(night: SyntheticNight, zone: string): MaskSlots {
 /**
  * Returns STR.edf with one record for every day from the earliest night to the latest. The nights can
  * come in any order. A day without a night is unused, and every value except its Date is -1. MaskOn and MaskOff are
- * minutes since noon on the device's clock, for up to 10 periods; unused slots are -1.
+ * minutes since noon on the device's clock, for up to 10 periods; unused slots are -1. Throws an error
+ * for an empty list of nights.
  */
-export function strFile(
-  nights: readonly SyntheticNight[],
-  zone: string,
-): Result<Uint8Array, SyntheticFileError> {
+export function strFile(nights: readonly SyntheticNight[], zone: string): Uint8Array {
   const sorted = [...nights].sort((a, b) => Temporal.PlainDate.compare(a.night, b.night));
   const [first] = sorted;
   const last = sorted.at(-1);
 
   if (first === undefined || last === undefined) {
-    return err({ kind: "no_nights" });
+    throw new Error("STR.edf needs at least one night");
   }
 
   const days = first.night.until(last.night).days + 1;
@@ -320,8 +278,5 @@ export function strFile(
     }
   }
 
-  return Result.fromThrowable(
-    () => writeSignals(AIRSENSE.str, header(first.night.toPlainDateTime("12:00")), values),
-    writeReason,
-  )();
+  return writeSignals(AIRSENSE.str, header(first.night.toPlainDateTime("12:00")), values);
 }

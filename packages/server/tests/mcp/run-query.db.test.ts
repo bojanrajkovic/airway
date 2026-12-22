@@ -16,8 +16,8 @@ const { nights } = syntheticNights({
   nights: 2,
   start: Temporal.PlainDate.from("2030-01-30"),
   zone: ZONE,
-})._unsafeUnwrap();
-const { rows } = synthesize(nights, ZONE, { patient: Patient.Child, arrivedAt })._unsafeUnwrap();
+});
+const { rows } = synthesize(nights, ZONE, { patient: Patient.Child, arrivedAt });
 
 test(
   "run_query returns one row per night with both links and records the run as an agent's",

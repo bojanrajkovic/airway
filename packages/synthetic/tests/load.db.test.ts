@@ -26,7 +26,7 @@ async function load(
   nights: readonly SyntheticNight[],
   schema: "derived" | "derived_next",
 ): Promise<void> {
-  const { rows } = synthesize(nights, zone, { patient: Patient.Child, arrivedAt })._unsafeUnwrap();
+  const { rows } = synthesize(nights, zone, { patient: Patient.Child, arrivedAt });
 
   await withClient(url, async (client) => {
     // The file's tests share one database, so each load replaces the schema.
@@ -45,7 +45,7 @@ test(
   // Building and loading 30 nights can take longer than Vitest's default timeout.
   { timeout: 30_000 },
   async ({ databaseUrl }) => {
-    const { nights } = syntheticNights({ seed: 7, nights: 30 })._unsafeUnwrap();
+    const { nights } = syntheticNights({ seed: 7, nights: 30 });
 
     await load(databaseUrl, nights, "derived");
 
@@ -84,7 +84,7 @@ test(
 );
 
 test("loads only a daily_usage row for a night with no segments", async ({ databaseUrl }) => {
-  const [first, second, third] = syntheticNights({ seed: 7, nights: 3 })._unsafeUnwrap().nights;
+  const [first, second, third] = syntheticNights({ seed: 7, nights: 3 }).nights;
 
   if (first === undefined || second === undefined || third === undefined) {
     throw new Error("expected three nights");

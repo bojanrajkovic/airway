@@ -6,12 +6,12 @@ import { DEVICE } from "../src/files.ts";
 import { syntheticNights, type SyntheticNight } from "../src/model.ts";
 
 const zone = "America/New_York";
-const { nights } = syntheticNights({ seed: 7, nights: 3 })._unsafeUnwrap();
+const { nights } = syntheticNights({ seed: 7, nights: 3 });
 
 // Builds a new `folder` from `nights` for every test that takes `folder`.
 const test = base.extend<{ folder: CpapFile[] }>({
   folder: async ({}, use) => {
-    await use(cpapData(nights, zone)._unsafeUnwrap());
+    await use(cpapData(nights, zone));
   },
 });
 
@@ -149,7 +149,7 @@ describe("cpapData", () => {
     const empty: CpapFile[] = cpapData(
       [...(first === undefined ? [] : [{ ...first, segments: [], eventFiles: [] }]), ...rest],
       zone,
-    )._unsafeUnwrap();
+    );
 
     expect(
       empty.some((file) => first !== undefined && file.path.startsWith(nightFolder(first))),

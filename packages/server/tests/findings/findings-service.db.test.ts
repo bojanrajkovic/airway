@@ -30,8 +30,8 @@ const { nights } = syntheticNights({
   nights: 3,
   start: START,
   zone: ZONE,
-})._unsafeUnwrap();
-const { rows } = synthesize(nights, ZONE, { patient: Patient.Child, arrivedAt })._unsafeUnwrap();
+});
+const { rows } = synthesize(nights, ZONE, { patient: Patient.Child, arrivedAt });
 // Noon in New York on the day after the third night, so that night is last night.
 const NOW = LAST.add({ days: 1 })
   .toZonedDateTime({ timeZone: ZONE, plainTime: "12:00" })
