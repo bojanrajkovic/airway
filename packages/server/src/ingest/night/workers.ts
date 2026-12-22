@@ -8,15 +8,9 @@ import type { Config } from "../../config.ts";
 import type { Logger } from "../../logger.ts";
 import { HistogramMetric, type Outcome } from "../../metrics.ts";
 import { currentSpan, currentTraceparent, Traced } from "../../telemetry.ts";
-import {
-  decodeNight,
-  encodeTask,
-  type ComputeNightError,
-  type NightResult,
-  type NightWire,
-} from "./night.ts";
-import type { WorkerData, WorkerMessage } from "./night-worker.ts";
+import type { ComputeNightError, NightResult } from "./night.ts";
 import type { NightFiles } from "./segments.ts";
+import { decodeNight, type NightWire, type WorkerConfig, type WorkerMessage } from "./wire.ts";
 
 /** The reason that /readyz reports until the warm-up succeeds. */
 export type NightWorkersNotReady = { kind: "night_workers_not_ready" };
@@ -27,11 +21,9 @@ const workerFailed = (cause: unknown): ComputeNightError => ({ kind: "worker_fai
 
 /**
  * Computes nights in a pool of up to `config.ingestWorkers` threads, each of which runs the worker
- * at `filename`.
- * The pool sends the whole config to each worker. Workers wait for tasks with `Atomics.waitAsync`,
- * because a blocking wait would freeze an idle worker's event loop and stop its telemetry from
- * exporting. The pool lowers their priority, so the main thread's requests run first when the CPUs
- * are busy.
+ * at `filename`. Workers wait for tasks with `Atomics.waitAsync`, because a blocking wait would
+ * freeze an idle worker's event loop and stop its telemetry from exporting. The pool lowers their
+ * priority, so the main thread's requests run first when the CPUs are busy.
  */
 export class NightWorkers implements AsyncDisposable {
   private readonly log: Logger;
@@ -51,7 +43,7 @@ export class NightWorkers implements AsyncDisposable {
   private warm = false;
 
   constructor(
-    private readonly config: Config,
+    private readonly config: WorkerConfig & Pick<Config, "ingestWorkers">,
     logger: Logger,
     private readonly filename: string,
   ) {
@@ -65,7 +57,7 @@ export class NightWorkers implements AsyncDisposable {
 
   /** Starts the first worker thread. */
   start(): void {
-    const workerData: WorkerData = { config: transformer.serialize(this.config) };
+    const { cpapDataPath, patient, logLevel } = this.config;
     const workers: Workers = new Piscina({
       filename: this.filename,
       minThreads: 1,
@@ -76,7 +68,11 @@ export class NightWorkers implements AsyncDisposable {
       idleTimeout: 60_000,
       atomics: "async",
       niceIncrement: 10,
-      workerData,
+      workerData: transformer.serialize({
+        cpapDataPath,
+        patient,
+        logLevel,
+      } satisfies WorkerConfig),
     });
     // piscina emits `error` when a worker fails outside a task, for example when it can't load. An
     // `error` event with no listener throws and stops the server.
@@ -111,7 +107,7 @@ export class NightWorkers implements AsyncDisposable {
     const started = performance.now();
     const message: WorkerMessage = {
       kind: "night",
-      task: encodeTask(task),
+      task: transformer.serialize(task),
       traceparent: currentTraceparent(),
     };
 

@@ -357,7 +357,7 @@ flowchart LR
 
 If a step fails, `NightComputation.compute` returns that step's `EdfFileError`, which includes the failing file's path.
 
-Structured cloning can't copy Temporal values, so `encodeTask` and `encodeNight` serialize them with contract's superjson `transformer`. `encodeTask` serializes the whole task. `encodeNight` serializes everything in the result except the sample and breath blocks. On the receiving thread, `decodeTask` and `decodeNight` rebuild each Temporal value.
+Structured cloning can't copy Temporal values, so the sending thread serializes the config, tasks, and results with contract's superjson `transformer`. `encodeNight` serializes everything in a result except the sample and breath blocks.
 
 Structured cloning copies the blocks' typed arrays directly. `encodeNight` lists the arrays' buffers, so the sender can transfer the buffers instead of copying them. An error contains only plain values and `Error` objects, so structured cloning copies it directly. When the error's `cause` is an `Error`, structured cloning preserves that `Error`'s message and stack. `decodeNight` converts a `NightWire` back into a `Result`.
 
@@ -369,14 +369,14 @@ Structured cloning copies the blocks' typed arrays directly. `encodeNight` lists
 sequenceDiagram
   participant Main as main thread
   participant Worker as worker thread
-  Main->>Main: NightWorkers.compute span, encodeTask, traceparent
+  Main->>Main: NightWorkers.compute span, serialized task, traceparent
   Main->>Worker: { kind: night, task, traceparent }
   Worker->>Worker: computeNight span, NightComputation.compute
   Worker-->>Main: encodeNight result, buffers transferred
   Main->>Main: decodeNight, record metrics
 ```
 
-- `NightWorkers` starts one thread immediately and adds threads, up to `AIRWAY_INGEST_WORKERS`, when tasks are waiting. A thread beyond the first stops after it has been idle for 60 s. With its default idle timeout of 0, piscina would stop that thread as soon as the thread went idle, and then start another for the next task. Each new thread loads the worker bundle and the telemetry preload again. Each worker deserializes its config from `workerData` and builds its logger and its `NightComputation` once.
+- `NightWorkers` starts one thread immediately and adds threads, up to `AIRWAY_INGEST_WORKERS`, when tasks are waiting. A thread beyond the first stops after it has been idle for 60 s. With its default idle timeout of 0, piscina would stop that thread as soon as the thread went idle, and then start another for the next task. Each new thread loads the worker bundle and the telemetry preload again. In `workerData`, `NightWorkers` sends each worker only the config fields that the worker reads. Each worker builds its logger and its `NightComputation` once, from those fields.
 - After the server starts the first thread, it runs a warm-up task, which checks that a worker can load the bundled `dist/night-worker.js`. `/readyz` returns 503 with `night_workers_not_ready` until a worker returns `"ready"` for the warm-up.
 - Each worker logs through its own root logger, which binds `thread` to the worker's thread ID. Each module in the worker adds its own `module` field, as it does on the main thread.
 - Workers wait for tasks with `Atomics.waitAsync` (`atomics: "async"`). A blocking wait would freeze an idle worker's event loop and stop its telemetry from exporting.

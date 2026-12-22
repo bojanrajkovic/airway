@@ -36,12 +36,13 @@ flowchart TD
   night & ingest --> ready
   ready --> app
   subgraph worker["each worker thread"]
-    wcore["CoreModule"] --> compute["NightComputation"]
+    wlogger["logger"] --> compute["NightComputation"]
+    wfolder["CpapFolder"] --> compute
   end
   night -. "night task" .-> compute
 ```
 
-`Server` builds these modules in its constructor. A solid arrow means "is passed to". The dotted arrow is the night task that `NightWorkers` sends to a worker thread, which builds its own `CoreModule`.
+`Server` builds these modules in its constructor. A solid arrow means "is passed to". The dotted arrow is the night task that `NightWorkers` sends to a worker thread. Each worker thread builds its own logger and `CpapFolder`.
 
 `start()` starts the night workers, the HTTP listener, the notes migrations, and ingest, in that order. `/healthz` returns 200 as soon as the listener starts. `/readyz` returns 503 until every [readiness](#readiness) check passes. On SIGTERM or SIGINT, `main.ts` disposes the server, which shuts down in this order:
 
