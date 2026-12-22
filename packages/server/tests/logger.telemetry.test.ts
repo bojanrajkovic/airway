@@ -1,8 +1,6 @@
 import { Writable } from "node:stream";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { trace } from "@opentelemetry/api";
-import { DrizzleQueryError } from "drizzle-orm/errors";
-import { DatabaseError } from "pg";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { LogLevel } from "../src/config.ts";
@@ -33,38 +31,6 @@ describe("createLogger", () => {
       expect(line["trace_id"]).toBe(span.spanContext().traceId);
       expect(line["span_id"]).toBe(span.spanContext().spanId);
       span.end();
-    });
-  });
-
-  it("logs a failed statement without the row's values", () => {
-    const cause = Object.assign(new DatabaseError("violates a check constraint", 0, "error"), {
-      code: "23514",
-      constraint: "notes_body",
-      detail: "Failing row contains (synthetic body).",
-    });
-    const failure = new DrizzleQueryError("insert into notes", ["synthetic body"], cause);
-
-    expect(
-      logLine((log) => {
-        log.error({ failure }, "failed");
-      })["failure"],
-    ).toEqual({
-      name: "error",
-      code: "23514",
-      constraint: "notes_body",
-      message: "violates a check constraint",
-    });
-  });
-
-  it("logs only the name of a failure that didn't come from Postgres", () => {
-    const failure = new TypeError("synthetic body");
-
-    expect(
-      logLine((log) => {
-        log.error({ failure }, "failed");
-      })["failure"],
-    ).toEqual({
-      name: "TypeError",
     });
   });
 });

@@ -16,7 +16,6 @@ import { NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { Granularity } from "@airway/contract/registry/define";
 import { desc, eq } from "drizzle-orm";
-import { DrizzleQueryError } from "drizzle-orm/errors";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
 import {
@@ -27,6 +26,7 @@ import {
   ATTR_AIRWAY_FINDING_TRUNCATED,
   ATTR_AIRWAY_NOTE_ID,
 } from "../attributes.ts";
+import { databaseFailure, driverError } from "../db/failure.ts";
 import type { LinkError, LinkStore } from "../links/link-store.ts";
 import type { Logger } from "../logger.ts";
 import { noteRow } from "../notes/notes-service.ts";
@@ -107,17 +107,17 @@ export class FindingsService {
     logger: Logger,
     private readonly channel: Channel,
   ) {
-    this.log = logger.child({ module: "FindingsService" });
+    this.log = logger.child(
+      { module: "FindingsService" },
+      { serializers: { failure: databaseFailure } },
+    );
   }
 
   private attempt<T>(work: Promise<T>): ResultAsync<T, FindingError> {
     return ResultAsync.fromPromise(work, (error): FindingError => {
       this.log.error({ failure: error }, "findings statement failed");
 
-      return {
-        kind: "unavailable",
-        cause: error instanceof DrizzleQueryError ? error.cause : error,
-      };
+      return { kind: "unavailable", cause: driverError(error) };
     });
   }
 

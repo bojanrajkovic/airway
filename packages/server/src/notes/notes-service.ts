@@ -7,7 +7,6 @@ import type { AddNote, ListNotes, UpdateNote } from "@airway/contract/notes/api"
 import { notes } from "@airway/contract/notes/schema";
 import { DatePrecision, NoteCategory } from "@airway/contract/notes/values";
 import { and, desc, eq, isNull, lte, sql, type SQL } from "drizzle-orm";
-import { DrizzleQueryError } from "drizzle-orm/errors";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { err, ok, ResultAsync, type Result } from "neverthrow";
 import { DatabaseError } from "pg";
@@ -17,6 +16,7 @@ import {
   ATTR_AIRWAY_NOTE_CATEGORY,
   ATTR_AIRWAY_NOTE_ID,
 } from "../attributes.ts";
+import { databaseFailure, driverError } from "../db/failure.ts";
 import type { Logger } from "../logger.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 
@@ -134,7 +134,10 @@ export class NotesService {
     private readonly publicUrl: URL,
     logger: Logger,
   ) {
-    this.log = logger.child({ module: "NotesService" });
+    this.log = logger.child(
+      { module: "NotesService" },
+      { serializers: { failure: databaseFailure } },
+    );
   }
 
   /** Returns the URL that opens the note in the web app. */
@@ -148,7 +151,7 @@ export class NotesService {
    */
   private attempt<T>(work: Promise<T>): ResultAsync<T, NoteError> {
     return ResultAsync.fromPromise(work, (error): NoteError => {
-      const cause = error instanceof DrizzleQueryError ? error.cause : error;
+      const cause = driverError(error);
 
       if (
         cause instanceof DatabaseError &&
