@@ -6,15 +6,13 @@ import { Channel, type Author } from "@airway/contract/author";
 import { DatePrecision, NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import { RuleSet } from "@airway/contract/profile";
 import { TRPCError } from "@trpc/server";
-import { Hono } from "hono";
 import { errAsync, okAsync, type ResultAsync } from "neverthrow";
 import { describe, expect, it } from "vitest";
 import type { FindingError } from "../../src/findings/findings-service.ts";
 import type { RunServiceError } from "../../src/history/run-service.ts";
 import type { NoteError } from "../../src/notes/notes-service.ts";
 import type { NightError } from "../../src/waveform/waveform-service.ts";
-import type { AuthorEnv } from "../../src/auth/middleware.ts";
-import { createContext, type ApiServices } from "../../src/trpc/context.ts";
+import type { ApiServices } from "../../src/trpc/context.ts";
 import { appRouter } from "../../src/trpc/router.ts";
 import { testCore } from "../support/core.ts";
 
@@ -82,7 +80,6 @@ const AUTHOR: Author = { email: "sam@example.test", name: "Sam", channel: Channe
 type Harness = {
   caller: ReturnType<typeof appRouter.createCaller>;
   calls: string[];
-  services: ApiServices;
 };
 
 /** Returns a router caller for a web author, with services that record each call. When `fail` is set, every service returns `fail` as its error. */
@@ -142,7 +139,7 @@ function harness(fail?: RunServiceError | NoteError | FindingError | NightError)
     status: { read: () => answer("status.read", STATUS) },
     findings: {
       get: () => answer("findings.get", FINDING),
-      runNow: () => answer(`findings.runNow on ${AUTHOR.channel}`, SNAPSHOT),
+      runNow: () => answer("findings.runNow", SNAPSHOT),
     },
   };
   const caller = appRouter.createCaller({
@@ -152,7 +149,7 @@ function harness(fail?: RunServiceError | NoteError | FindingError | NightError)
     log: testCore().logger,
   });
 
-  return { caller, calls, services };
+  return { caller, calls };
 }
 
 /** Returns the tRPC error that a call rejects with. */
@@ -349,12 +346,12 @@ describe("the waveform router", () => {
 });
 
 describe("the findings router", () => {
-  it("calls the findings service and runs the query on the caller's channel", async () => {
+  it("calls the findings service", async () => {
     const { caller, calls } = harness();
 
     expect(await caller.findings.get({ id: 7 })).toEqual(FINDING);
     expect(await caller.findings.runNow({ id: 7 })).toEqual(SNAPSHOT);
-    expect(calls).toEqual(["findings.get", "findings.runNow on web"]);
+    expect(calls).toEqual(["findings.get", "findings.runNow"]);
   });
 
   it.each<[FindingError, string]>([
@@ -368,28 +365,4 @@ describe("the findings router", () => {
     expect((await failure(caller.findings.get({ id: 7 }))).code).toBe(code);
     expect((await failure(caller.findings.runNow({ id: 7 }))).code).toBe(code);
   });
-});
-
-describe("createContext", () => {
-  it.each([Channel.Web, Channel.Mcp])(
-    "picks the services for an author on the %s channel",
-    async (channel) => {
-      const services = { [Channel.Web]: harness().services, [Channel.Mcp]: harness().services };
-      let picked: ApiServices | undefined = undefined;
-      const app = new Hono<AuthorEnv>()
-        .use(async (c, next) => {
-          c.set("author", { ...AUTHOR, channel });
-          await next();
-        })
-        .get("/", (c) => {
-          picked = createContext(testCore().logger, services, c).services;
-
-          return c.body(null);
-        });
-
-      await app.request("/");
-
-      expect(picked).toBe(services[channel]);
-    },
-  );
 });

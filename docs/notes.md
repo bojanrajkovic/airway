@@ -135,7 +135,7 @@ flowchart TD
   code[Short code] --> resolve{links.resolve}
   resolve -->|no such code| missing[not_found]
   resolve -->|SQL statement| invalid[invalid]
-  resolve -->|builder query| run[Run the query on the author's pool]
+  resolve -->|builder query| run[Run the query on the channel's pool]
   run --> pin["Replace the range with the nights that the run read, and shorten that query"]
   pin --> write[One transaction: the note, the finding, the snapshot]
 ```
@@ -153,7 +153,7 @@ flowchart TD
 
 `get` returns `not_found` for a note in another category. It still returns a deleted finding, with `deletedAt` set on its note. `save` writes a finding with its first snapshot, so `Finding.snapshots` always has at least one.
 
-`runNow` runs the finding's query on the caller's pool and returns a snapshot with the current `derived_version` and time. It doesn't save the result, so a finding keeps the rows that its text describes.
+The web app calls `runNow`, which runs the finding's query on the `api` pool and returns a snapshot with the current `derived_version` and time. It doesn't save the result, so a finding keeps the rows that its text describes.
 
 Each method runs in a span named after it, such as `FindingsService.save`, and sets the note's ID as an attribute. `save` and `runNow` also set the row count, `truncated`, and `derived_version`.
 

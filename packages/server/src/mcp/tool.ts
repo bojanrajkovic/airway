@@ -37,7 +37,7 @@ export const INTERNAL_ERROR: ToolError = {
   message: "airway couldn't complete the call. Try again later.",
 };
 
-/** Holds one channel's copy of the services that tools call. */
+/** Lists the service methods that the tools call. */
 export type ToolServices = {
   runs: Pick<RunService, "runSql" | "runSpec">;
   imported: Pick<ImportedDataService, "read">;

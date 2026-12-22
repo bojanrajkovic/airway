@@ -1,5 +1,4 @@
 // Builds the process's long-lived objects for the server and for the rebuild command.
-import { Channel } from "@airway/contract/author";
 import { serve } from "@hono/node-server";
 import type { Hono } from "hono";
 import type { Config } from "../config.ts";
@@ -10,9 +9,8 @@ import { IngestModule } from "../ingest/module.ts";
 import { NightWorkers } from "../ingest/night/workers.ts";
 import { LinksModule } from "../links/module.ts";
 import { NotesModule } from "../notes/module.ts";
-import { ChannelModule } from "./channel.ts";
+import { McpChannel, WebChannel } from "./channel.ts";
 import { CoreModule } from "./core.ts";
-import { createServices, type Services } from "./services.ts";
 import { ReadinessCheck } from "./startup.ts";
 
 /**
@@ -51,20 +49,18 @@ export class Server implements AsyncDisposable {
       this.db.migrator,
       this.ingest.loop,
     ]);
-    const links = new LinksModule(this.core, this.db);
-    const history = new HistoryModule(this.core, this.db);
-    const notes = new NotesModule(this.core, this.db);
-    const services = (channel: Channel): Services =>
-      createServices(
-        new ChannelModule(this.core, this.db, links, history, channel),
-        links,
-        history,
-        notes,
-      );
+    const shared = {
+      links: new LinksModule(this.core, this.db),
+      history: new HistoryModule(this.core, this.db),
+      notes: new NotesModule(this.core, this.db),
+    };
 
     this.app = createApp(
       this.core,
-      { [Channel.Web]: services(Channel.Web), [Channel.Mcp]: services(Channel.Mcp) },
+      {
+        web: new WebChannel(this.core, this.db, shared),
+        mcp: new McpChannel(this.core, this.db, shared),
+      },
       { webRoot: paths.webRoot, readiness: async () => await readiness.check() },
     );
   }

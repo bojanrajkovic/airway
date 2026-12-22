@@ -2,7 +2,6 @@ import type { Author } from "@airway/contract/author";
 import type { Context } from "hono";
 import type { AuthorEnv } from "../auth/middleware.ts";
 import type { Logger } from "../logger.ts";
-import type { Channel } from "@airway/contract/author";
 import type { FindingsService } from "../findings/findings-service.ts";
 import type { RunService } from "../history/run-service.ts";
 import type { HistoryStore } from "../history/history-store.ts";
@@ -14,8 +13,8 @@ import type { SummaryService } from "../trends/summary-service.ts";
 import type { WaveformService } from "../waveform/waveform-service.ts";
 
 /**
- * Lists the service methods that the procedures call on one channel's services. `createServices`
- * returns objects with these methods, and a router test passes fakes.
+ * Lists the service methods that the procedures call. The server passes a `WebChannel`, and the
+ * router tests pass fakes.
  */
 export type ApiServices = {
   query: Pick<QueryService, "run" | "rows">;
@@ -31,7 +30,7 @@ export type ApiServices = {
 
 /** tRPC passes this to every procedure as `ctx`. */
 export type TrpcContext = {
-  /** Holds the services of the caller's channel. */
+  /** Holds the web channel's services. */
   services: ApiServices;
   /** requireAuthor sets this to the caller before tRPC runs. */
   author: Author;
@@ -41,17 +40,14 @@ export type TrpcContext = {
   log: Logger;
 };
 
-/**
- * Builds the tRPC context for a Hono request that requireAuthor has authenticated, with the services
- * of the caller's channel.
- */
+/** Builds the tRPC context for a Hono request that requireAuthor has authenticated. */
 export function createContext(
   logger: Logger,
-  services: Record<Channel, ApiServices>,
+  services: ApiServices,
   c: Context<AuthorEnv>,
 ): TrpcContext {
   return {
-    services: services[c.var.author.channel],
+    services,
     author: c.var.author,
     signal: c.req.raw.signal,
     log: logger.child({ module: "trpc" }),

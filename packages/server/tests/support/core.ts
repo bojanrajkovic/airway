@@ -1,4 +1,3 @@
-import { Channel } from "@airway/contract/author";
 import { fileURLToPath } from "node:url";
 import type { Hono } from "hono";
 import { pino } from "pino";
@@ -7,13 +6,12 @@ import { errAsync } from "neverthrow";
 import { CpapFolder } from "../../src/cpap-folder.ts";
 import { DbModule } from "../../src/db/module.ts";
 import { HistoryModule } from "../../src/history/module.ts";
-import { createApp, type AppOptions } from "../../src/http/app.ts";
+import { createApp, type AppOptions, type Channels } from "../../src/http/app.ts";
 import type { NightWorkers } from "../../src/ingest/night/workers.ts";
 import { LinksModule } from "../../src/links/module.ts";
 import { NotesModule } from "../../src/notes/module.ts";
-import { ChannelModule } from "../../src/runtime/channel.ts";
+import { McpChannel, WebChannel } from "../../src/runtime/channel.ts";
 import type { CoreModule } from "../../src/runtime/core.ts";
-import { createServices, type Services } from "../../src/runtime/services.ts";
 import type { Readiness } from "../../src/runtime/startup.ts";
 
 const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url));
@@ -82,14 +80,14 @@ export const noNightWorkers: Pick<NightWorkers, "compute"> = {
 };
 
 /** Builds each channel's services from `core` and `db`, as `Server` does. */
-export function testServices(core: TestCore, db: DbModule): Record<Channel, Services> {
-  const links = new LinksModule(core, db);
-  const history = new HistoryModule(core, db);
-  const notes = new NotesModule(core, db);
-  const services = (channel: Channel): Services =>
-    createServices(new ChannelModule(core, db, links, history, channel), links, history, notes);
+export function testServices(core: TestCore, db: DbModule): Channels {
+  const shared = {
+    links: new LinksModule(core, db),
+    history: new HistoryModule(core, db),
+    notes: new NotesModule(core, db),
+  };
 
-  return { [Channel.Web]: services(Channel.Web), [Channel.Mcp]: services(Channel.Mcp) };
+  return { web: new WebChannel(core, db, shared), mcp: new McpChannel(core, db, shared) };
 }
 
 /** Builds the HTTP app from `core`, with the services that `testServices(core, db)` returns. */
