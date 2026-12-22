@@ -1,5 +1,11 @@
+import { FLOW, step } from "@airway/edf/airsense";
 import { hourOfNight, night, seconds, segment, session, ts } from "./columns.ts";
-import { Granularity, metric, signal, type Dataset } from "./define.ts";
+import { Granularity, metric, type Dataset } from "./define.ts";
+import { decimalsForStep } from "./units.ts";
+
+// airway computes `amplitude` and `inspiratory_volume` from the flow signal, so both columns use the
+// flow signal's decimals.
+const flowDecimals = decimalsForStep(step(FLOW));
 
 export const breaths: Dataset = {
   name: "breaths",
@@ -16,7 +22,15 @@ export const breaths: Dataset = {
       seconds,
       "Time from this breath's start to the next breath's start. A pause belongs to the breath before it.",
     ),
-    signal("amplitude", "Peak-to-trough flow over the breath, in the flow signal's unit."),
-    signal("inspiratory_volume", "Air breathed in, summed from the in-breath's flow over time."),
+    metric(
+      "amplitude",
+      { unit: FLOW.unit, decimals: flowDecimals },
+      "Peak-to-trough flow over the breath, in the flow signal's unit.",
+    ),
+    metric(
+      "inspiratory_volume",
+      { unit: "L", decimals: flowDecimals },
+      "Air breathed in, summed from the in-breath's flow over time.",
+    ),
   ],
 };

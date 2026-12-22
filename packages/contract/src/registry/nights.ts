@@ -1,3 +1,4 @@
+import type { AIRSENSE, DataLabel } from "@airway/edf/airsense";
 import { valuesOf } from "../enum.ts";
 import { AhiOutcome } from "../derived/values.ts";
 import { RuleSet } from "../profile.ts";
@@ -30,26 +31,55 @@ const combined = (column: MetricColumn, combine: Combine): NightsMetric => ({
   combine,
 });
 
+type StrLabel = DataLabel<typeof AIRSENSE.str>;
+/** Maps each statistic to the suffix of its STR labels, such as `95` in `Leak.95`. */
+type Suffixes = { p50: "50"; p70: "70"; p95: "95"; max: "Max" };
+/** Resolves to the STR labels of one statistic, such as `Leak.95` and `MaskPress.95` for `p95`. */
+type StatisticLabel<S extends Statistic> = Extract<StrLabel, `${string}.${Suffixes[S]}`>;
+/** Resolves to the prefixes of one statistic's STR labels, such as `Leak` in `Leak.95`. */
+type Prefix<S extends Statistic> =
+  StatisticLabel<S> extends infer L ? (L extends `${infer P}.${Suffixes[S]}` ? P : never) : never;
+
 /**
- * Builds the columns for the machine's nightly statistics of one signal, such as `leak_p50` and
- * `leak_p95`. For a week, each percentile is the median of the nightly values, and the maximum
- * is the highest nightly value.
+ * Builds a column, such as `leak_p95`, for one of the machine's nightly statistics. A percentile's
+ * value for a week is the median of its nightly values, and a maximum's value for a week is the
+ * highest nightly value.
  */
-function machineStatistics(
+const machineStatistic = <S extends Statistic>(
+  label: StatisticLabel<S>,
+  name: string,
+  statistic: S,
+  what: string,
+): NightsMetric =>
+  combined(
+    signal(
+      "str",
+      label,
+      `${name}_${statistic}`,
+      `${STATISTICS[statistic]} ${what} over the night.`,
+    ),
+    statistic === "max" ? Combine.Max : Combine.Median,
+  );
+
+/**
+ * Builds a signal's median, 95th percentile, and maximum columns from the STR labels that start with
+ * `prefix`.
+ */
+const machineStatistics = (
+  prefix: Prefix<"p50"> & Prefix<"p95"> & Prefix<"max">,
   name: string,
   what: string,
-  statistics: readonly Statistic[] = ["p50", "p95", "max"],
-): NightsMetric[] {
-  return statistics.map((statistic) =>
-    combined(
-      signal(`${name}_${statistic}`, `${STATISTICS[statistic]} ${what} over the night.`),
-      statistic === "max" ? Combine.Max : Combine.Median,
-    ),
-  );
-}
+): NightsMetric[] => [
+  machineStatistic(`${prefix}.50`, name, "p50", what),
+  machineStatistic(`${prefix}.95`, name, "p95", what),
+  machineStatistic(`${prefix}.Max`, name, "max", what),
+];
 
-const perHour = (name: string, what: string): NightsMetric =>
-  combined(signal(name, `${what} per hour of use, as the machine scored them.`), Combine.Rate);
+const perHour = (label: StrLabel, name: string, what: string): NightsMetric =>
+  combined(
+    signal("str", label, name, `${what} per hour of use, as the machine scored them.`),
+    Combine.Rate,
+  );
 // airway averages durations and counts over a week's nights, so the week's value is on the same
 // scale as one night's value.
 const perNight = (column: MetricColumn): NightsMetric => combined(column, Combine.Mean);
@@ -69,29 +99,34 @@ export const nights: Omit<Dataset, "columns"> & {
     night,
 
     // These columns come from the machine's statistics in STR.edf.
-    perNight(signal("usage", "Time with the mask on.")),
-    perNight(signal("machine_on", "Time the machine was running.")),
-    perNight(signal("mask_events", "How many times the mask went on or came off.")),
-    perHour("ahi", "Apneas and hypopneas"),
-    perHour("hi", "Hypopneas"),
-    perHour("ai", "Apneas of every kind"),
-    perHour("oai", "Obstructive apneas"),
-    perHour("cai", "Central apneas"),
-    perHour("uai", "Unclassified apneas"),
-    perHour("rin", "Arousals from breathing effort"),
-    perNight(signal("csr", "Time in Cheyne-Stokes breathing.")),
-    ...machineStatistics("mask_pressure", "pressure at the mask"),
-    ...machineStatistics("target_ipap", "target pressure on the in-breath"),
-    ...machineStatistics("target_epap", "target pressure on the out-breath"),
-    ...machineStatistics("leak", "unintentional leak", ["p50", "p70", "p95", "max"]),
-    ...machineStatistics("minute_ventilation", "air moved per minute"),
-    ...machineStatistics("respiratory_rate", "breaths per minute"),
-    ...machineStatistics("tidal_volume", "air moved by one breath"),
-    ...machineStatistics("ambient_humidity", "humidity of the room air", ["p50"]),
-    ...machineStatistics("humidifier_temperature", "humidifier plate temperature", ["p50"]),
-    ...machineStatistics("tube_temperature", "heated tube temperature", ["p50"]),
-    ...machineStatistics("humidifier_power", "humidifier heater power", ["p50"]),
-    ...machineStatistics("tube_power", "heated tube power", ["p50"]),
+    perNight(signal("str", "Duration", "usage", "Time with the mask on.")),
+    perNight(signal("str", "OnDuration", "machine_on", "Time the machine was running.")),
+    perNight(
+      signal("str", "MaskEvents", "mask_events", "How many times the mask went on or came off."),
+    ),
+    perHour("AHI", "ahi", "Apneas and hypopneas"),
+    perHour("HI", "hi", "Hypopneas"),
+    perHour("AI", "ai", "Apneas of every kind"),
+    perHour("OAI", "oai", "Obstructive apneas"),
+    perHour("CAI", "cai", "Central apneas"),
+    perHour("UAI", "uai", "Unclassified apneas"),
+    perHour("RIN", "rin", "Arousals from breathing effort"),
+    perNight(signal("str", "CSR", "csr", "Time in Cheyne-Stokes breathing.")),
+    ...machineStatistics("MaskPress", "mask_pressure", "pressure at the mask"),
+    ...machineStatistics("TgtIPAP", "target_ipap", "target pressure on the in-breath"),
+    ...machineStatistics("TgtEPAP", "target_epap", "target pressure on the out-breath"),
+    machineStatistic("Leak.50", "leak", "p50", "unintentional leak"),
+    machineStatistic("Leak.70", "leak", "p70", "unintentional leak"),
+    machineStatistic("Leak.95", "leak", "p95", "unintentional leak"),
+    machineStatistic("Leak.Max", "leak", "max", "unintentional leak"),
+    ...machineStatistics("MinVent", "minute_ventilation", "air moved per minute"),
+    ...machineStatistics("RespRate", "respiratory_rate", "breaths per minute"),
+    ...machineStatistics("TidVol", "tidal_volume", "air moved by one breath"),
+    machineStatistic("AmbHumidity.50", "ambient_humidity", "p50", "humidity of the room air"),
+    machineStatistic("HumTemp.50", "humidifier_temperature", "p50", "humidifier plate temperature"),
+    machineStatistic("HTubeTemp.50", "tube_temperature", "p50", "heated tube temperature"),
+    machineStatistic("HumPow.50", "humidifier_power", "p50", "humidifier heater power"),
+    machineStatistic("HTubePow.50", "tube_power", "p50", "heated tube power"),
 
     // airway derives these columns.
     perNight(metric("sessions", count("sessions"), "Mask-on periods.")),
