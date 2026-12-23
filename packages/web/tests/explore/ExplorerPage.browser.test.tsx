@@ -9,10 +9,10 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { createApi, type Api } from "../../src/api/trpc.ts";
+import { createApi } from "../../src/api/trpc.ts";
 import { switchDataset } from "../../src/explore/draft.ts";
 import { allGroupsSpec, runOptions } from "../../src/explore/queries.ts";
-import { createAppRouter, type AppRouter } from "../../src/router.tsx";
+import { createAppRouter } from "../../src/router.tsx";
 import {
   eventRows,
   eventsByType,
@@ -97,13 +97,8 @@ const isRun = (input: RequestInfo | URL): boolean => urlOf(input).includes("/trp
 const runs = (fetch: ReturnType<typeof server>): number =>
   fetch.mock.calls.filter(([input]) => isRun(input)).length;
 
-type Rendered = { screen: Awaited<ReturnType<typeof render>>; router: AppRouter; api: Api };
-
 /** Renders the explorer for `at` (default `spec`) with `app.status` already in the cache. */
-async function openWithRouter(
-  fetch: typeof globalThis.fetch,
-  at: QuerySpec = spec,
-): Promise<Rendered> {
+async function openWithRouter(fetch: typeof globalThis.fetch, at: QuerySpec = spec) {
   const api = createApi(fetch);
   api.queryClient.setQueryData(api.trpc.app.status.queryKey(), STATUS);
   // Turns off retries so a failed request shows its error at once.

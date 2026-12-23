@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AIRSENSE, step, type EdfFileType } from "@airway/edf/airsense";
-import { syntheticNights, type NightStrLabel, type SyntheticNight } from "../src/model.ts";
+import { syntheticNights, type SyntheticNight } from "../src/model.ts";
 import { Patient } from "../src/patients.ts";
 
 const { nights } = syntheticNights({ seed: 7, nights: 30 });
@@ -232,7 +232,7 @@ describe("syntheticNights", () => {
   });
 
   it("generates a slower respiratory rate and a larger tidal volume for an adult than for a child", () => {
-    const mid = (list: SyntheticNight[], label: NightStrLabel): number =>
+    const mid = (list: SyntheticNight[], label: "RespRate.50" | "TidVol.50"): number =>
       median(list.map((night) => night.str[label]));
 
     expect(mid(adults, "RespRate.50")).toBeLessThan(mid(nights, "RespRate.50"));

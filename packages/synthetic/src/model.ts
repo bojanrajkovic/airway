@@ -48,7 +48,7 @@ export type PldSeries = EdfSamples<DataLabel<typeof AIRSENSE.pld>>;
 // Date, MaskOn, and MaskOff depend on the device clock, so strFile fills them in.
 const CLOCK_LABELS = ["Date", "MaskOn", "MaskOff"] as const;
 /** Resolves to every STR.edf data label except Date, MaskOn, and MaskOff. */
-export type NightStrLabel = Exclude<DataLabel<typeof AIRSENSE.str>, (typeof CLOCK_LABELS)[number]>;
+type NightStrLabel = Exclude<DataLabel<typeof AIRSENSE.str>, (typeof CLOCK_LABELS)[number]>;
 type NightStr = Readonly<Record<NightStrLabel, number>>;
 
 export const isNightStrLabel = (label: DataLabel<typeof AIRSENSE.str>): label is NightStrLabel =>

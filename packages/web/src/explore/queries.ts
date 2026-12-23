@@ -92,7 +92,7 @@ export function rerun(api: Api, spec: QuerySpec): void {
 }
 
 /** Resolves to what `sql.run` returns: the result and the statement's short link. */
-export type SqlRunResult = SqlResult & Pick<RunLinks, "shortLink">;
+type SqlRunResult = SqlResult & Pick<RunLinks, "shortLink">;
 
 /**
  * Returns the options that run the SQL statement `text` through `sql.run`. The key is the trimmed

@@ -18,7 +18,7 @@ const isMinutes = (unit: ColumnUnit): boolean => MINUTES.has(unit.unit);
  * Maps each way of combining nights to the label that a week or month tile shows after its title,
  * such as "AHI · events ÷ hours". Adding a `Combine` member without a label is a compile error.
  */
-export const COMBINE_LABELS: Record<Combine, string> = {
+const COMBINE_LABELS: Record<Combine, string> = {
   [Combine.Rate]: "events ÷ hours",
   [Combine.Median]: "median of nightly",
   [Combine.Max]: "highest night",

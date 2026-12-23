@@ -18,11 +18,10 @@ const EMPTY: NoteFormValues = {
 };
 
 /** The form shows this line when `notePrefill` filled in the night and the time range. */
-export const PREFILLED_NOTICE = "The waveform viewer filled in the night and the time range.";
+const PREFILLED_NOTICE = "The waveform viewer filled in the night and the time range.";
 
 /** The form shows this line when `notePrefill` can't use the address's night or time range. */
-export const INVALID_NOTICE =
-  "This link's night or time range isn't valid, so the form starts empty.";
+const INVALID_NOTICE = "This link's night or time range isn't valid, so the form starts empty.";
 
 /**
  * Resolves to the new note form's starting state:

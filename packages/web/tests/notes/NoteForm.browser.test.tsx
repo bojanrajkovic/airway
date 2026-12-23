@@ -9,7 +9,7 @@ import {
 import { expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
-import { NoteForm, type NoteFormProps } from "../../src/notes/NoteForm.tsx";
+import { NoteForm } from "../../src/notes/NoteForm.tsx";
 import { type NoteFormValues, toFormValues } from "../../src/notes/noteInput.ts";
 import type { InstantRange } from "../../src/notes/toInstantRange.ts";
 import { ILLNESS_NOTE } from "../support/notes.ts";
@@ -30,7 +30,7 @@ type Rendered = { screen: Awaited<ReturnType<typeof render>>; onSubmit: OnSubmit
 
 async function renderForm(
   initial: NoteFormValues,
-  fields: NoteFormProps["fields"] = "all",
+  fields: "all" | "body" = "all",
   storedRange: InstantRange | null = null,
 ): Promise<Rendered> {
   const onSubmit = vi.fn<OnSubmit>();

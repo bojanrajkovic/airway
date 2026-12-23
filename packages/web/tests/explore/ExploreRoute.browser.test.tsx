@@ -1,10 +1,10 @@
 import type { AppStatus } from "@airway/contract/api/status";
 import { RuleSet } from "@airway/contract/profile";
-import { createMemoryHistory, RouterProvider, type RouterHistory } from "@tanstack/react-router";
+import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { expect, it } from "vitest";
 import { render } from "vitest-browser-react";
 import { createApi } from "../../src/api/trpc.ts";
-import { createAppRouter, type AppRouter } from "../../src/router.tsx";
+import { createAppRouter } from "../../src/router.tsx";
 import "../../src/styles/base.css";
 
 const STATUS: AppStatus = {
@@ -22,14 +22,8 @@ const STATUS: AppStatus = {
 
 const CANONICAL = '{"v":1,"dataset":"events","nights":{"last":7}}';
 
-type Rendered = {
-  screen: Awaited<ReturnType<typeof render>>;
-  router: AppRouter;
-  history: RouterHistory;
-};
-
 /** Renders the app with `paths` as its history, at the last path. */
-async function renderAt(...paths: string[]): Promise<Rendered> {
+async function renderAt(...paths: string[]) {
   // The test preloads app.status. A page with a query runs that query, and the fake `fetch` never
   // resolves, so the run stays pending.
   const api = createApi(async () => await new Promise<Response>(() => undefined));

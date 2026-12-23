@@ -1,6 +1,6 @@
 import { DatePrecision } from "@airway/contract/notes/values";
 import { describe, expect, it } from "vitest";
-import { INVALID_NOTICE, notePrefill, PREFILLED_NOTICE } from "../../src/notes/prefill.ts";
+import { notePrefill } from "../../src/notes/prefill.ts";
 
 const ZONE = "America/New_York";
 const EMPTY = {
@@ -32,7 +32,7 @@ describe("notePrefill", () => {
         startsAt: Temporal.Instant.from("2030-01-08T08:12:00Z"),
         endsAt: Temporal.Instant.from("2030-01-08T08:17:00Z"),
       },
-      notice: PREFILLED_NOTICE,
+      notice: "The waveform viewer filled in the night and the time range.",
     });
   });
 
@@ -52,7 +52,7 @@ describe("notePrefill", () => {
     expect(
       notePrefill({ ...LINK, from: "2030-01-07T17:00:00Z", to: "2030-01-08T17:00:00Z" }, ZONE)
         .notice,
-    ).toBe(PREFILLED_NOTICE);
+    ).toBe("The waveform viewer filled in the night and the time range.");
   });
 
   it.each([
@@ -68,7 +68,7 @@ describe("notePrefill", () => {
     expect(notePrefill(search, ZONE)).toStrictEqual({
       values: EMPTY,
       range: null,
-      notice: INVALID_NOTICE,
+      notice: "This link's night or time range isn't valid, so the form starts empty.",
     });
   });
 });

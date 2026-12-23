@@ -52,7 +52,7 @@ const FIRST_INVALID =
  *   With `fields: "body"`, for a finding note, every field but Body is disabled and `onSubmit`
  *   receives the body alone.
  */
-export type NoteFormProps = {
+type NoteFormProps = {
   title: string;
   initial: NoteFormValues;
   notice: string | null;

@@ -6,7 +6,7 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { createApi } from "../../src/api/trpc.ts";
-import { createAppRouter, type AppRouter } from "../../src/router.tsx";
+import { createAppRouter } from "../../src/router.tsx";
 import { eventsByType, STORY_NIGHTS } from "../support/results.ts";
 import "../../src/styles/base.css";
 
@@ -64,10 +64,8 @@ function server(): ReturnType<typeof vi.fn<typeof fetch>> {
   });
 }
 
-type Rendered = { screen: Awaited<ReturnType<typeof render>>; router: AppRouter };
-
 /** Renders the app at `path`, with `app.status` already in the cache. */
-async function renderAt(path: string, fetch: typeof globalThis.fetch): Promise<Rendered> {
+async function renderAt(path: string, fetch: typeof globalThis.fetch) {
   const api = createApi(fetch);
   api.queryClient.setQueryData(api.trpc.app.status.queryKey(), STATUS);
   const router = createAppRouter({

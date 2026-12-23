@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TimeAxis } from "../../src/charts/axes.ts";
 import { SummaryStep } from "@airway/contract/api/summary";
-import {
-  axisTooltip,
-  cellTooltip,
-  type AxisPoint,
-  type CellPoint,
-} from "../../src/charts/tooltip.ts";
+import { axisTooltip, cellTooltip } from "../../src/charts/tooltip.ts";
 
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 const HOURS: TimeAxis = {
@@ -18,7 +13,7 @@ const EVENTS = { unit: "events", decimals: 0 };
 const ZONE = "America/New_York";
 
 /** Returns the fields of the tooltip point that ECharts passes for the heatmap cell with `value`. */
-const cell = (value: (string | number)[]): CellPoint => ({ seriesIndex: 0, value });
+const cell = (value: (string | number)[]) => ({ seriesIndex: 0, value });
 
 describe("cellTooltip", () => {
   it("shows the night, the hour, and the count", () => {
@@ -60,11 +55,13 @@ describe("axisTooltip", () => {
   };
 
   /** Returns the point of series `seriesIndex` on the second night, with `axisValue` set to that night. */
-  const point = (seriesIndex: number, seriesName: string, value: number): AxisPoint => {
-    const fields = { seriesIndex, seriesName, dataIndex: 1, value, axisValue: "2030-01-02" };
-
-    return fields;
-  };
+  const point = (seriesIndex: number, seriesName: string, value: number) => ({
+    seriesIndex,
+    seriesName,
+    dataIndex: 1,
+    value,
+    axisValue: "2030-01-02",
+  });
 
   it("skips a filled 0 and shows a returned 0", () => {
     const filled = { unit: EVENTS, filled: new Set([1]) };

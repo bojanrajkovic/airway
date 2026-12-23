@@ -5,7 +5,6 @@ import { Combine } from "@airway/contract/registry/define";
 import { describe, expect, it } from "vitest";
 import {
   bucketValues,
-  COMBINE_LABELS,
   combineLabel,
   measure,
   nightAxis,
@@ -73,7 +72,7 @@ describe("nightAxis", () => {
 
 describe("combine labels", () => {
   it.each(valuesOf(Combine))("has a label for %s", (combine) => {
-    expect(COMBINE_LABELS[combine]).not.toBe("");
+    expect(combineLabel({ ...metric("ahi"), combine }, SummaryStep.Week)).toBeTruthy();
   });
 
   it("labels a week of AHI and leaves the night step unlabeled", () => {

@@ -1,3 +1,5 @@
+import type { RunLinks } from "@airway/contract/api/procedures";
+import type { SqlResult } from "@airway/contract/api/sql";
 import type { AppStatus } from "@airway/contract/api/status";
 import { ShortLinkKind } from "@airway/contract/notes/values";
 import { RuleSet } from "@airway/contract/profile";
@@ -6,9 +8,9 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { createApi, type Api } from "../../src/api/trpc.ts";
-import { sqlRunOptions, type SqlRunResult } from "../../src/explore/queries.ts";
-import { createAppRouter, type AppRouter } from "../../src/router.tsx";
+import { createApi } from "../../src/api/trpc.ts";
+import { sqlRunOptions } from "../../src/explore/queries.ts";
+import { createAppRouter } from "../../src/router.tsx";
 import "../../src/styles/base.css";
 
 const STATUS: AppStatus = {
@@ -30,7 +32,7 @@ const LEAK = { code: "mnpqrstvwx", text: "select night, leak_p95 from nights" };
 const BROKEN = "select broken from nights";
 
 /** Returns a `sql.run` result with three nights of `column` values and the short link for `code`. */
-function runOf(column: string, code: string): SqlRunResult {
+function runOf(column: string, code: string): SqlResult & Pick<RunLinks, "shortLink"> {
   return {
     columns: [
       { name: "night", kind: "date" },
@@ -107,10 +109,8 @@ function server(
 const sqlRuns = (fetch: ReturnType<typeof server>): number =>
   fetch.mock.calls.filter(([input]) => urlOf(input).includes("sql.run")).length;
 
-type Rendered = { screen: Awaited<ReturnType<typeof render>>; router: AppRouter; api: Api };
-
 /** Renders the app at `path` at 1280 px, with `app.status` already in the cache. */
-async function renderAt(path: string, fetch: typeof globalThis.fetch): Promise<Rendered> {
+async function renderAt(path: string, fetch: typeof globalThis.fetch) {
   await page.viewport(1280, 800);
   const api = createApi(fetch);
   api.queryClient.setQueryData(api.trpc.app.status.queryKey(), STATUS);

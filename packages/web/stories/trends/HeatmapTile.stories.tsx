@@ -6,7 +6,7 @@ import { useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import { heatmapRange } from "../../src/trends/heatmap.ts";
-import { HeatmapTile, type HeatmapTileProps } from "../../src/trends/HeatmapTile.tsx";
+import { HeatmapTile } from "../../src/trends/HeatmapTile.tsx";
 import { heatmapResult, type HourCount } from "../../tests/support/heatmap.ts";
 import { withRouter } from "../support/router.tsx";
 
@@ -46,12 +46,7 @@ function nightsOf({ from, to }: NightRange): Temporal.PlainDate[] {
  * `missing` blank, because they weren't imported. The nights at `quiet` were imported with no
  * events, so the tile draws them as zeros. Both lists count from the heatmap's first night.
  */
-function props(
-  events: HeatmapEvents,
-  range: NightRange,
-  missing: number[],
-  quiet: number[],
-): Omit<HeatmapTileProps, "onEventsChange"> {
+function props(events: HeatmapEvents, range: NightRange, missing: number[], quiet: number[]) {
   const shown = heatmapRange(range);
   const nights = nightsOf(shown);
   // Seeds the generator with a fixed value, so every screenshot shows the same counts.

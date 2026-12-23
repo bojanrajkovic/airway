@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { EdfFormatError, isReadable, readHeader, recordBytes } from "../src/header.ts";
 import * as native from "../src/signals.node.ts";
 import * as portable from "../src/signals.ts";
-import { signalView, type RecordRange, type SignalView } from "../src/signals.ts";
+import type { RecordRange } from "../src/layout.ts";
+import { signalView, type SignalView } from "../src/signals.ts";
 import { readable } from "./readable.ts";
 import { crc16, flow, plain, withSamples, type HeaderFields, type SignalFields } from "./bytes.ts";
 

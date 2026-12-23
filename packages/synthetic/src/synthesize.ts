@@ -45,7 +45,7 @@ type SynthesizeOptions = {
 };
 
 /** Contains a CPAP data folder and the rows that ingest should derive from it. */
-export type Synthesized = { files: CpapFile[]; rows: DerivedRows };
+type Synthesized = { files: CpapFile[]; rows: DerivedRows };
 
 const RULE_SETS: Readonly<Record<Patient, RuleSet>> = {
   [Patient.Child]: RuleSet.Pediatric,
