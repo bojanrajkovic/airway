@@ -165,21 +165,9 @@ STR.edf is the machine's daily summary, with one 86,400 s record per day:
 
 ### Saved days
 
-A new SD card or a machine reset restarts STR.edf's history, so the new file lacks every earlier day. airway still needs those days, because a night's mask-on times and machine statistics come only from STR.edf. Every import therefore saves STR.edf's days in the [`card` schema](data-model.md#saved-stredf-days) and then reads all the saved days. A rebuild never replaces that schema.
+A new SD card or a machine reset restarts STR.edf's history, so the new file lacks every earlier day. A night's mask-on times and machine statistics come only from STR.edf, so every import saves STR.edf's days in the [`card` schema](data-model.md#saved-stredf-days) and then works from all the saved days.
 
-```mermaid
-flowchart LR
-  str["STR.edf"] -- "every import" --> saved[("card.str_days")]
-  saved --> plan["Which nights STR.edf covers"]
-  saved --> nights["nights and sessions"]
-  saved --> tables["daily_usage and settings_changes"]
-```
-
-- **A newer record replaces the saved one** when STR.edf has a day that's already saved. A used day is kept when the newer record is unused or fails its Crc16 check. If someone swaps the card partway through a day and both files record use, ingest keeps only the newer record.
-- **`daily_usage` skips the days that no STR.edf covered**, because airway can't tell whether the machine was used. These days leave a gap in the history. `settings_changes` compares the first used day after a gap with the last used day before the gap.
-- **airway can't recover days that it never saved.** When `derived` has nights older than the first used day in the saved STR.edf days, ingest logs a warning.
-
-A saved day stays after its STR.edf is gone, even when the file came from another machine. [Delete saved STR.edf days](operations.md#delete-saved-stredf-days) explains how to remove one.
+A newer record replaces the saved one for the same day, unless the saved day is used and the newer record is unused or fails its Crc16 check. `daily_usage` has no row for a day that no STR.edf covered, because airway can't tell whether the machine was used.
 
 ## Events
 

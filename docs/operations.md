@@ -61,17 +61,7 @@ When the command fails with `rebuild_stopped`, the rebuild couldn't get a databa
 
 ## Delete saved STR.edf days
 
-airway keeps every day that it reads from STR.edf. If another machine's STR.edf was in the CPAP data folder, that machine's days stay saved after you remove the file. To delete them:
-
-1. Put the correct STR.edf back. Otherwise, the next import saves the other machine's days again.
-2. Delete the other machine's days with the SQL below.
-3. [Rebuild](#rebuild-by-hand).
-
-```sql
-delete from card.str_days where day between '2030-01-01' and '2030-01-31';
-```
-
-The rebuild saves the current STR.edf's days again, so you can delete a range that includes some of them.
+If another machine's STR.edf was in the CPAP data folder, its days stay saved after you remove the file. Put the correct STR.edf back, delete the wrong days from `card.str_days`, and [rebuild](#rebuild-by-hand).
 
 ## Fix unreadable derived tables
 

@@ -118,24 +118,8 @@ Text columns with a fixed set of values, such as an event's `type`, have a CHECK
 
 ## Saved STR.edf days
 
-The `card` schema keeps every day that STR.edf has covered, because STR.edf [loses its earlier days](ingest.md#saved-days) when its history restarts. airway can't read those days from the folder again, so a rebuild doesn't drop `card`.
+The `card` schema keeps every day that STR.edf has covered, because STR.edf [loses its earlier days](ingest.md#saved-days) when its history restarts. A rebuild doesn't drop it.
 
-```mermaid
-erDiagram
-  str_layouts ||--o{ str_days : decodes
-  str_layouts {
-    text id PK "SHA-256 of the signal headers"
-    bytea header
-  }
-  str_days {
-    date day PK
-    boolean used
-    bytea record
-    text layout FK
-  }
-```
+`str_days` has one row per day, with the day's raw data record. The record includes the signals that airway doesn't read, so a later version can read them for old days too. `str_layouts` has the STR.edf headers that decode the records.
 
-- **`str_days.record`** is the day's raw data record. It holds every signal, including the ones that airway doesn't read, so a later version can read them for old days too. To see a day's values in SQL, read `daily_usage`, `settings_changes`, or `nights`.
-- **`str_layouts.header`** is the STR.edf header that decodes the record. The header is much larger than a record and rarely changes, so days with the same signal headers share one row.
-
-Ingest creates these tables itself, at the start of each import. The notes migrations run at the same time as ingest. If the migrations created these tables, ingest would have to wait for them, and a failed migration would stop imports. To change a table's shape, write SQL that also upgrades the existing tables.
+Ingest creates these tables itself, so imports don't have to wait for the notes migrations.
