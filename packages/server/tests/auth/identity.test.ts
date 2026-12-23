@@ -2,32 +2,11 @@ import { Writable } from "node:stream";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { Channel } from "@airway/contract/author";
-import { identifier, toAuthor } from "../../src/auth/identity.ts";
+import { identifier } from "../../src/auth/identity.ts";
 import { testCore } from "../support/core.ts";
 import { MCP_HOST, testIssuer, UI_HOST } from "../support/tokens.ts";
 
 const issuer = testIssuer();
-
-describe("toAuthor", () => {
-  it("uses the identity's name", () => {
-    expect(toAuthor({ email: "sam@example.test", name: " Sam Rivera " }, Channel.Web)).toEqual({
-      email: "sam@example.test",
-      name: "Sam Rivera",
-      channel: "web",
-    });
-  });
-
-  it.each([undefined, "", "  "])(
-    "falls back to the email's local part when the name is %j",
-    (name) => {
-      expect(toAuthor({ email: "sam@example.test", name }, Channel.Mcp)).toEqual({
-        email: "sam@example.test",
-        name: "sam",
-        channel: "mcp",
-      });
-    },
-  );
-});
 
 describe("identifier with auth off", () => {
   it("returns the configured local person, on the request's channel, when the headers are empty", async () => {
@@ -39,9 +18,39 @@ describe("identifier with auth off", () => {
       author: { name: "Sam Rivera", email: "sam@example.test", channel: "mcp" },
     });
   });
+
+  it.each([
+    [" Sam Rivera ", "Sam Rivera"],
+    ["  ", "sam"],
+  ])("given the configured name %j, returns an author named %j", async (name, expected) => {
+    const { config, logger, clock } = testCore();
+    const auth = { mode: "none", author: { email: "sam@example.test", name } } as const;
+    const identify = identifier({ ...config, auth }, logger, clock);
+
+    expect(await identify(new Headers(), Channel.Web)).toMatchObject({
+      author: { email: "sam@example.test", name: expected, channel: "web" },
+    });
+  });
 });
 
 describe("identifier with Pomerium", () => {
+  it("falls back to the email's local part when the token's name is empty", async () => {
+    const { config, logger, clock } = testCore();
+    const identify = identifier(
+      { ...config, auth: { mode: "pomerium", mcpHost: MCP_HOST, jwksUrl: issuer.jwksUrl() } },
+      logger,
+      clock,
+    );
+    const token = await issuer.mint(clock(), { host: UI_HOST, noName: true });
+
+    expect(await identify(new Headers({ "X-Pomerium-Jwt-Assertion": token }), Channel.Web)).toEqual(
+      {
+        kind: "identified",
+        author: { email: "sam@example.test", name: "sam", channel: "web" },
+      },
+    );
+  });
+
   it("logs the failure kind and jose's error for a refused token, and keeps the token out of the log line", async () => {
     const lines: string[] = [];
     const sink = new Writable({

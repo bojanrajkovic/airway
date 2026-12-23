@@ -20,14 +20,14 @@ import { CpapFolder } from "../../src/cpap-folder.ts";
 import { EdfFiles } from "../../src/ingest/files/edf.ts";
 import { FileInspector } from "../../src/ingest/files/inspect.ts";
 import { BreathReader } from "../../src/ingest/night/breaths.ts";
-import { EventScorer, type EveFile, type NightEvents } from "../../src/ingest/night/events.ts";
+import { EventScorer, type EveFile } from "../../src/ingest/night/events.ts";
 import {
   nightComputation,
   nightFailed,
   type NightComputation,
 } from "../../src/ingest/night/night.ts";
 import { SampleReader } from "../../src/ingest/night/samples.ts";
-import { inNight, isEveFile, isSegmentFile, planTasks } from "../../src/ingest/night/planner.ts";
+import { isEveFile, isSegmentFile, planTasks } from "../../src/ingest/night/planner.ts";
 import {
   planSegments,
   type NightFiles,
@@ -36,7 +36,7 @@ import {
 } from "../../src/ingest/night/segments.ts";
 import { readStr } from "../../src/ingest/files/str.ts";
 import { createLogger, type Logger } from "../../src/logger.ts";
-import { nightFileKind, ROOT_FILES } from "../../src/ingest/files/scan.ts";
+import { nightFileKind, ROOT_FILES, type ScannedFile } from "../../src/ingest/files/scan.ts";
 import type { WorkerThreads } from "../../src/ingest/workers/threads.ts";
 import { encodeInspection, encodeNight } from "../../src/ingest/workers/wire.ts";
 import type { FileStates, RejectedFile } from "../../src/ingest/files/versions.ts";
@@ -105,6 +105,12 @@ export function fileStates(files: readonly CpapFile[]): FileStates {
   return states;
 }
 
+/** Returns a predicate that tells whether a scanned file is in `night`'s DATALOG folder. */
+export const inNight =
+  (night: Temporal.PlainDate) =>
+  (file: ScannedFile): boolean =>
+    file.night?.equals(night) === true;
+
 /** Returns the ready BRP and PLD files in `night`'s DATALOG folder as `SegmentFile`s. */
 export const segmentFiles = (
   files: readonly CpapFile[],
@@ -143,13 +149,13 @@ export function usedDays(files: readonly CpapFile[]): UsedStrDay[] {
 }
 
 /**
- * Describes a synthetic edge case set up for `EventScorer.score`. `input` is the case's first imported
- * night, `files` is its CPAP data folder, and `rows` contains the expected derived rows.
+ * Builds the `name` edge case for `EventScorer.score`. The returned object contains:
+ *
+ * - `input`: the case's first imported night.
+ * - `files`: the case's CPAP data folder.
+ * - `rows`: the expected derived rows.
  */
-export type CaseNight = { input: NightEvents; files: CpapFile[]; rows: DerivedRows };
-
-/** Builds the `name` edge case and returns its first imported night as a `CaseNight`. */
-export function caseNight(name: EdgeCaseName): CaseNight {
+export function caseNight(name: EdgeCaseName) {
   const { nights, zone } = syntheticNights({ seed: 7, nights: 0, cases: [name] });
   const { files, rows } = synthesize(nights, zone, {
     patient: Patient.Child,
@@ -164,7 +170,7 @@ export function caseNight(name: EdgeCaseName): CaseNight {
   }
 
   const planned = planSegments({ night: day.day, zone, day, files: segmentFiles(files, day.day) });
-  const input: NightEvents = {
+  const input = {
     night: day.day,
     zone,
     day,

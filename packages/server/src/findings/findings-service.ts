@@ -30,7 +30,7 @@ import type { QueryService } from "../query/query-service.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 
 /** Tells the caller to save a builder query when the short code holds a SQL statement. */
-export const SQL_QUERY_MESSAGE =
+const SQL_QUERY_MESSAGE =
   "A finding needs a builder query, and this short link holds a SQL statement. Rebuild the query with run_query, then pass its short_link to save_finding.";
 
 /**
@@ -49,7 +49,7 @@ type FindingMissing = { kind: "not_found" };
 export type FindingRefused = FindingInvalid | FindingMissing | RunRefused;
 
 /** Holds a saved finding's note, with the row count and `truncated` flag of its first snapshot. */
-export type FindingSaved = { kind: "saved"; note: Note; rowCount: number; truncated: boolean };
+type FindingSaved = { kind: "saved"; note: Note; rowCount: number; truncated: boolean };
 
 /** Contains the finding that `get` returns. */
 type FindingFound = { kind: "found"; finding: Finding };

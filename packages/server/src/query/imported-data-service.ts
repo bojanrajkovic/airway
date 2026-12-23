@@ -10,7 +10,7 @@ export type Imported = {
   derivedVersion: number | null;
 };
 
-export const NOTHING_IMPORTED: Imported = { deviceModel: null, nights: null, derivedVersion: null };
+const NOTHING_IMPORTED: Imported = { deviceModel: null, nights: null, derivedVersion: null };
 
 const STATEMENT = `
 select

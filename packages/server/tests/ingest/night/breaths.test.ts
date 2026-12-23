@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { FLOW } from "@airway/edf/airsense";
 import type { BreathRow } from "@airway/derived/rows";
 import { EdgeCaseName } from "@airway/synthetic/cases";
-import { BREATH_THRESHOLD, detectBreaths, FlowFilter } from "../../../src/ingest/night/breaths.ts";
+import { detectBreaths, FlowFilter } from "../../../src/ingest/night/breaths.ts";
 import {
   breathReader,
   folderCore,
@@ -66,14 +66,16 @@ describe("detectBreaths", () => {
     expect(detectBreaths(...twice(flowOf(60, dipped))).start).toHaveLength(18);
   });
 
-  it("counts flow of exactly the threshold as a crossing", () => {
-    const square = (t: number): number => (t % 3 < 1.5 ? BREATH_THRESHOLD : -BREATH_THRESHOLD);
+  it("counts flow of exactly 0.01 L/s as a crossing", () => {
+    const square = (t: number): number => (t % 3 < 1.5 ? 0.01 : -0.01);
 
     expect(detectBreaths(...twice(flowOf(60, square))).start).toHaveLength(18);
   });
 
-  it("finds no breaths in flow that stays inside the thresholds", () => {
-    expect(detectBreaths(...twice(flowOf(60, (t) => 0.005 * Math.sin(t)))).start).toHaveLength(0);
+  it("finds no breaths in flow that stays below 0.01 L/s", () => {
+    const square = (t: number): number => (t % 3 < 1.5 ? 0.009 : -0.009);
+
+    expect(detectBreaths(...twice(flowOf(60, square))).start).toHaveLength(0);
   });
 });
 

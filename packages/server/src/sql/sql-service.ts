@@ -6,7 +6,7 @@ import { kindOf } from "../db/pools.ts";
 import { capRows, wrapStatement, type QueryRunner, type Ran, type RunRefused } from "../db/run.ts";
 import { currentSpan, Traced } from "../telemetry.ts";
 
-export type RunSql = {
+type RunSql = {
   /** Limits the result to this many rows. */
   cap: number;
   signal: AbortSignal;

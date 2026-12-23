@@ -41,7 +41,7 @@ export function withUnits(column: Column, described: ResultColumn): OutputColumn
   return stored === undefined ? described : { ...described, stored, unit: displayUnit(stored) };
 }
 
-export type Compiled = {
+type Compiled = {
   /**
    * Returns one row per group, in rank order, with each calculation computed over the whole night
    * range. With breakdowns or havings, it returns up to one group more than the spec's limit.

@@ -5,7 +5,7 @@ import { SpanStatusCode } from "@opentelemetry/api";
 import { pino } from "pino";
 import { afterEach, describe, expect } from "vitest";
 import type { DbModule } from "../../src/db/module.ts";
-import { SqlService, type RunSql } from "../../src/sql/sql-service.ts";
+import { SqlService } from "../../src/sql/sql-service.ts";
 import { testDb } from "../support/core.ts";
 import { ran } from "../support/run.ts";
 
@@ -25,7 +25,7 @@ afterEach(async () => {
   spans.reset();
 });
 
-const options = (cap = 100): RunSql => ({ cap, signal: new AbortController().signal });
+const options = (cap = 100) => ({ cap, signal: new AbortController().signal });
 
 describe("SqlService.run", () => {
   test("runs a statement that ends in semicolons and white space", async ({ databaseUrl }) => {

@@ -16,7 +16,7 @@ import type { Queryable } from "./query.ts";
 const LOCK_TIMEOUT = Temporal.Duration.from({ minutes: 5 });
 
 /** Defines how long the migrator waits before it retries a failed run. */
-export const MIGRATION_RETRY = Temporal.Duration.from({ minutes: 2 });
+const MIGRATION_RETRY = Temporal.Duration.from({ minutes: 2 });
 
 /**
  * Reports whether the image's migrations include every migration that the database has applied:

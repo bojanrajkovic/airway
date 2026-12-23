@@ -1,6 +1,6 @@
 import { RuleSet } from "@airway/contract/profile";
 import { describe, expect, it } from "vitest";
-import { NOTHING_IMPORTED, type Imported } from "../src/query/imported-data-service.ts";
+import type { Imported } from "../src/query/imported-data-service.ts";
 import { toAppStatus } from "../src/status.ts";
 import { testCore } from "./support/core.ts";
 
@@ -14,11 +14,7 @@ const IMPORTED: Imported = {
 };
 
 /** Returns the status for a patient born on `birthDate`, at `now`, in America/Chicago. */
-function statusFor(
-  birthDate: string,
-  now: string,
-  adultRulesFrom13 = false,
-): ReturnType<typeof toAppStatus> {
+function statusFor(birthDate: string, now: string, adultRulesFrom13 = false) {
   const { config } = testCore();
   const patient = {
     ...config.patient,
@@ -46,9 +42,9 @@ describe("toAppStatus", () => {
   });
 
   it("returns a null device, nights, and version before the first import", () => {
-    const { deviceModel, nights, derivedVersion } = toAppStatus(testCore(), NOTHING_IMPORTED);
+    const nothing = { deviceModel: null, nights: null, derivedVersion: null };
 
-    expect({ deviceModel, nights, derivedVersion }).toEqual(NOTHING_IMPORTED);
+    expect(toAppStatus(testCore(), nothing)).toMatchObject(nothing);
   });
 
   it.each([

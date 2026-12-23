@@ -18,7 +18,7 @@ import type { StrFile } from "../files/str.ts";
 import type { ReadyFile } from "../files/versions.ts";
 
 /** Collects the parsed STR.edf, the device identification, and the root files' versions for `StrWriter.write`. */
-export type StrInput = {
+type StrInput = {
   str: StrFile;
   identification: DeviceIdentification;
   /** Lists the ready STR.edf and Identification.tgt, and Identification.crc when the folder has one. */

@@ -7,7 +7,7 @@ import { EdgeCaseName } from "@airway/synthetic/cases";
 import { test, withClient } from "@airway/testing/postgres";
 import { parseIdentification } from "../../../src/ingest/files/identification.ts";
 import { readStr } from "../../../src/ingest/files/str.ts";
-import { StrWriter, type StrInput } from "../../../src/ingest/tables/write-str.ts";
+import { StrWriter } from "../../../src/ingest/tables/write-str.ts";
 import { fileStates, synthesizedNights } from "../../support/cpap-folder.ts";
 
 const { files, rows } = synthesizedNights([
@@ -17,7 +17,7 @@ const { files, rows } = synthesizedNights([
 ]);
 const bytesOf = (path: string): Uint8Array =>
   files.find((file) => file.path === path)?.bytes ?? new Uint8Array();
-const input: StrInput = {
+const input = {
   str: readStr(bytesOf("STR.edf")),
   identification: {
     device: parseIdentification(bytesOf("Identification.tgt")),

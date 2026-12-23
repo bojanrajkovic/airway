@@ -18,7 +18,7 @@ import { roundAll } from "./round.ts";
 import type { PlannedNight } from "./segments.ts";
 
 /** A crossing counts once flow passes this many L/s, in either direction. */
-export const BREATH_THRESHOLD = 0.01;
+const BREATH_THRESHOLD = 0.01;
 /** Accepted onsets are at least this many samples (1.0 s at 25 Hz) apart. */
 const MIN_BREATH_SAMPLES = 25;
 const SAMPLE_MS = 40;

@@ -5,7 +5,7 @@ import { EdgeCaseName } from "@airway/synthetic/cases";
 import { derivedIndexes, derivedKeys, derivedTables } from "@airway/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import type { NightFiles } from "../../../src/ingest/night/segments.ts";
-import { writeNight, type ComputedNight } from "../../../src/ingest/tables/write.ts";
+import { writeNight } from "../../../src/ingest/tables/write.ts";
 import {
   computationFor,
   folderCore,
@@ -23,7 +23,7 @@ const synthetic = synthesizedNights(
 );
 
 /** Computes every night of the synthetic folder. */
-async function computed(): Promise<ComputedNight[]> {
+async function computed() {
   const folder = folderCore(await writeFolder(synthetic.files));
 
   return await Promise.all(
@@ -171,7 +171,7 @@ test("replaces a night's rows, and keeps them when a write fails", async ({ data
     throw new Error("expected a night");
   }
 
-  const broken: ComputedNight = {
+  const broken = {
     ...night,
     result: {
       ...night.result,

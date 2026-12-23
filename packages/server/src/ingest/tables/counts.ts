@@ -20,7 +20,7 @@ const Counts = z.object({
 });
 
 /** Lists the counts that `countDerived` returns for one derived schema. */
-export type DerivedCounts = z.infer<typeof Counts>;
+type DerivedCounts = z.infer<typeof Counts>;
 
 // Builds a JSON object with one count per enum value, so a value with no rows counts as 0. The
 // values come from the contract's enums, so they're safe to put in the SQL.

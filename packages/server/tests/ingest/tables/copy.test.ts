@@ -8,7 +8,7 @@ import {
   sampleRows,
   SAMPLE_COLUMNS,
 } from "../../../src/ingest/tables/copy.ts";
-import type { SampleBlock, SampleColumn } from "../../../src/ingest/night/samples.ts";
+import type { SampleBlock } from "../../../src/ingest/night/samples.ts";
 
 const night = Temporal.PlainDate.from("2030-01-07");
 const ts = Float64Array.of(Date.parse("2030-01-08T02:00:00Z"), Date.parse("2030-01-08T02:00:02Z"));
@@ -50,7 +50,7 @@ const key = (row: (Buffer | null)[]): unknown[] => [
 describe("sampleRows", () => {
   it("writes one tuple per row in SAMPLE_COLUMNS order, with NaN as null", () => {
     const column = (i: number): Float64Array => Float64Array.of(i + 0.4, Number.NaN);
-    const signals: Record<SampleColumn, Float64Array> = {
+    const signals = {
       mask_pressure: column(0),
       pressure: column(1),
       epr_pressure: column(2),

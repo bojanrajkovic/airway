@@ -11,11 +11,7 @@ import { test, withClient } from "@airway/testing/postgres";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { pino } from "pino";
 import { describe, expect } from "vitest";
-import {
-  FindingsService,
-  SQL_QUERY_MESSAGE,
-  type FindingSaved,
-} from "../../src/findings/findings-service.ts";
+import { FindingsService } from "../../src/findings/findings-service.ts";
 import { LinkStore } from "../../src/links/link-store.ts";
 import { findings as findingsTable, findingSnapshots, notes } from "../../src/notes/schema.ts";
 import { QueryService } from "../../src/query/query-service.ts";
@@ -77,7 +73,7 @@ async function counts(db: NodePgDatabase): Promise<number[]> {
 }
 
 /** Saves a finding for the query under `shortCode`. Any outcome other than `saved` fails the test. */
-async function save(service: FindingsService, shortCode: string): Promise<FindingSaved> {
+async function save(service: FindingsService, shortCode: string) {
   const outcome = await service.save({ shortCode, body: BODY }, AGENT, never());
   if (outcome.kind !== "saved") {
     throw new Error(`the finding wasn't saved: ${outcome.kind}`);
@@ -161,7 +157,7 @@ describe("FindingsService.save", { timeout: 30_000 }, () => {
     const unknown = await findings.save({ shortCode: "0000000000", body: BODY }, AGENT, never());
     const cancelled = await findings.save({ shortCode, body: BODY }, AGENT, AbortSignal.abort());
 
-    expect(sql).toEqual({ kind: "invalid", message: SQL_QUERY_MESSAGE });
+    expect(sql.kind === "invalid" ? sql.message : sql.kind).toContain("run_query");
     expect(unknown).toEqual({ kind: "not_found" });
     expect(cancelled).toEqual({ kind: "cancelled" });
     expect(await counts(db)).toEqual([0, 0, 0]);

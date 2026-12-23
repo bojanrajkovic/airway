@@ -3,29 +3,22 @@ import { FileKind } from "@airway/contract/derived/values";
 import type { DerivedRows, SessionRow } from "@airway/derived/rows";
 import type { Session } from "@airway/derived/sessions";
 import { EdgeCaseName } from "@airway/synthetic/cases";
-import type { CpapFile } from "@airway/synthetic/cpap-data";
 import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
-import {
-  planSegments,
-  type SegmentInputs,
-  type NightSegments,
-} from "../../../src/ingest/night/segments.ts";
+import { planSegments, type NightSegments } from "../../../src/ingest/night/segments.ts";
 import { segmentFiles, usedDays } from "../../support/cpap-folder.ts";
 
 const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
 
-// Describes one edge case's test inputs and expected rows.
-type Case = { inputs: SegmentInputs[]; files: CpapFile[]; rows: DerivedRows };
-
-function edgeCase(name: EdgeCaseName): Case {
+// Returns one edge case's test inputs, files, and expected rows.
+function edgeCase(name: EdgeCaseName) {
   const { nights, zone } = syntheticNights({ seed: 7, nights: 0, cases: [name] });
   const { files, rows } = synthesize(nights, zone, {
     patient: Patient.Child,
     arrivedAt,
   });
-  const inputs = usedDays(files).flatMap((day): SegmentInputs[] =>
+  const inputs = usedDays(files).flatMap((day) =>
     rows.nights.some(({ night }) => night.equals(day.day))
       ? [{ night: day.day, zone, day, files: segmentFiles(files, day.day) }]
       : [],
@@ -39,7 +32,7 @@ const asSessions = (rows: readonly SessionRow[]): Session[] =>
   rows.map(({ session, ts, ended_at, source }) => ({ session, start: ts, end: ended_at, source }));
 
 // Returns the rows that a night's plan would write to the segments table.
-function asRows({ night }: SegmentInputs, plan: NightSegments): Pick<DerivedRows, "segments"> {
+function asRows(night: Temporal.PlainDate, plan: NightSegments): Pick<DerivedRows, "segments"> {
   return {
     segments: plan.segments.map(({ segment, session, start, end }) => ({
       night,
@@ -79,7 +72,7 @@ describe("planSegments", () => {
         list.filter(({ night }) => night?.equals(input.night) === true);
 
       expect(plan.sessions).toStrictEqual(asSessions(ofNight(rows.sessions)));
-      expect(asRows(input, plan)).toEqual({ segments: ofNight(rows.segments) });
+      expect(asRows(input.night, plan)).toEqual({ segments: ofNight(rows.segments) });
       expect(fileSegments(plan)).toEqual(
         ofNight(rows.files)
           .flatMap(({ path, segment }): [string, number][] =>

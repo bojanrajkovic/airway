@@ -87,12 +87,6 @@ export function planNights(states: FileStates, imported: readonly FileVersion[])
 /** Returns the night of a file's DATALOG folder as a string, or null for a file outside DATALOG. */
 const nightKey = ({ night }: ScannedFile): string | null => night?.toString() ?? null;
 
-/** Returns a predicate that tells whether a scanned file is in `night`'s DATALOG folder. */
-export const inNight =
-  (night: Temporal.PlainDate) =>
-  (file: ScannedFile): boolean =>
-    file.night?.equals(night) === true;
-
 /**
  * Resolves to the tasks for a poll's planned nights. `unused` lists the planned nights whose STR.edf
  * day is unused. Until the machine rewrites STR.edf around noon, the record for the night that just

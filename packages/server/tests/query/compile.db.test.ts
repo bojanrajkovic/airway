@@ -12,8 +12,8 @@ import * as fc from "fast-check";
 import { afterAll, describe, expect } from "vitest";
 import type { DbModule } from "../../src/db/module.ts";
 import type { QueryRunner } from "../../src/db/run.ts";
-import { compile, type Compiled } from "../../src/query/compile.ts";
-import { classifyGroups, toSeriesRows, type Groups } from "../../src/query/result.ts";
+import { compile } from "../../src/query/compile.ts";
+import { classifyGroups, toSeriesRows } from "../../src/query/result.ts";
 import { toDisplayRows } from "../../src/query/units.ts";
 import { testDb } from "../support/core.ts";
 import { ran } from "../support/run.ts";
@@ -61,7 +61,10 @@ afterAll(async () => {
 });
 
 /** Runs a compiled query's totals statement and returns its rows in display units. */
-async function totalsOf(runner: QueryRunner, { totals, columns }: Compiled): Promise<Cell[][]> {
+async function totalsOf(
+  runner: QueryRunner,
+  { totals, columns }: ReturnType<typeof compile>,
+): Promise<Cell[][]> {
   const outcome = await runner.run([totals], new AbortController().signal);
 
   return toDisplayRows(ran(outcome).results[0].rows, columns);
@@ -71,10 +74,10 @@ type Clauses = { dataset: string; [clause: string]: unknown };
 
 const parsed = (clauses: Clauses): QuerySpec =>
   querySpec.parse({ v: 1, nights: { last: 1 }, ...clauses });
-const compiled = (clauses: Clauses): Compiled => compile(parsed(clauses), OPTIONS);
+const compiled = (clauses: Clauses) => compile(parsed(clauses), OPTIONS);
 
 /** Runs a spec's totals statement and returns its groups in display units. */
-async function groupsOf(runner: QueryRunner, clauses: Clauses): Promise<Groups> {
+async function groupsOf(runner: QueryRunner, clauses: Clauses) {
   const spec = parsed(clauses);
 
   return classifyGroups(await totalsOf(runner, compile(spec, OPTIONS)), {
@@ -83,17 +86,11 @@ async function groupsOf(runner: QueryRunner, clauses: Clauses): Promise<Groups> 
   });
 }
 
-type GroupsAndSeries = Groups & { series: SeriesRow[] };
-
 /**
  * Compiles a spec for `range` and runs both statements in one transaction. Returns the groups and
  * the series rows.
  */
-async function resultOf(
-  runner: QueryRunner,
-  clauses: Clauses,
-  range = OPTIONS.nights,
-): Promise<GroupsAndSeries> {
+async function resultOf(runner: QueryRunner, clauses: Clauses, range = OPTIONS.nights) {
   const spec = parsed(clauses);
   const { totals, series } = compile(spec, { zone: ZONE, nights: range });
   const outcome = await runner.run(
