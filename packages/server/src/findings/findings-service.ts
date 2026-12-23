@@ -23,11 +23,11 @@ import {
 import type { Ran, RunRefused } from "../db/run.ts";
 import type { LinkStore } from "../links/link-store.ts";
 import type { Logger } from "../logger.ts";
-import { noteRow } from "../notes/notes-service.ts";
+import { toNoteRow } from "../notes/notes-service.ts";
 import { findings, findingSnapshots, notes } from "../notes/schema.ts";
 import { cutRows, toTable } from "../query/agent-table.ts";
 import type { QueryService } from "../query/query-service.ts";
-import { currentSpan, Traced } from "../telemetry.ts";
+import { getCurrentSpan, Traced } from "../telemetry.ts";
 
 /** Tells the caller to save a builder query when the short code holds a SQL statement. */
 const SQL_QUERY_MESSAGE =
@@ -58,7 +58,7 @@ type FindingFound = { kind: "found"; finding: Finding };
  * Returns the column that contains each bucket's start in the snapshot of a result with a series.
  * For a night, week, or month step, a bucket starts at a date, and the column's label comes from `BUCKET_LABELS`. For any shorter step, a bucket starts at an instant.
  */
-function bucketColumn(granularity: Granularity): ResultColumn {
+function buildBucketColumn(granularity: Granularity): ResultColumn {
   const step = SUMMARY_STEPS[granularity];
 
   return step === undefined
@@ -76,7 +76,7 @@ export function toSnapshotResult(result: QueryResult): SnapshotResult {
   const columns =
     result.series === undefined
       ? result.columns
-      : [bucketColumn(result.series.granularity), ...result.columns];
+      : [buildBucketColumn(result.series.granularity), ...result.columns];
   const rest: SnapshotResult = { columns, rows: [], truncated: true };
   const cut = cutRows(rows, AGENT_CHARACTER_LIMIT - JSON.stringify(rest).length);
 
@@ -173,7 +173,7 @@ export class FindingsService {
     author: Author,
     signal: AbortSignal,
   ): Promise<FindingSaved | FindingRefused> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     span.setAttribute(ATTR_AIRWAY_CHANNEL, author.channel);
 
     const target = await this.getSpecForShortCode(shortCode);
@@ -197,7 +197,7 @@ export class FindingsService {
       const [inserted] = await tx
         .insert(notes)
         .values(
-          noteRow(
+          toNoteRow(
             {
               firstNight: nights.from,
               lastNight: nights.from.equals(nights.to) ? null : nights.to,
@@ -239,7 +239,7 @@ export class FindingsService {
    */
   @Traced()
   async get(id: number): Promise<FindingFound | FindingMissing> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     span.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
     const [[finding], rows] = await Promise.all([
@@ -273,7 +273,7 @@ export class FindingsService {
    */
   @Traced()
   async runNow(id: number, signal: AbortSignal): Promise<Ran<Snapshot> | FindingRefused> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     span.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
     const [finding] = await this.db

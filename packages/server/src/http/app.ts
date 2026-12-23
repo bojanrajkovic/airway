@@ -5,9 +5,9 @@ import { CSP, CSP_NONCE, pageCsp } from "@airway/contract/csp";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { trpcServer } from "@hono/trpc-server";
 import { Hono, type Context } from "hono";
-import { identifier } from "../auth/identity.ts";
+import { createIdentifier } from "../auth/identity.ts";
 import { requireAuthor, type AuthorEnv } from "../auth/middleware.ts";
-import { errorKind } from "../db/query.ts";
+import { getErrorKind } from "../db/query.ts";
 import { routes as mcpRoutes } from "../mcp/routes.ts";
 import type { McpChannel, WebChannel } from "../runtime/channel.ts";
 import type { CoreModule } from "../runtime/core.ts";
@@ -15,8 +15,8 @@ import type { Readiness } from "../runtime/startup.ts";
 import { createContext } from "../trpc/context.ts";
 import { appRouter } from "../trpc/router.ts";
 import { routes as waveformRoutes } from "../waveform/routes.ts";
-import { httpRoute } from "./route.ts";
-import { zstd } from "./zstd.ts";
+import { recordHttpRoute } from "./route.ts";
+import { compressWithZstd } from "./zstd.ts";
 
 /**
  * The tRPC procedures and the recordings routes call the services in `web`, and the MCP tools call
@@ -33,7 +33,7 @@ export type AppOptions = {
    */
   webRoot: string | undefined;
   /** Computes the /readyz response. */
-  readiness: () => Promise<Readiness>;
+  checkReadiness: () => Promise<Readiness>;
 };
 
 // Matches a root-level path that ends in .png, .svg, or .webmanifest, such as /icon-192.png.
@@ -46,13 +46,13 @@ const PUBLIC_FILE = "/:file{[\\w-]+\\.(?:png|svg|webmanifest)}";
 export function createApp(
   core: CoreModule,
   { web, mcp }: Channels,
-  { webRoot, readiness }: AppOptions,
+  { webRoot, checkReadiness }: AppOptions,
 ): Hono {
   const app = new Hono();
   const { config, logger, clock } = core;
   const log = logger.child({ module: "http" });
 
-  app.use(httpRoute);
+  app.use(recordHttpRoute);
   // Sets the header after the handler runs, so 404 and error responses include the policy too. The
   // page handler sets its own policy with a nonce, so this middleware leaves an existing header in
   // place.
@@ -66,28 +66,28 @@ export function createApp(
   app.onError((error, c) => {
     log.error({ err: error, method: c.req.method }, "request failed");
 
-    return errorKind(error) === "unavailable"
+    return getErrorKind(error) === "unavailable"
       ? c.text("Service Unavailable", 503)
       : c.text("Internal Server Error", 500);
   });
 
   app.get("/healthz", (c) => c.json({ status: "ok" }));
   app.get("/readyz", async (c) => {
-    const answer = await readiness();
+    const answer = await checkReadiness();
 
     return c.json(answer, answer.status === "ready" ? 200 : 503);
   });
 
   // requireAuthor is mounted here, rather than in each module, so it covers every route under these
   // paths. The mounts share one identifier, so the server fetches and caches one JWKS.
-  const identify = identifier(config, logger, clock);
+  const identify = createIdentifier(config, logger, clock);
   app.use("/trpc/*", requireAuthor(identify, web.channel));
   app.use("/recordings/*", requireAuthor(identify, web.channel));
   app.use("/mcp", requireAuthor(identify, mcp.channel));
 
   // zstd runs only on /trpc/* and /recordings/*, so /mcp responses stay uncompressed.
-  app.use("/trpc/*", zstd);
-  app.use("/recordings/*", zstd);
+  app.use("/trpc/*", compressWithZstd);
+  app.use("/recordings/*", compressWithZstd);
   app.use(
     "/trpc/*",
     trpcServer({

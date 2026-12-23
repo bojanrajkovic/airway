@@ -1,13 +1,13 @@
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import { DatabaseError } from "pg";
 import { describe, expect, it } from "vitest";
-import { databaseFailure } from "../../src/db/failure.ts";
+import { describeDatabaseFailure } from "../../src/db/failure.ts";
 import { ConnectionFailed } from "../../src/db/query.ts";
 
 const wrapped = (cause: Error): DrizzleQueryError =>
   new DrizzleQueryError("insert into notes", ["synthetic body"], cause);
 
-describe("databaseFailure", () => {
+describe("describeDatabaseFailure", () => {
   it("omits the row's values when Postgres rejects a row", () => {
     const cause = Object.assign(new DatabaseError("violates a check constraint", 0, "error"), {
       severity: "ERROR",
@@ -16,7 +16,7 @@ describe("databaseFailure", () => {
       detail: "Failing row contains (synthetic body).",
     });
 
-    expect(databaseFailure(wrapped(cause))).toEqual({
+    expect(describeDatabaseFailure(wrapped(cause))).toEqual({
       name: "error",
       code: "23514",
       constraint: "notes_body",
@@ -30,7 +30,7 @@ describe("databaseFailure", () => {
     });
 
     expect(
-      databaseFailure(wrapped(new ConnectionFailed("connect_failed", { cause: refused }))),
+      describeDatabaseFailure(wrapped(new ConnectionFailed("connect_failed", { cause: refused }))),
     ).toEqual({
       name: "ConnectionFailed",
       message: "database connection failed",
@@ -44,7 +44,7 @@ describe("databaseFailure", () => {
     });
     const failure = { name: "Error", code: "ECONNREFUSED", message: cause.message };
 
-    expect(databaseFailure(wrapped(cause))).toEqual(failure);
-    expect(databaseFailure(cause)).toEqual(failure);
+    expect(describeDatabaseFailure(wrapped(cause))).toEqual(failure);
+    expect(describeDatabaseFailure(cause)).toEqual(failure);
   });
 });

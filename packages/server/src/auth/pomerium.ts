@@ -56,7 +56,7 @@ const Claims = z.object({ email: z.email(), name: z.string().optional() });
  * The web channel's host is `publicUrl`'s hostname, and the MCP channel's host is `auth.mcpHost`.
  * The verifier ignores the Host and X-Forwarded-Host headers.
  */
-export function pomeriumVerifier(
+export function createPomeriumVerifier(
   auth: Extract<AuthConfig, { mode: "pomerium" }>,
   publicUrl: URL,
   clock: () => Temporal.Instant,

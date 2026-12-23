@@ -19,8 +19,8 @@ select
   (select max(night) from derived.nights),
   (select derived_version from derived.meta)`;
 
-const text = (cell: unknown): string | null => (typeof cell === "string" ? cell : null);
-const date = (cell: unknown): Temporal.PlainDate | null =>
+const toText = (cell: unknown): string | null => (typeof cell === "string" ? cell : null);
+const toDate = (cell: unknown): Temporal.PlainDate | null =>
   cell instanceof Temporal.PlainDate ? cell : null;
 
 // The SQLSTATE codes for a missing table and a missing schema. The derived tables are missing until
@@ -48,13 +48,13 @@ export class ImportedDataService {
 
     const [{ rows }] = outcome.results;
     const [model, from, to, version] = rows[0] ?? [];
-    const first = date(from);
-    const last = date(to);
+    const first = toDate(from);
+    const last = toDate(to);
 
     return {
       kind: "ran",
       result: {
-        deviceModel: text(model),
+        deviceModel: toText(model),
         nights: first === null || last === null ? null : { from: first, to: last },
         derivedVersion: typeof version === "number" ? version : null,
       },

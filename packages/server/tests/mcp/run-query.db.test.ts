@@ -27,7 +27,7 @@ test(
     await withClient(databaseUrl, async (client) => {
       await loadDerived(client, rows, { builtAt: arrivedAt });
     });
-    const app = testApp(testCore(), db, { webRoot: undefined, readiness: alwaysReady });
+    const app = testApp(testCore(), db, { webRoot: undefined, checkReadiness: alwaysReady });
     const client = await connect(async (request) => await app.request(request));
 
     const { text, isError } = await call(client, "run_query", {

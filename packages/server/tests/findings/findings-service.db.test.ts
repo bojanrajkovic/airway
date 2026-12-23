@@ -55,7 +55,7 @@ async function harness(databaseUrl: string): Promise<Harness> {
   const logger = pino({ level: "silent" });
   const { db } = module.write;
   const links = new LinkStore(db, new URL("https://airway.example.test"));
-  const query = new QueryService(module.runner("agent"), () => NOW, ZONE);
+  const query = new QueryService(module.getRunner("agent"), () => NOW, ZONE);
   const findings = new FindingsService(db, links, query, () => NOW, logger);
 
   return { findings, links, db };

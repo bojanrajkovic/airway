@@ -34,7 +34,7 @@ test("reports each pool's own connections until the pools are disposed", async (
     client.release();
   }
 
-  await db.runner("api").run([{ text: "select 1" }], new AbortController().signal);
+  await db.getRunner("api").run([{ text: "select 1" }], new AbortController().signal);
 
   const open = await connections();
   held.release();

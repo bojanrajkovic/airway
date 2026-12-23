@@ -3,10 +3,10 @@
 import { FileChecksum } from "@airway/contract/derived/values";
 import type { Config } from "../../config.ts";
 import type { CpapFolder } from "../../cpap-folder.ts";
-import { errorKind } from "../../db/query.ts";
+import { getErrorKind } from "../../db/query.ts";
 import type { Logger } from "../../logger.ts";
 import { BreathReader, type BreathBlock } from "./breaths.ts";
-import { EdfFiles, failedPath, type FileCheck } from "../files/edf.ts";
+import { EdfFiles, getFailedPath, type FileCheck } from "../files/edf.ts";
 import { EventScorer, type ScoredEvents } from "./events.ts";
 import { SampleReader, type SampleBlock } from "./samples.ts";
 import { Segmenter, type NightFiles, type NightSegments } from "./segments.ts";
@@ -39,7 +39,8 @@ export type NightComputed = { kind: "computed"; night: NightResult };
  * Reports a night that couldn't be computed. This is a plain object because a worker posts it to
  * the main thread, and an `Error` loses its `kind` and `path` when it's posted.
  *
- * - `reason` is the error's `errorKind`, or `worker_failed` when the worker couldn't run the task.
+ * - `reason` is the name that `getErrorKind` returns for the error, or `worker_failed` when the
+ *   worker couldn't run the task.
  * - `path` is the path of the file that airway couldn't read or parse. It's undefined for any other
  *   error.
  */
@@ -51,10 +52,10 @@ export type NightFailed = {
 };
 
 /** Returns the `NightFailed` for an error that `NightComputation.compute` threw. */
-export const nightFailed = (error: unknown): NightFailed => ({
+export const toNightFailed = (error: unknown): NightFailed => ({
   kind: "failed",
-  reason: errorKind(error),
-  path: failedPath(error),
+  reason: getErrorKind(error),
+  path: getFailedPath(error),
   error,
 });
 
@@ -63,7 +64,7 @@ export const nightFailed = (error: unknown): NightFailed => ({
  * missing from `read`, such as a header-only BRP or a PLD outside every segment, is `unchecked`,
  * with null `bad_records`.
  */
-function nightChecks(task: NightFiles, read: readonly FileCheck[]): FileCheck[] {
+function collectNightChecks(task: NightFiles, read: readonly FileCheck[]): FileCheck[] {
   const byPath = new Map(read.map((check) => [check.path, check]));
 
   return [...task.files, ...task.eveFiles].map(
@@ -118,7 +119,7 @@ export class NightComputation {
       scored,
       samples: samples.blocks,
       breaths: breaths.blocks,
-      checks: nightChecks(task, [...checks, ...samples.checks, ...breaths.checks]),
+      checks: collectNightChecks(task, [...checks, ...samples.checks, ...breaths.checks]),
       steps: {
         [NightStep.Segments]: segmentsSeconds,
         [NightStep.Events]: eventsSeconds,
@@ -131,10 +132,10 @@ export class NightComputation {
 
 /**
  * Builds a `NightComputation` and its steps, which share one `EdfFiles`. Each worker thread calls
- * `nightComputation` once. Tests that compute nights in the test's thread call it too, so they run
- * the same classes as a worker.
+ * `createNightComputation` once. Tests that compute nights in the test's thread call it too, so
+ * they run the same classes as a worker.
  */
-export function nightComputation(
+export function createNightComputation(
   folder: CpapFolder,
   config: Pick<Config, "patient">,
   logger: Logger,

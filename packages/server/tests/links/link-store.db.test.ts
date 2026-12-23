@@ -120,12 +120,12 @@ describe("LinkStore", () => {
       })),
     });
 
-    const { link, shortLink } = links.forSpec(short, "0123456789");
+    const { link, shortLink } = links.buildSpecLinks(short, "0123456789");
 
     expect(link).toMatch(/^https:\/\/airway\.example\.test\/explore\?q=%7B/v);
     expect(shortLink).toBe("https://airway.example.test/s/0123456789");
-    expect(links.forSpec(long, "0123456789").link).toBeNull();
-    expect(links.forSql("0123456789")).toEqual({
+    expect(links.buildSpecLinks(long, "0123456789").link).toBeNull();
+    expect(links.buildSqlLinks("0123456789")).toEqual({
       shortLink: "https://airway.example.test/s/0123456789",
     });
   });

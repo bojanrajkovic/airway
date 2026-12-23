@@ -9,7 +9,7 @@ import {
   ATTR_AIRWAY_INGEST_ROWS,
   ATTR_AIRWAY_NIGHT,
 } from "../../attributes.ts";
-import { currentSpan, Traced } from "../../telemetry.ts";
+import { getCurrentSpan, Traced } from "../../telemetry.ts";
 import { settleAll } from "../../promises.ts";
 import type { EdfFiles, FileCheck } from "../files/edf.ts";
 import { roundAll } from "./round.ts";
@@ -48,7 +48,7 @@ export function toSamples(
   start: Temporal.Instant,
 ): Pick<SampleBlock, "ts" | "signals"> {
   const headers = new Map(file.signals.map((signal) => [signal.label, signal]));
-  const rounded = (label: PldLabel): Float64Array => {
+  const roundSignal = (label: PldLabel): Float64Array => {
     const values = file.samples[label];
     const header = headers.get(label);
     const decimals = header === undefined ? 0 : decimalsForStep(step(header));
@@ -58,7 +58,7 @@ export function toSamples(
 
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- PLD_SAMPLE_COLUMNS lists every SampleColumn, but Object.fromEntries types its keys as string
   const signals = Object.fromEntries(
-    PLD_SAMPLE_COLUMNS.map(([label, column]) => [column, rounded(label)]),
+    PLD_SAMPLE_COLUMNS.map(([label, column]) => [column, roundSignal(label)]),
   ) as Record<SampleColumn, Float64Array>;
 
   const count = file.samples["MaskPress.2s"].length;
@@ -87,7 +87,7 @@ export class SampleReader {
     const plds = segments.flatMap(({ segment, session, plds }) =>
       plds.map((file) => ({ segment, session, path: file.path })),
     );
-    const span = currentSpan();
+    const span = getCurrentSpan();
 
     span.setAttributes({
       [ATTR_AIRWAY_NIGHT]: night.toString(),

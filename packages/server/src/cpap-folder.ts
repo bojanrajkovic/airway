@@ -20,7 +20,7 @@ export class ReadFailed extends Error {
 }
 
 /** Returns a `catch` handler that wraps a read's error in a `ReadFailed` for `path` and throws it. */
-export const readFailed =
+export const throwReadFailed =
   (path: string) =>
   (cause: unknown): never => {
     throw new ReadFailed(path, { cause });
@@ -39,21 +39,23 @@ export class CpapFolder {
 
   /** Reads the whole file at `path`. */
   async read(path: string): Promise<Uint8Array<ArrayBuffer>> {
-    return await readFile(join(this.root, path)).catch(readFailed(path));
+    return await readFile(join(this.root, path)).catch(throwReadFailed(path));
   }
 
   /** Opens the file at `path` for reading. The caller closes the handle. */
   async open(path: string): Promise<FileHandle> {
-    return await open(join(this.root, path), "r").catch(readFailed(path));
+    return await open(join(this.root, path), "r").catch(throwReadFailed(path));
   }
 
   /** Returns the size of the file at `path` and its timestamps in nanoseconds. */
   async stat(path: string): Promise<BigIntStats> {
-    return await stat(join(this.root, path), { bigint: true }).catch(readFailed(path));
+    return await stat(join(this.root, path), { bigint: true }).catch(throwReadFailed(path));
   }
 
   /** Lists the entries of the folder at `path`, or of the CPAP data folder when `path` is `.`. */
   async list(path: string): Promise<Dirent[]> {
-    return await readdir(join(this.root, path), { withFileTypes: true }).catch(readFailed(path));
+    return await readdir(join(this.root, path), { withFileTypes: true }).catch(
+      throwReadFailed(path),
+    );
   }
 }

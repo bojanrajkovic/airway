@@ -1,7 +1,7 @@
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import pg from "pg";
 import { describe, expect, test } from "vitest";
-import { ConnectionFailed, errorKind } from "../../src/db/query.ts";
+import { ConnectionFailed, getErrorKind } from "../../src/db/query.ts";
 
 /** Builds the error that pg throws for a Postgres error with SQLSTATE `code`. */
 function databaseError(code: string): pg.DatabaseError {
@@ -17,7 +17,7 @@ const refused = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:5432"), 
   syscall: "connect",
 });
 
-describe("errorKind", () => {
+describe("getErrorKind", () => {
   test.for<[string, unknown, string]>([
     [
       "an error with a kind",
@@ -73,6 +73,6 @@ describe("errorKind", () => {
     ["any other error", new TypeError("x is undefined"), "TypeError"],
     ["a value that isn't an error", "boom", "string"],
   ])("%s", ([, error, kind]) => {
-    expect(errorKind(error)).toBe(kind);
+    expect(getErrorKind(error)).toBe(kind);
   });
 });

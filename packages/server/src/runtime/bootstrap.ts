@@ -11,7 +11,7 @@ import { LinksModule } from "../links/module.ts";
 import { NotesModule } from "../notes/module.ts";
 import { McpChannel, WebChannel } from "./channel.ts";
 import { CoreModule } from "./core.ts";
-import { ReadinessCheck, readServer } from "./startup.ts";
+import { ReadinessCheck, createReadServerSource } from "./startup.ts";
 
 /**
  * The paths next to main.js that the server loads: the ingest worker bundle, the migrations folder,
@@ -50,7 +50,11 @@ export class Server implements AsyncDisposable {
     this.ingest = ingest;
 
     // Before `start()` runs, `ingest.loop` reports `rebuilding`.
-    const readiness = new ReadinessCheck([readServer(db, ingest.loop), db.migrator, ingest]);
+    const readiness = new ReadinessCheck([
+      createReadServerSource(db, ingest.loop),
+      db.migrator,
+      ingest,
+    ]);
     const shared = {
       links: new LinksModule(core, db),
       history: new HistoryModule(db),
@@ -60,7 +64,7 @@ export class Server implements AsyncDisposable {
     this.app = createApp(
       core,
       { web: new WebChannel(core, db, shared), mcp: new McpChannel(core, db, shared) },
-      { webRoot: options.webRoot, readiness: async () => await readiness.check() },
+      { webRoot: options.webRoot, checkReadiness: async () => await readiness.check() },
     );
   }
 

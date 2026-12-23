@@ -4,7 +4,7 @@ import { test } from "@airway/testing/postgres";
 import { pino } from "pino";
 import { afterEach, describe, expect, onTestFinished } from "vitest";
 import { createPools, type Pools } from "../../src/db/pools.ts";
-import { ConnectionFailed, errorKind } from "../../src/db/query.ts";
+import { ConnectionFailed, getErrorKind } from "../../src/db/query.ts";
 import { QueryRunner, type Statement } from "../../src/db/run.ts";
 import { ran } from "../support/run.ts";
 
@@ -253,7 +253,7 @@ describe("QueryRunner.run", () => {
     const { db, runner } = harness(databaseUrl);
     const backend = await backendOf(runner);
 
-    const failed = runner.run([{ text: "select pg_sleep(5)" }], never()).catch(errorKind);
+    const failed = runner.run([{ text: "select pg_sleep(5)" }], never()).catch(getErrorKind);
     // Polls until the sleep is running, so the backend dies during the statement.
     await expect
       .poll(async () => {

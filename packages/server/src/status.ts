@@ -4,11 +4,11 @@ import { ruleSetFor } from "@airway/contract/profile";
 import { SpanStatusCode } from "@opentelemetry/api";
 import { ATTR_ERROR_TYPE } from "./attributes.ts";
 import type { Config } from "./config.ts";
-import { errorKind } from "./db/query.ts";
+import { getErrorKind } from "./db/query.ts";
 import type { Ran, RunRefused } from "./db/run.ts";
 import type { Logger } from "./logger.ts";
 import type { Imported, ImportedDataService } from "./query/imported-data-service.ts";
-import { currentSpan, Traced } from "./telemetry.ts";
+import { getCurrentSpan, Traced } from "./telemetry.ts";
 
 // An MCP client can't connect until the read finishes, so `readForAgent` treats a read that takes
 // longer than this as failed. /readyz has the same limit.
@@ -37,7 +37,7 @@ export type AgentStatus = PatientStatus & { device: Device };
  * Calculates the patient's age and rule set for today's date in the home time zone, and returns the
  * age in place of the birth date.
  */
-function patientStatus({ config, clock }: StatusCore): PatientStatus {
+function getPatientStatus({ config, clock }: StatusCore): PatientStatus {
   const today = clock().toZonedDateTimeISO(config.timeZone).toPlainDate();
   const { birthDate } = config.patient;
   const { years, months } = birthDate.until(today, { largestUnit: "years" });
@@ -57,7 +57,7 @@ export function toAppStatus(
   { deviceModel, nights, derivedVersion }: Imported,
 ): AppStatus {
   return {
-    ...patientStatus(core),
+    ...getPatientStatus(core),
     deviceModel,
     nights: nights === null ? null : { first: nights.from, last: nights.to },
     derivedVersion,
@@ -96,7 +96,7 @@ export class StatusService {
    */
   @Traced()
   async readForAgent(signal: AbortSignal): Promise<AgentStatus> {
-    return { ...patientStatus(this.core), device: await this.readDevice(signal) };
+    return { ...getPatientStatus(this.core), device: await this.readDevice(signal) };
   }
 
   /**
@@ -104,9 +104,9 @@ export class StatusService {
    * caller's span.
    */
   private async readDevice(signal: AbortSignal): Promise<Device> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     const limit = AbortSignal.timeout(this.readLimit.total("milliseconds"));
-    const failed = (kind: string): Device => {
+    const reportReadFailed = (kind: string): Device => {
       span.setStatus({ code: SpanStatusCode.ERROR });
       span.setAttribute(ATTR_ERROR_TYPE, kind);
 
@@ -118,11 +118,11 @@ export class StatusService {
       if (outcome.kind === "cancelled" && limit.aborted) {
         this.log.warn("imported data not read in time");
 
-        return failed("timeout");
+        return reportReadFailed("timeout");
       }
 
       if (outcome.kind !== "ran") {
-        return failed(outcome.kind);
+        return reportReadFailed(outcome.kind);
       }
 
       const { deviceModel } = outcome.result;
@@ -133,7 +133,7 @@ export class StatusService {
     } catch (error) {
       this.log.error({ err: error }, "imported data not read");
 
-      return failed(errorKind(error));
+      return reportReadFailed(getErrorKind(error));
     }
   }
 }

@@ -15,7 +15,7 @@ import type {
   PollState,
 } from "../../../src/ingest/services/import.ts";
 import type { ImportedFile } from "../../../src/ingest/files/versions.ts";
-import { nightFailed } from "../../../src/ingest/night/night.ts";
+import { toNightFailed } from "../../../src/ingest/night/night.ts";
 import type { NightFiles } from "../../../src/ingest/night/segments.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
 import { testDb } from "../../support/core.ts";
@@ -400,7 +400,7 @@ test("counts one `pld` read error when a night fails on its PLD file", async ({ 
           const pld = files.find(({ kind }) => kind === FileKind.Pld);
           const cause = new Error("synthetic failure");
 
-          return nightFailed(new ReadFailed(pld?.path ?? "no PLD file", { cause }));
+          return toNightFailed(new ReadFailed(pld?.path ?? "no PLD file", { cause }));
         },
       };
     },

@@ -60,14 +60,14 @@ export class IngestModule implements AsyncDisposable {
 
   /** Warms up the ingest workers and starts the loop. Both run in the background. */
   start(): void {
-    // warmUp logs its own failure, and `notReady()` reports it.
+    // warmUp logs its own failure, and `getNotReadyReasons()` reports it.
     void this.workers.warmUp();
     this.loop.start();
   }
 
   /** Returns the reasons that the workers and the loop report to /readyz. */
-  notReady(): (IngestWorkersNotReady | IngestNotReady)[] {
-    return [...this.workers.notReady(), ...this.loop.notReady()];
+  getNotReadyReasons(): (IngestWorkersNotReady | IngestNotReady)[] {
+    return [...this.workers.getNotReadyReasons(), ...this.loop.getNotReadyReasons()];
   }
 
   /** Stops the loop, waits for a running poll or rebuild to finish, and then stops the workers. */

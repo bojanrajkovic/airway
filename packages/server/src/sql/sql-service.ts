@@ -4,7 +4,7 @@ import type { SqlResult } from "@airway/contract/api/sql";
 import { ATTR_AIRWAY_SQL_ROWS, ATTR_AIRWAY_SQL_TRUNCATED } from "../attributes.ts";
 import { kindOf } from "../db/pools.ts";
 import { capRows, wrapStatement, type QueryRunner, type Ran, type RunRefused } from "../db/run.ts";
-import { currentSpan, Traced } from "../telemetry.ts";
+import { getCurrentSpan, Traced } from "../telemetry.ts";
 
 type RunSql = {
   /** Limits the result to this many rows. */
@@ -21,7 +21,7 @@ export class SqlService {
    */
   @Traced()
   async run(text: string, { cap, signal }: RunSql): Promise<Ran<SqlResult> | RunRefused> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
 
     // A trailing semicolon would end the subquery that wrapStatement puts the text in.
     const sql = text.replace(/[\s;]+$/v, "");

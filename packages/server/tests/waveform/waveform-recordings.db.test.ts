@@ -45,7 +45,7 @@ let loading: Promise<void> | undefined = undefined;
 function runnerOn(databaseUrl: string): QueryRunner {
   db ??= testDb(databaseUrl);
 
-  return db.runner("api");
+  return db.getRunner("api");
 }
 
 type Read = {
@@ -78,13 +78,13 @@ afterAll(async () => {
 });
 
 // Loading the nights can take longer than Vitest's default timeout.
-describe("WaveformService.recordings", { timeout: 30_000 }, () => {
+describe("WaveformService.readRecordings", { timeout: 30_000 }, () => {
   test("returns the bytes of each BRP and PLD file of the night, in path order", async ({
     databaseUrl,
   }) => {
     const { service, signal } = await reader(databaseUrl);
 
-    const recordings = await service.recordings({ night: NIGHT }, null, signal);
+    const recordings = await service.readRecordings({ night: NIGHT }, null, signal);
     const read = recordings.kind === "changed" ? recordings.files : [];
 
     expect(RECORDED.length).toBeGreaterThanOrEqual(2);
@@ -103,12 +103,12 @@ describe("WaveformService.recordings", { timeout: 30_000 }, () => {
     databaseUrl,
   }) => {
     const { root, service, signal } = await reader(databaseUrl);
-    const first = await service.recordings({ night: NIGHT }, null, signal);
+    const first = await service.readRecordings({ night: NIGHT }, null, signal);
     const version = first.kind === "changed" ? first.version : null;
 
     await rm(join(root, "DATALOG"), { recursive: true });
 
-    expect(await service.recordings({ night: NIGHT }, version, signal)).toEqual({
+    expect(await service.readRecordings({ night: NIGHT }, version, signal)).toEqual({
       kind: "unchanged",
       version,
     });
@@ -122,7 +122,7 @@ describe("WaveformService.recordings", { timeout: 30_000 }, () => {
 
     await appendFile(join(root, path), new Uint8Array(3002));
 
-    expect(await service.recordings({ night: NIGHT }, null, signal)).toEqual({
+    expect(await service.readRecordings({ night: NIGHT }, null, signal)).toEqual({
       kind: "file_changed",
       path,
     });
@@ -139,7 +139,7 @@ describe("WaveformService.recordings", { timeout: 30_000 }, () => {
 
     await rm(join(root, "DATALOG"), { recursive: true });
 
-    expect(await service.recordings({ night: NIGHT }, null, signal)).toEqual({
+    expect(await service.readRecordings({ night: NIGHT }, null, signal)).toEqual({
       kind: "file_changed",
       path,
     });
@@ -166,12 +166,12 @@ describe("WaveformService.recordings", { timeout: 30_000 }, () => {
     const service = new WaveformService(runnerOn(databaseUrl), folder, config, logger);
     let settled = false;
 
-    const recordings = service.recordings({ night: NIGHT }, null, signal).finally(() => {
+    const recordings = service.readRecordings({ night: NIGHT }, null, signal).finally(() => {
       settled = true;
     });
     const failure = expect(recordings).rejects.toBeInstanceOf(ReadFailed);
     await failed.promise;
-    // Gives `recordings` time to reject, in case it doesn't wait for the other reads.
+    // Gives `readRecordings` time to reject, in case it doesn't wait for the other reads.
     await setTimeout(50);
 
     expect(settled).toBe(false);
@@ -183,7 +183,7 @@ describe("WaveformService.recordings", { timeout: 30_000 }, () => {
     const { service, signal } = await reader(databaseUrl);
     const night = Temporal.PlainDate.from("2031-06-01");
 
-    expect(await service.recordings({ night }, null, signal)).toEqual({
+    expect(await service.readRecordings({ night }, null, signal)).toEqual({
       kind: "not_found",
     });
   });

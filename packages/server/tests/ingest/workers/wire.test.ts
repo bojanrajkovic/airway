@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { transformer } from "@airway/contract/transformer";
-import { nightFailed, type NightResult } from "../../../src/ingest/night/night.ts";
+import { toNightFailed, type NightResult } from "../../../src/ingest/night/night.ts";
 import { ReadFailed } from "../../../src/cpap-folder.ts";
 import {
   decodeInspection,
@@ -57,7 +57,7 @@ describe("encodeNight", () => {
   it("round-trips a failed night's reason, path, and error, including the error's message, stack, and cause", () => {
     const cause = new Error("ENOENT: no such file or directory");
     const error = new ReadFailed("DATALOG/20300101/a_EVE.edf", { cause });
-    const { wire, transfer } = encodeNight(nightFailed(error));
+    const { wire, transfer } = encodeNight(toNightFailed(error));
 
     const back = decodeNight(structuredClone(wire, { transfer }));
 

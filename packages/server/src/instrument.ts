@@ -35,7 +35,7 @@ import {
 const PROBE_PATHS = new Set(["/healthz", "/readyz"]);
 
 /** Replaces each literal in `sql` with `$1`, `$2`, and so on. Returns "" for invalid SQL. */
-function normalized(sql: string): string {
+function normalizeSql(sql: string): string {
   try {
     return normalizeSync(sql);
   } catch {
@@ -44,7 +44,7 @@ function normalized(sql: string): string {
 }
 
 /** Loads the SQL parser's WebAssembly module, then returns the instrumentations. */
-export async function instrumentations(): Promise<
+export async function createInstrumentations(): Promise<
   [HttpInstrumentation, UndiciInstrumentation, PgInstrumentation, RuntimeNodeInstrumentation]
 > {
   await loadModule();
@@ -65,7 +65,7 @@ export async function instrumentations(): Promise<
     new PgInstrumentation({
       // The instrumentation sets db.query.text to the raw SQL before this hook runs.
       requestHook: (span, { query }) => {
-        span.setAttribute(ATTR_DB_QUERY_TEXT, normalized(query.text));
+        span.setAttribute(ATTR_DB_QUERY_TEXT, normalizeSql(query.text));
       },
     }),
     new RuntimeNodeInstrumentation(),
@@ -77,15 +77,16 @@ export async function instrumentations(): Promise<
  * thread. Each worker loads this preload and exports its own telemetry, so the ID separates a worker's
  * runtime metrics from the main thread's.
  */
-export function serviceInstanceId(thread = { isMainThread, threadId }): string {
+export function getServiceInstanceId(thread = { isMainThread, threadId }): string {
   return thread.isMainThread ? hostname() : `${hostname()}/worker-${String(thread.threadId)}`;
 }
 
 /**
  * Lists NodeSDK's default resource detectors minus `serviceInstanceIdDetector`. That detector sets
  * `service.instance.id` to a random UUID. Detected attributes override the resource passed to
- * NodeSDK, so the UUID would replace `serviceInstanceId()`, and every restart would start new
- * series. The two env detectors read `OTEL_RESOURCE_ATTRIBUTES` and `OTEL_SERVICE_NAME`.
+ * NodeSDK, so the UUID would replace the ID that `getServiceInstanceId()` returns, and every restart
+ * would start new series. The two env detectors read `OTEL_RESOURCE_ATTRIBUTES` and
+ * `OTEL_SERVICE_NAME`.
  */
 export const resourceDetectors: ResourceDetector[] = [
   processDetector,
@@ -137,12 +138,14 @@ async function startSdk(): Promise<void> {
     resource: resourceFromAttributes({
       [ATTR_SERVICE_VERSION]: process.env["AIRWAY_VERSION"] ?? "dev",
       [ATTR_VCS_REF_HEAD_REVISION]: process.env["AIRWAY_GIT_SHA"] ?? "dev",
-      [ATTR_SERVICE_INSTANCE_ID]: serviceInstanceId(),
+      [ATTR_SERVICE_INSTANCE_ID]: getServiceInstanceId(),
     }),
     views,
     // The main thread handles every HTTP request and database query, so a worker needs only the
     // runtime metrics.
-    instrumentations: isMainThread ? await instrumentations() : [new RuntimeNodeInstrumentation()],
+    instrumentations: isMainThread
+      ? await createInstrumentations()
+      : [new RuntimeNodeInstrumentation()],
   });
   started.start();
 

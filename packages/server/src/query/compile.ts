@@ -73,7 +73,7 @@ type Binder = {
    */
   bind: (value: unknown, cast: string) => string;
   /** Returns the number of the home zone's parameter. The first call adds the zone. */
-  zone: () => number;
+  bindZone: () => number;
 };
 
 export function createBinder(zone: string): Binder {
@@ -83,7 +83,7 @@ export function createBinder(zone: string): Binder {
   return {
     values,
     bind: (value, cast) => `$${values.push(value).toFixed(0)}::${cast}`,
-    zone: () => {
+    bindZone: () => {
       zoneNumber ||= values.push(zone);
 
       return zoneNumber;
@@ -106,13 +106,13 @@ export function columnOf(dataset: Dataset, name: string): Column {
 }
 
 /** Returns the SQL that reads `column` from a row of its table. */
-export function expression(column: Column, { zone }: Binder): string {
+export function buildExpression(column: Column, { bindZone }: Binder): string {
   if (column.sql === undefined) {
     return pg.escapeIdentifier(column.name);
   }
 
   // Only SQL with the zone marker gets the zone parameter.
-  const number = column.sql.parts.includes(homeZone) ? zone() : 0;
+  const number = column.sql.parts.includes(homeZone) ? bindZone() : 0;
 
   return `(${render(column.sql, { homeZone: number })})`;
 }
@@ -138,9 +138,9 @@ const COMPARISONS: Record<Comparison, string> = {
 };
 
 /** Returns the condition that keeps the rows a filter matches. */
-function predicate(dataset: Dataset, filter: Filter, binder: Binder): string {
+function buildPredicate(dataset: Dataset, filter: Filter, binder: Binder): string {
   const column = columnOf(dataset, filter.column);
-  const sql = expression(column, binder);
+  const sql = buildExpression(column, binder);
 
   if (!("value" in filter)) {
     return filter.op === NullCheck.Exists ? `${sql} is not null` : `${sql} is null`;
@@ -148,10 +148,10 @@ function predicate(dataset: Dataset, filter: Filter, binder: Binder): string {
 
   // A filter's number is in the display unit, and the table holds the stored unit.
   const unit = metricUnit(column);
-  const stored = (value: number | string | boolean): number | string | boolean =>
+  const toStoredValue = (value: number | string | boolean): number | string | boolean =>
     typeof value === "number" && unit !== undefined ? toStored(value, unit) : value;
   const { op, value } = filter;
-  const bound = Array.isArray(value) ? value.map(stored) : stored(value);
+  const bound = Array.isArray(value) ? value.map(toStoredValue) : toStoredValue(value);
   const cast = CASTS[column.kind];
 
   if (op === Membership.In || op === Membership.NotIn) {
@@ -195,7 +195,7 @@ const FUNCTIONS: Partial<Record<CalculationOp, string>> = {
  * query's whole list. When it has several percentiles of one column, they share one
  * `percentile_cont(array[...])`, because Postgres sorts the column once per distinct aggregate.
  */
-function aggregate(
+function buildAggregate(
   dataset: Dataset,
   calculation: Calculation,
   calculations: readonly Calculation[],
@@ -205,7 +205,7 @@ function aggregate(
     return "count(*)";
   }
 
-  const sql = expression(columnOf(dataset, calculation.column), binder);
+  const sql = buildExpression(columnOf(dataset, calculation.column), binder);
 
   if (calculation.op === CalculationOp.CountDistinct) {
     return `count(distinct ${sql})`;
@@ -239,7 +239,7 @@ function aggregate(
  * Returns the output column for one calculation. A SUM, AVG, MIN, MAX, or percentile of a metric is
  * in the metric's unit, so its column has the stored and display units.
  */
-function calculationColumn(
+function buildCalculationColumn(
   dataset: Dataset,
   calculation: Calculation,
   index: number,
@@ -258,7 +258,7 @@ function calculationColumn(
 }
 
 /** Describes a breakdown's values, which have the column's kind and no unit. */
-const breakdownColumn = (dataset: Dataset, name: string, index: number): OutputColumn => ({
+const buildBreakdownColumn = (dataset: Dataset, name: string, index: number): OutputColumn => ({
   key: `b${index.toFixed(0)}`,
   label: name,
   kind: columnOf(dataset, name).kind,
@@ -275,10 +275,10 @@ export function datasetOf(spec: QuerySpec): Dataset {
 }
 
 /** Returns the condition that keeps the rows in the night range that pass the spec's filters. */
-export function rowCondition({ dataset, spec, nights }: Query, binder: Binder): string {
+export function buildRowCondition({ dataset, spec, nights }: Query, binder: Binder): string {
   const range = `night between ${binder.bind(nights.from.toString(), "date")} and ${binder.bind(nights.to.toString(), "date")}`;
   const joiner = spec.filter_combination === FilterCombination.And ? " and " : " or ";
-  const filters = spec.filters.map((filter) => predicate(dataset, filter, binder));
+  const filters = spec.filters.map((filter) => buildPredicate(dataset, filter, binder));
 
   return filters.length === 0 ? range : `${range} and (${filters.join(joiner)})`;
 }
@@ -288,21 +288,21 @@ export function rowCondition({ dataset, spec, nights }: Query, binder: Binder): 
  * breakdowns `b0`, `b1`, and the calculations `c0`, `c1`. Without breakdowns it returns one row.
  * With a `bucket` expression, it returns one row per combination and time bucket.
  */
-function grouped(query: Query, binder: Binder, bucket?: string): string {
+function buildGroupedSql(query: Query, binder: Binder, bucket?: string): string {
   const { dataset, spec } = query;
-  const where = rowCondition(query, binder);
+  const where = buildRowCondition(query, binder);
 
   const breakdowns = spec.breakdowns.map((_, index) => `b${index.toFixed(0)}`);
   const keys = bucket === undefined ? breakdowns : [...breakdowns, "bucket"];
   const selected = [
     ...spec.breakdowns.map(
       (name, index) =>
-        `${expression(columnOf(dataset, name), binder)} as ${breakdowns[index] ?? ""}`,
+        `${buildExpression(columnOf(dataset, name), binder)} as ${breakdowns[index] ?? ""}`,
     ),
     ...(bucket === undefined ? [] : [`${bucket} as bucket`]),
     ...spec.calculations.map(
       (calculation, index) =>
-        `${aggregate(dataset, calculation, spec.calculations, binder)} as c${index.toFixed(0)}`,
+        `${buildAggregate(dataset, calculation, spec.calculations, binder)} as c${index.toFixed(0)}`,
     ),
   ];
 
@@ -315,7 +315,7 @@ function grouped(query: Query, binder: Binder, bucket?: string): string {
 }
 
 /** Returns the alias of the spec's calculation that an order or a having names. */
-function calculationAlias(
+function getCalculationAlias(
   spec: QuerySpec,
   reference: Parameters<typeof calculationLabel>[0],
 ): string {
@@ -325,13 +325,14 @@ function calculationAlias(
 }
 
 /** Returns the condition that keeps the groups a having matches. */
-function havingPredicate({ dataset, spec }: Query, having: Having, binder: Binder): string {
+function buildHavingPredicate({ dataset, spec }: Query, having: Having, binder: Binder): string {
   const reference = { op: having.calculate_op, column: having.column };
   const kind = calculationKind(dataset, reference);
   const unit =
     having.column === undefined
       ? undefined
-      : calculationColumn(dataset, { op: having.calculate_op, column: having.column }, 0).stored;
+      : buildCalculationColumn(dataset, { op: having.calculate_op, column: having.column }, 0)
+          .stored;
   // A having's number is in the display unit, as a filter's is.
   const value =
     typeof having.value === "number" && unit !== undefined
@@ -340,7 +341,7 @@ function havingPredicate({ dataset, spec }: Query, having: Having, binder: Binde
   // A count compares as float8, because a having's number may have a fraction.
   const cast = kind === "integer" ? "float8" : CASTS[kind];
 
-  return `${calculationAlias(spec, reference)} ${COMPARISONS[having.op]} ${binder.bind(value, cast)}`;
+  return `${getCalculationAlias(spec, reference)} ${COMPARISONS[having.op]} ${binder.bind(value, cast)}`;
 }
 
 /**
@@ -350,11 +351,11 @@ function havingPredicate({ dataset, spec }: Query, having: Having, binder: Binde
  * both directions. Postgres sorts them first in a descending order, which would rank a group with no
  * total above every group that has one.
  */
-function orderKeys(spec: QuerySpec): string[] {
+function buildOrderKeys(spec: QuerySpec): string[] {
   const explicit = spec.orders.map(({ op, column, order }): [string, SortOrder] => [
     op === undefined
       ? `b${spec.breakdowns.indexOf(column ?? "").toFixed(0)}`
-      : calculationAlias(spec, { op, column }),
+      : getCalculationAlias(spec, { op, column }),
     order,
   ]);
   const leading: [string, SortOrder][] =
@@ -374,10 +375,10 @@ function orderKeys(spec: QuerySpec): string[] {
  * The wrapper refers to each breakdown and calculation by its alias. With `numbered`, each row
  * also includes a `rank` column.
  */
-function ranked(query: Query, binder: Binder, limit: number, numbered = false): string {
-  const inner = grouped(query, binder);
-  const havings = query.spec.havings.map((having) => havingPredicate(query, having, binder));
-  const order = orderKeys(query.spec).join(", ");
+function buildRankedSql(query: Query, binder: Binder, limit: number, numbered = false): string {
+  const inner = buildGroupedSql(query, binder);
+  const havings = query.spec.havings.map((having) => buildHavingPredicate(query, having, binder));
+  const order = buildOrderKeys(query.spec).join(", ");
 
   return [
     numbered ? `select *, row_number() over (order by ${order}) as rank from (` : "select * from (",
@@ -403,7 +404,7 @@ const BINS = {
  * Returns the SQL for the start of a row's time bucket. The start is an instant for a step shorter
  * than a night, and a date for any other step.
  */
-export function bucketOf(step: Granularity, { zone }: Binder): string {
+export function bucketOf(step: Granularity, { bindZone }: Binder): string {
   switch (step) {
     case Granularity.TwoSeconds:
     case Granularity.ThirtySeconds:
@@ -417,7 +418,7 @@ export function bucketOf(step: Granularity, { zone }: Binder): string {
       // An hour starts on the zone's clock. Without the zone, a zone whose UTC offset ends in 30 or
       // 45 minutes would have buckets that start at 30 or 45 minutes past the hour. The result is an
       // instant, so a fall-back night's two 01:00 hours are two buckets.
-      return `date_trunc('hour', ts, $${zone().toFixed(0)})`;
+      return `date_trunc('hour', ts, $${bindZone().toFixed(0)})`;
     }
 
     case Granularity.Week:
@@ -438,9 +439,9 @@ export function bucketOf(step: Granularity, { zone }: Binder): string {
  * join uses `is not distinct from` so that a breakdown's empty values match. Postgres can't hash
  * that comparison, so the join compares one row per group and bucket.
  */
-function series(query: Query, binder: Binder, step: Granularity): string {
+function buildSeriesSql(query: Query, binder: Binder, step: Granularity): string {
   const { spec } = query;
-  const buckets = grouped(query, binder, bucketOf(step, binder));
+  const buckets = buildGroupedSql(query, binder, bucketOf(step, binder));
   const values = spec.calculations.map((_, index) => `buckets.c${index.toFixed(0)}`);
 
   // Every bucket belongs to the one group, so the query needs no ranking.
@@ -459,7 +460,7 @@ function series(query: Query, binder: Binder, step: Granularity): string {
 
   return [
     "with top as (",
-    ranked(query, binder, spec.limit, true),
+    buildRankedSql(query, binder, spec.limit, true),
     "), buckets as (",
     buckets,
     ")",
@@ -482,13 +483,13 @@ export function compile(spec: QuerySpec, { zone, nights }: CompileOptions): Comp
   // One row past the limit shows that the query had more groups.
   const text =
     spec.breakdowns.length === 0 && spec.havings.length === 0
-      ? grouped(query, binder)
-      : ranked(query, binder, spec.limit + 1);
+      ? buildGroupedSql(query, binder)
+      : buildRankedSql(query, binder, spec.limit + 1);
   const totals = { text, values: binder.values };
   const columns = [
-    ...spec.breakdowns.map((name, index) => breakdownColumn(dataset, name, index)),
+    ...spec.breakdowns.map((name, index) => buildBreakdownColumn(dataset, name, index)),
     ...spec.calculations.map((calculation, index) =>
-      calculationColumn(dataset, calculation, index),
+      buildCalculationColumn(dataset, calculation, index),
     ),
   ];
 
@@ -504,7 +505,10 @@ export function compile(spec: QuerySpec, { zone, nights }: CompileOptions): Comp
 
   // Each statement numbers its own parameters.
   const seriesBinder = createBinder(zone);
-  const statement = { text: series(query, seriesBinder, granularity), values: seriesBinder.values };
+  const statement = {
+    text: buildSeriesSql(query, seriesBinder, granularity),
+    values: seriesBinder.values,
+  };
 
   return { totals, series: { statement, granularity }, columns };
 }

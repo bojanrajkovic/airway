@@ -12,7 +12,7 @@ import {
 } from "../../attributes.ts";
 import { inTransaction } from "../../db/transaction.ts";
 import type { Logger } from "../../logger.ts";
-import { currentSpan, Traced } from "../../telemetry.ts";
+import { getCurrentSpan, Traced } from "../../telemetry.ts";
 import type { DeviceIdentification } from "../files/identification.ts";
 import type { StrFile } from "../files/str.ts";
 import type { ReadyFile } from "../files/versions.ts";
@@ -29,10 +29,10 @@ type StrInput = {
 type StrCounts = { daily_usage: number; settings_changes: number; files: number };
 
 /** Returns STR.edf's first used day, or undefined when the machine was never used. */
-const firstUsedDay = (str: StrFile): Temporal.PlainDate | undefined =>
+const getFirstUsedDay = (str: StrFile): Temporal.PlainDate | undefined =>
   str.days.find(({ used }) => used)?.day;
 
-const usage = (day: UsedStrDay): number | null => day.signals["usage"] ?? null;
+const getUsage = (day: UsedStrDay): number | null => day.signals["usage"] ?? null;
 
 /** Writes the tables that come from STR.edf and Identification.tgt. */
 export class StrWriter {
@@ -63,17 +63,17 @@ export class StrWriter {
     schema: DerivedSchema,
     { str, identification, files }: StrInput,
   ): Promise<StrCounts> {
-    const span = currentSpan();
-    const first = firstUsedDay(str);
+    const span = getCurrentSpan();
+    const first = getFirstUsedDay(str);
     const days =
       first === undefined
         ? []
         : str.days.filter(({ day }) => Temporal.PlainDate.compare(day, first) >= 0);
     const changes = first === undefined ? [] : settingsChanges(str.days, first);
     const rootFiles = files.filter(({ night }) => night === null);
-    const checksum = ({ kind }: ReadyFile): FileChecksum =>
+    const getChecksum = ({ kind }: ReadyFile): FileChecksum =>
       kind === FileKind.Identification ? identification.check : FileChecksum.Unchecked;
-    const badRecords = ({ kind }: ReadyFile): number | null =>
+    const countBadRecords = ({ kind }: ReadyFile): number | null =>
       kind === FileKind.Str ? str.badRecords.length : null;
 
     const counts: StrCounts = {
@@ -91,7 +91,7 @@ export class StrWriter {
         "insert into daily_usage (day, usage) select * from unnest($1::date[], $2::double precision[])",
         [
           days.map(({ day }) => day.toString()),
-          days.map((day) => (day.used ? (usage(day) ?? 0) : 0)),
+          days.map((day) => (day.used ? (getUsage(day) ?? 0) : 0)),
         ],
       );
       await client.query(
@@ -119,8 +119,8 @@ export class StrWriter {
           rootFiles.map(({ size }) => size),
           rootFiles.map(({ sha256 }) => sha256),
           rootFiles.map(({ ctime }) => ctime.toString()),
-          rootFiles.map(checksum),
-          rootFiles.map(badRecords),
+          rootFiles.map(getChecksum),
+          rootFiles.map(countBadRecords),
         ],
       );
     });
@@ -154,7 +154,7 @@ export class StrWriter {
    */
   @Traced()
   async checkHistory(client: pg.ClientBase, schema: DerivedSchema, str: StrFile): Promise<number> {
-    const first = firstUsedDay(str);
+    const first = getFirstUsedDay(str);
 
     if (first === undefined) {
       return 0;

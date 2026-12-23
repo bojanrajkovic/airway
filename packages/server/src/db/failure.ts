@@ -12,7 +12,7 @@ export const isDrizzleQueryError = (error: unknown): error is DrizzleQueryError 
   error instanceof Error && "query" in error && "params" in error;
 
 /** Returns the error that Drizzle wrapped, or `error` itself when Drizzle didn't wrap it. */
-export const driverError = (error: unknown): unknown =>
+export const unwrapDriverError = (error: unknown): unknown =>
   isDrizzleQueryError(error) ? error.cause : error;
 
 /**
@@ -20,8 +20,8 @@ export const driverError = (error: unknown): unknown =>
  * statement. If the error has a cause, the result also includes those fields for the cause. The
  * result omits Drizzle's message and Postgres's `detail`, because both include the row's values.
  */
-export function databaseFailure(error: unknown): object {
-  const cause = driverError(error);
+export function describeDatabaseFailure(error: unknown): object {
+  const cause = unwrapDriverError(error);
 
   if (!(cause instanceof Error)) {
     return { name: typeof cause };
@@ -36,6 +36,6 @@ export function databaseFailure(error: unknown): object {
     constraint,
     message,
     // A pool's `ConnectionFailed` has pg's error as its cause.
-    cause: cause.cause === undefined ? undefined : databaseFailure(cause.cause),
+    cause: cause.cause === undefined ? undefined : describeDatabaseFailure(cause.cause),
   };
 }

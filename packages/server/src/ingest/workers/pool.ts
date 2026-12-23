@@ -5,7 +5,7 @@ import { transformer } from "@airway/contract/transformer";
 import { ATTR_AIRWAY_NIGHT, ATTR_ERROR_TYPE, ATTR_OUTCOME } from "../../attributes.ts";
 import type { Logger } from "../../logger.ts";
 import { HistogramMetric, type Outcome } from "../../metrics.ts";
-import { currentSpan, currentTraceparent, Traced } from "../../telemetry.ts";
+import { getCurrentSpan, getCurrentTraceparent, Traced } from "../../telemetry.ts";
 import type { FileInspection, FileRequest } from "../files/inspect.ts";
 import type { NightComputed, NightFailed } from "../night/night.ts";
 import type { NightFiles } from "../night/segments.ts";
@@ -49,13 +49,13 @@ export class IngestWorkers implements AsyncDisposable {
   }
 
   /** Returns `night_workers_not_ready` until a worker replies to the warm-up. */
-  notReady(): IngestWorkersNotReady[] {
+  getNotReadyReasons(): IngestWorkersNotReady[] {
     return this.warm ? [] : [{ kind: "night_workers_not_ready" }];
   }
 
   /**
    * Runs a warm-up task, which checks that a worker loads. On failure, it logs the error, and
-   * `notReady()` keeps returning `night_workers_not_ready`.
+   * `getNotReadyReasons()` keeps returning `night_workers_not_ready`.
    */
   async warmUp(): Promise<void> {
     try {
@@ -76,7 +76,7 @@ export class IngestWorkers implements AsyncDisposable {
    */
   @Traced()
   async compute(task: NightFiles): Promise<NightComputed | NightFailed> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     span.setAttribute(ATTR_AIRWAY_NIGHT, task.night.toString());
 
     const started = performance.now();
@@ -105,7 +105,7 @@ export class IngestWorkers implements AsyncDisposable {
    * Rejects when a worker crashes or can't load.
    */
   async inspect(requests: readonly FileRequest[]): Promise<FileInspection[]> {
-    const traceparent = currentTraceparent();
+    const traceparent = getCurrentTraceparent();
     const batches = Array.from({ length: Math.ceil(requests.length / INSPECT_BATCH) }, (_, i) =>
       requests.slice(i * INSPECT_BATCH, (i + 1) * INSPECT_BATCH),
     );
@@ -129,7 +129,7 @@ export class IngestWorkers implements AsyncDisposable {
         await this.send({
           kind: "night",
           task: transformer.serialize(task),
-          traceparent: currentTraceparent(),
+          traceparent: getCurrentTraceparent(),
         }),
       );
     } catch (error) {

@@ -40,7 +40,7 @@ export const addNote = defineTool(
       case "saved": {
         const { id } = outcome.note;
 
-        return JSON.stringify({ id, link: services.notes.link(id) });
+        return JSON.stringify({ id, link: services.notes.buildLink(id) });
       }
 
       case "invalid":

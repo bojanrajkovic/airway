@@ -78,7 +78,7 @@ export class WebChannel extends ChannelModule {
   readonly channel = Channel.Web;
 
   constructor(core: CoreModule, db: DbModule, shared: SharedModules) {
-    super(core, db, db.runner("api"), shared, WEB_ROW_LIMIT);
+    super(core, db, db.getRunner("api"), shared, WEB_ROW_LIMIT);
   }
 }
 
@@ -90,6 +90,6 @@ export class McpChannel extends ChannelModule {
   readonly channel = Channel.Mcp;
 
   constructor(core: CoreModule, db: DbModule, shared: SharedModules) {
-    super(core, db, db.runner("agent"), shared, AGENT_ROW_LIMIT);
+    super(core, db, db.getRunner("agent"), shared, AGENT_ROW_LIMIT);
   }
 }

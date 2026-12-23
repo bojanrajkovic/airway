@@ -11,8 +11,8 @@ import {
   columnOf,
   createBinder,
   datasetOf,
-  expression,
-  rowCondition,
+  buildExpression,
+  buildRowCondition,
   withUnits,
   type CompileOptions,
   type OutputColumn,
@@ -36,7 +36,7 @@ type CompiledRows = {
  * Returns the nights that can hold a bucket's rows. The statement still compares each row's
  * bucket, so these nights only keep Postgres from reading the whole range.
  */
-function bucketNights(
+function getBucketNights(
   bucket: Temporal.Instant | Temporal.PlainDate,
   step: Granularity,
   zone: string,
@@ -55,13 +55,13 @@ function bucketNights(
   return { from: bucket, to: step === Granularity.Month ? bucket.add({ days: 30 }) : bucket };
 }
 
-const later = (a: Temporal.PlainDate, b: Temporal.PlainDate): Temporal.PlainDate =>
+const getLater = (a: Temporal.PlainDate, b: Temporal.PlainDate): Temporal.PlainDate =>
   Temporal.PlainDate.compare(a, b) >= 0 ? a : b;
-const earlier = (a: Temporal.PlainDate, b: Temporal.PlainDate): Temporal.PlainDate =>
+const getEarlier = (a: Temporal.PlainDate, b: Temporal.PlainDate): Temporal.PlainDate =>
   Temporal.PlainDate.compare(a, b) <= 0 ? a : b;
 
 /** Returns the value that binds for a breakdown's cell. Postgres parses a time from its text. */
-const bound = (cell: Cell): number | string | boolean | null =>
+const toBound = (cell: Cell): number | string | boolean | null =>
   cell === null || typeof cell !== "object" ? cell : cell.toString();
 
 /**
@@ -80,16 +80,16 @@ export function compileRows(
     granularity: spec.granularity,
   });
   const inBucket = bucket !== undefined && step !== undefined;
-  const narrowed = inBucket ? bucketNights(bucket, step, zone) : nights;
+  const narrowed = inBucket ? getBucketNights(bucket, step, zone) : nights;
   const range = {
-    from: later(nights.from, narrowed.from),
-    to: earlier(nights.to, narrowed.to),
+    from: getLater(nights.from, narrowed.from),
+    to: getEarlier(nights.to, narrowed.to),
   };
 
   const hasInstant = dataset.columns.some(({ name }) => name === "ts");
-  const selected = dataset.columns.map((column) => expression(column, binder));
+  const selected = dataset.columns.map((column) => buildExpression(column, binder));
   const conditions = [
-    rowCondition({ dataset, spec, nights: range }, binder),
+    buildRowCondition({ dataset, spec, nights: range }, binder),
     ...(inBucket
       ? [
           `${bucketOf(step, binder)} = ${binder.bind(
@@ -101,8 +101,8 @@ export function compileRows(
     ...spec.breakdowns.map((name, index) => {
       const column = columnOf(dataset, name);
 
-      return `${expression(column, binder)} is not distinct from ${binder.bind(
-        bound(breakdowns[index] ?? null),
+      return `${buildExpression(column, binder)} is not distinct from ${binder.bind(
+        toBound(breakdowns[index] ?? null),
         CASTS[column.kind],
       )}`;
     }),

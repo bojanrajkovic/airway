@@ -49,7 +49,7 @@ const summaryOf = (range: SummaryRange): RangeSummary => ({
 async function clientWith(ranges: SummaryRange[], imported = IMPORTED): Promise<Client> {
   const services = mcpServices();
   vi.spyOn(services.imported, "read").mockResolvedValue({ kind: "ran", result: imported });
-  vi.spyOn(services.summary, "range").mockImplementation(async (range) => {
+  vi.spyOn(services.summary, "summarizeRange").mockImplementation(async (range) => {
     ranges.push(range);
 
     return await Promise.resolve({ kind: "ran", result: summaryOf(range) });

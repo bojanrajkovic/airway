@@ -5,9 +5,9 @@ import pg from "pg";
 import type { Cell } from "@airway/contract/api/query";
 import { ATTR_DB_CLIENT_CONNECTION_POOL_NAME } from "../attributes.ts";
 import type { Logger } from "../logger.ts";
-import { currentSpan } from "../telemetry.ts";
+import { getCurrentSpan } from "../telemetry.ts";
 import { cellTypes } from "./pools.ts";
-import { ConnectionFailed, errorKind, isPlainError } from "./query.ts";
+import { ConnectionFailed, getErrorKind, isPlainError } from "./query.ts";
 
 export type Statement = { text: string; values?: unknown[] };
 
@@ -57,7 +57,7 @@ export function classify(error: unknown, aborted: boolean): RunRefused {
       return { kind: "timeout" };
     }
 
-    if (errorKind(error) === "unavailable") {
+    if (getErrorKind(error) === "unavailable") {
       throw error;
     }
 
@@ -109,7 +109,7 @@ type SqlErrorLevel = "error" | "info";
  * `SERVER_PROBLEM` matches the code, and `brokenSqlLevel` when `BROKEN_SQL` matches it. For any
  * other code, the level is `info`, because a value in the caller's input can cause the error.
  */
-export function sqlErrorLevel(
+export function getSqlErrorLevel(
   code: string | undefined,
   brokenSqlLevel: SqlErrorLevel,
 ): SqlErrorLevel {
@@ -123,7 +123,7 @@ export function sqlErrorLevel(
 function logRefused(log: Logger, refused: RunRefused, brokenSqlLevel: SqlErrorLevel): void {
   switch (refused.kind) {
     case "sql_error":
-      log[sqlErrorLevel(refused.code, brokenSqlLevel)](
+      log[getSqlErrorLevel(refused.code, brokenSqlLevel)](
         { code: refused.code, reason: refused.message },
         "statement failed",
       );
@@ -272,7 +272,7 @@ export class QueryRunner {
     signal: AbortSignal,
     { brokenSqlLevel = "error" }: { brokenSqlLevel?: SqlErrorLevel } = {},
   ): Promise<Results<S> | RunRefused> {
-    currentSpan().setAttribute(ATTR_DB_CLIENT_CONNECTION_POOL_NAME, this.name);
+    getCurrentSpan().setAttribute(ATTR_DB_CLIENT_CONNECTION_POOL_NAME, this.name);
 
     const client = await borrow(this.pool, signal);
     const outcome =

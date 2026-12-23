@@ -4,10 +4,10 @@ import { SpanStatusCode } from "@opentelemetry/api";
 import type pg from "pg";
 import { ATTR_AIRWAY_INGEST_POLL_OUTCOME, ATTR_ERROR_TYPE } from "../../attributes.ts";
 import { withAdvisoryLock, type LockUnavailable } from "../../db/lock.ts";
-import { errorKind } from "../../db/query.ts";
+import { getErrorKind } from "../../db/query.ts";
 import type { Logger } from "../../logger.ts";
 import { GaugeMetric } from "../../metrics.ts";
-import { currentSpan, Traced } from "../../telemetry.ts";
+import { getCurrentSpan, Traced } from "../../telemetry.ts";
 import type { Importer, ImportSummary, PollState } from "./import.ts";
 import { readMeta, type StoredMeta } from "../tables/meta.ts";
 import type { ImportedFile } from "../files/versions.ts";
@@ -67,7 +67,7 @@ export type PollOutcome =
  * Converts the result of a poll's `withAdvisoryLock` call to the poll's outcome. Returns `skipped`
  * for `lock_unavailable`, and returns `version_mismatch` and `derived_empty` unchanged.
  */
-export function pollOutcome(
+export function toPollOutcome(
   result: ImportSummary | LockUnavailable | UnusableDerived,
 ): Exclude<PollOutcome, PollFailed> {
   if ("kind" in result) {
@@ -86,7 +86,7 @@ export function pollOutcome(
 }
 
 // Reads size as float8, because pg returns a bigint column as a string.
-async function importedVersions(client: pg.ClientBase): Promise<ImportedFile[]> {
+async function readImportedVersions(client: pg.ClientBase): Promise<ImportedFile[]> {
   const { rows } = await client.query<ImportedFile>(
     "select path, size::float8 as size, sha256, ctime from derived.files",
   );
@@ -133,7 +133,7 @@ export class Poller {
    */
   @Traced()
   async poll(): Promise<PollOutcome> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     this.polls += 1;
     // The importer logs through pollLogger, so its log lines include the poll number too.
     const pollLogger = this.logger.child({ poll: this.polls });
@@ -141,7 +141,7 @@ export class Poller {
     const now = this.clock();
 
     try {
-      const outcome = pollOutcome(
+      const outcome = toPollOutcome(
         await withAdvisoryLock(
           this.write,
           { kind: "try" },
@@ -163,7 +163,7 @@ export class Poller {
       span.setStatus({ code: SpanStatusCode.ERROR });
       span.setAttributes({
         [ATTR_AIRWAY_INGEST_POLL_OUTCOME]: "failed",
-        [ATTR_ERROR_TYPE]: errorKind(error),
+        [ATTR_ERROR_TYPE]: getErrorKind(error),
       });
       log.warn({ err: error }, "poll failed");
 
@@ -191,7 +191,7 @@ export class Poller {
         schema: "derived",
         client,
         pool: this.write,
-        imported: await importedVersions(client),
+        imported: await readImportedVersions(client),
         state: this.state,
         now,
       },

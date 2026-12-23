@@ -11,7 +11,7 @@ import {
   ATTR_AIRWAY_INGEST_ROWS,
   ATTR_AIRWAY_NIGHT,
 } from "../../attributes.ts";
-import { currentSpan, Traced } from "../../telemetry.ts";
+import { getCurrentSpan, Traced } from "../../telemetry.ts";
 import { settleAll } from "../../promises.ts";
 import type { EdfFiles, FileCheck } from "../files/edf.ts";
 import { roundAll } from "./round.ts";
@@ -88,7 +88,7 @@ export class FlowFilter {
       ((average - signal.digitalMin) * physicalRange) / digitalRange + physicalMin;
 
     // Averages the window around sample `i`, clamped to the samples that exist.
-    const atEnd = (i: number): number => {
+    const averageAtEnd = (i: number): number => {
       const lo = Math.max(0, i - 2);
       const hi = Math.min(n - 1, i + 2);
       let sum = 0;
@@ -101,7 +101,7 @@ export class FlowFilter {
     };
 
     for (let i = 0; i < Math.min(2, n); i += 1) {
-      smoothed[i] = atEnd(i);
+      smoothed[i] = averageAtEnd(i);
     }
 
     // Only the first two and last two samples need a clamped window.
@@ -120,7 +120,7 @@ export class FlowFilter {
     }
 
     for (let i = Math.max(2, n - 2); i < n; i += 1) {
-      smoothed[i] = atEnd(i);
+      smoothed[i] = averageAtEnd(i);
     }
 
     return smoothed;
@@ -306,7 +306,7 @@ export class BreathReader {
    */
   @Traced()
   async read({ night, zone, segments }: PlannedNight): Promise<BreathBlocks> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
 
     span.setAttributes({
       [ATTR_AIRWAY_NIGHT]: night.toString(),

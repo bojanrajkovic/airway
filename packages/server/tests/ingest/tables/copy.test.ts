@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { PLD_SAMPLE_COLUMNS } from "@airway/contract/registry/signals";
 import type { BreathBlock } from "../../../src/ingest/night/breaths.ts";
 import {
-  binaryCopy,
-  breathRows,
-  sampleRows,
+  generateBinaryCopy,
+  encodeBreathRows,
+  encodeSampleRows,
   SAMPLE_COLUMNS,
 } from "../../../src/ingest/tables/copy.ts";
 import type { SampleBlock } from "../../../src/ingest/night/samples.ts";
@@ -47,7 +47,7 @@ const key = (row: (Buffer | null)[]): unknown[] => [
   row[3]?.readBigInt64BE(),
 ];
 
-describe("sampleRows", () => {
+describe("encodeSampleRows", () => {
   it("writes one tuple per row in SAMPLE_COLUMNS order, with NaN as null", () => {
     const column = (i: number): Float64Array => Float64Array.of(i + 0.4, Number.NaN);
     const signals = {
@@ -62,7 +62,7 @@ describe("sampleRows", () => {
       flow_limitation: column(8),
     };
     const block: SampleBlock = { segment: 2, session: 1, ts, signals };
-    const [first = [], second = []] = tuples(sampleRows(night, block));
+    const [first = [], second = []] = tuples(encodeSampleRows(night, block));
 
     expect([first.length, second.length]).toEqual([SAMPLE_COLUMNS.length, SAMPLE_COLUMNS.length]);
     expect(key(first)).toEqual([days("2030-01-07"), 2, 1, micros("2030-01-08T02:00:00Z")]);
@@ -74,7 +74,7 @@ describe("sampleRows", () => {
   });
 });
 
-describe("breathRows", () => {
+describe("encodeBreathRows", () => {
   const breath = (start: string): BreathBlock => ({
     segment: 1,
     session: 3,
@@ -85,7 +85,7 @@ describe("breathRows", () => {
   });
 
   it("writes each breath's time, duration, amplitude, and volume", () => {
-    const [row = []] = tuples(breathRows(night, breath("2030-01-08T02:00:00Z")));
+    const [row = []] = tuples(encodeBreathRows(night, breath("2030-01-08T02:00:00Z")));
 
     expect(key(row)).toEqual([days("2030-01-07"), 1, 3, micros("2030-01-08T02:00:00Z")]);
     expect(row.slice(4).map((field) => field?.readDoubleBE())).toEqual([3.2, 0.62, 0.31]);
@@ -93,7 +93,7 @@ describe("breathRows", () => {
 
   it("writes a date and a time before 2000 as negative numbers", () => {
     const [row = []] = tuples(
-      breathRows(Temporal.PlainDate.from("1999-12-31"), breath("1999-12-31T23:59:59.960Z")),
+      encodeBreathRows(Temporal.PlainDate.from("1999-12-31"), breath("1999-12-31T23:59:59.960Z")),
     );
 
     expect(key(row)).toEqual([-1, 1, 3, -40_000n]);
@@ -102,13 +102,13 @@ describe("breathRows", () => {
   it("drops a fraction of a millisecond from a time", () => {
     const block = { ...breath("2030-01-08T02:00:00Z") };
     block.ts = Float64Array.of(Date.parse("2030-01-08T02:00:00Z") + 0.7);
-    const [row = []] = tuples(breathRows(night, block));
+    const [row = []] = tuples(encodeBreathRows(night, block));
 
     expect(row[3]?.readBigInt64BE()).toBe(micros("2030-01-08T02:00:00Z"));
   });
 });
 
-describe("breathRows and sampleRows", () => {
+describe("encodeBreathRows and encodeSampleRows", () => {
   // `encode` uses one function for a block without a NaN and another for a block with a NaN.
   const anyValue = fc.oneof(
     { weight: 20, arbitrary: fc.double({ noNaN: true }) },
@@ -135,7 +135,7 @@ describe("breathRows and sampleRows", () => {
   it("writes every row's key and doubles, with NaN as null, for any block", async () => {
     await fc.assert(
       fc.property(anyBlock, (block) => {
-        const rows = tuples(breathRows(night, block));
+        const rows = tuples(encodeBreathRows(night, block));
 
         expect(rows.map(key)).toEqual(
           Array.from(block.ts, (ms) => [
@@ -160,11 +160,11 @@ describe("breathRows and sampleRows", () => {
   });
 });
 
-describe("binaryCopy", () => {
+describe("generateBinaryCopy", () => {
   it("puts the format's header before the rows and its trailer after them", () => {
     const rows = [Buffer.from([1, 2]), Buffer.from([3])];
 
-    expect(Buffer.concat([...binaryCopy(rows)])).toEqual(
+    expect(Buffer.concat([...generateBinaryCopy(rows)])).toEqual(
       Buffer.concat([
         Buffer.from("PGCOPY\nÿ\r\n\0", "latin1"),
         Buffer.alloc(8),

@@ -2,7 +2,7 @@ import { Channel } from "@airway/contract/author";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { SpanStatusCode } from "@opentelemetry/api";
 import { expect, it } from "vitest";
-import { identifier } from "../../src/auth/identity.ts";
+import { createIdentifier } from "../../src/auth/identity.ts";
 import { testCore } from "../support/core.ts";
 import { MCP_HOST } from "../support/tokens.ts";
 
@@ -10,7 +10,7 @@ const { spans } = inMemoryTelemetry();
 
 it("sets the requireAuthor span's status to error and its error.type to the failure's kind", async () => {
   const { config, logger, clock } = testCore();
-  const identify = identifier(
+  const identify = createIdentifier(
     // The request has no token, so the verifier never fetches the keys.
     { ...config, auth: { mode: "pomerium", mcpHost: MCP_HOST, jwksUrl: "http://127.0.0.1:9/" } },
     logger,

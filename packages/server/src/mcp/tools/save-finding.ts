@@ -57,7 +57,7 @@ export const saveFinding = defineTool(
 
     return JSON.stringify({
       id: note.id,
-      link: services.notes.link(note.id),
+      link: services.notes.buildLink(note.id),
       first_night: note.firstNight.toString(),
       last_night: (note.lastNight ?? note.firstNight).toString(),
       row_count: rowCount,

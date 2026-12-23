@@ -22,7 +22,7 @@ const untilAborted = async (signal: AbortSignal): Promise<RunRefused> =>
 
 /** Returns an `ImportedDataService` with its `read` method replaced by the `read` argument. */
 function importedWith(read: ImportedDataService["read"]): ImportedDataService {
-  const imported = new ImportedDataService(testDb().runner("agent"));
+  const imported = new ImportedDataService(testDb().getRunner("agent"));
   vi.spyOn(imported, "read").mockImplementation(read);
 
   return imported;

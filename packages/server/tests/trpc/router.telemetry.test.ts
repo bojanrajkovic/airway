@@ -7,7 +7,7 @@ import { procedure, router } from "../../src/trpc/init.ts";
 import { alwaysReady, testApp, testCore, testDb, testServices } from "../support/core.ts";
 
 const { spans, metricReader } = inMemoryTelemetry();
-const app = testApp(testCore(), testDb(), { webRoot: undefined, readiness: alwaysReady });
+const app = testApp(testCore(), testDb(), { webRoot: undefined, checkReadiness: alwaysReady });
 
 beforeEach(() => {
   spans.reset();

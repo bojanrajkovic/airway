@@ -24,7 +24,7 @@ const Described = z.object({ derived_version: z.number().nullable(), nights: z.u
 
 test("describe_datasets and the instructions report what was imported", async ({ databaseUrl }) => {
   const db = await notesDb(databaseUrl);
-  const app = testApp(testCore(), db, { webRoot: undefined, readiness: alwaysReady });
+  const app = testApp(testCore(), db, { webRoot: undefined, checkReadiness: alwaysReady });
   const before = await connect(async (request) => await app.request(request));
   const empty = await call(before, "describe_datasets", {});
 

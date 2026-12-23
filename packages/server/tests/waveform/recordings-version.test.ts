@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { recordingsVersion } from "../../src/waveform/waveform-service.ts";
+import { computeRecordingsVersion } from "../../src/waveform/waveform-service.ts";
 
 const BRP = { path: "DATALOG/20300107/20300107_221500_BRP.edf", sha256: "a1".repeat(32) };
 const PLD = { path: "DATALOG/20300107/20300107_221500_PLD.edf", sha256: "b2".repeat(32) };
 
-describe("recordingsVersion", () => {
+describe("computeRecordingsVersion", () => {
   it("returns the same version for the same files", () => {
-    expect(recordingsVersion([BRP, PLD])).toBe(recordingsVersion([{ ...BRP }, { ...PLD }]));
+    expect(computeRecordingsVersion([BRP, PLD])).toBe(
+      computeRecordingsVersion([{ ...BRP }, { ...PLD }]),
+    );
   });
 
   it.each([
@@ -14,6 +16,6 @@ describe("recordingsVersion", () => {
     ["a file's path differs", [BRP, { ...PLD, path: PLD.path.replace("2215", "2216") }]],
     ["the night has one file fewer", [BRP]],
   ])("returns another version when %s", (_case, files) => {
-    expect(recordingsVersion(files)).not.toBe(recordingsVersion([BRP, PLD]));
+    expect(computeRecordingsVersion(files)).not.toBe(computeRecordingsVersion([BRP, PLD]));
   });
 });

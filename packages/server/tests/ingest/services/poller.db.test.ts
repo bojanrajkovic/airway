@@ -303,7 +303,7 @@ test("returns derived_empty, stops polling, and sets ingest's status to rebuildi
   ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await vi.waitFor(() => {
-    expect(ingest.status()).toEqual({ kind: "rebuilding" });
+    expect(ingest.getStatus()).toEqual({ kind: "rebuilding" });
   }, SLOW_RUNNER);
   await vi.advanceTimersByTimeAsync(POLL_INTERVAL.total("milliseconds") * 2);
   release.resolve(undefined);

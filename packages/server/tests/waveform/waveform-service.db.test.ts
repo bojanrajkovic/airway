@@ -55,7 +55,7 @@ async function service(databaseUrl: string): Promise<WaveformService> {
 
   const { folder, config, logger } = testCore();
 
-  return new WaveformService(db.runner("api"), folder, config, logger);
+  return new WaveformService(db.getRunner("api"), folder, config, logger);
 }
 
 afterAll(async () => {
@@ -63,13 +63,13 @@ afterAll(async () => {
 });
 
 // Loading the nights can take longer than Vitest's default timeout.
-describe("WaveformService.night", { timeout: 30_000 }, () => {
+describe("WaveformService.getNight", { timeout: 30_000 }, () => {
   test("returns the night's sessions, segments, and events in time order", async ({
     databaseUrl,
   }) => {
     const waveform = await service(databaseUrl);
     const night = NIGHT ?? Temporal.PlainDate.from("2030-01-07");
-    const outcome = await waveform.night({ night }, new AbortController().signal);
+    const outcome = await waveform.getNight({ night }, new AbortController().signal);
     const overview = ran(outcome).result;
     const range = ({
       ts,
@@ -102,7 +102,7 @@ describe("WaveformService.night", { timeout: 30_000 }, () => {
 
   test("returns not_found for a night that has no data", async ({ databaseUrl }) => {
     const waveform = await service(databaseUrl);
-    const outcome = await waveform.night(
+    const outcome = await waveform.getNight(
       { night: Temporal.PlainDate.from("2031-06-01") },
       new AbortController().signal,
     );

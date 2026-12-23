@@ -22,8 +22,8 @@ import { FileInspector } from "../../src/ingest/files/inspect.ts";
 import { BreathReader } from "../../src/ingest/night/breaths.ts";
 import { EventScorer, type EveFile } from "../../src/ingest/night/events.ts";
 import {
-  nightComputation,
-  nightFailed,
+  createNightComputation,
+  toNightFailed,
   type NightComputation,
 } from "../../src/ingest/night/night.ts";
 import { SampleReader } from "../../src/ingest/night/samples.ts";
@@ -36,7 +36,7 @@ import {
 } from "../../src/ingest/night/segments.ts";
 import { readStr } from "../../src/ingest/files/str.ts";
 import { createLogger, type Logger } from "../../src/logger.ts";
-import { nightFileKind, ROOT_FILES, type ScannedFile } from "../../src/ingest/files/scan.ts";
+import { getNightFileKind, ROOT_FILES, type ScannedFile } from "../../src/ingest/files/scan.ts";
 import type { WorkerThreads } from "../../src/ingest/workers/threads.ts";
 import { encodeInspection, encodeNight } from "../../src/ingest/workers/wire.ts";
 import type { FileStates } from "../../src/ingest/files/versions.ts";
@@ -78,7 +78,7 @@ export function fileStates(files: readonly CpapFile[]): FileStates {
 
   for (const { path, bytes } of files) {
     const folder = /^DATALOG\/(?<night>\d{8})\//v.exec(path)?.groups?.["night"];
-    const kind = folder === undefined ? ROOT_FILES[path] : nightFileKind(path);
+    const kind = folder === undefined ? ROOT_FILES[path] : getNightFileKind(path);
 
     if (kind === undefined) {
       continue;
@@ -217,11 +217,11 @@ export function folderCore(root: string, overrides: Partial<TestCore> = {}): Tes
 type FolderReader = Pick<TestCore, "config" | "logger" | "folder">;
 
 /**
- * Calls `nightComputation`, as a worker thread does, and returns a `NightComputation` that reads
- * `core`'s folder.
+ * Calls `createNightComputation`, as a worker thread does, and returns a `NightComputation` that
+ * reads `core`'s folder.
  */
 export const computationFor = (core: FolderReader): NightComputation =>
-  nightComputation(core.folder, core.config, core.logger);
+  createNightComputation(core.folder, core.config, core.logger);
 
 /** Returns an `EventScorer` that reads `core`'s folder. */
 export const eventScorer = (core: FolderReader): EventScorer =>
@@ -269,7 +269,7 @@ export function inThread(
 
         return encodeNight({ kind: "computed", night }).wire;
       } catch (error) {
-        return nightFailed(error);
+        return toNightFailed(error);
       }
     },
     destroy: async () => {

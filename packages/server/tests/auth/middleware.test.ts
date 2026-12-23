@@ -36,7 +36,7 @@ function pomeriumApp(jwksUrl = issuer.jwksUrl()): Hono {
       },
     },
     testDb(),
-    { webRoot, readiness: alwaysReady },
+    { webRoot, checkReadiness: alwaysReady },
   );
 }
 
@@ -163,7 +163,7 @@ describe("requireAuthor with auth off", () => {
   it("lets a request with no token through", async () => {
     const response = await testApp(testCore(), testDb(), {
       webRoot,
-      readiness: alwaysReady,
+      checkReadiness: alwaysReady,
     }).request("/trpc/ping");
 
     expect(response.status).not.toBe(403);

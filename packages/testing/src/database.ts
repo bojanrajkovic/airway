@@ -71,7 +71,7 @@ export async function withClient<T>(
  * Empties the notes, short links, and query history tables in the database at `url`. The
  * `truncate` statement cascades to the tables that reference them, such as findings.
  */
-export async function emptyNotes(url: string): Promise<void> {
+export async function truncateNotes(url: string): Promise<void> {
   await withClient(url, async (client) => {
     await client.query("truncate notes.query_history, notes.short_links, notes.notes cascade");
   });

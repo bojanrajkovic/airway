@@ -24,7 +24,7 @@ import { isNotFound, ReadFailed, type CpapFolder } from "../cpap-folder.ts";
 import type { QueryRunner, Ran, RunRefused } from "../db/run.ts";
 import type { Logger } from "../logger.ts";
 import { settleAll } from "../promises.ts";
-import { currentSpan, Traced } from "../telemetry.ts";
+import { getCurrentSpan, Traced } from "../telemetry.ts";
 
 const NIGHT = `select 1 from derived.nights where night = $1::date`;
 
@@ -140,7 +140,7 @@ const toRecordingFiles = (rows: readonly Cell[][]): RecordingFile[] =>
  * version changes when ingest imports a file whose bytes changed, and when ingest adds or removes
  * one of the night's files.
  */
-export function recordingsVersion(
+export function computeRecordingsVersion(
   files: readonly Pick<RecordingFile, "path" | "sha256">[],
 ): string {
   const hash = createHash("sha256");
@@ -170,7 +170,7 @@ type NightRecordings =
 /** Reports that a file is gone, or that its size differs from its size at import. */
 export type FileChanged = { kind: "file_changed"; path: string };
 
-/** Reports why `recordings` failed. */
+/** Reports why `readRecordings` failed. */
 export type RecordingsError = NightError | FileChanged;
 
 /** Holds the URL that opens the waveform viewer at a stretch of one night. */
@@ -209,16 +209,17 @@ export class WaveformService {
    * Returns the whole of each BRP and PLD file that holds a segment's data for one night, in path
    * order. Returns `unchanged` before it reads any file when `known` is the files' current version.
    *
-   * When a file is gone or its size differs from its size at import, `recordings` logs the path of
-   * the first such file and returns `file_changed`. Throws `ReadFailed` when a file exists but can't be read.
+   * When a file is gone or its size differs from its size at import, `readRecordings` logs the path
+   * of the first such file and returns `file_changed`. Throws `ReadFailed` when a file exists but
+   * can't be read.
    */
   @Traced()
-  async recordings(
+  async readRecordings(
     { night }: WaveformNight,
     known: string | null,
     signal: AbortSignal,
   ): Promise<NightRecordings | RecordingsError> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     const values = [night.toString()];
 
     span.setAttribute(ATTR_AIRWAY_WAVEFORM_NIGHT, night.toString());
@@ -240,7 +241,7 @@ export class WaveformService {
     }
 
     const files = toRecordingFiles(listed.rows);
-    const version = recordingsVersion(files);
+    const version = computeRecordingsVersion(files);
 
     span.setAttributes({
       [ATTR_AIRWAY_WAVEFORM_FILES]: files.length,
@@ -281,7 +282,7 @@ export class WaveformService {
     range: WaveformRange,
     signal: AbortSignal,
   ): Promise<WaveformOpened | NightError | Unrecorded> {
-    const outcome = await this.night(range, signal);
+    const outcome = await this.getNight(range, signal);
     if (outcome.kind !== "ran") {
       return outcome;
     }
@@ -299,11 +300,11 @@ export class WaveformService {
    * an import finishes during the call.
    */
   @Traced()
-  async night(
+  async getNight(
     { night }: WaveformNight,
     signal: AbortSignal,
   ): Promise<Ran<WaveformOverview> | NightError> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     const values = [night.toString()];
 
     span.setAttribute(ATTR_AIRWAY_WAVEFORM_NIGHT, night.toString());

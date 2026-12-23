@@ -24,11 +24,11 @@ if (loaded.kind === "invalid") {
 }
 
 const { config } = loaded;
-const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
-const builtWebRoot = here("./public/");
+const resolvePath = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
+const builtWebRoot = resolvePath("./public/");
 const paths: Paths = {
-  ingestWorker: here("./ingest-worker.js"),
-  migrationsFolder: here("./migrations/"),
+  ingestWorker: resolvePath("./ingest-worker.js"),
+  migrationsFolder: resolvePath("./migrations/"),
   webRoot: existsSync(builtWebRoot) ? builtWebRoot : undefined,
 };
 

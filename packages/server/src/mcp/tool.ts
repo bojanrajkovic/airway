@@ -10,7 +10,7 @@ import {
   ATTR_GEN_AI_TOOL_NAME,
   ATTR_MCP_METHOD_NAME,
 } from "../attributes.ts";
-import { errorKind } from "../db/query.ts";
+import { getErrorKind } from "../db/query.ts";
 import type { FindingsService } from "../findings/findings-service.ts";
 import type { RunService } from "../history/run-service.ts";
 import type { Logger } from "../logger.ts";
@@ -104,9 +104,9 @@ const callDuration = new HistogramMetric<{
  *
  * `register` wraps the handler. Each call runs in a span named `tools/call <name>`, records its
  * duration, and logs one line with its outcome. When the handler throws, the wrapper logs the
- * error, sets `error.type` on the span and the duration to the name that `errorKind` returns, and
- * returns `internal_error`. The span and the log omit arguments and results, because those contain
- * queries and data.
+ * error, sets `error.type` on the span and the duration to the name that `getErrorKind` returns,
+ * and returns `internal_error`. The span and the log omit arguments and results, because those
+ * contain queries and data.
  */
 export function defineTool<Input extends z.ZodType<object>>(
   spec: ToolSpec<Input>,
@@ -169,7 +169,7 @@ export function defineTool<Input extends z.ZodType<object>>(
           } catch (error) {
             log.error({ err: error }, "tool threw");
 
-            return finish(INTERNAL_ERROR, errorKind(error));
+            return finish(INTERNAL_ERROR, getErrorKind(error));
           }
         },
       );

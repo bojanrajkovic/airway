@@ -16,7 +16,7 @@ let db: DbModule | undefined = undefined;
 function service(databaseUrl: string, logger = pino({ level: "silent" })): SqlService {
   db = testDb(databaseUrl, { logger });
 
-  return new SqlService(db.runner("api"));
+  return new SqlService(db.getRunner("api"));
 }
 
 afterEach(async () => {

@@ -3,7 +3,7 @@ import { context, SpanStatusCode, trace, type Attributes } from "@opentelemetry/
 import { DataPointType } from "@opentelemetry/sdk-metrics";
 import { beforeEach, describe, expect, it } from "vitest";
 import { computeNight } from "../../../src/ingest/workers/ingest-worker.ts";
-import { currentTraceparent } from "../../../src/telemetry.ts";
+import { getCurrentTraceparent } from "../../../src/telemetry.ts";
 import {
   folderCore,
   nightTasks,
@@ -47,7 +47,10 @@ describe("the ingest worker", () => {
   it("opens the computeNight span as a child of the caller's span", async () => {
     const core = folderCore(await writeFolder(synthetic.files));
     const parent = trace.getTracer("test").startSpan("IngestWorkers.compute");
-    const traceparent = context.with(trace.setSpan(context.active(), parent), currentTraceparent);
+    const traceparent = context.with(
+      trace.setSpan(context.active(), parent),
+      getCurrentTraceparent,
+    );
     parent.end();
 
     await computeNight(task, traceparent, core.config);

@@ -37,7 +37,7 @@ function statusOf(error: RecordingsError): 404 | 408 | 412 | 499 | 500 {
  * share it. `Cache-Control: private, no-cache` makes a browser store the response and revalidate it
  * on every load, because an import can replace a night's files at any time. When a request's
  * `If-None-Match` matches the current version, the route responds with 304 before the service reads
- * any file. `createApp` mounts `requireAuthor` and `zstd` in front of these routes.
+ * any file. `createApp` mounts `requireAuthor` and `compressWithZstd` in front of these routes.
  */
 export function routes(services: RecordingServices): Hono<AuthorEnv> {
   const app = new Hono<AuthorEnv>();
@@ -50,7 +50,7 @@ export function routes(services: RecordingServices): Hono<AuthorEnv> {
     }
 
     const known = ENTITY_TAG.exec(c.req.header("If-None-Match") ?? "")?.groups?.["version"] ?? null;
-    const outcome = await services.waveform.recordings(
+    const outcome = await services.waveform.readRecordings(
       { night: night.data },
       known,
       c.req.raw.signal,

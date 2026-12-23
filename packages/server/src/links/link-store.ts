@@ -9,7 +9,7 @@ import { eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { ATTR_AIRWAY_LINK_CODE, ATTR_AIRWAY_LINK_KIND } from "../attributes.ts";
 import { shortLinks } from "../notes/schema.ts";
-import { currentSpan, Traced } from "../telemetry.ts";
+import { getCurrentSpan, Traced } from "../telemetry.ts";
 
 /** Reports that another query or statement already has this code. */
 export class CodeCollision extends Error {
@@ -50,7 +50,7 @@ export class LinkStore {
    */
   @Traced()
   async shorten(target: ShortLinkTarget): Promise<string> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     span.setAttribute(ATTR_AIRWAY_LINK_KIND, target.kind);
 
     const code = await shortCode(target);
@@ -77,7 +77,7 @@ export class LinkStore {
   /** Returns the target stored under `code`. A stored spec goes back through `parseSpec`. */
   @Traced()
   async resolve(code: string): Promise<ShortLinkTarget | LinkMissing> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     span.setAttribute(ATTR_AIRWAY_LINK_CODE, code);
 
     const target = await this.getStoredTarget(code);
@@ -108,7 +108,7 @@ export class LinkStore {
    * Returns a builder query's links as absolute URLs. `link` opens the explorer with the spec in
    * the URL, and is null when that URL would be too long.
    */
-  forSpec(spec: QuerySpec, code: string): RunLinks {
+  buildSpecLinks(spec: QuerySpec, code: string): RunLinks {
     const built = toExploreUrl(spec);
 
     return {
@@ -118,7 +118,7 @@ export class LinkStore {
   }
 
   /** Returns a SQL statement's short link as an absolute URL. SQL has no explorer link. */
-  forSql(code: string): Pick<RunLinks, "shortLink"> {
+  buildSqlLinks(code: string): Pick<RunLinks, "shortLink"> {
     return { shortLink: this.buildShortLink(code) };
   }
 }

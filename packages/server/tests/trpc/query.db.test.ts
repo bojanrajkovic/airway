@@ -34,7 +34,7 @@ test(
     await withClient(databaseUrl, async (client) => {
       await loadDerived(client, rows, { builtAt: arrivedAt });
     });
-    const app = testApp(testCore(), db, { webRoot: undefined, readiness: alwaysReady });
+    const app = testApp(testCore(), db, { webRoot: undefined, checkReadiness: alwaysReady });
 
     const response = await app.request("/trpc/query.run", {
       method: "POST",

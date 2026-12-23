@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkMigrations, migrationReasons } from "../../src/db/migrate.ts";
+import { checkMigrations, getMigrationReasons } from "../../src/db/migrate.ts";
 
 describe("checkMigrations", () => {
   it.each([
@@ -21,7 +21,7 @@ describe("checkMigrations", () => {
   });
 });
 
-describe("migrationReasons", () => {
+describe("getMigrationReasons", () => {
   it.each([
     { name: "a run succeeded", kind: "done", expected: [] },
     { name: "a run is in flight", kind: "migrating", expected: [{ kind: "notes_migrating" }] },
@@ -32,6 +32,6 @@ describe("migrationReasons", () => {
       expected: [{ kind: "unknown_migration" }],
     },
   ] as const)("returns the reasons when $name", ({ kind, expected }) => {
-    expect(migrationReasons({ kind })).toEqual(expected);
+    expect(getMigrationReasons({ kind })).toEqual(expected);
   });
 });

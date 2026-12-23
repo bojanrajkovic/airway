@@ -14,9 +14,9 @@ import {
   ATTR_AIRWAY_NOTE_CATEGORY,
   ATTR_AIRWAY_NOTE_ID,
 } from "../attributes.ts";
-import { driverError } from "../db/failure.ts";
+import { unwrapDriverError } from "../db/failure.ts";
 import type { Logger } from "../logger.ts";
-import { currentSpan, Traced } from "../telemetry.ts";
+import { getCurrentSpan, Traced } from "../telemetry.ts";
 import { notes } from "./schema.ts";
 
 /** Holds the fields of a note that `validateNote` checks. */
@@ -110,7 +110,7 @@ const periodEnd = sql`(date_trunc(${notes.datePrecision}, coalesce(${notes.lastN
   + ('1 ' || ${notes.datePrecision})::interval)::date - 1`;
 
 /** Returns the row to insert for `note`, with the three author columns set from `author`. */
-export const noteRow = (
+export const toNoteRow = (
   note: Omit<typeof notes.$inferInsert, "authorEmail" | "authorName" | "authorChannel">,
   author: Author,
 ): typeof notes.$inferInsert => ({
@@ -133,7 +133,7 @@ export class NotesService {
   }
 
   /** Returns the URL that opens the note in the web app. */
-  link(id: number): string {
+  buildLink(id: number): string {
     return new URL(`/notes/${String(id)}`, this.publicUrl).href;
   }
 
@@ -149,7 +149,7 @@ export class NotesService {
    * Rethrows any other error.
    */
   private refuseOrRethrow(error: unknown): NoteRefused {
-    const cause = driverError(error);
+    const cause = unwrapDriverError(error);
 
     if (
       cause instanceof DatabaseError &&
@@ -172,7 +172,7 @@ export class NotesService {
   /** Writes a note with `author` as its author. Postgres sets the ID and the creation time. */
   @Traced()
   async add(input: AddNote, author: Author): Promise<NoteSaved | NoteRefused> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     span.setAttributes({
       [ATTR_AIRWAY_NOTE_CATEGORY]: input.category,
       [ATTR_AIRWAY_CHANNEL]: author.channel,
@@ -195,7 +195,7 @@ export class NotesService {
 
     let rows: Note[];
     try {
-      rows = await this.db.insert(notes).values(noteRow(input, author)).returning();
+      rows = await this.db.insert(notes).values(toNoteRow(input, author)).returning();
     } catch (error) {
       return this.refuseOrRethrow(error);
     }
@@ -213,7 +213,7 @@ export class NotesService {
   /** Returns the note with this ID. A deleted note has `deletedAt` set. */
   @Traced()
   async get(id: number): Promise<NoteFound | NoteMissing> {
-    currentSpan().setAttribute(ATTR_AIRWAY_NOTE_ID, id);
+    getCurrentSpan().setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
     const [note] = await this.db.select().from(notes).where(eq(notes.id, id));
 
@@ -240,7 +240,7 @@ export class NotesService {
       )
       .orderBy(desc(notes.firstNight), desc(notes.id));
 
-    currentSpan().setAttribute(ATTR_AIRWAY_NOTES_COUNT, found.length);
+    getCurrentSpan().setAttribute(ATTR_AIRWAY_NOTES_COUNT, found.length);
 
     return found;
   }
@@ -255,7 +255,7 @@ export class NotesService {
     { id, ...patch }: UpdateNote,
     author: Author,
   ): Promise<NoteSaved | NoteRefused | NoteMissing> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     span.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
     let outcome: NoteSaved | NoteRefused | NoteMissing;
@@ -272,7 +272,7 @@ export class NotesService {
           return this.reportMissing();
         }
 
-        const validity = validateNote(merge(stored, patch), this.zone, stored);
+        const validity = validateNote(applyPatch(stored, patch), this.zone, stored);
         if (validity.kind === "invalid") {
           return this.refuse(validity.reason);
         }
@@ -315,7 +315,7 @@ export class NotesService {
 
   /** Sets the note's `deleted_at`, returns the note, and records its ID on the caller's span. */
   private async setDeleted(id: number, deletedAt: SQL | null): Promise<NoteSaved | NoteMissing> {
-    currentSpan().setAttribute(ATTR_AIRWAY_NOTE_ID, id);
+    getCurrentSpan().setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
     const [note] = await this.db
       .update(notes)
@@ -331,7 +331,7 @@ export class NotesService {
  * Returns the checked fields of `stored` after `patch`. A field that `patch` omits comes from
  * `stored`.
  */
-function merge(stored: Note, patch: Omit<UpdateNote, "id">): CheckedNote {
+function applyPatch(stored: Note, patch: Omit<UpdateNote, "id">): CheckedNote {
   return {
     firstNight: patch.firstNight ?? stored.firstNight,
     lastNight: patch.lastNight === undefined ? stored.lastNight : patch.lastNight,

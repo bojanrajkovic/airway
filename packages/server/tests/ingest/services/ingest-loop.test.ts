@@ -3,9 +3,9 @@ import { DERIVED_VERSION } from "@airway/derived/ddl";
 import type { StoredMeta } from "../../../src/ingest/tables/meta.ts";
 import { LOCK_RETRY_INTERVAL, POLL_INTERVAL } from "../../../src/ingest/services/poller.ts";
 import {
-  afterPoll,
+  planAfterPoll,
   decideStartupRebuild,
-  ingestReasons,
+  getIngestReasons,
   type IngestNotReady,
   type IngestStatus,
   type StartupDecision,
@@ -66,7 +66,7 @@ describe("decideStartupRebuild", () => {
   });
 });
 
-describe("afterPoll", () => {
+describe("planAfterPoll", () => {
   const now = Temporal.Duration.from({ seconds: 0 });
 
   test.each([
@@ -78,14 +78,14 @@ describe("afterPoll", () => {
     { kind: "waiting", phase: "polling", wait: POLL_INTERVAL },
     { kind: "version_mismatch", phase: "polling", wait: POLL_INTERVAL },
   ] as const)("after a $kind poll, moves to $phase", ({ kind, phase, wait }) => {
-    const next = afterPoll(kind);
+    const next = planAfterPoll(kind);
 
     expect(next.phase).toBe(phase);
     expect(Temporal.Duration.compare(next.wait, wait)).toBe(0);
   });
 });
 
-describe("ingestReasons", () => {
+describe("getIngestReasons", () => {
   test.each<{
     name: string;
     queryable: boolean;
@@ -112,6 +112,6 @@ describe("ingestReasons", () => {
       expected: [],
     },
   ])("returns the reasons when $name", ({ queryable, status, expected }) => {
-    expect(ingestReasons(queryable, status)).toEqual(expected);
+    expect(getIngestReasons(queryable, status)).toEqual(expected);
   });
 });

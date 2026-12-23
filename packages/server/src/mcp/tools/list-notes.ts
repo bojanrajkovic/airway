@@ -4,7 +4,7 @@ import { authorLabel } from "@airway/contract/author";
 import { PlainDateString } from "@airway/contract/dates";
 import { ListNotes } from "@airway/contract/notes/inputs";
 import type { AgentTable } from "../../query/agent-table.ts";
-import { toolResult } from "../result.ts";
+import { formatToolResult } from "../result.ts";
 import { defineTool } from "../tool.ts";
 
 /** A longer body is cut to this many characters, so that one long note can't fill the result. */
@@ -73,6 +73,6 @@ export const listNotes = defineTool(
   async (args, { services }) => {
     const notes = await services.notes.list(args);
 
-    return toolResult({ ...toNotesTable(notes), truncated: false });
+    return formatToolResult({ ...toNotesTable(notes), truncated: false });
   },
 );
