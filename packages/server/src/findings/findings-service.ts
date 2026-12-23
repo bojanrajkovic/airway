@@ -109,14 +109,21 @@ export class FindingsService {
     this.log = logger.child({ module: "FindingsService" });
   }
 
-  private missing(): FindingMissing {
+  /** Logs that the finding or its short code wasn't found, and returns `not_found`. */
+  private reportMissing(): FindingMissing {
     this.log.info("finding not found");
 
     return { kind: "not_found" };
   }
 
-  /** Returns the builder query stored under `code`. */
-  private async spec(code: string): Promise<SpecTarget | FindingInvalid | FindingMissing> {
+  /**
+   * Returns the builder query stored under `code`. When `code` belongs to a SQL statement, logs the
+   * failure and returns `invalid`. When `code` is unknown or its stored query no longer parses,
+   * logs the failure and returns `not_found`.
+   */
+  private async getSpecForShortCode(
+    code: string,
+  ): Promise<SpecTarget | FindingInvalid | FindingMissing> {
     const target = await this.links.resolve(code);
 
     switch (target.kind) {
@@ -129,12 +136,15 @@ export class FindingsService {
         return { kind: "invalid", message: SQL_QUERY_MESSAGE };
 
       case "not_found":
-        return this.missing();
+        return this.reportMissing();
     }
   }
 
-  /** Runs the query and returns its snapshot and the nights that it read. */
-  private async run(spec: QuerySpec, signal: AbortSignal): Promise<Ran<Run> | RunRefused> {
+  /**
+   * Runs the query, and returns a snapshot of the result and the nights that the query read. Only
+   * `save` stores the snapshot.
+   */
+  private async takeSnapshot(spec: QuerySpec, signal: AbortSignal): Promise<Ran<Run> | RunRefused> {
     const outcome = await this.query.run(spec, signal);
     if (outcome.kind !== "ran") {
       return outcome;
@@ -166,12 +176,12 @@ export class FindingsService {
     const span = currentSpan();
     span.setAttribute(ATTR_AIRWAY_CHANNEL, author.channel);
 
-    const target = await this.spec(shortCode);
+    const target = await this.getSpecForShortCode(shortCode);
     if (target.kind !== ShortLinkKind.Spec) {
       return target;
     }
 
-    const ran = await this.run(target.spec, signal);
+    const ran = await this.takeSnapshot(target.spec, signal);
     if (ran.kind !== "ran") {
       return ran;
     }
@@ -250,7 +260,7 @@ export class FindingsService {
       result,
     }));
     if (finding === undefined || newest === undefined) {
-      return this.missing();
+      return this.reportMissing();
     }
 
     span.setAttribute(ATTR_AIRWAY_FINDING_SNAPSHOTS, rows.length);
@@ -271,15 +281,15 @@ export class FindingsService {
       .from(findings)
       .where(eq(findings.noteId, id));
     if (finding === undefined) {
-      return this.missing();
+      return this.reportMissing();
     }
 
-    const target = await this.spec(finding.shortCode);
+    const target = await this.getSpecForShortCode(finding.shortCode);
     if (target.kind !== ShortLinkKind.Spec) {
       return target;
     }
 
-    const ran = await this.run(target.spec, signal);
+    const ran = await this.takeSnapshot(target.spec, signal);
     if (ran.kind !== "ran") {
       return ran;
     }

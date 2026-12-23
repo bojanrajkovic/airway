@@ -171,6 +171,10 @@ export class Poller {
     }
   }
 
+  /**
+   * Imports the files that changed since the last import. When derived is unusable, skips the
+   * import and returns `version_mismatch` or `derived_empty`.
+   */
   private async importChanges(
     client: pg.PoolClient,
     now: Temporal.Instant,
@@ -195,6 +199,10 @@ export class Poller {
     );
   }
 
+  /**
+   * Logs the poll's outcome. After an `ok` poll, sets the last-success gauge to `now`. Stores the
+   * number of nights older than STR.edf's first used day for the next poll to compare.
+   */
   private report(
     log: Logger,
     now: Temporal.Instant,

@@ -96,14 +96,14 @@ export class StatusService {
    */
   @Traced()
   async readForAgent(signal: AbortSignal): Promise<AgentStatus> {
-    return { ...patientStatus(this.core), device: await this.device(signal) };
+    return { ...patientStatus(this.core), device: await this.readDevice(signal) };
   }
 
   /**
    * Returns the device from the imported data. When the read fails, records the error's kind on the
    * caller's span.
    */
-  private async device(signal: AbortSignal): Promise<Device> {
+  private async readDevice(signal: AbortSignal): Promise<Device> {
     const span = currentSpan();
     const limit = AbortSignal.timeout(this.readLimit.total("milliseconds"));
     const failed = (kind: string): Device => {

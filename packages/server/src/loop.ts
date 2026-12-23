@@ -26,6 +26,10 @@ export class Loop implements AsyncDisposable {
     this.schedule(0);
   }
 
+  /**
+   * Runs a pass after `delay` milliseconds, and schedules the next one unless the pass returns
+   * `"stop"`. Returns immediately when the loop is disposed.
+   */
   private schedule(delay: number): void {
     if (this.stopped) {
       return;

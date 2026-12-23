@@ -145,8 +145,8 @@ export function afterPoll(kind: PollOutcome["kind"]): AfterPoll {
 export class IngestLoop implements AsyncDisposable {
   private readonly log: Logger;
   private readonly loop = new Loop(
-    async () => await this.pass(),
-    (error) => this.threw(error),
+    async () => await this.runPass(),
+    (error) => this.handleThrow(error),
   );
   private current: IngestStatus = { kind: "rebuilding" };
   private serving = false;
@@ -200,7 +200,11 @@ export class IngestLoop implements AsyncDisposable {
     await this.rebuilder.run({ allowDroppedNights: false, lockTimeout: this.lockTimeout });
   }
 
-  private async pass(): Promise<Next> {
+  /**
+   * Polls when derived is ready, and runs `startUp` otherwise. Updates the status and returns the
+   * wait before the next pass.
+   */
+  private async runPass(): Promise<Next> {
     if (this.current.kind === "ready") {
       const { kind } = await this.poller.poll();
       const { phase, wait } = afterPoll(kind);
@@ -220,7 +224,11 @@ export class IngestLoop implements AsyncDisposable {
     return NO_WAIT;
   }
 
-  private threw(error: unknown): Next {
+  /**
+   * Logs the error that a pass threw, and returns the wait before the next pass. When `startUp`
+   * threw, also sets the status to `blocked`.
+   */
+  private handleThrow(error: unknown): Next {
     if (this.current.kind === "ready") {
       this.log.error({ err: error }, "poll threw");
 

@@ -408,7 +408,7 @@ export class Importer {
         inOrder(pool, sqlOf(keys, true)),
         this.percentilesDuration.time(
           async () => {
-            await this.writePercentiles(pass);
+            await this.fillPercentiles(pass);
           },
           outcomeOf("ok"),
           outcomeOf("error"),
@@ -424,7 +424,7 @@ export class Importer {
 
   /** Fills `period_percentiles` by running `PERCENTILE_PARTS` statements at the same time. */
   @Traced()
-  private async writePercentiles({ pool, schema }: ImportPass): Promise<void> {
+  private async fillPercentiles({ pool, schema }: ImportPass): Promise<void> {
     const parts = Array.from({ length: PERCENTILE_PARTS }, (_, part) =>
       rebuildPercentilesPart(schema, part, PERCENTILE_PARTS),
     );
@@ -470,7 +470,11 @@ export class Importer {
     return readStr(await this.steps.folder.read("STR.edf"));
   }
 
-  /** Computes and writes the planned nights. */
+  /**
+   * Computes and writes the planned nights, except the nights that STR.edf marks unused. Sets
+   * two attributes on the pass's span: the number of nights to compute and the number of unused
+   * nights.
+   */
   private async loadPlanned(pass: ImportPass, planned: Planned): Promise<LoadedNights> {
     const { plan, states, str } = planned;
     const { tasks, unused } = planTasks(plan.nights, states, str.days, this.config.timeZone);

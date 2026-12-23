@@ -137,7 +137,8 @@ export class NotesService {
     return new URL(`/notes/${String(id)}`, this.publicUrl).href;
   }
 
-  private refused(reason: keyof typeof MESSAGES): NoteRefused {
+  /** Logs the rule that the input broke, and returns `invalid` with that rule's message. */
+  private refuse(reason: keyof typeof MESSAGES): NoteRefused {
     this.log.info({ reason }, "note refused");
 
     return { kind: "invalid", reason, message: MESSAGES[reason] };
@@ -147,7 +148,7 @@ export class NotesService {
    * Returns `invalid` when `error` comes from a CHECK constraint that has an entry in `MESSAGES`.
    * Rethrows any other error.
    */
-  private refusedWrite(error: unknown): NoteRefused {
+  private refuseOrRethrow(error: unknown): NoteRefused {
     const cause = driverError(error);
 
     if (
@@ -155,13 +156,14 @@ export class NotesService {
       cause.code === CHECK_VIOLATION &&
       isReason(cause.constraint)
     ) {
-      return this.refused(cause.constraint);
+      return this.refuse(cause.constraint);
     }
 
     throw error;
   }
 
-  private missing(): NoteMissing {
+  /** Logs that the note wasn't found, and returns `not_found`. */
+  private reportMissing(): NoteMissing {
     this.log.info("note not found");
 
     return { kind: "not_found" };
@@ -188,14 +190,14 @@ export class NotesService {
       this.zone,
     );
     if (validity.kind === "invalid") {
-      return this.refused(validity.reason);
+      return this.refuse(validity.reason);
     }
 
     let rows: Note[];
     try {
       rows = await this.db.insert(notes).values(noteRow(input, author)).returning();
     } catch (error) {
-      return this.refusedWrite(error);
+      return this.refuseOrRethrow(error);
     }
 
     const [note] = rows;
@@ -215,7 +217,7 @@ export class NotesService {
 
     const [note] = await this.db.select().from(notes).where(eq(notes.id, id));
 
-    return note === undefined ? this.missing() : { kind: "found", note };
+    return note === undefined ? this.reportMissing() : { kind: "found", note };
   }
 
   /**
@@ -267,12 +269,12 @@ export class NotesService {
           .where(and(eq(notes.id, id), isNull(notes.deletedAt)))
           .for("update");
         if (stored === undefined) {
-          return this.missing();
+          return this.reportMissing();
         }
 
         const validity = validateNote(merge(stored, patch), this.zone, stored);
         if (validity.kind === "invalid") {
-          return this.refused(validity.reason);
+          return this.refuse(validity.reason);
         }
 
         const [note] = await tx
@@ -286,10 +288,10 @@ export class NotesService {
           .where(eq(notes.id, id))
           .returning();
 
-        return note === undefined ? this.missing() : { kind: "saved", note };
+        return note === undefined ? this.reportMissing() : { kind: "saved", note };
       });
     } catch (error) {
-      return this.refusedWrite(error);
+      return this.refuseOrRethrow(error);
     }
 
     if (outcome.kind === "saved") {
@@ -321,7 +323,7 @@ export class NotesService {
       .where(eq(notes.id, id))
       .returning();
 
-    return note === undefined ? this.missing() : { kind: "saved", note };
+    return note === undefined ? this.reportMissing() : { kind: "saved", note };
   }
 }
 
