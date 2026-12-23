@@ -105,7 +105,7 @@ export class FileVersions {
   ): Promise<FileStates> {
     const span = currentSpan();
 
-    const states = await this.sort(seen, scan, inputs);
+    const states = await this.sortByReadiness(seen, scan, inputs);
 
     span.setAttributes({
       [ATTR_AIRWAY_FILES_READY]: states.ready.length,
@@ -117,7 +117,10 @@ export class FileVersions {
     return states;
   }
 
-  private async sort(
+  /**
+   * Sorts the scanned files into the lists of `FileStates`, and updates `seen` to match the scan.
+   */
+  private async sortByReadiness(
     seen: Map<string, SeenFile>,
     scan: Scan,
     {
@@ -159,7 +162,7 @@ export class FileVersions {
     const inspected = await this.inspect(pending);
 
     for (const item of pending) {
-      this.settle(states, seen, item, inspected.get(item.file.path), now);
+      this.sortFile(states, seen, item, inspected.get(item.file.path), now);
     }
 
     return states;
@@ -194,8 +197,9 @@ export class FileVersions {
   /**
    * Adds the file to its list in `states` and stores its entry in `seen`. When a worker couldn't
    * hash a ready file, removes the file from `seen`, so the next poll treats it as a new file.
+   * Logs a rejected file once per version.
    */
-  private settle(
+  private sortFile(
     states: FileStates,
     seen: Map<string, SeenFile>,
     { file, previous, entry, need }: Pending,

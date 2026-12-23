@@ -151,6 +151,10 @@ export class NotesMigrator implements AsyncDisposable {
     return outcome;
   }
 
+  /**
+   * Runs `migrate` once, then logs the outcome and updates the status. Returns `"stop"` after a
+   * success or `unknown_migration`, and the wait before the next run otherwise.
+   */
   private async run(): Promise<Next> {
     this.current = { kind: "migrating" };
 

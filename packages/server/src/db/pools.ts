@@ -92,16 +92,16 @@ class Pool extends pg.Pool {
   override connect(callback?: ConnectCallback): Promise<pg.PoolClient> | void {
     if (callback === undefined) {
       return super.connect().catch((cause: unknown) => {
-        throw this.failure(cause);
+        throw this.toConnectionFailed(cause);
       });
     }
 
     super.connect((error, client, done) => {
-      callback(error === undefined ? undefined : this.failure(error), client, done);
+      callback(error === undefined ? undefined : this.toConnectionFailed(error), client, done);
     });
   }
 
-  private failure(cause: unknown): ConnectionFailed {
+  private toConnectionFailed(cause: unknown): ConnectionFailed {
     const busy = this.held >= this.options.max;
 
     return new ConnectionFailed(busy ? "no_free_connection" : "connect_failed", { cause });

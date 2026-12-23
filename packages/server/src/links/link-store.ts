@@ -66,7 +66,7 @@ export class LinkStore {
       .values({ code, kind: target.kind, ...content })
       .onConflictDoNothing();
 
-    const stored = await this.stored(code);
+    const stored = await this.getStoredTarget(code);
     if (stored === undefined || hashedText(stored) !== hashedText(target)) {
       throw new CodeCollision(code);
     }
@@ -80,7 +80,7 @@ export class LinkStore {
     const span = currentSpan();
     span.setAttribute(ATTR_AIRWAY_LINK_CODE, code);
 
-    const target = await this.stored(code);
+    const target = await this.getStoredTarget(code);
     if (target === undefined) {
       return { kind: "not_found" };
     }
@@ -94,13 +94,13 @@ export class LinkStore {
    * Returns the target stored under `code`, or undefined when no row has the code or when
    * the row's spec no longer parses.
    */
-  private async stored(code: string): Promise<ShortLinkTarget | undefined> {
+  private async getStoredTarget(code: string): Promise<ShortLinkTarget | undefined> {
     const [row] = await this.db.select().from(shortLinks).where(eq(shortLinks.code, code));
 
     return row === undefined ? undefined : targetOf(row);
   }
 
-  private shortLink(code: string): string {
+  private buildShortLink(code: string): string {
     return new URL(`/s/${code}`, this.publicUrl).href;
   }
 
@@ -113,12 +113,12 @@ export class LinkStore {
 
     return {
       link: built.kind === "built" ? new URL(built.url, this.publicUrl).href : null,
-      shortLink: this.shortLink(code),
+      shortLink: this.buildShortLink(code),
     };
   }
 
   /** Returns a SQL statement's short link as an absolute URL. SQL has no explorer link. */
   forSql(code: string): Pick<RunLinks, "shortLink"> {
-    return { shortLink: this.shortLink(code) };
+    return { shortLink: this.buildShortLink(code) };
   }
 }
