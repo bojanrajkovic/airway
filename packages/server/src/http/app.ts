@@ -5,6 +5,7 @@ import { CSP, CSP_NONCE, pageCsp } from "@airway/contract/csp";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { trpcServer } from "@hono/trpc-server";
 import { Hono, type Context } from "hono";
+import { identifier } from "../auth/identity.ts";
 import { requireAuthor, type AuthorEnv } from "../auth/middleware.ts";
 import { errorKind } from "../db/query.ts";
 import { routes as mcpRoutes } from "../mcp/routes.ts";
@@ -78,10 +79,11 @@ export function createApp(
   });
 
   // requireAuthor is mounted here, rather than in each module, so it covers every route under these
-  // paths.
-  app.use("/trpc/*", requireAuthor(config, logger, clock, web.channel));
-  app.use("/recordings/*", requireAuthor(config, logger, clock, web.channel));
-  app.use("/mcp", requireAuthor(config, logger, clock, mcp.channel));
+  // paths. The mounts share one identifier, so the server fetches and caches one JWKS.
+  const identify = identifier(config, logger, clock);
+  app.use("/trpc/*", requireAuthor(identify, web.channel));
+  app.use("/recordings/*", requireAuthor(identify, web.channel));
+  app.use("/mcp", requireAuthor(identify, mcp.channel));
 
   // zstd runs only on /trpc/* and /recordings/*, so /mcp responses stay uncompressed.
   app.use("/trpc/*", zstd);
