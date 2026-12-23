@@ -18,7 +18,7 @@ export type WaveformRange = z.infer<typeof WaveformRange>;
  * Returns the path of the waveform viewer at a stretch of one night. The server and the web app
  * both build their links with it.
  */
-export function waveformLink({ night, from, to }: WaveformRange): string {
+export function buildWaveformLink({ night, from, to }: WaveformRange): string {
   return `/waveform/${night.toString()}/${from.toString()}/${to.toString()}`;
 }
 

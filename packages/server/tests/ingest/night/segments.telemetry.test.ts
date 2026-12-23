@@ -1,8 +1,8 @@
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { beforeEach, describe, expect, it } from "vitest";
-import { syntheticNights } from "@airway/synthetic/model";
-import { cpapData } from "@airway/synthetic/cpap-data";
+import { generateSyntheticNights } from "@airway/synthetic/model";
+import { buildCpapData } from "@airway/synthetic/cpap-data";
 import { Segmenter } from "../../../src/ingest/night/segments.ts";
 import { readStr } from "../../../src/ingest/files/str.ts";
 import { capturingLogger, segmentFiles } from "../../support/cpap-folder.ts";
@@ -17,12 +17,12 @@ beforeEach(() => {
 // Returns the damaged-files night, which has header-only files and a PLD file that's missing
 // its BRP file.
 function damagedNight() {
-  const { nights, zone } = syntheticNights({
+  const { nights, zone } = generateSyntheticNights({
     seed: 7,
     nights: 0,
     cases: [EdgeCaseName.DamagedFiles],
   });
-  const files = cpapData(nights, zone);
+  const files = buildCpapData(nights, zone);
   const bytes = files.find(({ path }) => path === "STR.edf")?.bytes ?? new Uint8Array();
   const day = readStr(bytes).days.find((record) => record.used);
 

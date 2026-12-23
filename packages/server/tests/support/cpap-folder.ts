@@ -11,8 +11,8 @@ import type { DerivedRows } from "@airway/derived/rows";
 import type { UsedStrDay } from "@airway/derived/str";
 import { readHeader } from "@airway/edf/header";
 import type { EdgeCaseName } from "@airway/synthetic/cases";
-import { cpapData, type CpapFile } from "@airway/synthetic/cpap-data";
-import { syntheticNights } from "@airway/synthetic/model";
+import { buildCpapData, type CpapFile } from "@airway/synthetic/cpap-data";
+import { generateSyntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { LogLevel } from "../../src/config.ts";
@@ -48,9 +48,9 @@ import { testCore, type TestCore } from "./core.ts";
  * followed by the `cases` edge cases.
  */
 export function syntheticFolder(nights: number, cases: readonly EdgeCaseName[] = []): CpapFile[] {
-  const model = syntheticNights({ seed: 3, nights, cases });
+  const model = generateSyntheticNights({ seed: 3, nights, cases });
 
-  return cpapData(model.nights, model.zone);
+  return buildCpapData(model.nights, model.zone);
 }
 
 const CTIME = Temporal.Instant.from("2030-03-01T12:00:00Z");
@@ -150,7 +150,7 @@ export function usedDays(files: readonly CpapFile[]): UsedStrDay[] {
  * - `rows`: the expected derived rows.
  */
 export function caseNight(name: EdgeCaseName) {
-  const { nights, zone } = syntheticNights({ seed: 7, nights: 0, cases: [name] });
+  const { nights, zone } = generateSyntheticNights({ seed: 7, nights: 0, cases: [name] });
   const { files, rows } = synthesize(nights, zone, {
     patient: Patient.Child,
     arrivedAt: CTIME,
@@ -366,7 +366,7 @@ type SynthesizedNights = { planned: PlannedNight[]; files: CpapFile[]; rows: Der
  * segments of each night that `synthesize` expects ingest to import.
  */
 export function synthesizedNights(cases: readonly EdgeCaseName[], nights = 0): SynthesizedNights {
-  const model = syntheticNights({ seed: 7, nights, cases });
+  const model = generateSyntheticNights({ seed: 7, nights, cases });
   const { files, rows } = synthesize(model.nights, model.zone, {
     patient: Patient.Child,
     arrivedAt: CTIME,

@@ -18,7 +18,7 @@ export type DataMissingHome = { zone: string; cutoff: Temporal.PlainTime };
  * Returns the night that ended this morning, which is yesterday's date in the home time zone.
  * Nights run noon to noon and are named for the date they start on.
  */
-export function lastNightKey(now: Temporal.Instant, zone: string): Temporal.PlainDate {
+export function getLastNightKey(now: Temporal.Instant, zone: string): Temporal.PlainDate {
   return now.toZonedDateTimeISO(zone).toPlainDate().subtract({ days: 1 });
 }
 
@@ -26,7 +26,7 @@ export function lastNightKey(now: Temporal.Instant, zone: string): Temporal.Plai
  * Returns the instant after which a used night without a DATALOG folder is `missing`: the cutoff
  * on the day after `night`, in the home time zone.
  */
-export function dataDeadline(
+export function getDataDeadline(
   night: Temporal.PlainDate,
   { zone, cutoff }: DataMissingHome,
 ): Temporal.Instant {
@@ -40,19 +40,19 @@ export function dataDeadline(
  * An undefined `strDay` counts as used, because STR.edf contains last night's record only after
  * last night's DATALOG folder arrives. Until then, the night is `pending` or `missing`.
  */
-export function dataMissing(
+export function getDataStatus(
   strDay: { usage: number } | undefined,
   folderImported: false,
   now: Temporal.Instant,
   home: DataMissingHome,
 ): Exclude<LastNightStatus, "arrived">;
-export function dataMissing(
+export function getDataStatus(
   strDay: { usage: number } | undefined,
   folderImported: boolean,
   now: Temporal.Instant,
   home: DataMissingHome,
 ): LastNightStatus;
-export function dataMissing(
+export function getDataStatus(
   strDay: { usage: number } | undefined,
   folderImported: boolean,
   now: Temporal.Instant,
@@ -66,7 +66,7 @@ export function dataMissing(
     return "unused";
   }
 
-  const deadline = dataDeadline(lastNightKey(now, home.zone), home);
+  const deadline = getDataDeadline(getLastNightKey(now, home.zone), home);
 
   return Temporal.Instant.compare(now, deadline) < 0 ? "pending" : "missing";
 }

@@ -1,9 +1,9 @@
-import { syntheticNights } from "@airway/synthetic/model";
+import { generateSyntheticNights } from "@airway/synthetic/model";
 import { expect, test } from "./fixtures.ts";
 import { lastNight, syntheticOptions } from "./server.ts";
 
 const options = syntheticOptions();
-const { nights } = syntheticNights(options);
+const { nights } = generateSyntheticNights(options);
 
 test("the Last night card shows the figures of the night that arrived", async ({ page }) => {
   await page.goto("/");

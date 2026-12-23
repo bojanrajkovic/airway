@@ -1,5 +1,5 @@
 import { ShortLinkKind } from "@airway/contract/notes/values";
-import { shortCode } from "@airway/contract/query/short-code";
+import { computeShortCode } from "@airway/contract/query/short-code";
 import { querySpec, type QuerySpec } from "@airway/contract/query/spec";
 import { test, withClient } from "@airway/testing/postgres";
 import { describe, expect } from "vitest";
@@ -95,7 +95,7 @@ describe("LinkStore", () => {
   }) => {
     const links = await linksOn(databaseUrl);
     const target = { kind: ShortLinkKind.Sql, text: "select 1" } as const;
-    const code = await shortCode(target);
+    const code = await computeShortCode(target);
     await withClient(databaseUrl, async (client) => {
       await client.query(
         "insert into notes.short_links (code, kind, sql) values ($1, 'sql', 'select 2')",

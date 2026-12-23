@@ -1,4 +1,4 @@
-import { waveformLink, type WaveformRange } from "@airway/contract/api/waveform";
+import { buildWaveformLink, type WaveformRange } from "@airway/contract/api/waveform";
 import { Channel, type Author } from "@airway/contract/author";
 import type { Client } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
@@ -46,7 +46,7 @@ describe("open_waveform", () => {
 
     expect(isError).toBe(false);
     expect(JSON.parse(text)).toEqual({ link: LINK });
-    expect(opened.map(waveformLink)).toEqual([
+    expect(opened.map(buildWaveformLink)).toEqual([
       "/waveform/2030-01-12/2030-01-13T07:10:00Z/2030-01-13T07:15:00Z",
     ]);
   });
@@ -62,7 +62,7 @@ describe("open_waveform", () => {
       to: "2030-11-03T01:30:00-06:00",
     });
 
-    expect(opened.map(waveformLink)).toEqual([
+    expect(opened.map(buildWaveformLink)).toEqual([
       "/waveform/2030-11-02/2030-11-03T06:30:00Z/2030-11-03T07:30:00Z",
     ]);
   });

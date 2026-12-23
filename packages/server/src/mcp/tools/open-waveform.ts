@@ -1,11 +1,11 @@
-import { agentInput } from "@airway/contract/api/agent";
+import { createAgentInput } from "@airway/contract/api/agent";
 import { WaveformRange } from "@airway/contract/api/waveform";
 import { InstantString, PlainDateString } from "@airway/contract/dates";
 import type { NightError, Unrecorded } from "../../waveform/waveform-service.ts";
 import { defineTool, type ToolError } from "../tool.ts";
 import { toToolError } from "./run-sql.ts";
 
-const input = agentInput(WaveformRange, {
+const input = createAgentInput(WaveformRange, {
   night: PlainDateString.describe(
     "The night, such as 2030-01-12. It's the `night` of a result row.",
   ),

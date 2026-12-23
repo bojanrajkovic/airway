@@ -1,8 +1,8 @@
 import type { BucketRows } from "@airway/contract/api/procedures";
 import type { Cell, QueryResult, ResultColumn, SeriesRow } from "@airway/contract/api/query";
 import {
-  calculationKind,
-  calculationLabel,
+  getCalculationKind,
+  formatCalculationLabel,
   CalculationOp,
   granularityOf,
   querySpec as contractSpec,
@@ -10,7 +10,7 @@ import {
 } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
 import type { Dataset } from "@airway/contract/registry/define";
-import { displayUnit, type ColumnUnit } from "@airway/contract/registry/units";
+import { getDisplayUnit, type ColumnUnit } from "@airway/contract/registry/units";
 import type { Marker } from "../../src/charts/markers.ts";
 
 /**
@@ -26,7 +26,7 @@ const datasetOf = (spec: QuerySpec): Dataset =>
 function unitOf(dataset: Dataset, name: string): ColumnUnit | undefined {
   const column = dataset.columns.find((one) => one.name === name);
 
-  return column?.role === "metric" ? displayUnit(column.unit) : undefined;
+  return column?.role === "metric" ? getDisplayUnit(column.unit) : undefined;
 }
 
 /** Returns the result columns for `spec`: its breakdowns, then its calculations. */
@@ -45,8 +45,8 @@ function resultColumns(spec: QuerySpec): ResultColumn[] {
 
     return {
       key: `c${String(index)}`,
-      label: calculationLabel(calculation),
-      kind: calculationKind(dataset, calculation),
+      label: formatCalculationLabel(calculation),
+      kind: getCalculationKind(dataset, calculation),
       ...(unit === undefined ? {} : { unit }),
     };
   });

@@ -6,8 +6,8 @@ import { Granularity } from "@airway/contract/registry/define";
 export type HourCount = [night: string, hour: number, count: number];
 
 /**
- * Returns a synthetic result of `heatmapSpec` over `range`, in the shape that `query.tile`
- * returns: one group per hour that has events, and a series row for each `HourCount`.
+ * Returns a synthetic result of the `buildHeatmapSpec` query over `range`, in the shape that
+ * `query.tile` returns: one group per hour that has events, and a series row for each `HourCount`.
  */
 export function heatmapResult(range: NightRange, counts: HourCount[]): QueryResult {
   const hours = [...new Set(counts.map(([, hour]) => hour))];

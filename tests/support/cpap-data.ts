@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { loadDerived } from "@airway/synthetic/load";
-import { type SyntheticOptions, syntheticNights } from "@airway/synthetic/model";
+import { type SyntheticOptions, generateSyntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { withClient } from "@airway/testing/database";
@@ -20,7 +20,7 @@ export async function prepareCpapData(
   databaseUrl: string,
   options: SyntheticOptions,
 ): Promise<Prepared> {
-  const model = syntheticNights(options);
+  const model = generateSyntheticNights(options);
   const arrivedAt = Temporal.Now.instant();
   const { files, rows } = synthesize(model.nights, model.zone, {
     patient: Patient.Child,

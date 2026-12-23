@@ -2,7 +2,7 @@
 // signals.ts. This file decodes samples with simdkit, a native addon that a browser can't load.
 // Both files return the same samples, bit for bit.
 import { plan } from "simdkit/plan";
-import { signalReader } from "./layout.ts";
+import { createSignalReader } from "./layout.ts";
 
 export * from "./signals.ts";
 
@@ -18,7 +18,7 @@ const DECODE = plan()
   .select("inRange", Number.NaN)
   .store();
 
-export const { readSignals, readRecords } = signalReader((bytes, layout) =>
+export const { readSignals, readRecords } = createSignalReader((bytes, layout) =>
   // The plan compares int16 samples with int16 bounds, so it can't take a bound outside int16.
   // When the whole digital range is outside int16, every sample is out of range.
   layout.digitalMin > 32_767 || layout.digitalMax < -32_768

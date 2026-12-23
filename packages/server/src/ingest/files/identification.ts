@@ -1,7 +1,7 @@
 // Reads the device's serial and model from Identification.tgt.
 import { FileChecksum } from "@airway/contract/derived/values";
 import type { DeviceRow } from "@airway/derived/rows";
-import { companionMatches } from "@airway/edf/checksum";
+import { matchesCompanion } from "@airway/edf/checksum";
 import { ATTR_AIRWAY_DEVICE_MODEL, ATTR_AIRWAY_FILE_CHECKSUM } from "../../attributes.ts";
 import { isNotFound, ReadFailed, type CpapFolder } from "../../cpap-folder.ts";
 import { getCurrentSpan, Traced } from "../../telemetry.ts";
@@ -40,7 +40,7 @@ export function parseIdentification(bytes: Uint8Array): DeviceRow {
 // Compares Identification.tgt with its .crc. Returns `unchecked` when the .crc is missing.
 async function checksumOf(folder: CpapFolder, tgt: Uint8Array): Promise<FileChecksum> {
   try {
-    return companionMatches(tgt, await folder.read("Identification.crc"))
+    return matchesCompanion(tgt, await folder.read("Identification.crc"))
       ? FileChecksum.Match
       : FileChecksum.Mismatch;
   } catch (error) {

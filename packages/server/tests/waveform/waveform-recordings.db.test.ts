@@ -4,7 +4,7 @@ import { appendFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { FileKind } from "@airway/contract/derived/values";
 import { loadDerived } from "@airway/synthetic/load";
-import { syntheticNights } from "@airway/synthetic/model";
+import { generateSyntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
@@ -17,7 +17,7 @@ import { testCore, testDb } from "../support/core.ts";
 import { capturingLogger, folderCore, writeFolder } from "../support/cpap-folder.ts";
 
 const ZONE = testCore().config.timeZone;
-const { nights } = syntheticNights({
+const { nights } = generateSyntheticNights({
   seed: 31,
   nights: 2,
   start: Temporal.PlainDate.from("2030-01-07"),

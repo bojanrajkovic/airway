@@ -1,5 +1,5 @@
 import { crc32 } from "node:zlib";
-import { DEVICE, nightFiles, strFile, type NightFile } from "./files.ts";
+import { DEVICE, buildNightFiles, buildStrFile, type NightFile } from "./files.ts";
 import type { SyntheticNight } from "./model.ts";
 
 /**
@@ -31,7 +31,7 @@ const IDENTIFICATION: readonly (readonly [string, string])[] = [
 
 const encoder = new TextEncoder();
 
-const littleEndian = (...values: number[]): Uint8Array => {
+const encodeLittleEndian = (...values: number[]): Uint8Array => {
   const bytes = new Uint8Array(4 * values.length);
   const view = new DataView(bytes.buffer);
 
@@ -42,11 +42,11 @@ const littleEndian = (...values: number[]): Uint8Array => {
   return bytes;
 };
 
-const compact = (date: Temporal.PlainDate): string => date.toString().replaceAll("-", "");
+const formatCompact = (date: Temporal.PlainDate): string => date.toString().replaceAll("-", "");
 
 // Names a file after its start on the device clock and its kind, as in 20300107_213412_BRP.
-const fileName = ({ kind, start }: NightFile): string =>
-  `${compact(start.toPlainDate())}_${start.toPlainTime().toString().replaceAll(":", "").slice(0, 6)}_${kind.toUpperCase()}`;
+const formatFileName = ({ kind, start }: NightFile): string =>
+  `${formatCompact(start.toPlainDate())}_${start.toPlainTime().toString().replaceAll(":", "").slice(0, 6)}_${kind.toUpperCase()}`;
 
 /**
  * Extends `NightFile` with the file's DATALOG path. `path` starts at the folder's root and leaves
@@ -54,11 +54,14 @@ const fileName = ({ kind, start }: NightFile): string =>
  */
 export type DatalogFile = NightFile & { path: string };
 
-/** Returns a night's EDF files in `nightFiles` order and adds each file's DATALOG path. */
-export function datalogFiles(night: SyntheticNight, zone: string): DatalogFile[] {
-  return nightFiles(night, zone).map((file) => ({
+/**
+ * Returns a night's EDF files in the order that `buildNightFiles` returns them, and adds each
+ * file's DATALOG path.
+ */
+export function buildDatalogFiles(night: SyntheticNight, zone: string): DatalogFile[] {
+  return buildNightFiles(night, zone).map((file) => ({
     ...file,
-    path: `DATALOG/${compact(night.night)}/${fileName(file)}`,
+    path: `DATALOG/${formatCompact(night.night)}/${formatFileName(file)}`,
   }));
 }
 
@@ -66,7 +69,7 @@ export function datalogFiles(night: SyntheticNight, zone: string): DatalogFile[]
  * Returns every file in the folder: Identification.tgt and its .crc, STR.edf, and each night file
  * with its .crc.
  */
-export function folderFiles(str: Uint8Array, datalog: readonly DatalogFile[]): CpapFile[] {
+export function buildFolderFiles(str: Uint8Array, datalog: readonly DatalogFile[]): CpapFile[] {
   // Each line starts with CRLF and ends with LF, as on the card.
   const identification = encoder.encode(
     IDENTIFICATION.map(([key, value]) => `\r\n#${key} ${value}\n`).join(""),
@@ -75,7 +78,7 @@ export function folderFiles(str: Uint8Array, datalog: readonly DatalogFile[]): C
   return [
     { path: "Identification.tgt", bytes: identification },
     // Identification.crc is the CRC-32 of all of Identification.tgt.
-    { path: "Identification.crc", bytes: littleEndian(crc32(identification)) },
+    { path: "Identification.crc", bytes: encodeLittleEndian(crc32(identification)) },
     { path: "STR.edf", bytes: str },
     ...datalog.flatMap(({ path, bytes }): CpapFile[] => [
       { path: `${path}.edf`, bytes },
@@ -83,7 +86,7 @@ export function folderFiles(str: Uint8Array, datalog: readonly DatalogFile[]): C
       // second is of the rest of the file.
       {
         path: `${path}.crc`,
-        bytes: littleEndian(crc32(bytes.subarray(0, 256)), crc32(bytes.subarray(256))),
+        bytes: encodeLittleEndian(crc32(bytes.subarray(0, 256)), crc32(bytes.subarray(256))),
       },
     ]),
   ];
@@ -92,12 +95,12 @@ export function folderFiles(str: Uint8Array, datalog: readonly DatalogFile[]): C
 /**
  * Builds the whole CPAP data folder for `nights`, laid out as on an SD card: Identification.tgt and
  * its .crc, STR.edf, and a DATALOG folder per night that holds the night's EDF files and their
- * .crc files. `cpapData` creates a DATALOG folder only for nights that have segments. Throws an
- * error for an empty list of nights.
+ * .crc files. `buildCpapData` creates a DATALOG folder only for nights that have segments. Throws
+ * an error for an empty list of nights.
  */
-export function cpapData(nights: readonly SyntheticNight[], zone: string): CpapFile[] {
-  return folderFiles(
-    strFile(nights, zone),
-    nights.flatMap((night) => datalogFiles(night, zone)),
+export function buildCpapData(nights: readonly SyntheticNight[], zone: string): CpapFile[] {
+  return buildFolderFiles(
+    buildStrFile(nights, zone),
+    nights.flatMap((night) => buildDatalogFiles(night, zone)),
   );
 }

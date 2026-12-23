@@ -1,7 +1,7 @@
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { beforeEach, describe, expect, it } from "vitest";
-import { syntheticNights } from "@airway/synthetic/model";
-import { cpapData } from "@airway/synthetic/cpap-data";
+import { generateSyntheticNights } from "@airway/synthetic/model";
+import { buildCpapData } from "@airway/synthetic/cpap-data";
 import { planSegments } from "../../../src/ingest/night/segments.ts";
 import {
   folderCore,
@@ -19,8 +19,8 @@ beforeEach(() => {
 
 describe("SampleReader.read", () => {
   it("records the night, file count, and row count on a SampleReader.read span", async () => {
-    const { nights, zone } = syntheticNights({ seed: 7, nights: 1 });
-    const files = cpapData(nights, zone);
+    const { nights, zone } = generateSyntheticNights({ seed: 7, nights: 1 });
+    const files = buildCpapData(nights, zone);
     const [day] = usedDays(files);
 
     if (day === undefined) {

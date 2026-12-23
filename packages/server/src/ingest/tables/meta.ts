@@ -2,7 +2,12 @@
 // rebuild loads derived_next, renames derived to derived_old and derived_next to derived, and then
 // drops derived_old.
 import { createHash } from "node:crypto";
-import { DERIVED_VERSION, derivedIndexes, derivedKeys, derivedTables } from "@airway/derived/ddl";
+import {
+  DERIVED_VERSION,
+  buildDerivedIndexes,
+  buildDerivedKeys,
+  buildDerivedTables,
+} from "@airway/derived/ddl";
 import type { Queryable } from "../../db/query.ts";
 import type { Logger } from "../../logger.ts";
 
@@ -11,7 +16,9 @@ import type { Logger } from "../../logger.ts";
  * tables, so either image's queries can read tables that the other built.
  */
 export const DERIVED_SCHEMA_HASH = createHash("sha256")
-  .update(derivedTables("derived") + derivedIndexes("derived") + derivedKeys("derived"))
+  .update(
+    buildDerivedTables("derived") + buildDerivedIndexes("derived") + buildDerivedKeys("derived"),
+  )
   .digest("hex");
 
 /**
@@ -56,7 +63,7 @@ export async function prepareNext(client: Queryable): Promise<void> {
   await client.query(
     `drop schema if exists derived_old cascade;
      drop schema if exists derived_next cascade;
-     ${derivedTables("derived_next")}`,
+     ${buildDerivedTables("derived_next")}`,
   );
 }
 

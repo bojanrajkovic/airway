@@ -23,7 +23,7 @@ Run always calls the server, so each successful Run adds a row to the query hist
 
 A draft's link can be longer than the [4,000-character cap](#links). For such a draft, Run calls `query.run` first and then opens the short link that the server returns. The short link's page reads the result from the cache, so the query runs once.
 
-A range such as the last 30 nights ends at last night. The builder shows the range's dates, and the server computes them again when the query runs. Both get last night from the contract's `lastNightKey`, so they agree.
+A range such as the last 30 nights ends at last night. The builder shows the range's dates, and the server computes them again when the query runs. Both get last night from the contract's `getLastNightKey`, so they agree.
 
 ## Results
 
@@ -138,7 +138,7 @@ A builder query has two links, both made from its [canonical form](query.md#cano
 | Link | Form | Made by |
 |---|---|---|
 | Full | `/explore?q=<canonical JSON>`, percent-encoded | `toExploreUrl(spec)` in `@airway/contract/query/link` |
-| Short | `/s/<code>` | `shortCode(target)` in `@airway/contract/query/short-code` |
+| Short | `/s/<code>` | `computeShortCode(target)` in `@airway/contract/query/short-code` |
 
 The full link contains the whole query. A person or an agent can read and edit it, and the page parses the query from the link without a database lookup.
 

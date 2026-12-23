@@ -1,4 +1,4 @@
-import { canonicalJson } from "@airway/contract/query/canonical";
+import { toCanonicalJson } from "@airway/contract/query/canonical";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { Link } from "@tanstack/react-router";
 import { VisuallyHidden } from "react-aria-components/VisuallyHidden";
@@ -62,7 +62,7 @@ export function Tile({
   const height = useChartHeight();
 
   return (
-    <Link className={styles.tile} search={{ q: canonicalJson(spec) }} to="/explore">
+    <Link className={styles.tile} search={{ q: toCanonicalJson(spec) }} to="/explore">
       <TileHead rule={rule} title={title}>
         <span className={styles.latest}>
           <span className={styles.value}>{latest.value}</span>

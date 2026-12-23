@@ -1,6 +1,11 @@
 import { rm } from "node:fs/promises";
 import type pg from "pg";
-import { DERIVED_VERSION, derivedIndexes, derivedKeys, derivedTables } from "@airway/derived/ddl";
+import {
+  DERIVED_VERSION,
+  buildDerivedIndexes,
+  buildDerivedKeys,
+  buildDerivedTables,
+} from "@airway/derived/ddl";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { SpanStatusCode } from "@opentelemetry/api";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
@@ -27,7 +32,7 @@ const { spans, metricReader } = inMemoryTelemetry();
 
 // The tests in this file share one database, so each test drops and recreates the `derived` schema and
 // inserts the meta row that a rebuild writes.
-const FRESH = `drop schema if exists derived cascade; ${derivedTables("derived")} ${derivedIndexes("derived")} ${derivedKeys("derived")}
+const FRESH = `drop schema if exists derived cascade; ${buildDerivedTables("derived")} ${buildDerivedIndexes("derived")} ${buildDerivedKeys("derived")}
 insert into derived.meta (derived_version, schema_hash, built_at) values (${String(DERIVED_VERSION)}, '${DERIVED_SCHEMA_HASH}', now());`;
 const START = Temporal.Instant.from("2030-03-01T12:00:00Z");
 

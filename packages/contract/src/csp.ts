@@ -4,7 +4,7 @@
  */
 export const CSP_NONCE = "airway-csp-nonce";
 
-const policy = (styleSrc: string): string =>
+const buildPolicy = (styleSrc: string): string =>
   [
     "default-src 'self'",
     "script-src 'self'",
@@ -24,11 +24,12 @@ const policy = (styleSrc: string): string =>
  * The browser loads scripts, styles, images, and fonts only from airway's own origin.
  * The policy blocks inline scripts, inline styles, plugins, and framing.
  */
-export const CSP = policy("style-src 'self'");
+export const CSP = buildPolicy("style-src 'self'");
 
 /**
  * Returns the policy for a response that serves the page. It matches `CSP`, except that `style-src`
  * also allows `<style>` elements whose `nonce` attribute equals `nonce`. React Aria adds two of
  * these elements at runtime.
  */
-export const pageCsp = (nonce: string): string => policy(`style-src 'self' 'nonce-${nonce}'`);
+export const buildPageCsp = (nonce: string): string =>
+  buildPolicy(`style-src 'self' 'nonce-${nonce}'`);

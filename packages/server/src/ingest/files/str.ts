@@ -1,7 +1,7 @@
 import { STR_NIGHT_COLUMNS, STR_SETTINGS } from "@airway/contract/registry/signals";
-import { decimalsForStep, round } from "@airway/contract/registry/units";
+import { getDecimalsForStep, round } from "@airway/contract/registry/units";
 import type { StrDay } from "@airway/derived/str";
-import { AIRSENSE, step, type DataLabel } from "@airway/edf/airsense";
+import { AIRSENSE, getStep, type DataLabel } from "@airway/edf/airsense";
 import { readEdf } from "@airway/edf/file";
 import { parseFile } from "./edf.ts";
 
@@ -46,7 +46,7 @@ export function readStr(bytes: Uint8Array): StrFile {
 
     return Number.isNaN(value) || header === undefined
       ? null
-      : round(value, decimalsForStep(step(header)));
+      : round(value, getDecimalsForStep(getStep(header)));
   };
 
   const readSlots = (label: StrLabel, record: number): number[] => {

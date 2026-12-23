@@ -46,7 +46,7 @@ export const MAX_NIGHTS: Record<Granularity, number> = {
 export type Nights = { last: number } | { from: string; to: string };
 
 /** Returns the number of nights that a range covers. */
-export function nightCount(nights: Nights): number {
+export function countNights(nights: Nights): number {
   return "last" in nights
     ? nights.last
     : Temporal.PlainDate.from(nights.from).until(nights.to).days + 1;
@@ -62,7 +62,7 @@ export function granularitiesFor(dataset: Dataset, nights?: Nights): readonly Gr
 
   return nights === undefined
     ? steps
-    : steps.filter((step) => nightCount(nights) <= MAX_NIGHTS[step]);
+    : steps.filter((step) => countNights(nights) <= MAX_NIGHTS[step]);
 }
 
 /** Lists the calculations that a query can run on a column. */
@@ -160,14 +160,14 @@ const nights = z
     path: ["to"],
     error: "to must not be before from",
   })
-  .refine((range) => nightCount(range) <= LIMITS.nights, {
+  .refine((range) => countNights(range) <= LIMITS.nights, {
     path: ["to"],
     error: `a query covers at most ${LIMITS.nights.toFixed(0)} nights`,
   });
 
 type Scalar = number | string | boolean;
 
-function valueSchema(column: Column): z.ZodType<Scalar, Scalar> {
+function buildValueSchema(column: Column): z.ZodType<Scalar, Scalar> {
   switch (column.kind) {
     case "number": {
       return z.number();
@@ -206,17 +206,17 @@ function valueSchema(column: Column): z.ZodType<Scalar, Scalar> {
  * values must have the column's type.
  */
 // oxlint-disable-next-line typescript/explicit-function-return-type -- zod infers this schema's type; writing it out would repeat the schema
-function filterSchema(column: Column) {
+function buildFilterSchema(column: Column) {
   const allowed = operationsFor(column);
-  const only = <Operation extends string>(operations: readonly Operation[]): Operation[] =>
+  const keepAllowed = <Operation extends string>(operations: readonly Operation[]): Operation[] =>
     operations.filter((operation) => allowed.some((one) => one === operation));
   const name = z.literal(column.name);
-  const value = valueSchema(column);
+  const value = buildValueSchema(column);
 
-  const lists = only(valuesOf(Membership));
+  const lists = keepAllowed(valuesOf(Membership));
 
   return z.discriminatedUnion("op", [
-    z.strictObject({ column: name, op: z.enum(only(valuesOf(Comparison))), value }),
+    z.strictObject({ column: name, op: z.enum(keepAllowed(valuesOf(Comparison))), value }),
     z.strictObject({ column: name, op: z.enum(NullCheck) }),
     // z.discriminatedUnion throws when an option's `op` enum is empty, so only columns with list
     // operations include this shape.
@@ -263,7 +263,7 @@ export function breakdownsFor({ columns }: Dataset): string[] {
 
 /** Builds a schema that accepts one name from `breakdownsFor(dataset)` as a breakdown. */
 // oxlint-disable-next-line typescript/explicit-function-return-type -- zod infers this schema's type; writing it out would repeat the schema
-function breakdownSchema(dataset: Dataset) {
+function buildBreakdownSchema(dataset: Dataset) {
   const timestamps = namesOf(dataset.columns.filter(({ kind }) => kind === "timestamp"));
 
   return z.enum(breakdownsFor(dataset), {
@@ -282,7 +282,7 @@ function breakdownSchema(dataset: Dataset) {
  * MAX take a column with an order.
  */
 // oxlint-disable-next-line typescript/explicit-function-return-type -- zod infers this schema's type; writing it out would repeat the schema
-function calculationSchema(dataset: Dataset) {
+function buildCalculationSchema(dataset: Dataset) {
   return z.discriminatedUnion("op", [
     z.strictObject({ op: z.literal(CalculationOp.Count) }),
     z.strictObject({
@@ -301,12 +301,12 @@ function calculationSchema(dataset: Dataset) {
 export type CalculationReference = { op: CalculationOp; column?: string | undefined };
 
 /** Labels a calculation for messages and column headings, such as `COUNT` or `P95(leak)`. */
-export function calculationLabel({ op, column }: CalculationReference): string {
+export function formatCalculationLabel({ op, column }: CalculationReference): string {
   return column === undefined ? op : `${op}(${column})`;
 }
 
 /** Returns the kind of value a calculation produces. MIN and MAX produce their column's kind. */
-export function calculationKind(
+export function getCalculationKind(
   dataset: Dataset,
   { op, column }: CalculationReference,
 ): "number" | "integer" | "timestamp" | "date" {
@@ -338,8 +338,8 @@ const AUTO_BUCKETS = 300;
  * Returns the most buckets one group can have at a step. It counts every night as a full 24 hours,
  * noon to noon, though a real night has data only while the mask is on.
  */
-const bucketCount = (nights: Nights, step: Granularity): number =>
-  (nightCount(nights) * STEP_SECONDS[Granularity.Night]) / STEP_SECONDS[step];
+const countBuckets = (nights: Nights, step: Granularity): number =>
+  (countNights(nights) * STEP_SECONDS[Granularity.Night]) / STEP_SECONDS[step];
 
 /** Describes the fields of a spec that decide how it's bucketed. */
 type Bucketing = { nights: Nights; granularity?: Granularity | "auto" | undefined };
@@ -360,7 +360,7 @@ export function granularityOf(
   // `month` over the longest range, 3,660 nights, is 122 buckets, so it fits unless AUTO_BUCKETS
   // drops below that.
   return (
-    granularitiesFor(dataset, nights).find((step) => bucketCount(nights, step) <= AUTO_BUCKETS) ??
+    granularitiesFor(dataset, nights).find((step) => countBuckets(nights, step) <= AUTO_BUCKETS) ??
     Granularity.Month
   );
 }
@@ -378,7 +378,7 @@ function mapNonEmpty<Item, Mapped>(
 
 /** Builds the schema for the fields of one dataset's spec, each checked on its own. */
 // oxlint-disable-next-line typescript/explicit-function-return-type -- zod infers this schema's type; writing it out would repeat the schema
-function fieldsSchema(dataset: Dataset) {
+function buildFieldsSchema(dataset: Dataset) {
   const columns = z.enum(namesOf(dataset.columns));
 
   return z.strictObject({
@@ -386,16 +386,16 @@ function fieldsSchema(dataset: Dataset) {
     dataset: z.literal(dataset.name),
     nights,
     calculations: z
-      .array(calculationSchema(dataset))
+      .array(buildCalculationSchema(dataset))
       .min(1)
       .max(LIMITS.calculations)
       .default([{ op: CalculationOp.Count }]),
     filters: z
-      .array(z.discriminatedUnion("column", mapNonEmpty(dataset.columns, filterSchema)))
+      .array(z.discriminatedUnion("column", mapNonEmpty(dataset.columns, buildFilterSchema)))
       .max(LIMITS.filters)
       .default([]),
     filter_combination: z.enum(FilterCombination).default(FilterCombination.And),
-    breakdowns: z.array(breakdownSchema(dataset)).max(LIMITS.breakdowns).default([]),
+    breakdowns: z.array(buildBreakdownSchema(dataset)).max(LIMITS.breakdowns).default([]),
     // An order names a calculation by its op and column, or a breakdown by its column alone.
     orders: z
       .array(
@@ -424,16 +424,16 @@ function fieldsSchema(dataset: Dataset) {
 }
 
 /** Describes a spec whose fields each passed their own checks, before the checks across fields. */
-type Fields = z.output<ReturnType<typeof fieldsSchema>>;
+type Fields = z.output<ReturnType<typeof buildFieldsSchema>>;
 /** Describes a problem with a spec, at a path such as `["orders", 1]`. */
 type Problem = { path: (string | number)[]; message: string };
 
-const nightsText = (count: number): string =>
+const formatNightCount = (count: number): string =>
   count === 1 ? "1 night" : `${count.toFixed(0)} nights`;
 
 /** Reports a named step when the range has more nights than `MAX_NIGHTS` allows for that step. */
-function rangeProblems(dataset: Dataset, { nights, granularity }: Fields): Problem[] {
-  const count = nightCount(nights);
+function findRangeProblems(dataset: Dataset, { nights, granularity }: Fields): Problem[] {
+  const count = countNights(nights);
 
   if (granularity === undefined || granularity === "auto" || count <= MAX_NIGHTS[granularity]) {
     return [];
@@ -444,13 +444,13 @@ function rangeProblems(dataset: Dataset, { nights, granularity }: Fields): Probl
   return [
     {
       path: ["granularity"],
-      message: `${granularity} covers at most ${nightsText(MAX_NIGHTS[granularity])}, and this range has ${count.toFixed(0)}. A range this long allows ${allowed}, or auto`,
+      message: `${granularity} covers at most ${formatNightCount(MAX_NIGHTS[granularity])}, and this range has ${count.toFixed(0)}. A range this long allows ${allowed}, or auto`,
     },
   ];
 }
 
 /** Reports each value that repeats an earlier value in the list. */
-function repeats(values: readonly string[], field: string): Problem[] {
+function findRepeats(values: readonly string[], field: string): Problem[] {
   return values.flatMap((value, index) =>
     values.indexOf(value) < index
       ? [{ path: [field, index], message: `${value} is already in ${field}` }]
@@ -459,28 +459,28 @@ function repeats(values: readonly string[], field: string): Problem[] {
 }
 
 /** Reports a calculation, breakdown, or order that's written twice. */
-function repeatProblems({ calculations, breakdowns, orders }: Fields): Problem[] {
+function findRepeatProblems({ calculations, breakdowns, orders }: Fields): Problem[] {
   const ordered = orders.map(({ op, column }) =>
-    op === undefined ? (column ?? "") : calculationLabel({ op, column }),
+    op === undefined ? (column ?? "") : formatCalculationLabel({ op, column }),
   );
 
   return [
-    ...repeats(calculations.map(calculationLabel), "calculations"),
-    ...repeats(breakdowns, "breakdowns"),
-    ...repeats(ordered, "orders"),
+    ...findRepeats(calculations.map(formatCalculationLabel), "calculations"),
+    ...findRepeats(breakdowns, "breakdowns"),
+    ...findRepeats(ordered, "orders"),
   ];
 }
 
 /** Reports each order that refers to neither a calculation nor a breakdown of the same spec. */
-function orderProblems({ calculations, breakdowns, orders }: Fields): Problem[] {
-  const labels = calculations.map(calculationLabel);
-  const names = (op: CalculationOp | undefined, column: string | undefined): boolean =>
+function findOrderProblems({ calculations, breakdowns, orders }: Fields): Problem[] {
+  const labels = calculations.map(formatCalculationLabel);
+  const isNamed = (op: CalculationOp | undefined, column: string | undefined): boolean =>
     op === undefined
       ? breakdowns.some((one) => one === column)
-      : labels.includes(calculationLabel({ op, column }));
+      : labels.includes(formatCalculationLabel({ op, column }));
 
   return orders.flatMap(({ op, column }, index) =>
-    names(op, column)
+    isNamed(op, column)
       ? []
       : [
           {
@@ -503,11 +503,11 @@ const HAVING_VALUES = {
  * kind of value. Most calculations compare with a number. MIN and MAX of a time or date column
  * compare with a time or date.
  */
-function havingProblems(dataset: Dataset, { calculations, havings }: Fields): Problem[] {
-  const labels = calculations.map(calculationLabel);
+function findHavingProblems(dataset: Dataset, { calculations, havings }: Fields): Problem[] {
+  const labels = calculations.map(formatCalculationLabel);
 
   return havings.flatMap(({ calculate_op: op, column, value }, index): Problem[] => {
-    const label = calculationLabel({ op, column });
+    const label = formatCalculationLabel({ op, column });
 
     if (!labels.includes(label)) {
       return [
@@ -518,7 +518,7 @@ function havingProblems(dataset: Dataset, { calculations, havings }: Fields): Pr
       ];
     }
 
-    const { schema, expected } = HAVING_VALUES[calculationKind(dataset, { op, column })];
+    const { schema, expected } = HAVING_VALUES[getCalculationKind(dataset, { op, column })];
 
     return schema.safeParse(value).success
       ? []
@@ -531,13 +531,13 @@ function havingProblems(dataset: Dataset, { calculations, havings }: Fields): Pr
  * across fields.
  */
 // oxlint-disable-next-line typescript/explicit-function-return-type -- zod infers this schema's type; writing it out would repeat the schema
-function specSchema(dataset: Dataset) {
-  return fieldsSchema(dataset).superRefine((fields, context) => {
+function buildSpecSchema(dataset: Dataset) {
+  return buildFieldsSchema(dataset).superRefine((fields, context) => {
     const problems = [
-      ...rangeProblems(dataset, fields),
-      ...repeatProblems(fields),
-      ...orderProblems(fields),
-      ...havingProblems(dataset, fields),
+      ...findRangeProblems(dataset, fields),
+      ...findRepeatProblems(fields),
+      ...findOrderProblems(fields),
+      ...findHavingProblems(dataset, fields),
     ];
 
     for (const { path, message } of problems) {
@@ -553,7 +553,7 @@ function specSchema(dataset: Dataset) {
  * The schema nests unions on `dataset`, then on `column` for a filter, then on `op`. zod picks a
  * union's member by that one field, so it reports a wrong value at the field that holds it.
  */
-export const querySpec = z.discriminatedUnion("dataset", mapNonEmpty(DATASETS, specSchema));
+export const querySpec = z.discriminatedUnion("dataset", mapNonEmpty(DATASETS, buildSpecSchema));
 /** Describes a query as it's written. Only `v`, `dataset`, and `nights` are required. */
 export type QuerySpecInput = z.input<typeof querySpec>;
 /** Describes a query after parsing, with every default filled in. */
@@ -566,7 +566,7 @@ export type Having = QuerySpec["havings"][number];
 /** Describes where a spec is wrong, such as `filters[0].op`, and what's allowed there. */
 export type SpecIssue = { path: string; message: string };
 
-const pathText = (path: readonly PropertyKey[]): string =>
+const formatPath = (path: readonly PropertyKey[]): string =>
   path
     .map((key) => (typeof key === "number" ? `[${key.toFixed(0)}]` : `.${String(key)}`))
     .join("")
@@ -582,7 +582,7 @@ export function parseSpec(input: unknown): SpecParsed | SpecRejected {
 
   if (!parsed.success) {
     const issues = parsed.error.issues.map(({ path, message }) => ({
-      path: pathText(path),
+      path: formatPath(path),
       message,
     }));
 

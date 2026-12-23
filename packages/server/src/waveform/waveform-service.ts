@@ -1,7 +1,7 @@
 // Reads what the waveform viewer shows. docs/waveforms.md describes it.
 import type { Cell } from "@airway/contract/api/query";
 import {
-  waveformLink,
+  buildWaveformLink,
   type WaveformEvent,
   type WaveformNight,
   type WaveformOverview,
@@ -290,7 +290,7 @@ export class WaveformService {
     const checked = checkRecorded(range, outcome.result.segments);
 
     return checked.kind === "recorded"
-      ? { kind: "opened", link: new URL(waveformLink(range), this.config.publicUrl).href }
+      ? { kind: "opened", link: new URL(buildWaveformLink(range), this.config.publicUrl).href }
       : checked;
   }
 

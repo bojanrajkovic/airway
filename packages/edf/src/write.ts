@@ -1,14 +1,14 @@
-import { crc16 } from "./crc16.ts";
+import { computeCrc16 } from "./crc16.ts";
 import {
-  dataSignals,
-  step,
+  getDataSignals,
+  getStep,
   type DataLabel,
   type EdfAnnotationFileType,
   type EdfFileType,
   type EdfSignalFileType,
 } from "./airsense.ts";
 import type { EdfAnnotation } from "./annotations.ts";
-import { recordBytes, type EdfHeader, type EdfSignalHeader } from "./header.ts";
+import { getRecordBytes, type EdfHeader, type EdfSignalHeader } from "./header.ts";
 import type { EdfSamples } from "./signals.ts";
 
 /** These header fields change from file to file. The file type sets the rest. */
@@ -46,9 +46,9 @@ export const samplesFor = <F extends EdfSignalFileType>(
   file: F,
   samples: (signal: EdfSignalHeader<DataLabel<F>>) => Float64Array,
 ): EdfSamples<DataLabel<F>> =>
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dataSignals lists every DataLabel<F>, but Object.fromEntries types its keys as string
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- getDataSignals lists every DataLabel<F>, but Object.fromEntries types its keys as string
   Object.fromEntries(
-    dataSignals(file).map((signal) => [signal.label, samples(signal)]),
+    getDataSignals(file).map((signal) => [signal.label, samples(signal)]),
   ) as EdfSamples<DataLabel<F>>;
 
 /** Fills a header with fixed-width text fields, left-aligned and padded with spaces. */
@@ -61,7 +61,7 @@ class HeaderBuilder {
   }
 
   // `width` is in bytes. "°C" is 3 bytes in UTF-8.
-  field(name: string, value: string, width: number): void {
+  addField(name: string, value: string, width: number): void {
     const encoded = encoder.encode(value);
 
     if (encoded.length > width) {
@@ -73,7 +73,7 @@ class HeaderBuilder {
   }
 }
 
-const two = (value: number): string => value.toString().padStart(2, "0");
+const padTwo = (value: number): string => value.toString().padStart(2, "0");
 
 function writeHeader(file: EdfFileType, header: PerFileHeader, records: number): Uint8Array {
   const { signals } = file;
@@ -85,33 +85,35 @@ function writeHeader(file: EdfFileType, header: PerFileHeader, records: number):
     ["version", "0", 8],
     ["patient", header.patient, 80],
     ["recording", header.recording, 80],
-    ["start date", `${two(start.day)}.${two(start.month)}.${two(start.year % 100)}`, 8],
-    ["start time", `${two(start.hour)}.${two(start.minute)}.${two(start.second)}`, 8],
+    ["start date", `${padTwo(start.day)}.${padTwo(start.month)}.${padTwo(start.year % 100)}`, 8],
+    ["start time", `${padTwo(start.hour)}.${padTwo(start.minute)}.${padTwo(start.second)}`, 8],
     ["header bytes", headerBytes.toString(), 8],
     ["reserved", file.header.format, 44],
     ["records", records.toString(), 8],
     ["record duration", file.header.recordSeconds.toFixed(2), 8],
     ["signals", signals.length.toString(), 4],
-    ...perSignal(signals, "label", 16, (signal) => signal.label),
-    ...perSignal(signals, "transducer", 80, () => ""),
-    ...perSignal(signals, "unit", 8, (signal) => signal.unit),
-    ...perSignal(signals, "physical minimum", 8, (signal) => signal.physicalMin),
-    ...perSignal(signals, "physical maximum", 8, (signal) => signal.physicalMax),
-    ...perSignal(signals, "digital minimum", 8, (signal) => signal.digitalMin.toString()),
-    ...perSignal(signals, "digital maximum", 8, (signal) => signal.digitalMax.toString()),
-    ...perSignal(signals, "prefiltering", 80, () => ""),
-    ...perSignal(signals, "samples per record", 8, (signal) => signal.samplesPerRecord.toString()),
-    ...perSignal(signals, "signal reserved", 32, () => ""),
+    ...buildSignalFields(signals, "label", 16, (signal) => signal.label),
+    ...buildSignalFields(signals, "transducer", 80, () => ""),
+    ...buildSignalFields(signals, "unit", 8, (signal) => signal.unit),
+    ...buildSignalFields(signals, "physical minimum", 8, (signal) => signal.physicalMin),
+    ...buildSignalFields(signals, "physical maximum", 8, (signal) => signal.physicalMax),
+    ...buildSignalFields(signals, "digital minimum", 8, (signal) => signal.digitalMin.toString()),
+    ...buildSignalFields(signals, "digital maximum", 8, (signal) => signal.digitalMax.toString()),
+    ...buildSignalFields(signals, "prefiltering", 80, () => ""),
+    ...buildSignalFields(signals, "samples per record", 8, (signal) =>
+      signal.samplesPerRecord.toString(),
+    ),
+    ...buildSignalFields(signals, "signal reserved", 32, () => ""),
   ];
 
   for (const [name, value, width] of fields) {
-    builder.field(name, value, width);
+    builder.addField(name, value, width);
   }
 
   return builder.bytes;
 }
 
-function perSignal(
+function buildSignalFields(
   signals: readonly EdfSignalHeader[],
   name: string,
   width: number,
@@ -122,7 +124,7 @@ function perSignal(
 
 function digitize(signal: EdfSignalHeader, samples: Float64Array): Int16Array {
   const physicalMin = Number(signal.physicalMin);
-  const size = step(signal);
+  const size = getStep(signal);
   const missingAllowed = signal.digitalMin > MISSING || signal.digitalMax < MISSING;
   const digital = new Int16Array(samples.length);
 
@@ -153,20 +155,20 @@ function signRecords(bytes: Uint8Array, first: number, size: number): Uint8Array
   for (let start = first; start < bytes.length; start += size) {
     const end = start + size - 2;
 
-    view.setUint16(end, crc16(bytes.subarray(start, end)), true);
+    view.setUint16(end, computeCrc16(bytes.subarray(start, end)), true);
   }
 
   return bytes;
 }
 
 // Every signal must fill the same whole number of records.
-function recordCount<F extends EdfSignalFileType>(
+function countRecords<F extends EdfSignalFileType>(
   file: F,
   values: EdfSamples<DataLabel<F>>,
 ): number {
   const counts: { label: string; records: number }[] = [];
 
-  for (const signal of dataSignals(file)) {
+  for (const signal of getDataSignals(file)) {
     const samples = values[signal.label];
 
     if (samples.length % signal.samplesPerRecord !== 0) {
@@ -202,16 +204,16 @@ export function writeSignals<F extends EdfSignalFileType>(
   header: PerFileHeader,
   values: EdfSamples<DataLabel<F>>,
 ): Uint8Array {
-  const signals = dataSignals(file);
+  const signals = getDataSignals(file);
 
-  const records = recordCount(file, values);
+  const records = countRecords(file, values);
   const digital = signals.map((signal) => digitize(signal, values[signal.label]));
   const headerBytes = writeHeader(file, header, records);
-  const bytes = new Uint8Array(headerBytes.length + records * recordBytes(file));
+  const bytes = new Uint8Array(headerBytes.length + records * getRecordBytes(file));
   // Int16Array writes the host's byte order. EDF is little-endian, as are the hosts that airway
   // runs on. The header's length is a multiple of 256, so the data starts on a 2-byte boundary.
   const samples = new Int16Array(bytes.buffer, headerBytes.length);
-  const stride = recordBytes(file) / 2;
+  const stride = getRecordBytes(file) / 2;
 
   bytes.set(headerBytes);
 
@@ -226,7 +228,7 @@ export function writeSignals<F extends EdfSignalFileType>(
     }
   }
 
-  return signRecords(bytes, headerBytes.length, recordBytes(file));
+  return signRecords(bytes, headerBytes.length, getRecordBytes(file));
 }
 
 /**
@@ -260,7 +262,7 @@ export function writeAnnotations(
   }
 
   const headerBytes = writeHeader(file, header, records.length);
-  const size = recordBytes(file);
+  const size = getRecordBytes(file);
   const bytes = new Uint8Array(headerBytes.length + records.length * size);
 
   bytes.set(headerBytes);

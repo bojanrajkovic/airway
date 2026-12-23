@@ -1,4 +1,4 @@
-import { canonicalJson } from "./canonical.ts";
+import { toCanonicalJson } from "./canonical.ts";
 import { parseSpec, type QuerySpec, type SpecIssue, type SpecParsed } from "./spec.ts";
 
 /**
@@ -19,7 +19,7 @@ type LinkTooLong = { kind: "too_long" };
  * caller then shares the short link.
  */
 export function toExploreUrl(spec: QuerySpec): LinkBuilt | LinkTooLong {
-  const url = `/explore?q=${encodeURIComponent(canonicalJson(spec))}`;
+  const url = `/explore?q=${encodeURIComponent(toCanonicalJson(spec))}`;
 
   return url.length > LINK_LIMIT ? { kind: "too_long" } : { kind: "built", url };
 }

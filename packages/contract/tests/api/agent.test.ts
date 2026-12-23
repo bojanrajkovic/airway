@@ -4,7 +4,7 @@ import { z } from "zod";
 import {
   AGENT_HINT,
   AGENT_ROW_LIMIT,
-  agentInput,
+  createAgentInput,
   capForAgent,
   type AgentCell,
 } from "../../src/api/agent.ts";
@@ -61,11 +61,11 @@ describe("capForAgent", () => {
   });
 });
 
-describe("agentInput", () => {
+describe("createAgentInput", () => {
   const Range = z
     .strictObject({ firstNight: PlainDate, startsAt: Instant.optional(), label: z.string() })
     .refine(({ label }) => label !== "bad", { path: ["label"], error: "is bad" });
-  const input = agentInput(Range, {
+  const input = createAgentInput(Range, {
     firstNight: PlainDateString,
     startsAt: InstantString.optional(),
   });
@@ -87,9 +87,9 @@ describe("agentInput", () => {
   it("has the contract schema's output type and rejects a missing Temporal field or an unknown key in fields", () => {
     expectTypeOf<z.output<typeof input>>().toEqualTypeOf<z.output<typeof Range>>();
     // @ts-expect-error -- firstNight takes a Temporal.PlainDate, which JSON can't represent
-    agentInput(Range, { startsAt: InstantString.optional() });
+    createAgentInput(Range, { startsAt: InstantString.optional() });
     // @ts-expect-error -- startAt isn't a field of Range
-    agentInput(Range, { firstNight: PlainDateString, startAt: InstantString.optional() });
+    createAgentInput(Range, { firstNight: PlainDateString, startAt: InstantString.optional() });
   });
 
   it("runs the contract schema's checks", () => {

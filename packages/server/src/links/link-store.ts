@@ -3,7 +3,11 @@ import type { RunLinks } from "@airway/contract/api/procedures";
 import { ShortLinkKind } from "@airway/contract/notes/values";
 import { canonicalize } from "@airway/contract/query/canonical";
 import { toExploreUrl } from "@airway/contract/query/link";
-import { hashedText, shortCode, type ShortLinkTarget } from "@airway/contract/query/short-code";
+import {
+  getHashedText,
+  computeShortCode,
+  type ShortLinkTarget,
+} from "@airway/contract/query/short-code";
 import { parseSpec, type QuerySpec } from "@airway/contract/query/spec";
 import { eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
@@ -53,7 +57,7 @@ export class LinkStore {
     const span = getCurrentSpan();
     span.setAttribute(ATTR_AIRWAY_LINK_KIND, target.kind);
 
-    const code = await shortCode(target);
+    const code = await computeShortCode(target);
     span.setAttribute(ATTR_AIRWAY_LINK_CODE, code);
 
     const content =
@@ -67,7 +71,7 @@ export class LinkStore {
       .onConflictDoNothing();
 
     const stored = await this.getStoredTarget(code);
-    if (stored === undefined || hashedText(stored) !== hashedText(target)) {
+    if (stored === undefined || getHashedText(stored) !== getHashedText(target)) {
       throw new CodeCollision(code);
     }
 

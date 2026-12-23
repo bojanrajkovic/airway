@@ -1,10 +1,10 @@
 // Finds each signal's samples in a file's records. `signals.ts` and `signals.node.ts` share this
 // code. Each passes in its own loop that decodes the samples.
-import { step } from "./airsense.ts";
+import { getStep } from "./airsense.ts";
 import {
   coversRecords,
   EdfFormatError,
-  recordBytes,
+  getRecordBytes,
   type EdfFileHeaders,
   type EdfSignalHeader,
   type ReadableEdfFileHeaders,
@@ -51,7 +51,7 @@ export function layoutOf(signals: readonly EdfSignalHeader[], label: string): La
   }
 
   return {
-    stride: recordBytes({ signals }),
+    stride: getRecordBytes({ signals }),
     // A record stores the signals' samples back to back, in header order.
     offset: signals
       .slice(0, index)
@@ -60,11 +60,11 @@ export function layoutOf(signals: readonly EdfSignalHeader[], label: string): La
     digitalMin: signal.digitalMin,
     digitalMax: signal.digitalMax,
     physicalMin: Number(signal.physicalMin),
-    scale: step(signal),
+    scale: getStep(signal),
   };
 }
 
-/** The two functions that read samples. `signalReader` returns them for a given `Decode`. */
+/** The two functions that read samples. `createSignalReader` returns them for a given `Decode`. */
 type SignalReader = {
   /**
    * Reads the samples of the signals named in `labels` and returns them in physical units, one
@@ -98,7 +98,7 @@ type SignalReader = {
 };
 
 /** Returns `readSignals` and `readRecords` functions that decode each signal with `decode`. */
-export function signalReader(decode: Decode): SignalReader {
+export function createSignalReader(decode: Decode): SignalReader {
   const readRecords: SignalReader["readRecords"] = <L extends string>(
     bytes: Uint8Array,
     { signals }: Pick<EdfFileHeaders, "signals">,
@@ -125,11 +125,16 @@ export function signalReader(decode: Decode): SignalReader {
         throw new EdfFormatError({ kind: "range_out_of_bounds", fromRecord, toRecord, records });
       }
 
-      const record = (n: number): number => file.header.headerBytes + n * recordBytes(file);
+      const getRecordOffset = (n: number): number =>
+        file.header.headerBytes + n * getRecordBytes(file);
 
       coversRecords(bytes, file, toRecord);
 
-      return readRecords(bytes.subarray(record(fromRecord), record(toRecord)), file, labels);
+      return readRecords(
+        bytes.subarray(getRecordOffset(fromRecord), getRecordOffset(toRecord)),
+        file,
+        labels,
+      );
     },
   };
 }

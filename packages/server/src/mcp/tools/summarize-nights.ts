@@ -1,4 +1,4 @@
-import { AGENT_ROW_LIMIT, agentInput } from "@airway/contract/api/agent";
+import { AGENT_ROW_LIMIT, createAgentInput } from "@airway/contract/api/agent";
 import { SAMPLE_METRICS, SummaryRange, SummaryStep } from "@airway/contract/api/summary";
 import { PlainDateString } from "@airway/contract/dates";
 import { LIMITS } from "@airway/contract/query/spec";
@@ -31,7 +31,7 @@ const SummaryRequest = SummaryRange.safeExtend({
     .optional(),
 });
 
-const input = agentInput(SummaryRequest, {
+const input = createAgentInput(SummaryRequest, {
   from: PlainDateString.describe("The first night, such as 2030-01-01."),
   to: PlainDateString.describe("The last night. The range includes it."),
   step: SummaryRange.shape.step.describe("Each row covers one night, week, or month."),

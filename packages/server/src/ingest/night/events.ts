@@ -9,7 +9,7 @@ import {
 } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
 import { ruleSetFor } from "@airway/contract/profile";
-import { nightRow, type ScoredNight } from "@airway/derived/nights";
+import { buildNightRow, type ScoredNight } from "@airway/derived/nights";
 import type { EventRow } from "@airway/derived/rows";
 import { assignEvents, type Session, type Sessions } from "@airway/derived/sessions";
 import type { UsedStrDay } from "@airway/derived/str";
@@ -52,7 +52,9 @@ type NightEvents = {
   sessions: Pick<Sessions, "sessions" | "approximate">;
 };
 
-/** Adds the night's event rows and each EVE file's checksum checks to the result of `nightRow`. */
+/**
+ * Adds the night's event rows and each EVE file's checksum checks to the result of `buildNightRow`.
+ */
 export type ScoredEvents = ScoredNight & { events: EventRow[]; checks: FileCheck[] };
 
 /**
@@ -222,7 +224,7 @@ export class EventScorer {
       read.map(({ file }) => file),
       sessions.sessions,
     );
-    const scored = nightRow({
+    const scored = buildNightRow({
       day,
       sessions,
       events: placed.events,

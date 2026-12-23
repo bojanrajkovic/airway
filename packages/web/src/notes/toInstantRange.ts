@@ -1,4 +1,4 @@
-import { nightOpens } from "@airway/contract/clock";
+import { getNightStart } from "@airway/contract/clock";
 
 /**
  * Resolves to a clock time that doesn't exist on `date`, because the spring clock change skips
@@ -75,7 +75,7 @@ export function placeTime(
 ): TimePlaced | SkippedTime {
   const sameDay = night.toPlainDateTime(time).toZonedDateTime(zone).toInstant();
   const date =
-    Temporal.Instant.compare(sameDay, nightOpens(night, zone)) >= 0
+    Temporal.Instant.compare(sameDay, getNightStart(night, zone)) >= 0
       ? night
       : night.add({ days: 1 });
 
@@ -127,7 +127,7 @@ export function toInstantRange(
     Temporal.Instant.compare(end.instant, startsAt) > 0
       ? end.instant
       : end.instant.toZonedDateTimeISO(zone).add({ days: 1 }).toInstant();
-  const closes = nightOpens(last.add({ days: 1 }), zone);
+  const closes = getNightStart(last.add({ days: 1 }), zone);
 
   return Temporal.Instant.compare(endsAt, closes) <= 0
     ? { kind: "placed", startsAt, endsAt }

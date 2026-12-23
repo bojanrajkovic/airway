@@ -1,4 +1,4 @@
-import { crc16 } from "../src/crc16.ts";
+import { computeCrc16 } from "../src/crc16.ts";
 import { describe, expect, it } from "vitest";
 import { AIRSENSE, type DataLabel, type EdfSignalFileType } from "../src/airsense.ts";
 import {
@@ -10,7 +10,7 @@ import {
   type PerFileHeader,
 } from "../src/write.ts";
 import { readAnnotations } from "../src/annotations.ts";
-import { badRecords } from "../src/checksum.ts";
+import { findBadRecords } from "../src/checksum.ts";
 import type { EdfSamples } from "../src/signals.ts";
 import { readable } from "./readable.ts";
 
@@ -109,10 +109,10 @@ describe("writeSignals", () => {
       const body = bytes.subarray(start, start + recordBytes - 2);
       const stored = new DataView(bytes.buffer).getUint16(start + recordBytes - 2, true);
 
-      expect(stored).toBe(crc16(body));
+      expect(stored).toBe(computeCrc16(body));
     }
 
-    expect(badRecords(bytes, readable(bytes))).toEqual([]);
+    expect(findBadRecords(bytes, readable(bytes))).toEqual([]);
   });
 
   it("throws missing_not_representable for NaN where -1 is in the digital range", () => {
@@ -148,7 +148,7 @@ describe("writeAnnotations", () => {
     expect(readAnnotations(bytes, file)).toEqual(annotations);
     expect(file.header).toMatchObject({ format: "EDF+D", recordSeconds: 0 });
     expect(file.size.records).toBe(3);
-    expect(badRecords(bytes, file)).toEqual([]);
+    expect(findBadRecords(bytes, file)).toEqual([]);
   });
 
   it("is exactly the header plus 40-byte records", () => {

@@ -9,7 +9,7 @@ import {
 } from "@airway/contract/registry/define";
 import {
   breakdownsFor,
-  calculationLabel,
+  formatCalculationLabel,
   CalculationOp,
   columnsFor,
   DEFAULT_LIMIT,
@@ -161,18 +161,18 @@ export function setCalculation(
   next: Calculation,
 ): SpecParsed | SpecRejected {
   const old = spec.calculations[index];
-  const label = old === undefined ? undefined : calculationLabel(old);
+  const label = old === undefined ? undefined : formatCalculationLabel(old);
   const calculations = spec.calculations.toSpliced(index, 1, next);
   const column = "column" in next ? { column: next.column } : {};
 
   const orders = spec.orders.map((one) =>
-    one.op !== undefined && calculationLabel({ op: one.op, column: one.column }) === label
+    one.op !== undefined && formatCalculationLabel({ op: one.op, column: one.column }) === label
       ? { op: next.op, ...column, order: one.order }
       : one,
   );
   const havings = spec.havings
     .map((one) =>
-      calculationLabel({ op: one.calculate_op, column: one.column }) === label
+      formatCalculationLabel({ op: one.calculate_op, column: one.column }) === label
         ? { calculate_op: next.op, ...column, op: one.op, value: one.value }
         : one,
     )
@@ -316,7 +316,7 @@ export type OrderTarget = Omit<Order, "order">;
  */
 export function listOrderChoices(spec: QuerySpec, index: number): OrderTarget[] {
   const getKey = ({ op, column }: OrderTarget): string | undefined =>
-    op === undefined ? column : calculationLabel({ op, column });
+    op === undefined ? column : formatCalculationLabel({ op, column });
   const taken = spec.orders.filter((_, at) => at !== index).map(getKey);
   const targets: OrderTarget[] = [
     ...spec.calculations,

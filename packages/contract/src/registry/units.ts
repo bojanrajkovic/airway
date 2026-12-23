@@ -25,16 +25,16 @@ const GUARD_DECIMALS = 6;
  * an average or a filter bound.
  */
 export const round = (value: number, decimals: number): number =>
-  Math.round(value * roundScale(decimals)) / roundScale(decimals);
+  Math.round(value * getRoundScale(decimals)) / getRoundScale(decimals);
 
 /** Returns the number that `round` multiplies a value by before it rounds to an integer. */
-export const roundScale = (decimals: number): number => 10 ** (decimals + GUARD_DECIMALS);
+export const getRoundScale = (decimals: number): number => 10 ** (decimals + GUARD_DECIMALS);
 
 /**
  * Returns the number of decimals needed to write every multiple of `step`, an EDF signal's
  * physical step.
  */
-export function decimalsForStep(step: number): number {
+export function getDecimalsForStep(step: number): number {
   for (let decimals = 0; decimals < MAX_DECIMALS; decimals += 1) {
     const scaled = step * 10 ** decimals;
 
@@ -49,15 +49,15 @@ export function decimalsForStep(step: number): number {
 /**
  * Returns the unit that the app shows for a stored unit. `DISPLAY` lists the units that change.
  */
-export function displayUnit(stored: ColumnUnit): ColumnUnit {
+export function getDisplayUnit(stored: ColumnUnit): ColumnUnit {
   const { unit, factor } = conversionFor(stored.unit);
 
-  return { unit, decimals: decimalsForStep(factor / 10 ** stored.decimals) };
+  return { unit, decimals: getDecimalsForStep(factor / 10 ** stored.decimals) };
 }
 
 /** Converts a stored value to its display unit. */
 export function toDisplay(value: number, stored: ColumnUnit): number {
-  return round(value * conversionFor(stored.unit).factor, displayUnit(stored).decimals);
+  return round(value * conversionFor(stored.unit).factor, getDisplayUnit(stored).decimals);
 }
 
 /** Converts a value in the display unit, such as a filter bound, to the stored unit. */

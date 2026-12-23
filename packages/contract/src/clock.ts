@@ -2,7 +2,7 @@
  * Returns the zone's UTC offset in `year` without daylight saving time, as `±HH:MM`. DST always
  * adds time, so in either hemisphere that offset is the smaller of the January and July offsets.
  */
-export function winterOffset(zone: string, year: number): string {
+export function getWinterOffset(zone: string, year: number): string {
   const firstOf = (month: number): Temporal.ZonedDateTime =>
     Temporal.ZonedDateTime.from({ timeZone: zone, year, month, day: 1, hour: 12 });
   const january = firstOf(1);
@@ -16,15 +16,15 @@ export function winterOffset(zone: string, year: number): string {
  * all year.
  */
 export const toInstant = (time: Temporal.PlainDateTime, zone: string): Temporal.Instant =>
-  time.toZonedDateTime(winterOffset(zone, time.year)).toInstant();
+  time.toZonedDateTime(getWinterOffset(zone, time.year)).toInstant();
 
 /**
  * Returns the instant that `night` opens. A night runs from noon to noon on the CPAP's clock, so
  * during daylight saving time it opens at 13:00 home time.
  */
-export const nightOpens = (night: Temporal.PlainDate, zone: string): Temporal.Instant =>
+export const getNightStart = (night: Temporal.PlainDate, zone: string): Temporal.Instant =>
   toInstant(night.toPlainDateTime("12:00"), zone);
 
 /** Converts an instant to the time that the CPAP's clock shows. */
 export const toDeviceTime = (at: Temporal.Instant, zone: string): Temporal.PlainDateTime =>
-  at.toZonedDateTimeISO(winterOffset(zone, at.toZonedDateTimeISO(zone).year)).toPlainDateTime();
+  at.toZonedDateTimeISO(getWinterOffset(zone, at.toZonedDateTimeISO(zone).year)).toPlainDateTime();

@@ -1,10 +1,10 @@
 import { randomLcg, randomNormal, randomPoisson, randomUniform } from "d3-random";
-import { winterOffset } from "@airway/contract/clock";
+import { getWinterOffset } from "@airway/contract/clock";
 import { EventType } from "@airway/contract/derived/values";
 import {
   AIRSENSE,
   PLD_SAMPLE_SECONDS,
-  step,
+  getStep,
   type DataLabel,
   type EdfFileType,
 } from "@airway/edf/airsense";
@@ -19,7 +19,7 @@ import {
   type MachineEventType,
   type WeightedRanges,
 } from "./patients.ts";
-import { EDGE_CASES, edgeCaseNames, type EdgeCaseName } from "./cases.ts";
+import { EDGE_CASES, listEdgeCaseNames, type EdgeCaseName } from "./cases.ts";
 
 export type SyntheticOptions = {
   seed: number;
@@ -45,7 +45,7 @@ export type MaskPeriod = { on: Temporal.Instant; off: Temporal.Instant };
 /** Maps each PLD label to its 2 s series. */
 export type PldSeries = EdfSamples<DataLabel<typeof AIRSENSE.pld>>;
 
-// Date, MaskOn, and MaskOff depend on the device clock, so strFile fills them in.
+// Date, MaskOn, and MaskOff depend on the device clock, so buildStrFile fills them in.
 const CLOCK_LABELS = ["Date", "MaskOn", "MaskOff"] as const;
 /** Resolves to every STR.edf data label except Date, MaskOn, and MaskOff. */
 type NightStrLabel = Exclude<DataLabel<typeof AIRSENSE.str>, (typeof CLOCK_LABELS)[number]>;
@@ -68,7 +68,7 @@ export type Segment = {
 };
 
 /**
- * Sets how `nightFiles` writes a file: whole, or damaged the way real cards damage files.
+ * Sets how `buildNightFiles` writes a file: whole, or damaged the way real cards damage files.
  *
  * - `empty`: the header, with a record count of -1, and no records
  * - `truncated`: cut partway through a record, before the count its header declares
@@ -77,7 +77,7 @@ export type Segment = {
  */
 export type FileDamage = "none" | "empty" | "truncated" | "unknown_length" | "undercounted";
 
-/** Sets how `nightFiles` writes a segment's BRP, PLD, and SAD files. */
+/** Sets how `buildNightFiles` writes a segment's BRP, PLD, and SAD files. */
 export type SegmentFiles = Pick<Segment, "brp" | "pldFiles" | "sad">;
 
 /** Marks every file of a segment as undamaged, as in base nights. */
@@ -113,7 +113,9 @@ type Pause = {
   kind: "machine_apnea" | "pediatric" | "dip";
 };
 
-/** Sets one EVE file's start, and whether `nightFiles` writes a CSL file with the same start. */
+/**
+ * Sets one EVE file's start, and whether `buildNightFiles` writes a CSL file with the same start.
+ */
 export type EventFile = { start: Temporal.Instant; withCsl: boolean };
 
 export type SyntheticNight = {
@@ -158,7 +160,7 @@ export type Random = {
 };
 
 // Every random value comes from one LCG, so one seed reproduces the whole model.
-export function random(seed: number): Random {
+export function createRandom(seed: number): Random {
   const source = randomLcg(seed);
   // Each distribution is built once, because building one per value made 2 s series slow.
   const unit = randomUniform.source(source)(0, 1);
@@ -179,7 +181,7 @@ function roundToStep(file: EdfFileType): (label: string, value: number) => numbe
   const ranges = new Map(
     file.signals.map((signal) => [
       signal.label,
-      { size: step(signal), min: Number(signal.physicalMin), max: Number(signal.physicalMax) },
+      { size: getStep(signal), min: Number(signal.physicalMin), max: Number(signal.physicalMax) },
     ]),
   );
 
@@ -202,7 +204,7 @@ const snapPld = roundToStep(AIRSENSE.pld);
 const snapStr = roundToStep(AIRSENSE.str);
 
 /** Returns a case's seed, which mixes the model's seed with the case's name. */
-function edgeCaseSeed(seed: number, name: EdgeCaseName): number {
+function computeEdgeCaseSeed(seed: number, name: EdgeCaseName): number {
   let hash = seed;
 
   for (let i = 0; i < name.length; i += 1) {
@@ -217,19 +219,19 @@ function edgeCaseSeed(seed: number, name: EdgeCaseName): number {
  * `cases`, dated after the random nights. Throws an `EdgeCaseError` for a DST case in a zone that
  * doesn't observe DST.
  */
-export function syntheticNights(options: SyntheticOptions): Synthetic {
-  const r = random(options.seed);
+export function generateSyntheticNights(options: SyntheticOptions): Synthetic {
+  const r = createRandom(options.seed);
   const breathing = BREATHING[options.patient ?? Patient.Child];
   const start = options.start ?? DEFAULT_START;
   const zone = options.zone ?? DEFAULT_ZONE;
   const nights = Array.from({ length: options.nights }, (_, i) =>
-    randomNight(r, breathing, evening(start.add({ days: i }), zone)),
+    generateRandomNight(r, breathing, getEvening(start.add({ days: i }), zone)),
   );
   let next = start.add({ days: options.nights });
 
-  for (const name of edgeCaseNames(options.cases ?? [])) {
+  for (const name of listEdgeCaseNames(options.cases ?? [])) {
     const built = EDGE_CASES[name]({
-      random: random(edgeCaseSeed(options.seed, name)),
+      random: createRandom(computeEdgeCaseSeed(options.seed, name)),
       breathing,
       first: next,
       zone,
@@ -253,11 +255,11 @@ export function syntheticNights(options: SyntheticOptions): Synthetic {
 }
 
 /** Returns 20:00 on a night's date in the home time zone. */
-export const evening = (night: Temporal.PlainDate, zone: string): Temporal.ZonedDateTime =>
+export const getEvening = (night: Temporal.PlainDate, zone: string): Temporal.ZonedDateTime =>
   night.toZonedDateTime({ timeZone: zone, plainTime: "20:00" });
 
 /** Generates a night with random periods and events, with bedtime up to 2 hours after `evening`. */
-export function randomNight(
+export function generateRandomNight(
   r: Random,
   breathing: Breathing,
   evening: Temporal.ZonedDateTime,
@@ -270,7 +272,7 @@ export function randomNight(
     .toPlainDate()
     .add({ days: 1 })
     .toZonedDateTime({
-      timeZone: winterOffset(evening.timeZoneId, evening.year),
+      timeZone: getWinterOffset(evening.timeZoneId, evening.year),
       plainTime: LAST_OFF,
     })
     .toInstant();
@@ -299,7 +301,7 @@ type NightLayout = {
  * Builds a night with the given layout. Events, pauses, 2 s series, and STR.edf values are
  * generated as for any night, so they match the layout.
  */
-export function nightFromLayout(
+export function buildNightFromLayout(
   r: Random,
   breathing: Breathing,
   night: Temporal.PlainDate,
@@ -341,21 +343,21 @@ function finishNight(
     segments,
     events,
     pauses,
-    eventFiles: firstEventFile(segments),
-    str: strValues(r, { breathing, periods, segments, events, usage }),
+    eventFiles: createFirstEventFile(segments),
+    str: generateStrValues(r, { breathing, periods, segments, events, usage }),
   };
 }
 
 // Returns one EVE and CSL pair that starts 3 to 35 s before the first segment, as on a real card.
 // The offset uses a generator seeded from the segment's seed, so `r`'s sequence is unchanged.
-function firstEventFile(segments: readonly Segment[]): EventFile[] {
+function createFirstEventFile(segments: readonly Segment[]): EventFile[] {
   const [first] = segments;
 
   return first === undefined
     ? []
     : [
         {
-          start: first.start.subtract({ seconds: random(first.seed + 1).int(3, 36) }),
+          start: first.start.subtract({ seconds: createRandom(first.seed + 1).int(3, 36) }),
           withCsl: true,
         },
       ];
@@ -496,7 +498,7 @@ function placeEpisodes(
     bad || r.chance(1 / 5) ? Array.from({ length: r.int(1, 4) }, () => r.uniform(0, 1)) : [];
   // Returns a fraction of the way through the night. On a night with clusters, 60% of the
   // fractions fall near a cluster.
-  const where = (): number => {
+  const pickPosition = (): number => {
     const center = r.chance(0.6) ? clusters[r.int(0, clusters.length)] : undefined;
 
     return center === undefined
@@ -509,7 +511,7 @@ function placeEpisodes(
 
     for (let n = r.poisson(breathing.eventsPerHour[type] * hours * multiplier); n > 0; n -= 1) {
       candidates.push(
-        placeAt(segmentTimes, where(), {
+        placeAt(segmentTimes, pickPosition(), {
           kind: APNEAS.has(type) ? "apnea" : "event",
           duration: r.int(min, max),
           event: type,
@@ -540,7 +542,7 @@ function placeEpisodes(
     );
   }
 
-  const kept = withoutOverlaps(candidates, segmentTimes);
+  const kept = removeOverlaps(candidates, segmentTimes);
 
   return {
     events: kept.flatMap((episode) =>
@@ -594,7 +596,7 @@ function placeAt(
 }
 
 // Drops any episode that starts within 30 s of the previous one's end, or doesn't fit its segment.
-function withoutOverlaps(
+function removeOverlaps(
   candidates: readonly Episode[],
   segmentTimes: readonly Interval[],
 ): Episode[] {
@@ -635,7 +637,7 @@ type SeriesInputs = {
   pauses: readonly Pause[];
 };
 
-const seconds = (from: Temporal.Instant, to: Temporal.Instant): number =>
+const getSeconds = (from: Temporal.Instant, to: Temporal.Instant): number =>
   from.until(to).total("seconds");
 
 // Generates random values for the segment's nine PLD signals, one every 2 s:
@@ -644,7 +646,7 @@ const seconds = (from: Temporal.Instant, to: Temporal.Instant): number =>
 // - The AutoSet pressure rises after each apnea or hypopnea, then decreases toward the minimum.
 function generatePldSeries(r: Random, inputs: SeriesInputs): PldSeries {
   const { breathing, start, end, rate, events, pauses } = inputs;
-  const count = Math.round(seconds(start, end) / PLD_SAMPLE_SECONDS);
+  const count = Math.round(getSeconds(start, end) / PLD_SAMPLE_SECONDS);
   const series = samplesFor(AIRSENSE.pld, () => new Float64Array(count));
   const { pressure: range, epr } = breathing;
   const minPressure = range.min;
@@ -657,7 +659,7 @@ function generatePldSeries(r: Random, inputs: SeriesInputs): PldSeries {
     return { from: at, to: at + r.int(30, 151), height: r.uniform(0.2, 0.6) };
   });
   // Converts an instant to a sample number, for placing each stop in flow and each pressure rise.
-  const toSample = (at: Temporal.Instant): number => seconds(start, at) / PLD_SAMPLE_SECONDS;
+  const toSample = (at: Temporal.Instant): number => getSeconds(start, at) / PLD_SAMPLE_SECONDS;
   const stops = pauses
     .filter((pause) => pause.kind !== "dip")
     .map((pause) => ({
@@ -705,7 +707,7 @@ function generatePldSeries(r: Random, inputs: SeriesInputs): PldSeries {
 }
 
 /** Returns the `q` quantile of sorted values, interpolating between neighbors. */
-function quantile(sorted: Float64Array, q: number): number {
+function computeQuantile(sorted: Float64Array, q: number): number {
   const position = (sorted.length - 1) * q;
   const below = Math.floor(position);
   const low = sorted[below] ?? Number.NaN;
@@ -725,11 +727,11 @@ type StrInputs = {
 // Returns the night's STR.edf values. The medians and leak percentiles come from the 2 s series, as
 // on the real machine. The machine computes maxima and pressure statistics from finer data than
 // the 2 s file holds, so the model generates them as random values near the 2 s values.
-function strValues(
+function generateStrValues(
   r: Random,
   { breathing, periods, segments, events, usage }: StrInputs,
 ): NightStr {
-  const night = (label: DataLabel<typeof AIRSENSE.pld>): Float64Array => {
+  const joinNightSeries = (label: DataLabel<typeof AIRSENSE.pld>): Float64Array => {
     const parts = segments.map((segment) => segment.pldSeries[label]);
     const values = new Float64Array(parts.reduce((sum, part) => sum + part.length, 0));
 
@@ -742,27 +744,27 @@ function strValues(
     return values.sort();
   };
 
-  const leak = night("Leak.2s");
-  const press = night("Press.2s");
-  const mask = night("MaskPress.2s");
-  const resp = night("RespRate.2s");
-  const tidal = night("TidVol.2s");
-  const vent = night("MinVent.2s");
-  const max = (values: Float64Array): number => values.at(-1) ?? Number.NaN;
+  const leak = joinNightSeries("Leak.2s");
+  const press = joinNightSeries("Press.2s");
+  const mask = joinNightSeries("MaskPress.2s");
+  const resp = joinNightSeries("RespRate.2s");
+  const tidal = joinNightSeries("TidVol.2s");
+  const vent = joinNightSeries("MinVent.2s");
+  const getMax = (values: Float64Array): number => values.at(-1) ?? Number.NaN;
   const { epr } = breathing;
   const count = (types: readonly MachineEventType[]): number =>
     events.filter((event) => types.includes(event.type)).length;
   // Computes the machine's index in tenths as (600 × events) div minutes.
-  const index = (n: number): number => (usage > 0 ? Math.floor((600 * n) / usage) / 10 : 0);
+  const computeIndex = (n: number): number => (usage > 0 ? Math.floor((600 * n) / usage) / 10 : 0);
   const apneas = count([
     EventType.ObstructiveApnea,
     EventType.CentralApnea,
     EventType.UnclassifiedApnea,
   ]);
   const hypopneas = count([EventType.Hypopnea]);
-  const ipap50 = quantile(press, 0.5) + r.uniform(-0.2, 0.2);
-  const ipap95 = quantile(press, 0.95) + r.uniform(-0.2, 0.2);
-  const ipapMax = max(press) + r.uniform(0.2, 1);
+  const ipap50 = computeQuantile(press, 0.5) + r.uniform(-0.2, 0.2);
+  const ipap95 = computeQuantile(press, 0.95) + r.uniform(-0.2, 0.2);
+  const ipapMax = getMax(press) + r.uniform(0.2, 1);
 
   const values: Omit<NightStr, "PatientHours"> = {
     MaskEvents: 2 * periods.length,
@@ -775,8 +777,8 @@ function strValues(
     "S.EPR.Level": breathing.epr,
     HeatedTube: 1,
     Humidifier: 1,
-    "BlowPress.95": quantile(press, 0.95) + r.uniform(0.5, 1.5),
-    "BlowPress.5": quantile(press, 0.05) + r.uniform(0.5, 1.5),
+    "BlowPress.95": computeQuantile(press, 0.95) + r.uniform(0.5, 1.5),
+    "BlowPress.5": computeQuantile(press, 0.05) + r.uniform(0.5, 1.5),
     "Flow.95": r.normal(0.5, 0.05),
     "Flow.5": r.normal(0.05, 0.01),
     "BlowFlow.50": r.normal(30, 3),
@@ -790,35 +792,35 @@ function strValues(
     "SpO2.95": Number.NaN,
     "SpO2.Max": Number.NaN,
     SpO2Thresh: Number.NaN,
-    "MaskPress.50": quantile(mask, 0.5) + r.uniform(-0.3, 0.3),
-    "MaskPress.95": quantile(mask, 0.95) + r.uniform(-0.3, 0.3),
-    "MaskPress.Max": max(mask) + r.uniform(0.5, 2),
+    "MaskPress.50": computeQuantile(mask, 0.5) + r.uniform(-0.3, 0.3),
+    "MaskPress.95": computeQuantile(mask, 0.95) + r.uniform(-0.3, 0.3),
+    "MaskPress.Max": getMax(mask) + r.uniform(0.5, 2),
     "TgtIPAP.50": ipap50,
     "TgtIPAP.95": ipap95,
     "TgtIPAP.Max": ipapMax,
     "TgtEPAP.50": ipap50 - epr,
     "TgtEPAP.95": ipap95 - epr,
     "TgtEPAP.Max": ipapMax - epr,
-    "Leak.50": quantile(leak, 0.5),
-    "Leak.95": quantile(leak, 0.95),
-    "Leak.70": quantile(leak, 0.7),
-    "Leak.Max": max(leak) + r.uniform(0.04, 0.3),
-    "MinVent.50": quantile(vent, 0.5),
-    "MinVent.95": quantile(vent, 0.95),
-    "MinVent.Max": max(vent) + r.uniform(0.5, 2),
-    "RespRate.50": quantile(resp, 0.5),
-    "RespRate.95": quantile(resp, 0.95) + r.uniform(0.4, 3),
-    "RespRate.Max": max(resp) + r.uniform(2, 6),
-    "TidVol.50": quantile(tidal, 0.5),
-    "TidVol.95": quantile(tidal, 0.95),
-    "TidVol.Max": max(tidal) + r.uniform(0.04, 0.2),
-    AHI: index(apneas + hypopneas),
-    HI: index(hypopneas),
-    AI: index(apneas),
-    OAI: index(count([EventType.ObstructiveApnea])),
-    CAI: index(count([EventType.CentralApnea])),
-    UAI: index(count([EventType.UnclassifiedApnea])),
-    RIN: index(count([EventType.Arousal])),
+    "Leak.50": computeQuantile(leak, 0.5),
+    "Leak.95": computeQuantile(leak, 0.95),
+    "Leak.70": computeQuantile(leak, 0.7),
+    "Leak.Max": getMax(leak) + r.uniform(0.04, 0.3),
+    "MinVent.50": computeQuantile(vent, 0.5),
+    "MinVent.95": computeQuantile(vent, 0.95),
+    "MinVent.Max": getMax(vent) + r.uniform(0.5, 2),
+    "RespRate.50": computeQuantile(resp, 0.5),
+    "RespRate.95": computeQuantile(resp, 0.95) + r.uniform(0.4, 3),
+    "RespRate.Max": getMax(resp) + r.uniform(2, 6),
+    "TidVol.50": computeQuantile(tidal, 0.5),
+    "TidVol.95": computeQuantile(tidal, 0.95),
+    "TidVol.Max": getMax(tidal) + r.uniform(0.04, 0.2),
+    AHI: computeIndex(apneas + hypopneas),
+    HI: computeIndex(hypopneas),
+    AI: computeIndex(apneas),
+    OAI: computeIndex(count([EventType.ObstructiveApnea])),
+    CAI: computeIndex(count([EventType.CentralApnea])),
+    UAI: computeIndex(count([EventType.UnclassifiedApnea])),
+    RIN: computeIndex(count([EventType.Arousal])),
     CSR: 0,
     "Fault.Device": 0,
     "Fault.Alarm": 0,
@@ -831,6 +833,6 @@ function strValues(
     Object.entries(values).map(([label, value]) => [label, snapStr(label, value)]),
   ) as Omit<NightStr, "PatientHours">;
 
-  // syntheticNights replaces PatientHours with the running total.
+  // generateSyntheticNights replaces PatientHours with the running total.
   return { ...snapped, PatientHours: 0 };
 }

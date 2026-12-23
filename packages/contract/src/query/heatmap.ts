@@ -22,7 +22,7 @@ export type HeatmapEvents = "all" | AhiEventType;
  * night is one bucket of the series, and each hour of night is one group. The spec counts only the
  * machine's events (`source = resmed`), so airway's scored candidates don't add to the counts.
  */
-export function heatmapSpec(events: HeatmapEvents, range: NightRange): QuerySpec {
+export function buildHeatmapSpec(events: HeatmapEvents, range: NightRange): QuerySpec {
   return {
     v: 1,
     dataset: "events",

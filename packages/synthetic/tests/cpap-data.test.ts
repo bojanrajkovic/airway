@@ -1,17 +1,17 @@
 import { crc32 } from "node:zlib";
 import { test as base, describe, expect } from "vitest";
-import { companionMatches } from "@airway/edf/checksum";
-import { cpapData, type CpapFile } from "../src/cpap-data.ts";
+import { matchesCompanion } from "@airway/edf/checksum";
+import { buildCpapData, type CpapFile } from "../src/cpap-data.ts";
 import { DEVICE } from "../src/files.ts";
-import { syntheticNights, type SyntheticNight } from "../src/model.ts";
+import { generateSyntheticNights, type SyntheticNight } from "../src/model.ts";
 
 const zone = "America/New_York";
-const { nights } = syntheticNights({ seed: 7, nights: 3 });
+const { nights } = generateSyntheticNights({ seed: 7, nights: 3 });
 
 // Builds a new `folder` from `nights` for every test that takes `folder`.
 const test = base.extend<{ folder: CpapFile[] }>({
   folder: async ({}, use) => {
-    await use(cpapData(nights, zone));
+    await use(buildCpapData(nights, zone));
   },
 });
 
@@ -33,7 +33,7 @@ const littleEndian = (...values: number[]): Uint8Array => {
 const nightFolder = (night: SyntheticNight): string =>
   `DATALOG/${night.night.toString().replaceAll("-", "")}/`;
 
-describe("cpapData", () => {
+describe("buildCpapData", () => {
   test("writes the top-level files once", ({ folder }) => {
     expect(pathsOf(folder).filter((path) => !path.startsWith("DATALOG/"))).toEqual([
       "Identification.tgt",
@@ -109,7 +109,7 @@ describe("cpapData", () => {
     for (const { path, bytes } of checked) {
       const crc = byPath.get(path.replace(/\.(?:edf|tgt)$/v, ".crc")) ?? new Uint8Array();
 
-      expect(companionMatches(bytes, crc)).toBe(true);
+      expect(matchesCompanion(bytes, crc)).toBe(true);
     }
   });
 
@@ -146,7 +146,7 @@ describe("cpapData", () => {
 
   test("leaves out the folder of a night with no segments", () => {
     const [first, ...rest] = nights;
-    const empty: CpapFile[] = cpapData(
+    const empty: CpapFile[] = buildCpapData(
       [...(first === undefined ? [] : [{ ...first, segments: [], eventFiles: [] }]), ...rest],
       zone,
     );

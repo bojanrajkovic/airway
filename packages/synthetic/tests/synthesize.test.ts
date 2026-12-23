@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 import { test as base, describe, expect } from "vitest";
 import { EventType, FileChecksum, FileKind, SessionSource } from "@airway/contract/derived/values";
-import { syntheticNights, type SyntheticNight } from "../src/model.ts";
+import { generateSyntheticNights, type SyntheticNight } from "../src/model.ts";
 import { Patient } from "../src/patients.ts";
 import { synthesize } from "../src/synthesize.ts";
 
 const zone = "America/New_York";
 const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
-const { nights } = syntheticNights({ seed: 7, nights: 4 });
+const { nights } = generateSyntheticNights({ seed: 7, nights: 4 });
 
 const run = (list: readonly SyntheticNight[]) =>
   synthesize(list, zone, { patient: Patient.Child, arrivedAt });
@@ -226,7 +226,7 @@ describe("synthesize", () => {
 
   test("uses the BRP files to rebuild the sessions beyond the 10 that fit in STR.edf", () => {
     // Seed 1's second night has 15 periods.
-    const busy = syntheticNights({ seed: 1, nights: 2 }).nights.find(
+    const busy = generateSyntheticNights({ seed: 1, nights: 2 }).nights.find(
       (night) => night.periods.length > 10,
     );
 

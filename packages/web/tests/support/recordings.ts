@@ -1,6 +1,6 @@
 import { FileKind } from "@airway/contract/derived/values";
 import type { CpapFile } from "@airway/synthetic/cpap-data";
-import { syntheticNights } from "@airway/synthetic/model";
+import { generateSyntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { readRecording, type WaveformFileKind } from "../../src/waveform/recordings.ts";
@@ -9,7 +9,7 @@ import { buildSignalRuns, type SignalRun } from "../../src/waveform/window.ts";
 /** The zone of the synthetic night's device clock. */
 export const ZONE = "America/Chicago";
 
-const { nights } = syntheticNights({
+const { nights } = generateSyntheticNights({
   seed: 31,
   nights: 1,
   start: Temporal.PlainDate.from("2030-01-07"),

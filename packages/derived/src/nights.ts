@@ -4,10 +4,10 @@ import type { EventRow, FileRow, NightRow } from "./rows.ts";
 import type { Sessions } from "./sessions.ts";
 import type { UsedStrDay } from "./str.ts";
 
-/** Picks the event-row fields that `nightRow` and `ahiCheck` read. */
+/** Picks the event-row fields that `buildNightRow` and `checkAhi` read. */
 export type NightEvent = Pick<EventRow, "type" | "outside_mask_on">;
 
-/** `ahiCheck` counts these event types toward the AHI. */
+/** `checkAhi` counts these event types toward the AHI. */
 const AHI_EVENTS: ReadonlySet<EventType> = new Set([
   EventType.ObstructiveApnea,
   EventType.CentralApnea,
@@ -30,7 +30,7 @@ type AhiCheck =
  * usage, rounded down. Usage is in whole minutes, so the math stays in integers. The machine's AHI
  * is rounded to tenths to drop float noise. Returns `no_usage` when usage is 0 or missing.
  */
-export function ahiCheck(day: UsedStrDay, events: readonly NightEvent[]): AhiCheck {
+export function checkAhi(day: UsedStrDay, events: readonly NightEvent[]): AhiCheck {
   const usage = day.signals["usage"] ?? 0;
 
   if (usage <= 0) {
@@ -54,7 +54,9 @@ type NightInputs = {
   ruleSet: RuleSet;
 };
 
-/** `nightRow` returns the night's row and the full AHI check, which ingest logs on a mismatch. */
+/**
+ * `buildNightRow` returns the night's row and the full AHI check, which ingest logs on a mismatch.
+ */
 export type ScoredNight = {
   row: Omit<NightRow, "arrived_at" | "possibly_corrupted">;
   ahi: AhiCheck;
@@ -70,7 +72,7 @@ export type ScoredNight = {
  * `files` lists the night's BRP, PLD, and EVE files that ingest imported. `rejected` counts the
  * night's BRP, PLD, and EVE files that `checkFileSize` rejected.
  */
-export function possiblyCorrupted(
+export function isPossiblyCorrupted(
   files: readonly Pick<FileRow, "checksum" | "bad_records">[],
   rejected: number,
 ): boolean {
@@ -88,9 +90,9 @@ export function possiblyCorrupted(
  * `longest_stretch` is the length of the longest session in minutes, or 0 on a night with no
  * sessions.
  */
-export function nightRow({ day, sessions, events, ruleSet }: NightInputs): ScoredNight {
+export function buildNightRow({ day, sessions, events, ruleSet }: NightInputs): ScoredNight {
   const count = (type: EventType): number => events.filter((event) => event.type === type).length;
-  const ahi = ahiCheck(day, events);
+  const ahi = checkAhi(day, events);
 
   return {
     row: {

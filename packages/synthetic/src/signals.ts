@@ -1,6 +1,6 @@
 import { EventType } from "@airway/contract/derived/values";
 import { PLD_SAMPLE_SECONDS } from "@airway/edf/airsense";
-import { random, type Segment, type SyntheticNight } from "./model.ts";
+import { createRandom, type Segment, type SyntheticNight } from "./model.ts";
 
 /** Describes one breath, with times in seconds from the segment's start and volume in litres. */
 type Breath = { start: number; inhale: number; exhale: number; volume: number };
@@ -24,20 +24,20 @@ const NOISE = 0.002;
 
 type SecondsRange = { from: number; to: number };
 
-const secondsInto = (segment: Segment, at: Temporal.Instant): number =>
+const getSecondsInto = (segment: Segment, at: Temporal.Instant): number =>
   segment.start.until(at).total("seconds");
 
 type PauseRanges = { pauses: SecondsRange[]; hypopneas: SecondsRange[] };
 
 // Returns the pauses and hypopneas inside a segment, in seconds from the segment's start.
-function pauseRanges(
+function getPauseRanges(
   segment: Segment,
   night: Pick<SyntheticNight, "events" | "pauses">,
 ): PauseRanges {
-  const length = secondsInto(segment, segment.end);
-  const inside = ({ from, to }: SecondsRange): boolean => from >= 0 && to <= length;
+  const length = getSecondsInto(segment, segment.end);
+  const isInside = ({ from, to }: SecondsRange): boolean => from >= 0 && to <= length;
   const toRange = ({ at, duration }: { at: Temporal.Instant; duration: number }): SecondsRange => {
-    const from = secondsInto(segment, at);
+    const from = getSecondsInto(segment, at);
 
     return { from, to: from + duration };
   };
@@ -45,12 +45,12 @@ function pauseRanges(
   return {
     pauses: night.pauses
       .map(toRange)
-      .filter(inside)
+      .filter(isInside)
       .sort((a, b) => a.from - b.from),
     hypopneas: night.events
       .filter((event) => event.type === EventType.Hypopnea)
       .map(toRange)
-      .filter(inside),
+      .filter(isInside),
   };
 }
 
@@ -58,14 +58,14 @@ function pauseRanges(
  * Returns the segment's breaths, sized from the 2 s breathing rate and tidal volume. Breaths end
  * at each pause and resume after it, so each pause in the flow lasts as long as the model's pause.
  */
-export function breaths(
+export function generateBreaths(
   segment: Segment,
   night: Pick<SyntheticNight, "events" | "pauses">,
 ): Breath[] {
   const rate = segment.pldSeries["RespRate.2s"];
   const tidal = segment.pldSeries["TidVol.2s"];
-  const length = secondsInto(segment, segment.end);
-  const { pauses, hypopneas } = pauseRanges(segment, night);
+  const length = getSecondsInto(segment, segment.end);
+  const { pauses, hypopneas } = getPauseRanges(segment, night);
   const result: Breath[] = [];
   let time = 0;
   let volume = 0;
@@ -117,7 +117,7 @@ type BreathPeaks = { in: number; out: number };
  * wave that moves the breath's volume. The area under a half sine of height h over t seconds is
  * 2ht/π, so each peak is π × volume / (2t).
  */
-export const breathPeaks = ({ inhale, exhale, volume }: Breath): BreathPeaks => ({
+export const getBreathPeaks = ({ inhale, exhale, volume }: Breath): BreathPeaks => ({
   in: (Math.PI * volume) / (2 * inhale),
   out: (Math.PI * volume) / (2 * exhale),
 });
@@ -133,8 +133,8 @@ export function renderBrp(
   segment: Segment,
   night: Pick<SyntheticNight, "events" | "pauses">,
 ): BrpSignals {
-  const r = random(segment.seed);
-  const count = Math.round(secondsInto(segment, segment.end) * HZ);
+  const r = createRandom(segment.seed);
+  const count = Math.round(getSecondsInto(segment, segment.end) * HZ);
   const flow = new Float64Array(count);
   const pressure = new Float64Array(count);
   const inhalePressure = segment.pldSeries["Press.2s"];
@@ -145,9 +145,9 @@ export function renderBrp(
     pressure[i] = inhalePressure[Math.floor(i / HZ / PLD_SAMPLE_SECONDS)] ?? 0;
   }
 
-  for (const breath of breaths(segment, night)) {
+  for (const breath of generateBreaths(segment, night)) {
     const { start, inhale, exhale } = breath;
-    const { in: inHeight, out: outHeight } = breathPeaks(breath);
+    const { in: inHeight, out: outHeight } = getBreathPeaks(breath);
     const last = Math.min(count, Math.ceil((start + inhale + exhale) * HZ));
 
     for (let i = Math.ceil(start * HZ); i < last; i += 1) {

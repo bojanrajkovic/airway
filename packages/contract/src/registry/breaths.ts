@@ -1,11 +1,11 @@
-import { FLOW, step } from "@airway/edf/airsense";
+import { FLOW, getStep } from "@airway/edf/airsense";
 import { hourOfNight, night, seconds, segment, session, ts } from "./columns.ts";
 import { Granularity, metric, type Dataset } from "./define.ts";
-import { decimalsForStep } from "./units.ts";
+import { getDecimalsForStep } from "./units.ts";
 
 // airway computes `amplitude` and `inspiratory_volume` from the flow signal, so both columns use the
 // flow signal's decimals.
-const flowDecimals = decimalsForStep(step(FLOW));
+const flowDecimals = getDecimalsForStep(getStep(FLOW));
 
 export const breaths: Dataset = {
   name: "breaths",

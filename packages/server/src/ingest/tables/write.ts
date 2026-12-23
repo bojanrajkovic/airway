@@ -4,7 +4,7 @@ import { pipeline } from "node:stream/promises";
 import type pg from "pg";
 import { from as copyFrom } from "pg-copy-streams";
 import type { DerivedSchema } from "@airway/derived/ddl";
-import { possiblyCorrupted } from "@airway/derived/nights";
+import { isPossiblyCorrupted } from "@airway/derived/nights";
 import { rebuildPercentilesPart, recomputePeriodPercentiles } from "@airway/derived/percentiles";
 import type { FileRow } from "@airway/derived/rows";
 import { FileChecksum } from "@airway/contract/derived/values";
@@ -134,7 +134,7 @@ export async function writeNight(
     ...computed,
     ...signals,
     night,
-    possibly_corrupted: possiblyCorrupted(result.checks, task.rejected.length),
+    possibly_corrupted: isPossiblyCorrupted(result.checks, task.rejected.length),
     arrived_at: toText(arrived),
   };
   const files = buildFileRows(task, result);

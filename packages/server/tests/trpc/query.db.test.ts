@@ -1,6 +1,6 @@
 import { transformer } from "@airway/contract/transformer";
 import { loadDerived } from "@airway/synthetic/load";
-import { syntheticNights } from "@airway/synthetic/model";
+import { generateSyntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
@@ -11,7 +11,7 @@ import { notesDb } from "../support/notes.ts";
 
 const ZONE = "America/Chicago";
 const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
-const { nights } = syntheticNights({
+const { nights } = generateSyntheticNights({
   seed: 11,
   nights: 1,
   start: Temporal.PlainDate.from("2030-01-31"),

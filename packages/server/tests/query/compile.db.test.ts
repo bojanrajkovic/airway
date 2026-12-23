@@ -4,7 +4,7 @@ import { querySpec, type QuerySpec } from "@airway/contract/query/spec";
 import type { DerivedRows } from "@airway/derived/rows";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import { loadDerived } from "@airway/synthetic/load";
-import { syntheticNights } from "@airway/synthetic/model";
+import { generateSyntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
@@ -23,7 +23,7 @@ const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
 // Five nights that start on a Thursday cross a month boundary and a Monday. The two DST nights
 // come after those five.
 const START = Temporal.PlainDate.from("2030-01-31");
-const { nights } = syntheticNights({
+const { nights } = generateSyntheticNights({
   seed: 11,
   nights: 5,
   start: START,

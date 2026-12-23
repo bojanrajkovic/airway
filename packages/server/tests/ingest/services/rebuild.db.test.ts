@@ -3,8 +3,8 @@ import { join } from "node:path";
 import pg from "pg";
 import { expect, onTestFinished, vi } from "vitest";
 import { z } from "zod";
-import { edgeCaseNames } from "@airway/synthetic/cases";
-import { DERIVED_VERSION, derivedIndexStatements } from "@airway/derived/ddl";
+import { listEdgeCaseNames } from "@airway/synthetic/cases";
+import { DERIVED_VERSION, buildDerivedIndexStatements } from "@airway/derived/ddl";
 import { test } from "@airway/testing/postgres";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import type { ImportSummary } from "../../../src/ingest/services/import.ts";
@@ -21,7 +21,7 @@ import {
 const { spans } = inMemoryTelemetry();
 
 const lockTimeout = Temporal.Duration.from({ seconds: 1 });
-const INDEX_NAMES = derivedIndexStatements("derived").map(
+const INDEX_NAMES = buildDerivedIndexStatements("derived").map(
   ({ sql }) => /create index (\w+)/v.exec(sql)?.[1],
 );
 
@@ -84,7 +84,7 @@ test(
   { timeout: 30_000 },
   async ({ databaseUrl }) => {
     const pool = await cleanPool(databaseUrl);
-    const { files, rows } = synthesizedNights(edgeCaseNames("all"), 2);
+    const { files, rows } = synthesizedNights(listEdgeCaseNames("all"), 2);
 
     const summary = await run(await folderImport(files), pool);
 

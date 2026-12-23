@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { toDeviceTime, toInstant, winterOffset } from "../src/clock.ts";
+import { toDeviceTime, toInstant, getWinterOffset } from "../src/clock.ts";
 
-describe("winterOffset", () => {
+describe("getWinterOffset", () => {
   it.each([
     ["America/New_York", "-05:00"],
     ["Australia/Sydney", "+10:00"],
     ["Europe/Dublin", "+00:00"],
     ["Asia/Tokyo", "+09:00"],
   ])("gives %s the offset %s", (zone, offset) => {
-    expect(winterOffset(zone, 2030)).toBe(offset);
+    expect(getWinterOffset(zone, 2030)).toBe(offset);
   });
 });
 

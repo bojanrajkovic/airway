@@ -1,7 +1,7 @@
 import { SummaryStep, type SummaryBucket } from "@airway/contract/api/summary";
 import { loadDerived } from "@airway/synthetic/load";
 import type { SettingsChangeRow } from "@airway/derived/rows";
-import { syntheticNights } from "@airway/synthetic/model";
+import { generateSyntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
@@ -17,7 +17,7 @@ const date = (text: string): Temporal.PlainDate => Temporal.PlainDate.from(text)
 const MONDAY = date("2030-01-07");
 const NEXT_MONDAY = date("2030-01-14");
 const LAST = date("2030-01-15");
-const { nights } = syntheticNights({
+const { nights } = generateSyntheticNights({
   seed: 29,
   nights: 9,
   start: MONDAY,

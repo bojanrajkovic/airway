@@ -52,7 +52,7 @@ const NIGHT_FILE_NAME = /_(?<type>[A-Z]{3})\.(?<extension>edf|crc)$/v;
  * Reads a night file's type from the end of its name, such as `_BRP.edf` or `_BRP.crc`. Returns
  * undefined when the name doesn't end in `_` plus a known type and `.edf` or `.crc`.
  */
-export function nightFileType(name: string): NightFileName | undefined {
+export function getNightFileType(name: string): NightFileName | undefined {
   const groups = NIGHT_FILE_NAME.exec(name)?.groups;
   const type = NIGHT_FILE_TYPES[groups?.["type"] ?? ""];
 
@@ -65,7 +65,7 @@ type LabelOf<F extends EdfFileType> = F["signals"][number]["label"];
 export type DataLabel<F extends EdfFileType> = Exclude<LabelOf<F>, "Crc16">;
 
 /** Returns the size of one digital step in physical units, such as 0.02 cmH2O for pressure. */
-export function step(signal: EdfSignalHeader): number {
+export function getStep(signal: EdfSignalHeader): number {
   return (
     (Number(signal.physicalMax) - Number(signal.physicalMin)) /
     (signal.digitalMax - signal.digitalMin)
@@ -73,7 +73,7 @@ export function step(signal: EdfSignalHeader): number {
 }
 
 /** Returns a file's signals except the trailing Crc16, which is a checksum. */
-export const dataSignals = <F extends EdfFileType>(
+export const getDataSignals = <F extends EdfFileType>(
   file: F,
 ): readonly EdfSignalHeader<DataLabel<F>>[] =>
   file.signals.filter(

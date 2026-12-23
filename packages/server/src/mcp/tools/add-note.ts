@@ -1,9 +1,9 @@
-import { agentInput } from "@airway/contract/api/agent";
+import { createAgentInput } from "@airway/contract/api/agent";
 import { InstantString, PlainDateString } from "@airway/contract/dates";
 import { AddNote } from "@airway/contract/notes/inputs";
 import { defineTool } from "../tool.ts";
 
-const input = agentInput(AddNote, {
+const input = createAgentInput(AddNote, {
   firstNight: PlainDateString.describe(
     "The night the note is about, or the first night of a range. Use the 1st for month precision and 1 January for year precision.",
   ),

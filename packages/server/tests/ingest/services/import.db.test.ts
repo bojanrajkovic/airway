@@ -5,7 +5,7 @@ import { expect, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 import { FileKind } from "@airway/contract/derived/values";
 import { transformer } from "@airway/contract/transformer";
-import { derivedIndexes, derivedKeys, derivedTables } from "@airway/derived/ddl";
+import { buildDerivedIndexes, buildDerivedKeys, buildDerivedTables } from "@airway/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { ReadFailed } from "../../../src/cpap-folder.ts";
@@ -29,7 +29,7 @@ import {
 const { metricReader } = inMemoryTelemetry();
 
 // The tests in this file share one database, so each test drops and recreates the `derived` schema.
-const FRESH = `drop schema if exists derived cascade; ${derivedTables("derived")} ${derivedIndexes("derived")} ${derivedKeys("derived")}`;
+const FRESH = `drop schema if exists derived cascade; ${buildDerivedTables("derived")} ${buildDerivedIndexes("derived")} ${buildDerivedKeys("derived")}`;
 
 /** Returns a pool for the test's database that closes when the test finishes. */
 function poolFor(databaseUrl: string): pg.Pool {

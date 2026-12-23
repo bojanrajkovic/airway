@@ -6,8 +6,8 @@ import {
   type ResultColumn,
 } from "@airway/contract/api/query";
 import {
-  calculationKind,
-  calculationLabel,
+  getCalculationKind,
+  formatCalculationLabel,
   CalculationOp,
   FilterCombination,
   SortOrder,
@@ -22,12 +22,12 @@ import {
   Comparison,
   Granularity,
   Membership,
-  metricUnit,
+  getMetricUnit,
   NullCheck,
   type Column,
   type FilterOperation,
 } from "@airway/contract/registry/define";
-import { displayUnit } from "@airway/contract/registry/units";
+import { getDisplayUnit } from "@airway/contract/registry/units";
 import { formatAxisTitle } from "../charts/axes.ts";
 import { formatCell, formatDateRange, formatDayTime, formatNumber } from "../lib/format.ts";
 import { formatValueLabel } from "../lib/valueLabels.ts";
@@ -228,7 +228,7 @@ function formatStep(step: QuerySpec["granularity"]): string {
  * with `and`. Without a step, the line ends with the nights.
  */
 export function summarizeSpec(spec: QuerySpec, zone: string): string {
-  const calculations = spec.calculations.map(calculationLabel).join(", ");
+  const calculations = spec.calculations.map(formatCalculationLabel).join(", ");
   const breakdowns = spec.breakdowns.length === 0 ? "" : ` by ${spec.breakdowns.join(", ")}`;
   const joiner = spec.filter_combination === FilterCombination.Or ? " or " : " and ";
   const filters =
@@ -268,10 +268,10 @@ export function formatTruncatedMessage(result: QueryResult, spec: QuerySpec): st
  * undefined for a column without a unit.
  */
 export function getColumnUnit(column: Column): string | undefined {
-  const stored = metricUnit(column);
+  const stored = getMetricUnit(column);
 
   // A metric such as an index has the unit "".
-  return stored === undefined || stored.unit === "" ? undefined : displayUnit(stored).unit;
+  return stored === undefined || stored.unit === "" ? undefined : getDisplayUnit(stored).unit;
 }
 
 /**
@@ -298,7 +298,7 @@ export function getCalculationUnit(
  * only the label.
  */
 export function formatCalculationChip(spec: QuerySpec, calculation: Calculation): string {
-  const label = calculationLabel(calculation);
+  const label = formatCalculationLabel(calculation);
   const unit = getCalculationUnit(spec, calculation);
 
   return unit === undefined ? label : `${label} · ${unit}`;
@@ -311,8 +311,8 @@ export function formatCalculationChip(spec: QuerySpec, calculation: Calculation)
  */
 export function formatHavingLabel(spec: QuerySpec, having: Having, zone: string): string {
   const calculation = { op: having.calculate_op, column: having.column };
-  const kind = calculationKind(datasetOf(spec), calculation);
-  const lead = `${calculationLabel(calculation)} ${OPERATION_LABELS[having.op]} ${formatFilterValue(having.value, kind, zone)}`;
+  const kind = getCalculationKind(datasetOf(spec), calculation);
+  const lead = `${formatCalculationLabel(calculation)} ${OPERATION_LABELS[having.op]} ${formatFilterValue(having.value, kind, zone)}`;
   const unit = getCalculationUnit(spec, calculation);
 
   return unit === undefined ? lead : `${lead} ${unit}`;
@@ -323,7 +323,7 @@ export function formatHavingLabel(spec: QuerySpec, having: Having, zone: string)
  * `P95(duration)` or `type`.
  */
 export function formatTargetLabel({ op, column }: OrderTarget): string {
-  return op === undefined ? (column ?? "") : calculationLabel({ op, column });
+  return op === undefined ? (column ?? "") : formatCalculationLabel({ op, column });
 }
 
 /** Returns the text of an order's chip in the builder, such as `COUNT, descending`. */
@@ -342,7 +342,7 @@ export function formatRank(spec: QuerySpec): string | null {
 
   return first === undefined || spec.orders.length > 0 || spec.breakdowns.length === 0
     ? null
-    : `Groups rank by ${calculationLabel(first)}, ${SortOrder.Descending}`;
+    : `Groups rank by ${formatCalculationLabel(first)}, ${SortOrder.Descending}`;
 }
 
 /**
@@ -352,7 +352,7 @@ export function formatRank(spec: QuerySpec): string | null {
 function formatClauseLabel(clause: RemovedClause): string {
   switch (clause.kind) {
     case "calculation": {
-      return calculationLabel(clause.calculation);
+      return formatCalculationLabel(clause.calculation);
     }
 
     case "filter": {
@@ -370,7 +370,7 @@ function formatClauseLabel(clause: RemovedClause): string {
     case "having": {
       const { calculate_op: op, column } = clause.having;
 
-      return `having on ${calculationLabel({ op, column })}`;
+      return `having on ${formatCalculationLabel({ op, column })}`;
     }
   }
 }

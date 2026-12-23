@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ShortLinkKind } from "../../src/notes/values.ts";
-import { shortCode, type ShortLinkTarget } from "../../src/query/short-code.ts";
+import { computeShortCode, type ShortLinkTarget } from "../../src/query/short-code.ts";
 import { querySpec } from "../../src/query/spec.ts";
 
 const spec = (input: unknown): ShortLinkTarget => ({
@@ -9,7 +9,7 @@ const spec = (input: unknown): ShortLinkTarget => ({
 });
 const events = { v: 1, dataset: "events", nights: { last: 7 } };
 
-describe("shortCode", () => {
+describe("computeShortCode", () => {
   // A changed code would orphan every stored short link.
   it.for([
     { target: spec(events), code: "kx57qy5k9n" },
@@ -43,26 +43,28 @@ describe("shortCode", () => {
       code: "twzsvpdnh7",
     },
   ])("still gives $code", async ({ target, code }) => {
-    await expect(shortCode(target)).resolves.toBe(code);
+    await expect(computeShortCode(target)).resolves.toBe(code);
   });
 
   it("gives one code to the same query written two ways", async () => {
     const reordered = { nights: { last: 7 }, limit: 100, dataset: "events", v: 1 };
 
-    await expect(shortCode(spec(reordered))).resolves.toBe(await shortCode(spec(events)));
+    await expect(computeShortCode(spec(reordered))).resolves.toBe(
+      await computeShortCode(spec(events)),
+    );
   });
 
   it("gives different codes to a spec and to SQL with the same text", async () => {
     const text = '{"v":1,"dataset":"events","nights":{"last":7}}';
 
-    await expect(shortCode({ kind: ShortLinkKind.Sql, text })).resolves.not.toBe(
-      await shortCode(spec(events)),
+    await expect(computeShortCode({ kind: ShortLinkKind.Sql, text })).resolves.not.toBe(
+      await computeShortCode(spec(events)),
     );
   });
 
   it("ignores white space around a SQL statement", async () => {
-    await expect(shortCode({ kind: ShortLinkKind.Sql, text: "\n  select 1\n" })).resolves.toBe(
-      await shortCode({ kind: ShortLinkKind.Sql, text: "select 1" }),
-    );
+    await expect(
+      computeShortCode({ kind: ShortLinkKind.Sql, text: "\n  select 1\n" }),
+    ).resolves.toBe(await computeShortCode({ kind: ShortLinkKind.Sql, text: "select 1" }));
   });
 });

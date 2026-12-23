@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { FileKind } from "@airway/contract/derived/values";
 import { readHeader } from "@airway/edf/header";
-import { strFile } from "@airway/synthetic/files";
-import { syntheticNights } from "@airway/synthetic/model";
+import { buildStrFile } from "@airway/synthetic/files";
+import { generateSyntheticNights } from "@airway/synthetic/model";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import { planNights, planTasks } from "../../../src/ingest/night/planner.ts";
 import type { ScannedFile } from "../../../src/ingest/files/scan.ts";
@@ -10,9 +10,9 @@ import type { FileStates, FileVersion, ReadyFile } from "../../../src/ingest/fil
 import { fileStates, inNight, syntheticFolder, usedDays } from "../../support/cpap-folder.ts";
 
 // The model has three synthetic nights. STR.edf's records stop at the third night.
-const model = syntheticNights({ seed: 3, nights: 3 });
+const model = generateSyntheticNights({ seed: 3, nights: 3 });
 const [first, second, third] = model.nights.map(({ night }) => night);
-const strEdf = readHeader(strFile(model.nights, model.zone));
+const strEdf = readHeader(buildStrFile(model.nights, model.zone));
 const afterStr = model.nights.at(-1)?.night.add({ days: 1 });
 
 const scanned = (path: string, night: Temporal.PlainDate | null): ScannedFile => ({

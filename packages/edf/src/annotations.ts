@@ -1,7 +1,7 @@
 import {
   coversRecords,
   EdfFormatError,
-  recordBytes,
+  getRecordBytes,
   type ReadableEdfFileHeaders,
 } from "./header.ts";
 
@@ -19,7 +19,7 @@ const TAL = /^([+\-]\d+(?:\.\d+)?)(?:\x15(\d+(?:\.\d+)?)?)?\x14(.*)$/sv;
 const decoder = new TextDecoder();
 
 // Splits one record's annotation bytes into TALs. EDF+ ends each TAL with a zero byte.
-function tals(chunk: Uint8Array): string[] {
+function splitTals(chunk: Uint8Array): string[] {
   const found: string[] = [];
   let start = 0;
 
@@ -61,7 +61,7 @@ function parseTal(record: number, tal: string): EdfAnnotation[] {
  */
 export function readAnnotations(bytes: Uint8Array, file: ReadableEdfFileHeaders): EdfAnnotation[] {
   const { header } = file;
-  const stride = recordBytes(file);
+  const stride = getRecordBytes(file);
   let offset = 0;
   const spans: { offset: number; length: number }[] = [];
 
@@ -87,7 +87,7 @@ export function readAnnotations(bytes: Uint8Array, file: ReadableEdfFileHeaders)
     for (const span of spans) {
       const chunk = bytes.subarray(base + span.offset, base + span.offset + span.length);
 
-      annotations.push(...tals(chunk).flatMap((tal) => parseTal(record, tal)));
+      annotations.push(...splitTals(chunk).flatMap((tal) => parseTal(record, tal)));
     }
   }
 

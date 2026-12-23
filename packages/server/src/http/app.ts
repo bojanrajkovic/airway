@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { CSP, CSP_NONCE, pageCsp } from "@airway/contract/csp";
+import { CSP, CSP_NONCE, buildPageCsp } from "@airway/contract/csp";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { trpcServer } from "@hono/trpc-server";
 import { Hono, type Context } from "hono";
@@ -118,7 +118,7 @@ export function createApp(
       const nonce = randomBytes(16).toString("base64");
 
       c.header("Cache-Control", "no-cache");
-      c.header("Content-Security-Policy", pageCsp(nonce));
+      c.header("Content-Security-Policy", buildPageCsp(nonce));
 
       return c.html(html.replaceAll(CSP_NONCE, nonce));
     });

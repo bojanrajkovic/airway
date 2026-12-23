@@ -1,4 +1,4 @@
-import { AGENT_ROW_LIMIT, agentInput } from "@airway/contract/api/agent";
+import { AGENT_ROW_LIMIT, createAgentInput } from "@airway/contract/api/agent";
 import { SqlStatement, SqlText } from "@airway/contract/api/procedures";
 import type { RunRefused } from "../../db/run.ts";
 import { formatToolResult } from "../result.ts";
@@ -31,7 +31,9 @@ export const runSql = defineTool(
       "`short_link` opens the statement in airway. Give it to the person with your answer.",
     ].join(" "),
     access: "read",
-    input: agentInput(SqlStatement, { sql: SqlText.max(20_000).describe("One SELECT statement.") }),
+    input: createAgentInput(SqlStatement, {
+      sql: SqlText.max(20_000).describe("One SELECT statement."),
+    }),
   },
   async ({ sql }, { services, author, signal }) => {
     const outcome = await services.runs.runSql(sql, author, signal);

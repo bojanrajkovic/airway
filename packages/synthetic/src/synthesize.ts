@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { EVENT_LABELS, EventSource, FileChecksum, FileKind } from "@airway/contract/derived/values";
-import { nightRow, possiblyCorrupted } from "@airway/derived/nights";
+import { buildNightRow, isPossiblyCorrupted } from "@airway/derived/nights";
 import type {
   BreathRow,
   DerivedRows,
@@ -12,7 +12,7 @@ import type {
   SignalValues,
 } from "@airway/derived/rows";
 import { assignEvents, buildSessions } from "@airway/derived/sessions";
-import { settingsChanges } from "@airway/derived/settings";
+import { findSettingsChanges } from "@airway/derived/settings";
 import type { StrDay, UsedStrDay } from "@airway/derived/str";
 import { readHeader } from "@airway/edf/header";
 import type { FileSizeCheck } from "@airway/edf/size";
@@ -23,19 +23,24 @@ import {
 } from "@airway/contract/registry/signals";
 import { PLD_SAMPLE_SECONDS } from "@airway/edf/airsense";
 import { RuleSet } from "@airway/contract/profile";
-import { datalogFiles, folderFiles, type CpapFile, type DatalogFile } from "./cpap-data.ts";
+import {
+  buildDatalogFiles,
+  buildFolderFiles,
+  type CpapFile,
+  type DatalogFile,
+} from "./cpap-data.ts";
 import {
   DEVICE,
   eventFileFor,
-  eventOnset,
-  writtenDuration,
-  maskSlots,
+  getEventOnset,
+  getWrittenDuration,
+  getMaskSlots,
   PLD_LAG_SECONDS,
-  strFile,
+  buildStrFile,
 } from "./files.ts";
 import { isNightStrLabel, type SyntheticNight } from "./model.ts";
 import { Patient } from "./patients.ts";
-import { breathPeaks, breaths } from "./signals.ts";
+import { getBreathPeaks, generateBreaths } from "./signals.ts";
 
 type SynthesizeOptions = {
   /** A child's nights use the `pediatric` rule set, and an adult's nights use `adult`. */
@@ -52,10 +57,10 @@ const RULE_SETS: Readonly<Record<Patient, RuleSet>> = {
   [Patient.Adult]: RuleSet.Adult,
 };
 
-const value = (n: number | undefined): number | null =>
+const toValue = (n: number | undefined): number | null =>
   n === undefined || Number.isNaN(n) ? null : n;
 
-const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+const hashSha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
 /**
  * Returns the CPAP data folder for `nights` and the rows that ingest should derive from it.
@@ -72,30 +77,30 @@ export function synthesize(
 ): Synthesized {
   const sorted = [...nights].sort((a, b) => Temporal.PlainDate.compare(a.night, b.night));
 
-  const str = strFile(sorted, zone);
-  const datalog = sorted.map((night) => datalogFiles(night, zone));
-  const imported = datalog.map((nightFiles) => importedFiles(nightFiles));
-  const files = folderFiles(str, datalog.flat());
-  const used = sorted.map((night) => usedDay(night, zone));
-  const days = strDays(used);
-  const rows = emptyRows(days);
+  const str = buildStrFile(sorted, zone);
+  const datalog = sorted.map((night) => buildDatalogFiles(night, zone));
+  const imported = datalog.map((nightFiles) => listImportedFiles(nightFiles));
+  const files = buildFolderFiles(str, datalog.flat());
+  const used = sorted.map((night) => buildUsedDay(night, zone));
+  const days = buildStrDays(used);
+  const rows = createEmptyRows(days);
 
   // Ingest checks Identification.tgt against Identification.crc. STR.edf has no .crc, so ingest
   // checks only its records' Crc16s.
   rows.files.push(
-    fileRow(
+    buildFileRow(
       files,
       { path: "Identification.tgt", kind: FileKind.Identification, night: null, segment: null },
       options.arrivedAt,
       { checksum: FileChecksum.Match, bad_records: null },
     ),
-    fileRow(
+    buildFileRow(
       files,
       { path: "Identification.crc", kind: FileKind.Crc, night: null, segment: null },
       options.arrivedAt,
       UNCHECKED,
     ),
-    fileRow(
+    buildFileRow(
       files,
       { path: "STR.edf", kind: FileKind.Str, night: null, segment: null },
       options.arrivedAt,
@@ -126,33 +131,33 @@ export function synthesize(
 
   // Ingest's settings_changes, like its daily_usage, starts at STR.edf's first used day.
   if (firstDay !== undefined) {
-    rows.settings_changes.push(...settingsChanges(days, firstDay.day));
+    rows.settings_changes.push(...findSettingsChanges(days, firstDay.day));
   }
 
   return { files, rows };
 }
 
 // Builds the record that ingest reads from STR.edf for a night.
-function usedDay(night: SyntheticNight, zone: string): UsedStrDay {
+function buildUsedDay(night: SyntheticNight, zone: string): UsedStrDay {
   return {
     day: night.night,
     used: true,
-    ...maskSlots(night, zone),
+    ...getMaskSlots(night, zone),
     maskEvents: night.str.MaskEvents,
     signals: Object.fromEntries(
       STR_NIGHT_COLUMNS.flatMap(([label, column]) =>
-        isNightStrLabel(label) ? [[column, value(night.str[label])]] : [],
+        isNightStrLabel(label) ? [[column, toValue(night.str[label])]] : [],
       ),
     ),
     settings: Object.fromEntries(
-      STR_SETTINGS.map(([label, setting]) => [setting, value(night.str[label])]),
+      STR_SETTINGS.map(([label, setting]) => [setting, toValue(night.str[label])]),
     ),
   };
 }
 
 // Returns every day that STR.edf covers, from the first night to the last. Marks a day without a
 // night as unused.
-function strDays(used: readonly UsedStrDay[]): StrDay[] {
+function buildStrDays(used: readonly UsedStrDay[]): StrDay[] {
   const [first] = used;
   const last = used.at(-1);
 
@@ -169,7 +174,7 @@ function strDays(used: readonly UsedStrDay[]): StrDay[] {
   });
 }
 
-function emptyRows(days: readonly StrDay[]): DerivedRows {
+function createEmptyRows(days: readonly StrDay[]): DerivedRows {
   return {
     device: [{ serial: DEVICE.serial, model: DEVICE.model }],
     daily_usage: days.map(({ day, ...record }) => ({
@@ -203,7 +208,7 @@ type ImportedFile = DatalogFile & {
   verdict: Exclude<FileSizeCheck["verdict"], "reject">;
 };
 
-function fileRow(
+function buildFileRow(
   folder: readonly CpapFile[],
   spec: FileSpec,
   ctime: Temporal.Instant,
@@ -211,7 +216,7 @@ function fileRow(
 ): FileRow {
   const bytes = folder.find((file) => file.path === spec.path)?.bytes ?? new Uint8Array();
 
-  return { ...spec, size: bytes.length, sha256: sha256(bytes), ctime, ...check };
+  return { ...spec, size: bytes.length, sha256: hashSha256(bytes), ctime, ...check };
 }
 
 type NightInputs = {
@@ -225,7 +230,7 @@ type NightInputs = {
 };
 
 // Ingest imports BRP, PLD, and EVE files that checkFileSize doesn't reject, and skips SAD and CSL.
-const importedFiles = (files: readonly DatalogFile[]): ImportedFile[] =>
+const listImportedFiles = (files: readonly DatalogFile[]): ImportedFile[] =>
   files.flatMap((file): ImportedFile[] => {
     const { verdict } = readHeader(file.bytes).size;
 
@@ -275,7 +280,7 @@ function addNight(
       segment,
     };
 
-    return fileRow(
+    return buildFileRow(
       folder,
       spec,
       options.arrivedAt,
@@ -285,14 +290,14 @@ function addNight(
   const nightKinds = files.filter(
     (file) => file.kind === "brp" || file.kind === "pld" || file.kind === "eve",
   );
-  // importedFiles drops the files that checkFileSize rejects, so the difference counts the rejected
-  // files.
+  // listImportedFiles drops the files that checkFileSize rejects, so the difference counts the
+  // rejected files.
   const rejected = nightKinds.length - imported.length;
 
   // Ingest imports the .crc of each BRP, PLD, and EVE file by size alone, even when it rejects the
   // file's EDF.
   const crcs = nightKinds.map((file) =>
-    fileRow(
+    buildFileRow(
       folder,
       { path: `${file.path}.crc`, kind: FileKind.Crc, night: date, segment: null },
       options.arrivedAt,
@@ -331,7 +336,7 @@ function addNight(
 
     for (let s = 0; s < count; s += 1) {
       const signals: SignalValues = Object.fromEntries(
-        PLD_SAMPLE_COLUMNS.map(([label, column]) => [column, value(pldSeries[label][s])]),
+        PLD_SAMPLE_COLUMNS.map(([label, column]) => [column, toValue(pldSeries[label][s])]),
       );
 
       rows.samples.push({
@@ -346,11 +351,11 @@ function addNight(
     // Ingest's detector counts an onset only after flow drops below −0.01 L/s, so it skips a
     // segment's first breath. A detected breath lasts until the next onset, so the detector also
     // drops the last breath, and a pause belongs to the breath before it.
-    const modeled = breaths(segment, night);
+    const modeled = generateBreaths(segment, night);
     rows.breaths.push(
       ...modeled.slice(1, -1).map((breath, i): BreathRow => {
         const next = modeled[i + 2] ?? breath;
-        const peaks = breathPeaks(breath);
+        const peaks = getBreathPeaks(breath);
 
         return {
           night: date,
@@ -365,20 +370,20 @@ function addNight(
     );
   });
 
-  const events = eventRows(night, built.sessions);
+  const events = buildEventRows(night, built.sessions);
 
   rows.events.push(...events);
   rows.nights.push({
-    ...nightRow({ day, sessions: built, events, ruleSet: RULE_SETS[options.patient] }).row,
-    possibly_corrupted: possiblyCorrupted(nightRows, rejected),
+    ...buildNightRow({ day, sessions: built, events, ruleSet: RULE_SETS[options.patient] }).row,
+    possibly_corrupted: isPossiblyCorrupted(nightRows, rejected),
     arrived_at: options.arrivedAt,
   });
 }
 
-// Builds the event rows that ingest builds from the EVE files that `nightFiles` writes. `nightFiles`
-// writes each event's end, in whole seconds, as the event's onset. An event starts at the start of
-// its EVE file plus the rounded onset minus the event's written duration.
-function eventRows(
+// Builds the event rows that ingest builds from the EVE files that `buildNightFiles` writes.
+// `buildNightFiles` writes each event's end, in whole seconds, as the event's onset. An event
+// starts at the start of its EVE file plus the rounded onset minus the event's written duration.
+function buildEventRows(
   night: SyntheticNight,
   sessions: Parameters<typeof assignEvents>[1],
 ): EventRow[] {
@@ -387,13 +392,13 @@ function eventRows(
 
     return file === undefined
       ? event.at
-      : file.start.add({ seconds: eventOnset(file, event) - writtenDuration(event) });
+      : file.start.add({ seconds: getEventOnset(file, event) - getWrittenDuration(event) });
   });
   const places = assignEvents(
     night.events.map((event, i) => {
       const start = starts[i] ?? event.at;
 
-      return { start, end: start.add({ seconds: writtenDuration(event) }) };
+      return { start, end: start.add({ seconds: getWrittenDuration(event) }) };
     }),
     sessions,
   );
@@ -402,7 +407,7 @@ function eventRows(
     night: night.night,
     session: places[i]?.session ?? null,
     ts: starts[i] ?? event.at,
-    duration: writtenDuration(event) === 0 ? null : writtenDuration(event),
+    duration: getWrittenDuration(event) === 0 ? null : getWrittenDuration(event),
     type: event.type,
     label: EVENT_LABELS[event.type],
     source: EventSource.Resmed,

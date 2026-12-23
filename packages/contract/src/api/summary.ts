@@ -33,7 +33,7 @@ export const BUCKET_LABELS: Record<SummaryStep, string> = {
 };
 
 const range = { from: PlainDate, to: PlainDate };
-const inOrder = ({ from, to }: { from: Temporal.PlainDate; to: Temporal.PlainDate }): boolean =>
+const isInOrder = ({ from, to }: { from: Temporal.PlainDate; to: Temporal.PlainDate }): boolean =>
   Temporal.PlainDate.compare(from, to) <= 0;
 const IN_ORDER = { error: "`from` must be on or before `to`" };
 
@@ -41,7 +41,7 @@ const IN_ORDER = { error: "`from` must be on or before `to`" };
  * Validates the range of nights that `summary.settingsChanges` takes. The range includes both
  * `from` and `to`.
  */
-export const NightRange = z.strictObject(range).refine(inOrder, IN_ORDER);
+export const NightRange = z.strictObject(range).refine(isInOrder, IN_ORDER);
 export type NightRange = z.infer<typeof NightRange>;
 
 /**
@@ -50,7 +50,7 @@ export type NightRange = z.infer<typeof NightRange>;
  */
 export const SummaryRange = z
   .strictObject({ ...range, step: z.enum(SummaryStep) })
-  .refine(inOrder, IN_ORDER)
+  .refine(isInOrder, IN_ORDER)
   .refine(({ from, to }) => from.until(to).days < LIMITS.nights, {
     path: ["to"],
     error: `a summary covers at most ${LIMITS.nights.toFixed(0)} nights`,
@@ -61,7 +61,7 @@ export type SummaryRange = z.infer<typeof SummaryRange>;
  * Builds the trends page's path for a range and step, for example
  * `/trends/week/2030-01-01/2030-01-31`.
  */
-export function trendsLink({ from, to, step }: SummaryRange): string {
+export function buildTrendsLink({ from, to, step }: SummaryRange): string {
   return `/trends/${step}/${from.toString()}/${to.toString()}`;
 }
 
@@ -118,7 +118,10 @@ export type SummaryBucket = {
 /** `summary.range` returns a bucket for every step in the range, including the empty buckets. */
 export type RangeSummary = SummaryRange & {
   buckets: SummaryBucket[];
-  /** Opens the trends page for the same range and step. The link is the `trendsLink` path made absolute. */
+  /**
+   * Opens the trends page for the same range and step. The link is the path from
+   * `buildTrendsLink`, made absolute.
+   */
   link: string;
 };
 

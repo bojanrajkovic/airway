@@ -13,7 +13,7 @@ const KINDS: readonly WaveformFileKind[] = [FileKind.Brp, FileKind.Pld];
 
 /**
  * Holds one recording file's kind, header, and record bytes. `records` starts at the first byte of
- * the first record, so `signalView` can decode it.
+ * the first record, so `createSignalView` can decode it.
  */
 export type NightRecording = { kind: WaveformFileKind; file: EdfFileHeaders; records: Uint8Array };
 

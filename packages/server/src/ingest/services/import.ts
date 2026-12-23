@@ -4,8 +4,8 @@ import type pg from "pg";
 import { FileChecksum, FileKind } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
 import {
-  derivedIndexStatements,
-  derivedKeyStatements,
+  buildDerivedIndexStatements,
+  buildDerivedKeyStatements,
   type TableStatement,
 } from "@airway/derived/ddl";
 import { rebuildPercentilesPart } from "@airway/derived/percentiles";
@@ -399,8 +399,8 @@ export class Importer {
     const { pool, schema } = pass;
     const sqlOf = (statements: readonly TableStatement[], samples: boolean): string[] =>
       statements.filter(({ table }) => (table === "samples") === samples).map(({ sql }) => sql);
-    const indexes = derivedIndexStatements(schema);
-    const keys = derivedKeyStatements(schema);
+    const indexes = buildDerivedIndexStatements(schema);
+    const keys = buildDerivedKeyStatements(schema);
 
     const finishSamples = async (): Promise<void> => {
       await runTogether(pool, sqlOf(indexes, true));

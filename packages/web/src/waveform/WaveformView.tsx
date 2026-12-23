@@ -1,4 +1,4 @@
-import { waveformLink, type WaveformOverview } from "@airway/contract/api/waveform";
+import { buildWaveformLink, type WaveformOverview } from "@airway/contract/api/waveform";
 import { useEffect, useState } from "react";
 import { formatNumber, formatTimeRange, formatNightLabel } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
@@ -108,7 +108,7 @@ export function WaveformView({
             <Button
               variant="secondary"
               onPress={() => {
-                copy(`${window.location.origin}${waveformLink({ night, ...range })}`);
+                copy(`${window.location.origin}${buildWaveformLink({ night, ...range })}`);
               }}
             >
               Copy link
