@@ -60,16 +60,16 @@ async function poll(
   seen: Map<string, SeenFile>,
   now: Temporal.Instant,
   {
-    since = () => now,
+    getFirstSeen = () => now,
     imported = [],
   }: {
-    since?: (file: ScannedFile) => Temporal.Instant;
+    getFirstSeen?: (file: ScannedFile) => Temporal.Instant;
     imported?: readonly ImportedFile[];
   } = {},
 ): Promise<Poll> {
   steps.requests.length = 0;
   const scan = await steps.scanner.scan();
-  const states = await steps.versions.check(seen, scan, { now, since, imported });
+  const states = await steps.versions.check(seen, scan, { now, getFirstSeen, imported });
   const count = (need: FileRequest["need"]): number =>
     steps.requests.filter((request) => request.need === need || request.need === "both").length;
 
@@ -182,12 +182,12 @@ describe("FileVersions.check", () => {
     });
   });
 
-  it("makes a file ready on the first check when `since` returns a ctime older than 2 minutes", async () => {
+  it("makes a file ready on the first check when `getFirstSeen` returns a ctime older than 2 minutes", async () => {
     const steps = stepsFor(await writeFolder(syntheticFolder(1)));
     const byCtime = (file: ScannedFile): Temporal.Instant => file.ctime;
 
     const later = await poll(steps, new Map(), Temporal.Now.instant().add({ minutes: 3 }), {
-      since: byCtime,
+      getFirstSeen: byCtime,
     });
 
     expect(later).toMatchObject({ waiting: [], rejected: [], hashes: later.ready.length });
@@ -203,19 +203,19 @@ describe("FileVersions.check", () => {
     const byCtime = (file: ScannedFile): Temporal.Instant => file.ctime;
 
     const { ready } = await poll(steps, new Map(), Temporal.Now.instant().add({ minutes: 3 }), {
-      since: byCtime,
+      getFirstSeen: byCtime,
     });
 
     expect(scan.files.length).toBeGreaterThan(16);
     expect(ready.map(({ path }) => path)).toEqual(scan.files.map(({ path }) => path));
   });
 
-  it("makes a file wait when `since` returns a ctime from the last 2 minutes", async () => {
+  it("makes a file wait when `getFirstSeen` returns a ctime from the last 2 minutes", async () => {
     const steps = stepsFor(await writeFolder(syntheticFolder(1)));
     const byCtime = (file: ScannedFile): Temporal.Instant => file.ctime;
 
     const soon = await poll(steps, new Map(), Temporal.Now.instant().add({ seconds: 30 }), {
-      since: byCtime,
+      getFirstSeen: byCtime,
     });
 
     expect(soon.ready).toEqual([]);

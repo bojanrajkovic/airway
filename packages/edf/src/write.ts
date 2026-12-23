@@ -41,14 +41,17 @@ const MISSING = -1;
 
 const encoder = new TextEncoder();
 
-/** Builds the `EdfSamples` record for `file` by calling `samples` once for each signal except Crc16. */
+/**
+ * Builds the `EdfSamples` record for `file` by calling `getSamples` once for each signal except
+ * Crc16.
+ */
 export const samplesFor = <F extends EdfSignalFileType>(
   file: F,
-  samples: (signal: EdfSignalHeader<DataLabel<F>>) => Float64Array,
+  getSamples: (signal: EdfSignalHeader<DataLabel<F>>) => Float64Array,
 ): EdfSamples<DataLabel<F>> =>
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- getDataSignals lists every DataLabel<F>, but Object.fromEntries types its keys as string
   Object.fromEntries(
-    getDataSignals(file).map((signal) => [signal.label, samples(signal)]),
+    getDataSignals(file).map((signal) => [signal.label, getSamples(signal)]),
   ) as EdfSamples<DataLabel<F>>;
 
 /** Fills a header with fixed-width text fields, left-aligned and padded with spaces. */
@@ -117,9 +120,9 @@ function buildSignalFields(
   signals: readonly EdfSignalHeader[],
   name: string,
   width: number,
-  value: (signal: EdfSignalHeader) => string,
+  getValue: (signal: EdfSignalHeader) => string,
 ): [string, string, number][] {
-  return signals.map((signal) => [`${signal.label} ${name}`, value(signal), width]);
+  return signals.map((signal) => [`${signal.label} ${name}`, getValue(signal), width]);
 }
 
 function digitize(signal: EdfSignalHeader, samples: Float64Array): Int16Array {

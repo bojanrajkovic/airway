@@ -56,9 +56,10 @@ export function pickPoint(
   points: [number, number][][],
   at: [number, number],
 ): ChartPick | null {
-  const findNearest = <T>(items: T[], distance: (item: T) => number): T | undefined =>
+  const findNearest = <T>(items: T[], computeDistance: (item: T) => number): T | undefined =>
     items.reduce<T | undefined>(
-      (best, item) => (best === undefined || distance(item) < distance(best) ? item : best),
+      (best, item) =>
+        best === undefined || computeDistance(item) < computeDistance(best) ? item : best,
       undefined,
     );
   const x = findNearest(

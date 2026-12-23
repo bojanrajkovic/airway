@@ -88,10 +88,11 @@ export class FileVersions {
    * those headers. After a restart, a poll of an unchanged folder reads only the headers of STR.edf
    * and of nights that have a file without a row.
    *
-   * `since(file)` returns the time at which a new size and ctime count as first seen. For a poll, the
-   * importer passes a function that returns the poll's start time, so a file waits 2 minutes. For a
-   * rebuild, it passes `getLastChanged`, so a file that last changed more than 2 minutes ago is
-   * ready on the first check.
+   * When a file is new, or its size or ctime has changed, `check` calls `getFirstSeen(file)` and
+   * stores the result as the time it first saw that version of the file. For a poll, the importer
+   * passes a function that returns the poll's start time, so a file waits 2 minutes. For a rebuild,
+   * it passes `getLastChanged`, so a file that last changed more than 2 minutes ago is ready on the
+   * first check.
    */
   @Traced()
   async check(
@@ -99,7 +100,7 @@ export class FileVersions {
     scan: Scan,
     inputs: {
       now: Temporal.Instant;
-      since: (file: ScannedFile) => Temporal.Instant;
+      getFirstSeen: (file: ScannedFile) => Temporal.Instant;
       imported: readonly ImportedFile[];
     },
   ): Promise<FileStates> {
@@ -125,11 +126,11 @@ export class FileVersions {
     scan: Scan,
     {
       now,
-      since,
+      getFirstSeen,
       imported,
     }: {
       now: Temporal.Instant;
-      since: (file: ScannedFile) => Temporal.Instant;
+      getFirstSeen: (file: ScannedFile) => Temporal.Instant;
       imported: readonly ImportedFile[];
     },
   ): Promise<FileStates> {
@@ -155,7 +156,7 @@ export class FileVersions {
       if (previous?.sha256 != null && file.night !== null && unchanged.has(file.night.toString())) {
         states.unchanged.push({ ...file, sha256: previous.sha256 });
       } else {
-        pending.push(prepare(file, previous, { now, since }));
+        pending.push(prepare(file, previous, { now, getFirstSeen }));
       }
     }
 
@@ -261,7 +262,10 @@ const isEdf = ({ kind }: ScannedFile): boolean =>
 function prepare(
   file: ScannedFile,
   previous: SeenFile | undefined,
-  { now, since }: { now: Temporal.Instant; since: (file: ScannedFile) => Temporal.Instant },
+  {
+    now,
+    getFirstSeen,
+  }: { now: Temporal.Instant; getFirstSeen: (file: ScannedFile) => Temporal.Instant },
 ): Pending {
   const unchanged =
     previous !== undefined && previous.size === file.size && previous.ctime.equals(file.ctime)
@@ -274,7 +278,7 @@ function prepare(
       : {
           size: file.size,
           ctime: file.ctime,
-          since: unchanged?.since ?? since(file),
+          since: unchanged?.since ?? getFirstSeen(file),
           header: isEdf(file) ? { kind: "unread" } : { kind: "not_edf" },
           sha256: null,
           rejectionLogged: unchanged?.rejectionLogged ?? false,

@@ -384,7 +384,7 @@ export function buildInstantOption(
 
 /**
  * Returns the ECharts time axis from `min` to `max`, with a tick at each x in `ticks` and a label
- * from `label`. Every x is in epoch milliseconds.
+ * from `formatLabel`. Every x is in epoch milliseconds.
  *
  * When the axis covers more than one calendar year in `zone`, the first tick has its year on a
  * second line under its label, such as `Nov 24` over `2026`. The first tick of each later year has
@@ -394,7 +394,7 @@ function buildTimeOption(
   { min, max }: { min: number; max: number },
   ticks: number[],
   zone: string,
-  label: (x: number) => string,
+  formatLabel: (x: number) => string,
 ): TimeScaleOption {
   const years = new Map(
     spansYears(min, max, zone)
@@ -414,7 +414,7 @@ function buildTimeOption(
       formatter: (x) => {
         const year = years.get(x);
 
-        return year === undefined ? label(x) : `${label(x)}\n${year}`;
+        return year === undefined ? formatLabel(x) : `${formatLabel(x)}\n${year}`;
       },
       hideOverlap: true,
     },

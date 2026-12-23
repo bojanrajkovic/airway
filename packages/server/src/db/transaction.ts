@@ -2,7 +2,7 @@ import type pg from "pg";
 import type { DerivedSchema } from "@airway/derived/ddl";
 
 /**
- * Runs `statements` in one transaction on `client`, with `schema` as the search path. When a
+ * Calls `runStatements` in one transaction on `client`, with `schema` as the search path. When a
  * statement fails, rolls back and throws the statement's error.
  *
  * When `schema` is `derived_next`, the commit doesn't wait for Postgres to flush its write-ahead
@@ -12,7 +12,7 @@ import type { DerivedSchema } from "@airway/derived/ddl";
 export async function inTransaction(
   client: pg.ClientBase,
   schema: DerivedSchema,
-  statements: () => Promise<void>,
+  runStatements: () => Promise<void>,
 ): Promise<void> {
   await client.query("begin");
 
@@ -23,7 +23,7 @@ export async function inTransaction(
       await client.query("set local synchronous_commit to off");
     }
 
-    await statements();
+    await runStatements();
     await client.query("commit");
   } catch (error) {
     // A failed rollback mustn't hide the error that caused it.

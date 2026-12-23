@@ -58,7 +58,7 @@ function canonicalizeFilter(filter: Filter): Filter {
  * Drops each clause that's the same as an earlier one, keeping the first. Repeating a filter or
  * having doesn't change which rows match.
  */
-const distinct = <Clause>(clauses: readonly Clause[]): Clause[] => [
+const removeDuplicates = <Clause>(clauses: readonly Clause[]): Clause[] => [
   ...new Map(clauses.map((clause) => [JSON.stringify(clause), clause])).values(),
 ];
 
@@ -76,7 +76,7 @@ const distinct = <Clause>(clauses: readonly Clause[]): Clause[] => [
  */
 export function canonicalize(spec: QuerySpec): QuerySpecInput {
   const { nights, calculations, breakdowns, orders, havings } = spec;
-  const filters = distinct(spec.filters.map(canonicalizeFilter));
+  const filters = removeDuplicates(spec.filters.map(canonicalizeFilter));
 
   return {
     v: spec.v,
@@ -109,7 +109,7 @@ export function canonicalize(spec: QuerySpec): QuerySpecInput {
     ...(havings.length === 0
       ? {}
       : {
-          havings: distinct(
+          havings: removeDuplicates(
             havings.map(({ calculate_op, column, op, value }) => ({
               calculate_op,
               ...(column === undefined ? {} : { column }),

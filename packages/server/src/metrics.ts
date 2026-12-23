@@ -75,15 +75,15 @@ export class HistogramMetric<A extends Attributes = Record<string, never>> {
 
   /**
    * Awaits `fn`, records how long `fn` took in seconds, and returns the value that `fn` resolved
-   * to. `attributes` maps that value to the attributes that `time` records with the duration.
+   * to. `toAttributes` maps that value to the attributes that `time` records with the duration.
    *
    * When `fn` throws, `time` rethrows the error. It records a duration for the failed call only when
-   * the caller passes `failed`, which maps the error to the attributes.
+   * the caller passes `toFailedAttributes`, which maps the error to the attributes.
    */
   async time<T>(
     fn: () => PromiseLike<T>,
-    attributes: (settled: T) => A,
-    failed?: (error: unknown) => A,
+    toAttributes: (settled: T) => A,
+    toFailedAttributes?: (error: unknown) => A,
   ): Promise<T> {
     const started = performance.now();
     const getElapsedSeconds = (): number => (performance.now() - started) / 1000;
@@ -92,14 +92,14 @@ export class HistogramMetric<A extends Attributes = Record<string, never>> {
     try {
       settled = await fn();
     } catch (error) {
-      if (failed !== undefined) {
-        this.record(getElapsedSeconds(), failed(error));
+      if (toFailedAttributes !== undefined) {
+        this.record(getElapsedSeconds(), toFailedAttributes(error));
       }
 
       throw error;
     }
 
-    this.record(getElapsedSeconds(), attributes(settled));
+    this.record(getElapsedSeconds(), toAttributes(settled));
 
     return settled;
   }
