@@ -44,32 +44,34 @@ export type ChartTheme = {
  */
 function readTheme(): ChartTheme {
   const style = getComputedStyle(document.documentElement);
-  const token = (name: string): string => style.getPropertyValue(`--${name}`).trim();
-  const pixels = (name: string): number => Number.parseFloat(token(name));
+  const readToken = (name: string): string => style.getPropertyValue(`--${name}`).trim();
+  const readPixels = (name: string): number => Number.parseFloat(readToken(name));
 
-  const text = token("color-text");
-  const muted = token("color-text-muted");
-  const page = token("color-page");
-  const fontFamily = token("font-sans");
-  const fontSize = pixels("font-size-axis");
+  const text = readToken("color-text");
+  const muted = readToken("color-text-muted");
+  const page = readToken("color-page");
+  const fontFamily = readToken("font-sans");
+  const fontSize = readPixels("font-size-axis");
   const series = Array.from({ length: SERIES_COUNT }, (_, index) =>
-    token(`color-series-${String(index + 1)}`),
+    readToken(`color-series-${String(index + 1)}`),
   );
-  const ramp = (name: HeatmapRamp): string[] =>
-    Array.from({ length: HEATMAP_STEPS }, (_, step) => token(`heatmap-${name}-${String(step)}`));
+  const readRamp = (name: HeatmapRamp): string[] =>
+    Array.from({ length: HEATMAP_STEPS }, (_, step) =>
+      readToken(`heatmap-${name}-${String(step)}`),
+    );
   const heatmap: Record<HeatmapRamp, string[]> = {
-    all: ramp("all"),
-    obstructive: ramp("obstructive"),
-    central: ramp("central"),
-    hypopnea: ramp("hypopnea"),
-    unclassified: ramp("unclassified"),
+    all: readRamp("all"),
+    obstructive: readRamp("obstructive"),
+    central: readRamp("central"),
+    hypopnea: readRamp("hypopnea"),
+    unclassified: readRamp("unclassified"),
   };
   const axis = {
     axisLine: { show: false },
     axisTick: { show: false },
     axisLabel: { color: muted, fontSize, fontFamily },
     nameTextStyle: { color: muted, fontSize, fontFamily },
-    splitLine: { lineStyle: { color: token("color-grid"), width: 1, type: DOTTED } },
+    splitLine: { lineStyle: { color: readToken("color-grid"), width: 1, type: DOTTED } },
   };
 
   return {
@@ -79,7 +81,7 @@ function readTheme(): ChartTheme {
       animation: false,
       textStyle: { color: text, fontFamily, fontSize },
       grid: { left: 0, right: 0, top: 8, bottom: 0 },
-      line: { lineStyle: { width: pixels("chart-line-width") }, showSymbol: false },
+      line: { lineStyle: { width: readPixels("chart-line-width") }, showSymbol: false },
       categoryAxis: axis,
       valueAxis: axis,
       timeAxis: axis,
@@ -87,37 +89,37 @@ function readTheme(): ChartTheme {
       tooltip: {
         backgroundColor: page,
         borderColor: text,
-        borderWidth: pixels("rule-width"),
-        borderRadius: pixels("radius"),
-        padding: [pixels("space-4"), pixels("space-8")],
+        borderWidth: readPixels("rule-width"),
+        borderRadius: readPixels("radius"),
+        padding: [readPixels("space-4"), readPixels("space-8")],
         shadowBlur: 0,
         shadowColor: "transparent",
-        textStyle: { color: text, fontFamily, fontSize: pixels("font-size-caption") },
+        textStyle: { color: text, fontFamily, fontSize: readPixels("font-size-caption") },
         axisPointer: { lineStyle: { color: muted, width: 1, type: "solid" } },
       },
     },
     text,
     page,
-    selected: token("color-row-selected"),
+    selected: readToken("color-row-selected"),
     series,
     events: {
-      obstructive: token("color-event-obstructive"),
-      central: token("color-event-central"),
-      hypopnea: token("color-event-hypopnea"),
-      unclassified: token("color-event-unclassified"),
+      obstructive: readToken("color-event-obstructive"),
+      central: readToken("color-event-central"),
+      hypopnea: readToken("color-event-hypopnea"),
+      unclassified: readToken("color-event-unclassified"),
     },
     heatmap,
-    marker: { line: token("color-marker-line"), glyph: token("color-marker-glyph") },
+    marker: { line: readToken("color-marker-line"), glyph: readToken("color-marker-glyph") },
   };
 }
 
 const DARK = "(prefers-color-scheme: dark)";
 // Holds the theme for the scheme it was read in. A scheme change while no chart is mounted leaves
-// it stale, so `snapshot` compares the scheme before using it.
+// it stale, so `getSnapshot` compares the scheme before using it.
 let cached: { dark: boolean; theme: ChartTheme } | null = null;
 
 /** Returns the theme for the current color scheme, and reads the tokens when the scheme changed. */
-function snapshot(): ChartTheme {
+function getSnapshot(): ChartTheme {
   const { matches } = matchMedia(DARK);
 
   if (cached?.dark !== matches) {
@@ -142,5 +144,5 @@ function subscribe(onChange: () => void): () => void {
  * changes.
  */
 export function useChartTheme(): ChartTheme {
-  return useSyncExternalStore(subscribe, snapshot);
+  return useSyncExternalStore(subscribe, getSnapshot);
 }

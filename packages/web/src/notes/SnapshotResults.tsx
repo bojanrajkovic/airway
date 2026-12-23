@@ -5,7 +5,7 @@ import { formatNumber } from "../lib/format.ts";
 import { ResultsSection } from "../ui/ResultsSection.tsx";
 import { ResultTable } from "../ui/ResultTable.tsx";
 import { TableCharts } from "../ui/TableCharts.tsx";
-import { snapshotTable } from "./snapshot.ts";
+import { buildSnapshotTable } from "./snapshot.ts";
 
 /**
  * Resolves to a finding's snapshot (as `findings.get` returns it), whether the snapshot is outdated, and the settings changes and notes that its charts mark. `outdated` is true
@@ -18,9 +18,9 @@ type SnapshotResultsProps = { snapshot: Snapshot; outdated: boolean; markers: Ma
  *
  * - a header line that says when the snapshot's query ran and how many rows the snapshot has;
  * - the "Outdated." banner for an outdated snapshot;
- * - one line chart per calculation, with `markers`, when `snapshotTable` returns a chart;
+ * - one line chart per calculation, with `markers`, when `buildSnapshotTable` returns a chart;
  * - the "Truncated." banner when the snapshot stores only the first rows of the query's result;
- * - the table, with a bar in each cell of a column on which `snapshotTable` set `barMax`.
+ * - the table, with a bar in each cell of a column on which `buildSnapshotTable` set `barMax`.
  */
 export function SnapshotResults({
   snapshot: { ranAt, result },
@@ -28,7 +28,7 @@ export function SnapshotResults({
   markers,
 }: SnapshotResultsProps): React.JSX.Element {
   const tableId = useId();
-  const { columns, rows, chart } = snapshotTable(result);
+  const { columns, rows, chart } = buildSnapshotTable(result);
   const shown = `${chart === null ? "the table shows" : "the table and the charts show"} only the first ${formatNumber(rows.length, 0)}`;
 
   return (

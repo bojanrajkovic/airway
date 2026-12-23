@@ -1,8 +1,8 @@
 // Works out the window that the waveform viewer's "Previous event" and "Next event" buttons show.
 import type { WaveformEvent } from "@airway/contract/api/waveform";
-import { eventEnd } from "./events.ts";
-import { sameRange, type TimeRange } from "./extent.ts";
-import { middleOf, rangeAround, settleWindow } from "./moveWindow.ts";
+import { getEventEnd } from "./events.ts";
+import { isSameRange, type TimeRange } from "./extent.ts";
+import { middleOf, createRangeAround, settleWindow } from "./moveWindow.ts";
 
 /** Lists the two directions in which the event buttons step through a night's events. */
 export enum Direction {
@@ -11,8 +11,8 @@ export enum Direction {
 }
 
 /** Returns the time halfway through an event, in epoch milliseconds. */
-const eventMiddle = (event: WaveformEvent): number =>
-  (event.ts.epochMilliseconds + eventEnd(event)) / 2;
+const getEventMiddle = (event: WaveformEvent): number =>
+  (event.ts.epochMilliseconds + getEventEnd(event)) / 2;
 
 /**
  * Returns `window` moved to the event before or after it, with its length unchanged, or null when
@@ -27,7 +27,7 @@ const eventMiddle = (event: WaveformEvent): number =>
  *   to whole seconds leaves the two middles a fraction of a second apart. Near the night's start
  *   or end, it also skips every event that is too close to that end for the window to center on.
  */
-export function adjacentEventWindow(
+export function getAdjacentEventWindow(
   events: readonly WaveformEvent[],
   window: TimeRange,
   extent: TimeRange,
@@ -40,14 +40,14 @@ export function adjacentEventWindow(
   let nearest: { distance: number; target: TimeRange } | null = null;
 
   for (const event of events) {
-    const distance = (eventMiddle(event) - middle) * sign;
+    const distance = (getEventMiddle(event) - middle) * sign;
 
     if (distance > 0 && (nearest === null || distance < nearest.distance)) {
       // `settleWindow` rounds the window to whole seconds and moves it inside `extent`, so
       // `target` equals the window that the page writes to its address.
-      const target = settleWindow(rangeAround(eventMiddle(event), length), extent);
+      const target = settleWindow(createRangeAround(getEventMiddle(event), length), extent);
 
-      if (!sameRange(target, window)) {
+      if (!isSameRange(target, window)) {
         nearest = { distance, target };
       }
     }

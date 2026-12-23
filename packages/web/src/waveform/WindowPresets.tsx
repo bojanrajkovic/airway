@@ -1,7 +1,7 @@
 import { ToggleButton } from "../ui/aria/ToggleButton.tsx";
 import { ToggleButtonGroup } from "../ui/aria/ToggleButtonGroup.tsx";
 import type { TimeRange } from "./extent.ts";
-import { presetWindow, selectedPreset, WindowPreset } from "./presetWindow.ts";
+import { getPresetWindow, findSelectedPreset, WindowPreset } from "./presetWindow.ts";
 
 const LABELS: Record<WindowPreset, string> = {
   [WindowPreset.OneMinute]: "1 min",
@@ -29,8 +29,8 @@ type WindowPresetsProps = {
 
 /**
  * Renders a button for each preset: "1 min", "5 min", "30 min", "Session", and "Night".
- * `presetWindow` returns the stretch that a pressed button shows, and `selectedPreset` returns the
- * button that shows as selected. On a night without sessions, "Session" is disabled.
+ * `getPresetWindow` returns the stretch that a pressed button shows, and `findSelectedPreset`
+ * returns the button that shows as selected. On a night without sessions, "Session" is disabled.
  */
 export function WindowPresets({
   range,
@@ -38,7 +38,7 @@ export function WindowPresets({
   sessions,
   onMove,
 }: WindowPresetsProps): React.JSX.Element {
-  const selected = selectedPreset(range, extent, sessions);
+  const selected = findSelectedPreset(range, extent, sessions);
 
   return (
     <ToggleButtonGroup
@@ -49,7 +49,7 @@ export function WindowPresets({
         // When the reader presses the selected preset, the group reports an empty selection, and
         // the stretch stays as it is.
         if (pressed !== undefined) {
-          onMove(presetWindow(pressed, range, extent, sessions));
+          onMove(getPresetWindow(pressed, range, extent, sessions));
         }
       }}
       selectedKeys={selected === null ? [] : [selected]}

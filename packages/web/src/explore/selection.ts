@@ -16,5 +16,5 @@ export const pickBucket = (x: ChartPick["x"]): Bucket =>
   typeof x === "number" ? Temporal.Instant.fromEpochMilliseconds(x) : Temporal.PlainDate.from(x);
 
 /** Converts a bucket to a chart pick's x value. */
-export const bucketX = (bucket: Bucket): ChartPick["x"] =>
+export const toBucketX = (bucket: Bucket): ChartPick["x"] =>
   bucket instanceof Temporal.Instant ? bucket.epochMilliseconds : bucket.toString();

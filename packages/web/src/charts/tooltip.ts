@@ -1,7 +1,7 @@
 import { SummaryStep } from "@airway/contract/api/summary";
 import type { ColumnUnit } from "@airway/contract/registry/units";
-import { formatMeasure, shortNightLabel } from "../lib/format.ts";
-import { axisTitle, type TimeAxis } from "./axes.ts";
+import { formatMeasure, formatShortNightLabel } from "../lib/format.ts";
+import { formatAxisTitle, type TimeAxis } from "./axes.ts";
 import styles from "./Chart.module.css";
 import type { Series } from "./Chart.tsx";
 import { echarts, type TooltipParams } from "./echarts.ts";
@@ -31,7 +31,7 @@ const SWATCH_CLASSES: Record<Swatch, string> = {
 };
 
 /** Returns the inline SVG of a marker's shape. */
-function markerSvg(kind: Marker["kind"]): string {
+function renderMarkerSvg(kind: Marker["kind"]): string {
   const path = `<path d="${MARKER_PATHS[kind]}"/>`;
 
   return `<svg class="${styles.marker}" viewBox="0 0 10 10" aria-hidden="true">${path}</svg>`;
@@ -41,11 +41,11 @@ function markerSvg(kind: Marker["kind"]): string {
  * Returns a tooltip's markup: an escaped `title`, then `rows`, each with an escaped label and
  * value.
  */
-export function tooltipHtml(title: string, rows: Row[]): string {
+export function renderTooltipHtml(title: string, rows: Row[]): string {
   const lines = rows.map(({ label, value, marker, swatch }) => {
     const square = swatch === undefined ? "" : `<span class="${SWATCH_CLASSES[swatch]}"></span>`;
     const labelHtml = `<span class="${styles.label}">${square}${encodeHTML(label)}</span>`;
-    const shape = marker === null ? "" : markerSvg(marker);
+    const shape = marker === null ? "" : renderMarkerSvg(marker);
 
     return `<div class="${styles.row}">${labelHtml}<span>${shape}${encodeHTML(value)}</span></div>`;
   });
@@ -61,7 +61,7 @@ export function tooltipHtml(title: string, rows: Row[]): string {
  * ECharts types don't declare the property. Returns null when the first point's `axisValue` is
  * missing.
  */
-export function hoveredX(params: unknown): string | number | null {
+export function getHoveredX(params: unknown): string | number | null {
   const first: unknown = Array.isArray(params) ? params[0] : params;
   const axisValue: unknown =
     typeof first === "object" && first !== null && "axisValue" in first ? first.axisValue : null;
@@ -70,13 +70,13 @@ export function hoveredX(params: unknown): string | number | null {
 }
 
 /** Returns the point's y value. A point on a time axis is an `[x, y]` pair. */
-function yValue(value: unknown): number | null {
+function getYValue(value: unknown): number | null {
   const y: unknown = Array.isArray(value) ? value[1] : value;
 
   return typeof y === "number" ? y : null;
 }
 
-/** Resolves to the fields of an axis tooltip point that `axisTooltip` reads. */
+/** Resolves to the fields of an axis tooltip point that `createAxisTooltip` reads. */
 type AxisPoint = Pick<
   Exclude<TooltipParams, unknown[]>,
   "seriesIndex" | "seriesName" | "dataIndex" | "value"
@@ -91,7 +91,7 @@ type AxisPoint = Pick<
  * `<img src=x>` shows as text. The markup uses classes, because the page's CSP blocks inline
  * styles.
  */
-export function axisTooltip(
+export function createAxisTooltip(
   axis: TimeAxis,
   series: Pick<Series, "unit" | "filled">[],
   markers: MarkerBucket[],
@@ -99,7 +99,7 @@ export function axisTooltip(
 ): (params: AxisPoint | AxisPoint[]) => string {
   return (params) => {
     const points = Array.isArray(params) ? params : [params];
-    const axisValue = hoveredX(params);
+    const axisValue = getHoveredX(params);
 
     if (axisValue === null) {
       return "";
@@ -113,33 +113,38 @@ export function axisTooltip(
       }
 
       return [
-        { label: seriesName ?? "", value: formatMeasure(yValue(value), line.unit), marker: null },
+        {
+          label: seriesName ?? "",
+          value: formatMeasure(getYValue(value), line.unit),
+          marker: null,
+        },
       ];
     });
     const marks = (markers.find(({ x }) => String(x) === String(axisValue))?.markers ?? []).map(
       ({ kind, night, label }): Row => ({
-        label: shortNightLabel(night),
+        label: formatShortNightLabel(night),
         value: label,
         marker: kind,
       }),
     );
 
-    return tooltipHtml(axisTitle(axis, axisValue, zone), [...rows, ...marks]);
+    return renderTooltipHtml(formatAxisTitle(axis, axisValue, zone), [...rows, ...marks]);
   };
 }
 
-/** Resolves to the fields of a tooltip point that `cellTooltip` reads. */
+/** Resolves to the fields of a tooltip point that `createCellTooltip` reads. */
 type CellPoint = Pick<Exclude<TooltipParams, unknown[]>, "seriesIndex" | "value">;
 
 /**
  * Returns the formatter for a heatmap cell's tooltip. A cell's value is `[x, night, count]`: the x
  * category, the night as an ISO date, and the count. The tooltip's title is the night, as
- * `axisTitle` formats it on a `night` axis. Each date in the title has its year when the `hour`
- * axis's nights cover more than one calendar year. The tooltip's one row shows the x category,
- * formatted by `axisTitle`, and the count, rounded to its series' unit. Like `axisTooltip`'s
- * formatter, this formatter escapes every interpolated string and styles its markup with classes.
+ * `formatAxisTitle` formats it on a `night` axis. Each date in the title has its year when the
+ * `hour` axis's nights cover more than one calendar year. The tooltip's one row shows the x
+ * category, formatted by `formatAxisTitle`, and the count, rounded to its series' unit. Like
+ * `createAxisTooltip`'s formatter, this formatter escapes every interpolated string and styles its
+ * markup with classes.
  */
-export function cellTooltip(
+export function createCellTooltip(
   axis: TimeAxis,
   units: ColumnUnit[],
   zone: string,
@@ -169,8 +174,8 @@ export function cellTooltip(
       return "";
     }
 
-    return tooltipHtml(axisTitle(nights, night, zone), [
-      { label: axisTitle(axis, x, zone), value: formatMeasure(count, unit), marker: null },
+    return renderTooltipHtml(formatAxisTitle(nights, night, zone), [
+      { label: formatAxisTitle(axis, x, zone), value: formatMeasure(count, unit), marker: null },
     ]);
   };
 }

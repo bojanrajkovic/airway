@@ -1,5 +1,5 @@
 import { SummaryStep } from "@airway/contract/api/summary";
-import { zonelessX, type TimeScaleAxis } from "./axes.ts";
+import { toZonelessX, type TimeScaleAxis } from "./axes.ts";
 
 /**
  * Resolves to a settings change or a note on `night`. A chart marks it on the x axis and shows `label` in the chart's tooltip.
@@ -38,7 +38,7 @@ const NOON = Temporal.PlainTime.from("12:00");
  * Returns the first night of the `step` bucket that contains `night`. A night step returns `night`,
  * a week step returns the Monday of its ISO week, and a month step returns the 1st of its month.
  */
-export function bucketStart(night: Temporal.PlainDate, step: SummaryStep): Temporal.PlainDate {
+export function getBucketStart(night: Temporal.PlainDate, step: SummaryStep): Temporal.PlainDate {
   switch (step) {
     case SummaryStep.Night:
       return night;
@@ -53,7 +53,7 @@ export function bucketStart(night: Temporal.PlainDate, step: SummaryStep): Tempo
  * Groups `markers` by the `step` bucket that contains their night, in the order of `buckets`, and
  * sorts each group by night. It leaves out the markers whose bucket isn't in `buckets`.
  */
-export function markerBuckets(
+export function groupMarkersByBucket(
   markers: Marker[],
   step: SummaryStep,
   buckets: Temporal.PlainDate[],
@@ -61,7 +61,7 @@ export function markerBuckets(
   const sorted = markers.toSorted((a, b) => Temporal.PlainDate.compare(a.night, b.night));
 
   return buckets.flatMap((bucket) => {
-    const inBucket = sorted.filter(({ night }) => bucketStart(night, step).equals(bucket));
+    const inBucket = sorted.filter(({ night }) => getBucketStart(night, step).equals(bucket));
 
     return inBucket.length === 0 ? [] : [{ x: bucket.toString(), markers: inBucket }];
   });
@@ -79,40 +79,44 @@ type XRange = [from: number, to: number];
  * 12:00. On a `date` axis, the marker goes on the first night of the `step` bucket that contains
  * the night. `step` defaults to `SummaryStep.Night`, because a `date` axis without a step has one point per night.
  */
-export function nightRange(
+export function createNightRange(
   axis: TimeScaleAxis,
   zone: string,
 ): (night: Temporal.PlainDate) => XRange {
   switch (axis.kind) {
     case "instant": {
-      const noon = (night: Temporal.PlainDate): number =>
+      const toNoon = (night: Temporal.PlainDate): number =>
         night.toZonedDateTime({ timeZone: zone, plainTime: NOON }).epochMilliseconds;
 
-      return (night) => [noon(night), noon(night.add({ days: 1 }))];
+      return (night) => [toNoon(night), toNoon(night.add({ days: 1 }))];
     }
 
     case "wall": {
-      const noon = (night: Temporal.PlainDate): number => zonelessX(night.toPlainDateTime(NOON));
+      const toNoon = (night: Temporal.PlainDate): number =>
+        toZonelessX(night.toPlainDateTime(NOON));
 
-      return (night) => [noon(night), noon(night.add({ days: 1 }))];
+      return (night) => [toNoon(night), toNoon(night.add({ days: 1 }))];
     }
 
     case "date": {
       const { step = SummaryStep.Night } = axis;
 
       return (night) => {
-        const start = bucketStart(night, step);
+        const start = getBucketStart(night, step);
 
-        return [zonelessX(start), zonelessX(start.add({ days: 1 }))];
+        return [toZonelessX(start), toZonelessX(start.add({ days: 1 }))];
       };
     }
   }
 }
 
 /**
- * Groups `markers` by the x value on a time scale axis where `Chart` draws them, and returns the groups in x order. Each marker goes on the earliest of `times` in `range(marker.night)`, and `timeMarkers` leaves out a marker whose range has no data. `times` lists the x value of each point that has data, in epoch milliseconds.
+ * Groups `markers` by the x value on a time scale axis where `Chart` draws them, and returns the
+ * groups in x order. Each marker goes on the earliest of `times` in `range(marker.night)`, and
+ * `groupMarkersByTime` leaves out a marker whose range has no data. `times` lists the x value of
+ * each point that has data, in epoch milliseconds.
  */
-export function timeMarkers(
+export function groupMarkersByTime(
   markers: Marker[],
   times: number[],
   range: (night: Temporal.PlainDate) => XRange,

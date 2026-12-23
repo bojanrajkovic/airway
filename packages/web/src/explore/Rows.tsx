@@ -6,8 +6,8 @@ import { formatSeconds } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { Button } from "../ui/aria/Button.tsx";
 import { ResultTable } from "../ui/ResultTable.tsx";
-import { breakdownLabel, bucketLabel, groupLabel } from "./labels.ts";
-import { rowColumns, rowLink } from "./rows.ts";
+import { formatBreakdownLabel, formatBucketLabel, formatGroupLabel } from "./labels.ts";
+import { buildRowColumns, buildRowLink } from "./rows.ts";
 import styles from "./Rows.module.css";
 import type { Selection } from "./selection.ts";
 
@@ -31,7 +31,7 @@ export function Rows({ spec, result, selection, rows }: RowsProps): React.JSX.El
   const zone = useHomeZone();
   const id = useId();
   const [showAll, setShowAll] = useState(false);
-  const columns = rowColumns(
+  const columns = buildRowColumns(
     rows.columns,
     spec,
     rows.rows.map(({ values }) => values),
@@ -44,10 +44,10 @@ export function Rows({ spec, result, selection, rows }: RowsProps): React.JSX.El
     <section aria-labelledby={`${id}-title`} className={styles.rows}>
       <div>
         <h2 className={styles.title} id={`${id}-title`}>
-          {bucketLabel(selection.bucket, result, zone)}
+          {formatBucketLabel(selection.bucket, result, zone)}
         </h2>
         <p className={styles.summary}>
-          {groupLabel(selection.group, breakdowns, zone)} ·{" "}
+          {formatGroupLabel(selection.group, breakdowns, zone)} ·{" "}
           {rows.truncated
             ? `first ${String(count)} rows`
             : `${String(count)} ${count === 1 ? "row" : "rows"}`}
@@ -71,10 +71,10 @@ export function Rows({ spec, result, selection, rows }: RowsProps): React.JSX.El
                 return formatSeconds(value, zone, false);
               }
 
-              return typeof value === "string" ? breakdownLabel(value, column, zone) : value;
+              return typeof value === "string" ? formatBreakdownLabel(value, column, zone) : value;
             }),
             lead: null,
-            href: rowLink(row, zone),
+            href: buildRowLink(row, zone),
           }))}
         />
       )}

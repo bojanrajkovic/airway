@@ -1,13 +1,13 @@
-import { instantOption } from "../charts/axes.ts";
+import { buildInstantOption } from "../charts/axes.ts";
 import { echarts, type ChartOption, type CustomSeries } from "../charts/echarts.ts";
 import { EVENT_COLORS, type ChartTheme } from "../charts/theme.ts";
-import { bandLabel, bandSpan } from "./eventBand.ts";
-import { eventEnd } from "./events.ts";
+import { fitBandLabel, getBandSpan } from "./eventBand.ts";
+import { getEventEnd } from "./events.ts";
 import type { TimeRange } from "./extent.ts";
-import { laneLabel, laneRange, LANES } from "./lanes.ts";
+import { formatLaneLabel, getLaneRange, LANES } from "./lanes.ts";
 import type { WaveformData } from "./model.ts";
-import { lanePoints } from "./points.ts";
-import { waveformTooltip } from "./tooltip.ts";
+import { toLanePoints } from "./points.ts";
+import { createWaveformTooltip } from "./tooltip.ts";
 
 const MAX_TICKS = 6;
 // Every size is in pixels. The event band is at the chart's top. A lane's label is above its plot,
@@ -25,7 +25,7 @@ const BAND = LANES.length;
  * Returns the distance from the chart's top to the top of each lane's plot, in lane order. A lane's
  * plot is `weight * rowHeight` pixels tall.
  */
-function plotTops(rowHeight: number): number[] {
+function getPlotTops(rowHeight: number): number[] {
   let top = BAND_HEIGHT + BAND_GAP;
 
   return LANES.map(({ weight }) => {
@@ -37,8 +37,8 @@ function plotTops(rowHeight: number): number[] {
   });
 }
 
-/** Returns the height in pixels of the chart that `lanesOption` describes for `rowHeight`. */
-export function waveformHeight(rowHeight: number): number {
+/** Returns the height in pixels of the chart that `buildLanesOption` describes for `rowHeight`. */
+export function getWaveformHeight(rowHeight: number): number {
   return (
     BAND_HEIGHT +
     BAND_GAP +
@@ -57,12 +57,12 @@ export function waveformHeight(rowHeight: number): number {
  *   above the plot. ECharts skips the grid lines at the axis's two ends.
  * - Each lane has an empty line in `color`, and its plot is `weight * rowHeight` pixels tall.
  *
- * The chart merges two options into this option. The option from `signalsOption` sets the band's
- * events, the y axes' ranges and names, and the lines' points. The option from `timeOption` sets
- * the time axes' range.
+ * The chart merges two options into this option. The option from `buildSignalsOption` sets the
+ * band's events, the y axes' ranges and names, and the lines' points. The option from
+ * `buildTimeOption` sets the time axes' range.
  */
-export function lanesOption(color: string, rowHeight: number): ChartOption {
-  const tops = plotTops(rowHeight);
+export function buildLanesOption(color: string, rowHeight: number): ChartOption {
+  const tops = getPlotTops(rowHeight);
   const last = LANES.length - 1;
 
   return {
@@ -138,13 +138,13 @@ type BandTheme = Pick<ChartTheme, "text" | "page" | "events">;
  *
  * - The rectangle is in the event type's color from `theme.events`, or in `theme.text` for a type
  *   without a color.
- * - `bandSpan` returns the rectangle's left edge and width.
- * - `bandLabel` returns the label inside the rectangle. The label is in `theme.page`.
+ * - `getBandSpan` returns the rectangle's left edge and width.
+ * - `fitBandLabel` returns the label inside the rectangle. The label is in `theme.page`.
  *
  * The band is a series in the lanes' chart, so the tooltip's line crosses it and the reader can
  * zoom and pan over it.
  */
-function bandSeries(events: WaveformData["events"], theme: BandTheme): CustomSeries {
+function buildBandSeries(events: WaveformData["events"], theme: BandTheme): CustomSeries {
   return {
     type: "custom",
     xAxisIndex: BAND,
@@ -155,13 +155,13 @@ function bandSeries(events: WaveformData["events"], theme: BandTheme): CustomSer
     // band, a tooltip that included the events would show the start of the nearest event, not the
     // hovered time.
     tooltip: { show: false },
-    data: events.map((event) => [event.ts.epochMilliseconds, eventEnd(event)]),
+    data: events.map((event) => [event.ts.epochMilliseconds, getEventEnd(event)]),
     renderItem: ({ dataIndex }, api) => {
       const type = events[dataIndex]?.type ?? "";
       const [start = 0] = api.coord([api.value(0), 0]);
       const [end = 0] = api.coord([api.value(1), 0]);
       // Every grid is as wide as the chart.
-      const { x, width } = bandSpan(start, end, api.getWidth());
+      const { x, width } = getBandSpan(start, end, api.getWidth());
       const color = EVENT_COLORS[type];
       const font = api.font({});
 
@@ -172,7 +172,7 @@ function bandSeries(events: WaveformData["events"], theme: BandTheme): CustomSer
         textContent: {
           type: "text",
           style: {
-            text: bandLabel(type, width, (text) => echarts.format.getTextRect(text, font).width),
+            text: fitBandLabel(type, width, (text) => echarts.format.getTextRect(text, font).width),
             fill: theme.page,
             font,
           },
@@ -186,32 +186,33 @@ function bandSeries(events: WaveformData["events"], theme: BandTheme): CustomSer
 /**
  * Returns the part of the chart's option that depends on a window's signals and events:
  *
- * - A lane's y axis covers the range that `laneRange` returns, and it labels that range's two
+ * - A lane's y axis covers the range that `getLaneRange` returns, and it labels that range's two
  *   ends. The flow lane also has a dotted line at zero.
  * - Each y axis's name is the lane's label, which includes the signal's unit.
- * - ECharts draws a lane's line through the points that `lanePoints` returns.
+ * - ECharts draws a lane's line through the points that `toLanePoints` returns.
  * - The event band draws the window's events in the colors from `theme`.
  *
- * The chart merges this part into the option from `lanesOption` when a window's signals arrive.
+ * The chart merges this part into the option from `buildLanesOption` when a window's signals
+ * arrive.
  */
-export function signalsOption(data: WaveformData, theme: BandTheme): ChartOption {
+export function buildSignalsOption(data: WaveformData, theme: BandTheme): ChartOption {
   return {
     yAxis: LANES.map((lane) => {
       const { unit, pieces } = data.signals[lane.signal];
-      const { min, max } = laneRange(lane, pieces);
+      const { min, max } = getLaneRange(lane, pieces);
 
       return {
         min,
         max,
         // A symmetric lane has a third grid line at zero.
         interval: lane.symmetric ? max : max - min,
-        name: laneLabel(lane, unit),
+        name: formatLaneLabel(lane, unit),
         axisLabel: { customValues: [min, max] },
       };
     }),
     series: [
-      ...LANES.map(({ signal }) => ({ data: lanePoints(data.signals[signal].pieces) })),
-      bandSeries(data.events, theme),
+      ...LANES.map(({ signal }) => ({ data: toLanePoints(data.signals[signal].pieces) })),
+      buildBandSeries(data.events, theme),
     ],
   };
 }
@@ -221,15 +222,15 @@ export function signalsOption(data: WaveformData, theme: BandTheme): ChartOption
  *
  * - The band's time axis and every lane's time axis run from `range.from` to `range.to`, with
  *   their ticks on round times in `zone`.
- * - The tooltip uses the formatter that `waveformTooltip` returns for `range`.
+ * - The tooltip uses the formatter that `createWaveformTooltip` returns for `range`.
  *
- * The chart merges this part into the option from `lanesOption` each time the stretch changes.
+ * The chart merges this part into the option from `buildLanesOption` each time the stretch changes.
  */
-export function timeOption(data: WaveformData, range: TimeRange, zone: string): ChartOption {
-  const time = instantOption(range, zone, MAX_TICKS);
+export function buildTimeOption(data: WaveformData, range: TimeRange, zone: string): ChartOption {
+  const time = buildInstantOption(range, zone, MAX_TICKS);
 
   return {
-    tooltip: { formatter: waveformTooltip(data, range, zone) },
+    tooltip: { formatter: createWaveformTooltip(data, range, zone) },
     xAxis: Array.from({ length: BAND + 1 }, () => time),
   };
 }

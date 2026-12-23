@@ -1,17 +1,17 @@
 import { SummaryStep } from "@airway/contract/api/summary";
 import { describe, expect, it } from "vitest";
-import { zonelessX } from "../../src/charts/axes.ts";
+import { toZonelessX } from "../../src/charts/axes.ts";
 import {
-  bucketStart,
-  markerBuckets,
-  nightRange,
-  timeMarkers,
+  getBucketStart,
+  groupMarkersByBucket,
+  createNightRange,
+  groupMarkersByTime,
   type Marker,
 } from "../../src/charts/markers.ts";
 
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 
-describe("bucketStart", () => {
+describe("getBucketStart", () => {
   it.each([
     [SummaryStep.Night, "2026-11-25", "2026-11-25"],
     [SummaryStep.Week, "2026-11-23", "2026-11-23"],
@@ -19,11 +19,11 @@ describe("bucketStart", () => {
     [SummaryStep.Month, "2026-11-01", "2026-11-01"],
     [SummaryStep.Month, "2026-11-30", "2026-11-01"],
   ])("puts a %s step's night %s in the bucket that starts on %s", (step, night, start) => {
-    expect(bucketStart(date(night), step).toString()).toBe(start);
+    expect(getBucketStart(date(night), step).toString()).toBe(start);
   });
 });
 
-describe("markerBuckets", () => {
+describe("groupMarkersByBucket", () => {
   const note = (night: string, label: string): Marker => ({
     kind: "note",
     night: date(night),
@@ -43,7 +43,7 @@ describe("markerBuckets", () => {
       settings("2026-11-23", "Ramp off"),
     ];
 
-    expect(markerBuckets(markers, SummaryStep.Week, buckets)).toEqual([
+    expect(groupMarkersByBucket(markers, SummaryStep.Week, buckets)).toEqual([
       { x: "2026-11-16", markers: [markers[1]] },
       { x: "2026-11-23", markers: [markers[2], markers[0]] },
     ]);
@@ -52,13 +52,15 @@ describe("markerBuckets", () => {
   it("leaves out markers whose bucket isn't on the axis", () => {
     const buckets = ["2026-10-01", "2026-11-01"].map(date);
 
-    expect(markerBuckets([note("2026-12-02", "Alex")], SummaryStep.Month, buckets)).toEqual([]);
+    expect(groupMarkersByBucket([note("2026-12-02", "Alex")], SummaryStep.Month, buckets)).toEqual(
+      [],
+    );
   });
 });
 
-describe("timeMarkers", () => {
+describe("groupMarkersByTime", () => {
   const ZONE = "America/New_York";
-  const INSTANT = nightRange(
+  const INSTANT = createNightRange(
     {
       kind: "instant",
       from: Temporal.Instant.from("2026-10-01T00:00Z"),
@@ -78,7 +80,7 @@ describe("timeMarkers", () => {
     const times = [ms("2026-11-24T16:45Z"), ms("2026-11-24T17:00Z"), ms("2026-11-24T03:15Z")];
     const markers = [note("2026-11-24", "Robin had a cold"), note("2026-11-23", "New cushion")];
 
-    expect(timeMarkers(markers, times, INSTANT)).toEqual([
+    expect(groupMarkersByTime(markers, times, INSTANT)).toEqual([
       { x: ms("2026-11-24T03:15Z"), markers: [markers[1]] },
       { x: ms("2026-11-24T17:00Z"), markers: [markers[0]] },
     ]);
@@ -89,7 +91,7 @@ describe("timeMarkers", () => {
     const times = [ms("2026-11-01T16:30Z")];
     const markers = [note("2026-10-31", "Alex"), note("2026-11-01", "Sam")];
 
-    expect(timeMarkers(markers, times, INSTANT)).toEqual([
+    expect(groupMarkersByTime(markers, times, INSTANT)).toEqual([
       { x: ms("2026-11-01T16:30Z"), markers: [markers[0]] },
     ]);
   });
@@ -99,14 +101,14 @@ describe("timeMarkers", () => {
     const settings: Marker = { kind: "settings", night: date("2026-11-23"), label: "EPR 3 → 2" };
     const markers = [note("2026-11-23", "Alex"), settings, note("2026-11-25", "Sam")];
 
-    expect(timeMarkers(markers, times, INSTANT)).toEqual([
+    expect(groupMarkersByTime(markers, times, INSTANT)).toEqual([
       { x: ms("2026-11-24T04:00Z"), markers: [markers[0], settings] },
     ]);
   });
 
   it("puts each marker on the first wall time in its noon-to-noon night", () => {
-    const wall = (iso: string): number => zonelessX(Temporal.PlainDateTime.from(iso));
-    const range = nightRange(
+    const wall = (iso: string): number => toZonelessX(Temporal.PlainDateTime.from(iso));
+    const range = createNightRange(
       {
         kind: "wall",
         from: Temporal.PlainDateTime.from("2026-11-23T22:00"),
@@ -117,29 +119,29 @@ describe("timeMarkers", () => {
     const times = [wall("2026-11-24T11:45"), wall("2026-11-24T12:00"), wall("2026-11-23T22:00")];
     const markers = [note("2026-11-24", "Robin had a cold"), note("2026-11-23", "New cushion")];
 
-    expect(timeMarkers(markers, times, range)).toEqual([
+    expect(groupMarkersByTime(markers, times, range)).toEqual([
       { x: wall("2026-11-23T22:00"), markers: [markers[1]] },
       { x: wall("2026-11-24T12:00"), markers: [markers[0]] },
     ]);
   });
 
   it("puts each marker on its own date on a date axis", () => {
-    const day = (iso: string): number => zonelessX(date(iso));
-    const range = nightRange(
+    const day = (iso: string): number => toZonelessX(date(iso));
+    const range = createNightRange(
       { kind: "date", from: date("2026-11-23"), to: date("2026-11-25") },
       ZONE,
     );
     const times = [day("2026-11-23"), day("2026-11-24"), day("2026-11-25")];
     const markers = [note("2026-11-24", "Robin had a cold"), note("2026-11-26", "New cushion")];
 
-    expect(timeMarkers(markers, times, range)).toEqual([
+    expect(groupMarkersByTime(markers, times, range)).toEqual([
       { x: day("2026-11-24"), markers: [markers[0]] },
     ]);
   });
 
   it("on a date axis with a week step, puts each marker on the week that contains its night", () => {
-    const day = (iso: string): number => zonelessX(date(iso));
-    const range = nightRange(
+    const day = (iso: string): number => toZonelessX(date(iso));
+    const range = createNightRange(
       { kind: "date", from: date("2026-11-16"), to: date("2026-11-30"), step: SummaryStep.Week },
       ZONE,
     );
@@ -147,6 +149,6 @@ describe("timeMarkers", () => {
     const times = [day("2026-11-16"), day("2026-11-23"), day("2026-11-30")];
     const markers = [note("2026-11-25", "Robin had a cold"), note("2026-11-29", "New cushion")];
 
-    expect(timeMarkers(markers, times, range)).toEqual([{ x: day("2026-11-23"), markers }]);
+    expect(groupMarkersByTime(markers, times, range)).toEqual([{ x: day("2026-11-23"), markers }]);
   });
 });

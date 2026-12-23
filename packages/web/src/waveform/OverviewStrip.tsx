@@ -1,6 +1,6 @@
 import type { WaveformOverview } from "@airway/contract/api/waveform";
 import { Slider, SliderThumb, SliderTrack } from "react-aria-components/Slider";
-import { instantTicks } from "../charts/axes.ts";
+import { pickInstantTicks } from "../charts/axes.ts";
 import { EVENT_COLORS } from "../charts/theme.ts";
 import { formatTime } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
@@ -41,7 +41,7 @@ type OverviewStripProps = {
 
 const lengthOf = ({ from, to }: TimeRange): number => to.epochMilliseconds - from.epochMilliseconds;
 
-const sessionsLabel = (count: number): string => {
+const formatSessionsLabel = (count: number): string => {
   if (count === 0) {
     return "Whole night";
   }
@@ -49,7 +49,7 @@ const sessionsLabel = (count: number): string => {
   return `Whole night · ${count === 1 ? "1 session" : `${count.toString()} sessions`}`;
 };
 
-const labelAnchor = (percent: number): "start" | "middle" | "end" => {
+const getLabelAnchor = (percent: number): "start" | "middle" | "end" => {
   if (percent < EDGE_PERCENT) {
     return "start";
   }
@@ -83,12 +83,12 @@ export function OverviewStrip({
   const middle = range.from.epochMilliseconds - extent.from.epochMilliseconds + length / 2;
   const percentAt = (instant: Temporal.Instant): number =>
     ((instant.epochMilliseconds - extent.from.epochMilliseconds) / night) * 100;
-  const percent = (value: number): string => `${value.toString()}%`;
+  const formatPercent = (value: number): string => `${value.toString()}%`;
 
   return (
     <section aria-label="Whole night" className={styles.strip}>
       <p className={styles.labels}>
-        <span>{sessionsLabel(sessions.length)}</span>
+        <span>{formatSessionsLabel(sessions.length)}</span>
         <span>
           Window {formatTime(range.from, zone)} – {formatTime(range.to, zone)}
         </span>
@@ -110,8 +110,8 @@ export function OverviewStrip({
                 className={styles.tick}
                 data-color={EVENT_COLORS[type]}
                 key={`${ts.toString()} ${type}`}
-                x1={percent(percentAt(ts))}
-                x2={percent(percentAt(ts))}
+                x1={formatPercent(percentAt(ts))}
+                x2={formatPercent(percentAt(ts))}
                 y1="0"
                 y2="9"
               />
@@ -121,8 +121,8 @@ export function OverviewStrip({
                 className={styles.session}
                 height="8"
                 key={from.toString()}
-                width={percent(percentAt(to) - percentAt(from))}
-                x={percent(percentAt(from))}
+                width={formatPercent(percentAt(to) - percentAt(from))}
+                x={formatPercent(percentAt(from))}
                 y="13"
               />
             ))}
@@ -131,17 +131,17 @@ export function OverviewStrip({
               sets through the DOM. */}
           <SliderThumb
             className={styles.window}
-            style={{ width: percent((length / night) * 100) }}
+            style={{ width: formatPercent((length / night) * 100) }}
           />
         </SliderTrack>
       </Slider>
       <svg aria-hidden="true" className={styles.times}>
-        {instantTicks(extent.from, extent.to, zone, wide ? WIDE_TICKS : NARROW_TICKS).map(
+        {pickInstantTicks(extent.from, extent.to, zone, wide ? WIDE_TICKS : NARROW_TICKS).map(
           (tick) => (
             <text
               key={tick.toString()}
-              textAnchor={labelAnchor(percentAt(tick))}
-              x={percent(percentAt(tick))}
+              textAnchor={getLabelAnchor(percentAt(tick))}
+              x={formatPercent(percentAt(tick))}
               y="10"
             >
               {formatTime(tick, zone)}

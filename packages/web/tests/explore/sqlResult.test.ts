@@ -1,7 +1,7 @@
 import type { Cell } from "@airway/contract/api/query";
 import type { SqlKind, SqlResult } from "@airway/contract/api/sql";
 import { describe, expect, it } from "vitest";
-import { sqlColumns } from "../../src/explore/sqlResult.ts";
+import { buildSqlColumns } from "../../src/explore/sqlResult.ts";
 
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 
@@ -12,9 +12,9 @@ const result = (columns: Record<string, SqlKind>, rows: Cell[][]): SqlResult => 
   truncated: false,
 });
 
-describe("sqlColumns", () => {
+describe("buildSqlColumns", () => {
   it("sets each number column's decimals to the most that any of its values needs, up to three", () => {
-    const columns = sqlColumns(
+    const columns = buildSqlColumns(
       result({ night: "date", whole: "number", tenths: "number", long: "number" }, [
         [date("2030-01-01"), 12, 0.5, 1 / 3],
         // Float arithmetic returns 0.1 + 0.2 as 0.30000000000000004, and the column still needs one decimal.
@@ -31,7 +31,7 @@ describe("sqlColumns", () => {
   });
 
   it("ignores a NaN value when it sets a column's decimals", () => {
-    const columns = sqlColumns(result({ whole: "number" }, [[12], [Number.NaN]]));
+    const columns = buildSqlColumns(result({ whole: "number" }, [[12], [Number.NaN]]));
 
     expect(columns).toEqual([
       { key: "c0", label: "whole", kind: "number", unit: { unit: "", decimals: 0 } },

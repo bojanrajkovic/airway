@@ -1,7 +1,7 @@
 import type { Cell, ResultColumn } from "@airway/contract/api/query";
 import { Granularity } from "@airway/contract/registry/define";
 import { describe, expect, it } from "vitest";
-import { rowColumns, rowLink, rowsSelection } from "../../src/explore/rows.ts";
+import { buildRowColumns, buildRowLink, buildRowsSelection } from "../../src/explore/rows.ts";
 import { querySpec } from "../support/results.ts";
 
 const ZONE = "America/New_York";
@@ -12,7 +12,7 @@ const column = (key: string, kind: ResultColumn["kind"] = "enum"): ResultColumn 
   kind,
 });
 
-describe("rowColumns", () => {
+describe("buildRowColumns", () => {
   it("puts the night, the time, and the query's columns first, then the rest in dataset order", () => {
     const columns = [
       column("night", "date"),
@@ -31,7 +31,9 @@ describe("rowColumns", () => {
       breakdowns: ["type"],
     });
 
-    expect(rowColumns(columns, spec, []).map(({ column: { label }, at }) => [label, at])).toEqual([
+    expect(
+      buildRowColumns(columns, spec, []).map(({ column: { label }, at }) => [label, at]),
+    ).toEqual([
       ["Night", 0],
       ["Time", 1],
       ["type", 3],
@@ -51,7 +53,7 @@ describe("rowColumns", () => {
       filters: [{ column: "duration", op: ">", value: 10 }],
     });
 
-    expect(rowColumns(columns, spec, []).map(({ at }) => at)).toEqual([0, 1, 2]);
+    expect(buildRowColumns(columns, spec, []).map(({ at }) => at)).toEqual([0, 1, 2]);
   });
 
   it("leaves out a breakdown column that has the same value in every row", () => {
@@ -65,7 +67,7 @@ describe("rowColumns", () => {
     });
     const night = Temporal.PlainDate.from("2026-11-24");
     const labels = (values: Cell[][]): string[] =>
-      rowColumns(columns, spec, values).map(({ column: { label } }) => label);
+      buildRowColumns(columns, spec, values).map(({ column: { label } }) => label);
 
     expect(
       labels([
@@ -77,9 +79,9 @@ describe("rowColumns", () => {
   });
 });
 
-describe("rowLink", () => {
+describe("buildRowLink", () => {
   it("opens a 5-minute window centered on the row's time", () => {
-    const link = rowLink(
+    const link = buildRowLink(
       {
         night: Temporal.PlainDate.from("2026-11-24"),
         ts: Temporal.Instant.from("2026-11-25T04:00Z"),
@@ -104,7 +106,7 @@ describe("rowLink", () => {
       to: "06:32:30Z",
     },
   ])("centers the window on $hour in the fall-back night", ({ ts, from, to }) => {
-    const link = rowLink(
+    const link = buildRowLink(
       { night: Temporal.PlainDate.from("2026-10-31"), ts: Temporal.Instant.from(ts) },
       ZONE,
     );
@@ -113,17 +115,17 @@ describe("rowLink", () => {
   });
 
   it("opens a row without a time from noon to noon in the home zone", () => {
-    expect(rowLink({ night: Temporal.PlainDate.from("2026-11-24"), ts: null }, ZONE)).toBe(
+    expect(buildRowLink({ night: Temporal.PlainDate.from("2026-11-24"), ts: null }, ZONE)).toBe(
       "/waveform/2026-11-24/2026-11-24T17:00:00Z/2026-11-25T17:00:00Z",
     );
     // The fall-back night runs 25 hours.
-    expect(rowLink({ night: Temporal.PlainDate.from("2026-10-31"), ts: null }, ZONE)).toBe(
+    expect(buildRowLink({ night: Temporal.PlainDate.from("2026-10-31"), ts: null }, ZONE)).toBe(
       "/waveform/2026-10-31/2026-10-31T16:00:00Z/2026-11-01T17:00:00Z",
     );
   });
 });
 
-describe("rowsSelection", () => {
+describe("buildRowsSelection", () => {
   const spec = querySpec({
     v: 1,
     dataset: "events",
@@ -143,7 +145,7 @@ describe("rowsSelection", () => {
   it("asks for the result's nights and step, the group's breakdowns, and the bucket", () => {
     const bucket = Temporal.PlainDate.from("2026-11-02");
 
-    expect(rowsSelection(spec, result, { group, bucket })).toEqual({
+    expect(buildRowsSelection(spec, result, { group, bucket })).toEqual({
       spec: {
         ...spec,
         nights: { from: "2026-10-26", to: "2026-11-24" },
@@ -155,6 +157,6 @@ describe("rowsSelection", () => {
   });
 
   it("leaves out the bucket for a selected table row", () => {
-    expect(rowsSelection(spec, result, { group, bucket: null })).not.toHaveProperty("bucket");
+    expect(buildRowsSelection(spec, result, { group, bucket: null })).not.toHaveProperty("bucket");
   });
 });

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { allGroupsSpec } from "../../src/explore/queries.ts";
+import { toAllGroupsSpec } from "../../src/explore/queries.ts";
 import { querySpec } from "../support/results.ts";
 
-describe("allGroupsSpec", () => {
+describe("toAllGroupsSpec", () => {
   const spec = querySpec({
     v: 1,
     dataset: "events",
@@ -17,14 +17,14 @@ describe("allGroupsSpec", () => {
   });
 
   it("drops the breakdowns, havings, orders, and step", () => {
-    const total = allGroupsSpec(spec);
+    const total = toAllGroupsSpec(spec);
 
     expect(total).toMatchObject({ breakdowns: [], havings: [], orders: [] });
     expect(total).not.toHaveProperty("granularity");
   });
 
   it("keeps the nights, filters, calculations, and limit", () => {
-    const { nights, filters, calculations, limit } = allGroupsSpec(spec);
+    const { nights, filters, calculations, limit } = toAllGroupsSpec(spec);
 
     expect({ nights, filters, calculations, limit }).toEqual({
       nights: spec.nights,

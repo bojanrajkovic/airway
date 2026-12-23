@@ -8,14 +8,14 @@ const DOT_SIZE = 5;
  * Returns `cell` when it's a finite number, and null for any other value. A chart can't place NaN
  * or an infinite value, so its line breaks there.
  */
-export const numberOrNull = (cell: unknown): number | null =>
+export const toNumberOrNull = (cell: unknown): number | null =>
   typeof cell === "number" && Number.isFinite(cell) ? cell : null;
 
 /**
  * Returns, for each value, whether it's present and both of its neighbors are null or missing. A
- * line needs two points, so `lineSeries` draws each of these values as a dot.
+ * line needs two points, so `buildLineSeries` draws each of these values as a dot.
  */
-export function lonePoints(values: (number | null)[]): boolean[] {
+export function findLonePoints(values: (number | null)[]): boolean[] {
   return values.map(
     (value, index) =>
       value !== null &&
@@ -27,9 +27,9 @@ export function lonePoints(values: (number | null)[]): boolean[] {
 /**
  * Resolves to one line of a result's chart. `data` has a value per category on a night axis, or
  * `[epochMilliseconds, value]` pairs on a time axis. `unit` is the unit that the tooltip shows.
- * `filled` contains the indexes of `data` where `chartSeries` filled a missing bucket with 0. The
- * tooltip skips those indexes. With a breakdown by night, for example, each group has a row on one
- * night only, so a night's tooltip lists only that night's group.
+ * `filled` contains the indexes of `data` where `buildChartSeries` filled a missing bucket with 0.
+ * The tooltip skips those indexes. With a breakdown by night, for example, each group has a row on
+ * one night only, so a night's tooltip lists only that night's group.
  */
 type Line = {
   name: string;
@@ -44,8 +44,8 @@ type Line = {
  * Returns the ECharts series that draws `line`. The line breaks at a null value, and a point with
  * no value on either side renders as a dot.
  */
-export function lineSeries({ name, unit, data, color, dashed, filled }: Line): Series {
-  const lone = lonePoints(data.map((point) => (Array.isArray(point) ? point[1] : point)));
+export function buildLineSeries({ name, unit, data, color, dashed, filled }: Line): Series {
+  const lone = findLonePoints(data.map((point) => (Array.isArray(point) ? point[1] : point)));
 
   return {
     type: "line",
@@ -87,7 +87,7 @@ const TOPS = [1, 2, 4, 5, 6, 8, 10];
  * height. When a value is below 0, the axis can't start at 0, so the function returns an axis that
  * ECharts fits to the values. When no line has a value, it returns an axis from 0 to 1.
  */
-export function yAxis(lines: readonly Pick<Line, "data">[]): YAxis {
+export function buildYAxis(lines: readonly Pick<Line, "data">[]): YAxis {
   const values = lines
     .flatMap(({ data }) => data.map((point) => (Array.isArray(point) ? point[1] : point)))
     .filter((value) => value !== null);

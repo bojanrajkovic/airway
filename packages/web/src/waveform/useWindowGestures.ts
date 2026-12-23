@@ -1,7 +1,7 @@
 import { useGesture } from "@use-gesture/react";
 import { useEffect, useRef } from "react";
 import type { TimeRange } from "./extent.ts";
-import { instantAt, panWindow, wheelWindow, zoomWindow } from "./moveWindow.ts";
+import { instantAt, panWindow, moveWindowByWheel, zoomWindow } from "./moveWindow.ts";
 
 // A pinch zooms the window that the lanes showed when the pinch started, around the time that was
 // then between the two fingers.
@@ -11,7 +11,7 @@ type PinchStart = { window: TimeRange; anchor: Temporal.Instant };
  * Moves the waveform viewer's window with the gestures on one element. Returns the ref to attach
  * to that element, which must be as wide as the lanes' time axis.
  *
- * - The wheel zooms and pans as `wheelWindow` describes. The page doesn't scroll while the
+ * - The wheel zooms and pans as `moveWindowByWheel` describes. The page doesn't scroll while the
  *   pointer is over the element.
  * - A pinch with two fingers zooms around the time between them.
  * - A horizontal drag with one finger pans. The hook ignores a mouse drag, because a mouse drag
@@ -40,16 +40,17 @@ export function useWindowGestures(
     onMove(next);
   };
 
-  const bounds = (): DOMRect => target.current?.getBoundingClientRect() ?? new DOMRect(0, 0, 1, 1);
+  const getBounds = (): DOMRect =>
+    target.current?.getBoundingClientRect() ?? new DOMRect(0, 0, 1, 1);
 
   useGesture(
     {
       onWheel: ({ event, delta: [dx, dy] }) => {
-        const { left, width } = bounds();
+        const { left, width } = getBounds();
 
         event.preventDefault();
         move(
-          wheelWindow(
+          moveWindowByWheel(
             latest.current,
             {
               dx,
@@ -70,11 +71,11 @@ export function useWindowGestures(
           const { from, to } = latest.current;
           const length = to.epochMilliseconds - from.epochMilliseconds;
 
-          move(panWindow(latest.current, (-dx / bounds().width) * length, extent));
+          move(panWindow(latest.current, (-dx / getBounds().width) * length, extent));
         }
       },
       onPinch: ({ origin: [x], movement: [scale], first, memo }): PinchStart => {
-        const { left, width } = bounds();
+        const { left, width } = getBounds();
         const start: PinchStart =
           first || memo === undefined
             ? { window: latest.current, anchor: instantAt(latest.current, (x - left) / width) }

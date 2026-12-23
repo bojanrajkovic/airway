@@ -1,4 +1,4 @@
-import { httpStatus } from "../api/errors.ts";
+import { getHttpStatus } from "../api/errors.ts";
 import type { Api } from "../api/trpc.ts";
 
 // The page fetches a result again once its cached copy is a minute old.
@@ -9,11 +9,11 @@ const PRECONDITION_FAILED = 412;
 
 /**
  * Returns query options for the waveform viewer. The route's loader and the page both call
- * `waveformQueries`, so they share cache keys. `night(night)` fetches the night's sessions,
+ * `createWaveformQueries`, so they share cache keys. `night(night)` fetches the night's sessions,
  * recordings, and events.
  */
 // oxlint-disable-next-line typescript/explicit-function-return-type -- tRPC infers each query's options type
-export function waveformQueries(trpc: Api["trpc"]) {
+export function createWaveformQueries(trpc: Api["trpc"]) {
   return {
     night: (night: Temporal.PlainDate) => trpc.waveform.night.queryOptions({ night }, STALE),
   };
@@ -24,8 +24,8 @@ export function waveformQueries(trpc: Api["trpc"]) {
  * returns a fixed sentence about the changed recording file. For any other failure, it returns
  * the error's message.
  */
-export function signalsErrorText(error: unknown): string {
-  if (httpStatus(error) === PRECONDITION_FAILED) {
+export function formatSignalsErrorText(error: unknown): string {
+  if (getHttpStatus(error) === PRECONDITION_FAILED) {
     return "A recording file changed after airway imported it. The next import reads it again.";
   }
 

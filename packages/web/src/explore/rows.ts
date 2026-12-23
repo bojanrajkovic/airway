@@ -15,7 +15,7 @@ const LABELS: Partial<Record<string, string>> = { night: "Night", ts: "Time" };
  * each row's values. The function leaves out a breakdown column that has the same value in every
  * row, because the panel's heading already shows the selected group.
  */
-export function rowColumns(
+export function buildRowColumns(
   columns: ResultColumn[],
   spec: QuerySpec,
   values: readonly Cell[][],
@@ -29,13 +29,13 @@ export function rowColumns(
     ),
     ...spec.filters.map(({ column }) => column),
   ];
-  const rank = ({ column: { key } }: RowColumn): number => {
+  const getRank = ({ column: { key } }: RowColumn): number => {
     const index = first.indexOf(key);
 
     return index === -1 ? first.length : index;
   };
 
-  const repeats = ({ column: { key }, at }: RowColumn): boolean =>
+  const isRepeat = ({ column: { key }, at }: RowColumn): boolean =>
     spec.breakdowns.includes(key) &&
     LABELS[key] === undefined &&
     values.length > 0 &&
@@ -47,8 +47,8 @@ export function rowColumns(
 
       return { column: label === undefined ? column : { ...column, label }, at };
     })
-    .filter((column) => !repeats(column))
-    .toSorted((a, b) => rank(a) - rank(b));
+    .filter((column) => !isRepeat(column))
+    .toSorted((a, b) => getRank(a) - getRank(b));
 }
 
 const HALF_WINDOW = { seconds: 150 };
@@ -58,16 +58,16 @@ const NOON = Temporal.PlainTime.from("12:00");
  * Returns the waveform viewer's link for a row. The link covers 5 minutes centered on the row's
  * `ts`. When `ts` is null, it covers the night from noon to noon in `zone`.
  */
-export function rowLink(
+export function buildRowLink(
   { night, ts }: Pick<BucketRows["rows"][number], "night" | "ts">,
   zone: string,
 ): string {
-  const noon = (date: Temporal.PlainDate): Temporal.Instant =>
+  const toNoon = (date: Temporal.PlainDate): Temporal.Instant =>
     date.toZonedDateTime({ timeZone: zone, plainTime: NOON }).toInstant();
 
   return waveformLink(
     ts === null
-      ? { night, from: noon(night), to: noon(night.add({ days: 1 })) }
+      ? { night, from: toNoon(night), to: toNoon(night.add({ days: 1 })) }
       : { night, from: ts.subtract(HALF_WINDOW), to: ts.add(HALF_WINDOW) },
   );
 }
@@ -77,7 +77,7 @@ export function rowLink(
  * `auto` step with the result's, because `{"last": n}` and `auto` can pick other nights or another
  * step later.
  */
-export function rowsSelection(
+export function buildRowsSelection(
   spec: QuerySpec,
   { nights, series }: Pick<QueryResult, "nights" | "series">,
   { group, bucket }: Selection,

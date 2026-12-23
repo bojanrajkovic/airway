@@ -2,7 +2,7 @@ import type { Note } from "@airway/contract/api/procedures";
 import { useMutation } from "@tanstack/react-query";
 import type { Api } from "../api/trpc.ts";
 import { toastQueue } from "../ui/aria/Toast.tsx";
-import { notesQueries } from "./queries.ts";
+import { createNotesQueries } from "./queries.ts";
 
 /**
  * Marks every cached `notes.list` result stale, whatever its input, so the notes list and the
@@ -30,7 +30,7 @@ export function useAddNote(api: Api) {
  * without waiting for the lists to fetch again.
  */
 function storeNote(api: Api, note: Note): void {
-  api.queryClient.setQueryData(notesQueries(api.trpc).note(note.id).queryKey, note);
+  api.queryClient.setQueryData(createNotesQueries(api.trpc).note(note.id).queryKey, note);
   void invalidateNoteLists(api);
 }
 
@@ -85,7 +85,7 @@ export function useDeleteNote(api: Api, { onDeleted, onUndo }: DeleteCallbacks) 
         // renders the deleted note. If navigation fails, the handler still updates the cache and
         // shows the toast.
         await onDeleted().catch(() => undefined);
-        api.queryClient.setQueryData(notesQueries(api.trpc).note(note.id).queryKey, note);
+        api.queryClient.setQueryData(createNotesQueries(api.trpc).note(note.id).queryKey, note);
         toastQueue.add(
           {
             title: "Note deleted",

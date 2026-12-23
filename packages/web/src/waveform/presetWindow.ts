@@ -1,6 +1,6 @@
 // Works out the window that each of the waveform viewer's preset buttons shows.
-import { sameRange, type TimeRange } from "./extent.ts";
-import { middleOf, rangeAround, shiftInside } from "./moveWindow.ts";
+import { isSameRange, type TimeRange } from "./extent.ts";
+import { middleOf, createRangeAround, shiftInside } from "./moveWindow.ts";
 
 /** Lists the viewer's presets, in the order of their buttons. */
 export enum WindowPreset {
@@ -26,7 +26,7 @@ const LENGTH_MS: Record<(typeof LENGTH_PRESETS)[number], number> = {
 };
 
 /** Returns how far `ms` is from `range` in milliseconds, or 0 for a time inside the range. */
-const distance = (ms: number, { from, to }: TimeRange): number =>
+const computeDistance = (ms: number, { from, to }: TimeRange): number =>
   Math.max(from.epochMilliseconds - ms, ms - to.epochMilliseconds, 0);
 
 /**
@@ -42,7 +42,7 @@ const distance = (ms: number, { from, to }: TimeRange): number =>
  *
  * `sessions` must be in time order.
  */
-export function presetWindow(
+export function getPresetWindow(
   preset: WindowPreset,
   window: TimeRange,
   extent: TimeRange,
@@ -57,12 +57,12 @@ export function presetWindow(
   if (preset === WindowPreset.Session) {
     return sessions.reduce(
       (nearest, session) =>
-        distance(middle, session) < distance(middle, nearest) ? session : nearest,
+        computeDistance(middle, session) < computeDistance(middle, nearest) ? session : nearest,
       sessions[0] ?? window,
     );
   }
 
-  return shiftInside(rangeAround(middle, LENGTH_MS[preset]), extent);
+  return shiftInside(createRangeAround(middle, LENGTH_MS[preset]), extent);
 }
 
 /**
@@ -73,16 +73,16 @@ export function presetWindow(
  * - a fixed-length preset when the window has that preset's length
  * - null for any other window
  */
-export function selectedPreset(
+export function findSelectedPreset(
   window: TimeRange,
   extent: TimeRange,
   sessions: readonly TimeRange[],
 ): WindowPreset | null {
-  if (sameRange(window, extent)) {
+  if (isSameRange(window, extent)) {
     return WindowPreset.Night;
   }
 
-  if (sessions.some((session) => sameRange(window, session))) {
+  if (sessions.some((session) => isSameRange(window, session))) {
     return WindowPreset.Session;
   }
 

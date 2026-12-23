@@ -1,7 +1,7 @@
 import { FileKind } from "@airway/contract/derived/values";
 import { EdfFormatError } from "@airway/edf/header";
 import { describe, expect, it, vi } from "vitest";
-import { HttpError, httpStatus } from "../../src/api/errors.ts";
+import { HttpError, getHttpStatus } from "../../src/api/errors.ts";
 import { loadRecordings, readRecording } from "../../src/waveform/recordings.ts";
 import type { SignalRun } from "../../src/waveform/window.ts";
 import { RECORDING_FILES, recordingsForm, RUNS, ZONE } from "../support/recordings.ts";
@@ -66,7 +66,7 @@ describe("loadRecordings", () => {
     );
 
     expect(error).toBeInstanceOf(HttpError);
-    expect(httpStatus(error)).toBe(412);
+    expect(getHttpStatus(error)).toBe(412);
   });
 
   it("throws an error whose message includes the name of a file that it can't read", async () => {

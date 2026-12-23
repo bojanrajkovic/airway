@@ -1,6 +1,6 @@
 import { waveformLink, type WaveformOverview } from "@airway/contract/api/waveform";
 import { useEffect, useState } from "react";
-import { formatNumber, formatTimeRange, nightLabel } from "../lib/format.ts";
+import { formatNumber, formatTimeRange, formatNightLabel } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { useMediaQuery } from "../lib/useMediaQuery.ts";
 import { Button } from "../ui/aria/Button.tsx";
@@ -10,9 +10,9 @@ import { useCopyLink } from "../ui/useCopyLink.ts";
 import { AddNoteLink } from "./AddNoteLink.tsx";
 import { EventNav } from "./EventNav.tsx";
 import { EventsInView } from "./EventsInView.tsx";
-import { gapsIn, nightExtent, type TimeRange } from "./extent.ts";
+import { gapsIn, getNightExtent, type TimeRange } from "./extent.ts";
 import { OverviewStrip } from "./OverviewStrip.tsx";
-import { sessionLabel } from "./sessions.ts";
+import { formatSessionLabel } from "./sessions.ts";
 import { WaveformLanes, type WaveformLanesProps } from "./WaveformLanes.tsx";
 import styles from "./WaveformView.module.css";
 import { WindowPresets } from "./WindowPresets.tsx";
@@ -70,8 +70,8 @@ export function WaveformView({
   const [selection, setSelection] = useState<TimeRange | null>(null);
   const selected = selection !== null;
   const { night, sessions, segments } = overview;
-  const extent = nightExtent(overview);
-  const session = sessionLabel(sessions, range);
+  const extent = getNightExtent(overview);
+  const session = formatSessionLabel(sessions, range);
   const times = formatTimeRange(range.from, range.to, zone);
   const gaps = gapsIn(range, segments);
   const noteRange = selection ?? settled;
@@ -100,7 +100,7 @@ export function WaveformView({
     <>
       <div className={styles.head}>
         <div className={styles.heading}>
-          <h1>{nightLabel(night)}</h1>
+          <h1>{formatNightLabel(night)}</h1>
           <p className={styles.range}>{session === null ? times : `${session} · ${times}`}</p>
         </div>
         <div className={styles.actions}>

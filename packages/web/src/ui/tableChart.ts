@@ -1,7 +1,7 @@
 import type { Cell } from "@airway/contract/api/query";
 import type { ColumnUnit } from "@airway/contract/registry/units";
-import { zonelessX, type TimeScaleAxis } from "../charts/axes.ts";
-import { numberOrNull } from "./lineSeries.ts";
+import { toZonelessX, type TimeScaleAxis } from "../charts/axes.ts";
+import { toNumberOrNull } from "./lineSeries.ts";
 import type { TableColumn } from "./ResultTable.tsx";
 
 /** `TableCharts` draws at most this many columns. The table lists every column. */
@@ -24,8 +24,8 @@ export type TableChart = { x: TimeScaleAxis; lines: TableLine[] };
 /**
  * Returns the x of a cell of the x column, in epoch milliseconds. ECharts positions a point by its
  * epoch milliseconds, so two instants in the same millisecond have the same x. A date, or a
- * date-time without a zone, has no instant, so `zonelessX` computes its x. Returns null for a null
- * cell.
+ * date-time without a zone, has no instant, so `toZonelessX` computes its x. Returns null for a
+ * null cell.
  */
 function xOf(cell: Cell | undefined): number | null {
   if (cell instanceof Temporal.Instant) {
@@ -33,7 +33,7 @@ function xOf(cell: Cell | undefined): number | null {
   }
 
   return cell instanceof Temporal.PlainDateTime || cell instanceof Temporal.PlainDate
-    ? zonelessX(cell)
+    ? toZonelessX(cell)
     : null;
 }
 
@@ -72,7 +72,7 @@ function axisOf(from: Cell | undefined, to: Cell | undefined): TimeScaleAxis | n
  * - two rows have the same x value, such as one night's rows for two event types. A line would join
  *   values that belong to different series.
  */
-export function tableChart(columns: TableColumn[], rows: Cell[][]): TableChart | null {
+export function buildTableChart(columns: TableColumn[], rows: Cell[][]): TableChart | null {
   const xIndex = columns.findIndex(
     ({ kind }) => kind === "timestamp" || kind === "datetime" || kind === "date",
   );
@@ -105,7 +105,7 @@ export function tableChart(columns: TableColumn[], rows: Cell[][]): TableChart |
     lines: numbers.map(({ label, unit, index }) => ({
       column: label,
       unit,
-      data: sorted.map(({ x, row }): [number, number | null] => [x, numberOrNull(row[index])]),
+      data: sorted.map(({ x, row }): [number, number | null] => [x, toNumberOrNull(row[index])]),
     })),
   };
 }

@@ -7,7 +7,7 @@ import { WaveformSignal, type WaveformPiece } from "./model.ts";
  * - `rate` is how often the machine records the signal, such as `25 Hz`.
  * - `decimals` is how many decimal places the tooltip shows for a value.
  * - `min` and `max` are the range of the lane's y axis when every value is between them.
- * - `step` and `symmetric` set how `laneRange` widens that range for a value outside it.
+ * - `step` and `symmetric` set how `getLaneRange` widens that range for a value outside it.
  * - `weight` is the lane's height relative to the other lanes.
  */
 export type Lane = {
@@ -74,7 +74,7 @@ export const LANES: readonly Lane[] = [
  * Returns the lane's label, such as `Flow · L/min · 25 Hz`. When `unit` is empty, the label has
  * only the name and the rate.
  */
-export function laneLabel({ name, rate }: Lane, unit: string): string {
+export function formatLaneLabel({ name, rate }: Lane, unit: string): string {
   return [name, unit, rate].filter((part) => part !== "").join(" · ");
 }
 
@@ -88,7 +88,7 @@ type LaneRange = { min: number; max: number };
  * above the highest value. A symmetric lane then puts both sides at the same distance from zero,
  * the larger of the two.
  */
-export function laneRange(lane: Lane, pieces: readonly WaveformPiece[]): LaneRange {
+export function getLaneRange(lane: Lane, pieces: readonly WaveformPiece[]): LaneRange {
   let lowest = lane.min;
   let highest = lane.max;
 

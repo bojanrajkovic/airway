@@ -2,20 +2,20 @@ import type { ResultColumn } from "@airway/contract/api/query";
 import { CalculationOp, type QuerySpec } from "@airway/contract/query/spec";
 import clsx from "clsx";
 import { useState } from "react";
-import { axisTitle } from "../charts/axes.ts";
+import { formatAxisTitle } from "../charts/axes.ts";
 import { Chart } from "../charts/Chart.tsx";
 import { MARKER_KINDS, MARKER_LABELS, type Marker } from "../charts/markers.ts";
 import { MarkerShape } from "../charts/MarkerShape.tsx";
 import { useChartTheme } from "../charts/theme.ts";
 import { useChartHeight } from "../charts/useChartHeight.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
-import { axisBuckets, chartKey } from "./chartKeys.ts";
+import { getAxisBuckets, getChartKeyAction } from "./chartKeys.ts";
 import type { ResultChart } from "./chartSeries.ts";
 import styles from "./ChartPanel.module.css";
-import { colorValue, lineColor } from "./colors.ts";
-import { groupLabel, STEP_PERIODS } from "./labels.ts";
-import { lineSeries, yAxis } from "../ui/lineSeries.ts";
-import { bucketX, pickBucket, type Selection } from "./selection.ts";
+import { getColorValue, getLineColor } from "./colors.ts";
+import { formatGroupLabel, STEP_PERIODS } from "./labels.ts";
+import { buildLineSeries, buildYAxis } from "../ui/lineSeries.ts";
+import { toBucketX, pickBucket, type Selection } from "./selection.ts";
 import { Swatch } from "./Swatch.tsx";
 
 const NO_UNIT = { unit: "", decimals: 0 };
@@ -25,7 +25,7 @@ const NO_UNIT = { unit: "", decimals: 0 };
  * ID of the table that describes the charts, the settings changes and notes to mark, and the rank
  * of the active group. A group is active while the pointer is over its table row or the row has
  * focus. `selection` is the selected group and bucket, and `onSelect` receives a chart click's
- * group and bucket. `groupLabel` uses the breakdown columns to label each group.
+ * group and bucket. `formatGroupLabel` uses the breakdown columns to label each group.
  */
 type ChartPanelProps = {
   chart: ResultChart;
@@ -42,7 +42,7 @@ type ChartPanelProps = {
  * Returns the muted text after a chart's heading. For a count, the text says what it counts per
  * period, such as `events per week`. For any other calculation, the text is the unit.
  */
-function headingDetail(column: ResultColumn, spec: QuerySpec, chart: ResultChart): string {
+function formatHeadingDetail(column: ResultColumn, spec: QuerySpec, chart: ResultChart): string {
   const op = spec.calculations[Number(column.key.slice(1))]?.op;
   const period = `per ${STEP_PERIODS[chart.granularity]}`;
 
@@ -89,8 +89,8 @@ export function ChartPanel({
         <ul aria-label="Legend" className={styles.legend}>
           {groups.map((group) => (
             <li className={styles.key} key={group.rank}>
-              <Swatch color={lineColor(group, breakdowns)} />
-              {groupLabel(group, breakdowns, zone)}
+              <Swatch color={getLineColor(group, breakdowns)} />
+              {formatGroupLabel(group, breakdowns, zone)}
             </li>
           ))}
           {marked
@@ -115,17 +115,17 @@ export function ChartPanel({
           );
         }
 
-        const detail = headingDetail(column, spec, chart);
+        const detail = formatHeadingDetail(column, spec, chart);
         const lines = calculation.lines.filter(
           ({ group }, index) => index < chart.charted || group.rank === active,
         );
         const series = lines.map(({ group, data, filled }, index) =>
-          lineSeries({
-            name: groupLabel(group, breakdowns, zone),
+          buildLineSeries({
+            name: formatGroupLabel(group, breakdowns, zone),
             unit: column.unit ?? NO_UNIT,
             data,
             filled,
-            color: colorValue(lineColor(group, breakdowns), theme),
+            color: getColorValue(getLineColor(group, breakdowns), theme),
             // A dashed line is the active group's when it isn't one of the charted groups.
             dashed: index >= chart.charted,
           }),
@@ -149,7 +149,7 @@ export function ChartPanel({
               <p aria-live="polite" className={styles.status}>
                 {shown?.bucket === null || shown?.bucket === undefined
                   ? null
-                  : `Selected: ${axisTitle(chart.x, bucketX(shown.bucket), zone)} · ${groupLabel(shown.group, breakdowns, zone)}`}
+                  : `Selected: ${formatAxisTitle(chart.x, toBucketX(shown.bucket), zone)} · ${formatGroupLabel(shown.group, breakdowns, zone)}`}
               </p>
             </div>
             <Chart
@@ -158,13 +158,13 @@ export function ChartPanel({
               height={height}
               {...(activeGroup === undefined
                 ? {}
-                : { highlight: groupLabel(activeGroup, breakdowns, zone) })}
+                : { highlight: formatGroupLabel(activeGroup, breakdowns, zone) })}
               onBlur={() => {
                 setCursor(null);
               }}
               onKeyDown={(event) => {
-                const buckets = axisBuckets(chart.x, calculation.lines.slice(0, chart.charted));
-                const action = chartKey(event.key, shown, groups, buckets);
+                const buckets = getAxisBuckets(chart.x, calculation.lines.slice(0, chart.charted));
+                const action = getChartKeyAction(event.key, shown, groups, buckets);
 
                 if (action.kind !== "ignore") {
                   event.preventDefault();
@@ -182,10 +182,10 @@ export function ChartPanel({
                   onSelect({ group: line.group, bucket: pickBucket(x) });
                 }
               }}
-              option={{ yAxis: yAxis(lines) }}
+              option={{ yAxis: buildYAxis(lines) }}
               {...(bucket === null
                 ? {}
-                : { selected: { x: bucketX(bucket), seriesIndex: selectedIndex } })}
+                : { selected: { x: toBucketX(bucket), seriesIndex: selectedIndex } })}
               series={series}
               x={{ ...chart.x, markers }}
             />

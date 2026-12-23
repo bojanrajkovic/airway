@@ -3,7 +3,7 @@ import { AddNote } from "@airway/contract/notes/inputs";
 import { DatePrecision, NoteCategory } from "@airway/contract/notes/values";
 import { useEffect, useRef, useState } from "react";
 import { fromCalendarDate, fromTime, toCalendarDate, toTime } from "../lib/dates.ts";
-import { formatDayTime, nightLabel } from "../lib/format.ts";
+import { formatDayTime, formatNightLabel } from "../lib/format.ts";
 import type { InstantRange } from "./toInstantRange.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { Button } from "../ui/aria/Button.tsx";
@@ -19,8 +19,8 @@ import {
   type NoteFormValues,
   type InputInvalid,
   type InputReady,
-  placedTimes,
-  sameTiming,
+  placeTimes,
+  hasSameTiming,
   toBodyInput,
   toNoteInput,
 } from "./noteInput.ts";
@@ -70,10 +70,10 @@ type NoteFormProps = {
  * Returns the line under First night, which shows the night's two dates, or the month or year that
  * the note is dated to.
  */
-function datedTo(night: Temporal.PlainDate, precision: DatePrecision): string {
+function snapToPrecision(night: Temporal.PlainDate, precision: DatePrecision): string {
   switch (precision) {
     case DatePrecision.Day:
-      return nightLabel(night);
+      return formatNightLabel(night);
 
     case DatePrecision.Month:
       return `Dated to ${night.toLocaleString(navigator.language, { month: "long", year: "numeric" })}`;
@@ -101,8 +101,9 @@ export function NoteForm(props: NoteFormProps): React.JSX.Element {
     setValues((current) => ({ ...current, ...changed }));
   };
 
-  const kept = props.storedRange !== null && sameTiming(values, initial) ? props.storedRange : null;
-  const placed = placedTimes(values, zone, kept);
+  const kept =
+    props.storedRange !== null && hasSameTiming(values, initial) ? props.storedRange : null;
+  const placed = placeTimes(values, zone, kept);
 
   const submit = <T,>(checked: InputReady<T> | InputInvalid, save: (input: T) => void): void => {
     if (checked.kind === "invalid") {
@@ -159,7 +160,9 @@ export function NoteForm(props: NoteFormProps): React.JSX.Element {
             onChange={(date) => {
               set({ firstNight: date === null ? null : fromCalendarDate(date) });
             }}
-            {...(firstNight === null ? {} : { description: datedTo(firstNight, datePrecision) })}
+            {...(firstNight === null
+              ? {}
+              : { description: snapToPrecision(firstNight, datePrecision) })}
           />
           <DatePicker
             name="lastNight"

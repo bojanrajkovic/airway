@@ -26,15 +26,15 @@ type SampleSpan = { from: number; to: number; perBucket: number };
 // hold more than two samples, the span widens to whole buckets, counted from the file's first
 // sample. Two windows at the same zoom then share their bucket edges. `to` can be past the end of
 // the file. The span is empty (`from >= to`) when the window ends before the file starts.
-function sampleSpan({ from, to, buckets }: Buckets, { start, step }: SampleClock): SampleSpan {
-  const position = (instant: Temporal.Instant): number =>
+function getSampleSpan({ from, to, buckets }: Buckets, { start, step }: SampleClock): SampleSpan {
+  const getPosition = (instant: Temporal.Instant): number =>
     Math.max(0, Math.ceil((instant.epochMilliseconds - start.epochMilliseconds) / step));
   const samples = (to.epochMilliseconds - from.epochMilliseconds) / step;
   const perBucket = samples / buckets <= 2 ? 1 : Math.ceil(samples / buckets);
 
   return {
-    from: Math.floor(position(from) / perBucket) * perBucket,
-    to: Math.ceil(position(to) / perBucket) * perBucket,
+    from: Math.floor(getPosition(from) / perBucket) * perBucket,
+    to: Math.ceil(getPosition(to) / perBucket) * perBucket,
     perBucket,
   };
 }
@@ -45,7 +45,7 @@ function sampleSpan({ from, to, buckets }: Buckets, { start, step }: SampleClock
  * `max` ignore NaN samples. Both are NaN when every sample in the bucket is NaN.
  */
 export function downsample(run: Run, window: Buckets): WaveformPiece | undefined {
-  const { from, perBucket, ...span } = sampleSpan(window, run);
+  const { from, perBucket, ...span } = getSampleSpan(window, run);
   const to = Math.min(span.to, run.samples.length);
 
   if (from >= to) {

@@ -4,7 +4,7 @@ import { CalculationOp } from "@airway/contract/query/spec";
 import { Granularity } from "@airway/contract/registry/define";
 import { describe, expect, it } from "vitest";
 import { canonicalJson } from "@airway/contract/query/canonical";
-import { THERAPY_TILES, tileSpec } from "../../src/trends/tiles.ts";
+import { THERAPY_TILES, buildTileSpec } from "../../src/trends/tiles.ts";
 
 const RANGE = {
   step: SummaryStep.Week,
@@ -12,11 +12,11 @@ const RANGE = {
   to: Temporal.PlainDate.from("2030-03-31"),
 };
 
-describe("tileSpec", () => {
+describe("buildTileSpec", () => {
   it.each(THERAPY_TILES.map(({ title, metric }) => [title, metric.name]))(
     "averages the %s tile's metric in the nights dataset by night over the page's range",
     (_, column) => {
-      const q = canonicalJson(tileSpec(column, RANGE));
+      const q = canonicalJson(buildTileSpec(column, RANGE));
 
       expect(parseExploreQuery(q)).toMatchObject({
         kind: "parsed",

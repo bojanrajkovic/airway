@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { trendsQueries } from "./queries.ts";
+import { createTrendsQueries } from "./queries.ts";
 import { TrendsView } from "./TrendsView.tsx";
 
 const route = getRouteApi("/trends/$step/$from/$to");
@@ -15,7 +15,7 @@ export function TrendsPage(): React.JSX.Element {
   const { api, range } = route.useRouteContext();
   const { events } = route.useSearch();
   const navigate = route.useNavigate();
-  const queries = trendsQueries(api.trpc, range, events);
+  const queries = createTrendsQueries(api.trpc, range, events);
 
   const lastNight = useSuspenseQuery(queries.lastNight).data;
   const summary = useSuspenseQuery(queries.summary).data;

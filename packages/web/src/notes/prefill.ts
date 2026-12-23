@@ -3,7 +3,7 @@ import { nightOpens } from "@airway/contract/clock";
 import { DatePrecision } from "@airway/contract/notes/values";
 import type { z } from "zod";
 import { parseWaveformParams } from "../waveform/params.ts";
-import { clockTime, type NoteFormValues } from "./noteInput.ts";
+import { toClockTime, type NoteFormValues } from "./noteInput.ts";
 import type { NewNoteSearch } from "./params.ts";
 import type { InstantRange } from "./toInstantRange.ts";
 
@@ -17,10 +17,10 @@ const EMPTY: NoteFormValues = {
   body: "",
 };
 
-/** The form shows this line when `notePrefill` filled in the night and the time range. */
+/** The form shows this line when `buildNotePrefill` filled in the night and the time range. */
 const PREFILLED_NOTICE = "The waveform viewer filled in the night and the time range.";
 
-/** The form shows this line when `notePrefill` can't use the address's night or time range. */
+/** The form shows this line when `buildNotePrefill` can't use the address's night or time range. */
 const INVALID_NOTICE = "This link's night or time range isn't valid, so the form starts empty.";
 
 /**
@@ -49,7 +49,7 @@ type NotePrefill = {
  *   outside the night. A range is inside the night when it starts at or after the instant that
  *   the night opens and ends at or before the instant that the next night opens.
  */
-export function notePrefill(
+export function buildNotePrefill(
   { night, from, to }: Pick<z.infer<typeof NewNoteSearch>, "night" | "from" | "to">,
   zone: string,
 ): NotePrefill {
@@ -76,8 +76,8 @@ export function notePrefill(
         values: {
           ...EMPTY,
           firstNight: range.night,
-          from: clockTime(range.from, zone),
-          to: clockTime(range.to, zone),
+          from: toClockTime(range.from, zone),
+          to: toClockTime(range.to, zone),
         },
         range: { startsAt: range.from, endsAt: range.to },
         notice: PREFILLED_NOTICE,

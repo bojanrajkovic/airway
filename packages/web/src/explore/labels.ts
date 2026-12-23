@@ -28,15 +28,15 @@ import {
   type FilterOperation,
 } from "@airway/contract/registry/define";
 import { displayUnit } from "@airway/contract/registry/units";
-import { axisTitle } from "../charts/axes.ts";
+import { formatAxisTitle } from "../charts/axes.ts";
 import { formatCell, formatDateRange, formatDayTime, formatNumber } from "../lib/format.ts";
-import { valueLabel } from "../lib/valueLabels.ts";
-import { resultAxis } from "./chartSeries.ts";
+import { formatValueLabel } from "../lib/valueLabels.ts";
+import { buildResultAxis } from "./chartSeries.ts";
 import { datasetOf, type OrderTarget, type RemovedClause } from "./draft.ts";
-import { bucketX, type Bucket } from "./selection.ts";
+import { toBucketX, type Bucket } from "./selection.ts";
 
 /** Returns a count of nights as text, such as `1 night` or `30 nights`. */
-export const nightsText = (count: number): string =>
+export const formatNightCount = (count: number): string =>
   count === 1 ? "1 night" : `${String(count)} nights`;
 
 /** Maps each step to its name in the results header, such as `Week` or `15m`. */
@@ -72,13 +72,13 @@ export const STEP_PERIODS: Record<Granularity, string> = {
  * dataset's `type`, appears as its name, for example `Obstructive apnea`. Null appears as
  * `(empty)`.
  */
-export function breakdownLabel(cell: Cell, column: ResultColumn, zone: string): string {
+export function formatBreakdownLabel(cell: Cell, column: ResultColumn, zone: string): string {
   if (cell === null) {
     return "(empty)";
   }
 
   if (column.kind === "enum" && typeof cell === "string") {
-    return valueLabel(cell);
+    return formatValueLabel(cell);
   }
 
   return formatCell(cell, column.unit, zone);
@@ -88,13 +88,13 @@ export function breakdownLabel(cell: Cell, column: ResultColumn, zone: string): 
  * Joins a group's breakdown values with ` · ` into a label, such as `Obstructive apnea · 3`. A
  * query without breakdowns has one group, labeled `All rows`.
  */
-export function groupLabel(group: Group, breakdowns: ResultColumn[], zone: string): string {
+export function formatGroupLabel(group: Group, breakdowns: ResultColumn[], zone: string): string {
   if (breakdowns.length === 0) {
     return "All rows";
   }
 
   return breakdowns
-    .map((column, index) => breakdownLabel(group.breakdowns[index] ?? null, column, zone))
+    .map((column, index) => formatBreakdownLabel(group.breakdowns[index] ?? null, column, zone))
     .join(" · ");
 }
 
@@ -102,7 +102,7 @@ export function groupLabel(group: Group, breakdowns: ResultColumn[], zone: strin
  * Returns a result's columns as the explorer shows them. A mean of whole numbers, such as AVG of an
  * event count, gets one decimal, so 2.6 doesn't show as 3.
  */
-export function shownColumns(columns: ResultColumn[], spec: QuerySpec): ResultColumn[] {
+export function toShownColumns(columns: ResultColumn[], spec: QuerySpec): ResultColumn[] {
   return columns.map((column) => {
     const op = column.key.startsWith("c")
       ? spec.calculations[Number(column.key.slice(1))]?.op
@@ -119,28 +119,36 @@ export function shownColumns(columns: ResultColumn[], spec: QuerySpec): ResultCo
  * `Sep 4 – Dec 2, 2026 · 90 nights`. A range across two years shows both years, and a range of one
  * night shows one date.
  */
-export function nightsLabel({ from, to }: QueryResult["nights"]): string {
+export function formatNightsLabel({ from, to }: QueryResult["nights"]): string {
   const count = from.until(to).days + 1;
 
-  return `${datesLabel({ from, to })} · ${String(count)} ${count === 1 ? "night" : "nights"}`;
+  return `${formatDatesLabel({ from, to })} · ${String(count)} ${count === 1 ? "night" : "nights"}`;
 }
 
 /**
  * Returns the Rows panel's heading for `bucket` of `result`. The heading is the title that the
  * chart's tooltip shows for the bucket, such as `Tue, Nov 24 → Wed, Nov 25`. For a null bucket, or
- * a result without a series, the heading is the result's nights as `nightsLabel` writes them.
+ * a result without a series, the heading is the result's nights as `formatNightsLabel` writes them.
  */
-export function bucketLabel(bucket: Bucket | null, result: QueryResult, zone: string): string {
+export function formatBucketLabel(
+  bucket: Bucket | null,
+  result: QueryResult,
+  zone: string,
+): string {
   return bucket === null || result.series === undefined
-    ? nightsLabel(result.nights)
-    : axisTitle(resultAxis(result.nights, result.series.granularity, zone), bucketX(bucket), zone);
+    ? formatNightsLabel(result.nights)
+    : formatAxisTitle(
+        buildResultAxis(result.nights, result.series.granularity, zone),
+        toBucketX(bucket),
+        zone,
+      );
 }
 
 /**
  * Returns a range of nights as dates, such as `Sep 4 – Dec 2, 2026`, or as one date when the range
  * covers one night.
  */
-export function datesLabel({ from, to }: QueryResult["nights"]): string {
+export function formatDatesLabel({ from, to }: QueryResult["nights"]): string {
   return formatDateRange(from, to);
 }
 
@@ -163,7 +171,11 @@ export const OPERATION_LABELS: Record<FilterOperation, string> = {
  * `Dec 1, 2026`, a time in `zone` such as `Wed, Dec 2, 2:00:00 AM EST`, or a number or a boolean
  * as written.
  */
-function filterValue(value: string | number | boolean, kind: Column["kind"], zone: string): string {
+function formatFilterValue(
+  value: string | number | boolean,
+  kind: Column["kind"],
+  zone: string,
+): string {
   if (typeof value !== "string") {
     return String(value);
   }
@@ -171,12 +183,12 @@ function filterValue(value: string | number | boolean, kind: Column["kind"], zon
   if (kind === "date") {
     const date = Temporal.PlainDate.from(value);
 
-    return datesLabel({ from: date, to: date });
+    return formatDatesLabel({ from: date, to: date });
   }
 
   return kind === "timestamp"
     ? formatDayTime(Temporal.Instant.from(value), zone)
-    : valueLabel(value);
+    : formatValueLabel(value);
 }
 
 /**
@@ -184,7 +196,7 @@ function filterValue(value: string | number | boolean, kind: Column["kind"], zon
  * `type in Obstructive apnea, Hypopnea`, or `ahi exists`. A number uses the column's display
  * unit, which follows the number.
  */
-export function filterLabel(spec: QuerySpec, filter: Filter, zone: string): string {
+export function formatFilterLabel(spec: QuerySpec, filter: Filter, zone: string): string {
   const lead = `${filter.column} ${OPERATION_LABELS[filter.op]}`;
 
   if (!("value" in filter)) {
@@ -194,14 +206,14 @@ export function filterLabel(spec: QuerySpec, filter: Filter, zone: string): stri
   const column = datasetOf(spec).columns.find(({ name }) => name === filter.column);
   const kind = column?.kind ?? "number";
   const values = Array.isArray(filter.value) ? filter.value : [filter.value];
-  const text = values.map((value) => filterValue(value, kind, zone)).join(", ");
-  const unit = column === undefined ? undefined : columnUnit(column);
+  const text = values.map((value) => formatFilterValue(value, kind, zone)).join(", ");
+  const unit = column === undefined ? undefined : getColumnUnit(column);
 
   return unit === undefined ? `${lead} ${text}` : `${lead} ${text} ${unit}`;
 }
 
 /** Returns the step as the summary writes it, such as `, by week`, or `, auto step` for `auto`. */
-function stepText(step: QuerySpec["granularity"]): string {
+function formatStep(step: QuerySpec["granularity"]): string {
   if (step === undefined) {
     return "";
   }
@@ -222,30 +234,30 @@ export function summarizeSpec(spec: QuerySpec, zone: string): string {
   const filters =
     spec.filters.length === 0
       ? ""
-      : ` where ${spec.filters.map((one) => filterLabel(spec, one, zone)).join(joiner)}`;
+      : ` where ${spec.filters.map((one) => formatFilterLabel(spec, one, zone)).join(joiner)}`;
   const havings =
     spec.havings.length === 0
       ? ""
-      : ` having ${spec.havings.map((one) => havingLabel(spec, one, zone)).join(" and ")}`;
+      : ` having ${spec.havings.map((one) => formatHavingLabel(spec, one, zone)).join(" and ")}`;
   const { nights } = spec;
   const range =
     "last" in nights
       ? nights.last === 1
         ? "last night"
         : `last ${String(nights.last)} nights`
-      : datesLabel({
+      : formatDatesLabel({
           from: Temporal.PlainDate.from(nights.from),
           to: Temporal.PlainDate.from(nights.to),
         });
 
-  return `${calculations} of ${spec.dataset}${breakdowns}${filters}${havings}, ${range}${stepText(spec.granularity)}`;
+  return `${calculations} of ${spec.dataset}${breakdowns}${filters}${havings}, ${range}${formatStep(spec.granularity)}`;
 }
 
 /**
  * Returns the message that explains why the server truncated a result. When the result has as many
  * groups as the spec's limit, the server cut groups. Otherwise it cut the series at 10,000 rows.
  */
-export function truncatedMessage(result: QueryResult, spec: QuerySpec): string {
+export function formatTruncatedMessage(result: QueryResult, spec: QuerySpec): string {
   return result.groups.length >= spec.limit
     ? `The table and charts show only the first ${String(spec.limit)} groups. Narrow the filters or break down by fewer columns.`
     : `This query returned more than ${formatNumber(WEB_ROW_LIMIT, 0)} rows, so the charts are missing points for the groups at the bottom of the table. Choose fewer nights or a longer step.`;
@@ -255,7 +267,7 @@ export function truncatedMessage(result: QueryResult, spec: QuerySpec): string {
  * Returns the unit that the explorer shows a column's values in, such as `s` or `L/min`, or
  * undefined for a column without a unit.
  */
-export function columnUnit(column: Column): string | undefined {
+export function getColumnUnit(column: Column): string | undefined {
   const stored = metricUnit(column);
 
   // A metric such as an index has the unit "".
@@ -267,7 +279,7 @@ export function columnUnit(column: Column): string | undefined {
  * P95(duration). Returns undefined for COUNT and COUNT_DISTINCT, which return counts, and for a
  * column without a unit.
  */
-export function calculationUnit(
+export function getCalculationUnit(
   spec: QuerySpec,
   { op, column: name }: CalculationReference,
 ): string | undefined {
@@ -277,7 +289,7 @@ export function calculationUnit(
 
   const column = datasetOf(spec).columns.find((one) => one.name === name);
 
-  return column === undefined ? undefined : columnUnit(column);
+  return column === undefined ? undefined : getColumnUnit(column);
 }
 
 /**
@@ -285,9 +297,9 @@ export function calculationUnit(
  * the unit of its values, such as `P95(duration) · s`. For a calculation without a unit, the text is
  * only the label.
  */
-export function calculationChip(spec: QuerySpec, calculation: Calculation): string {
+export function formatCalculationChip(spec: QuerySpec, calculation: Calculation): string {
   const label = calculationLabel(calculation);
-  const unit = calculationUnit(spec, calculation);
+  const unit = getCalculationUnit(spec, calculation);
 
   return unit === undefined ? label : `${label} · ${unit}`;
 }
@@ -297,11 +309,11 @@ export function calculationChip(spec: QuerySpec, calculation: Calculation): stri
  * `AVG(leak) ≥ 24 L/min`, or `MAX(night) ≤ Dec 1, 2026`. A number is in the calculation's display
  * unit, and the unit follows the number. A time is in `zone`.
  */
-export function havingLabel(spec: QuerySpec, having: Having, zone: string): string {
+export function formatHavingLabel(spec: QuerySpec, having: Having, zone: string): string {
   const calculation = { op: having.calculate_op, column: having.column };
   const kind = calculationKind(datasetOf(spec), calculation);
-  const lead = `${calculationLabel(calculation)} ${OPERATION_LABELS[having.op]} ${filterValue(having.value, kind, zone)}`;
-  const unit = calculationUnit(spec, calculation);
+  const lead = `${calculationLabel(calculation)} ${OPERATION_LABELS[having.op]} ${formatFilterValue(having.value, kind, zone)}`;
+  const unit = getCalculationUnit(spec, calculation);
 
   return unit === undefined ? lead : `${lead} ${unit}`;
 }
@@ -310,13 +322,13 @@ export function havingLabel(spec: QuerySpec, having: Having, zone: string): stri
  * Returns the label of the calculation or the breakdown that an order sorts by, such as
  * `P95(duration)` or `type`.
  */
-export function targetLabel({ op, column }: OrderTarget): string {
+export function formatTargetLabel({ op, column }: OrderTarget): string {
   return op === undefined ? (column ?? "") : calculationLabel({ op, column });
 }
 
 /** Returns the text of an order's chip in the builder, such as `COUNT, descending`. */
-export function orderLabel(order: Order): string {
-  return `${targetLabel(order)}, ${order.order}`;
+export function formatOrderLabel(order: Order): string {
+  return `${formatTargetLabel(order)}, ${order.order}`;
 }
 
 /**
@@ -325,7 +337,7 @@ export function orderLabel(order: Order): string {
  * for a query with orders. Also returns null for a query without breakdowns, because its result is
  * one group.
  */
-export function rankText(spec: QuerySpec): string | null {
+export function formatRank(spec: QuerySpec): string | null {
   const [first] = spec.calculations;
 
   return first === undefined || spec.orders.length > 0 || spec.breakdowns.length === 0
@@ -337,7 +349,7 @@ export function rankText(spec: QuerySpec): string | null {
  * Returns the name of a clause that a dataset switch removed, such as `P95(duration)` for a
  * calculation or `filter on duration` for a filter.
  */
-function clauseLabel(clause: RemovedClause): string {
+function formatClauseLabel(clause: RemovedClause): string {
   switch (clause.kind) {
     case "calculation": {
       return calculationLabel(clause.calculation);
@@ -352,7 +364,7 @@ function clauseLabel(clause: RemovedClause): string {
     }
 
     case "order": {
-      return `order by ${targetLabel(clause.order)}`;
+      return `order by ${formatTargetLabel(clause.order)}`;
     }
 
     case "having": {
@@ -367,9 +379,9 @@ function clauseLabel(clause: RemovedClause): string {
  * Returns the line that lists the clauses that a dataset switch removed, such as
  * `Removed unsupported clauses: P95(duration), filter on duration.`
  */
-export function removedMessage(removed: RemovedClause[]): string {
+export function formatRemovedMessage(removed: RemovedClause[]): string {
   const lead =
     removed.length === 1 ? "Removed an unsupported clause" : "Removed unsupported clauses";
 
-  return `${lead}: ${removed.map(clauseLabel).join(", ")}.`;
+  return `${lead}: ${removed.map(formatClauseLabel).join(", ")}.`;
 }

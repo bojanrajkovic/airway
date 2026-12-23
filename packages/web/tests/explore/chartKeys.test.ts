@@ -1,8 +1,8 @@
 import type { Group } from "@airway/contract/api/query";
 import { SummaryStep } from "@airway/contract/api/summary";
 import { describe, expect, it } from "vitest";
-import { axisBuckets, chartKey } from "../../src/explore/chartKeys.ts";
-import { bucketX, type Selection } from "../../src/explore/selection.ts";
+import { getAxisBuckets, getChartKeyAction } from "../../src/explore/chartKeys.ts";
+import { toBucketX, type Selection } from "../../src/explore/selection.ts";
 
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 const group = (rank: number): Group => ({ rank, breakdowns: [rank], totals: [] });
@@ -16,7 +16,7 @@ const at = (rank: number, bucket: number): Selection => ({
 
 /** Returns the action's kind and the group rank and bucket index of its selection, or `ignore`. */
 function press(key: string, current: Selection | null): [string, number, number] | "ignore" {
-  const action = chartKey(key, current, GROUPS, BUCKETS);
+  const action = getChartKeyAction(key, current, GROUPS, BUCKETS);
 
   if (action.kind === "ignore") {
     return "ignore";
@@ -30,7 +30,7 @@ function press(key: string, current: Selection | null): [string, number, number]
   return [action.kind, selected.rank, index];
 }
 
-describe("chartKey", () => {
+describe("getChartKeyAction", () => {
   it.each([
     { key: "ArrowRight", from: [2, 1], to: ["move", 2, 2] },
     { key: "ArrowLeft", from: [2, 1], to: ["move", 2, 0] },
@@ -68,15 +68,15 @@ describe("chartKey", () => {
 
   it("ignores other keys, and arrow keys on a chart without buckets", () => {
     expect(press("Tab", at(1, 1))).toBe("ignore");
-    expect(chartKey("ArrowRight", null, GROUPS, [])).toEqual({ kind: "ignore" });
+    expect(getChartKeyAction("ArrowRight", null, GROUPS, [])).toEqual({ kind: "ignore" });
   });
 });
 
-describe("axisBuckets", () => {
+describe("getAxisBuckets", () => {
   it("returns each bucket of a night axis", () => {
     const x = { kind: "night", step: SummaryStep.Night, buckets: BUCKETS } as const;
 
-    expect(axisBuckets(x, [])).toBe(BUCKETS);
+    expect(getAxisBuckets(x, [])).toBe(BUCKETS);
   });
 
   it("returns the times on an instant axis where a line has a value, sorted by time", () => {
@@ -100,6 +100,6 @@ describe("axisBuckets", () => {
       },
     ];
 
-    expect(axisBuckets(x, lines).map(bucketX)).toEqual([1000, 3000]);
+    expect(getAxisBuckets(x, lines).map(toBucketX)).toEqual([1000, 3000]);
   });
 });

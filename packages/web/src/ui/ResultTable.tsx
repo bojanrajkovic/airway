@@ -2,7 +2,7 @@ import type { Cell as Value, ResultColumn } from "@airway/contract/api/query";
 import type { SqlKind } from "@airway/contract/api/sql";
 import clsx from "clsx";
 import { useState } from "react";
-import { formatCell, timeFormat } from "../lib/format.ts";
+import { formatCell, getTimeFormat } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { Button } from "./aria/Button.tsx";
 import { Cell, Column, Row, Table, TableBody, TableFooter, TableHeader } from "./aria/Table.tsx";
@@ -52,14 +52,14 @@ const alignsRight = ({ kind }: TableColumn, index: number): boolean =>
   index > 0 && (kind === "number" || kind === "integer");
 
 /** Returns a column's header text, such as `P95(duration) · s`. */
-const heading = ({ label, unit }: TableColumn): string =>
+const formatHeading = ({ label, unit }: TableColumn): string =>
   unit === undefined || unit.unit === "" ? label : `${label} · ${unit.unit}`;
 
 /**
  * Returns the width of a value's bar as a percentage of the track. Returns null for a value that
  * the table draws without a bar: a null, a negative number, or a number that isn't finite.
  */
-function barShare(value: Value, barMax: number): number | null {
+function computeBarShare(value: Value, barMax: number): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 && barMax > 0
     ? Math.min(100, (value / barMax) * 100)
     : null;
@@ -87,12 +87,13 @@ export function ResultTable({
   const zone = useHomeZone();
   const [shown, setShown] = useState(PAGE_ROWS);
   const more = Math.min(PAGE_ROWS, rows.length - shown);
-  const cellClass = (column: TableColumn, index: number): string =>
+  const getCellClass = (column: TableColumn, index: number): string =>
     clsx("react-aria-Cell", alignsRight(column, index) && styles.numeric);
-  // `timeFormat` reads each column's value in the footer and in every row, including the rows that
-  // the table hasn't shown yet, so a column's format stays the same when "Show more" adds rows.
+  // `getTimeFormat` reads each column's value in the footer and in every row, including the rows
+  // that the table hasn't shown yet, so a column's format stays the same when "Show more" adds
+  // rows.
   const formats = columns.map((_, index) =>
-    timeFormat([...rows.map((row) => row.cells[index] ?? null), footer?.[index] ?? null], zone),
+    getTimeFormat([...rows.map((row) => row.cells[index] ?? null), footer?.[index] ?? null], zone),
   );
   const textOf = (values: Value[], index: number): string =>
     formatCell(values[index] ?? null, columns[index]?.unit, zone, formats[index]);
@@ -102,17 +103,17 @@ export function ResultTable({
   const numberWidths = columns.map(({ barMax }, index) =>
     barMax === undefined ? 0 : Math.max(0, ...rows.map((row) => textOf(row.cells, index).length)),
   );
-  const cells = (
+  const renderCells = (
     values: Value[],
     lead: React.ReactNode,
     bars: "bars" | "no bars",
   ): React.JSX.Element[] =>
     columns.map((column, index) => {
       const barMax = bars === "bars" ? column.barMax : undefined;
-      const share = barMax === undefined ? null : barShare(values[index] ?? null, barMax);
+      const share = barMax === undefined ? null : computeBarShare(values[index] ?? null, barMax);
 
       return (
-        <Cell className={cellClass(column, index)} key={column.key}>
+        <Cell className={getCellClass(column, index)} key={column.key}>
           {barMax === undefined ? (
             <span className={styles.content}>
               {index === 0 ? lead : null}
@@ -159,7 +160,7 @@ export function ResultTable({
           {columns.map((column, index) => (
             <Column isRowHeader={index === 0} key={column.key}>
               <span className={alignsRight(column, index) ? styles.numericHead : undefined}>
-                {heading(column)}
+                {formatHeading(column)}
               </span>
             </Column>
           ))}
@@ -184,14 +185,14 @@ export function ResultTable({
                   onChange(false);
                 }}
               >
-                {cells(values, lead, "bars")}
+                {renderCells(values, lead, "bars")}
               </Row>
             );
           }}
         </TableBody>
         {footer === null ? null : (
           <TableFooter>
-            <Row>{cells(footer, null, "no bars")}</Row>
+            <Row>{renderCells(footer, null, "no bars")}</Row>
           </TableFooter>
         )}
       </Table>

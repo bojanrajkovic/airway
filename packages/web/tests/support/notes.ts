@@ -2,7 +2,7 @@ import type { Note } from "@airway/contract/api/procedures";
 import { Channel } from "@airway/contract/author";
 import { DatePrecision, NoteCategory } from "@airway/contract/notes/values";
 import type { Api } from "../../src/api/trpc.ts";
-import { notesQueries } from "../../src/notes/queries.ts";
+import { createNotesQueries } from "../../src/notes/queries.ts";
 
 type NoteFields = Pick<Note, "id" | "firstNight" | "category" | "body"> &
   Partial<Pick<Note, "lastNight" | "datePrecision">> & { author: "Sam" | "Alex"; agent?: true };
@@ -100,7 +100,7 @@ export const NOTES: Note[] = [
  */
 export function preloadNotes(api: Api, category?: NoteCategory): void {
   api.queryClient.setQueryData(
-    notesQueries(api.trpc).list(category).queryKey,
+    createNotesQueries(api.trpc).list(category).queryKey,
     NOTES.filter((note) => category === undefined || note.category === category),
   );
 }

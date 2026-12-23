@@ -9,7 +9,7 @@ import { expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createApi } from "../../src/api/trpc.ts";
-import { sqlRunOptions } from "../../src/explore/queries.ts";
+import { buildSqlRunOptions } from "../../src/explore/queries.ts";
 import { createAppRouter } from "../../src/router.tsx";
 import "../../src/styles/base.css";
 
@@ -166,7 +166,7 @@ it("makes the statement read-only during a run, and stays on the page that the u
   release(undefined);
 
   await expect
-    .poll(() => api.queryClient.getQueryState(sqlRunOptions(api, LEAK.text).queryKey)?.status)
+    .poll(() => api.queryClient.getQueryState(buildSqlRunOptions(api, LEAK.text).queryKey)?.status)
     .toBe("success");
   expect(router.state.location.pathname).toBe("/explore");
 });

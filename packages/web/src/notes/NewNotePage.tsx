@@ -1,14 +1,14 @@
 import { getRouteApi } from "@tanstack/react-router";
-import { httpStatus } from "../api/errors.ts";
+import { getHttpStatus } from "../api/errors.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { useAddNote } from "./mutations.ts";
 import { NoteForm } from "./NoteForm.tsx";
-import { notePrefill } from "./prefill.ts";
+import { buildNotePrefill } from "./prefill.ts";
 
 const route = getRouteApi("/notes/new");
 
 /**
- * Renders the form that adds a note. `notePrefill` builds the form's starting values from the
+ * Renders the form that adds a note. `buildNotePrefill` reads the form's starting values from the
  * address's `night`, `from`, and `to` search params. Saving calls `notes.add` and opens the new
  * note. When the server rejects a save with `BAD_REQUEST`, the form shows the server's message
  * above the buttons. The server writes that message for a person to read.
@@ -20,7 +20,7 @@ export function NewNotePage(): React.JSX.Element {
   const zone = useHomeZone();
   const add = useAddNote(api);
   const { error } = add;
-  const { values, range, notice } = notePrefill({ night, from, to }, zone);
+  const { values, range, notice } = buildNotePrefill({ night, from, to }, zone);
 
   return (
     <NoteForm
@@ -36,7 +36,7 @@ export function NewNotePage(): React.JSX.Element {
       serverMessage={
         error === null
           ? null
-          : httpStatus(error) === 400
+          : getHttpStatus(error) === 400
             ? error.message
             : "Couldn't save the note. Try again."
       }

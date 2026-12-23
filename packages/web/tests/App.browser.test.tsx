@@ -17,7 +17,7 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { type Api, createApi } from "../src/api/trpc.ts";
 import { RouteError } from "../src/layout/RouteError.tsx";
-import { notesQueries } from "../src/notes/queries.ts";
+import { createNotesQueries } from "../src/notes/queries.ts";
 import { createAppRouter } from "../src/router.tsx";
 import "../src/styles/base.css";
 import { responseError } from "./support/errors.ts";
@@ -345,7 +345,10 @@ it("deletes a note, then Undo restores it and opens it again", async () => {
   const api = createApi(fetch);
   api.queryClient.setQueryData(api.trpc.app.status.queryKey(), STATUS);
   preloadNotes(api);
-  api.queryClient.setQueryData(notesQueries(api.trpc).note(ILLNESS_NOTE.id).queryKey, ILLNESS_NOTE);
+  api.queryClient.setQueryData(
+    createNotesQueries(api.trpc).note(ILLNESS_NOTE.id).queryKey,
+    ILLNESS_NOTE,
+  );
   const { screen, router } = await renderAt("/notes/6", api);
 
   await screen.getByRole("button", { name: "Delete" }).click();
@@ -365,7 +368,7 @@ it("deletes a note, then Undo restores it and opens it again", async () => {
 it("shows the not-found panel for a deleted note's edit page", async () => {
   const api = apiWith(STATUS);
   preloadNotes(api);
-  api.queryClient.setQueryData(notesQueries(api.trpc).note(ILLNESS_NOTE.id).queryKey, {
+  api.queryClient.setQueryData(createNotesQueries(api.trpc).note(ILLNESS_NOTE.id).queryKey, {
     ...ILLNESS_NOTE,
     deletedAt: Temporal.Instant.from("2026-11-20T15:00:00Z"),
   });
@@ -411,7 +414,10 @@ async function renderEdit(fetch: typeof globalThis.fetch) {
   const api = createApi(fetch);
   api.queryClient.setQueryData(api.trpc.app.status.queryKey(), STATUS);
   preloadNotes(api);
-  api.queryClient.setQueryData(notesQueries(api.trpc).note(ILLNESS_NOTE.id).queryKey, ILLNESS_NOTE);
+  api.queryClient.setQueryData(
+    createNotesQueries(api.trpc).note(ILLNESS_NOTE.id).queryKey,
+    ILLNESS_NOTE,
+  );
 
   return await renderAt("/notes/6/edit", api);
 }

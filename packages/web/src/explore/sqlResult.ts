@@ -1,6 +1,6 @@
 import type { SqlResult } from "@airway/contract/api/sql";
 import type { ColumnUnit } from "@airway/contract/registry/units";
-import { numberOrNull } from "../ui/lineSeries.ts";
+import { toNumberOrNull } from "../ui/lineSeries.ts";
 import type { TableColumn } from "../ui/ResultTable.tsx";
 
 const MAX_DECIMALS = 3;
@@ -28,9 +28,9 @@ function decimalsOf(value: number): number {
  * is an empty string. `decimals` is the most that any of the column's finite values needs, up to
  * three.
  */
-function numberUnit({ rows }: SqlResult, index: number): ColumnUnit {
+function getNumberUnit({ rows }: SqlResult, index: number): ColumnUnit {
   const decimals = rows.map((row) => {
-    const value = numberOrNull(row[index]);
+    const value = toNumberOrNull(row[index]);
 
     return value === null ? 0 : decimalsOf(value);
   });
@@ -39,15 +39,15 @@ function numberUnit({ rows }: SqlResult, index: number): ColumnUnit {
 }
 
 /**
- * Returns a SQL result's columns for `ResultTable` and `tableChart`. Each number column has the
- * unit that `numberUnit` returns, so the table and the charts round all of the column's values to
- * that unit's decimals.
+ * Returns a SQL result's columns for `ResultTable` and `buildTableChart`. Each number column has
+ * the unit that `getNumberUnit` returns, so the table and the charts round all of the column's
+ * values to that unit's decimals.
  */
-export function sqlColumns(result: SqlResult): TableColumn[] {
+export function buildSqlColumns(result: SqlResult): TableColumn[] {
   return result.columns.map(({ name, kind }, index) => ({
     key: `c${String(index)}`,
     label: name,
     kind,
-    ...(kind === "number" ? { unit: numberUnit(result, index) } : {}),
+    ...(kind === "number" ? { unit: getNumberUnit(result, index) } : {}),
   }));
 }

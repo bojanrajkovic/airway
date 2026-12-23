@@ -1,7 +1,7 @@
 import type { Column } from "@airway/contract/registry/define";
 import { DropdownItem } from "../ui/aria/ListBox.tsx";
 import styles from "./ColumnOption.module.css";
-import { columnUnit } from "./labels.ts";
+import { getColumnUnit } from "./labels.ts";
 
 /** Resolves to the column that an option shows. */
 type ColumnOptionProps = { column: Column };
@@ -13,7 +13,7 @@ type ColumnOptionProps = { column: Column };
  * its text.
  */
 export function ColumnOption({ column }: ColumnOptionProps): React.JSX.Element {
-  const unit = columnUnit(column);
+  const unit = getColumnUnit(column);
 
   return (
     <DropdownItem id={column.name} textValue={column.name}>

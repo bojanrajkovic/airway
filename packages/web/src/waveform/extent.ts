@@ -6,20 +6,20 @@ export type TimeRange = Pick<WaveformRange, "from" | "to">;
 
 const compare = (a: Temporal.Instant, b: Temporal.Instant): number =>
   Temporal.Instant.compare(a, b);
-const earlier = (a: Temporal.Instant, b: Temporal.Instant): Temporal.Instant =>
+const getEarlier = (a: Temporal.Instant, b: Temporal.Instant): Temporal.Instant =>
   compare(a, b) <= 0 ? a : b;
-const later = (a: Temporal.Instant, b: Temporal.Instant): Temporal.Instant =>
+const getLater = (a: Temporal.Instant, b: Temporal.Instant): Temporal.Instant =>
   compare(a, b) >= 0 ? a : b;
 
 /** Returns whether two stretches start at the same instant and end at the same instant. */
-export const sameRange = (a: TimeRange, b: TimeRange): boolean =>
+export const isSameRange = (a: TimeRange, b: TimeRange): boolean =>
   a.from.equals(b.from) && a.to.equals(b.to);
 
 /**
  * Returns the stretch from the night's first session or recording to its last, or null for a
  * night that has neither. The viewer shows only the time inside this stretch.
  */
-export function nightExtent({
+export function getNightExtent({
   sessions,
   segments,
 }: Pick<WaveformOverview, "sessions" | "segments">): TimeRange | null {
@@ -28,7 +28,10 @@ export function nightExtent({
   return first === undefined
     ? null
     : rest.reduce<TimeRange>(
-        (extent, { from, to }) => ({ from: earlier(extent.from, from), to: later(extent.to, to) }),
+        (extent, { from, to }) => ({
+          from: getEarlier(extent.from, from),
+          to: getLater(extent.to, to),
+        }),
         first,
       );
 }
@@ -39,11 +42,14 @@ export function nightExtent({
  * result again returns the same range.
  */
 export function clampRange(range: TimeRange, extent: TimeRange): TimeRange {
-  const from = later(
+  const from = getLater(
     range.from.round({ smallestUnit: "second", roundingMode: "floor" }),
     extent.from,
   );
-  const to = earlier(range.to.round({ smallestUnit: "second", roundingMode: "ceil" }), extent.to);
+  const to = getEarlier(
+    range.to.round({ smallestUnit: "second", roundingMode: "ceil" }),
+    extent.to,
+  );
 
   return compare(from, to) < 0 ? { from, to } : extent;
 }
@@ -59,10 +65,10 @@ export function gapsIn(range: TimeRange, segments: readonly TimeRange[]): TimeRa
 
   for (const segment of segments.toSorted((a, b) => compare(a.from, b.from))) {
     if (compare(segment.from, covered) > 0 && compare(covered, range.to) < 0) {
-      gaps.push({ from: covered, to: earlier(segment.from, range.to) });
+      gaps.push({ from: covered, to: getEarlier(segment.from, range.to) });
     }
 
-    covered = later(covered, segment.to);
+    covered = getLater(covered, segment.to);
   }
 
   return compare(covered, range.to) < 0 ? [...gaps, { from: covered, to: range.to }] : gaps;

@@ -2,7 +2,7 @@ import type { AppStatus } from "@airway/contract/api/status";
 import { RuleSet } from "@airway/contract/profile";
 import { transformer } from "@airway/contract/transformer";
 import { describe, expect, it, vi } from "vitest";
-import { httpStatus } from "../../src/api/errors.ts";
+import { getHttpStatus } from "../../src/api/errors.ts";
 import { createApi, shouldRetry } from "../../src/api/trpc.ts";
 import { responseError } from "../support/errors.ts";
 
@@ -43,7 +43,7 @@ describe("createApi", () => {
       .query(trpc.app.status.queryOptions())
       .catch((thrown: unknown) => thrown);
 
-    expect(httpStatus(error)).toBe(403);
+    expect(getHttpStatus(error)).toBe(403);
     expect(fetch).toHaveBeenCalledOnce();
   });
 
@@ -60,7 +60,7 @@ describe("createApi", () => {
       .query(trpc.app.status.queryOptions())
       .catch((thrown: unknown) => thrown);
 
-    expect(httpStatus(error)).toBe(404);
+    expect(getHttpStatus(error)).toBe(404);
   });
 });
 

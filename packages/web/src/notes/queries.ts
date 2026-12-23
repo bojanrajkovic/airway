@@ -11,10 +11,10 @@ const STALE = { staleTime: 60_000 };
  * - `note(id)` fetches one note.
  * - `finding(id)` fetches a finding note's short code and snapshots.
  *
- * Each route's loader and its page both call `notesQueries`, so they share cache keys.
+ * Each route's loader and its page both call `createNotesQueries`, so they share cache keys.
  */
 // oxlint-disable-next-line typescript/explicit-function-return-type -- tRPC infers each query's options type
-export function notesQueries(trpc: Api["trpc"]) {
+export function createNotesQueries(trpc: Api["trpc"]) {
   return {
     list: (category: NoteCategory | undefined) => trpc.notes.list.queryOptions({ category }, STALE),
     note: (id: number) => trpc.notes.get.queryOptions({ id }, STALE),

@@ -14,23 +14,23 @@ import {
 import { NoteCategory } from "@airway/contract/notes/values";
 import { canonicalJson } from "@airway/contract/query/canonical";
 import { z } from "zod";
-import { httpStatus } from "./api/errors.ts";
+import { getHttpStatus } from "./api/errors.ts";
 import type { Api } from "./api/trpc.ts";
 import { parseSearch, readExploreQuery, stringifySearch } from "./explore/search.ts";
 import { AppShell } from "./layout/AppShell.tsx";
 import { RouteError } from "./layout/RouteError.tsx";
 import { RouteNotFound } from "./layout/RouteNotFound.tsx";
 import { NewNoteSearch, NotesSearch, parseNoteId } from "./notes/params.ts";
-import { notesQueries } from "./notes/queries.ts";
-import { defaultRange, parseTrendsParams, TrendsSearch } from "./trends/params.ts";
-import { trendsQueries } from "./trends/queries.ts";
+import { createNotesQueries } from "./notes/queries.ts";
+import { getDefaultRange, parseTrendsParams, TrendsSearch } from "./trends/params.ts";
+import { createTrendsQueries } from "./trends/queries.ts";
 import { TrendsPage } from "./trends/TrendsPage.tsx";
 import { EmptyState } from "./ui/EmptyState.tsx";
 import { Pending } from "./ui/Pending.tsx";
-import { clampRange, nightExtent } from "./waveform/extent.ts";
+import { clampRange, getNightExtent } from "./waveform/extent.ts";
 import { parseWaveformParams } from "./waveform/params.ts";
-import { waveformQueries } from "./waveform/queries.ts";
-import { recordingsQuery } from "./waveform/recordings.ts";
+import { createWaveformQueries } from "./waveform/queries.ts";
+import { buildRecordingsQuery } from "./waveform/recordings.ts";
 import { WaveformPage } from "./waveform/WaveformPage.tsx";
 
 // A navigation fetches app.status again once the cached copy is a minute old, so a tab that stays
@@ -98,7 +98,7 @@ const trendsRoute = createRoute({
   path: "trends",
   beforeLoad: ({ context }): void => {
     if (context.status.nights !== null) {
-      const { step, from, to } = defaultRange(context.status.nights.last);
+      const { step, from, to } = getDefaultRange(context.status.nights.last);
 
       redirect({
         to: "/trends/$step/$from/$to",
@@ -116,7 +116,7 @@ const trendsRoute = createRoute({
 
 // Returns the parsed path params. Throws `notFound()` if parsing failed, so that the router
 // shows the not-found panel.
-function parsedOrNotFound<T>(parsed: z.ZodSafeParseResult<T>): T {
+function getParsedOrNotFound<T>(parsed: z.ZodSafeParseResult<T>): T {
   if (!parsed.success) {
     // oxlint-disable-next-line typescript/only-throw-error -- the router catches this object
     throw notFound();
@@ -130,12 +130,12 @@ const trendsRangeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "trends/$step/$from/$to",
   validateSearch: TrendsSearch,
-  beforeLoad: ({ params }) => ({ range: parsedOrNotFound(parseTrendsParams(params)) }),
+  beforeLoad: ({ params }) => ({ range: getParsedOrNotFound(parseTrendsParams(params)) }),
   loaderDeps: ({ search }) => ({ events: search.events }),
   // The six calls start together, so the client sends them in one request. The page appears once
   // all of them have returned.
   loader: async ({ context: { api, range }, deps }): Promise<void> => {
-    const queries = trendsQueries(api.trpc, range, deps.events);
+    const queries = createTrendsQueries(api.trpc, range, deps.events);
 
     await Promise.all([
       api.queryClient.query(queries.lastNight),
@@ -185,7 +185,7 @@ const sharedQueryRoute = createRoute({
     await api.queryClient
       .query(api.trpc.links.resolve.queryOptions({ code }))
       .catch((error: unknown) => {
-        const status = httpStatus(error);
+        const status = getHttpStatus(error);
 
         if (status === 400 || status === 404) {
           // oxlint-disable-next-line typescript/only-throw-error -- the router catches this object
@@ -198,15 +198,16 @@ const sharedQueryRoute = createRoute({
 
 // The path matches `waveformLink` in the contract. The loader shows the not-found panel when
 // `waveform.night` returns `NOT_FOUND`. When the stretch isn't inside the night's extent
-// (`nightExtent`) or isn't in whole seconds, the loader redirects to the stretch that `clampRange`
-// returns, so the address always matches what the page shows. The loader starts the request for the
-// night's recording files before it awaits the overview, so both load at the same time.
+// (`getNightExtent`) or isn't in whole seconds, the loader redirects to the stretch that
+// `clampRange` returns, so the address always matches what the page shows. The loader starts the
+// request for the night's recording files before it awaits the overview, so both load at the same
+// time.
 const waveformRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "waveform/$night/$from/$to",
-  beforeLoad: ({ params }) => ({ range: parsedOrNotFound(parseWaveformParams(params)) }),
+  beforeLoad: ({ params }) => ({ range: getParsedOrNotFound(parseWaveformParams(params)) }),
   loader: async ({ cause, context: { api, range, status }, params }): Promise<void> => {
-    const recordings = recordingsQuery(api.fetch, range.night, status.timeZone);
+    const recordings = buildRecordingsQuery(api.fetch, range.night, status.timeZone);
 
     // When the viewer opens (cause "enter"), the loader fetches the files again, and the browser
     // revalidates its stored response. A zoom or a pan runs the loader again with the cause "stay",
@@ -217,11 +218,11 @@ const waveformRoute = createRoute({
       .catch(() => undefined);
 
     const overview = await api.queryClient
-      .query(waveformQueries(api.trpc).night(range.night))
+      .query(createWaveformQueries(api.trpc).night(range.night))
       .catch((error: unknown) => {
-        throw httpStatus(error) === 404 ? notFound() : error;
+        throw getHttpStatus(error) === 404 ? notFound() : error;
       });
-    const extent = nightExtent(overview);
+    const extent = getNightExtent(overview);
     const shown = extent === null ? range : clampRange(range, extent);
     const [from, to] = [shown.from.toString(), shown.to.toString()];
 
@@ -245,7 +246,7 @@ const notesRoute = createRoute({
   validateSearch: NotesSearch,
   loaderDeps: ({ search }) => ({ category: search.category }),
   loader: async ({ context: { api }, deps }): Promise<void> => {
-    await api.queryClient.query(notesQueries(api.trpc).list(deps.category));
+    await api.queryClient.query(createNotesQueries(api.trpc).list(deps.category));
   },
 }).lazy(async () => (await import("./routes/notes.lazy.tsx")).NotesRoute);
 
@@ -259,25 +260,25 @@ const newNoteRoute = createRoute({
 // `notes.get` returns `NOT_FOUND`.
 type NoteIdContext = { noteId: number };
 
-const noteIdContext = ({ params }: { params: { id: string } }): NoteIdContext => ({
-  noteId: parsedOrNotFound(parseNoteId(params.id)),
+const getNoteIdContext = ({ params }: { params: { id: string } }): NoteIdContext => ({
+  noteId: getParsedOrNotFound(parseNoteId(params.id)),
 });
 
 const loadNote = async (api: Api, noteId: number): Promise<Note> =>
-  await api.queryClient.query(notesQueries(api.trpc).note(noteId)).catch((error: unknown) => {
-    throw httpStatus(error) === 404 ? notFound() : error;
+  await api.queryClient.query(createNotesQueries(api.trpc).note(noteId)).catch((error: unknown) => {
+    throw getHttpStatus(error) === 404 ? notFound() : error;
   });
 
 // A finding's page also shows the finding's short code and snapshot, which `findings.get` returns.
 const noteRoute = createRoute({
   getParentRoute: () => notesRoute,
   path: "$id",
-  beforeLoad: noteIdContext,
+  beforeLoad: getNoteIdContext,
   loader: async ({ context: { api, noteId } }): Promise<void> => {
     const note = await loadNote(api, noteId);
 
     if (note.category === NoteCategory.Finding) {
-      await api.queryClient.query(notesQueries(api.trpc).finding(noteId));
+      await api.queryClient.query(createNotesQueries(api.trpc).finding(noteId));
     }
   },
 }).lazy(async () => (await import("./routes/notes.lazy.tsx")).NoteRoute);
@@ -287,7 +288,7 @@ const noteRoute = createRoute({
 const editNoteRoute = createRoute({
   getParentRoute: () => notesRoute,
   path: "$id/edit",
-  beforeLoad: noteIdContext,
+  beforeLoad: getNoteIdContext,
   loader: async ({ context: { api, noteId } }): Promise<void> => {
     if ((await loadNote(api, noteId)).deletedAt !== null) {
       // oxlint-disable-next-line typescript/only-throw-error -- the router catches this object

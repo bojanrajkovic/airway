@@ -4,13 +4,13 @@ import { valuesOf } from "@airway/contract/enum";
 import { Combine } from "@airway/contract/registry/define";
 import { describe, expect, it } from "vitest";
 import {
-  bucketValues,
-  combineLabel,
-  measure,
-  nightAxis,
-  nightsUnit,
-  percentileLines,
-  tileDescription,
+  getBucketValues,
+  getCombineLabel,
+  formatMeasureText,
+  buildNightAxis,
+  getNightsUnit,
+  buildPercentileLines,
+  describeTile,
 } from "../../src/trends/series.ts";
 import type { Marker } from "../../src/charts/markers.ts";
 import { nightsMetric, rangeSummary, therapyFill } from "../support/summaries.ts";
@@ -18,7 +18,7 @@ import { nightsMetric, rangeSummary, therapyFill } from "../support/summaries.ts
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 const metric = nightsMetric;
 
-describe("bucketValues", () => {
+describe("getBucketValues", () => {
   it("returns null for a bucket without summarized nights and 0 for a zero value", () => {
     const summary = rangeSummary(
       { step: SummaryStep.Night, from: date("2030-01-01"), to: date("2030-01-03") },
@@ -29,19 +29,19 @@ describe("bucketValues", () => {
       index === 1 ? { ...bucket, summarizedNights: 0 } : bucket,
     );
 
-    expect(bucketValues({ ...summary, buckets }, (bucket) => bucket.values["ahi"] ?? null)).toEqual(
-      [0, null, 2.5],
-    );
+    expect(
+      getBucketValues({ ...summary, buckets }, (bucket) => bucket.values["ahi"] ?? null),
+    ).toEqual([0, null, 2.5]);
   });
 });
 
-describe("nightAxis", () => {
+describe("buildNightAxis", () => {
   it("has one category per night across both clock changes", () => {
     const summary = rangeSummary(
       { step: SummaryStep.Night, from: date("2030-03-01"), to: date("2030-11-30") },
       () => null,
     );
-    const axis = nightAxis(summary, []);
+    const axis = buildNightAxis(summary, []);
 
     expect(axis.kind === "night" && axis.buckets).toHaveLength(275);
     expect(axis).toMatchObject({ step: SummaryStep.Night, markers: [] });
@@ -62,7 +62,7 @@ describe("nightAxis", () => {
       { step: SummaryStep.Week, from: date("2030-03-06"), to: date("2030-11-06") },
       () => null,
     );
-    const axis = nightAxis(summary, []);
+    const axis = buildNightAxis(summary, []);
 
     expect(axis.kind === "night" && axis.buckets.map(String).at(0)).toBe("2030-03-04");
     expect(axis.kind === "night" && axis.buckets.map(String).at(-1)).toBe("2030-11-04");
@@ -72,16 +72,16 @@ describe("nightAxis", () => {
 
 describe("combine labels", () => {
   it.each(valuesOf(Combine))("has a label for %s", (combine) => {
-    expect(combineLabel({ ...metric("ahi"), combine }, SummaryStep.Week)).toBeTruthy();
+    expect(getCombineLabel({ ...metric("ahi"), combine }, SummaryStep.Week)).toBeTruthy();
   });
 
   it("labels a week of AHI and leaves the night step unlabeled", () => {
-    expect(combineLabel(metric("ahi"), SummaryStep.Week)).toBe("events ÷ hours");
-    expect(combineLabel(metric("ahi"), SummaryStep.Night)).toBeNull();
+    expect(getCombineLabel(metric("ahi"), SummaryStep.Week)).toBe("events ÷ hours");
+    expect(getCombineLabel(metric("ahi"), SummaryStep.Night)).toBeNull();
   });
 });
 
-describe("measure", () => {
+describe("formatMeasureText", () => {
   it.each([
     { name: "usage", value: 432, text: "7h 12m" },
     { name: "longest_stretch", value: 271.4, text: "4h 31m" },
@@ -89,26 +89,26 @@ describe("measure", () => {
     { name: "leak_p95", value: 14.2, text: "14.2 L/min" },
     { name: "mask_pressure_p95", value: 10.8, text: "10.80 cmH₂O" },
   ])("formats $name in its display unit as $text", ({ name, value, text }) => {
-    expect(measure(value, nightsUnit(metric(name), SummaryStep.Week))).toBe(text);
+    expect(formatMeasureText(value, getNightsUnit(metric(name), SummaryStep.Week))).toBe(text);
   });
 
   it("writes a night's count as a whole number without a unit", () => {
-    expect(measure(2, nightsUnit(metric("sessions"), SummaryStep.Night))).toBe("2");
+    expect(formatMeasureText(2, getNightsUnit(metric("sessions"), SummaryStep.Night))).toBe("2");
   });
 
   it.each([SummaryStep.Week, SummaryStep.Month])(
     "writes a %s's mean of a count with one decimal",
     (step) => {
-      expect(measure(1.57, nightsUnit(metric("sessions"), step))).toBe("1.6");
+      expect(formatMeasureText(1.57, getNightsUnit(metric("sessions"), step))).toBe("1.6");
     },
   );
 
   it("returns an en dash for null", () => {
-    expect(measure(null, nightsUnit(metric("ahi"), SummaryStep.Week))).toBe("–");
+    expect(formatMeasureText(null, getNightsUnit(metric("ahi"), SummaryStep.Week))).toBe("–");
   });
 });
 
-describe("tileDescription", () => {
+describe("describeTile", () => {
   it("counts the note and settings-change markers and skips a kind with zero markers", () => {
     const summary = rangeSummary(
       { step: SummaryStep.Night, from: date("2030-09-02"), to: date("2030-09-03") },
@@ -121,10 +121,10 @@ describe("tileDescription", () => {
     });
 
     expect(
-      tileDescription("AHI", summary, [1.5, 2.5], { format: String, markers: [marker("note")] }),
+      describeTile("AHI", summary, [1.5, 2.5], { format: String, markers: [marker("note")] }),
     ).toBe("AHI by night, Sep 2 to Sep 3. Latest 2.5. Low 1.5, high 2.5. 1 note.");
     expect(
-      tileDescription("AHI", summary, [null, null], {
+      describeTile("AHI", summary, [null, null], {
         format: String,
         markers: [marker("note"), marker("note"), marker("settings")],
       }),
@@ -138,8 +138,8 @@ describe("tileDescription", () => {
     );
 
     expect(
-      tileDescription("AHI", summary, [2.1, null, 3.4, 2.4], {
-        format: (value) => measure(value, nightsUnit(metric("ahi"), SummaryStep.Week)),
+      describeTile("AHI", summary, [2.1, null, 3.4, 2.4], {
+        format: (value) => formatMeasureText(value, getNightsUnit(metric("ahi"), SummaryStep.Week)),
         markers: [],
       }),
     ).toBe("AHI by week, Sep 2 to Sep 29. Latest 2.4. Low 2.1, high 3.4.");
@@ -151,23 +151,23 @@ describe("tileDescription", () => {
       () => null,
     );
 
-    expect(tileDescription("AHI", summary, [1.5, null], { format: String, markers: [] })).toBe(
+    expect(describeTile("AHI", summary, [1.5, null], { format: String, markers: [] })).toBe(
       "AHI by night, Sep 2 to Sep 3. The latest night has no data. Low 1.5, high 1.5.",
     );
-    expect(tileDescription("AHI", summary, [null, null], { format: String, markers: [] })).toBe(
+    expect(describeTile("AHI", summary, [null, null], { format: String, markers: [] })).toBe(
       "AHI by night, Sep 2 to Sep 3. No data.",
     );
   });
 });
 
-describe("percentileLines", () => {
+describe("buildPercentileLines", () => {
   it.each([
     { step: SummaryStep.Night, from: "2030-09-02", to: "2030-09-29", count: 1 },
     { step: SummaryStep.Week, from: "2030-09-02", to: "2030-09-29", count: 2 },
     { step: SummaryStep.Month, from: "2030-06-01", to: "2030-09-30", count: 2 },
   ])("returns $count line(s) at the $step step", ({ step, from, to, count }) => {
     const summary = rangeSummary({ step, from: date(from), to: date(to) }, therapyFill(step));
-    const { machine, samples } = percentileLines(
+    const { machine, samples } = buildPercentileLines(
       summary,
       metric("leak_p95"),
       PercentileSignal.Leak,
@@ -188,7 +188,7 @@ describe("percentileLines", () => {
     }));
 
     expect(
-      percentileLines(summary, metric("mask_pressure_p95"), PercentileSignal.MaskPressure),
+      buildPercentileLines(summary, metric("mask_pressure_p95"), PercentileSignal.MaskPressure),
     ).toEqual({ machine: [10.2, 10.2], samples: [10.9, 10.9] });
   });
 });

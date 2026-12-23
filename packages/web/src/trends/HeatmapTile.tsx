@@ -8,7 +8,7 @@ import { VisuallyHidden } from "react-aria-components/VisuallyHidden";
 import { Chart } from "../charts/Chart.tsx";
 import { useChartTheme } from "../charts/theme.ts";
 import { useChartHeight } from "../charts/useChartHeight.ts";
-import { shortNightLabel } from "../lib/format.ts";
+import { formatShortNightLabel } from "../lib/format.ts";
 import { useFillHeight } from "../lib/useFillHeight.ts";
 import { Select, SelectItem } from "../ui/aria/Select.tsx";
 import { WhenVisible } from "../ui/WhenVisible.tsx";
@@ -16,8 +16,8 @@ import {
   EVENT_LABELS,
   EVENT_RAMPS,
   HEATMAP_CHOICES,
-  heatmapCells,
-  heatmapDescription,
+  buildHeatmapCells,
+  describeHeatmap,
   TOP_BUCKET,
 } from "./heatmap.ts";
 import styles from "./HeatmapTile.module.css";
@@ -37,7 +37,7 @@ const COUNT = { unit: "", decimals: 0 };
  * Resolves to the heatmap tile's inputs.
  *
  * - `range` is the page's range.
- * - `result` is the result of `heatmapSpec(events, heatmapRange(range))` from `query.tile`.
+ * - `result` is the result of `heatmapSpec(events, getHeatmapRange(range))` from `query.tile`.
  * - `importedNights` lists the nights that airway imported in the range.
  * - `events` is the picked event type, and `onEventsChange` reports a new pick.
  */
@@ -54,7 +54,7 @@ type HeatmapTileProps = {
  * cell's color comes from the picked type's ramp and shows the count of `events`. The top row
  * shows the title and the event-type picker. A link can't contain a control, so only the chart is a
  * link, and the picker is outside it. The chart links to the explorer with the same spec, and the
- * link's accessible name is the sentence from `heatmapDescription`. A legend under the chart shows
+ * link's accessible name is the sentence from `describeHeatmap`. A legend under the chart shows
  * the ramp. When the result starts after the page's range does, the top row says how many nights the
  * heatmap shows.
  */
@@ -66,10 +66,10 @@ export function HeatmapTile({
   onEventsChange,
 }: HeatmapTileProps): React.JSX.Element {
   const theme = useChartTheme();
-  const grid = heatmapCells(result, importedNights);
+  const grid = buildHeatmapCells(result, importedNights);
   const label = EVENT_LABELS[events];
   const ramp = theme.heatmap[EVENT_RAMPS[events]];
-  const description = heatmapDescription(label, grid);
+  const description = describeHeatmap(label, grid);
   // For a short range, the heatmap is as tall as a line tile's chart. In a window taller than the
   // page, it grows until the page ends at the bottom of the window.
   const [fill, height] = useFillHeight<HTMLDivElement>(
@@ -121,7 +121,8 @@ export function HeatmapTile({
                   data: grid.nights.map(String),
                   inverse: true,
                   axisLabel: {
-                    formatter: (night: string) => shortNightLabel(Temporal.PlainDate.from(night)),
+                    formatter: (night: string) =>
+                      formatShortNightLabel(Temporal.PlainDate.from(night)),
                     interval: (index: number) => index % labelEvery === 0,
                   },
                 },

@@ -1,7 +1,7 @@
 import type { Snapshot } from "@airway/contract/api/procedures";
 import { SummaryStep } from "@airway/contract/api/summary";
 import { describe, expect, it } from "vitest";
-import { isOutdated, snapshotTable } from "../../src/notes/snapshot.ts";
+import { isOutdated, buildSnapshotTable } from "../../src/notes/snapshot.ts";
 import { GROUPS_SNAPSHOT, HOURS_BY_TYPE_SNAPSHOT, NIGHTS_SNAPSHOT } from "../support/findings.ts";
 
 type Stored = Snapshot["result"];
@@ -9,7 +9,7 @@ type Stored = Snapshot["result"];
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 const at = (iso: string): Temporal.Instant => Temporal.Instant.from(iso);
 const barMaxes = (result: Stored): (number | undefined)[] =>
-  snapshotTable(result).columns.map(({ barMax }) => barMax);
+  buildSnapshotTable(result).columns.map(({ barMax }) => barMax);
 const stored = (columns: Stored["columns"], rows: Stored["rows"]): Stored => ({
   columns,
   rows,
@@ -26,9 +26,9 @@ describe("isOutdated", () => {
   });
 });
 
-describe("snapshotTable", () => {
+describe("buildSnapshotTable", () => {
   it("reads a week step from the bucket column's label", () => {
-    const { chart } = snapshotTable(
+    const { chart } = buildSnapshotTable(
       stored(
         [
           { key: "bucket", label: "Week", kind: "date" },
@@ -45,7 +45,7 @@ describe("snapshotTable", () => {
   });
 
   it("reads a date column's text as dates and a timestamp column's text as instants", () => {
-    const { rows } = snapshotTable(
+    const { rows } = buildSnapshotTable(
       stored(
         [
           { key: "bucket", label: "Night", kind: "date" },
@@ -67,7 +67,7 @@ describe("snapshotTable", () => {
   });
 
   it("charts each calculation of a snapshot with one row per bucket, and leaves barMax unset", () => {
-    const { chart, columns } = snapshotTable(NIGHTS_SNAPSHOT.result);
+    const { chart, columns } = buildSnapshotTable(NIGHTS_SNAPSHOT.result);
 
     expect(chart?.x).toEqual({
       kind: "date",
@@ -83,7 +83,7 @@ describe("snapshotTable", () => {
   });
 
   it("sets each calculation's largest value as its barMax when no column can be the x axis", () => {
-    const { chart, columns } = snapshotTable(GROUPS_SNAPSHOT.result);
+    const { chart, columns } = buildSnapshotTable(GROUPS_SNAPSHOT.result);
 
     expect(chart).toBeNull();
     // AVG(duration) has a null value, and the column still has a barMax.
@@ -91,14 +91,14 @@ describe("snapshotTable", () => {
   });
 
   it("returns a null chart and leaves barMax unset for a snapshot with several rows per bucket", () => {
-    const { chart, columns } = snapshotTable(HOURS_BY_TYPE_SNAPSHOT.result);
+    const { chart, columns } = buildSnapshotTable(HOURS_BY_TYPE_SNAPSHOT.result);
 
     expect(chart).toBeNull();
     expect(columns.map(({ barMax }) => barMax)).toEqual([undefined, undefined, undefined]);
   });
 
   it("charts over a date breakdown, and omits a numeric breakdown from the lines", () => {
-    const { chart } = snapshotTable(
+    const { chart } = buildSnapshotTable(
       stored(
         [
           { key: "b0", label: "night", kind: "date" },
@@ -129,7 +129,7 @@ describe("snapshotTable", () => {
       ],
     );
 
-    expect(snapshotTable(result).chart).toBeNull();
+    expect(buildSnapshotTable(result).chart).toBeNull();
     expect(barMaxes(result)).toEqual([undefined, undefined, 4]);
   });
 

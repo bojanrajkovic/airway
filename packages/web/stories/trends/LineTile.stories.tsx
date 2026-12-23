@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { Marker } from "../../src/charts/markers.ts";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import { LineTile } from "../../src/trends/LineTile.tsx";
-import { tileSpec } from "../../src/trends/tiles.ts";
+import { buildTileSpec } from "../../src/trends/tiles.ts";
 import { nightsMetric, rangeSummary, therapyFill } from "../../tests/support/summaries.ts";
 import { withRouter } from "../support/router.tsx";
 
@@ -51,7 +51,7 @@ const meta = {
     title: "AHI",
     metric: nightsMetric("ahi"),
     summary: summary(RANGES.week),
-    spec: tileSpec("ahi", RANGES.week),
+    spec: buildTileSpec("ahi", RANGES.week),
     markers: [],
   },
 } satisfies Meta<typeof LineTile>;

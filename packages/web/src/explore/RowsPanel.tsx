@@ -1,9 +1,9 @@
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
-import { errorText, runOptions } from "./queries.ts";
+import { formatErrorText, buildRunOptions } from "./queries.ts";
 import { Rows } from "./Rows.tsx";
-import { rowsSelection } from "./rows.ts";
+import { buildRowsSelection } from "./rows.ts";
 import styles from "./Rows.module.css";
 import type { Selection } from "./selection.ts";
 
@@ -17,14 +17,14 @@ type RowsPanelProps = { spec: QuerySpec; selection: Selection };
  */
 export function RowsPanel({ spec, selection }: RowsPanelProps): React.JSX.Element {
   const { api } = useRouteContext({ from: "__root__" });
-  const run = useQuery(runOptions(api, spec), api.queryClient);
-  const input = run.data === undefined ? skipToken : rowsSelection(spec, run.data, selection);
+  const run = useQuery(buildRunOptions(api, spec), api.queryClient);
+  const input = run.data === undefined ? skipToken : buildRowsSelection(spec, run.data, selection);
   const rows = useQuery(api.trpc.query.rows.queryOptions(input), api.queryClient);
 
   if (rows.isError) {
     return (
       <p className={styles.summary} role="alert">
-        Couldn’t load the rows: {errorText(rows.error)}
+        Couldn’t load the rows: {formatErrorText(rows.error)}
       </p>
     );
   }

@@ -4,7 +4,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import { FindingPage } from "./FindingPage.tsx";
 import { useDeleteNote, useRestoreNote } from "./mutations.ts";
 import { NoteView } from "./NoteView.tsx";
-import { notesQueries } from "./queries.ts";
+import { createNotesQueries } from "./queries.ts";
 
 const route = getRouteApi("/notes/$id");
 
@@ -17,7 +17,7 @@ const route = getRouteApi("/notes/$id");
 export function NotePage(): React.JSX.Element {
   const { api, noteId } = route.useRouteContext();
   const navigate = route.useNavigate();
-  const note = useSuspenseQuery(notesQueries(api.trpc).note(noteId)).data;
+  const note = useSuspenseQuery(createNotesQueries(api.trpc).note(noteId)).data;
   const restore = useRestoreNote(api);
   // The toast outlives this page, so Undo uses `mutateAsync`, whose promise settles after the page
   // unmounts. `useRestoreNote` shows the error toast for a failure.

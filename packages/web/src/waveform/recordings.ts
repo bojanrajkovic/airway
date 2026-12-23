@@ -4,7 +4,7 @@ import { isOneOf } from "@airway/contract/enum";
 import { EdfFormatError, readHeader, type EdfFileHeaders } from "@airway/edf/header";
 import { queryOptions } from "@tanstack/react-query";
 import { HttpError } from "../api/errors.ts";
-import { signalRuns, type SignalRun } from "./window.ts";
+import { buildSignalRuns, type SignalRun } from "./window.ts";
 
 /** Names the two kinds of file that hold the viewer's signals. */
 export type WaveformFileKind = FileKind.Brp | FileKind.Pld;
@@ -68,7 +68,7 @@ export async function loadRecordings(
 
   return files.flatMap(({ kind, name, buffer }) => {
     try {
-      return signalRuns(readRecording(kind, new Uint8Array(buffer)), zone);
+      return buildSignalRuns(readRecording(kind, new Uint8Array(buffer)), zone);
     } catch (error) {
       throw error instanceof EdfFormatError
         ? new Error(`airway can't read ${name}: ${error.kind}`, { cause: error })
@@ -87,7 +87,7 @@ export async function loadRecordings(
  * `ETag`, and the server responds with 304 unless an import changed the files.
  */
 // oxlint-disable-next-line typescript/explicit-function-return-type -- TanStack Query infers the options type
-export function recordingsQuery(
+export function buildRecordingsQuery(
   fetch: typeof globalThis.fetch,
   night: Temporal.PlainDate,
   zone: string,

@@ -2,7 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useNavigate, useRouteContext } from "@tanstack/react-router";
 import { History } from "./History.tsx";
 import styles from "./History.module.css";
-import { errorText, historyOptions } from "./queries.ts";
+import { formatErrorText, buildHistoryOptions } from "./queries.ts";
 
 /**
  * Loads the query history through `history.list` and renders it. The "Older runs" button loads
@@ -11,12 +11,12 @@ import { errorText, historyOptions } from "./queries.ts";
 export function HistoryPanel(): React.JSX.Element {
   const { api } = useRouteContext({ from: "__root__" });
   const navigate = useNavigate();
-  const history = useInfiniteQuery(historyOptions(api), api.queryClient);
+  const history = useInfiniteQuery(buildHistoryOptions(api), api.queryClient);
 
   if (history.data === undefined) {
     return history.isError ? (
       <p className={styles.intro} role="alert">
-        Couldn’t load the history: {errorText(history.error)}
+        Couldn’t load the history: {formatErrorText(history.error)}
       </p>
     ) : (
       <p aria-busy="true" aria-live="polite" className={styles.intro}>
@@ -43,7 +43,7 @@ export function HistoryPanel(): React.JSX.Element {
       />
       {history.isFetchNextPageError ? (
         <p className={styles.intro} role="alert">
-          Couldn’t load older runs: {errorText(history.error)}
+          Couldn’t load older runs: {formatErrorText(history.error)}
         </p>
       ) : null}
     </>

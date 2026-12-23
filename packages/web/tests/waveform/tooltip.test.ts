@@ -2,7 +2,7 @@ import type { WaveformEvent } from "@airway/contract/api/waveform";
 import { EventType } from "@airway/contract/derived/values";
 import { describe, expect, it } from "vitest";
 import type { WaveformData, WaveformPiece } from "../../src/waveform/model.ts";
-import { eventsAt, valueAt, waveformTooltip } from "../../src/waveform/tooltip.ts";
+import { eventsAt, valueAt, createWaveformTooltip } from "../../src/waveform/tooltip.ts";
 import { at, OVERVIEW, stretch, windowData } from "../support/waveform.ts";
 
 const ZONE = "America/New_York";
@@ -69,7 +69,7 @@ describe("eventsAt", () => {
   });
 });
 
-describe("waveformTooltip", () => {
+describe("createWaveformTooltip", () => {
   const range = stretch("03:12:00", "03:17:00");
   const start = at("03:12:00");
   // One bucket of one second for flow and pressure, and one sample for leak and flow limitation.
@@ -93,7 +93,7 @@ describe("waveformTooltip", () => {
   };
   /** Returns the text of the tooltip for `shown` at a clock time, with a `|` between elements. */
   const text = (shown: WaveformData, time: string): string =>
-    waveformTooltip(
+    createWaveformTooltip(
       shown,
       range,
       ZONE,
@@ -136,6 +136,6 @@ describe("waveformTooltip", () => {
   });
 
   it("returns an empty string when ECharts passes an empty list of points", () => {
-    expect(waveformTooltip(data, range, ZONE)([])).toBe("");
+    expect(createWaveformTooltip(data, range, ZONE)([])).toBe("");
   });
 });

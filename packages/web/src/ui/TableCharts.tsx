@@ -3,12 +3,13 @@ import { MARKER_KINDS, MARKER_LABELS, type Marker } from "../charts/markers.ts";
 import { MarkerShape } from "../charts/MarkerShape.tsx";
 import { useChartTheme } from "../charts/theme.ts";
 import { useChartHeight } from "../charts/useChartHeight.ts";
-import { lineSeries, yAxis } from "./lineSeries.ts";
+import { buildLineSeries, buildYAxis } from "./lineSeries.ts";
 import type { TableChart } from "./tableChart.ts";
 import styles from "./TableCharts.module.css";
 
 /**
- * Resolves to the charts that `tableChart` returned for a table, the settings changes and notes to mark, and the table's `id`, which each chart sets as its `aria-describedby`.
+ * Resolves to the charts that `buildTableChart` returned for a table, the settings changes and
+ * notes to mark, and the table's `id`, which each chart sets as its `aria-describedby`.
  */
 type TableChartsProps = { chart: TableChart; tableId: string; markers: Marker[] };
 
@@ -42,9 +43,15 @@ export function TableCharts({ chart, tableId, markers }: TableChartsProps): Reac
             aria-describedby={tableId}
             aria-label={`Line chart of ${column}`}
             height={height}
-            option={{ yAxis: yAxis([{ data }]) }}
+            option={{ yAxis: buildYAxis([{ data }]) }}
             series={[
-              lineSeries({ name: column, unit, data, color: theme.series[0] ?? "", dashed: false }),
+              buildLineSeries({
+                name: column,
+                unit,
+                data,
+                color: theme.series[0] ?? "",
+                dashed: false,
+              }),
             ]}
             x={{ ...chart.x, markers }}
           />

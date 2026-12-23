@@ -2,7 +2,7 @@ import type { Note } from "@airway/contract/api/procedures";
 import { AddNote } from "@airway/contract/notes/inputs";
 import { DatePrecision, type NoteCategory } from "@airway/contract/notes/values";
 import type { z } from "zod";
-import { dayLabel, formatTime, formatWallTime } from "../lib/format.ts";
+import { formatDayLabel, formatTime, formatWallTime } from "../lib/format.ts";
 import {
   type InstantRange,
   placeTime,
@@ -51,22 +51,22 @@ const truncate = (date: Temporal.PlainDate, precision: DatePrecision): Temporal.
     : date.with({ day: 1, ...(precision === DatePrecision.Year ? { month: 1 } : {}) });
 
 /** Returns the message for a time that the spring clock change skips. */
-const skippedMessage = ({ date, time, clocksFrom, clocksTo }: SkippedTime): string =>
-  `${formatWallTime(time)} doesn't exist on ${dayLabel(date)}. The clocks go from ${formatWallTime(clocksFrom)} to ${formatWallTime(clocksTo)}.`;
+const formatSkippedMessage = ({ date, time, clocksFrom, clocksTo }: SkippedTime): string =>
+  `${formatWallTime(time)} doesn't exist on ${formatDayLabel(date)}. The clocks go from ${formatWallTime(clocksFrom)} to ${formatWallTime(clocksTo)}.`;
 
 /** Returns the message for `error`, keyed by the field that the form shows as invalid. */
-function rangeErrors(error: RangeError, zone: string): FieldErrors {
+function toRangeErrors(error: RangeError, zone: string): FieldErrors {
   switch (error.kind) {
     case "to_before_from":
       return { endsAt: MESSAGES.toBeforeFrom };
 
     case "to_after_close":
       return {
-        endsAt: `The night ends at ${formatTime(error.closes, zone)} on ${dayLabel(error.closes.toZonedDateTimeISO(zone).toPlainDate())}.`,
+        endsAt: `The night ends at ${formatTime(error.closes, zone)} on ${formatDayLabel(error.closes.toZonedDateTimeISO(zone).toPlainDate())}.`,
       };
 
     case "skipped_time":
-      return { [error.field === "from" ? "startsAt" : "endsAt"]: skippedMessage(error) };
+      return { [error.field === "from" ? "startsAt" : "endsAt"]: formatSkippedMessage(error) };
   }
 }
 
@@ -85,7 +85,7 @@ const instantOf = (placed: TimePlaced | SkippedTime): Temporal.Instant | null =>
  * isn't null, the function returns its instants unchanged. The line shows the zone abbreviation, such
  * as EDT, which tells the two occurrences of a repeated hour apart.
  */
-export function placedTimes(
+export function placeTimes(
   { firstNight, lastNight, from, to }: NoteFormValues,
   zone: string,
   kept: InstantRange | null,
@@ -149,18 +149,18 @@ function placeRange(
 
   const range = toInstantRange({ firstNight, lastNight, from, to }, zone);
 
-  return range.kind === "placed" ? range : { kind: "invalid", errors: rangeErrors(range, zone) };
+  return range.kind === "placed" ? range : { kind: "invalid", errors: toRangeErrors(range, zone) };
 }
 
 const BodyOnly = AddNote.pick({ body: true });
 
 /** Returns the message for an issue with the body. */
-const bodyMessage = (issue: z.core.$ZodIssue): string =>
+const formatBodyMessage = (issue: z.core.$ZodIssue): string =>
   // The body's length check is a refinement; every other issue means the body is empty.
   issue.code === "custom" ? `The body ${issue.message}.` : MESSAGES.emptyBody;
 
 /** Returns the clock time of `instant` in `zone`. The form's From and To are clock times. */
-export const clockTime = (instant: Temporal.Instant, zone: string): Temporal.PlainTime =>
+export const toClockTime = (instant: Temporal.Instant, zone: string): Temporal.PlainTime =>
   instant.toZonedDateTimeISO(zone).toPlainTime();
 
 /** Returns the form's values for an edit of `note`, with its time range as clock times in `zone`. */
@@ -170,13 +170,13 @@ export function toFormValues(note: Note, zone: string): NoteFormValues {
     lastNight: note.lastNight,
     datePrecision: note.datePrecision,
     category: note.category,
-    from: note.startsAt === null ? null : clockTime(note.startsAt, zone),
-    to: note.endsAt === null ? null : clockTime(note.endsAt, zone),
+    from: note.startsAt === null ? null : toClockTime(note.startsAt, zone),
+    to: note.endsAt === null ? null : toClockTime(note.endsAt, zone),
     body: note.body,
   };
 }
 
-const same = <T extends { equals: (other: T) => boolean }>(a: T | null, b: T | null): boolean =>
+const isSame = <T extends { equals: (other: T) => boolean }>(a: T | null, b: T | null): boolean =>
   a === null || b === null ? a === b : a.equals(b);
 
 /**
@@ -186,13 +186,13 @@ const same = <T extends { equals: (other: T) => boolean }>(a: T | null, b: T | n
  * night, and a link from the waveform viewer can contain a range in the repeated hour of a clock
  * change.
  */
-export function sameTiming(values: NoteFormValues, initial: NoteFormValues): boolean {
+export function hasSameTiming(values: NoteFormValues, initial: NoteFormValues): boolean {
   return (
-    same(values.firstNight, initial.firstNight) &&
-    same(values.lastNight, initial.lastNight) &&
+    isSame(values.firstNight, initial.firstNight) &&
+    isSame(values.lastNight, initial.lastNight) &&
     values.datePrecision === initial.datePrecision &&
-    same(values.from, initial.from) &&
-    same(values.to, initial.to)
+    isSame(values.from, initial.from) &&
+    isSame(values.to, initial.to)
   );
 }
 
@@ -207,7 +207,7 @@ export function toBodyInput(body: string): InputReady<Pick<AddNote, "body">> | I
     ? { kind: "ready", input: parsed.data }
     : {
         kind: "invalid",
-        errors: { body: parsed.error.issues.map(bodyMessage)[0] ?? MESSAGES.emptyBody },
+        errors: { body: parsed.error.issues.map(formatBodyMessage)[0] ?? MESSAGES.emptyBody },
       };
 }
 
@@ -263,7 +263,7 @@ export function toNoteInput(
     } else if (field === "category") {
       errors.category ??= MESSAGES.category;
     } else if (field === "body") {
-      errors.body ??= bodyMessage(issue);
+      errors.body ??= formatBodyMessage(issue);
     }
   }
 
@@ -279,7 +279,7 @@ const differs = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.
  * Returns the fields of `input` whose values differ from `note`, for a `notes.update` patch. A
  * field that `input` leaves out is left out of the result.
  */
-export function changedFields(note: Note, input: Partial<AddNote>): Partial<AddNote> {
+export function getChangedFields(note: Note, input: Partial<AddNote>): Partial<AddNote> {
   const { firstNight, lastNight, datePrecision, startsAt, endsAt, category, body } = input;
 
   return {

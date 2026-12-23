@@ -9,7 +9,7 @@ import { useState } from "react";
 import { ComboBox } from "../ui/aria/ComboBox.tsx";
 import { Select, SelectItem } from "../ui/aria/Select.tsx";
 import { ColumnOption } from "./ColumnOption.tsx";
-import { columnChoices, operationChoices, setCalculation } from "./draft.ts";
+import { listColumnChoices, listOperationChoices, setCalculation } from "./draft.ts";
 
 const OPERATIONS = valuesOf(CalculationOp);
 
@@ -26,8 +26,8 @@ type CalculationEditorProps = {
 /**
  * Renders an Operation select and a Column combo box that edit one calculation.
  *
- * - The select lists every operation and disables the ones that `operationChoices` leaves out.
- * - The combo box lists the columns that `columnChoices` returns for the operation. The editor
+ * - The select lists every operation and disables the ones that `listOperationChoices` leaves out.
+ * - The combo box lists the columns that `listColumnChoices` returns for the operation. The editor
  *   hides the combo box for COUNT, which takes no column.
  * - Choosing an operation keeps the chosen column if the operation can use it, and clears the
  *   field otherwise.
@@ -44,7 +44,7 @@ export function CalculationEditor({
   const [column, setColumn] = useState(
     current !== undefined && "column" in current ? current.column : null,
   );
-  const operations = operationChoices(spec, index);
+  const operations = listOperationChoices(spec, index);
 
   const save = (edited: SpecParsed | SpecRejected): void => {
     if (edited.kind === "parsed") {
@@ -72,7 +72,7 @@ export function CalculationEditor({
           const next = OPERATIONS.find((one) => one === key);
 
           if (next !== undefined) {
-            const kept = columnChoices(spec, index, next).some(({ name }) => name === column);
+            const kept = listColumnChoices(spec, index, next).some(({ name }) => name === column);
 
             edit(next, kept ? column : null);
           }
@@ -97,7 +97,7 @@ export function CalculationEditor({
           }}
           value={column}
         >
-          {columnChoices(spec, index, op).map((one) => (
+          {listColumnChoices(spec, index, op).map((one) => (
             <ColumnOption column={one} key={one.name} />
           ))}
         </ComboBox>

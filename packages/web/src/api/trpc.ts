@@ -10,7 +10,7 @@ import {
   type TRPCClient,
 } from "@trpc/client";
 import { createTRPCOptionsProxy, type TRPCOptionsProxy } from "@trpc/tanstack-react-query";
-import { httpStatus } from "./errors.ts";
+import { getHttpStatus } from "./errors.ts";
 import { signInFetch } from "./fetch.ts";
 
 const MAX_RETRIES = 3;
@@ -21,7 +21,7 @@ const MAX_RETRIES = 3;
  * failure it returns true until `failureCount` reaches three.
  */
 export function shouldRetry(failureCount: number, error: unknown): boolean {
-  const status = httpStatus(error);
+  const status = getHttpStatus(error);
   const refused = status !== undefined && status >= 400 && status < 500;
 
   return !refused && failureCount < MAX_RETRIES;

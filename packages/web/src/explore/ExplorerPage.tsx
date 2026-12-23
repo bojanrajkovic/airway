@@ -8,12 +8,12 @@ import { useState } from "react";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { EmptyState } from "../ui/EmptyState.tsx";
 import { Builder } from "./Builder.tsx";
-import { newQuery } from "./draft.ts";
+import { createQuery } from "./draft.ts";
 import styles from "./ExplorerPage.module.css";
 import { ExplorerLayout } from "./ExplorerLayout.tsx";
 import { HistoryPanel } from "./HistoryPanel.tsx";
 import { LinkMenu } from "./LinkMenu.tsx";
-import { allGroupsOptions, rerun, runOptions } from "./queries.ts";
+import { buildAllGroupsOptions, rerun, buildRunOptions } from "./queries.ts";
 import { RowsPanel } from "./RowsPanel.tsx";
 import { RunActions } from "./RunActions.tsx";
 import { RunResults } from "./RunResults.tsx";
@@ -26,8 +26,8 @@ type ExplorerPageProps = { spec: QuerySpec | null };
 
 /**
  * Renders the explorer's builder view. The builder edits a draft that starts from `spec`, or from
- * `newQuery()` when `spec` is null. Run and Shift+Enter open `/explore` with the draft as `q`. Run
- * always calls `query.run`. On `/explore`, Run with an unchanged draft runs the query again and
+ * `createQuery()` when `spec` is null. Run and Shift+Enter open `/explore` with the draft as `q`.
+ * Run always calls `query.run`. On `/explore`, Run with an unchanged draft runs the query again and
  * keeps the old results on screen until the new ones arrive. While the draft differs from `spec`,
  * the page shows "Edited, not run yet" beside Run and draws the results at half opacity.
  *
@@ -41,7 +41,7 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
   const navigate = useNavigate();
   const zone = useHomeZone();
   const pathname = useLocation({ select: (location) => location.pathname });
-  const [draft, setDraft] = useState(spec ?? newQuery());
+  const [draft, setDraft] = useState(spec ?? createQuery());
   const [selection, setSelection] = useState<Selection | null>(null);
   const [tab, setTab] = useState<PanelTab>("rows");
   const [panelOpen, setPanelOpen] = useState(false);
@@ -49,7 +49,7 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
   // Reads the cached run that the results area shows. The query is disabled on a page without a
   // query.
   const applied = useQuery(
-    { ...runOptions(api, spec ?? draft), enabled: spec !== null },
+    { ...buildRunOptions(api, spec ?? draft), enabled: spec !== null },
     api.queryClient,
   );
   // The Link menu copies the links of the result on screen while no run is in progress. After a
@@ -60,7 +60,7 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
       : null;
   // For a draft over the link limit, Run calls `query.run` first and then opens the short link from
   // the result.
-  const longRun = useLinkRun(runOptions);
+  const longRun = useLinkRun(buildRunOptions);
   const run = (): void => {
     const tooLong = toExploreUrl(draft).kind === "too_long";
 
@@ -76,7 +76,10 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
 
     // Removes the "All groups" row that an earlier run cached, so the page loads the row again.
     // `longRun.run` removes the cached `query.run` result itself.
-    api.queryClient.removeQueries({ queryKey: allGroupsOptions(api, draft).queryKey, exact: true });
+    api.queryClient.removeQueries({
+      queryKey: buildAllGroupsOptions(api, draft).queryKey,
+      exact: true,
+    });
 
     if (tooLong) {
       longRun.run(draft);
@@ -84,7 +87,7 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
       return;
     }
 
-    api.queryClient.removeQueries({ queryKey: runOptions(api, draft).queryKey, exact: true });
+    api.queryClient.removeQueries({ queryKey: buildRunOptions(api, draft).queryKey, exact: true });
     void navigate({ to: "/explore", search: { q: canonicalJson(draft) } });
   };
 

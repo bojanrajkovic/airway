@@ -29,7 +29,7 @@ import {
 } from "@airway/contract/query/spec";
 
 /** Returns the query that a page without `?q=` starts from, which counts nights over the last 30. */
-export function newQuery(): QuerySpec {
+export function createQuery(): QuerySpec {
   return {
     v: 1,
     dataset: "nights",
@@ -63,7 +63,7 @@ function fits(
  * calculations and breakdowns. An order must name a calculation or a breakdown of the query, and a
  * having must name a calculation.
  */
-function fitting(
+function keepFitting(
   spec: QuerySpec,
   calculations: Calculation[],
   breakdowns: string[],
@@ -101,7 +101,7 @@ export function switchDataset(spec: QuerySpec, dataset: string): Switched {
   const kept = calculations.length > 0 ? calculations : [COUNT];
   const filters = spec.filters.filter((one) => fits(moved, { filters: [one] }));
   const breakdowns = spec.breakdowns.filter((one) => fits(moved, { breakdowns: [one] }));
-  const { orders, havings } = fitting(moved, kept, breakdowns);
+  const { orders, havings } = keepFitting(moved, kept, breakdowns);
   const step = spec.granularity;
   const resetStep =
     step === undefined || step === "auto" || fits(moved, { granularity: step }) ? null : step;
@@ -190,7 +190,7 @@ export function removeCalculation(spec: QuerySpec, index: number): QuerySpec {
   const rest = spec.calculations.toSpliced(index, 1);
   const calculations = rest.length > 0 ? rest : [COUNT];
 
-  return { ...spec, calculations, ...fitting(spec, calculations, spec.breakdowns) };
+  return { ...spec, calculations, ...keepFitting(spec, calculations, spec.breakdowns) };
 }
 
 /**
@@ -262,7 +262,7 @@ export function setHaving(spec: QuerySpec, index: number, next: Having): SpecPar
 export function removeBreakdown(spec: QuerySpec, index: number): QuerySpec {
   const breakdowns = spec.breakdowns.toSpliced(index, 1);
 
-  return { ...spec, breakdowns, ...fitting(spec, spec.calculations, breakdowns) };
+  return { ...spec, breakdowns, ...keepFitting(spec, spec.calculations, breakdowns) };
 }
 
 /**
@@ -270,7 +270,7 @@ export function removeBreakdown(spec: QuerySpec, index: number): QuerySpec {
  * column that another calculation already uses with `op`, because a query can't repeat a
  * calculation. Pass `spec.calculations.length` as `index` for a new calculation.
  */
-export function columnChoices(spec: QuerySpec, index: number, op: CalculationOp): Column[] {
+export function listColumnChoices(spec: QuerySpec, index: number, op: CalculationOp): Column[] {
   const dataset = datasetOf(spec);
   const allowed = columnsFor(dataset, op);
   const taken = spec.calculations
@@ -282,16 +282,16 @@ export function columnChoices(spec: QuerySpec, index: number, op: CalculationOp)
 
 /**
  * Returns the operations that the calculation at `index` can have. The list includes COUNT unless
- * another calculation is a COUNT. It includes every other operation for which `columnChoices`
+ * another calculation is a COUNT. It includes every other operation for which `listColumnChoices`
  * returns at least one column.
  */
-export function operationChoices(spec: QuerySpec, index: number): CalculationOp[] {
+export function listOperationChoices(spec: QuerySpec, index: number): CalculationOp[] {
   const counted = spec.calculations.some(
     (one, at) => at !== index && one.op === CalculationOp.Count,
   );
 
   return valuesOf(CalculationOp).filter((op) =>
-    op === CalculationOp.Count ? !counted : columnChoices(spec, index, op).length > 0,
+    op === CalculationOp.Count ? !counted : listColumnChoices(spec, index, op).length > 0,
   );
 }
 
@@ -299,7 +299,7 @@ export function operationChoices(spec: QuerySpec, index: number): CalculationOp[
  * Returns the dataset's dimension and date columns that no breakdown other than the one at `index`
  * uses. Pass `spec.breakdowns.length` as `index` for a new breakdown.
  */
-export function breakdownChoices(spec: QuerySpec, index: number): Column[] {
+export function listBreakdownChoices(spec: QuerySpec, index: number): Column[] {
   const dataset = datasetOf(spec);
   const allowed = breakdownsFor(dataset);
   const taken = spec.breakdowns.filter((_, at) => at !== index);
@@ -314,25 +314,25 @@ export type OrderTarget = Omit<Order, "order">;
  * Returns each calculation and breakdown of the query that no order other than the one at `index`
  * sorts by, calculations first. Pass `spec.orders.length` as `index` for a new order.
  */
-export function orderChoices(spec: QuerySpec, index: number): OrderTarget[] {
-  const key = ({ op, column }: OrderTarget): string | undefined =>
+export function listOrderChoices(spec: QuerySpec, index: number): OrderTarget[] {
+  const getKey = ({ op, column }: OrderTarget): string | undefined =>
     op === undefined ? column : calculationLabel({ op, column });
-  const taken = spec.orders.filter((_, at) => at !== index).map(key);
+  const taken = spec.orders.filter((_, at) => at !== index).map(getKey);
   const targets: OrderTarget[] = [
     ...spec.calculations,
     ...spec.breakdowns.map((column) => ({ column })),
   ];
 
-  return targets.filter((one) => !taken.includes(key(one)));
+  return targets.filter((one) => !taken.includes(getKey(one)));
 }
 
 /** Returns the steps that the spec's dataset and night range allow, shortest first. */
-export function stepChoices(spec: QuerySpec): readonly Granularity[] {
+export function listStepChoices(spec: QuerySpec): readonly Granularity[] {
   return granularitiesFor(datasetOf(spec), spec.nights);
 }
 
 /** Returns the step that `auto` picks for the spec's dataset and night range. */
-export function autoStep(spec: QuerySpec): Granularity {
+export function getAutoStep(spec: QuerySpec): Granularity {
   return (
     granularityOf(datasetOf(spec), { nights: spec.nights, granularity: "auto" }) ??
     Granularity.Month
@@ -346,7 +346,7 @@ type NightDates = { from: Temporal.PlainDate; to: Temporal.PlainDate };
  * Returns the dates that a range of nights covers. The most recent `last` nights end at
  * `lastNight`, as they do on the server.
  */
-export function nightDates(nights: Nights, lastNight: Temporal.PlainDate): NightDates {
+export function toNightDates(nights: Nights, lastNight: Temporal.PlainDate): NightDates {
   return "last" in nights
     ? { from: lastNight.subtract({ days: nights.last - 1 }), to: lastNight }
     : { from: Temporal.PlainDate.from(nights.from), to: Temporal.PlainDate.from(nights.to) };
@@ -356,8 +356,8 @@ export function nightDates(nights: Nights, lastNight: Temporal.PlainDate): Night
  * Returns `dates` as a fixed range, with each date moved inside the imported nights. Before the
  * first import, `imported` is null and the dates stay as they are.
  */
-export function fixedRange({ from, to }: NightDates, imported: AppStatus["nights"]): Nights {
-  const inside = (date: Temporal.PlainDate): Temporal.PlainDate => {
+export function toFixedRange({ from, to }: NightDates, imported: AppStatus["nights"]): Nights {
+  const moveInside = (date: Temporal.PlainDate): Temporal.PlainDate => {
     if (imported === null) {
       return date;
     }
@@ -369,7 +369,7 @@ export function fixedRange({ from, to }: NightDates, imported: AppStatus["nights
     return Temporal.PlainDate.compare(date, imported.last) > 0 ? imported.last : date;
   };
 
-  return { from: inside(from).toString(), to: inside(to).toString() };
+  return { from: moveInside(from).toString(), to: moveInside(to).toString() };
 }
 
 /**

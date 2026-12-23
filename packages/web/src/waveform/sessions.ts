@@ -9,7 +9,10 @@ import type { TimeRange } from "./extent.ts";
  *
  * `sessions` must be in time order.
  */
-export function sessionLabel(sessions: readonly TimeRange[], range: TimeRange): string | null {
+export function formatSessionLabel(
+  sessions: readonly TimeRange[],
+  range: TimeRange,
+): string | null {
   const numbers = sessions.flatMap((session, index) =>
     Temporal.Instant.compare(session.from, range.to) < 0 &&
     Temporal.Instant.compare(session.to, range.from) > 0

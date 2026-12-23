@@ -2,9 +2,9 @@ import { valuesOf } from "@airway/contract/enum";
 import { Membership, type Column, type FilterOperation } from "@airway/contract/registry/define";
 import { Select, SelectItem } from "../ui/aria/Select.tsx";
 import { Switch } from "../ui/aria/Switch.tsx";
-import { valueLabel } from "../lib/valueLabels.ts";
+import { formatValueLabel } from "../lib/valueLabels.ts";
 import type { FilterFields } from "./draft.ts";
-import { columnUnit } from "./labels.ts";
+import { getColumnUnit } from "./labels.ts";
 import { NumberChips } from "./NumberChips.tsx";
 import { ValueField } from "./ValueField.tsx";
 
@@ -60,7 +60,7 @@ export function FilterValue({
         <ValueField
           kind={column.kind}
           onChange={onChange}
-          unit={columnUnit(column)}
+          unit={getColumnUnit(column)}
           value={typeof value === "number" || typeof value === "string" ? value : null}
         />
       );
@@ -69,7 +69,7 @@ export function FilterValue({
     case "enum": {
       const items = column.values.map((one) => (
         <SelectItem id={one} key={one}>
-          {valueLabel(one)}
+          {formatValueLabel(one)}
         </SelectItem>
       ));
 

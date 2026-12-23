@@ -2,7 +2,7 @@ import { createLink } from "@tanstack/react-router";
 import { Button } from "./aria/Button.tsx";
 import { Link } from "./aria/Link.tsx";
 import styles from "./ErrorPanel.module.css";
-import { panelText, type PageError } from "./pageError.tsx";
+import { getPanelText, type PageError } from "./pageError.tsx";
 
 const RouterLink = createLink(Link);
 
@@ -15,7 +15,7 @@ type ErrorPanelProps = { error: PageError; onRetry?: () => void };
  * not-found panel includes a link to Trends.
  */
 export function ErrorPanel({ error, onRetry }: ErrorPanelProps): React.JSX.Element {
-  const { title, message } = panelText(error);
+  const { title, message } = getPanelText(error);
 
   return (
     <div

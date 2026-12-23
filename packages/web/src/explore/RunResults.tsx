@@ -1,8 +1,8 @@
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
-import { trendMarkers } from "../trends/markers.ts";
-import { allGroupsOptions, errorText, rerun, runOptions } from "./queries.ts";
+import { buildTrendMarkers } from "../trends/markers.ts";
+import { buildAllGroupsOptions, formatErrorText, rerun, buildRunOptions } from "./queries.ts";
 import { Results } from "./Results.tsx";
 import styles from "./RunResults.module.css";
 import { RunState } from "./RunState.tsx";
@@ -26,8 +26,8 @@ type RunResultsProps = {
  */
 export function RunResults({ spec, selection, onSelect }: RunResultsProps): React.JSX.Element {
   const { api } = useRouteContext({ from: "__root__" });
-  const run = useQuery(runOptions(api, spec), api.queryClient);
-  const allGroups = useQuery(allGroupsOptions(api, spec), api.queryClient);
+  const run = useQuery(buildRunOptions(api, spec), api.queryClient);
+  const allGroups = useQuery(buildAllGroupsOptions(api, spec), api.queryClient);
   const nights = run.data === undefined ? skipToken : run.data.nights;
   const changes = useQuery(api.trpc.summary.settingsChanges.queryOptions(nights), api.queryClient);
   const notes = useQuery(api.trpc.notes.list.queryOptions(nights), api.queryClient);
@@ -45,7 +45,7 @@ export function RunResults({ spec, selection, onSelect }: RunResultsProps): Reac
         <>
           <Results
             allGroups={allGroups.data?.groups[0]?.totals ?? null}
-            markers={trendMarkers(changes.data ?? [], notes.data ?? [])}
+            markers={buildTrendMarkers(changes.data ?? [], notes.data ?? [])}
             onSelect={onSelect}
             ranAt={Temporal.Instant.fromEpochMilliseconds(run.dataUpdatedAt)}
             result={result}
@@ -54,12 +54,13 @@ export function RunResults({ spec, selection, onSelect }: RunResultsProps): Reac
           />
           {allGroups.isError ? (
             <p className={styles.message}>
-              Couldn’t load the “All groups” row: {errorText(allGroups.error)}
+              Couldn’t load the “All groups” row: {formatErrorText(allGroups.error)}
             </p>
           ) : null}
           {markersError === null ? null : (
             <p className={styles.message}>
-              Couldn’t load the settings changes and notes for the charts: {errorText(markersError)}
+              Couldn’t load the settings changes and notes for the charts:{" "}
+              {formatErrorText(markersError)}
             </p>
           )}
         </>
