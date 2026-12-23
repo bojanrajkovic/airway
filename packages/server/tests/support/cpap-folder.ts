@@ -6,6 +6,7 @@ import { Writable } from "node:stream";
 import { onTestFinished } from "vitest";
 import { z } from "zod";
 import { FileKind } from "@airway/contract/derived/values";
+import { transformer } from "@airway/contract/transformer";
 import type { DerivedRows } from "@airway/derived/rows";
 import type { UsedStrDay } from "@airway/derived/str";
 import { readHeader } from "@airway/edf/header";
@@ -35,7 +36,8 @@ import {
 import { readStr } from "../../src/ingest/files/str.ts";
 import { createLogger, type Logger } from "../../src/logger.ts";
 import { nightFileKind, ROOT_FILES } from "../../src/ingest/files/scan.ts";
-import type { NightWorkers } from "../../src/ingest/night/workers.ts";
+import type { WorkerThreads } from "../../src/ingest/workers/threads.ts";
+import { encodeNight } from "../../src/ingest/workers/wire.ts";
 import type { FileStates, RejectedFile } from "../../src/ingest/files/versions.ts";
 import { withClient } from "@airway/testing/postgres";
 import { testCore, type TestCore } from "./core.ts";
@@ -233,36 +235,48 @@ export const breathReader = (core: FolderReader): BreathReader =>
   new BreathReader(new EdfFiles(core.folder, core.logger));
 
 /**
- * Returns a stand-in for `NightWorkers` that computes each night of `core`'s folder in the test's
- * thread. It builds the same classes that a worker thread builds. Its `compute` returns a
- * `NightFailed` when `fails` returns true for the night.
+ * Returns a function that tests pass to `IngestModule` as `startThreads`. The function returns a
+ * `WorkerThreads` whose `run` handles each message in the test's thread. `run` computes each night of
+ * `core`'s folder with the same classes that a worker thread builds. If `fails` returns true for a
+ * night, `run` returns a `NightFailed`.
  */
-export function inThreadNights(
+export function inThread(
   core: FolderReader,
   fails: (night: Temporal.PlainDate) => boolean = () => false,
-): Pick<NightWorkers, "compute"> {
+): () => WorkerThreads {
   const computation = computationFor(core);
 
-  return {
-    compute: async (task) => {
+  return () => ({
+    run: async (message) => {
+      if (message.kind === "warm_up") {
+        return "ready";
+      }
+
+      const task = transformer.deserialize<NightFiles>(message.task);
+
       try {
         if (fails(task.night)) {
           throw new Error("synthetic failure");
         }
 
-        return { kind: "computed", night: await computation.compute(task) };
+        const night = await computation.compute(task);
+
+        return encodeNight({ kind: "computed", night }).wire;
       } catch (error) {
         return nightFailed(error);
       }
     },
-  };
+    destroy: async () => {
+      await Promise.resolve();
+    },
+  });
 }
 
 /**
- * Pairs a test core that reads a synthetic folder with a stand-in for `NightWorkers` that computes
- * the folder's nights.
+ * Pairs a test core that reads a synthetic folder with the `startThreads` function that `inThread`
+ * returns for that core.
  */
-export type FolderImport = { core: TestCore; nights: Pick<NightWorkers, "compute"> };
+export type FolderImport = { core: TestCore; startThreads: () => WorkerThreads };
 
 /**
  * Writes `files` to a new folder and returns a `FolderImport` for that folder. The core's clock runs
@@ -277,7 +291,31 @@ export async function folderImport(
     clock: () => Temporal.Now.instant().add({ minutes: 3 }),
   });
 
-  return { core, nights: inThreadNights(core, fails) };
+  return { core, startThreads: inThread(core, fails) };
+}
+
+/**
+ * Returns a copy of `folder` whose threads call `act`, and wait for it to finish, before they compute
+ * each night.
+ */
+export function beforeEachNight(folder: FolderImport, act: () => Promise<void>): FolderImport {
+  return {
+    ...folder,
+    startThreads: () => {
+      const threads = folder.startThreads();
+
+      return {
+        ...threads,
+        run: async (message) => {
+          if (message.kind === "night") {
+            await act();
+          }
+
+          return await threads.run(message);
+        },
+      };
+    },
+  };
 }
 
 /** Pairs a logger with the parsed JSON of each line it has written. */

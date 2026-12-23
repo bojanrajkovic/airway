@@ -42,7 +42,7 @@ A method returns a named outcome when its caller handles each result differently
 
 The SDK starts only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. It reads the standard `OTEL_*` variables itself. airway sets two defaults. OTLP logs are off, because logs go to stdout. Propagators are off, so airway ignores an inbound `traceparent` header and starts its own trace.
 
-Every span and metric has `service.name` set to `airway`, `service.version` from `AIRWAY_VERSION`, and `vcs.ref.head.revision` from `AIRWAY_GIT_SHA`. The image sets both variables, and both default to `dev` outside the image. `service.instance.id` is the host name on the main thread and `<host>/worker-<threadId>` in a night worker, so each worker's runtime metrics form their own series. Attributes in a deployment's `OTEL_RESOURCE_ATTRIBUTES` take precedence. Setting `service.instance.id` there overrides the computed ID on every thread and merges the workers' series into one, so leave it unset.
+Every span and metric has `service.name` set to `airway`, `service.version` from `AIRWAY_VERSION`, and `vcs.ref.head.revision` from `AIRWAY_GIT_SHA`. The image sets both variables, and both default to `dev` outside the image. `service.instance.id` is the host name on the main thread and `<host>/worker-<threadId>` in an ingest worker, so each worker's runtime metrics form their own series. Attributes in a deployment's `OTEL_RESOURCE_ATTRIBUTES` take precedence. Setting `service.instance.id` there overrides the computed ID on every thread and merges the workers' series into one, so leave it unset.
 
 ## Traces
 
@@ -101,7 +101,7 @@ For a key with a variable last part, such as `airway.skipped.<reason>`, the cons
 
 ### Worker traces
 
-Each night worker exports its own spans. The main thread passes its trace context to the worker with the night's files, as the diagram in [Night workers](ingest.md#night-workers) shows. The worker's `computeNight` span is a child of the main thread's `NightWorkers.compute` span, so a night's spans join the caller's trace.
+Each ingest worker exports its own spans. The main thread passes its trace context to the worker with the night's files, as the diagram in [Ingest workers](ingest.md#ingest-workers) shows. The worker's `computeNight` span is a child of the main thread's `IngestWorkers.compute` span, so a night's spans join the caller's trace.
 
 ### Sampling ingest traces
 
@@ -133,7 +133,7 @@ airway's own metrics are named `airway.<area>.<name>`, such as `airway.ingest.la
 
 Record metrics with the classes in `packages/server/src/metrics.ts`, and record ingest metrics on the main thread. A counter recorded in a worker would split into one series per thread and reset when the worker restarts.
 
-`NightWorkers` records each night's total duration and how long the night waited for a worker:
+`IngestWorkers` records each night's total duration and how long the night waited for a worker:
 
 | Metric | Type | Attributes | What it measures |
 |---|---|---|---|

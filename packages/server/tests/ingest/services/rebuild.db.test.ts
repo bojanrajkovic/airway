@@ -11,6 +11,7 @@ import type { ImportSummary } from "../../../src/ingest/services/import.ts";
 import { RebuildRefused } from "../../../src/ingest/services/rebuild.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
 import {
+  beforeEachNight,
   folderImport,
   synthesizedNights,
   syntheticFolder,
@@ -38,11 +39,14 @@ async function cleanPool(databaseUrl: string): Promise<pg.Pool> {
 }
 
 const run = async (
-  { core, nights }: FolderImport,
+  { core, startThreads }: FolderImport,
   pool: pg.Pool,
   allowDroppedNights = false,
 ): Promise<ImportSummary> =>
-  await new IngestModule(core, pool, nights).rebuilder.run({ allowDroppedNights, lockTimeout });
+  await new IngestModule(core, pool, startThreads).rebuilder.run({
+    allowDroppedNights,
+    lockTimeout,
+  });
 
 async function count(pool: pg.Pool | pg.Client, table: string): Promise<number> {
   const { rows } = await pool.query(`select count(*)::int as n from ${table}`);
@@ -216,20 +220,13 @@ test("fails with nothing_imported when every night fails, and keeps derived", as
 function duringLoad(folder: FolderImport, act: () => Promise<void>): FolderImport {
   let computed = 0;
 
-  return {
-    ...folder,
-    nights: {
-      compute: async (task) => {
-        computed += 1;
+  return beforeEachNight(folder, async () => {
+    computed += 1;
 
-        if (computed === 7) {
-          await act();
-        }
-
-        return await folder.nights.compute(task);
-      },
-    },
-  };
+    if (computed === 7) {
+      await act();
+    }
+  });
 }
 
 test("swaps in the new tables when one night fails", async ({ databaseUrl }) => {

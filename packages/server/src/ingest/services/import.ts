@@ -37,7 +37,7 @@ import {
   type NightResult,
 } from "../night/night.ts";
 import { planNights, planTasks, type NightPlan } from "../night/planner.ts";
-import type { NightWorkers } from "../night/workers.ts";
+import type { IngestWorkers } from "../workers/pool.ts";
 import type { SeenFile } from "../files/readiness.ts";
 import type { FolderScanner, ScannedFile } from "../files/scan.ts";
 import type { NightFiles } from "../night/segments.ts";
@@ -130,7 +130,7 @@ type StrNotReady = { kind: "str_not_ready" };
 /** Describes the nights that `loadNights` loaded. `tasks` counts the nights it planned. */
 type LoadedNights = { kind: "loaded"; planned: Planned; tasks: number; outcomes: NightOutcomes };
 
-/** Pairs a night's task with its pending outcome from the night workers. */
+/** Pairs a night's task with its pending outcome from the ingest workers. */
 type ComputingNight = { task: NightFiles; outcome: Promise<NightComputed | NightFailed> };
 
 /** Names the data that a database write stores, as the value of the `airway.ingest.write` attribute. */
@@ -276,7 +276,7 @@ export class Importer {
   constructor(
     private readonly config: Pick<Config, "ingestWorkers" | "timeZone">,
     private readonly clock: () => Temporal.Instant,
-    private readonly nights: Pick<NightWorkers, "compute">,
+    private readonly nights: Pick<IngestWorkers, "compute">,
     private readonly steps: ImportSteps,
   ) {}
 
@@ -320,7 +320,7 @@ export class Importer {
    * 1. Scans the CPAP data folder and checks which files are ready.
    * 2. Plans the nights whose ready files differ from the imported files. A rebuild starts with no
    *    imported files, so it plans every night that has ready files.
-   * 3. Reads STR.edf, computes each planned night on the night workers, and writes it.
+   * 3. Reads STR.edf, computes each planned night on the ingest workers, and writes it.
    *
    * Records a failed night and continues. Returns `str_not_ready` without planning when STR.edf isn't
    * ready, because the planner waits for STR.edf before it plans any night.
@@ -490,7 +490,7 @@ export class Importer {
   }
 
   /**
-   * Computes `tasks` on the night workers and writes the resulting nights, up to `WRITERS` at a time.
+   * Computes `tasks` on the ingest workers and writes the resulting nights, up to `WRITERS` at a time.
    * Logs each night that fails and lists it in `failed`.
    *
    * `pass.client` holds airway's advisory lock. When its session ends, each writer stops after its

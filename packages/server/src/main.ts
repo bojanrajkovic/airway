@@ -1,8 +1,10 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.ts";
+import { startPiscina } from "./ingest/workers/threads.ts";
 import { runRebuild, Server, type Paths } from "./runtime/bootstrap.ts";
 import { parseCommand, USAGE } from "./runtime/command.ts";
+import { CoreModule } from "./runtime/core.ts";
 
 // Reads the command before the config, so an unknown command exits 2 even without the pod's env.
 const command = parseCommand(process.argv.slice(2));
@@ -25,7 +27,7 @@ const { config } = loaded;
 const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 const builtWebRoot = here("./public/");
 const paths: Paths = {
-  nightWorker: here("./night-worker.js"),
+  ingestWorker: here("./ingest-worker.js"),
   migrationsFolder: here("./migrations/"),
   webRoot: existsSync(builtWebRoot) ? builtWebRoot : undefined,
 };
@@ -33,8 +35,9 @@ const paths: Paths = {
 if (command.kind === "rebuild") {
   process.exitCode = await runRebuild(config, paths, command.args);
 } else {
-  const server = Server.fromConfig(config, paths);
-  const { logger } = server.core;
+  const core = new CoreModule(config);
+  const { logger } = core;
+  const server = new Server(core, () => startPiscina(core, paths.ingestWorker), paths);
 
   server.start();
 

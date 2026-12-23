@@ -1,10 +1,10 @@
-// Defines the messages that `NightWorkers` and its worker threads exchange, and encodes a night's
+// Defines the messages that `IngestWorkers` and its worker threads exchange, and encodes a night's
 // result for `postMessage`.
 import { transformer } from "@airway/contract/transformer";
 import type { Config } from "../../config.ts";
-import type { BreathBlock } from "./breaths.ts";
-import type { NightComputed, NightFailed, NightResult } from "./night.ts";
-import type { SampleBlock } from "./samples.ts";
+import type { BreathBlock } from "../night/breaths.ts";
+import type { NightComputed, NightFailed, NightResult } from "../night/night.ts";
+import type { SampleBlock } from "../night/samples.ts";
 
 type Serialized = ReturnType<typeof transformer.serialize>;
 
@@ -13,12 +13,15 @@ export type WorkerConfig = Pick<Config, "cpapDataPath" | "patient" | "logLevel">
 
 /**
  * Lists the messages a worker handles. For `warm_up`, the worker returns `"ready"` to tell
- * `NightWorkers` that the bundle loaded. For `night`, the worker computes one night. `task` contains
- * a `NightFiles` that `NightWorkers` serialized with superjson.
+ * `IngestWorkers` that the bundle loaded. For `night`, the worker computes one night. `task` contains
+ * a `NightFiles` that `IngestWorkers` serialized with superjson.
  */
 export type WorkerMessage =
   | { kind: "warm_up" }
   | { kind: "night"; task: Serialized; traceparent: string | null };
+
+/** Maps each message's kind to the type of the worker's reply. */
+export type WorkerReplies = { warm_up: "ready"; night: NightWire };
 
 /**
  * Stores a night's result in a form that `postMessage` can send. Structured cloning can't copy

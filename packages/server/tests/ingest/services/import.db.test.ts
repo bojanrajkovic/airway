@@ -4,6 +4,7 @@ import pg from "pg";
 import { expect, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 import { FileKind } from "@airway/contract/derived/values";
+import { transformer } from "@airway/contract/transformer";
 import { derivedIndexes, derivedKeys, derivedTables } from "@airway/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
@@ -15,9 +16,15 @@ import type {
 } from "../../../src/ingest/services/import.ts";
 import type { ImportedFile } from "../../../src/ingest/files/versions.ts";
 import { nightFailed } from "../../../src/ingest/night/night.ts";
+import type { NightFiles } from "../../../src/ingest/night/segments.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
 import { testDb } from "../../support/core.ts";
-import { folderImport, syntheticFolder, type FolderImport } from "../../support/cpap-folder.ts";
+import {
+  beforeEachNight,
+  folderImport,
+  syntheticFolder,
+  type FolderImport,
+} from "../../support/cpap-folder.ts";
 
 const { metricReader } = inMemoryTelemetry();
 
@@ -42,10 +49,10 @@ type DerivedTarget = Extract<ImportTarget, { schema: "derived" }>;
  * is ready at once. `target` can override all three.
  */
 const importFolder = async (
-  { core, nights }: FolderImport,
+  { core, startThreads }: FolderImport,
   target: Pick<DerivedTarget, "client" | "pool"> & Partial<DerivedTarget>,
 ): Promise<ImportSummary> =>
-  await new IngestModule(core, target.pool, nights).importer.importFolder(
+  await new IngestModule(core, target.pool, startThreads).importer.importFolder(
     {
       schema: "derived",
       imported: [],
@@ -179,24 +186,16 @@ test("stops taking nights after the session that holds the advisory lock ends", 
       ended.resolve(undefined);
     });
     let ending = false;
-    const nights: FolderImport["nights"] = {
-      compute: async (task) => {
-        if (!ending) {
-          ending = true;
-          await client
-            .query("select pg_terminate_backend(pg_backend_pid())")
-            .catch(() => undefined);
-        }
+    const folder = beforeEachNight(base, async () => {
+      if (!ending) {
+        ending = true;
+        await client.query("select pg_terminate_backend(pg_backend_pid())").catch(() => undefined);
+      }
 
-        await ended.promise;
+      await ended.promise;
+    });
 
-        return await base.nights.compute(task);
-      },
-    };
-
-    await expect(
-      importFolder({ ...base, nights }, { client, pool: poolFor(databaseUrl) }),
-    ).rejects.toThrow();
+    await expect(importFolder(folder, { client, pool: poolFor(databaseUrl) })).rejects.toThrow();
   });
 
   // Each of the 4 writers can take one night before the session ends.
@@ -305,18 +304,10 @@ test("keeps at most two nights per worker computing or waiting for a write", asy
     await counter.end();
   });
   const committedAtStart: number[] = [];
-  const folder = {
-    ...base,
-    nights: {
-      compute: async (task: Parameters<typeof base.nights.compute>[0]) => {
-        committedAtStart.push(-1);
-        const slot = committedAtStart.length - 1;
-        committedAtStart[slot] = await count(counter, "nights");
-
-        return await base.nights.compute(task);
-      },
-    },
-  };
+  const folder = beforeEachNight(base, async () => {
+    const slot = committedAtStart.push(-1) - 1;
+    committedAtStart[slot] = await count(counter, "nights");
+  });
 
   await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
@@ -395,8 +386,14 @@ test("counts one `pld` read error when a night fails on its PLD file", async ({ 
   const base = await folderImport(syntheticFolder(1));
   const folder: FolderImport = {
     ...base,
-    nights: {
-      compute: async ({ files }) => {
+    startThreads: () => ({
+      ...base.startThreads(),
+      run: async (message) => {
+        if (message.kind === "warm_up") {
+          return "ready";
+        }
+
+        const { files } = transformer.deserialize<NightFiles>(message.task);
         const pld = files.find(({ kind }) => kind === FileKind.Pld);
         const cause = new Error("synthetic failure");
 
@@ -404,7 +401,7 @@ test("counts one `pld` read error when a night fails on its PLD file", async ({ 
           nightFailed(new ReadFailed(pld?.path ?? "no PLD file", { cause })),
         );
       },
-    },
+    }),
   };
   await collectPoints();
 

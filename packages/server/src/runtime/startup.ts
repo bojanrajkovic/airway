@@ -1,7 +1,7 @@
 // Computes the /readyz response from the components that report their own readiness.
 import type { MigrationNotReady } from "../db/migrate.ts";
 import type { DatabaseNotReady, DbModule } from "../db/module.ts";
-import type { NightWorkersNotReady } from "../ingest/night/workers.ts";
+import type { IngestWorkersNotReady } from "../ingest/workers/pool.ts";
 import {
   derivedReasons,
   type DerivedNotReady,
@@ -13,7 +13,7 @@ import {
 export type NotReady =
   | DatabaseNotReady
   | DerivedNotReady
-  | NightWorkersNotReady
+  | IngestWorkersNotReady
   | MigrationNotReady
   | IngestNotReady;
 

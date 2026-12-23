@@ -1,6 +1,6 @@
 // Starts the built image the way the pod runs it, against Postgres and a synthetic CPAP data folder.
 // Checks that the image starts with only its production dependencies, migrates the notes, loads
-// its night worker, and serves the web build. The unit, db, and browser tests check everything
+// its ingest worker, and serves the web build. The unit, db, and browser tests check everything
 // else against the source.
 import { rm } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -77,7 +77,7 @@ afterAll(async () => {
   }
 });
 
-test("returns 200 from /readyz once it migrates the notes and loads its night worker", async ({
+test("returns 200 from /readyz once it migrates the notes and loads its ingest worker", async ({
   databaseUrl,
 }) => {
   const { base, nights } = await startedImage(databaseUrl);

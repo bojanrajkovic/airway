@@ -1,15 +1,13 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { NightWorkers } from "../../../src/ingest/night/workers.ts";
 import {
   folderCore,
   nightTasks,
   synthesizedNights,
   writeFolder,
 } from "../../support/cpap-folder.ts";
-import { testCore } from "../../support/core.ts";
-import { bundledWorker, startWorkers, workerDir } from "../../support/night-workers.ts";
+import { bundledWorker, testWorkers, workerDir } from "../../support/ingest-workers.ts";
 
 // Writes a worker module with `source` as its body and returns its path.
 async function worker(source: string): Promise<string> {
@@ -34,9 +32,9 @@ export default async function (message) {
 }
 `;
 
-describe("NightWorkers", () => {
-  it('reports night_workers_not_ready until a worker returns "ready" for the warm-up', async () => {
-    const nights = startWorkers(await worker(ECHO));
+describe("IngestWorkers", () => {
+  it("reports night_workers_not_ready until a worker replies to the warm-up", async () => {
+    const nights = testWorkers(await worker(ECHO));
 
     expect(nights.notReady()).toEqual([{ kind: "night_workers_not_ready" }]);
     await nights.warmUp();
@@ -44,7 +42,7 @@ describe("NightWorkers", () => {
   });
 
   it("keeps reporting night_workers_not_ready when the worker can't load", async () => {
-    const nights = startWorkers(await worker(`throw new Error("can't load");`));
+    const nights = testWorkers(await worker(`throw new Error("can't load");`));
 
     await nights.warmUp();
 
@@ -52,7 +50,7 @@ describe("NightWorkers", () => {
   });
 
   it("sends the task to a worker and decodes its result", async () => {
-    const nights = startWorkers(await worker(ECHO));
+    const nights = testWorkers(await worker(ECHO));
 
     expect(await nights.compute(task)).toEqual({
       kind: "failed",
@@ -62,15 +60,8 @@ describe("NightWorkers", () => {
     });
   });
 
-  it("returns worker_failed before start", async () => {
-    const { config, logger } = testCore();
-    const nights = new NightWorkers(config, logger, await worker(ECHO));
-
-    expect(await nights.compute(task)).toMatchObject({ kind: "failed", reason: "worker_failed" });
-  });
-
   it("returns worker_failed when the worker throws", async () => {
-    const nights = startWorkers(
+    const nights = testWorkers(
       await worker(`export default async function () { throw new Error("crashed"); }`),
     );
 
@@ -90,7 +81,7 @@ describe("NightWorkers", () => {
     const tasks = nightTasks(synthesizedNights([], 3));
     // testCore configures one worker, so the second and third nights wait while the first night
     // fails.
-    const nights = startWorkers(
+    const nights = testWorkers(
       await worker(`
 export default async function (message) {
   const { night } = message.task.json;
@@ -120,7 +111,7 @@ export default async function (message) {
   it("keeps an idle worker's event loop running between tasks", async () => {
     // A blocking wait between tasks would freeze the worker's timers, including the timer that
     // exports telemetry.
-    const nights = startWorkers(
+    const nights = testWorkers(
       await worker(`
 let ticks = 0;
 setInterval(() => { ticks += 1; }, 10);
@@ -151,7 +142,7 @@ export default async function () {
 
     const core = folderCore(await writeFolder(synthetic.files));
     const bundle = await bundledWorker();
-    const nights = startWorkers(bundle, core);
+    const nights = testWorkers(bundle, core);
     await nights.warmUp();
     const outcome = await nights.compute(night);
 

@@ -3,12 +3,12 @@ import pg from "pg";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { LogLevel } from "../../src/config.ts";
 import { runRebuild, Server, type Paths } from "../../src/runtime/bootstrap.ts";
-import { testCore } from "../support/core.ts";
+import { noThreads, testCore } from "../support/core.ts";
 
 // The fatal level silences the logger that the modules create.
 const config = { ...testCore().config, logLevel: LogLevel.Fatal };
 const paths: Paths = {
-  nightWorker: "/no-worker.js",
+  ingestWorker: "/no-worker.js",
   migrationsFolder: "/no-migrations",
   webRoot: undefined,
 };
@@ -24,7 +24,7 @@ describe("Server", () => {
       connect.mockRestore();
     });
 
-    const server = Server.fromConfig(config, paths);
+    const server = new Server(testCore(), noThreads, paths);
 
     expect(vi.getTimerCount()).toBe(0);
     expect(listen).not.toHaveBeenCalled();
