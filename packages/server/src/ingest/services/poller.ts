@@ -97,7 +97,7 @@ async function readImportedVersions(client: pg.ClientBase): Promise<ImportedFile
 /**
  * Imports what changed in the CPAP data folder into derived, one poll per call to `poll()`. Between
  * polls, it stores the `PollState`, the poll count, and the last poll's count of nights older than
- * STR.edf's first used day. `IngestLoop` calls `poll()` and decides when to poll again.
+ * the first used day in the saved STR.edf days. `IngestLoop` calls `poll()` and decides when to poll again.
  *
  * Each poll takes airway's advisory lock in try mode. When another session holds the lock, the poll
  * ends as `skipped`. When the poll takes the lock, it runs `importFolder` against derived. After
@@ -112,7 +112,7 @@ export class Poller {
     unit: "s",
   });
   private polls = 0;
-  /** Stores the last poll's count of nights older than STR.edf's first used day. */
+  /** Stores the last poll's count of nights older than the first used day in the saved STR.edf days. */
   private nightsBeforeStr: number | null = null;
 
   /**
@@ -201,7 +201,8 @@ export class Poller {
 
   /**
    * Logs the poll's outcome. After an `ok` poll, sets the last-success gauge to `now`. Stores the
-   * number of nights older than STR.edf's first used day for the next poll to compare.
+   * number of nights older than the first used day in the saved STR.edf days. The next poll
+   * compares its own count with the stored number.
    */
   private report(
     log: Logger,
@@ -254,7 +255,10 @@ export class Poller {
 
     // Warns only when the count changes, because it stays the same on every poll until STR.edf changes.
     if (nightsBeforeStr > 0 && nightsBeforeStr !== this.nightsBeforeStr) {
-      log.warn({ nightsBeforeStr }, "found nights older than STR.edf's first used day");
+      log.warn(
+        { nightsBeforeStr },
+        "found nights older than the first used day in the saved STR.edf days",
+      );
     }
 
     this.nightsBeforeStr = nightsBeforeStr;

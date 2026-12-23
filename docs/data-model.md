@@ -55,9 +55,9 @@ A signal's number of decimals comes from its step. For example, leak has a step 
 
 ## Derived tables
 
-Everything airway derives from the card's files lives in one Postgres schema, `derived`. A [rebuild](ingest.md#rebuild) builds the same tables in `derived_next`, beside the ones in use, and then swaps them in. What people and agents write lives in a second schema, `notes`, which [Notes](notes.md) describes.
+Everything airway derives from the card's files lives in one Postgres schema, `derived`. A [rebuild](ingest.md#rebuild) builds the same tables in `derived_next`, beside the ones in use, and then swaps them in. The days that airway saves from STR.edf live in the [`card`](#saved-stredf-days) schema. What people and agents write lives in the `notes` schema, which [Notes](notes.md) describes.
 
-airway can rebuild every table from the files, but the tables are logged anyway. After a crash, a failover, or a switchover, Postgres empties unlogged tables, and a standby can never read them. Because the tables are logged, airway can answer queries after any of those events without a rebuild. In exchange, a rebuild takes longer, and the write-ahead log (WAL) that it writes is larger than the tables.
+airway can rebuild every table from the card's files and the saved STR.edf days, but the tables are logged anyway. After a crash, a failover, or a switchover, Postgres empties unlogged tables, and a standby can never read them. Because the tables are logged, airway can answer queries after any of those events without a rebuild. In exchange, a rebuild takes longer, and the write-ahead log (WAL) that it writes is larger than the tables.
 
 A rebuild writes the `meta` row after it loads every other table, so an empty `meta` means the tables are incomplete.
 
@@ -94,7 +94,7 @@ These columns need care in SQL:
 | `files` | Imported file |
 | `device` | Machine |
 | `settings_changes` | Setting that changed on a used day, compared with the previous used day |
-| `daily_usage` | Day in STR.edf, used or not, starting at its first used day |
+| `daily_usage` | [Saved STR.edf day](#saved-stredf-days), used or not, starting at the first used day |
 | `period_percentiles` | Signal, for each week and each month |
 | `meta` | The schema: one row with its `derived_version`, the hash of the SQL that built it, and when it was built |
 
@@ -115,3 +115,11 @@ Text columns with a fixed set of values, such as an event's `type`, have a CHECK
 ### Period percentiles
 
 `period_percentiles` stores the median (P50) and 95th percentile (P95) of leak and mask pressure for each week and month. Weeks start on Monday. The [trends page](trends.md#the-summary-service) reads these percentiles. A stored value equals the percentile that a query computes from the same samples, because both use `percentile_cont`.
+
+## Saved STR.edf days
+
+The `card` schema keeps every day that STR.edf has covered, because STR.edf [loses its earlier days](ingest.md#saved-days) when its history restarts. A rebuild doesn't drop it.
+
+`str_days` has one row per day, with the day's raw data record. The record includes the signals that airway doesn't read, so a later version can read them for old days too. `str_layouts` has the STR.edf headers that decode the records.
+
+Ingest creates these tables itself, so imports don't have to wait for the notes migrations.

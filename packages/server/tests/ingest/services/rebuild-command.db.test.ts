@@ -35,7 +35,7 @@ type Command = { folder: FolderImport; write: pg.Pool; lines: Record<string, unk
 async function command(databaseUrl: string): Promise<Command> {
   await withClient(databaseUrl, async (client) => {
     await client.query(
-      "drop schema if exists derived cascade; drop schema if exists derived_next cascade; drop schema if exists derived_old cascade",
+      "drop schema if exists card cascade; drop schema if exists derived cascade; drop schema if exists derived_next cascade; drop schema if exists derived_old cascade",
     );
   });
 

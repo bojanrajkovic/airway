@@ -12,6 +12,7 @@ import type { UsedStrDay } from "@airway/derived/str";
 import { readHeader } from "@airway/edf/header";
 import type { EdgeCaseName } from "@airway/synthetic/cases";
 import { buildCpapData, type CpapFile } from "@airway/synthetic/cpap-data";
+import { buildStrFile } from "@airway/synthetic/files";
 import { generateSyntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
@@ -51,6 +52,19 @@ export function syntheticFolder(nights: number, cases: readonly EdgeCaseName[] =
   const model = generateSyntheticNights({ seed: 3, nights, cases });
 
   return buildCpapData(model.nights, model.zone);
+}
+
+/**
+ * Returns the synthetic folder after STR.edf restarted its history. DATALOG still has every night of
+ * `syntheticFolder(nights)`, but STR.edf starts at the night with index `from`.
+ */
+export function restartedFolder(nights: number, from: number): CpapFile[] {
+  const model = generateSyntheticNights({ seed: 3, nights, cases: [] });
+  const str = buildStrFile(model.nights.slice(from), model.zone);
+
+  return syntheticFolder(nights).map((file) =>
+    file.path === "STR.edf" ? { ...file, bytes: str } : file,
+  );
 }
 
 const CTIME = Temporal.Instant.from("2030-03-01T12:00:00Z");

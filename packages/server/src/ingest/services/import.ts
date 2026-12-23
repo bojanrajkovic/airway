@@ -36,13 +36,14 @@ import {
   type NightFailed,
   type NightResult,
 } from "../night/night.ts";
-import { planNights, planTasks, type NightPlan } from "../night/planner.ts";
+import { getNightKeys, planNights, planTasks, type NightPlan } from "../night/planner.ts";
 import type { IngestWorkers } from "../workers/pool.ts";
 import type { SeenFile } from "../files/readiness.ts";
 import type { FolderScanner, ScannedFile } from "../files/scan.ts";
 import type { NightFiles } from "../night/segments.ts";
 import { readStr, type StrFile } from "../files/str.ts";
 import type { FileStates, FileVersions, ImportedFile, ReadyFile } from "../files/versions.ts";
+import type { StrHistory } from "../tables/str-history.ts";
 import type { StrWriter } from "../tables/write-str.ts";
 import { writeNight, writePercentiles } from "../tables/write.ts";
 
@@ -55,7 +56,10 @@ export type ImportSummary = {
    * The next poll plans them all again.
    */
   failed: Temporal.PlainDate[];
-  /** Counts the nights older than STR.edf's first used day. Is null when STR.edf isn't ready. */
+  /**
+   * Counts the nights older than the first used day in the saved STR.edf days. Is null when STR.edf isn't
+   * ready.
+   */
   nightsBeforeStr: number | null;
 };
 
@@ -78,6 +82,8 @@ export type PollState = { seen: Map<string, SeenFile>; percentilesDue: boolean }
  *   the `files` rows. A new file version counts as first seen at `now`.
  * - `derived_next`: a rebuild. The pass plans every night that has ready files. A new file
  *   version counts as first seen at the time that `getLastChanged` returns for the file.
+ *   `checkNights` throws when the rebuild would drop a stored night that isn't in `importable`. The
+ *   pass calls it before it loads any night.
  */
 export type ImportTarget =
   | {
@@ -88,7 +94,12 @@ export type ImportTarget =
       state: PollState;
       now: Temporal.Instant;
     }
-  | { schema: "derived_next"; client: pg.ClientBase; pool: pg.Pool };
+  | {
+      schema: "derived_next";
+      client: pg.ClientBase;
+      pool: pg.Pool;
+      checkNights: (importable: readonly string[]) => Promise<void>;
+    };
 
 /**
  * Returns the earlier of `file`'s mtime and ctime, which a rebuild uses as the time the file last
@@ -104,13 +115,14 @@ export const getLastChanged = ({
 
 /**
  * Collects the `CpapFolder`, the folder scanner, the file version check, the Identification.tgt
- * reader, and the STR.edf writer that an import pass calls.
+ * reader, the `StrHistory`, and the STR.edf writer that an import pass calls.
  */
 type ImportSteps = {
   folder: CpapFolder;
   scanner: FolderScanner;
   versions: FileVersions;
   identification: Identification;
+  history: StrHistory;
   str: StrWriter;
 };
 
@@ -120,7 +132,10 @@ type ImportPass = Pick<ImportTarget, "schema" | "client" | "pool"> & {
   span: Span;
 };
 
-/** Groups the plan, file states, and STR.edf that the steps after planning read. */
+/**
+ * Groups the plan, file states, and STR.edf that the steps after planning read. `str.days` lists every
+ * saved day, including days that the current STR.edf doesn't cover.
+ */
 type Planned = { plan: NightPlan; states: FileStates; str: StrFile };
 
 type NightOutcomes = { committed: Temporal.PlainDate[]; failed: Temporal.PlainDate[] };
@@ -319,9 +334,10 @@ export class Importer {
    * Runs the first steps of an import pass:
    *
    * 1. Scans the CPAP data folder and checks which files are ready.
-   * 2. Plans the nights whose ready files differ from the imported files. A rebuild starts with no
+   * 2. Reads STR.edf, saves its days, and reads every saved day.
+   * 3. Plans the nights whose ready files differ from the imported files. A rebuild starts with no
    *    imported files, so it plans every night that has ready files.
-   * 3. Reads STR.edf, computes each planned night on the ingest workers, and writes it.
+   * 4. Computes each planned night on the ingest workers, and writes it.
    *
    * Records a failed night and continues. Returns `str_not_ready` without planning when STR.edf isn't
    * ready, because the planner waits for STR.edf before it plans any night.
@@ -337,6 +353,14 @@ export class Importer {
         : { imported: [], seen: new Map<string, SeenFile>(), getFirstSeen: getLastChanged };
 
     const scan = await scanner.scan();
+
+    // Checks the folders before `versions.check` reads and hashes every file. The startup loop retries a
+    // failed rebuild every 2 minutes, and each retry would hash them all again. The check after
+    // `readStrFile` also requires a used STR.edf day and a file that wasn't rejected.
+    if (target.schema === "derived_next") {
+      await target.checkNights([...getNightKeys(scan.files)]);
+    }
+
     const states = await versions.check(seen, scan, { now: this.clock(), getFirstSeen, imported });
 
     if (!states.ready.some(({ kind }) => kind === FileKind.Str)) {
@@ -345,14 +369,24 @@ export class Importer {
       return { kind: "str_not_ready" };
     }
 
-    const plan = planNights(states, imported);
-    const str = await this.readStrFile();
+    const str = await this.readStrFile(pass);
+
+    if (target.schema === "derived_next") {
+      const used = new Set(str.days.flatMap(({ day, used }) => (used ? [day.toString()] : [])));
+      // Includes the waiting nights, because a later poll imports them. Leaves out the nights whose
+      // files were all rejected.
+      const importable = getNightKeys([...states.ready, ...states.waiting]);
+
+      await target.checkNights([...importable.intersection(used)]);
+    }
+
+    const plan = planNights(states, imported, str.days);
 
     return await this.loadPlanned(pass, { plan, states, str });
   }
 
   /**
-   * Runs step 4 of a poll. When `state.percentilesDue` is true, recomputes the percentiles of every
+   * Runs step 5 of a poll. When `state.percentilesDue` is true, recomputes the percentiles of every
    * period. Otherwise, recomputes only the weeks and months that the `committed` nights fall in. A
    * failure leaves `percentilesDue` true, so the next poll recomputes every period.
    */
@@ -435,8 +469,8 @@ export class Importer {
   /**
    * Runs the last steps of an import pass, after the percentiles are recomputed:
    *
-   * 5. Rewrites the STR.edf tables when STR.edf or Identification.tgt changed.
-   * 6. Counts the nights older than STR.edf's first used day.
+   * 6. Rewrites the STR.edf tables when STR.edf or Identification.tgt changed.
+   * 7. Counts the nights older than the first used day in the saved STR.edf days.
    *
    * Sets the status of the pass's span to error when any night failed. When a step fails, the pass
    * stops and throws that step's error.
@@ -465,9 +499,16 @@ export class Importer {
     return { planned: tasks, committed: committed.length, failed, nightsBeforeStr };
   }
 
+  /** Reads STR.edf and saves its days. Returns the file with `days` replaced by every saved day. */
   @Traced()
-  private async readStrFile(): Promise<StrFile> {
-    return readStr(await this.steps.folder.read("STR.edf"));
+  private async readStrFile({ client }: ImportPass): Promise<StrFile> {
+    const { folder, history } = this.steps;
+    const bytes = await folder.read("STR.edf");
+    const str = readStr(bytes);
+
+    await history.save(client, bytes, str);
+
+    return { ...str, days: await history.read(client) };
   }
 
   /**

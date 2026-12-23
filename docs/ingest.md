@@ -6,14 +6,15 @@ This page explains how airway reads the CPAP data folder and fills the derived t
 flowchart TD
   folder[("CPAP data folder")] --> scan["Scan: list the files"]
   scan --> ready["Readiness check: is each file complete?"]
-  ready --> plan["Plan: which nights are new or changed?"]
+  ready --> days["Save STR.edf's days, and read every saved day"]
+  days --> plan["Plan: which nights are new or changed?"]
   plan --> segments
   subgraph worker["Ingest worker"]
     segments["Segments and sessions"] --> events["Events"] --> samples["2 s samples"] --> breaths["Breaths"]
   end
   breaths --> write["Write the night in one transaction"]
   write --> percentiles["Fill the week and month percentiles"]
-  percentiles --> str["Rewrite the tables that come from STR.edf"]
+  percentiles --> str["Rewrite daily_usage and settings_changes from the saved days"]
 ```
 
 ## Scanning
@@ -62,10 +63,10 @@ After a restart, the first poll compares the files with the `files` table. When 
 
 The planner picks the nights to import from the files' states:
 
-- **A whole night waits** while any of its files waits, so ingest never imports part of a night. It also waits until STR.edf is ready and has a record for that night.
+- **A whole night waits** while any of its files waits, so ingest never imports part of a night. It also waits until STR.edf is ready and a [saved day](#saved-days) covers that night.
 - **A night is imported** when one of its ready files is new or has a different size or hash.
 - **A rejected file is left out**, so a truncated file can't block its night. When the complete file arrives, ingest imports the night again.
-- **Ingest keeps a night's rows when its files leave the folder.** The rows stay until a rebuild, which reads only what's in the folder. A rebuild fails instead of dropping those nights, unless you pass `--allow-dropped-nights` ([Rebuild](#rebuild)).
+- **Ingest keeps a night's rows when its files leave the folder.** The rows stay until a rebuild, which reads each night's files from the folder. A rebuild fails instead of dropping those nights, unless you pass `--allow-dropped-nights` ([Rebuild](#rebuild)).
 - **A night that STR.edf marks unused is skipped.** The machine rewrites STR.edf around noon. Until then, the record for the night that just ended has -1 in every field, so that night looks unused. Every later poll plans the night again, and imports it once STR.edf records the day.
 
 ## Reading EDF files
@@ -162,7 +163,11 @@ STR.edf is the machine's daily summary, with one 86,400 s record per day:
 - The file covers months before the first DATALOG folder. Ingest writes those days to `daily_usage` and `settings_changes`, but not to `nights`.
 - A bad record in STR.edf doesn't mark a night as possibly corrupted, because the one file covers every night. The `files` table counts the bad records.
 
-`daily_usage` starts at the first used day. A new SD card or a machine reset restarts STR.edf's history. Ingest then rebuilds `daily_usage` from the new file, which deletes the usage from before the restart. It logs a warning when `derived` has nights older than STR.edf's first used day.
+### Saved days
+
+A new SD card or a machine reset restarts STR.edf's history, so the new file lacks every earlier day. A night's mask-on times and machine statistics come only from STR.edf, so every import saves STR.edf's days in the [`card` schema](data-model.md#saved-stredf-days) and then works from all the saved days.
+
+A newer record replaces the saved one for the same day, unless the saved day is used and the newer record is unused or fails its Crc16 check. `daily_usage` has no row for a day that no STR.edf covered, because airway can't tell whether the machine was used.
 
 ## Events
 
@@ -284,8 +289,9 @@ sequenceDiagram
   participant P as Postgres
   participant Q as API query
   R->>P: advisory lock (wait)
+  R->>P: create derived_next, save STR.edf's days
   R->>P: count the nights it would drop
-  R->>P: create derived_next, load every night
+  R->>P: load every night
   R->>P: build indexes, add foreign keys, fill percentiles
   R->>P: rewrite the STR.edf tables, write meta
   Q->>P: select from derived (old tables)
@@ -296,7 +302,7 @@ sequenceDiagram
 ```
 
 - **The lock.** The rebuild holds the advisory lock for its whole run, so polls skip and notes migrations wait.
-- **Dropped nights.** Ingest keeps a night's rows after its files leave the folder, but a rebuild reads only the folder. The rebuild therefore fails with `nights_dropped` before it loads anything when `derived` has nights whose folders are gone. `--allow-dropped-nights` turns the check off.
+- **Dropped nights.** A rebuild can import a night only if the night has a complete file in DATALOG and a used [saved day](#saved-days). When `derived` has a night that's missing the file or the used day, the rebuild fails with `nights_dropped` before it loads any night. `--allow-dropped-nights` turns the check off.
 - **Indexes and keys.** The rebuild creates the indexes and foreign keys after the load. Building an index over loaded rows costs less than updating it on every insert.
 - **Imports that would empty the tables.** The rebuild fails with `str_not_ready` when STR.edf isn't ready, and with `nothing_imported` when it planned nights but none committed. The machine rewrites STR.edf around noon, so a rebuild that starts within 2 minutes of the rewrite fails, and a later one succeeds.
 - **Failed nights.** A night that fails to import doesn't stop the rebuild. The next poll imports it.

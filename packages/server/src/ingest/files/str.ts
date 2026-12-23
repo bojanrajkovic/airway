@@ -3,6 +3,7 @@ import { getDecimalsForStep, round } from "@airway/contract/registry/units";
 import type { StrDay } from "@airway/derived/str";
 import { AIRSENSE, getStep, type DataLabel } from "@airway/edf/airsense";
 import { readEdf } from "@airway/edf/file";
+import { getRecordBytes, readHeader } from "@airway/edf/header";
 import { parseFile } from "./edf.ts";
 
 /** Reports a record whose Date signal differs from the header's start date plus the record index. `date` is null when the machine wrote -1 as the Date. */
@@ -90,4 +91,51 @@ export function readStr(bytes: Uint8Array): StrFile {
   });
 
   return { days, warnings, badRecords: file.badRecords };
+}
+
+// The main header's record count is 8 bytes of space-padded text at this offset.
+const RECORD_COUNT_OFFSET = 236;
+const UNKNOWN_RECORD_COUNT = new TextEncoder().encode("-1".padEnd(8));
+
+/** Holds STR.edf's header bytes, and the bytes of each data record in file order. */
+type SplitStr = { header: Uint8Array; records: Uint8Array[] };
+
+/** Pairs a data record's bytes with the day that it covers. */
+type DatedRecord = { day: Temporal.PlainDate; record: Uint8Array };
+
+/**
+ * Splits a valid STR.edf into its header and its data records, one per day. In the returned header,
+ * the record count is -1, EDF's value for an unknown count. `readHeader` therefore accepts the
+ * header in front of any number of records.
+ */
+export function splitStr(bytes: Uint8Array): SplitStr {
+  const file = readHeader(bytes);
+  const { headerBytes } = file.header;
+  const recordBytes = getRecordBytes(file);
+  const header = bytes.slice(0, headerBytes);
+
+  header.set(UNKNOWN_RECORD_COUNT, RECORD_COUNT_OFFSET);
+
+  return {
+    header,
+    records: Array.from({ length: (bytes.length - headerBytes) / recordBytes }, (_, i) =>
+      bytes.subarray(headerBytes + i * recordBytes, headerBytes + (i + 1) * recordBytes),
+    ),
+  };
+}
+
+/**
+ * Decodes records that `splitStr` returned. `header` must have the same signal headers as the file
+ * that the records came from. The records can be for nonconsecutive days, so the caller passes the
+ * `day` of each record.
+ */
+export function decodeRecords(header: Uint8Array, records: readonly DatedRecord[]): StrDay[] {
+  const { days } = readStr(Buffer.concat([header, ...records.map(({ record }) => record)]));
+
+  // `readStr` dates each record by its position, which is wrong for nonconsecutive days.
+  return records.flatMap(({ day }, i): StrDay[] => {
+    const decoded = days[i];
+
+    return decoded === undefined ? [] : [{ ...decoded, day }];
+  });
 }

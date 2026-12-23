@@ -8,6 +8,7 @@ import { Poller } from "./services/poller.ts";
 import { RebuildCommand } from "./services/rebuild-command.ts";
 import { Rebuilder } from "./services/rebuild.ts";
 import { IngestLoop, type IngestNotReady } from "./services/ingest-loop.ts";
+import { StrHistory } from "./tables/str-history.ts";
 import { StrWriter } from "./tables/write-str.ts";
 import { IngestWorkers, type IngestWorkersNotReady } from "./workers/pool.ts";
 import type { WorkerThreads } from "./workers/threads.ts";
@@ -37,17 +38,17 @@ export class IngestModule implements AsyncDisposable {
     lockTimeout?: Temporal.Duration,
   ) {
     const { config, logger, clock, folder } = core;
-    const scanner = new FolderScanner(folder);
 
     this.workers = new IngestWorkers(logger, startThreads);
     this.importer = new Importer(config, clock, this.workers, {
       folder,
-      scanner,
+      scanner: new FolderScanner(folder),
       versions: new FileVersions(this.workers, logger),
       identification: new Identification(folder),
+      history: new StrHistory(),
       str: new StrWriter(logger),
     });
-    this.rebuilder = new Rebuilder(logger, clock, write, scanner, this.importer);
+    this.rebuilder = new Rebuilder(logger, clock, write, this.importer);
     this.rebuildCommand = new RebuildCommand(logger, write, this.rebuilder);
     this.loop = new IngestLoop(
       logger,
