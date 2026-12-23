@@ -1,8 +1,8 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { trendMarkers } from "../trends/markers.ts";
+import { buildTrendMarkers } from "../trends/markers.ts";
 import { FindingView, type FindingViewProps } from "./FindingView.tsx";
-import { notesQueries } from "./queries.ts";
+import { createNotesQueries } from "./queries.ts";
 import { isOutdated } from "./snapshot.ts";
 
 const route = getRouteApi("/notes/$id");
@@ -20,7 +20,9 @@ type FindingPageProps = Omit<
  */
 export function FindingPage(props: FindingPageProps): React.JSX.Element {
   const { api, noteId, status } = route.useRouteContext();
-  const { shortCode, snapshots } = useSuspenseQuery(notesQueries(api.trpc).finding(noteId)).data;
+  const { shortCode, snapshots } = useSuspenseQuery(
+    createNotesQueries(api.trpc).finding(noteId),
+  ).data;
   const [newest] = snapshots;
   const { id, firstNight, lastNight } = props.note;
   const nights = { from: firstNight, to: lastNight ?? firstNight };
@@ -32,7 +34,7 @@ export function FindingPage(props: FindingPageProps): React.JSX.Element {
   return (
     <FindingView
       {...props}
-      markers={trendMarkers(changes.data ?? [], others)}
+      markers={buildTrendMarkers(changes.data ?? [], others)}
       markersError={(changes.error ?? notes.error)?.message ?? null}
       outdated={isOutdated(newest, status.derivedVersion)}
       shortCode={shortCode}

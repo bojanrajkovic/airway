@@ -29,6 +29,6 @@ const isNamed = (value: string): value is NamedValue => Object.hasOwn(VALUE_LABE
  * Returns the name that the app shows for a value of a fixed-value column, such as
  * `Obstructive apnea` for `obstructive_apnea`. Returns any other value unchanged.
  */
-export function valueLabel(value: string): string {
+export function formatValueLabel(value: string): string {
   return isNamed(value) ? VALUE_LABELS[value] : value;
 }

@@ -11,7 +11,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createApi } from "../../src/api/trpc.ts";
 import { switchDataset } from "../../src/explore/draft.ts";
-import { allGroupsSpec, runOptions } from "../../src/explore/queries.ts";
+import { toAllGroupsSpec, buildRunOptions } from "../../src/explore/queries.ts";
 import { createAppRouter } from "../../src/router.tsx";
 import {
   eventRows,
@@ -34,7 +34,7 @@ const STATUS: AppStatus = {
 
 const { spec, result } = eventsByType();
 const RUN = { ...result, link: null, shortLink: "https://airway.example/s/abcdefghjk" };
-const ALL_GROUPS = queryResult(allGroupsSpec(spec), {
+const ALL_GROUPS = queryResult(toAllGroupsSpec(spec), {
   nights: STORY_NIGHTS,
   groups: [{ breakdowns: [], totals: [427, 19.8], values: () => null }],
 });
@@ -437,7 +437,7 @@ it("keeps Run disabled for a draft over the link limit until its short link open
   await screen.getByRole("option", { name: "sessions" }).click();
   await screen.getByRole("button", { name: "Run" }).click();
   await expect
-    .poll(() => api.queryClient.getQueryState(runOptions(api, LONG_SESSIONS).queryKey)?.status)
+    .poll(() => api.queryClient.getQueryState(buildRunOptions(api, LONG_SESSIONS).queryKey)?.status)
     .toBe("success");
   // Gives the page time to render after the run returns.
   await new Promise((resolve) => {
@@ -473,7 +473,7 @@ it("stays on the page that the user opens while a draft over the link limit runs
   release(undefined);
 
   await expect
-    .poll(() => api.queryClient.getQueryState(runOptions(api, LONG_SESSIONS).queryKey)?.status)
+    .poll(() => api.queryClient.getQueryState(buildRunOptions(api, LONG_SESSIONS).queryKey)?.status)
     .toBe("success");
   expect(router.state.location.pathname).toBe("/explore/sql");
 });

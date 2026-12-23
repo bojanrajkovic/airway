@@ -1,20 +1,20 @@
 import type { ColumnUnit } from "@airway/contract/registry/units";
 import { useEffect, useRef } from "react";
 import { useHomeZone } from "../lib/homeZone.tsx";
-import { axisOption, clockChangeLines, type TimeAxis } from "./axes.ts";
+import { buildAxisOption, findClockChangeLines, type TimeAxis } from "./axes.ts";
 import { EChart } from "./EChart.tsx";
 import type { ChartOption, ChartSeries, EChartsType } from "./echarts.ts";
 import {
   MARKER_PATHS,
   MARKER_KINDS,
-  markerBuckets,
-  nightRange,
-  timeMarkers,
+  groupMarkersByBucket,
+  createNightRange,
+  groupMarkersByTime,
   type MarkerBucket,
 } from "./markers.ts";
-import { pickPoint, pickValue, seriesPoints, type ChartPick } from "./pick.ts";
+import { pickPoint, pickValue, getSeriesPoints, type ChartPick } from "./pick.ts";
 import { useChartTheme, type ChartTheme } from "./theme.ts";
-import { axisTooltip, cellTooltip } from "./tooltip.ts";
+import { createAxisTooltip, createCellTooltip } from "./tooltip.ts";
 
 // The mockups draw the second series with 4 px dashes and 3 px gaps.
 const DASHED = [4, 3];
@@ -26,7 +26,7 @@ const MARKER_GRID = { top: 20 };
 const CLOCK_CHANGE_LABEL = "Clocks change";
 const MARKER_Y = 10;
 const MARKER_SIZE = 8;
-// When a bucket has two shapes, `markPoint` moves each one 5 px to either side of the line.
+// When a bucket has two shapes, `buildMarkPoint` moves each one 5 px to either side of the line.
 const MARKER_OFFSET = 5;
 // The selected point is a little larger than a lone point's 5 px dot.
 const SELECTED_SIZE = 9;
@@ -42,7 +42,7 @@ const BAND_WIDTH = 24;
  * the line is in the left half of the axis and ends at the line when the line is in the right
  * half, so the chart's edge never cuts the text off. `middle` is the x halfway along the axis.
  */
-function markLine(
+function buildMarkLine(
   buckets: MarkerBucket[],
   clockChanges: number[],
   middle: number,
@@ -73,7 +73,7 @@ function markLine(
  * Returns the `markPoint` option that draws one shape from `MARKER_PATHS` for each kind of marker
  * in each bucket, above the bucket's line.
  */
-function markPoint(
+function buildMarkPoint(
   buckets: MarkerBucket[],
   theme: ChartTheme,
 ): NonNullable<ChartSeries["markPoint"]> {
@@ -102,7 +102,7 @@ function markPoint(
  * selected-row color behind the lines. The second draws a ring in `color` at `value`. The
  * function omits it when `value` is undefined.
  */
-function selectedSeries(
+function buildSelectedSeries(
   pick: ChartPick,
   value: number | undefined,
   color: string,
@@ -147,23 +147,26 @@ function selectedSeries(
 export type Series = ChartSeries & {
   name: string;
   unit: ColumnUnit;
-  /** The indexes of `data` where `chartSeries` filled a missing bucket with 0. The tooltip skips them. */
+  /**
+   * The indexes of `data` where `buildChartSeries` filled a missing bucket with 0. The tooltip
+   * skips them.
+   */
   filled?: ReadonlySet<number>;
 };
 
 /**
  * Returns the markers that `Chart` draws on `x`. On an `instant`, `wall`, or `date` axis, each group's `x` is the x value of a series point that has data.
  */
-function axisMarkers(x: TimeAxis, series: Series[], zone: string): MarkerBucket[] {
+function groupAxisMarkers(x: TimeAxis, series: Series[], zone: string): MarkerBucket[] {
   switch (x.kind) {
     case "night":
-      return markerBuckets(x.markers ?? [], x.step, x.buckets);
+      return groupMarkersByBucket(x.markers ?? [], x.step, x.buckets);
     case "instant":
     case "wall":
     case "date": {
-      const times = seriesPoints(series, x).flatMap((points) => points.map(([time]) => time));
+      const times = getSeriesPoints(series, x).flatMap((points) => points.map(([time]) => time));
 
-      return timeMarkers(x.markers ?? [], times, nightRange(x, zone));
+      return groupMarkersByTime(x.markers ?? [], times, createNightRange(x, zone));
     }
 
     case "hour":
@@ -252,7 +255,7 @@ export function Chart({
       const at: unknown = instance.convertFromPixel({ gridIndex: 0 }, pixel);
 
       if (Array.isArray(at) && typeof at[0] === "number" && typeof at[1] === "number") {
-        const pick = pickPoint(x, seriesPoints(series, x), [at[0], at[1]]);
+        const pick = pickPoint(x, getSeriesPoints(series, x), [at[0], at[1]]);
 
         if (pick !== null) {
           onSelect(pick);
@@ -261,9 +264,9 @@ export function Chart({
     };
   });
 
-  const markers = axisMarkers(x, series, zone);
-  const xAxis = axisOption(x, zone, MAX_TICKS);
-  const clockChanges = clockChangeLines(x, xAxis, zone);
+  const markers = groupAxisMarkers(x, series, zone);
+  const xAxis = buildAxisOption(x, zone, MAX_TICKS);
+  const clockChanges = findClockChangeLines(x, xAxis, zone);
   const marked = markers.length > 0 || clockChanges.length > 0;
   const units = series.map(({ unit }) => unit);
   const selectedColor =
@@ -275,20 +278,20 @@ export function Chart({
     // The axis tooltip shows one y value per series. A heatmap cell has a count for an x and y
     // pair, so a chart with a heatmap uses an item tooltip, which shows the hovered cell.
     tooltip: series.every(({ type }) => type === "line")
-      ? { trigger: "axis", formatter: axisTooltip(x, series, markers, zone) }
-      : { trigger: "item", formatter: cellTooltip(x, units, zone) },
+      ? { trigger: "axis", formatter: createAxisTooltip(x, series, markers, zone) }
+      : { trigger: "item", formatter: createCellTooltip(x, units, zone) },
     series: [
       ...series.map((item, index): ChartSeries => {
         if (index === 0 && marked) {
           return {
             ...item,
-            markLine: markLine(
+            markLine: buildMarkLine(
               markers,
               clockChanges,
               xAxis.type === "time" ? (xAxis.min + xAxis.max) / 2 : 0,
               theme,
             ),
-            markPoint: markPoint(markers, theme),
+            markPoint: buildMarkPoint(markers, theme),
           };
         }
 
@@ -298,9 +301,9 @@ export function Chart({
       }),
       ...(selected === undefined
         ? []
-        : selectedSeries(
+        : buildSelectedSeries(
             selected,
-            pickValue(x, seriesPoints(series, x), selected),
+            pickValue(x, getSeriesPoints(series, x), selected),
             typeof selectedColor === "string" ? selectedColor : theme.text,
             theme,
           )),

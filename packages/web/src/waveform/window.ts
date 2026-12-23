@@ -23,7 +23,7 @@ import type { NightRecording, WaveformFileKind } from "./recordings.ts";
 
 type Source = { signal: WaveformSignal; kind: WaveformFileKind; header: EdfSignalHeader };
 
-const source = (
+const findSource = (
   signal: WaveformSignal,
   kind: WaveformFileKind,
   label: string,
@@ -35,13 +35,13 @@ const source = (
 
 // Flow and pressure are BRP's 25 Hz signals. Leak and flow limitation are among PLD's 2 s signals.
 const SOURCES: readonly Source[] = [
-  source(WaveformSignal.Flow, FileKind.Brp, "Flow.40ms"),
-  source(WaveformSignal.Pressure, FileKind.Brp, "Press.40ms"),
-  source(WaveformSignal.Leak, FileKind.Pld, "Leak.2s"),
-  source(WaveformSignal.FlowLimitation, FileKind.Pld, "FlowLim.2s"),
+  findSource(WaveformSignal.Flow, FileKind.Brp, "Flow.40ms"),
+  findSource(WaveformSignal.Pressure, FileKind.Brp, "Press.40ms"),
+  findSource(WaveformSignal.Leak, FileKind.Pld, "Leak.2s"),
+  findSource(WaveformSignal.FlowLimitation, FileKind.Pld, "FlowLim.2s"),
 ].flatMap((one) => one ?? []);
 
-const storedUnit = (header: EdfSignalHeader): ColumnUnit => ({
+const getStoredUnit = (header: EdfSignalHeader): ColumnUnit => ({
   unit: header.unit,
   decimals: decimalsForStep(step(header)),
 });
@@ -50,13 +50,13 @@ function seriesOf(signal: WaveformSignal): WaveformSeries {
   const header = SOURCES.find((one) => one.signal === signal)?.header;
 
   return {
-    unit: header === undefined ? "" : displayUnit(storedUnit(header)).unit,
+    unit: header === undefined ? "" : displayUnit(getStoredUnit(header)).unit,
     pieces: [],
   };
 }
 
 /** Returns every signal with its display unit and an empty list of pieces. */
-const emptySeries = (): Record<WaveformSignal, WaveformSeries> => ({
+const createEmptySeries = (): Record<WaveformSignal, WaveformSeries> => ({
   [WaveformSignal.Flow]: seriesOf(WaveformSignal.Flow),
   [WaveformSignal.Pressure]: seriesOf(WaveformSignal.Pressure),
   [WaveformSignal.Leak]: seriesOf(WaveformSignal.Leak),
@@ -77,7 +77,7 @@ function clockOf(file: EdfFileHeaders, label: string, zone: string): SampleClock
 }
 
 // Converts a piece's values from the signal's stored unit to its display unit.
-function inDisplayUnit(piece: WaveformPiece, stored: ColumnUnit): WaveformPiece {
+function toDisplayUnit(piece: WaveformPiece, stored: ColumnUnit): WaveformPiece {
   const convert = (values: readonly number[]): number[] =>
     values.map((value) => toDisplay(value, stored));
 
@@ -97,14 +97,17 @@ export type SignalRun = { signal: WaveformSignal; stored: ColumnUnit; run: Run }
  * is the zone of the device's clock. Throws an `EdfFormatError` when the file lacks one of those
  * signals.
  */
-export function signalRuns({ kind, file, records }: NightRecording, zone: string): SignalRun[] {
+export function buildSignalRuns(
+  { kind, file, records }: NightRecording,
+  zone: string,
+): SignalRun[] {
   return SOURCES.filter((one) => one.kind === kind).flatMap(({ signal, header }): SignalRun[] => {
     const samples = signalView(records, file, header.label);
     const clock = clockOf(file, header.label, zone);
 
     return clock === undefined
       ? []
-      : [{ signal, stored: storedUnit(header), run: { ...clock, samples } }];
+      : [{ signal, stored: getStoredUnit(header), run: { ...clock, samples } }];
   });
 }
 
@@ -113,18 +116,18 @@ export function signalRuns({ kind, file, records }: NightRecording, zone: string
  * `eventsIn` returns for the window. A signal has one piece for each run that has samples in the
  * window.
  */
-export function windowData(
+export function buildWindowData(
   runs: readonly SignalRun[],
   window: Buckets,
   events: readonly WaveformEvent[],
 ): WaveformData {
-  const signals = emptySeries();
+  const signals = createEmptySeries();
 
   for (const { signal, stored, run } of runs) {
     const piece = downsample(run, window);
 
     if (piece !== undefined) {
-      signals[signal].pieces.push(inDisplayUnit(piece, stored));
+      signals[signal].pieces.push(toDisplayUnit(piece, stored));
     }
   }
 

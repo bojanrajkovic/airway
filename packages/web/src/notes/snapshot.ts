@@ -2,9 +2,9 @@ import type { Snapshot } from "@airway/contract/api/procedures";
 import type { Cell, ResultColumn } from "@airway/contract/api/query";
 import { BUCKET_LABELS, SummaryStep } from "@airway/contract/api/summary";
 import { valuesOf } from "@airway/contract/enum";
-import { numberOrNull } from "../ui/lineSeries.ts";
+import { toNumberOrNull } from "../ui/lineSeries.ts";
 import type { TableColumn } from "../ui/ResultTable.tsx";
-import { tableChart, type TableChart } from "../ui/tableChart.ts";
+import { buildTableChart, type TableChart } from "../ui/tableChart.ts";
 
 type Stored = Snapshot["result"];
 type Kind = ResultColumn["kind"];
@@ -48,24 +48,24 @@ function toCell(cell: Stored["rows"][number][number], kind: Kind | undefined): C
 }
 
 /**
- * Returns `column` with the kind that `tableChart` reads. `tableChart` can use the bucket column or
- * a breakdown as the x axis, and can draw a calculation as a line. For a calculation that returns a
- * time, such as `MIN(ts)`, and for a breakdown of numbers, such as a session number, `forChart`
- * sets the kind to `enum`, so `tableChart` treats the column as labels.
+ * Returns `column` with the kind that `buildTableChart` reads. `buildTableChart` can use the bucket
+ * column or a breakdown as the x axis, and can draw a calculation as a line. For a calculation that
+ * returns a time, such as `MIN(ts)`, and for a breakdown of numbers, such as a session number,
+ * `toChartColumn` sets the kind to `enum`, so `buildTableChart` treats the column as labels.
  */
-const forChart = (column: ResultColumn): TableColumn =>
+const toChartColumn = (column: ResultColumn): TableColumn =>
   (isCalculation(column) ? isNumber(column.kind) : isTime(column.kind))
     ? column
     : { ...column, kind: "enum" };
 
 /**
  * Returns the largest value of the column at `index`. Returns null when the column has a negative
- * value or when all of its values are null or 0, and `snapshotTable` then leaves the column's
+ * value or when all of its values are null or 0, and `buildSnapshotTable` then leaves the column's
  * `barMax` unset. A column with a negative value has no bars, because a bar's length can't show
  * a value below zero.
  */
 function barMaxOf(rows: Cell[][], index: number): number | null {
-  const values = rows.flatMap((row) => numberOrNull(row[index]) ?? []);
+  const values = rows.flatMap((row) => toNumberOrNull(row[index]) ?? []);
   const max = Math.max(0, ...values);
 
   return values.some((value) => value < 0) || max === 0 ? null : max;
@@ -84,20 +84,20 @@ const stepOf = (column: ResultColumn | undefined): SummaryStep | undefined =>
  * Returns a snapshot's table and charts.
  *
  * - **Rows.** `toCell` parses each cell of a `date` or `timestamp` column into a Temporal value.
- * - **Lines.** When the bucket column or a breakdown contains dates or times, `tableChart` charts
- *   each calculation over it. `chart` is null when two rows have the same date or time, as in a
- *   snapshot with a step and a breakdown. A line through those rows would join values of different
- *   groups.
+ * - **Lines.** When the bucket column or a breakdown contains dates or times, `buildTableChart`
+ *   charts each calculation over it. `chart` is null when two rows have the same date or time, as
+ *   in a snapshot with a step and a breakdown. A line through those rows would join values of
+ *   different groups.
  * - **Bars.** A snapshot with at least two rows and no date or time column to chart over is a list
- *   of groups. `snapshotTable` sets `barMax` on each of its number calculations to the column's
- *   largest value, so the table draws a bar in each of the column's cells.
+ *   of groups. `buildSnapshotTable` sets `barMax` on each of its number calculations to the
+ *   column's largest value, so the table draws a bar in each of the column's cells.
  */
-export function snapshotTable({ columns, rows: stored }: Stored): SnapshotTable {
+export function buildSnapshotTable({ columns, rows: stored }: Stored): SnapshotTable {
   const rows = stored.map((row) => row.map((cell, index) => toCell(cell, columns[index]?.kind)));
-  const chartColumns = columns.map(forChart);
+  const chartColumns = columns.map(toChartColumn);
 
   if (chartColumns.some(({ kind }) => isTime(kind))) {
-    const chart = tableChart(chartColumns, rows);
+    const chart = buildTableChart(chartColumns, rows);
     // The bucket column comes first, so a chart with a date axis is a chart over the buckets.
     const step = stepOf(columns[0]);
 

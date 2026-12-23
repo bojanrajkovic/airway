@@ -8,10 +8,10 @@ export type MarkedNote = Pick<Note, "firstNight" | "body">;
 // Keeps a long note from filling the chart's tooltip.
 const LABEL_LENGTH = 60;
 
-const settingValue = (value: number | null): string => (value === null ? "–" : String(value));
+const formatSettingValue = (value: number | null): string => (value === null ? "–" : String(value));
 
 /** Returns a note's first line, cut to `LABEL_LENGTH` characters with an ellipsis. */
-function noteLabel(body: string): string {
+function formatNoteLabel(body: string): string {
   const [line = ""] = body.trim().split("\n");
 
   return line.length > LABEL_LENGTH ? `${line.slice(0, LABEL_LENGTH - 1)}…` : line;
@@ -22,17 +22,17 @@ function noteLabel(body: string): string {
  * labeled with the setting and its old and new values, such as "EPR 3 → 2". A note becomes a
  * triangle on the night it starts, labeled with its first line.
  */
-export function trendMarkers(changes: SettingChange[], notes: MarkedNote[]): Marker[] {
+export function buildTrendMarkers(changes: SettingChange[], notes: MarkedNote[]): Marker[] {
   return [
     ...changes.map(({ night, setting, oldValue, newValue }): Marker => ({
       kind: "settings",
       night,
-      label: `${setting} ${settingValue(oldValue)} → ${settingValue(newValue)}`,
+      label: `${setting} ${formatSettingValue(oldValue)} → ${formatSettingValue(newValue)}`,
     })),
     ...notes.map(({ firstNight, body }): Marker => ({
       kind: "note",
       night: firstNight,
-      label: noteLabel(body),
+      label: formatNoteLabel(body),
     })),
   ];
 }

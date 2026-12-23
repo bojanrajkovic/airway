@@ -1,7 +1,7 @@
 import { SummaryStep, type SummaryRange } from "@airway/contract/api/summary";
 import { heatmapSpec, type HeatmapEvents } from "@airway/contract/query/heatmap";
 import type { Api } from "../api/trpc.ts";
-import { heatmapRange } from "./heatmap.ts";
+import { getHeatmapRange } from "./heatmap.ts";
 
 // The page fetches a result again once its cached copy is a minute old.
 const STALE = { staleTime: 60_000 };
@@ -15,9 +15,9 @@ const STALE = { staleTime: 60_000 };
  * have the same key, so they share one cache entry and the page makes one call.
  */
 // oxlint-disable-next-line typescript/explicit-function-return-type -- tRPC infers each query's options type
-export function trendsQueries(trpc: Api["trpc"], range: SummaryRange, events: HeatmapEvents) {
+export function createTrendsQueries(trpc: Api["trpc"], range: SummaryRange, events: HeatmapEvents) {
   const nights = { from: range.from, to: range.to };
-  const heatmapNights = heatmapRange(nights);
+  const heatmapNights = getHeatmapRange(nights);
 
   return {
     lastNight: trpc.summary.lastNight.queryOptions(undefined, STALE),

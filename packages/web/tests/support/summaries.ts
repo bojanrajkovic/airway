@@ -7,7 +7,7 @@ import {
 } from "@airway/contract/api/summary";
 import type { NightsMetric } from "@airway/contract/registry/define";
 import { nights } from "@airway/contract/registry/nights";
-import { bucketStart } from "../../src/charts/markers.ts";
+import { getBucketStart } from "../../src/charts/markers.ts";
 
 /**
  * Resolves to one synthetic bucket's values and sample percentiles, or null for a bucket with no
@@ -40,7 +40,7 @@ export function rangeSummary(
   const length = STEP_LENGTH[range.step];
 
   for (
-    let start = bucketStart(range.from, range.step);
+    let start = getBucketStart(range.from, range.step);
     Temporal.PlainDate.compare(start, range.to) <= 0;
     start = start.add(length)
   ) {

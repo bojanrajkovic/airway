@@ -1,7 +1,7 @@
 import type { WaveformEvent } from "@airway/contract/api/waveform";
 import { EventType } from "@airway/contract/derived/values";
 import { describe, expect, it } from "vitest";
-import { eventEnd, eventsIn } from "../../src/waveform/events.ts";
+import { getEventEnd, eventsIn } from "../../src/waveform/events.ts";
 import { at, stretch } from "../support/waveform.ts";
 
 const event = (time: string, seconds: number | null): WaveformEvent => ({
@@ -11,13 +11,13 @@ const event = (time: string, seconds: number | null): WaveformEvent => ({
   outsideMaskOn: false,
 });
 
-describe("eventEnd", () => {
+describe("getEventEnd", () => {
   it("is the event's start plus its duration", () => {
-    expect(eventEnd(event("03:13:10", 14))).toBe(at("03:13:24").epochMilliseconds);
+    expect(getEventEnd(event("03:13:10", 14))).toBe(at("03:13:24").epochMilliseconds);
   });
 
   it("is the event's time for an event without a duration", () => {
-    expect(eventEnd(event("03:13:10", null))).toBe(at("03:13:10").epochMilliseconds);
+    expect(getEventEnd(event("03:13:10", null))).toBe(at("03:13:10").epochMilliseconds);
   });
 });
 

@@ -1,7 +1,7 @@
 import type { Cell } from "@airway/contract/api/query";
 import { describe, expect, it } from "vitest";
 import type { TableColumn } from "../../src/ui/ResultTable.tsx";
-import { tableChart, type TableChart } from "../../src/ui/tableChart.ts";
+import { buildTableChart, type TableChart } from "../../src/ui/tableChart.ts";
 
 type Kind = TableColumn["kind"];
 type Table = { columns: TableColumn[]; rows: Cell[][] };
@@ -25,9 +25,9 @@ const result = (columns: Record<string, Kind>, rows: Cell[][]): Table => ({
   rows,
 });
 
-const chartOf = ({ columns, rows }: Table): TableChart | null => tableChart(columns, rows);
+const chartOf = ({ columns, rows }: Table): TableChart | null => buildTableChart(columns, rows);
 
-describe("tableChart", () => {
+describe("buildTableChart", () => {
   it("puts a date column on a date axis, with a line for each number column", () => {
     const chart = chartOf(
       result({ night: "date", ahi: "number", source: "text", leak: "number" }, [
@@ -235,7 +235,7 @@ describe("tableChart", () => {
 
   it("sets a line's unit to its column's unit, and charts an integer column in whole numbers", () => {
     const leak = { unit: "L/min", decimals: 1 };
-    const chart = tableChart(
+    const chart = buildTableChart(
       [
         { key: "bucket", label: "Night", kind: "date" },
         { key: "c0", label: "COUNT", kind: "integer" },

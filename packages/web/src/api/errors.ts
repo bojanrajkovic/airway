@@ -16,7 +16,7 @@ export class HttpError extends Error {
  * error, the status comes from the procedure's own error when the server sent one, because a
  * batched response has one status for several calls.
  */
-export function httpStatus(error: unknown): number | undefined {
+export function getHttpStatus(error: unknown): number | undefined {
   if (error instanceof HttpError) {
     return error.status;
   }

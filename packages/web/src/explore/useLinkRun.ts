@@ -2,7 +2,7 @@ import type { RunLinks } from "@airway/contract/api/procedures";
 import { useMutation, type UseQueryOptions } from "@tanstack/react-query";
 import { useNavigate, useRouteContext } from "@tanstack/react-router";
 import type { Api } from "../api/trpc.ts";
-import { errorText, type RunKey } from "./queries.ts";
+import { formatErrorText, type RunKey } from "./queries.ts";
 import type { RunStatus } from "./RunActions.tsx";
 
 /**
@@ -17,13 +17,14 @@ type LinkRun<Draft> = {
 };
 
 /** Returns the code of a short link, such as `k3m9x2pq7a` for `https://host/s/k3m9x2pq7a`. */
-const linkCode = (shortLink: string): string => new URL(shortLink).pathname.replace(/^\/s\//v, "");
+const getLinkCode = (shortLink: string): string =>
+  new URL(shortLink).pathname.replace(/^\/s\//v, "");
 
 /**
  * Returns a run for a draft that has no link until the server stores the draft: a SQL statement,
  * or a builder query over the link limit. `run(draft)` calls the server through `optionsOf`, which
- * is `runOptions` or `sqlRunOptions`, and then opens the short link that the server returns. The
- * linked page reads the result from the cache, so the draft runs once.
+ * is `buildRunOptions` or `buildSqlRunOptions`, and then opens the short link that the server
+ * returns. The linked page reads the result from the cache, so the draft runs once.
  *
  * A run that ends after the page unmounts stores its result and doesn't open the link.
  */
@@ -45,7 +46,7 @@ export function useLinkRun<Draft, Result extends Pick<RunLinks, "shortLink">>(
       // `onSuccess` in the mutation's options would also run after the user leaves the page.
       mutation.mutate(draft, {
         onSuccess: ({ shortLink }) => {
-          void navigate({ to: "/s/$code", params: { code: linkCode(shortLink) } });
+          void navigate({ to: "/s/$code", params: { code: getLinkCode(shortLink) } });
         },
       });
     },
@@ -56,7 +57,7 @@ export function useLinkRun<Draft, Result extends Pick<RunLinks, "shortLink">>(
       mutation.isPending || mutation.isSuccess
         ? { kind: "running" }
         : mutation.isError
-          ? { kind: "failed", message: errorText(mutation.error) }
+          ? { kind: "failed", message: formatErrorText(mutation.error) }
           : { kind: "idle" },
     clearError: () => {
       // Resetting a run in progress would drop its `onSuccess`, and the link would never open.

@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { clampRange, gapsIn, nightExtent, type TimeRange } from "../../src/waveform/extent.ts";
+import { clampRange, gapsIn, getNightExtent, type TimeRange } from "../../src/waveform/extent.ts";
 
 // Times are on the morning of 2030-01-08, in UTC.
 const at = (time: string): Temporal.Instant => Temporal.Instant.from(`2030-01-08T${time}Z`);
 const range = (from: string, to: string): TimeRange => ({ from: at(from), to: at(to) });
 
-describe("nightExtent", () => {
+describe("getNightExtent", () => {
   it("returns the stretch from the earliest start to the latest end among the sessions and recordings", () => {
-    const extent = nightExtent({
+    const extent = getNightExtent({
       sessions: [range("03:00:00", "05:00:00"), range("05:10:00", "09:00:00")],
       segments: [range("03:00:30", "05:00:00"), range("05:10:00", "09:02:00")],
     });
@@ -16,7 +16,7 @@ describe("nightExtent", () => {
   });
 
   it("returns null for a night without sessions or recordings", () => {
-    expect(nightExtent({ sessions: [], segments: [] })).toBeNull();
+    expect(getNightExtent({ sessions: [], segments: [] })).toBeNull();
   });
 });
 

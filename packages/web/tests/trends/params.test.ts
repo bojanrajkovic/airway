@@ -1,7 +1,7 @@
 import { SummaryStep } from "@airway/contract/api/summary";
 import { EventType } from "@airway/contract/derived/values";
 import { describe, expect, it } from "vitest";
-import { defaultRange, parseTrendsParams, TrendsSearch } from "../../src/trends/params.ts";
+import { getDefaultRange, parseTrendsParams, TrendsSearch } from "../../src/trends/params.ts";
 
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 
@@ -45,9 +45,9 @@ describe("parseTrendsParams", () => {
   });
 });
 
-describe("defaultRange", () => {
+describe("getDefaultRange", () => {
   it("returns a weekly range over the 90 nights that end on the last imported night", () => {
-    const range = defaultRange(date("2030-03-01"));
+    const range = getDefaultRange(date("2030-03-01"));
 
     expect(range).toEqual({
       step: SummaryStep.Week,

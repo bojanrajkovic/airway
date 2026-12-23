@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
 import { ChartPanel } from "../../src/explore/ChartPanel.tsx";
-import { chartSeries } from "../../src/explore/chartSeries.ts";
+import { buildChartSeries } from "../../src/explore/chartSeries.ts";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import {
   eventsByHour,
@@ -17,7 +17,7 @@ const ZONE = "America/New_York";
 
 /** Returns the panel's props for a synthetic result. */
 function props({ spec, result }: SpecResult) {
-  const chart = chartSeries(result, spec, ZONE);
+  const chart = buildChartSeries(result, spec, ZONE);
 
   if (chart === null) {
     throw new Error("the story's result has no series");

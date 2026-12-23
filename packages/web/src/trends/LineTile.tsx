@@ -3,14 +3,14 @@ import type { QuerySpec } from "@airway/contract/query/spec";
 import type { NightsMetric } from "@airway/contract/registry/define";
 import type { Marker } from "../charts/markers.ts";
 import {
-  bucketValues,
-  chartValues,
-  combineLabel,
-  measure,
-  measureParts,
-  nightAxis,
-  nightsUnit,
-  tileDescription,
+  getBucketValues,
+  toChartValues,
+  getCombineLabel,
+  formatMeasureText,
+  formatMeasureParts,
+  buildNightAxis,
+  getNightsUnit,
+  describeTile,
 } from "./series.ts";
 import { Tile } from "./Tile.tsx";
 
@@ -43,26 +43,26 @@ export function LineTile({
   spec,
   markers,
 }: LineTileProps): React.JSX.Element {
-  const unit = nightsUnit(metric, summary.step);
-  const values = bucketValues(summary, (bucket) => bucket.values[metric.name] ?? null);
-  const description = tileDescription(title, summary, values, {
-    format: (value) => measure(value, unit),
+  const unit = getNightsUnit(metric, summary.step);
+  const values = getBucketValues(summary, (bucket) => bucket.values[metric.name] ?? null);
+  const description = describeTile(title, summary, values, {
+    format: (value) => formatMeasureText(value, unit),
     markers,
   });
-  const line = chartValues(values, unit);
+  const line = toChartValues(values, unit);
 
   return (
     <Tile
       description={description}
       fitAxis={false}
       spec={spec}
-      latest={measureParts(values.at(-1) ?? null, unit)}
+      latest={formatMeasureParts(values.at(-1) ?? null, unit)}
       legend={[]}
-      rule={combineLabel(metric, summary.step)}
+      rule={getCombineLabel(metric, summary.step)}
       sample={null}
       series={[{ type: "line", name: title, connectNulls: false, ...line }]}
       title={title}
-      x={nightAxis(summary, markers)}
+      x={buildNightAxis(summary, markers)}
     />
   );
 }

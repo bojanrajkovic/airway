@@ -1,9 +1,9 @@
 import type { WaveformEvent } from "@airway/contract/api/waveform";
 import { EVENT_COLORS } from "../charts/theme.ts";
-import { hoveredX, tooltipHtml, type Row } from "../charts/tooltip.ts";
+import { getHoveredX, renderTooltipHtml, type Row } from "../charts/tooltip.ts";
 import { formatNumber, formatSeconds } from "../lib/format.ts";
-import { valueLabel } from "../lib/valueLabels.ts";
-import { eventEnd } from "./events.ts";
+import { formatValueLabel } from "../lib/valueLabels.ts";
+import { getEventEnd } from "./events.ts";
 import type { TimeRange } from "./extent.ts";
 import { LANES, type Lane } from "./lanes.ts";
 import { WaveformSignal, type WaveformData, type WaveformPiece } from "./model.ts";
@@ -57,7 +57,9 @@ export function eventsAt(
   return events.filter((event) => {
     const at = event.ts.epochMilliseconds;
 
-    return event.duration === null ? Math.abs(ms - at) <= near : ms >= at && ms <= eventEnd(event);
+    return event.duration === null
+      ? Math.abs(ms - at) <= near
+      : ms >= at && ms <= getEventEnd(event);
   });
 }
 
@@ -65,11 +67,11 @@ export function eventsAt(
  * Returns an event's tooltip row, which shows a square in the type's color, the type's name, and
  * the event's duration.
  */
-function eventRow({ type, duration, outsideMaskOn }: WaveformEvent): Row {
+function buildEventRow({ type, duration, outsideMaskOn }: WaveformEvent): Row {
   const seconds = duration === null ? [] : [`${formatNumber(duration.total("seconds"), 0)} s`];
 
   return {
-    label: valueLabel(type),
+    label: formatValueLabel(type),
     value: [...seconds, ...(outsideMaskOn ? ["mask off"] : [])].join(" · "),
     marker: null,
     swatch: EVENT_COLORS[type] ?? "plain",
@@ -80,7 +82,7 @@ function eventRow({ type, duration, outsideMaskOn }: WaveformEvent): Row {
  * Returns a lane's tooltip row. The row shows one number when the lowest and highest values format
  * to the same text, and both numbers when they differ. It shows an en dash when `value` is null.
  */
-function laneRow({ name, decimals }: Lane, unit: string, value: [number, number] | null): Row {
+function buildLaneRow({ name, decimals }: Lane, unit: string, value: [number, number] | null): Row {
   if (value === null) {
     return { label: name, value: "–", marker: null };
   }
@@ -99,7 +101,7 @@ function laneRow({ name, decimals }: Lane, unit: string, value: [number, number]
  * - a row for each event that `eventsAt` returns for that time
  * - a row for each lane, with the signal's value at that time
  */
-export function waveformTooltip(
+export function createWaveformTooltip(
   { signals, events }: WaveformData,
   range: TimeRange,
   zone: string,
@@ -108,20 +110,20 @@ export function waveformTooltip(
   const hundredths = signals[WaveformSignal.Flow].pieces.some(({ kind }) => kind === "samples");
 
   return (params) => {
-    const ms = hoveredX(params);
+    const ms = getHoveredX(params);
 
     if (typeof ms !== "number") {
       return "";
     }
 
-    return tooltipHtml(
+    return renderTooltipHtml(
       formatSeconds(Temporal.Instant.fromEpochMilliseconds(Math.round(ms)), zone, hundredths),
       [
-        ...eventsAt(events, ms, near).map(eventRow),
+        ...eventsAt(events, ms, near).map(buildEventRow),
         ...LANES.map((lane) => {
           const { unit, pieces } = signals[lane.signal];
 
-          return laneRow(lane, unit, valueAt(pieces, ms));
+          return buildLaneRow(lane, unit, valueAt(pieces, ms));
         }),
       ],
     );

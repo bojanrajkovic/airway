@@ -5,15 +5,15 @@ import type { Marker } from "../charts/markers.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { ResultTable, type ResultRow } from "../ui/ResultTable.tsx";
 import { ChartPanel } from "./ChartPanel.tsx";
-import { chartSeries } from "./chartSeries.ts";
-import { lineColor } from "./colors.ts";
+import { buildChartSeries } from "./chartSeries.ts";
+import { getLineColor } from "./colors.ts";
 import type { Selection } from "./selection.ts";
 import {
-  breakdownLabel,
-  nightsLabel,
-  shownColumns,
+  formatBreakdownLabel,
+  formatNightsLabel,
+  toShownColumns,
   STEP_LABELS,
-  truncatedMessage,
+  formatTruncatedMessage,
 } from "./labels.ts";
 import { ResultsSection } from "../ui/ResultsSection.tsx";
 import { Swatch } from "./Swatch.tsx";
@@ -62,25 +62,25 @@ export function Results({
   selection,
   onSelect,
 }: ResultsProps): React.JSX.Element {
-  const result = { ...loaded, columns: shownColumns(loaded.columns, spec) };
+  const result = { ...loaded, columns: toShownColumns(loaded.columns, spec) };
   const zone = useHomeZone();
   const tableId = useId();
   // The rank of the group whose table row is under the pointer or has focus.
   const [active, setActive] = useState<number | null>(null);
-  const chart = chartSeries(result, spec, zone);
+  const chart = buildChartSeries(result, spec, zone);
   const breakdowns = result.columns.filter(({ key }) => key.startsWith("b"));
   const step = result.series === undefined ? "Totals only" : STEP_LABELS[result.series.granularity];
   const rows = result.groups.map((group): ResultRow => ({
     id: String(group.rank),
     cells: [
       ...breakdowns.map((column, index) =>
-        breakdownLabel(group.breakdowns[index] ?? null, column, zone),
+        formatBreakdownLabel(group.breakdowns[index] ?? null, column, zone),
       ),
       ...group.totals,
     ],
     lead:
       chart !== null && breakdowns.length > 0 && group.rank <= chart.charted ? (
-        <Swatch color={lineColor(group, breakdowns)} />
+        <Swatch color={getLineColor(group, breakdowns)} />
       ) : null,
   }));
   const footer =
@@ -106,9 +106,9 @@ export function Results({
       noun={result.series === undefined ? "group" : "row"}
       outdated={null}
       ranAt={ranAt}
-      summary={`${step} · ${nightsLabel(result.nights)}`}
+      summary={`${step} · ${formatNightsLabel(result.nights)}`}
       titleId={`${tableId}-title`}
-      truncated={result.truncated ? truncatedMessage(result, spec) : null}
+      truncated={result.truncated ? formatTruncatedMessage(result, spec) : null}
     >
       <ResultTable
         aria-label="Results"

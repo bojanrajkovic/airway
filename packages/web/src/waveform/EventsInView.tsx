@@ -4,7 +4,7 @@ import { useId } from "react";
 import { EVENT_COLORS } from "../charts/theme.ts";
 import { formatMeasure, formatSeconds } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
-import { valueLabel } from "../lib/valueLabels.ts";
+import { formatValueLabel } from "../lib/valueLabels.ts";
 import { Cell, Column, Row, Table, TableBody, TableHeader } from "../ui/aria/Table.tsx";
 import { eventsIn } from "./events.ts";
 import styles from "./EventsInView.module.css";
@@ -55,7 +55,7 @@ export function EventsInView({ events, range }: EventsInViewProps): React.JSX.El
                 <Cell>
                   <span className={styles.event}>
                     <span className={styles.swatch} data-color={EVENT_COLORS[type]} />
-                    {valueLabel(type)}
+                    {formatValueLabel(type)}
                     {outsideMaskOn ? " · mask off" : null}
                   </span>
                 </Cell>

@@ -7,14 +7,14 @@ import type { WaveformPiece } from "./model.ts";
 type LanePoint = [x: number, y: number | null];
 
 /** Returns the points of one piece. A bucket's two points are both at the bucket's start. */
-function piecePoints(piece: WaveformPiece): LanePoint[] {
-  const x = (index: number): number => piece.start.epochMilliseconds + index * piece.step;
+function toPiecePoints(piece: WaveformPiece): LanePoint[] {
+  const toX = (index: number): number => piece.start.epochMilliseconds + index * piece.step;
 
   return piece.kind === "samples"
-    ? piece.values.map((value, index): LanePoint => [x(index), value])
+    ? piece.values.map((value, index): LanePoint => [toX(index), value])
     : piece.min.flatMap((lowest, index): LanePoint[] => [
-        [x(index), lowest],
-        [x(index), piece.max[index] ?? lowest],
+        [toX(index), lowest],
+        [toX(index), piece.max[index] ?? lowest],
       ]);
 }
 
@@ -28,10 +28,10 @@ function piecePoints(piece: WaveformPiece): LanePoint[] {
  * - Each piece after the first starts with a point whose value is null, so the line breaks at the
  *   gap between two pieces.
  */
-export function lanePoints(pieces: readonly WaveformPiece[]): LanePoint[] {
+export function toLanePoints(pieces: readonly WaveformPiece[]): LanePoint[] {
   return pieces.flatMap((piece, index): LanePoint[] =>
     index === 0
-      ? piecePoints(piece)
-      : [[piece.start.epochMilliseconds, null], ...piecePoints(piece)],
+      ? toPiecePoints(piece)
+      : [[piece.start.epochMilliseconds, null], ...toPiecePoints(piece)],
   );
 }

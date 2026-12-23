@@ -8,9 +8,9 @@ import {
   formatSeconds,
   formatTimeRange,
   formatWallTime,
-  nightLabel,
-  rangeLabel,
-  timeFormat,
+  formatNightLabel,
+  formatRangeLabel,
+  getTimeFormat,
 } from "../../src/lib/format.ts";
 
 // Node's Intl puts thin spaces around the en dash of a date range.
@@ -101,14 +101,14 @@ describe("formatSeconds", () => {
   });
 });
 
-describe("nightLabel", () => {
+describe("formatNightLabel", () => {
   it.each([
     ["2026-11-24", "Tue, Nov 24 → Wed, Nov 25"],
     ["2026-11-30", "Mon, Nov 30 → Tue, Dec 1"],
     ["2026-12-31", "Thu, Dec 31 → Fri, Jan 1"],
     ["2028-02-28", "Mon, Feb 28 → Tue, Feb 29"],
   ])("labels the night of %s as %s", (night, label) => {
-    expect(nightLabel(Temporal.PlainDate.from(night))).toBe(label);
+    expect(formatNightLabel(Temporal.PlainDate.from(night))).toBe(label);
   });
 });
 
@@ -152,7 +152,7 @@ describe("formatMeasure", () => {
   });
 });
 
-describe("rangeLabel", () => {
+describe("formatRangeLabel", () => {
   const range = (step: SummaryStep, from: string, to: string): SummaryRange => ({
     step,
     from: Temporal.PlainDate.from(from),
@@ -179,17 +179,17 @@ describe("rangeLabel", () => {
       label: `Jun 4${DASH}Dec 1, 2026 · 7 months`,
     },
   ])("labels a $step range inside one year", ({ step, from, buckets, label }) => {
-    expect(rangeLabel(range(step, from, "2026-12-01"), buckets)).toBe(label);
+    expect(formatRangeLabel(range(step, from, "2026-12-01"), buckets)).toBe(label);
   });
 
   it("writes both years for a range across two years", () => {
-    expect(rangeLabel(range(SummaryStep.Week, "2026-12-01", "2027-01-31"), 10)).toBe(
+    expect(formatRangeLabel(range(SummaryStep.Week, "2026-12-01", "2027-01-31"), 10)).toBe(
       `Dec 1, 2026${DASH}Jan 31, 2027 · 10 weeks`,
     );
   });
 
   it("writes one date for a range of one night", () => {
-    expect(rangeLabel(range(SummaryStep.Night, "2026-11-02", "2026-11-02"), 1)).toBe(
+    expect(formatRangeLabel(range(SummaryStep.Night, "2026-11-02", "2026-11-02"), 1)).toBe(
       "Nov 2, 2026 · 1 night",
     );
   });
@@ -198,7 +198,7 @@ describe("rangeLabel", () => {
     [SummaryStep.Week, "1 week"],
     [SummaryStep.Month, "1 month"],
   ])("writes a single %s bucket in the singular", (step, count) => {
-    expect(rangeLabel(range(step, "2026-11-02", "2026-11-04"), 1)).toBe(
+    expect(formatRangeLabel(range(step, "2026-11-02", "2026-11-04"), 1)).toBe(
       `Nov 2${DASH}4, 2026 · ${count}`,
     );
   });
@@ -251,13 +251,13 @@ describe("formatCell", () => {
   });
 });
 
-describe("timeFormat", () => {
+describe("getTimeFormat", () => {
   const zone = "America/New_York";
   const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
   const wall = (iso: string): Temporal.PlainDateTime => Temporal.PlainDateTime.from(iso);
 
   it("sets seconds and year to false for values on whole minutes in one year", () => {
-    expect(timeFormat([at("2026-12-02T10:14Z"), null, at("2026-03-02T10:15Z")], zone)).toEqual({
+    expect(getTimeFormat([at("2026-12-02T10:14Z"), null, at("2026-03-02T10:15Z")], zone)).toEqual({
       seconds: false,
       year: false,
     });
@@ -271,11 +271,11 @@ describe("timeFormat", () => {
     },
     { name: "a time of day", cells: [Temporal.PlainTime.from("05:14:07")] },
   ])("sets seconds to true when $name has a second other than 0", ({ cells }) => {
-    expect(timeFormat(cells, zone).seconds).toBe(true);
+    expect(getTimeFormat(cells, zone).seconds).toBe(true);
   });
 
   it("sets seconds to false for an instant before 1970 on a whole minute", () => {
-    expect(timeFormat([at("1969-12-31T23:59Z")], zone).seconds).toBe(false);
+    expect(getTimeFormat([at("1969-12-31T23:59Z")], zone).seconds).toBe(false);
   });
 
   it.each([
@@ -286,16 +286,18 @@ describe("timeFormat", () => {
     },
     { name: "instants", cells: [at("2025-12-31T12:00Z"), at("2026-01-01T12:00Z")] },
   ])("sets year to true when $name fall in two years", ({ cells }) => {
-    expect(timeFormat(cells, zone).year).toBe(true);
+    expect(getTimeFormat(cells, zone).year).toBe(true);
   });
 
   // Both instants are on Dec 31, 2025 in New York. In UTC, the later instant is in 2026.
   it("reads an instant's year in the zone", () => {
-    expect(timeFormat([at("2025-12-31T12:00Z"), at("2026-01-01T03:00Z")], zone).year).toBe(false);
+    expect(getTimeFormat([at("2025-12-31T12:00Z"), at("2026-01-01T03:00Z")], zone).year).toBe(
+      false,
+    );
   });
 
   it("sets seconds and year to false for a column without dates or times", () => {
-    expect(timeFormat([1, "a", null, true], zone)).toEqual({ seconds: false, year: false });
+    expect(getTimeFormat([1, "a", null, true], zone)).toEqual({ seconds: false, year: false });
   });
 });
 
@@ -320,7 +322,7 @@ describe("in a British English browser", () => {
   });
 
   it("writes the day before the month", () => {
-    expect(nightLabel(Temporal.PlainDate.from("2026-11-24"))).toBe("Tue 24 Nov → Wed 25 Nov");
+    expect(formatNightLabel(Temporal.PlainDate.from("2026-11-24"))).toBe("Tue 24 Nov → Wed 25 Nov");
   });
 });
 

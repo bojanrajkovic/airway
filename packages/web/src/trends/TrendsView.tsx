@@ -10,14 +10,14 @@ import { createLink } from "@tanstack/react-router";
 import { VisuallyHidden } from "react-aria-components/VisuallyHidden";
 import { MARKER_KINDS, MARKER_LABELS } from "../charts/markers.ts";
 import { MarkerShape } from "../charts/MarkerShape.tsx";
-import { rangeLabel } from "../lib/format.ts";
+import { formatRangeLabel } from "../lib/format.ts";
 import { Link } from "../ui/aria/Link.tsx";
 import { HeatmapTile } from "./HeatmapTile.tsx";
 import { LastNightCard } from "./LastNightCard.tsx";
 import { LineTile } from "./LineTile.tsx";
-import { trendMarkers, type MarkedNote } from "./markers.ts";
+import { buildTrendMarkers, type MarkedNote } from "./markers.ts";
 import { PercentileTile } from "./PercentileTile.tsx";
-import { THERAPY_TILES, tileSpec } from "./tiles.ts";
+import { THERAPY_TILES, buildTileSpec } from "./tiles.ts";
 import styles from "./TrendsView.module.css";
 
 const StepLink = createLink(Link);
@@ -36,7 +36,7 @@ const STEP_LABELS: Record<SummaryStep, string> = {
  * - `summary` is the result of `summary.range` for the page's range and step.
  * - `settingsChanges` and `notes` are the changes and notes in the range. Each tile draws a
  *   marker for each one.
- * - `heatmap` is the result of `heatmapSpec(events, heatmapRange(range))`.
+ * - `heatmap` is the result of `heatmapSpec(events, getHeatmapRange(range))`.
  * - `importedNights` lists the nights that airway imported in the range.
  * - `events` is the event type picked in the heatmap.
  * - The heatmap calls `onEventsChange` when the user picks another event type.
@@ -67,7 +67,7 @@ export function TrendsView({
   events,
   onEventsChange,
 }: TrendsViewProps): React.JSX.Element {
-  const markers = trendMarkers(settingsChanges, notes);
+  const markers = buildTrendMarkers(settingsChanges, notes);
   const from = summary.from.toString();
   const to = summary.to.toString();
 
@@ -91,7 +91,7 @@ export function TrendsView({
           ))}
         </nav>
         <div className={styles.meta}>
-          <span>{rangeLabel(summary, summary.buckets.length)}</span>
+          <span>{formatRangeLabel(summary, summary.buckets.length)}</span>
           <span className={styles.legend}>
             {MARKER_KINDS.map((kind) => (
               <span className={styles.key} key={kind}>
@@ -104,7 +104,7 @@ export function TrendsView({
       </div>
       <div className={styles.grid}>
         {THERAPY_TILES.map((tile) => {
-          const spec = tileSpec(tile.metric.name, summary);
+          const spec = buildTileSpec(tile.metric.name, summary);
 
           return tile.kind === "line" ? (
             <LineTile

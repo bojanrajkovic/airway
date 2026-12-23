@@ -5,7 +5,7 @@ import type { TimeRange } from "./extent.ts";
  * Returns the time an event ends, in epoch milliseconds. An event without a duration ends at its
  * `ts`.
  */
-export function eventEnd({ ts, duration }: Pick<WaveformEvent, "ts" | "duration">): number {
+export function getEventEnd({ ts, duration }: Pick<WaveformEvent, "ts" | "duration">): number {
   return (duration === null ? ts : ts.add(duration)).epochMilliseconds;
 }
 
@@ -19,6 +19,6 @@ export function eventsIn(events: readonly WaveformEvent[], range: TimeRange): Wa
   return events.filter(
     (event) =>
       event.ts.epochMilliseconds < range.to.epochMilliseconds &&
-      eventEnd(event) >= range.from.epochMilliseconds,
+      getEventEnd(event) >= range.from.epochMilliseconds,
   );
 }

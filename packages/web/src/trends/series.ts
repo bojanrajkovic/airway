@@ -4,7 +4,7 @@ import { Combine, type NightsMetric } from "@airway/contract/registry/define";
 import { displayUnit, type ColumnUnit } from "@airway/contract/registry/units";
 import type { TimeAxis } from "../charts/axes.ts";
 import type { Marker } from "../charts/markers.ts";
-import { formatDuration, formatNumber, shortNightLabel } from "../lib/format.ts";
+import { formatDuration, formatNumber, formatShortNightLabel } from "../lib/format.ts";
 
 const SECONDS_PER_MINUTE = 60;
 // STR.edf writes minutes as `min.`, and the registry writes them as `min`.
@@ -26,7 +26,7 @@ const COMBINE_LABELS: Record<Combine, string> = {
 };
 
 /** Returns the label for how `metric` combines nights at `step`, or null at the night step. */
-export function combineLabel(metric: NightsMetric, step: SummaryStep): string | null {
+export function getCombineLabel(metric: NightsMetric, step: SummaryStep): string | null {
   return step === SummaryStep.Night ? null : COMBINE_LABELS[metric.combine];
 }
 
@@ -39,7 +39,7 @@ export function combineLabel(metric: NightsMetric, step: SummaryStep): string | 
  *   the count measures. A night's count has 0 decimals, and the mean of a count over a week or
  *   month has 1.
  */
-export function nightsUnit(metric: NightsMetric, step: SummaryStep): ColumnUnit {
+export function getNightsUnit(metric: NightsMetric, step: SummaryStep): ColumnUnit {
   if (metric.recorded !== null) {
     return displayUnit(metric.unit);
   }
@@ -62,7 +62,7 @@ export type MeasureParts = { value: string; unit: string };
  * hours and minutes, such as `7h 12m`, with an empty unit. Any other value is rounded to the unit's
  * decimals. A null value becomes an en dash.
  */
-export function measureParts(value: number | null, unit: ColumnUnit): MeasureParts {
+export function formatMeasureParts(value: number | null, unit: ColumnUnit): MeasureParts {
   if (value === null) {
     return { value: "–", unit: "" };
   }
@@ -73,8 +73,8 @@ export function measureParts(value: number | null, unit: ColumnUnit): MeasurePar
 }
 
 /** Returns `value` in `unit` as one string, such as `14.2 L/min` or `7h 12m`. */
-export function measure(value: number | null, unit: ColumnUnit): string {
-  const parts = measureParts(value, unit);
+export function formatMeasureText(value: number | null, unit: ColumnUnit): string {
+  const parts = formatMeasureParts(value, unit);
 
   return parts.unit === "" ? parts.value : `${parts.value} ${parts.unit}`;
 }
@@ -88,7 +88,7 @@ type ChartLine = { data: (number | null)[]; unit: ColumnUnit };
  * Returns a line's values and unit for the chart. Minutes become hours, so the y axis and the
  * tooltip show `7.2 h` instead of `432 min`.
  */
-export function chartValues(values: (number | null)[], unit: ColumnUnit): ChartLine {
+export function toChartValues(values: (number | null)[], unit: ColumnUnit): ChartLine {
   return isMinutes(unit)
     ? {
         data: values.map((value) => (value === null ? null : value / MINUTES_PER_HOUR)),
@@ -98,7 +98,7 @@ export function chartValues(values: (number | null)[], unit: ColumnUnit): ChartL
 }
 
 /** Returns the chart's night axis for `summary`, with one category per bucket. */
-export function nightAxis(summary: RangeSummary, markers: Marker[]): TimeAxis {
+export function buildNightAxis(summary: RangeSummary, markers: Marker[]): TimeAxis {
   return {
     kind: "night",
     step: summary.step,
@@ -111,7 +111,7 @@ export function nightAxis(summary: RangeSummary, markers: Marker[]): TimeAxis {
  * Calls `read` on each bucket of `summary` and returns the values in bucket order. A bucket without
  * summarized nights becomes null, so the chart line breaks there instead of dropping to 0.
  */
-export function bucketValues(
+export function getBucketValues(
   summary: RangeSummary,
   read: (bucket: SummaryBucket) => number | null,
 ): (number | null)[] {
@@ -119,7 +119,7 @@ export function bucketValues(
 }
 
 /**
- * Resolves to the function that `tileDescription` formats each value with, and the markers that
+ * Resolves to the function that `describeTile` formats each value with, and the markers that
  * the tile's chart draws.
  */
 type DescriptionOptions = { format: (value: number) => string; markers: Marker[] };
@@ -131,15 +131,15 @@ type DescriptionOptions = { format: (value: number) => string; markers: Marker[]
  * high 3.4. 1 note, 2 settings changes." The chart draws the markers on a canvas, which screen
  * readers can't read, so the sentences count them.
  */
-export function tileDescription(
+export function describeTile(
   title: string,
   summary: RangeSummary,
   values: (number | null)[],
   { format, markers }: DescriptionOptions,
 ): string {
-  const range = `${title} by ${summary.step}, ${shortNightLabel(summary.from)} to ${shortNightLabel(summary.to)}.`;
+  const range = `${title} by ${summary.step}, ${formatShortNightLabel(summary.from)} to ${formatShortNightLabel(summary.to)}.`;
   const present = values.filter((value) => value !== null);
-  const counts = markerCounts(markers);
+  const counts = formatMarkerCounts(markers);
 
   if (present.length === 0) {
     return `${range} No data.${counts}`;
@@ -161,7 +161,7 @@ const MARKER_NAMES: [Marker["kind"], string, string][] = [
  * Returns the number of note and settings-change markers as a sentence with a leading space, such
  * as " 1 note, 2 settings changes.". It skips a kind with zero markers and returns "" when `markers` is empty.
  */
-function markerCounts(markers: Marker[]): string {
+function formatMarkerCounts(markers: Marker[]): string {
   const counts = MARKER_NAMES.flatMap(([kind, one, many]) => {
     const count = markers.filter((marker) => marker.kind === kind).length;
 
@@ -182,16 +182,16 @@ type PercentileLines = { machine: (number | null)[]; samples: (number | null)[] 
  * is the nightly value. At the week and month steps, it's the median of the nightly values, and
  * the function also returns a line for the P95 of each bucket's 2 s `signal` samples.
  */
-export function percentileLines(
+export function buildPercentileLines(
   summary: RangeSummary,
   metric: NightsMetric,
   signal: PercentileSignal,
 ): PercentileLines {
   return {
-    machine: bucketValues(summary, (bucket) => bucket.values[metric.name] ?? null),
+    machine: getBucketValues(summary, (bucket) => bucket.values[metric.name] ?? null),
     samples:
       summary.step === SummaryStep.Night
         ? null
-        : bucketValues(summary, (bucket) => bucket.samplePercentiles?.[signal].p95 ?? null),
+        : getBucketValues(summary, (bucket) => bucket.samplePercentiles?.[signal].p95 ?? null),
   };
 }

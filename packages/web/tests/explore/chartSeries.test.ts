@@ -1,7 +1,7 @@
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { SummaryStep } from "@airway/contract/api/summary";
 import { describe, expect, it } from "vitest";
-import { chartSeries, type ResultChart } from "../../src/explore/chartSeries.ts";
+import { buildChartSeries, type ResultChart } from "../../src/explore/chartSeries.ts";
 import { queryResult, querySpec, weeks, type GroupFill } from "../support/results.ts";
 
 const ZONE = "America/New_York";
@@ -30,7 +30,7 @@ const group = (hour: number, count: number): GroupFill => ({
 
 /** Pivots a three-night result of `spec` with `groups`. */
 const pivot = (spec: QuerySpec, groups: GroupFill[]): ResultChart | null =>
-  chartSeries(queryResult(spec, { nights, groups, buckets: threeNights }), spec, ZONE);
+  buildChartSeries(queryResult(spec, { nights, groups, buckets: threeNights }), spec, ZONE);
 
 const byNight = {
   v: 1,
@@ -41,7 +41,7 @@ const byNight = {
   granularity: "night",
 };
 
-describe("chartSeries", () => {
+describe("buildChartSeries", () => {
   it("returns null for a result without a step", () => {
     const spec = querySpec({ v: 1, dataset: "events", nights: { last: 3 } });
 
@@ -53,7 +53,7 @@ describe("chartSeries", () => {
     const groups = Array.from({ length: 12 }, (_, index) => group(index, 12 - index));
     const result = queryResult(spec, { nights, groups, buckets: threeNights });
     // The server returns groups in rank order, so the test reverses them to check the sort.
-    const chart = chartSeries({ ...result, groups: result.groups.toReversed() }, spec, ZONE);
+    const chart = buildChartSeries({ ...result, groups: result.groups.toReversed() }, spec, ZONE);
     const first = chart?.calculations[0];
 
     expect(chart).toMatchObject({ charted: 10, total: 12 });
@@ -77,7 +77,7 @@ describe("chartSeries", () => {
       groups: [{ breakdowns: [1], totals: [2, 10], values: () => [2, 10] }],
       buckets: weeks(date("2030-01-01"), date("2030-01-01")),
     });
-    const chart = chartSeries(result, spec, ZONE);
+    const chart = buildChartSeries(result, spec, ZONE);
 
     expect(chart?.x).toEqual({
       kind: "night",
@@ -143,7 +143,7 @@ describe("chartSeries", () => {
       groups: [{ breakdowns: [], totals: [6], values: (_, index) => [index + 1] }],
       buckets: [at("2030-01-02T04:00Z"), at("2030-01-02T05:00Z"), at("2030-01-02T08:00Z")],
     });
-    const chart = chartSeries(result, spec, ZONE);
+    const chart = buildChartSeries(result, spec, ZONE);
 
     expect(chart?.x).toEqual({
       kind: "instant",

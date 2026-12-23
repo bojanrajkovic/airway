@@ -4,7 +4,7 @@ import type { SqlResult } from "@airway/contract/api/sql";
 import { canonicalJson } from "@airway/contract/query/canonical";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { infiniteQueryOptions, queryOptions, type UseQueryOptions } from "@tanstack/react-query";
-import { httpStatus } from "../api/errors.ts";
+import { getHttpStatus } from "../api/errors.ts";
 import type { Api } from "../api/trpc.ts";
 
 /** Resolves to what `query.run` returns: the result and its links. */
@@ -33,7 +33,7 @@ const ONCE = {
  * so two links to the same query share one result. The query function passes TanStack Query's
  * abort signal to `query.run`, so unmounting the page aborts a run in progress.
  */
-export function runOptions(
+export function buildRunOptions(
   api: Api,
   spec: QuerySpec,
 ): UseQueryOptions<RunResult, Error, RunResult, RunKey> {
@@ -54,7 +54,7 @@ export function runOptions(
  * Returns the spec for the "All groups" row: `spec` without its breakdowns, havings, orders, and
  * step. The server returns one group, whose totals cover every row that `spec` matches.
  */
-export function allGroupsSpec(spec: QuerySpec): QuerySpec {
+export function toAllGroupsSpec(spec: QuerySpec): QuerySpec {
   const total = { ...spec, breakdowns: [], havings: [], orders: [] };
   delete total.granularity;
 
@@ -65,11 +65,11 @@ export function allGroupsSpec(spec: QuerySpec): QuerySpec {
  * Returns the options that load the "All groups" row through `query.tile`. They're disabled for a
  * query without breakdowns, whose one group is already the total.
  */
-export function allGroupsOptions(
+export function buildAllGroupsOptions(
   api: Api,
   spec: QuerySpec,
 ): UseQueryOptions<QueryResult, Error, QueryResult, RunKey> {
-  const total = allGroupsSpec(spec);
+  const total = toAllGroupsSpec(spec);
 
   return queryOptions<QueryResult, Error, QueryResult, RunKey>({
     queryKey: ["query.tile", canonicalJson(total)],
@@ -84,9 +84,12 @@ export function allGroupsOptions(
  * the new ones arrive. `refetchQueries` skips the row's query when it's disabled.
  */
 export function rerun(api: Api, spec: QuerySpec): void {
-  void api.queryClient.refetchQueries({ queryKey: runOptions(api, spec).queryKey, exact: true });
   void api.queryClient.refetchQueries({
-    queryKey: allGroupsOptions(api, spec).queryKey,
+    queryKey: buildRunOptions(api, spec).queryKey,
+    exact: true,
+  });
+  void api.queryClient.refetchQueries({
+    queryKey: buildAllGroupsOptions(api, spec).queryKey,
     exact: true,
   });
 }
@@ -99,7 +102,7 @@ type SqlRunResult = SqlResult & Pick<RunLinks, "shortLink">;
  * text, which the server stores for the short link. The query function passes TanStack Query's
  * abort signal to `sql.run`.
  */
-export function sqlRunOptions(
+export function buildSqlRunOptions(
   api: Api,
   text: string,
 ): UseQueryOptions<SqlRunResult, Error, SqlRunResult, RunKey> {
@@ -127,7 +130,7 @@ const HISTORY_PAGE = 20;
  * server returns a null `before` on the last page.
  */
 // oxlint-disable-next-line typescript/explicit-function-return-type -- TanStack Query infers the options' type; writing it out would repeat its generics
-export function historyOptions(api: Api) {
+export function buildHistoryOptions(api: Api) {
   return infiniteQueryOptions({
     queryKey: api.trpc.history.list.pathKey(),
     queryFn: async ({ pageParam, signal }) =>
@@ -144,8 +147,8 @@ export function historyOptions(api: Api) {
  * Returns "Your account can’t run queries." for a 403, and the error's message for any other
  * failed request.
  */
-export function errorText(error: unknown): string {
-  if (httpStatus(error) === 403) {
+export function formatErrorText(error: unknown): string {
+  if (getHttpStatus(error) === 403) {
     return "Your account can’t run queries.";
   }
 

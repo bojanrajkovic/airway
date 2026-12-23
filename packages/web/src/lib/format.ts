@@ -16,7 +16,10 @@ const formatters = new Map<string, Intl.DateTimeFormat>();
  * reuses it. Building a formatter takes much longer than formatting with it, and a chart formats
  * several clock times on every frame of a zoom or pan.
  */
-function dateTimeFormat(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+function getDateTimeFormat(
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
   const key = `${locale} ${JSON.stringify(options)}`;
   const formatter = formatters.get(key) ?? new Intl.DateTimeFormat(locale, options);
 
@@ -26,24 +29,24 @@ function dateTimeFormat(locale: string, options: Intl.DateTimeFormatOptions): In
 }
 
 /** Returns the abbreviation that `locale` uses for `zone` at `instant`, such as `EST`. */
-function zoneName(instant: Temporal.Instant, zone: string, locale: string): string {
+function getZoneName(instant: Temporal.Instant, zone: string, locale: string): string {
   return (
-    dateTimeFormat(locale, { timeZone: zone, timeZoneName: "short" })
+    getDateTimeFormat(locale, { timeZone: zone, timeZoneName: "short" })
       .formatToParts(instant.epochMilliseconds)
       .find((part) => part.type === "timeZoneName")?.value ?? zone
   );
 }
 
 /** Returns the abbreviation of `zone` at `instant`, such as `EST`, `BST`, or `GMT+9`. */
-function zoneAbbreviation(instant: Temporal.Instant, zone: string): string {
-  const usName = zoneName(instant, zone, "en-US");
+function getZoneAbbreviation(instant: Temporal.Instant, zone: string): string {
+  const usName = getZoneName(instant, zone, "en-US");
 
   // The lookup uses US English and then British English in every browser, because together they
   // have the most abbreviations. US English has abbreviations only for American zones and writes other zones as
   // an offset, such as GMT+1. British English also has abbreviations for European zones, such as
   // BST and CET.
   return usName.startsWith("GMT+") || usName.startsWith("GMT-")
-    ? zoneName(instant, zone, "en-GB")
+    ? getZoneName(instant, zone, "en-GB")
     : usName;
 }
 
@@ -51,8 +54,12 @@ function zoneAbbreviation(instant: Temporal.Instant, zone: string): string {
  * Formats the wall time of `instant` in `zone` for the locale. The `short` style writes hours and
  * minutes, such as `7:42 AM`, and the `medium` style adds seconds, such as `7:42:10 AM`.
  */
-function clockTime(instant: Temporal.Instant, zone: string, timeStyle: "short" | "medium"): string {
-  return dateTimeFormat(navigator.language, { timeZone: zone, timeStyle }).format(
+function formatClockTime(
+  instant: Temporal.Instant,
+  zone: string,
+  timeStyle: "short" | "medium",
+): string {
+  return getDateTimeFormat(navigator.language, { timeZone: zone, timeStyle }).format(
     instant.epochMilliseconds,
   );
 }
@@ -62,7 +69,7 @@ function clockTime(instant: Temporal.Instant, zone: string, timeStyle: "short" |
  * and `07:42` in British English.
  */
 export function formatTime(instant: Temporal.Instant, zone: string): string {
-  return clockTime(instant, zone, "short");
+  return formatClockTime(instant, zone, "short");
 }
 
 /**
@@ -81,7 +88,7 @@ export function formatWallTime(time: Temporal.PlainTime): string {
  * `1:30 AM EST`. A zone with no abbreviation shows its offset, such as `GMT+9`.
  */
 export function formatInstant(instant: Temporal.Instant, zone: string): string {
-  return `${formatTime(instant, zone)} ${zoneAbbreviation(instant, zone)}`;
+  return `${formatTime(instant, zone)} ${getZoneAbbreviation(instant, zone)}`;
 }
 
 /**
@@ -94,7 +101,7 @@ export function formatSeconds(
   zone: string,
   hundredths: boolean,
 ): string {
-  const time = dateTimeFormat(navigator.language, {
+  const time = getDateTimeFormat(navigator.language, {
     timeZone: zone,
     hour: "numeric",
     minute: "2-digit",
@@ -102,7 +109,7 @@ export function formatSeconds(
     ...(hundredths && { fractionalSecondDigits: 2 }),
   }).format(instant.epochMilliseconds);
 
-  return `${time} ${zoneAbbreviation(instant, zone)}`;
+  return `${time} ${getZoneAbbreviation(instant, zone)}`;
 }
 
 /**
@@ -116,13 +123,14 @@ export function formatTimeRange(
   end: Temporal.Instant,
   zone: string,
 ): string {
-  const time = (instant: Temporal.Instant): string => clockTime(instant, zone, "medium");
-  const startName = zoneAbbreviation(start, zone);
-  const endName = zoneAbbreviation(end, zone);
+  const formatClock = (instant: Temporal.Instant): string =>
+    formatClockTime(instant, zone, "medium");
+  const startName = getZoneAbbreviation(start, zone);
+  const endName = getZoneAbbreviation(end, zone);
 
   return startName === endName
-    ? `${time(start)} – ${time(end)} ${endName}`
-    : `${time(start)} ${startName} – ${time(end)} ${endName}`;
+    ? `${formatClock(start)} – ${formatClock(end)} ${endName}`
+    : `${formatClock(start)} ${startName} – ${formatClock(end)} ${endName}`;
 }
 
 /**
@@ -130,8 +138,8 @@ export function formatTimeRange(
  * `Tue, Nov 24 → Wed, Nov 25`. When `year` is true, each date has its year, as in
  * `Thu, Dec 31, 2026 → Fri, Jan 1, 2027`.
  */
-export function nightLabel(night: Temporal.PlainDate, year = false): string {
-  return `${dayLabel(night, year)} → ${dayLabel(night.add({ days: 1 }), year)}`;
+export function formatNightLabel(night: Temporal.PlainDate, year = false): string {
+  return `${formatDayLabel(night, year)} → ${formatDayLabel(night.add({ days: 1 }), year)}`;
 }
 
 /**
@@ -141,14 +149,14 @@ export function nightLabel(night: Temporal.PlainDate, year = false): string {
 export function formatDayTime(instant: Temporal.Instant, zone: string): string {
   // `timeStyle` selects the locale's standard time format. Intl can't combine it with the weekday,
   // month, and day fields, so two calls format the day and the time.
-  return `${dayLabel(instant.toZonedDateTimeISO(zone).toPlainDate())}, ${clockTime(instant, zone, "medium")} ${zoneAbbreviation(instant, zone)}`;
+  return `${formatDayLabel(instant.toZonedDateTimeISO(zone).toPlainDate())}, ${formatClockTime(instant, zone, "medium")} ${getZoneAbbreviation(instant, zone)}`;
 }
 
 /**
  * Returns the weekday, month, and day of `date`, such as `Tue, Nov 24`. When `year` is true, it
  * adds the year, as in `Tue, Nov 24, 2026`.
  */
-export function dayLabel(date: Temporal.PlainDate, year = false): string {
+export function formatDayLabel(date: Temporal.PlainDate, year = false): string {
   return date.toLocaleString(navigator.language, {
     weekday: "short",
     month: "short",
@@ -158,7 +166,7 @@ export function dayLabel(date: Temporal.PlainDate, year = false): string {
 }
 
 /** Returns `date` as text such as `Dec 2`, or `Dec 2, 2026` when `year` is true. */
-export const dateLabel = (date: Temporal.PlainDate, year: boolean): string =>
+export const formatDateLabel = (date: Temporal.PlainDate, year: boolean): string =>
   date.toLocaleString(navigator.language, {
     month: "short",
     day: "numeric",
@@ -166,15 +174,15 @@ export const dateLabel = (date: Temporal.PlainDate, year: boolean): string =>
   });
 
 /** Returns the year of `date` as text, such as `2026`. */
-export const yearLabel = (date: Temporal.PlainDate): string =>
+export const formatYearLabel = (date: Temporal.PlainDate): string =>
   date.toLocaleString(navigator.language, { year: "numeric" });
 
 /**
  * Returns the short label of the night that starts on `night`, such as `Nov 24`. Chart axes use
- * it because the two dates that `nightLabel` returns are too wide for an axis label.
+ * it because the two dates that `formatNightLabel` returns are too wide for an axis label.
  */
-export function shortNightLabel(night: Temporal.PlainDate): string {
-  return dateLabel(night, false);
+export function formatShortNightLabel(night: Temporal.PlainDate): string {
+  return formatDateLabel(night, false);
 }
 
 /** Resolves to the parts of a date that `formatDateRange` writes. */
@@ -192,11 +200,11 @@ export function formatDateRange(
 ): string {
   // The formatter and both dates use UTC, so the browser's time zone can't shift a date to another
   // day.
-  const utc = (date: Temporal.PlainDate): number => date.toZonedDateTime("UTC").epochMilliseconds;
+  const toUtc = (date: Temporal.PlainDate): number => date.toZonedDateTime("UTC").epochMilliseconds;
 
-  return dateTimeFormat(navigator.language, { ...fields, timeZone: "UTC" }).formatRange(
-    utc(from),
-    utc(to),
+  return getDateTimeFormat(navigator.language, { ...fields, timeZone: "UTC" }).formatRange(
+    toUtc(from),
+    toUtc(to),
   );
 }
 
@@ -245,7 +253,7 @@ const BUCKET_NAMES: Record<SummaryStep, [one: string, many: string]> = {
  * `Sep 3 – Dec 1, 2026 · 14 weeks`. `formatDateRange` writes the dates, so a range across two
  * years includes both years, and a range of one night shows one date.
  */
-export function rangeLabel({ step, from, to }: SummaryRange, buckets: number): string {
+export function formatRangeLabel({ step, from, to }: SummaryRange, buckets: number): string {
   const [one, many] = BUCKET_NAMES[step];
 
   return `${formatDateRange(from, to)} · ${String(buckets)} ${buckets === 1 ? one : many}`;
@@ -284,10 +292,10 @@ const yearIn = (epochMilliseconds: number, zone: string): number =>
 /**
  * Returns the format of the column that contains `cells`. A column uses one format, so its cells
  * line up. `seconds` is true when a time in the column has a second other than 0. `year` is true
- * when the column's dates fall in more than one calendar year. `timeFormat` reads an instant's year
- * in `zone`.
+ * when the column's dates fall in more than one calendar year. `getTimeFormat` reads an instant's
+ * year in `zone`.
  */
-export function timeFormat(cells: Cell[], zone: string): TimeFormat {
+export function getTimeFormat(cells: Cell[], zone: string): TimeFormat {
   const instants = cells.flatMap((cell) =>
     cell instanceof Temporal.Instant ? [cell.epochMilliseconds] : [],
   );
@@ -295,7 +303,7 @@ export function timeFormat(cells: Cell[], zone: string): TimeFormat {
     cell instanceof Temporal.PlainDate || cell instanceof Temporal.PlainDateTime ? [cell.year] : [],
   );
   // A later instant is never in an earlier year, so the column's first and last years are the
-  // years of its earliest and latest instants. `timeFormat` converts only those two instants to
+  // years of its earliest and latest instants. `getTimeFormat` converts only those two instants to
   // `zone`, because converting every instant in a long column is slow.
   const ends =
     instants.length === 0
@@ -316,7 +324,7 @@ export function timeFormat(cells: Cell[], zone: string): TimeFormat {
  * such as `Dec 2, 5:14 AM EST`, and a date shows as `Dec 2`. A date and time without a zone shows
  * as written, such as `Dec 2, 5:14 AM`, and a time of day as `5:14 AM`. A null value is an en dash.
  *
- * `format` is the format that `timeFormat` returns for the value's column. When `format.seconds`
+ * `format` is the format that `getTimeFormat` returns for the value's column. When `format.seconds`
  * is true, a time shows its seconds, such as `5:14:00 AM`. When `format.seconds` is false, an
  * instant shows hours and minutes only, and a time without a zone shows its seconds only when it
  * has a second other than 0. When `format.year` is true, a date shows its year, such as
@@ -328,7 +336,7 @@ export function formatCell(
   zone: string,
   format: TimeFormat = NO_SECONDS_OR_YEAR,
 ): string {
-  const wallTime = (time: Temporal.PlainTime): string =>
+  const formatWallClock = (time: Temporal.PlainTime): string =>
     format.seconds
       ? time.toLocaleString(navigator.language, { timeStyle: "medium" })
       : formatWallTime(time);
@@ -343,21 +351,21 @@ export function formatCell(
 
   if (cell instanceof Temporal.Instant) {
     const date = cell.toZonedDateTimeISO(zone).toPlainDate();
-    const time = clockTime(cell, zone, format.seconds ? "medium" : "short");
+    const time = formatClockTime(cell, zone, format.seconds ? "medium" : "short");
 
-    return `${dateLabel(date, format.year)}, ${time} ${zoneAbbreviation(cell, zone)}`;
+    return `${formatDateLabel(date, format.year)}, ${time} ${getZoneAbbreviation(cell, zone)}`;
   }
 
   if (cell instanceof Temporal.PlainDate) {
-    return dateLabel(cell, format.year);
+    return formatDateLabel(cell, format.year);
   }
 
   if (cell instanceof Temporal.PlainDateTime) {
-    return `${dateLabel(cell.toPlainDate(), format.year)}, ${wallTime(cell.toPlainTime())}`;
+    return `${formatDateLabel(cell.toPlainDate(), format.year)}, ${formatWallClock(cell.toPlainTime())}`;
   }
 
   if (cell instanceof Temporal.PlainTime) {
-    return wallTime(cell);
+    return formatWallClock(cell);
   }
 
   return String(cell);

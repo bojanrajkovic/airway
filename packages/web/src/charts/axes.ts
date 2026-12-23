@@ -1,23 +1,23 @@
 import { SummaryStep } from "@airway/contract/api/summary";
 import {
-  dateLabel,
+  formatDateLabel,
   formatCell,
   formatDateRange,
   formatInstant,
   formatTime,
   formatWallTime,
-  nightLabel,
-  shortNightLabel,
-  yearLabel,
+  formatNightLabel,
+  formatShortNightLabel,
+  formatYearLabel,
 } from "../lib/format.ts";
 import type { Marker } from "./markers.ts";
 
 const MINUTES_PER_DAY = 1440;
 // Each step divides an hour or a day evenly, so its ticks fall on round wall-clock times.
 const TICK_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720];
-// When every step in `TICK_STEPS` produces more than `maxTicks` ticks, `instantTicks` returns every
-// nth midnight, with n from this list. When n is a multiple of seven, every tick falls on the same
-// weekday.
+// When every step in `TICK_STEPS` produces more than `maxTicks` ticks, `pickInstantTicks` returns
+// every nth midnight, with n from this list. When n is a multiple of seven, every tick falls on the
+// same weekday.
 const DAY_STRIDES = [1, 2, 3, 4, 7, 14, 28, 56, 91, 182, 365];
 // A `date` axis has a tick on every nth date, with n from `DATE_STRIDES`. When every n in
 // `DATE_STRIDES` produces too many ticks, the axis has a tick on the first day of every nth month,
@@ -75,7 +75,7 @@ const UTC = "UTC";
  * Returns the x of `value` on a `wall` or `date` axis. The x is the value's epoch milliseconds
  * when read as UTC. A date's x is its midnight in UTC.
  */
-export const zonelessX = (value: Temporal.PlainDate | Temporal.PlainDateTime): number =>
+export const toZonelessX = (value: Temporal.PlainDate | Temporal.PlainDateTime): number =>
   value.toZonedDateTime(UTC).epochMilliseconds;
 
 /** Returns the date and wall time at `x` on a `wall` or `date` axis. */
@@ -98,7 +98,7 @@ const spansYears = (from: number, to: number, zone: string): boolean =>
  * minutes. The result includes both instants of a wall time that repeats when clocks fall back,
  * and it omits a wall time that the clocks skip.
  */
-function ticksEvery(
+function listTicksEvery(
   from: Temporal.Instant,
   to: Temporal.Instant,
   zone: string,
@@ -139,7 +139,7 @@ function ticksEvery(
  * midnight, counting from the first. It uses the smallest n in `DAY_STRIDES` that produces at
  * most `maxTicks` ticks.
  */
-export function instantTicks(
+export function pickInstantTicks(
   from: Temporal.Instant,
   to: Temporal.Instant,
   zone: string,
@@ -149,7 +149,7 @@ export function instantTicks(
 
   for (const step of TICK_STEPS) {
     if (minutes / step <= maxTicks) {
-      const ticks = ticksEvery(from, to, zone, step);
+      const ticks = listTicksEvery(from, to, zone, step);
 
       if (ticks.length <= maxTicks) {
         return ticks;
@@ -157,7 +157,7 @@ export function instantTicks(
     }
   }
 
-  const midnights = ticksEvery(from, to, zone, MINUTES_PER_DAY);
+  const midnights = listTicksEvery(from, to, zone, MINUTES_PER_DAY);
   const stride =
     DAY_STRIDES.find((days) => Math.ceil(midnights.length / days) <= maxTicks) ??
     DAY_STRIDES.at(-1) ??
@@ -174,7 +174,7 @@ export function instantTicks(
  * n in `MONTH_STRIDES` produces more too, n is the smallest multiple of 12 that produces at most
  * `maxTicks` ticks.
  */
-function dateTicks(
+function pickDateTicks(
   from: Temporal.PlainDate,
   to: Temporal.PlainDate,
   maxTicks: number,
@@ -213,7 +213,7 @@ export function hasClockChange(
 }
 
 /** Returns the instants between `from` and `to` when clocks in `zone` change, earliest first. */
-export function clockChanges(
+export function findClockChanges(
   from: Temporal.Instant,
   to: Temporal.Instant,
   zone: string,
@@ -244,7 +244,7 @@ const spansNights = ({ from, to }: InstantRange): boolean =>
  * Formats `instant` as a time on an instant axis: the time alone, such as `3:00 AM`, or the time
  * and the zone's abbreviation, such as `1:00 AM EST`, when clocks change within the axis's range.
  */
-function instantTime(axis: InstantRange, instant: Temporal.Instant, zone: string): string {
+function formatInstantTime(axis: InstantRange, instant: Temporal.Instant, zone: string): string {
   return hasClockChange(axis.from, axis.to, zone)
     ? formatInstant(instant, zone)
     : formatTime(instant, zone);
@@ -253,31 +253,31 @@ function instantTime(axis: InstantRange, instant: Temporal.Instant, zone: string
 /**
  * Returns the label for the tick at `epochMilliseconds` on an instant axis. On an axis that covers
  * more than one night, a tick at midnight shows its date, such as `Nov 24`. Any other tick shows
- * its time, as `instantTime` formats it.
+ * its time, as `formatInstantTime` formats it.
  */
-function instantLabel(axis: InstantRange, epochMilliseconds: number, zone: string): string {
+function formatInstantLabel(axis: InstantRange, epochMilliseconds: number, zone: string): string {
   const instant = Temporal.Instant.fromEpochMilliseconds(epochMilliseconds);
   const wall = instant.toZonedDateTimeISO(zone);
 
   return spansNights(axis) && wall.toPlainTime().equals(MIDNIGHT)
-    ? shortNightLabel(wall.toPlainDate())
-    : instantTime(axis, instant, zone);
+    ? formatShortNightLabel(wall.toPlainDate())
+    : formatInstantTime(axis, instant, zone);
 }
 
 /**
  * Returns the tooltip's title for the instant at `epochMilliseconds` on an instant axis. The title
- * is the instant's time, as `instantTime` formats it. On an axis that covers more than one night,
- * the title starts with the date, such as `Nov 24, 3:00 AM`. On an axis that covers more than one
- * calendar year in `zone`, the title starts with the date and its year, as in
+ * is the instant's time, as `formatInstantTime` formats it. On an axis that covers more than one
+ * night, the title starts with the date, such as `Nov 24, 3:00 AM`. On an axis that covers more
+ * than one calendar year in `zone`, the title starts with the date and its year, as in
  * `Nov 24, 2026, 3:00 AM`.
  */
-function instantTitle(axis: InstantRange, epochMilliseconds: number, zone: string): string {
+function formatInstantTitle(axis: InstantRange, epochMilliseconds: number, zone: string): string {
   const instant = Temporal.Instant.fromEpochMilliseconds(epochMilliseconds);
-  const time = instantTime(axis, instant, zone);
+  const time = formatInstantTime(axis, instant, zone);
   const year = spansYears(axis.from.epochMilliseconds, axis.to.epochMilliseconds, zone);
 
   return year || spansNights(axis)
-    ? `${dateLabel(dateAt(epochMilliseconds, zone), year)}, ${time}`
+    ? `${formatDateLabel(dateAt(epochMilliseconds, zone), year)}, ${time}`
     : time;
 }
 
@@ -285,10 +285,11 @@ function instantTitle(axis: InstantRange, epochMilliseconds: number, zone: strin
  * Returns the label for an hour of the night, formatted for the locale. In US English, the label
  * for 3 is `3:00 AM`.
  */
-export const hourLabel = (hour: number): string => formatWallTime(new Temporal.PlainTime(hour));
+export const formatHourLabel = (hour: number): string =>
+  formatWallTime(new Temporal.PlainTime(hour));
 
 /** Returns the last night of the bucket that starts on `start`. */
-function lastNight(start: Temporal.PlainDate, step: SummaryStep): Temporal.PlainDate {
+function getLastNight(start: Temporal.PlainDate, step: SummaryStep): Temporal.PlainDate {
   switch (step) {
     case SummaryStep.Night:
       return start;
@@ -303,42 +304,42 @@ function lastNight(start: Temporal.PlainDate, step: SummaryStep): Temporal.Plain
  * Returns the last date in the tooltip title of the bucket that starts on `start`. A night's title
  * ends with the date after the night, and a week's or a month's title ends with its last night.
  */
-const titleEnd = (start: Temporal.PlainDate, step: SummaryStep): Temporal.PlainDate =>
-  step === SummaryStep.Night ? start.add({ days: 1 }) : lastNight(start, step);
+const getTitleEnd = (start: Temporal.PlainDate, step: SummaryStep): Temporal.PlainDate =>
+  step === SummaryStep.Night ? start.add({ days: 1 }) : getLastNight(start, step);
 
 /**
  * Returns the ECharts option for `axis`. The option labels an instant with its time in `zone`, such
  * as `3:00 AM`, and adds the zone's abbreviation when clocks change within the range. On an instant
  * axis that covers more than one night, it labels a tick at midnight with its date. It labels a night with
- * `shortNightLabel`, such as `Nov 24`, and an hour with `hourLabel`.
+ * `formatShortNightLabel`, such as `Nov 24`, and an hour with `formatHourLabel`.
  *
  * A `wall` axis has the ticks and labels of an instant axis in UTC. UTC has no clock changes, so
  * the labels never include a zone's abbreviation. A `date` axis has a tick on each date that
- * `dateTicks` returns, and each label is the date, such as `Nov 24`.
+ * `pickDateTicks` returns, and each label is the date, such as `Nov 24`.
  *
- * On an instant, wall, or date axis that covers more than one calendar year, `timeOption` adds a
- * second line with the year to the first label and to the first label of each later year.
+ * On an instant, wall, or date axis that covers more than one calendar year, `buildTimeOption` adds
+ * a second line with the year to the first label and to the first label of each later year.
  */
-export function axisOption(axis: TimeAxis, zone: string, maxTicks: number): TimeAxisOption {
+export function buildAxisOption(axis: TimeAxis, zone: string, maxTicks: number): TimeAxisOption {
   switch (axis.kind) {
     case "instant":
-      return instantOption(axis, zone, maxTicks);
+      return buildInstantOption(axis, zone, maxTicks);
     case "wall":
-      return instantOption(
+      return buildInstantOption(
         {
-          from: Temporal.Instant.fromEpochMilliseconds(zonelessX(axis.from)),
-          to: Temporal.Instant.fromEpochMilliseconds(zonelessX(axis.to)),
+          from: Temporal.Instant.fromEpochMilliseconds(toZonelessX(axis.from)),
+          to: Temporal.Instant.fromEpochMilliseconds(toZonelessX(axis.to)),
         },
         UTC,
         maxTicks,
       );
 
     case "date":
-      return timeOption(
-        { min: zonelessX(axis.from), max: zonelessX(axis.to) },
-        dateTicks(axis.from, axis.to, maxTicks).map(zonelessX),
+      return buildTimeOption(
+        { min: toZonelessX(axis.from), max: toZonelessX(axis.to) },
+        pickDateTicks(axis.from, axis.to, maxTicks).map(toZonelessX),
         UTC,
-        (x) => shortNightLabel(dateAt(x, UTC)),
+        (x) => formatShortNightLabel(dateAt(x, UTC)),
       );
 
     case "night":
@@ -346,7 +347,7 @@ export function axisOption(axis: TimeAxis, zone: string, maxTicks: number): Time
         type: "category",
         data: axis.buckets.map((night) => night.toString()),
         axisLabel: {
-          formatter: (value: string) => shortNightLabel(Temporal.PlainDate.from(value)),
+          formatter: (value: string) => formatShortNightLabel(Temporal.PlainDate.from(value)),
           hideOverlap: true,
         },
       };
@@ -356,7 +357,7 @@ export function axisOption(axis: TimeAxis, zone: string, maxTicks: number): Time
         data: axis.hours.map(String),
         // Labels every third hour, so the labels fit a phone's width without overlapping.
         axisLabel: {
-          formatter: (value: string) => hourLabel(Number(value)),
+          formatter: (value: string) => formatHourLabel(Number(value)),
           interval: 2,
           hideOverlap: true,
         },
@@ -366,18 +367,18 @@ export function axisOption(axis: TimeAxis, zone: string, maxTicks: number): Time
 
 /**
  * Returns the ECharts time axis that covers `range`, with a tick at each instant that
- * `instantTicks` returns for `zone` and a label from `instantLabel`.
+ * `pickInstantTicks` returns for `zone` and a label from `formatInstantLabel`.
  */
-export function instantOption(
+export function buildInstantOption(
   range: InstantRange,
   zone: string,
   maxTicks: number,
 ): TimeScaleOption {
-  return timeOption(
+  return buildTimeOption(
     { min: range.from.epochMilliseconds, max: range.to.epochMilliseconds },
-    instantTicks(range.from, range.to, zone, maxTicks).map((tick) => tick.epochMilliseconds),
+    pickInstantTicks(range.from, range.to, zone, maxTicks).map((tick) => tick.epochMilliseconds),
     zone,
-    (x) => instantLabel(range, x, zone),
+    (x) => formatInstantLabel(range, x, zone),
   );
 }
 
@@ -389,7 +390,7 @@ export function instantOption(
  * second line under its label, such as `Nov 24` over `2026`. The first tick of each later year has
  * its year too.
  */
-function timeOption(
+function buildTimeOption(
   { min, max }: { min: number; max: number },
   ticks: number[],
   zone: string,
@@ -400,7 +401,7 @@ function timeOption(
       ? ticks
           .map((tick) => ({ tick, date: dateAt(tick, zone) }))
           .filter(({ date }, index, all) => date.year !== all[index - 1]?.date.year)
-          .map(({ tick, date }) => [tick, yearLabel(date)] as const)
+          .map(({ tick, date }) => [tick, formatYearLabel(date)] as const)
       : [],
   );
 
@@ -421,8 +422,8 @@ function timeOption(
 }
 
 /**
- * Resolves to the x-axis option that `axisOption` returns. An instant, wall, or date axis is an
- * ECharts time axis with a label at each of its ticks. A night or hour axis is a category axis.
+ * Resolves to the x-axis option that `buildAxisOption` returns. An instant, wall, or date axis is
+ * an ECharts time axis with a label at each of its ticks. A night or hour axis is a category axis.
  */
 type TimeAxisOption =
   | {
@@ -442,18 +443,22 @@ type TimeAxisOption =
     };
 
 /**
- * Resolves to the option that `axisOption` returns for an instant, wall, or date axis, which is an
- * ECharts time axis.
+ * Resolves to the option that `buildAxisOption` returns for an instant, wall, or date axis, which
+ * is an ECharts time axis.
  */
 type TimeScaleOption = Extract<TimeAxisOption, { type: "time" }>;
 
 /**
  * Returns the x of each line that `Chart` draws at a clock change on `axis`. `option` is the
- * option that `axisOption` returns for `axis`. Only an instant axis has these lines, and only when
- * one of its ticks is at a time other than midnight. When every tick is at midnight, the axis
+ * option that `buildAxisOption` returns for `axis`. Only an instant axis has these lines, and only
+ * when one of its ticks is at a time other than midnight. When every tick is at midnight, the axis
  * covers days, so the hour that clocks skip or repeat is too narrow to see.
  */
-export function clockChangeLines(axis: TimeAxis, option: TimeAxisOption, zone: string): number[] {
+export function findClockChangeLines(
+  axis: TimeAxis,
+  option: TimeAxisOption,
+  zone: string,
+): number[] {
   if (axis.kind !== "instant" || option.type !== "time") {
     return [];
   }
@@ -467,24 +472,25 @@ export function clockChangeLines(axis: TimeAxis, option: TimeAxisOption, zone: s
   );
 
   return timesOfDay
-    ? clockChanges(axis.from, axis.to, zone).map((change) => change.epochMilliseconds)
+    ? findClockChanges(axis.from, axis.to, zone).map((change) => change.epochMilliseconds)
     : [];
 }
 
 /**
  * Returns the tooltip's title for the point at `value` on `axis`: the time in `zone` as
- * `instantTitle` formats it, the night's two dates, the first and last nights of a week or month, or
- * the hour. On a `wall` axis, the title is the date and wall time as `formatCell` formats them for
- * a table cell, such as `Mar 8, 2:30 AM`. On a `date` axis, it's the date, such as `Nov 24`.
+ * `formatInstantTitle` formats it, the night's two dates, the first and last nights of a week or
+ * month, or the hour. On a `wall` axis, the title is the date and wall time as `formatCell` formats
+ * them for a table cell, such as `Mar 8, 2:30 AM`. On a `date` axis, it's the date, such as
+ * `Nov 24`.
  *
  * On an axis that covers more than one calendar year, every date in the title has its year, as in
  * `Mar 8, 2026, 2:30 AM`. A `night` axis covers more than one calendar year when the first date
  * in its first bucket's title and the last date in its last bucket's title are in different years.
  */
-export function axisTitle(axis: TimeAxis, value: string | number, zone: string): string {
+export function formatAxisTitle(axis: TimeAxis, value: string | number, zone: string): string {
   switch (axis.kind) {
     case "instant":
-      return instantTitle(axis, Number(value), zone);
+      return formatInstantTitle(axis, Number(value), zone);
     case "wall":
       return formatCell(wallAt(Number(value)), undefined, UTC, {
         seconds: false,
@@ -492,17 +498,19 @@ export function axisTitle(axis: TimeAxis, value: string | number, zone: string):
       });
 
     case "date":
-      return dateLabel(dateAt(Number(value), UTC), axis.from.year !== axis.to.year);
+      return formatDateLabel(dateAt(Number(value), UTC), axis.from.year !== axis.to.year);
     case "night": {
       const start = Temporal.PlainDate.from(String(value));
       const first = axis.buckets.at(0);
       const last = axis.buckets.at(-1);
       const year =
-        first !== undefined && last !== undefined && first.year !== titleEnd(last, axis.step).year;
+        first !== undefined &&
+        last !== undefined &&
+        first.year !== getTitleEnd(last, axis.step).year;
 
       return axis.step === SummaryStep.Night
-        ? nightLabel(start, year)
-        : formatDateRange(start, lastNight(start, axis.step), {
+        ? formatNightLabel(start, year)
+        : formatDateRange(start, getLastNight(start, axis.step), {
             month: "short",
             day: "numeric",
             ...(year && { year: "numeric" }),
@@ -510,6 +518,6 @@ export function axisTitle(axis: TimeAxis, value: string | number, zone: string):
     }
 
     case "hour":
-      return hourLabel(Number(value));
+      return formatHourLabel(Number(value));
   }
 }

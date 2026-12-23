@@ -1,7 +1,7 @@
 import { SummaryStep } from "@airway/contract/api/summary";
 import { describe, expect, it } from "vitest";
 import type { TimeAxis } from "../../src/charts/axes.ts";
-import { pickPoint, seriesPoints } from "../../src/charts/pick.ts";
+import { pickPoint, getSeriesPoints } from "../../src/charts/pick.ts";
 
 const NIGHTS: TimeAxis = {
   kind: "night",
@@ -17,9 +17,9 @@ const INSTANTS: TimeAxis = {
   to: Temporal.Instant.from("2026-11-25T17:00Z"),
 };
 
-describe("seriesPoints", () => {
+describe("getSeriesPoints", () => {
   it("pairs each value on a night axis with its bucket's index and leaves out nulls", () => {
-    expect(seriesPoints([{ type: "line", data: [4, null, 7] }], NIGHTS)).toEqual([
+    expect(getSeriesPoints([{ type: "line", data: [4, null, 7] }], NIGHTS)).toEqual([
       [
         [0, 4],
         [2, 7],
@@ -33,13 +33,13 @@ describe("seriesPoints", () => {
       [ms("2026-11-25T04:15Z"), null],
     ];
 
-    expect(seriesPoints([{ type: "line", data }], INSTANTS)).toEqual([
+    expect(getSeriesPoints([{ type: "line", data }], INSTANTS)).toEqual([
       [[ms("2026-11-25T04:00Z"), 3]],
     ]);
   });
 
   it("returns no points for a heatmap", () => {
-    expect(seriesPoints([{ type: "heatmap", data: [["3", "2026-11-24", 2]] }], NIGHTS)).toEqual([
+    expect(getSeriesPoints([{ type: "heatmap", data: [["3", "2026-11-24", 2]] }], NIGHTS)).toEqual([
       [],
     ]);
   });
@@ -47,7 +47,7 @@ describe("seriesPoints", () => {
 
 describe("pickPoint", () => {
   const points = (axis: TimeAxis, data: unknown[][]): [number, number][][] =>
-    seriesPoints(
+    getSeriesPoints(
       data.map((values) => ({ type: "line" as const, data: values })),
       axis,
     );

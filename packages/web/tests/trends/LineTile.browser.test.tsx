@@ -10,7 +10,7 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import { LineTile } from "../../src/trends/LineTile.tsx";
-import { tileSpec } from "../../src/trends/tiles.ts";
+import { buildTileSpec } from "../../src/trends/tiles.ts";
 import "../../src/styles/base.css";
 import { nightsMetric, rangeSummary, therapyFill } from "../support/summaries.ts";
 
@@ -30,7 +30,7 @@ it("creates an offscreen tile's chart once the page scrolls to the tile", async 
           <LineTile
             markers={[]}
             metric={nightsMetric("ahi")}
-            spec={tileSpec("ahi", range)}
+            spec={buildTileSpec("ahi", range)}
             summary={rangeSummary(range, therapyFill(range.step))}
             title="AHI"
           />

@@ -9,8 +9,8 @@ import { ToggleButton } from "../ui/aria/ToggleButton.tsx";
 import { ToggleButtonGroup } from "../ui/aria/ToggleButtonGroup.tsx";
 import styles from "./Builder.module.css";
 import { BuilderRow } from "./BuilderRow.tsx";
-import { fixedRange, nightDates, setNights, type Ranged } from "./draft.ts";
-import { datesLabel, nightsText, STEP_LABELS } from "./labels.ts";
+import { toFixedRange, toNightDates, setNights, type Ranged } from "./draft.ts";
+import { formatDatesLabel, formatNightCount, STEP_LABELS } from "./labels.ts";
 
 const PRESETS = [7, 30, 90] as const;
 const CUSTOM = "custom";
@@ -59,7 +59,7 @@ export function NightsRow({
   onChange,
 }: NightsRowProps): React.JSX.Element {
   const { nights } = draft;
-  const dates = nightDates(nights, lastNight);
+  const dates = toNightDates(nights, lastNight);
   const shown: DateRange = { start: toCalendarDate(dates.from), end: toCalendarDate(dates.to) };
   // Holds the range that the reader typed until `save` sends it to the draft.
   const [typed, setTyped] = useState<DateRange | null>(null);
@@ -114,7 +114,7 @@ export function NightsRow({
                 setTyped(null);
                 choose({ last });
               } else if (keys.has(CUSTOM)) {
-                choose(fixedRange(dates, imported));
+                choose(toFixedRange(dates, imported));
               }
 
               // Pressing the selected preset reports an empty selection, so the range stays.
@@ -134,7 +134,7 @@ export function NightsRow({
             errorMessage={({ validationDetails, validationErrors }) =>
               imported !== null &&
               (validationDetails.rangeUnderflow || validationDetails.rangeOverflow)
-                ? `The imported nights are ${datesLabel({ from: imported.first, to: imported.last })}.`
+                ? `The imported nights are ${formatDatesLabel({ from: imported.first, to: imported.last })}.`
                 : validationErrors.join(" ")
             }
             onBlur={() => {
@@ -159,7 +159,7 @@ export function NightsRow({
           {resetStep === null ? null : (
             <p className={styles.notice}>
               Step changed to Auto because a {STEP_LABELS[resetStep]} step covers at most{" "}
-              {nightsText(MAX_NIGHTS[resetStep])}.
+              {formatNightCount(MAX_NIGHTS[resetStep])}.
             </p>
           )}
         </>

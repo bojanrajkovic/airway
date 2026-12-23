@@ -3,9 +3,9 @@ import { Button } from "../ui/aria/Button.tsx";
 import { Pending } from "../ui/Pending.tsx";
 import type { TimeRange } from "./extent.ts";
 import type { WaveformData } from "./model.ts";
-import { signalsErrorText } from "./queries.ts";
+import { formatSignalsErrorText } from "./queries.ts";
 import { WaveformChart } from "./WaveformChart.tsx";
-import { waveformHeight } from "./waveformOption.ts";
+import { getWaveformHeight } from "./waveformOption.ts";
 import styles from "./WaveformLanes.module.css";
 
 /**
@@ -76,7 +76,7 @@ export function WaveformLanes({
     return (
       <div className={styles.error} role="alert">
         <h2 className={styles.title}>Couldn’t load the signals</h2>
-        <p className={styles.message}>{signalsErrorText(error)}</p>
+        <p className={styles.message}>{formatSignalsErrorText(error)}</p>
         <Button isDisabled={isFetching} onPress={onRetry} variant="secondary">
           Retry
         </Button>
@@ -87,7 +87,7 @@ export function WaveformLanes({
   return (
     // The page's CSP blocks inline style attributes in HTML but allows styles that React sets
     // through the DOM.
-    <div style={{ minHeight: waveformHeight(rowHeight) }}>
+    <div style={{ minHeight: getWaveformHeight(rowHeight) }}>
       <Pending />
     </div>
   );

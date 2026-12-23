@@ -8,7 +8,10 @@ import type { TimeRange } from "./extent.ts";
  * earlier instant first. Returns null when both instants round to the same second, so the result
  * for a click is null.
  */
-export function dragSelection(anchor: Temporal.Instant, head: Temporal.Instant): TimeRange | null {
+export function toDragSelection(
+  anchor: Temporal.Instant,
+  head: Temporal.Instant,
+): TimeRange | null {
   const from = anchor.round("second");
   const to = head.round("second");
   const order = Temporal.Instant.compare(from, to);
@@ -30,13 +33,13 @@ type SelectionBox = { left: number; width: number };
  * Returns where to draw `selection` over lanes that show `window`. The box stops at the window's
  * edges. Returns null when the selection is outside the window.
  */
-export function selectionBox(selection: TimeRange, window: TimeRange): SelectionBox | null {
+export function getSelectionBox(selection: TimeRange, window: TimeRange): SelectionBox | null {
   const start = window.from.epochMilliseconds;
   const length = window.to.epochMilliseconds - start;
-  const share = (instant: Temporal.Instant): number =>
+  const getShare = (instant: Temporal.Instant): number =>
     Math.min(Math.max((instant.epochMilliseconds - start) / length, 0), 1);
-  const left = share(selection.from);
-  const width = share(selection.to) - left;
+  const left = getShare(selection.from);
+  const width = getShare(selection.to) - left;
 
   return width > 0 ? { left, width } : null;
 }

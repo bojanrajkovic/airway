@@ -3,8 +3,8 @@ import { SUMMARY_STEPS, SummaryStep } from "@airway/contract/api/summary";
 import { CalculationOp, STEP_SECONDS, type QuerySpec } from "@airway/contract/query/spec";
 import { Granularity } from "@airway/contract/registry/define";
 import type { TimeAxis } from "../charts/axes.ts";
-import { bucketStart } from "../charts/markers.ts";
-import { numberOrNull } from "../ui/lineSeries.ts";
+import { getBucketStart } from "../charts/markers.ts";
+import { toNumberOrNull } from "../ui/lineSeries.ts";
 
 /** Caps the groups that each chart draws. The table lists every group. */
 const CHARTED_GROUPS = 10;
@@ -26,7 +26,7 @@ const NOON = Temporal.PlainTime.from("12:00");
 
 /**
  * Resolves to one group's line, with its values in bucket order. `filled` contains the indexes
- * of `data` where the group has no row and `chartSeries` writes 0.
+ * of `data` where the group has no row and `buildChartSeries` writes 0.
  */
 type GroupLine<Point> = { group: Group; data: Point[]; filled: ReadonlySet<number> };
 
@@ -60,14 +60,14 @@ export type ResultChart =
   | Pivot<Extract<TimeAxis, { kind: "instant" }>, [number, number | null]>;
 
 /** Returns the first night of each `step` bucket, from the bucket that holds `from` through `to`. */
-function nightBuckets(
+function listNightBuckets(
   { from, to }: QueryResult["nights"],
   step: SummaryStep,
 ): Temporal.PlainDate[] {
   const buckets: Temporal.PlainDate[] = [];
 
   for (
-    let start = bucketStart(from, step);
+    let start = getBucketStart(from, step);
     Temporal.PlainDate.compare(start, to) <= 0;
     start = start.add(STEP_LENGTH[step])
   ) {
@@ -81,7 +81,7 @@ function nightBuckets(
  * Returns a group's points on a time axis. When the bucket after a point is missing, it adds a null
  * point one step later, so the line breaks across the empty buckets.
  */
-function instantPoints(
+function buildInstantPoints(
   rows: SeriesRow[],
   calculation: number,
   stepMs: number,
@@ -89,7 +89,7 @@ function instantPoints(
   // A step shorter than a night buckets by instant, so every row passes the check.
   const points = rows.flatMap(({ bucket, values }): [number, number | null][] =>
     bucket instanceof Temporal.Instant
-      ? [[bucket.epochMilliseconds, numberOrNull(values[calculation])]]
+      ? [[bucket.epochMilliseconds, toNumberOrNull(values[calculation])]]
       : [],
   );
 
@@ -106,23 +106,23 @@ function instantPoints(
  * A night, week, or month axis lists every bucket from the first night to the last. A shorter
  * step's axis runs from noon on the first night to noon after the last, in `zone`.
  */
-export function resultAxis(
+export function buildResultAxis(
   nights: QueryResult["nights"],
   granularity: Granularity,
   zone: string,
 ): ResultChart["x"] {
   const step = SUMMARY_STEPS[granularity];
-  const noon = (night: Temporal.PlainDate): Temporal.Instant =>
+  const toNoon = (night: Temporal.PlainDate): Temporal.Instant =>
     night.toZonedDateTime({ timeZone: zone, plainTime: NOON }).toInstant();
 
   return step === undefined
-    ? { kind: "instant", from: noon(nights.from), to: noon(nights.to.add({ days: 1 })) }
-    : { kind: "night", step, buckets: nightBuckets(nights, step) };
+    ? { kind: "instant", from: toNoon(nights.from), to: toNoon(nights.to.add({ days: 1 })) }
+    : { kind: "night", step, buckets: listNightBuckets(nights, step) };
 }
 
 /**
  * Pivots a query result into one line per group, in rank order, for each calculation. Each chart
- * draws the first `charted` lines. Returns null for a result without a series. `resultAxis`
+ * draws the first `charted` lines. Returns null for a result without a series. `buildResultAxis`
  * returns the x axis.
  *
  * - On a night, week, or month axis, a bucket without a row is 0 for COUNT, COUNT_DISTINCT, and
@@ -130,7 +130,7 @@ export function resultAxis(
  * - On a shorter step's axis, the line breaks across buckets without a row.
  * - A calculation that returns a time or a date has `kind: "time"` in place of lines.
  */
-export function chartSeries(
+export function buildChartSeries(
   result: QueryResult,
   spec: QuerySpec,
   zone: string,
@@ -145,7 +145,7 @@ export function chartSeries(
   const counts = { charted: Math.min(groups.length, CHARTED_GROUPS), total: groups.length };
   const isTime = (column: ResultColumn): boolean =>
     column.kind === "timestamp" || column.kind === "date";
-  const x = resultAxis(result.nights, result.series.granularity, zone);
+  const x = buildResultAxis(result.nights, result.series.granularity, zone);
 
   if (x.kind === "instant") {
     const stepMs = STEP_SECONDS[result.series.granularity] * 1000;
@@ -162,7 +162,7 @@ export function chartSeries(
               column,
               lines: groups.map((group) => ({
                 group,
-                data: instantPoints(rowsOf.get(group.rank) ?? [], calculation, stepMs),
+                data: buildInstantPoints(rowsOf.get(group.rank) ?? [], calculation, stepMs),
                 // On a time axis, the line breaks across empty buckets, so `filled` is empty.
                 filled: new Set(),
               })),
@@ -205,7 +205,7 @@ export function chartSeries(
                 filled.add(index);
               }
 
-              return values === undefined ? empty : numberOrNull(values[calculation]);
+              return values === undefined ? empty : toNumberOrNull(values[calculation]);
             }),
             filled,
           };

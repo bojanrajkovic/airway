@@ -1,7 +1,7 @@
 import type { AddNote } from "@airway/contract/notes/inputs";
 import { NoteCategory } from "@airway/contract/notes/values";
 import { expect, it } from "vitest";
-import { changedFields } from "../../src/notes/noteInput.ts";
+import { getChangedFields } from "../../src/notes/noteInput.ts";
 import { ILLNESS_NOTE } from "../support/notes.ts";
 
 // A note for the nights of Sep 14 to 20, with a time range on Sep 17 that an agent stored.
@@ -23,11 +23,11 @@ const UNCHANGED: AddNote = {
 };
 
 it("returns only the body, without the stored range, when only the body changed", () => {
-  expect(changedFields(NOTE, { ...UNCHANGED, body: "Travel week." })).toEqual({
+  expect(getChangedFields(NOTE, { ...UNCHANGED, body: "Travel week." })).toEqual({
     body: "Travel week.",
   });
 });
 
 it("returns an empty patch when no field changed", () => {
-  expect(changedFields(NOTE, UNCHANGED)).toEqual({});
+  expect(getChangedFields(NOTE, UNCHANGED)).toEqual({});
 });

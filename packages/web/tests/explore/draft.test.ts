@@ -12,14 +12,14 @@ import { Comparison, Granularity } from "@airway/contract/registry/define";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
-  autoStep,
-  breakdownChoices,
-  columnChoices,
-  fixedRange,
-  newQuery,
-  nightDates,
-  operationChoices,
-  orderChoices,
+  getAutoStep,
+  listBreakdownChoices,
+  listColumnChoices,
+  toFixedRange,
+  createQuery,
+  toNightDates,
+  listOperationChoices,
+  listOrderChoices,
   removeBreakdown,
   removeCalculation,
   setBreakdown,
@@ -28,7 +28,7 @@ import {
   setHaving,
   setNights,
   setStep,
-  stepChoices,
+  listStepChoices,
   switchDataset,
 } from "../../src/explore/draft.ts";
 import { querySpec } from "../support/results.ts";
@@ -42,9 +42,9 @@ function parsed<T extends SpecParsed>(edited: T | SpecRejected): T {
   return edited;
 }
 
-describe("newQuery", () => {
+describe("createQuery", () => {
   it("is a valid spec", () => {
-    expect(parseSpec(newQuery()).kind).toBe("parsed");
+    expect(parseSpec(createQuery()).kind).toBe("parsed");
   });
 });
 
@@ -118,17 +118,17 @@ describe("switchDataset", () => {
   });
 });
 
-describe("stepChoices and autoStep", () => {
+describe("listStepChoices and getAutoStep", () => {
   it("offers Night, Week, and Month for nights", () => {
     const nights = querySpec({ v: 1, dataset: "nights", nights: { last: 30 } });
 
-    expect(stepChoices(nights)).toStrictEqual(["night", "week", "month"]);
+    expect(listStepChoices(nights)).toStrictEqual(["night", "week", "month"]);
   });
 
   it("offers the steps that cover the range for a dataset with a 2 s grain", () => {
     const week = querySpec({ v: 1, dataset: "sessions", nights: { last: 7 } });
 
-    expect(stepChoices(week)).toStrictEqual([
+    expect(listStepChoices(week)).toStrictEqual([
       "30s",
       "1m",
       "5m",
@@ -143,15 +143,15 @@ describe("stepChoices and autoStep", () => {
   it("returns the step that auto picks", () => {
     const range = { from: "2026-09-04", to: "2026-12-02" };
 
-    expect(autoStep(querySpec({ v: 1, dataset: "nights", nights: { last: 30 } }))).toBe("night");
-    expect(autoStep(querySpec({ v: 1, dataset: "events", nights: { last: 1 } }))).toBe("5m");
-    expect(autoStep(querySpec({ v: 1, dataset: "events", nights: range }))).toBe("night");
+    expect(getAutoStep(querySpec({ v: 1, dataset: "nights", nights: { last: 30 } }))).toBe("night");
+    expect(getAutoStep(querySpec({ v: 1, dataset: "events", nights: { last: 1 } }))).toBe("5m");
+    expect(getAutoStep(querySpec({ v: 1, dataset: "events", nights: range }))).toBe("night");
   });
 });
 
 describe("setStep", () => {
   it("sets a step, and removes the step for totals only", () => {
-    const spec = newQuery();
+    const spec = createQuery();
 
     expect(setStep(spec, Granularity.Week).granularity).toBe("week");
     expect("granularity" in setStep(spec, "none")).toBe(false);
@@ -252,7 +252,7 @@ describe("setCalculation", () => {
 
   it("returns a valid spec for any operation and column from the choice lists", async () => {
     const edit = specAndIndex("calculations").chain(({ spec, index }) =>
-      fc.constantFrom(...operationChoices(spec, index)).chain((op) =>
+      fc.constantFrom(...listOperationChoices(spec, index)).chain((op) =>
         fc.record({
           spec: fc.constant(spec),
           index: fc.constant(index),
@@ -260,7 +260,7 @@ describe("setCalculation", () => {
             op === CalculationOp.Count
               ? fc.constant({ op })
               : fc
-                  .constantFrom(...columnChoices(spec, index, op))
+                  .constantFrom(...listColumnChoices(spec, index, op))
                   .map(({ name }) => ({ op, column: name })),
         }),
       ),
@@ -344,7 +344,7 @@ describe("setBreakdown and removeBreakdown", () => {
   it("returns a valid spec for any column from the choice list, and for any removal", async () => {
     await fc.assert(
       fc.property(specAndIndex("breakdowns"), fc.nat(), ({ spec, index }, pick) => {
-        const choices = breakdownChoices(spec, index);
+        const choices = listBreakdownChoices(spec, index);
         const column = choices[pick % Math.max(choices.length, 1)];
 
         if (column !== undefined) {
@@ -431,9 +431,9 @@ describe("choice lists", () => {
   it("lists, for a percentile, only the metric columns that no other calculation uses with it", () => {
     const spec = eventsQuery();
 
-    expect(names(columnChoices(spec, 1, CalculationOp.P95))).toStrictEqual(["duration"]);
-    expect(names(columnChoices(spec, 2, CalculationOp.P95))).toStrictEqual([]);
-    expect(names(columnChoices(spec, 2, CalculationOp.Min))).toStrictEqual([
+    expect(names(listColumnChoices(spec, 1, CalculationOp.P95))).toStrictEqual(["duration"]);
+    expect(names(listColumnChoices(spec, 2, CalculationOp.P95))).toStrictEqual([]);
+    expect(names(listColumnChoices(spec, 2, CalculationOp.Min))).toStrictEqual([
       "night",
       "ts",
       "session",
@@ -446,14 +446,14 @@ describe("choice lists", () => {
     const spec = eventsQuery();
     const taken: CalculationOp[] = [CalculationOp.Count, CalculationOp.P95];
 
-    expect(operationChoices(spec, 2)).toStrictEqual(
+    expect(listOperationChoices(spec, 2)).toStrictEqual(
       Object.values(CalculationOp).filter((op) => !taken.includes(op)),
     );
-    expect(operationChoices(spec, 0)).toContain(CalculationOp.Count);
+    expect(listOperationChoices(spec, 0)).toContain(CalculationOp.Count);
   });
 
   it("lists the dimension and date columns that no other breakdown uses", () => {
-    expect(names(breakdownChoices(eventsQuery(), 0))).toStrictEqual([
+    expect(names(listBreakdownChoices(eventsQuery(), 0))).toStrictEqual([
       "night",
       "session",
       "hour_of_night",
@@ -465,22 +465,22 @@ describe("choice lists", () => {
   it("lists the calculations and breakdowns that no other order sorts by", () => {
     const spec = eventsQuery();
 
-    expect(orderChoices(spec, 3)).toStrictEqual([{ column: "source" }]);
-    expect(orderChoices(spec, 1)).toStrictEqual([{ column: "type" }, { column: "source" }]);
+    expect(listOrderChoices(spec, 3)).toStrictEqual([{ column: "source" }]);
+    expect(listOrderChoices(spec, 1)).toStrictEqual([{ column: "type" }, { column: "source" }]);
   });
 });
 
-describe("nightDates", () => {
+describe("toNightDates", () => {
   const lastNight = Temporal.PlainDate.from("2026-12-02");
 
   it("ends the most recent n nights at last night", () => {
-    const { from, to } = nightDates({ last: 30 }, lastNight);
+    const { from, to } = toNightDates({ last: 30 }, lastNight);
 
     expect([from.toString(), to.toString()]).toEqual(["2026-11-03", "2026-12-02"]);
   });
 
   it("returns a fixed range's two dates", () => {
-    const { from, to } = nightDates({ from: "2026-10-01", to: "2026-10-14" }, lastNight);
+    const { from, to } = toNightDates({ from: "2026-10-01", to: "2026-10-14" }, lastNight);
 
     expect([from.toString(), to.toString()]).toEqual(["2026-10-01", "2026-10-14"]);
   });
@@ -522,26 +522,26 @@ describe("setNights", () => {
   });
 });
 
-describe("fixedRange", () => {
+describe("toFixedRange", () => {
   const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
   const imported = { first: date("2026-10-24"), last: date("2026-12-02") };
 
   it("moves a first date before the imported nights to the first imported night", () => {
-    expect(fixedRange({ from: date("2026-09-04"), to: date("2026-12-02") }, imported)).toEqual({
+    expect(toFixedRange({ from: date("2026-09-04"), to: date("2026-12-02") }, imported)).toEqual({
       from: "2026-10-24",
       to: "2026-12-02",
     });
   });
 
   it("returns the last imported night for a range after the imported nights", () => {
-    expect(fixedRange({ from: date("2026-12-10"), to: date("2026-12-16") }, imported)).toEqual({
+    expect(toFixedRange({ from: date("2026-12-10"), to: date("2026-12-16") }, imported)).toEqual({
       from: "2026-12-02",
       to: "2026-12-02",
     });
   });
 
   it("returns the dates unchanged when nothing is imported", () => {
-    expect(fixedRange({ from: date("2026-09-04"), to: date("2026-12-02") }, null)).toEqual({
+    expect(toFixedRange({ from: date("2026-09-04"), to: date("2026-12-02") }, null)).toEqual({
       from: "2026-09-04",
       to: "2026-12-02",
     });

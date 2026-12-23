@@ -1,4 +1,4 @@
-import { formatInstant, formatNumber, shortNightLabel } from "../lib/format.ts";
+import { formatInstant, formatNumber, formatShortNightLabel } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import styles from "./ResultsSection.module.css";
 
@@ -47,7 +47,7 @@ export function ResultsSection({
   children,
 }: ResultsSectionProps): React.JSX.Element {
   const zone = useHomeZone();
-  const ranDate = shortNightLabel(ranAt.toZonedDateTimeISO(zone).toPlainDate());
+  const ranDate = formatShortNightLabel(ranAt.toZonedDateTimeISO(zone).toPlainDate());
 
   return (
     <section aria-labelledby={titleId} className={styles.results}>

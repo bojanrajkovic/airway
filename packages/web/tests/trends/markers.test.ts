@@ -1,6 +1,6 @@
 import type { SettingChange } from "@airway/contract/api/summary";
 import { describe, expect, it } from "vitest";
-import { trendMarkers, type MarkedNote } from "../../src/trends/markers.ts";
+import { buildTrendMarkers, type MarkedNote } from "../../src/trends/markers.ts";
 
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 
@@ -18,19 +18,19 @@ const note = (overrides: Partial<MarkedNote>): MarkedNote => ({
   ...overrides,
 });
 
-describe("trendMarkers", () => {
+describe("buildTrendMarkers", () => {
   it("draws a settings change as a diamond labeled with the setting and both values", () => {
-    expect(trendMarkers([change({})], [])).toEqual([
+    expect(buildTrendMarkers([change({})], [])).toEqual([
       { kind: "settings", night: date("2030-01-05"), label: "EPR 3 → 2" },
     ]);
   });
 
   it("writes a missing setting value as an en dash", () => {
-    expect(trendMarkers([change({ oldValue: null })], [])[0]?.label).toBe("EPR – → 2");
+    expect(buildTrendMarkers([change({ oldValue: null })], [])[0]?.label).toBe("EPR – → 2");
   });
 
   it("draws a note as a triangle on the night the note starts", () => {
-    expect(trendMarkers([], [note({})])).toEqual([
+    expect(buildTrendMarkers([], [note({})])).toEqual([
       {
         kind: "note",
         night: date("2030-01-10"),
@@ -40,13 +40,16 @@ describe("trendMarkers", () => {
   });
 
   it("labels a note with the first line of its text", () => {
-    const [marker] = trendMarkers([], [note({ body: "Robin had a cold\nSlept badly all week" })]);
+    const [marker] = buildTrendMarkers(
+      [],
+      [note({ body: "Robin had a cold\nSlept badly all week" })],
+    );
 
     expect(marker?.label).toBe("Robin had a cold");
   });
 
   it("shortens a long first line to 60 characters with an ellipsis", () => {
-    const [marker] = trendMarkers([], [note({ body: "a".repeat(100) })]);
+    const [marker] = buildTrendMarkers([], [note({ body: "a".repeat(100) })]);
 
     expect(marker?.label).toBe(`${"a".repeat(59)}…`);
   });

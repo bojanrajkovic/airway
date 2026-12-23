@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { lonePoints, yAxis } from "../../src/ui/lineSeries.ts";
+import { findLonePoints, buildYAxis } from "../../src/ui/lineSeries.ts";
 
-describe("lonePoints", () => {
+describe("findLonePoints", () => {
   it("marks a value whose neighbors are null or missing", () => {
-    expect(lonePoints([4, null, 2, 3, null, 0])).toEqual([true, false, false, false, false, true]);
+    expect(findLonePoints([4, null, 2, 3, null, 0])).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
   });
 });
 
-describe("yAxis", () => {
+describe("buildYAxis", () => {
   it.each([
     [77, 80],
     [29.2, 40],
@@ -17,7 +24,7 @@ describe("yAxis", () => {
     [3, 4],
     [950, 1000],
   ])("for a largest value of %d, ends the axis at %d and labels the middle", (largest, max) => {
-    expect(yAxis([{ data: [1 / 1000, null, largest] }])).toEqual({
+    expect(buildYAxis([{ data: [1 / 1000, null, largest] }])).toEqual({
       type: "value",
       min: 0,
       max,
@@ -27,7 +34,7 @@ describe("yAxis", () => {
 
   it("reads the values of a time axis's pairs, across every line", () => {
     expect(
-      yAxis([
+      buildYAxis([
         { data: [[0, 3]] },
         {
           data: [
@@ -40,11 +47,11 @@ describe("yAxis", () => {
   });
 
   it("covers 0 to 1 when no line has a value above 0", () => {
-    expect(yAxis([{ data: [null, 0] }])).toMatchObject({ min: 0, max: 1, interval: 0.5 });
-    expect(yAxis([])).toMatchObject({ min: 0, max: 1 });
+    expect(buildYAxis([{ data: [null, 0] }])).toMatchObject({ min: 0, max: 1, interval: 0.5 });
+    expect(buildYAxis([])).toMatchObject({ min: 0, max: 1 });
   });
 
   it("lets ECharts fit the axis when a value is below 0", () => {
-    expect(yAxis([{ data: [-2, 5] }])).toEqual({ type: "value", splitNumber: 2 });
+    expect(buildYAxis([{ data: [-2, 5] }])).toEqual({ type: "value", splitNumber: 2 });
   });
 });

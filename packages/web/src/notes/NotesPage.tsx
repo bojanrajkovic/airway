@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Outlet, useChildMatches, useNavigate } from "@tanstack/react-router";
 import { NotesView } from "./NotesView.tsx";
-import { notesQueries } from "./queries.ts";
+import { createNotesQueries } from "./queries.ts";
 
 const route = getRouteApi("/notes");
 
@@ -13,7 +13,7 @@ export function NotesPage(): React.JSX.Element {
   const { api } = route.useRouteContext();
   const { category } = route.useSearch();
   const navigate = useNavigate();
-  const notes = useSuspenseQuery(notesQueries(api.trpc).list(category)).data;
+  const notes = useSuspenseQuery(createNotesQueries(api.trpc).list(category)).data;
   const childOpen = useChildMatches().length > 0;
 
   return (

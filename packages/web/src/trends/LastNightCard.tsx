@@ -1,10 +1,10 @@
 import { SummaryStep, type LastNightSummary } from "@airway/contract/api/summary";
 import { useId } from "react";
-import { formatInstant, nightLabel } from "../lib/format.ts";
+import { formatInstant, formatNightLabel } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import styles from "./LastNightCard.module.css";
-import { measureParts, nightsUnit } from "./series.ts";
-import { nightsMetric } from "./tiles.ts";
+import { formatMeasureParts, getNightsUnit } from "./series.ts";
+import { getNightsMetric } from "./tiles.ts";
 
 /** Maps each status to the label beside the card's title. An arrived night's label is empty. */
 const STATUS_LABELS: Record<LastNightSummary["status"], string> = {
@@ -26,17 +26,17 @@ const UNCLASSIFIED = ["uai", "Unclassified"] as const;
 type Figure = { value: string; unit: string; empty: boolean };
 
 /** Returns `name`'s value from `values` as a figure, with the metric's display unit and rounding. */
-function figure(values: Record<string, number | null>, name: string): Figure {
+function buildFigure(values: Record<string, number | null>, name: string): Figure {
   const value = values[name] ?? null;
 
   return {
-    ...measureParts(value, nightsUnit(nightsMetric(name), SummaryStep.Night)),
+    ...formatMeasureParts(value, getNightsUnit(getNightsMetric(name), SummaryStep.Night)),
     empty: value === null,
   };
 }
 
 /** Renders a figure's number and unit above its caption. */
-function figureSpan({ value, unit, empty }: Figure, caption: string): React.JSX.Element {
+function renderFigure({ value, unit, empty }: Figure, caption: string): React.JSX.Element {
   const classes = [styles.value, empty ? styles.empty : ""];
 
   return (
@@ -71,7 +71,7 @@ export function LastNightCard({ lastNight }: { lastNight: LastNightSummary }): R
       : lastNight.status === "unused"
         ? { usage: 0 }
         : {};
-  const read = (name: string): Figure => figure(values, name);
+  const read = (name: string): Figure => buildFigure(values, name);
   // Most nights have no unclassified apneas, so the card shows that index only when it is above 0.
   const parts = [...AHI_PARTS, ...((values["uai"] ?? 0) > 0 ? [UNCLASSIFIED] : [])];
 
@@ -79,7 +79,7 @@ export function LastNightCard({ lastNight }: { lastNight: LastNightSummary }): R
     <section aria-labelledby={titleId} className={styles.card}>
       <div className={styles.head}>
         <h2 className={styles.title} id={titleId}>
-          Last night <span className={styles.night}>{nightLabel(lastNight.night)}</span>
+          Last night <span className={styles.night}>{formatNightLabel(lastNight.night)}</span>
         </h2>
         <span className={styles.status}>{STATUS_LABELS[lastNight.status]}</span>
       </div>
@@ -98,9 +98,11 @@ export function LastNightCard({ lastNight }: { lastNight: LastNightSummary }): R
         <p className={styles.message}>The machine recorded no use last night.</p>
       ) : null}
       <div className={styles.grid}>
-        <div className={`${styles.cell} ${styles.wide}`}>{figureSpan(read("usage"), "Usage")}</div>
         <div className={`${styles.cell} ${styles.wide}`}>
-          {figureSpan(read("ahi"), "AHI")}
+          {renderFigure(read("usage"), "Usage")}
+        </div>
+        <div className={`${styles.cell} ${styles.wide}`}>
+          {renderFigure(read("ahi"), "AHI")}
           <span className={styles.parts}>
             {parts.map(([name, caption]) => {
               const { value, empty } = read(name);
@@ -114,16 +116,16 @@ export function LastNightCard({ lastNight }: { lastNight: LastNightSummary }): R
             })}
           </span>
         </div>
-        <div className={styles.cell}>{figureSpan(read("leak_p95"), "Leak P95")}</div>
+        <div className={styles.cell}>{renderFigure(read("leak_p95"), "Leak P95")}</div>
         <div className={styles.cell}>
-          {figureSpan(
+          {renderFigure(
             read("mask_pressure_p95"),
             `Pressure P95 · median ${read("mask_pressure_p50").value}`,
           )}
         </div>
-        <div className={styles.cell}>{figureSpan(read("sessions"), "Sessions")}</div>
+        <div className={styles.cell}>{renderFigure(read("sessions"), "Sessions")}</div>
         <div className={styles.cell}>
-          {figureSpan(read("longest_stretch"), "Longest unbroken stretch")}
+          {renderFigure(read("longest_stretch"), "Longest unbroken stretch")}
         </div>
       </div>
     </section>

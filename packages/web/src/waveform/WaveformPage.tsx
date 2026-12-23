@@ -2,12 +2,12 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { useElementWidth } from "../lib/useElementWidth.ts";
-import { nightExtent } from "./extent.ts";
-import { waveformQueries } from "./queries.ts";
-import { recordingsQuery } from "./recordings.ts";
+import { getNightExtent } from "./extent.ts";
+import { createWaveformQueries } from "./queries.ts";
+import { buildRecordingsQuery } from "./recordings.ts";
 import { useLiveWindow } from "./useLiveWindow.ts";
 import { WaveformView } from "./WaveformView.tsx";
-import { windowData } from "./window.ts";
+import { buildWindowData } from "./window.ts";
 
 const route = getRouteApi("/waveform/$night/$from/$to");
 
@@ -20,9 +20,9 @@ const route = getRouteApi("/waveform/$night/$from/$to");
  * - started the request for the night's recording files
  *
  * The viewer shows the window that `useLiveWindow` returns. That window changes on every event of
- * a zoom or a pan. Once the night's recordings have loaded, `windowData` builds each window's
+ * a zoom or a pan. Once the night's recordings have loaded, `buildWindowData` builds each window's
  * signals from them, so the page draws a zoom or a pan without a request. The page calls
- * `windowData` with one bucket per pixel of its width, because the lanes fill that width.
+ * `buildWindowData` with one bucket per pixel of its width, because the lanes fill that width.
  *
  * When the window settles, the page replaces the stretch in the address without adding a history
  * entry, so the Back button leaves the viewer.
@@ -31,9 +31,9 @@ export function WaveformPage(): React.JSX.Element {
   const { api, range } = route.useRouteContext();
   const navigate = route.useNavigate();
   const zone = useHomeZone();
-  const overview = useSuspenseQuery(waveformQueries(api.trpc).night(range.night)).data;
-  const recordings = useQuery(recordingsQuery(api.fetch, range.night, zone));
-  const extent = nightExtent(overview);
+  const overview = useSuspenseQuery(createWaveformQueries(api.trpc).night(range.night)).data;
+  const recordings = useQuery(buildRecordingsQuery(api.fetch, range.night, zone));
+  const extent = getNightExtent(overview);
   const [page, width] = useElementWidth<HTMLDivElement>();
   // The viewer renders the controls that call `move` only for a night with an extent, so the
   // `range` fallback is unused.
@@ -49,7 +49,11 @@ export function WaveformPage(): React.JSX.Element {
   const data =
     recordings.data === undefined || width === null
       ? undefined
-      : windowData(recordings.data, { ...shown, buckets: Math.max(width, 1) }, overview.events);
+      : buildWindowData(
+          recordings.data,
+          { ...shown, buckets: Math.max(width, 1) },
+          overview.events,
+        );
 
   return (
     <div ref={page}>

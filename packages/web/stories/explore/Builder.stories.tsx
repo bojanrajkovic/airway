@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor } from "storybook/test";
 import { Builder } from "../../src/explore/Builder.tsx";
-import { newQuery } from "../../src/explore/draft.ts";
+import { createQuery } from "../../src/explore/draft.ts";
 import { ExplorerLayout } from "../../src/explore/ExplorerLayout.tsx";
 import { RunActions } from "../../src/explore/RunActions.tsx";
 import { AppShell } from "../../src/layout/AppShell.tsx";
@@ -13,7 +13,7 @@ import { withRouterAt } from "../support/router.tsx";
 const meta = {
   component: Builder,
   args: {
-    draft: newQuery(),
+    draft: createQuery(),
     imported: {
       first: Temporal.PlainDate.from("2026-10-24"),
       last: Temporal.PlainDate.from("2026-12-02"),

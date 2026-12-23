@@ -9,7 +9,7 @@ import { Comparison } from "@airway/contract/registry/define";
 import { useState } from "react";
 import { Select, SelectItem } from "../ui/aria/Select.tsx";
 import { datasetOf, setHaving } from "./draft.ts";
-import { calculationUnit, OPERATION_LABELS } from "./labels.ts";
+import { getCalculationUnit, OPERATION_LABELS } from "./labels.ts";
 import { ValueField, type ValueFieldProps } from "./ValueField.tsx";
 
 /**
@@ -85,7 +85,7 @@ export function HavingEditor({
   const fieldOf = (one: Calculation): Pick<ValueFieldProps, "kind" | "unit"> => {
     const kind = calculationKind(dataset, one);
 
-    return { kind: kind === "integer" ? "number" : kind, unit: calculationUnit(spec, one) };
+    return { kind: kind === "integer" ? "number" : kind, unit: getCalculationUnit(spec, one) };
   };
 
   const field = fieldOf(calculation);

@@ -1,6 +1,6 @@
 import type { WaveformEvent } from "@airway/contract/api/waveform";
 import { Button } from "../ui/aria/Button.tsx";
-import { adjacentEventWindow, Direction } from "./adjacentEvent.ts";
+import { getAdjacentEventWindow, Direction } from "./adjacentEvent.ts";
 import styles from "./EventNav.module.css";
 import type { TimeRange } from "./extent.ts";
 
@@ -26,14 +26,14 @@ const BUTTONS = [
 ] as const;
 
 /**
- * Renders the "Previous event" and "Next event" buttons. `adjacentEventWindow` returns the stretch
- * that a pressed button shows, and a button is disabled when the function returns null.
+ * Renders the "Previous event" and "Next event" buttons. `getAdjacentEventWindow` returns the
+ * stretch that a pressed button shows, and a button is disabled when the function returns null.
  */
 export function EventNav({ events, range, extent, onMove }: EventNavProps): React.JSX.Element {
   return (
     <div className={styles.nav}>
       {BUTTONS.map(({ direction, label }) => {
-        const target = adjacentEventWindow(events, range, extent, direction);
+        const target = getAdjacentEventWindow(events, range, extent, direction);
 
         return (
           <Button

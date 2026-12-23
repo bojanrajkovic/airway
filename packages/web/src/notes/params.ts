@@ -31,7 +31,7 @@ const Text = z.coerce.string().optional();
 
 /**
  * Parses the three search params that a link from the waveform viewer sets on `/notes/new`: a
- * night and the two instants of a time range. Each param stays as text, and `notePrefill` parses
- * the three together.
+ * night and the two instants of a time range. Each param stays as text, and `buildNotePrefill`
+ * parses the three together.
  */
 export const NewNoteSearch = z.object({ night: Text, from: Text, to: Text });

@@ -5,13 +5,13 @@ import type { NightsMetric } from "@airway/contract/registry/define";
 import type { Series } from "../charts/Chart.tsx";
 import type { Marker } from "../charts/markers.ts";
 import {
-  combineLabel,
-  measure,
-  measureParts,
-  nightAxis,
-  nightsUnit,
-  percentileLines,
-  tileDescription,
+  getCombineLabel,
+  formatMeasureText,
+  formatMeasureParts,
+  buildNightAxis,
+  getNightsUnit,
+  buildPercentileLines,
+  describeTile,
 } from "./series.ts";
 import { Tile } from "./Tile.tsx";
 
@@ -56,13 +56,13 @@ export function PercentileTile({
   markers,
   fitAxis,
 }: PercentileTileProps): React.JSX.Element {
-  const unit = nightsUnit(metric, summary.step);
-  const { machine, samples } = percentileLines(summary, metric, signal);
-  const description = tileDescription(title, summary, machine, {
-    format: (value) => measure(value, unit),
+  const unit = getNightsUnit(metric, summary.step);
+  const { machine, samples } = buildPercentileLines(summary, metric, signal);
+  const description = describeTile(title, summary, machine, {
+    format: (value) => formatMeasureText(value, unit),
     markers,
   });
-  const line = (name: string, data: (number | null)[]): Series => ({
+  const buildLine = (name: string, data: (number | null)[]): Series => ({
     type: "line",
     name,
     unit,
@@ -74,14 +74,14 @@ export function PercentileTile({
     <Tile
       fitAxis={fitAxis}
       spec={spec}
-      latest={measureParts(machine.at(-1) ?? null, unit)}
-      rule={combineLabel(metric, summary.step)}
+      latest={formatMeasureParts(machine.at(-1) ?? null, unit)}
+      rule={getCombineLabel(metric, summary.step)}
       {...(samples === null
         ? {
             description,
             legend: [{ label: MACHINE, dashed: false }],
             sample: null,
-            series: [line(MACHINE, machine)],
+            series: [buildLine(MACHINE, machine)],
           }
         : {
             description: `${description} A dashed line shows the P95 recomputed from 2 s samples.`,
@@ -89,11 +89,11 @@ export function PercentileTile({
               { label: MACHINE, dashed: false },
               { label: SAMPLES, dashed: true },
             ],
-            sample: measureParts(samples.at(-1) ?? null, unit).value,
-            series: [line(MACHINE, machine), line(SAMPLES, samples)],
+            sample: formatMeasureParts(samples.at(-1) ?? null, unit).value,
+            series: [buildLine(MACHINE, machine), buildLine(SAMPLES, samples)],
           })}
       title={title}
-      x={nightAxis(summary, markers)}
+      x={buildNightAxis(summary, markers)}
     />
   );
 }

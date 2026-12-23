@@ -13,7 +13,7 @@ export const middleOf = ({ from, to }: TimeRange): number =>
   (from.epochMilliseconds + to.epochMilliseconds) / 2;
 
 /** Returns the range of `length` milliseconds around `middle`, a time in epoch milliseconds. */
-export function rangeAround(middle: number, length: number): TimeRange {
+export function createRangeAround(middle: number, length: number): TimeRange {
   return { from: fromMs(middle - length / 2), to: fromMs(middle + length / 2) };
 }
 
@@ -98,7 +98,7 @@ const PINCH_ZOOM_RATE = 0.01;
  * - A scroll in both directions pans when its horizontal distance is longer, and zooms otherwise,
  *   so a two-finger pan that drifts up or down doesn't zoom.
  */
-export function wheelWindow(
+export function moveWindowByWheel(
   window: TimeRange,
   { dx, dy, shiftKey, ctrlKey, share }: Wheel,
   width: number,

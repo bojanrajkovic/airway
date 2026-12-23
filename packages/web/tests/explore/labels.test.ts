@@ -3,18 +3,18 @@ import { Comparison } from "@airway/contract/registry/define";
 import { CalculationOp, SortOrder, type Filter, type QuerySpec } from "@airway/contract/query/spec";
 import { describe, expect, it } from "vitest";
 import {
-  bucketLabel,
-  calculationChip,
-  filterLabel,
-  groupLabel,
-  havingLabel,
-  nightsLabel,
-  orderLabel,
-  rankText,
-  removedMessage,
-  shownColumns,
+  formatBucketLabel,
+  formatCalculationChip,
+  formatFilterLabel,
+  formatGroupLabel,
+  formatHavingLabel,
+  formatNightsLabel,
+  formatOrderLabel,
+  formatRank,
+  formatRemovedMessage,
+  toShownColumns,
   summarizeSpec,
-  truncatedMessage,
+  formatTruncatedMessage,
 } from "../../src/explore/labels.ts";
 import { eventsByHour, queryResult, querySpec } from "../support/results.ts";
 
@@ -23,31 +23,31 @@ const type: ResultColumn = { key: "b0", label: "type", kind: "enum" };
 const hour: ResultColumn = { key: "b1", label: "hour_of_night", kind: "integer" };
 const source: ResultColumn = { key: "b0", label: "source", kind: "enum" };
 
-describe("groupLabel", () => {
+describe("formatGroupLabel", () => {
   it("writes an event type as its name and joins the breakdown values", () => {
     const group = { rank: 1, breakdowns: ["central_apnea", 3], totals: [] };
 
-    expect(groupLabel(group, [type, hour], ZONE)).toBe("Central apnea · 3");
+    expect(formatGroupLabel(group, [type, hour], ZONE)).toBe("Central apnea · 3");
   });
 
   it("writes an event source as its name, and an empty value as (empty)", () => {
     const group = { rank: 1, breakdowns: ["airway_candidate", null], totals: [] };
 
-    expect(groupLabel(group, [source, hour], ZONE)).toBe("Airway candidate · (empty)");
+    expect(formatGroupLabel(group, [source, hour], ZONE)).toBe("Airway candidate · (empty)");
   });
 
   it("writes a value that has no name unchanged", () => {
     const group = { rank: 1, breakdowns: ["new_value"], totals: [] };
 
-    expect(groupLabel(group, [source], ZONE)).toBe("new_value");
+    expect(formatGroupLabel(group, [source], ZONE)).toBe("new_value");
   });
 
   it("labels the one group of a query without breakdowns", () => {
-    expect(groupLabel({ rank: 1, breakdowns: [], totals: [4] }, [], ZONE)).toBe("All rows");
+    expect(formatGroupLabel({ rank: 1, breakdowns: [], totals: [4] }, [], ZONE)).toBe("All rows");
   });
 });
 
-describe("nightsLabel", () => {
+describe("formatNightsLabel", () => {
   const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 
   it.each([
@@ -59,11 +59,11 @@ describe("nightsLabel", () => {
     },
     { from: "2026-12-02", to: "2026-12-02", text: "Dec 2, 2026 · 1 night" },
   ])("writes $from to $to as $text", ({ from, to, text }) => {
-    expect(nightsLabel({ from: date(from), to: date(to) })).toBe(text);
+    expect(formatNightsLabel({ from: date(from), to: date(to) })).toBe(text);
   });
 });
 
-describe("bucketLabel", () => {
+describe("formatBucketLabel", () => {
   const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 
   /**
@@ -79,13 +79,13 @@ describe("bucketLabel", () => {
   it("writes a night bucket as the night's two dates", () => {
     const week = result("2026-11-23", "2026-11-29", "night");
 
-    expect(bucketLabel(date("2026-11-24"), week, ZONE)).toBe("Tue, Nov 24 → Wed, Nov 25");
+    expect(formatBucketLabel(date("2026-11-24"), week, ZONE)).toBe("Tue, Nov 24 → Wed, Nov 25");
   });
 
   it("adds the year to a night bucket when the nights cover more than one calendar year", () => {
     const week = result("2026-12-28", "2027-01-03", "night");
 
-    expect(bucketLabel(date("2026-12-30"), week, ZONE)).toBe(
+    expect(formatBucketLabel(date("2026-12-30"), week, ZONE)).toBe(
       "Wed, Dec 30, 2026 → Thu, Dec 31, 2026",
     );
   });
@@ -94,31 +94,33 @@ describe("bucketLabel", () => {
     const nights = result("2026-12-30", "2027-01-01", "1h");
     const bucket = Temporal.Instant.from("2026-12-31T08:00:00Z");
 
-    expect(bucketLabel(bucket, nights, ZONE)).toBe("Dec 31, 2026, 3:00 AM");
+    expect(formatBucketLabel(bucket, nights, ZONE)).toBe("Dec 31, 2026, 3:00 AM");
   });
 
   it("writes the result's nights for a selection without a bucket", () => {
-    expect(bucketLabel(null, result("2026-12-02", "2026-12-02"), ZONE)).toBe(
+    expect(formatBucketLabel(null, result("2026-12-02", "2026-12-02"), ZONE)).toBe(
       "Dec 2, 2026 · 1 night",
     );
   });
 });
 
-describe("truncatedMessage", () => {
+describe("formatTruncatedMessage", () => {
   const { spec, result } = eventsByHour();
 
   it("says how many groups the table and charts show when the result has as many groups as the limit", () => {
-    expect(truncatedMessage(result, { ...spec, limit: 12 })).toMatch(
+    expect(formatTruncatedMessage(result, { ...spec, limit: 12 })).toMatch(
       /^The table and charts show only the first 12 groups/v,
     );
   });
 
   it("says the charts are missing points when the result has fewer groups than the limit", () => {
-    expect(truncatedMessage(result, spec)).toMatch(/^This query returned more than 10,000 rows/v);
+    expect(formatTruncatedMessage(result, spec)).toMatch(
+      /^This query returned more than 10,000 rows/v,
+    );
   });
 });
 
-describe("shownColumns", () => {
+describe("toShownColumns", () => {
   const spec = querySpec({
     v: 1,
     dataset: "nights",
@@ -138,7 +140,7 @@ describe("shownColumns", () => {
   ];
 
   it("gives a mean of whole numbers one decimal and leaves every other column as it is", () => {
-    expect(shownColumns(columns, spec).map(({ unit }) => unit?.decimals)).toEqual([
+    expect(toShownColumns(columns, spec).map(({ unit }) => unit?.decimals)).toEqual([
       undefined,
       1,
       0,
@@ -147,7 +149,7 @@ describe("shownColumns", () => {
   });
 });
 
-describe("filterLabel", () => {
+describe("formatFilterLabel", () => {
   const events = querySpec({ v: 1, dataset: "events", nights: { last: 30 } });
   const nights = querySpec({ v: 1, dataset: "nights", nights: { last: 30 } });
   const samples = querySpec({ v: 1, dataset: "samples", nights: { last: 1 } });
@@ -201,7 +203,7 @@ describe("filterLabel", () => {
       text: "ahi does not exist",
     },
   ])("writes $filter as $text", ({ spec, filter, text }) => {
-    expect(filterLabel(spec, filterOf(spec, filter), ZONE)).toBe(text);
+    expect(formatFilterLabel(spec, filterOf(spec, filter), ZONE)).toBe(text);
   });
 });
 
@@ -293,7 +295,7 @@ describe("summarizeSpec", () => {
   });
 });
 
-describe("havingLabel", () => {
+describe("formatHavingLabel", () => {
   const labelOf = (dataset: string, calculation: unknown, having: object): string => {
     const spec = querySpec({
       v: 1,
@@ -308,7 +310,7 @@ describe("havingLabel", () => {
       throw new Error("the spec has no having");
     }
 
-    return havingLabel(spec, first, ZONE);
+    return formatHavingLabel(spec, first, ZONE);
   };
 
   it.each([
@@ -347,43 +349,49 @@ describe("havingLabel", () => {
   });
 });
 
-describe("calculationChip", () => {
+describe("formatCalculationChip", () => {
   const events = querySpec({ v: 1, dataset: "events", nights: { last: 30 } });
   const samples = querySpec({ v: 1, dataset: "samples", nights: { last: 1 } });
   const nights = querySpec({ v: 1, dataset: "nights", nights: { last: 30 } });
 
   it("adds the unit of a metric column's values", () => {
-    expect(calculationChip(events, { op: CalculationOp.P95, column: "duration" })).toBe(
+    expect(formatCalculationChip(events, { op: CalculationOp.P95, column: "duration" })).toBe(
       "P95(duration) · s",
     );
   });
 
   it("writes the unit that the explorer shows for a column stored in L/s", () => {
-    expect(calculationChip(samples, { op: CalculationOp.Avg, column: "leak" })).toBe(
+    expect(formatCalculationChip(samples, { op: CalculationOp.Avg, column: "leak" })).toBe(
       "AVG(leak) · L/min",
     );
   });
 
   it("writes only the label for COUNT, COUNT_DISTINCT, and a column without a unit", () => {
-    expect(calculationChip(events, { op: CalculationOp.Count })).toBe("COUNT");
-    expect(calculationChip(events, { op: CalculationOp.CountDistinct, column: "duration" })).toBe(
-      "COUNT_DISTINCT(duration)",
+    expect(formatCalculationChip(events, { op: CalculationOp.Count })).toBe("COUNT");
+    expect(
+      formatCalculationChip(events, { op: CalculationOp.CountDistinct, column: "duration" }),
+    ).toBe("COUNT_DISTINCT(duration)");
+    expect(formatCalculationChip(events, { op: CalculationOp.Max, column: "night" })).toBe(
+      "MAX(night)",
     );
-    expect(calculationChip(events, { op: CalculationOp.Max, column: "night" })).toBe("MAX(night)");
-    expect(calculationChip(nights, { op: CalculationOp.Avg, column: "ahi" })).toBe("AVG(ahi)");
+    expect(formatCalculationChip(nights, { op: CalculationOp.Avg, column: "ahi" })).toBe(
+      "AVG(ahi)",
+    );
   });
 });
 
-describe("orderLabel", () => {
+describe("formatOrderLabel", () => {
   it("writes the calculation or the breakdown, then the direction", () => {
     expect(
-      orderLabel({ op: CalculationOp.P95, column: "duration", order: SortOrder.Descending }),
+      formatOrderLabel({ op: CalculationOp.P95, column: "duration", order: SortOrder.Descending }),
     ).toBe("P95(duration), descending");
-    expect(orderLabel({ column: "type", order: SortOrder.Ascending })).toBe("type, ascending");
+    expect(formatOrderLabel({ column: "type", order: SortOrder.Ascending })).toBe(
+      "type, ascending",
+    );
   });
 });
 
-describe("rankText", () => {
+describe("formatRank", () => {
   const byType = {
     v: 1,
     dataset: "events",
@@ -393,18 +401,18 @@ describe("rankText", () => {
   };
 
   it("names the first calculation for a query with breakdowns and without orders", () => {
-    expect(rankText(querySpec(byType))).toBe("Groups rank by P95(duration), descending");
+    expect(formatRank(querySpec(byType))).toBe("Groups rank by P95(duration), descending");
   });
 
   it("returns null for a query with an order, and for a query without breakdowns", () => {
-    expect(rankText(querySpec({ ...byType, orders: [{ column: "type" }] }))).toBeNull();
-    expect(rankText(querySpec({ ...byType, breakdowns: [] }))).toBeNull();
+    expect(formatRank(querySpec({ ...byType, orders: [{ column: "type" }] }))).toBeNull();
+    expect(formatRank(querySpec({ ...byType, breakdowns: [] }))).toBeNull();
   });
 });
 
-describe("removedMessage", () => {
+describe("formatRemovedMessage", () => {
   it("lists each removed clause", () => {
-    const message = removedMessage([
+    const message = formatRemovedMessage([
       { kind: "calculation", calculation: { op: CalculationOp.P95, column: "leak" } },
       { kind: "filter", filter: { column: "type", op: Comparison.Equal, value: "hypopnea" } },
       { kind: "breakdown", column: "type" },
@@ -426,7 +434,7 @@ describe("removedMessage", () => {
   });
 
   it("writes one removed clause in the singular", () => {
-    expect(removedMessage([{ kind: "breakdown", column: "type" }])).toBe(
+    expect(formatRemovedMessage([{ kind: "breakdown", column: "type" }])).toBe(
       "Removed an unsupported clause: breakdown by type.",
     );
   });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TimeAxis } from "../../src/charts/axes.ts";
 import { SummaryStep } from "@airway/contract/api/summary";
-import { axisTooltip, cellTooltip } from "../../src/charts/tooltip.ts";
+import { createAxisTooltip, createCellTooltip } from "../../src/charts/tooltip.ts";
 
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 const HOURS: TimeAxis = {
@@ -15,9 +15,9 @@ const ZONE = "America/New_York";
 /** Returns the fields of the tooltip point that ECharts passes for the heatmap cell with `value`. */
 const cell = (value: (string | number)[]) => ({ seriesIndex: 0, value });
 
-describe("cellTooltip", () => {
+describe("createCellTooltip", () => {
   it("shows the night, the hour, and the count", () => {
-    const html = cellTooltip(HOURS, [EVENTS], ZONE)(cell(["3", "2026-11-24", 2]));
+    const html = createCellTooltip(HOURS, [EVENTS], ZONE)(cell(["3", "2026-11-24", 2]));
 
     expect(html).toContain("Tue, Nov 24 → Wed, Nov 25");
     expect(html).toContain("3:00 AM");
@@ -26,13 +26,13 @@ describe("cellTooltip", () => {
 
   it("shows each date's year when the nights cover more than one calendar year", () => {
     const axis: TimeAxis = { ...HOURS, nights: [date("2026-12-30"), date("2026-12-31")] };
-    const html = cellTooltip(axis, [EVENTS], ZONE)(cell(["3", "2026-12-31", 2]));
+    const html = createCellTooltip(axis, [EVENTS], ZONE)(cell(["3", "2026-12-31", 2]));
 
     expect(html).toContain("Thu, Dec 31, 2026 → Fri, Jan 1, 2027");
   });
 
   it("escapes the unit", () => {
-    const html = cellTooltip(
+    const html = createCellTooltip(
       HOURS,
       [{ unit: "<img src=x>", decimals: 0 }],
       ZONE,
@@ -43,11 +43,11 @@ describe("cellTooltip", () => {
   });
 
   it("returns an empty string for a point that isn't a cell", () => {
-    expect(cellTooltip(HOURS, [EVENTS], ZONE)(cell([3]))).toBe("");
+    expect(createCellTooltip(HOURS, [EVENTS], ZONE)(cell([3]))).toBe("");
   });
 });
 
-describe("axisTooltip", () => {
+describe("createAxisTooltip", () => {
   const NIGHTS: TimeAxis = {
     kind: "night",
     step: SummaryStep.Night,
@@ -65,7 +65,12 @@ describe("axisTooltip", () => {
 
   it("skips a filled 0 and shows a returned 0", () => {
     const filled = { unit: EVENTS, filled: new Set([1]) };
-    const tooltip = axisTooltip(NIGHTS, [filled, { unit: EVENTS }, { unit: EVENTS }], [], ZONE);
+    const tooltip = createAxisTooltip(
+      NIGHTS,
+      [filled, { unit: EVENTS }, { unit: EVENTS }],
+      [],
+      ZONE,
+    );
     const html = tooltip([point(0, "Filled", 0), point(1, "Returned", 0), point(2, "Counted", 4)]);
 
     expect(html).not.toContain("Filled");

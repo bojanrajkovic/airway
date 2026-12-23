@@ -5,7 +5,7 @@ import { readRecords } from "@airway/edf/signals";
 import { describe, expect, it } from "vitest";
 import { WaveformSignal } from "../../src/waveform/model.ts";
 import { readRecording } from "../../src/waveform/recordings.ts";
-import { signalRuns, windowData } from "../../src/waveform/window.ts";
+import { buildSignalRuns, buildWindowData } from "../../src/waveform/window.ts";
 import { RECORDING_FILES, ROWS, RUNS, ZONE } from "../support/recordings.ts";
 
 // The first recording of the night that is at least 20 minutes long.
@@ -25,12 +25,12 @@ const window = (
   from: Temporal.Instant,
   minutes: number,
   buckets = 100,
-): ReturnType<typeof windowData> =>
-  windowData(RUNS, { from, to: from.add({ minutes }), buckets }, EVENTS);
+): ReturnType<typeof buildWindowData> =>
+  buildWindowData(RUNS, { from, to: from.add({ minutes }), buckets }, EVENTS);
 
 const byTime = (a: Temporal.Instant, b: Temporal.Instant): number => Temporal.Instant.compare(a, b);
 
-describe("signalRuns", () => {
+describe("buildSignalRuns", () => {
   it("throws an EdfFormatError for a file that lacks one of the viewer's signals", () => {
     const brp = RECORDING_FILES.find(({ kind }) => kind === FileKind.Brp);
     const recording = readRecording(FileKind.Brp, brp?.bytes ?? new Uint8Array());
@@ -42,13 +42,13 @@ describe("signalRuns", () => {
       },
     };
 
-    expect(() => signalRuns(withoutPressure, ZONE)).toThrow(
+    expect(() => buildSignalRuns(withoutPressure, ZONE)).toThrow(
       new EdfFormatError({ kind: "missing_signal", label: "Press.40ms" }),
     );
   });
 });
 
-describe("windowData", () => {
+describe("buildWindowData", () => {
   it("returns flow ranges and raw leak samples, both in L/min, for five minutes of one file", () => {
     const from = START.add({ minutes: 10 });
     const { signals } = window(from, 5);
@@ -122,7 +122,7 @@ describe("windowData", () => {
       ({ duration }) => duration !== null && duration.total("seconds") >= 4,
     );
     const from = event?.ts.add({ seconds: 2 }) ?? START;
-    const { events } = windowData(
+    const { events } = buildWindowData(
       RUNS,
       { from, to: from.add({ seconds: 1 }), buckets: 100 },
       EVENTS,

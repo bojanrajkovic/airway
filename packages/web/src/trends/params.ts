@@ -30,7 +30,7 @@ export function parseTrendsParams(params: {
 }
 
 /** Returns a weekly range over the 90 nights that end on `last`, the last imported night. */
-export function defaultRange(last: Temporal.PlainDate): SummaryRange {
+export function getDefaultRange(last: Temporal.PlainDate): SummaryRange {
   return { step: SummaryStep.Week, from: last.subtract({ days: DEFAULT_NIGHTS - 1 }), to: last };
 }
 

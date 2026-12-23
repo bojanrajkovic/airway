@@ -7,25 +7,25 @@ import { isTimeScale, type TimeAxis } from "./axes.ts";
  */
 export type ChartPick = { x: string | number; seriesIndex: number };
 
-/** Resolves to the fields of a series that `seriesPoints` reads. */
+/** Resolves to the fields of a series that `getSeriesPoints` reads. */
 type SeriesData = { type?: string; data?: unknown };
 
-const pointValue = (value: unknown): number | null => (typeof value === "number" ? value : null);
+const toPointValue = (value: unknown): number | null => (typeof value === "number" ? value : null);
 
 /**
  * Returns each line series' points that have a value, as `[x, y]` pairs. On a category axis, `x`
  * is the bucket's index. On an instant, wall, or date axis, it's the point's time in epoch
  * milliseconds. Returns an empty list for a heatmap series.
  */
-export function seriesPoints(series: SeriesData[], axis: TimeAxis): [number, number][][] {
+export function getSeriesPoints(series: SeriesData[], axis: TimeAxis): [number, number][][] {
   return series.map(({ type, data }) => {
     const values: unknown[] = type === "line" && Array.isArray(data) ? data : [];
 
     return values.flatMap((value, index): [number, number][] => {
       const [x, y] =
         isTimeScale(axis) && Array.isArray(value)
-          ? [pointValue(value[0]), pointValue(value[1])]
-          : [index, pointValue(value)];
+          ? [toPointValue(value[0]), toPointValue(value[1])]
+          : [index, toPointValue(value)];
 
       return x === null || y === null ? [] : [[x, y]];
     });
@@ -56,12 +56,12 @@ export function pickPoint(
   points: [number, number][][],
   at: [number, number],
 ): ChartPick | null {
-  const nearest = <T>(items: T[], distance: (item: T) => number): T | undefined =>
+  const findNearest = <T>(items: T[], distance: (item: T) => number): T | undefined =>
     items.reduce<T | undefined>(
       (best, item) => (best === undefined || distance(item) < distance(best) ? item : best),
       undefined,
     );
-  const x = nearest(
+  const x = findNearest(
     points.flat().map(([px]) => px),
     (px) => Math.abs(px - at[0]),
   );
@@ -73,7 +73,7 @@ export function pickPoint(
   const candidates = points.flatMap((line, seriesIndex) =>
     line.filter(([px]) => px === x).map(([, y]) => ({ seriesIndex, y })),
   );
-  const picked = nearest(candidates, ({ y }) => Math.abs(y - at[1]));
+  const picked = findNearest(candidates, ({ y }) => Math.abs(y - at[1]));
   const value = pickX(axis, x);
 
   return picked === undefined || value === undefined

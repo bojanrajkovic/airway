@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { WaveformPiece } from "../../src/waveform/model.ts";
-import { lanePoints } from "../../src/waveform/points.ts";
+import { toLanePoints } from "../../src/waveform/points.ts";
 
 const START = Temporal.Instant.from("2030-01-08T08:12:00Z");
 const X = START.epochMilliseconds;
 
-describe("lanePoints", () => {
+describe("toLanePoints", () => {
   it("returns one point per sample, `step` milliseconds apart", () => {
     const piece: WaveformPiece = { kind: "samples", start: START, step: 40, values: [1, 2, 3] };
 
-    expect(lanePoints([piece])).toStrictEqual([
+    expect(toLanePoints([piece])).toStrictEqual([
       [X, 1],
       [X + 40, 2],
       [X + 80, 3],
@@ -25,7 +25,7 @@ describe("lanePoints", () => {
       max: [14, 12],
     };
 
-    expect(lanePoints([piece])).toStrictEqual([
+    expect(toLanePoints([piece])).toStrictEqual([
       [X, -10],
       [X, 14],
       [X + 1000, -8],
@@ -40,7 +40,7 @@ describe("lanePoints", () => {
       { kind: "samples", start: later, step: 2000, values: [6] },
     ];
 
-    expect(lanePoints(pieces)).toStrictEqual([
+    expect(toLanePoints(pieces)).toStrictEqual([
       [X, 5],
       [later.epochMilliseconds, null],
       [later.epochMilliseconds, 6],
@@ -48,6 +48,6 @@ describe("lanePoints", () => {
   });
 
   it("returns an empty list for a signal without pieces", () => {
-    expect(lanePoints([])).toStrictEqual([]);
+    expect(toLanePoints([])).toStrictEqual([]);
   });
 });

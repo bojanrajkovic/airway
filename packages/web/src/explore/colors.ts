@@ -20,7 +20,7 @@ const UNLIKE_EVENTS = [0, 4, 5, 6, 7, 9];
  * returns a series color that no event type uses, so the line's color differs from every event
  * color. For any other breakdown, returns a series color by the group's rank.
  */
-export function lineColor(group: Group, breakdowns: ResultColumn[]): LineColor {
+export function getLineColor(group: Group, breakdowns: ResultColumn[]): LineColor {
   const [only] = group.breakdowns;
 
   if (breakdowns.length !== 1 || breakdowns[0]?.label !== "type" || typeof only !== "string") {
@@ -35,5 +35,5 @@ export function lineColor(group: Group, breakdowns: ResultColumn[]): LineColor {
 }
 
 /** Looks up `color` in the chart theme and returns its CSS color. */
-export const colorValue = (color: LineColor, theme: ChartTheme): string =>
+export const getColorValue = (color: LineColor, theme: ChartTheme): string =>
   color.kind === "event" ? theme.events[color.event] : (theme.series[color.index] ?? "");

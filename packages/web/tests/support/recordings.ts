@@ -4,7 +4,7 @@ import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { readRecording, type WaveformFileKind } from "../../src/waveform/recordings.ts";
-import { signalRuns, type SignalRun } from "../../src/waveform/window.ts";
+import { buildSignalRuns, type SignalRun } from "../../src/waveform/window.ts";
 
 /** The zone of the synthetic night's device clock. */
 export const ZONE = "America/Chicago";
@@ -42,7 +42,7 @@ export const RECORDING_FILES: RecordingFile[] = ROWS.files
 
 /** The runs of every signal in `RECORDING_FILES`, as `loadRecordings` returns them. */
 export const RUNS: SignalRun[] = RECORDING_FILES.flatMap(({ kind, bytes }) =>
-  signalRuns(readRecording(kind, bytes), ZONE),
+  buildSignalRuns(readRecording(kind, bytes), ZONE),
 );
 
 /** Returns the multipart form that `/recordings` sends for `files`. */

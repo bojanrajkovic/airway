@@ -25,24 +25,24 @@ import { FilterEditor } from "./FilterEditor.tsx";
 import { ClauseRow } from "./ClauseRow.tsx";
 import { HavingEditor } from "./HavingEditor.tsx";
 import {
-  autoStep,
-  orderChoices,
+  getAutoStep,
+  listOrderChoices,
   removeBreakdown,
   removeCalculation,
   setStep,
-  stepChoices,
+  listStepChoices,
   switchDataset,
   type StepChoice,
   type Switched,
 } from "./draft.ts";
 import {
-  calculationChip,
-  filterLabel,
-  havingLabel,
-  nightsText,
-  orderLabel,
-  rankText,
-  removedMessage,
+  formatCalculationChip,
+  formatFilterLabel,
+  formatHavingLabel,
+  formatNightCount,
+  formatOrderLabel,
+  formatRank,
+  formatRemovedMessage,
   STEP_LABELS,
   summarizeSpec,
 } from "./labels.ts";
@@ -52,7 +52,7 @@ import { OrderEditor } from "./OrderEditor.tsx";
 const WHOLE_NUMBER: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 
 /** Returns a choice's label in the Step select, such as `Auto` or `Week`. */
-const choiceLabel = (choice: StepChoice): string =>
+const formatChoiceLabel = (choice: StepChoice): string =>
   choice === "auto" ? "Auto" : choice === "none" ? "None (totals only)" : STEP_LABELS[choice];
 
 /**
@@ -109,12 +109,12 @@ export function Builder({
   const zone = useHomeZone();
   const [switched, setSwitched] = useState<Switched | null>(null);
   const [rangeReset, setRangeReset] = useState<Granularity | null>(null);
-  const choices: StepChoice[] = ["auto", "none", ...stepChoices(draft)];
+  const choices: StepChoice[] = ["auto", "none", ...listStepChoices(draft)];
   const notice =
     switched === null
       ? ""
       : [
-          switched.removed.length === 0 ? "" : removedMessage(switched.removed),
+          switched.removed.length === 0 ? "" : formatRemovedMessage(switched.removed),
           switched.resetStep === null
             ? ""
             : `Step changed to Auto because ${switched.spec.dataset} doesn’t have a ${STEP_LABELS[switched.resetStep]} step.`,
@@ -123,7 +123,7 @@ export function Builder({
           .join(" ");
   const onlyCount =
     draft.calculations.length === 1 && draft.calculations[0]?.op === CalculationOp.Count;
-  const rank = rankText(draft);
+  const rank = formatRank(draft);
   const [runRequests, setRunRequests] = useState(0);
   const run = useEffectEvent(onRun);
   const phone = useMediaQuery("(width < 640px)");
@@ -213,7 +213,7 @@ export function Builder({
           )}
         </BuilderRow>
         <ClauseRow
-          chips={draft.calculations.map((one) => calculationChip(draft, one))}
+          chips={draft.calculations.map((one) => formatCalculationChip(draft, one))}
           renderEditor={(index) => <CalculationEditor index={index} onChange={edit} spec={draft} />}
           label="Calculations"
           max={LIMITS.calculations}
@@ -228,7 +228,7 @@ export function Builder({
               })}
         />
         <ClauseRow
-          chips={draft.filters.map((one) => filterLabel(draft, one, zone))}
+          chips={draft.filters.map((one) => formatFilterLabel(draft, one, zone))}
           label="Filters"
           max={LIMITS.filters}
           noun="filter"
@@ -280,7 +280,7 @@ export function Builder({
         {/* A having keeps or drops a whole group, and a query without breakdowns has one group. */}
         {draft.breakdowns.length === 0 && draft.havings.length === 0 ? null : (
           <ClauseRow
-            chips={draft.havings.map((one) => havingLabel(draft, one, zone))}
+            chips={draft.havings.map((one) => formatHavingLabel(draft, one, zone))}
             label="Having"
             max={LIMITS.havings}
             noun="having"
@@ -294,8 +294,8 @@ export function Builder({
         {draft.breakdowns.length === 0 ? null : (
           <ClauseRow
             // The add button appears while a calculation or a breakdown has no order.
-            canAdd={orderChoices(draft, draft.orders.length).length > 0}
-            chips={draft.orders.map(orderLabel)}
+            canAdd={listOrderChoices(draft, draft.orders.length).length > 0}
+            chips={draft.orders.map(formatOrderLabel)}
             label="Order"
             max={LIMITS.calculations + LIMITS.breakdowns}
             noun="order"
@@ -350,14 +350,14 @@ export function Builder({
               >
                 {choices.map((choice) => (
                   <SelectItem id={choice} key={choice}>
-                    {choiceLabel(choice)}
+                    {formatChoiceLabel(choice)}
                   </SelectItem>
                 ))}
               </Select>
               {draft.granularity === "auto" ? (
                 <span className={styles.hint}>
-                  Auto picks {STEP_LABELS[autoStep(draft)]} for{" "}
-                  {nightsText(nightCount(draft.nights))}
+                  Auto picks {STEP_LABELS[getAutoStep(draft)]} for{" "}
+                  {formatNightCount(nightCount(draft.nights))}
                 </span>
               ) : null}
             </>

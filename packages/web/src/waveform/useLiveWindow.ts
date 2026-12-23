@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { sameRange, type TimeRange } from "./extent.ts";
+import { isSameRange, type TimeRange } from "./extent.ts";
 import { settleWindow } from "./moveWindow.ts";
 
 // The hook reports a moved window after the window has stopped changing for this long. A zoom or
@@ -46,7 +46,7 @@ export function useLiveWindow(
     [],
   );
 
-  const showsMoved = moved !== null && (moved.base === null || sameRange(moved.base, range));
+  const showsMoved = moved !== null && (moved.base === null || isSameRange(moved.base, range));
 
   return [
     showsMoved ? moved.window : range,

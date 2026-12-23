@@ -4,9 +4,9 @@ import { useId } from "react";
 import { formatNumber } from "../lib/format.ts";
 import { ResultsSection } from "../ui/ResultsSection.tsx";
 import { ResultTable } from "../ui/ResultTable.tsx";
-import { tableChart } from "../ui/tableChart.ts";
+import { buildTableChart } from "../ui/tableChart.ts";
 import { TableCharts } from "../ui/TableCharts.tsx";
-import { sqlColumns } from "./sqlResult.ts";
+import { buildSqlColumns } from "./sqlResult.ts";
 
 /** Resolves to a SQL statement's result and when the statement ran. */
 type SqlResultsProps = { result: SqlResult; ranAt: Temporal.Instant };
@@ -15,15 +15,15 @@ type SqlResultsProps = { result: SqlResult; ranAt: Temporal.Instant };
  * Renders a SQL statement's result in a `ResultsSection`:
  *
  * - a header line that says when the statement ran and how many rows it returned;
- * - one line chart for each of the first ten number columns, when `tableChart` finds a time column
- *   to chart them over;
+ * - one line chart for each of the first ten number columns, when `buildTableChart` finds a time
+ *   column to chart them over;
  * - a banner when the server truncated the result;
  * - the table, with values in stored units.
  */
 export function SqlResults({ result, ranAt }: SqlResultsProps): React.JSX.Element {
   const tableId = useId();
-  const columns = sqlColumns(result);
-  const chart = tableChart(columns, result.rows);
+  const columns = buildSqlColumns(result);
+  const chart = buildTableChart(columns, result.rows);
   const limit = formatNumber(WEB_ROW_LIMIT, 0);
 
   return (

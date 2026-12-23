@@ -1,6 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Button } from "../ui/aria/Button.tsx";
-import { errorText } from "./queries.ts";
+import { formatErrorText } from "./queries.ts";
 import styles from "./RunState.module.css";
 
 /**
@@ -46,7 +46,7 @@ export function RunState<Data>({
       <div className={styles.error} role="alert">
         <h2 className={styles.title}>Couldn’t run the {noun}</h2>
         <p className={styles.message}>The server sent this error:</p>
-        <pre className={styles.detail}>{errorText(run.error)}</pre>
+        <pre className={styles.detail}>{formatErrorText(run.error)}</pre>
         {again}
       </div>
     );
@@ -58,7 +58,7 @@ export function RunState<Data>({
         <div className={styles.again} role="alert">
           <p className={styles.message}>
             <strong>Couldn’t run the {noun} again.</strong>{" "}
-            <span className={styles.reason}>{errorText(run.error)}</span>
+            <span className={styles.reason}>{formatErrorText(run.error)}</span>
           </p>
           {again}
         </div>

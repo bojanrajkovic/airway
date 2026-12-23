@@ -9,7 +9,7 @@ import { CopyMessage } from "../ui/CopyMessage.tsx";
 import pageStyles from "./ExplorerPage.module.css";
 import { ExplorerLayout } from "./ExplorerLayout.tsx";
 import { HistoryPanel } from "./HistoryPanel.tsx";
-import { sqlRunOptions } from "./queries.ts";
+import { buildSqlRunOptions } from "./queries.ts";
 import { RunActions } from "./RunActions.tsx";
 import { RunState } from "./RunState.tsx";
 import { SqlResults } from "./SqlResults.tsx";
@@ -50,12 +50,12 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
   // Runs the link's statement, or reads its cached result. The query is disabled on a page without
   // a statement.
   const applied = useQuery(
-    { ...sqlRunOptions(api, statement ?? ""), enabled: statement !== null },
+    { ...buildSqlRunOptions(api, statement ?? ""), enabled: statement !== null },
     api.queryClient,
   );
   // `sql.run` returns the statement's short link, so Run calls `sql.run` first and then opens the
   // link.
-  const next = useLinkRun(sqlRunOptions);
+  const next = useLinkRun(buildSqlRunOptions);
   const opening = next.status.kind === "running";
   const running = opening || applied.isFetching;
   // After a failed run, `applied.data` is still the result on screen, so "Copy short link" still

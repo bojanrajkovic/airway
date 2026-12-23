@@ -244,8 +244,8 @@ it("sets the points for another window's signals without building the lanes agai
     "Flow limitation · every 2 s",
   ]);
   expect(grid).toHaveLength(5);
-  // The chart merges the option from `signalsOption` and then the option from `timeOption`.
-  // ECharts redraws once, during the last call.
+  // The chart merges the option from `buildSignalsOption` and then the option from
+  // `buildTimeOption`. ECharts redraws once, during the last call.
   expect(
     setOption.mock.calls.map(([option, settings]) => [Object.keys(option), settings]),
   ).toStrictEqual([

@@ -1,4 +1,4 @@
-import { httpStatus } from "../api/errors.ts";
+import { getHttpStatus } from "../api/errors.ts";
 
 /** Resolves to the fields that each kind of page error has, keyed by kind. */
 type PageErrorFields = {
@@ -40,7 +40,7 @@ const PANEL_TEXT: { [K in PageErrorKind]: (error: PageError<K>) => PanelText } =
 };
 
 /** Returns the title and message that the panel for `error` shows. */
-export function panelText<K extends PageErrorKind>(error: PageError<K>): PanelText {
+export function getPanelText<K extends PageErrorKind>(error: PageError<K>): PanelText {
   return PANEL_TEXT[error.kind](error);
 }
 
@@ -49,7 +49,7 @@ export function panelText<K extends PageErrorKind>(error: PageError<K>): PanelTe
  * becomes `no-access`, and anything else becomes a `failure` with the error's text.
  */
 export function toPageError(error: unknown): PageError<"no-access" | "failure"> {
-  return httpStatus(error) === 403
+  return getHttpStatus(error) === 403
     ? { kind: "no-access" }
     : { kind: "failure", detail: describe(error) };
 }

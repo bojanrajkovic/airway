@@ -36,7 +36,7 @@ export type RangeError =
  * skipped hour of the spring clock change. For a time in the repeated hour of the autumn change,
  * returns the first occurrence.
  */
-function wallInstant(
+function placeWallTime(
   date: Temporal.PlainDate,
   time: Temporal.PlainTime,
   zone: string,
@@ -79,7 +79,7 @@ export function placeTime(
       ? night
       : night.add({ days: 1 });
 
-  return wallInstant(date, time, zone);
+  return placeWallTime(date, time, zone);
 }
 
 /** Resolves to a note's nights and the clock times of its time range. */

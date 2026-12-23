@@ -3,17 +3,17 @@ import { NoteCategory } from "@airway/contract/notes/values";
 import { expect, it } from "vitest";
 import { createApi } from "../../src/api/trpc.ts";
 import { invalidateNoteLists } from "../../src/notes/mutations.ts";
-import { notesQueries } from "../../src/notes/queries.ts";
-import { trendsQueries } from "../../src/trends/queries.ts";
+import { createNotesQueries } from "../../src/notes/queries.ts";
+import { createTrendsQueries } from "../../src/trends/queries.ts";
 
 it("invalidates the notes list for every filter and the trends page's notes", async () => {
   const api = createApi(() => {
     throw new Error("No query is active, so invalidating the queries shouldn't fetch.");
   });
   const keys = [
-    notesQueries(api.trpc).list(undefined).queryKey,
-    notesQueries(api.trpc).list(NoteCategory.Illness).queryKey,
-    trendsQueries(
+    createNotesQueries(api.trpc).list(undefined).queryKey,
+    createNotesQueries(api.trpc).list(NoteCategory.Illness).queryKey,
+    createTrendsQueries(
       api.trpc,
       {
         step: SummaryStep.Week,

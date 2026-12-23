@@ -14,7 +14,7 @@ const METRICS = new Map(
 );
 
 /** Returns the `nights` metric called `name`. Throws when `name` isn't a metric in the registry. */
-export function nightsMetric(name: string): NightsMetric {
+export function getNightsMetric(name: string): NightsMetric {
   const metric = METRICS.get(name);
 
   if (metric === undefined) {
@@ -41,31 +41,31 @@ type TherapyTile =
 
 /** Lists the therapy tiles in the order the trends page shows them. */
 export const THERAPY_TILES: TherapyTile[] = [
-  { kind: "line", title: "Usage", metric: nightsMetric("usage") },
-  { kind: "line", title: "AHI", metric: nightsMetric("ahi") },
+  { kind: "line", title: "Usage", metric: getNightsMetric("usage") },
+  { kind: "line", title: "AHI", metric: getNightsMetric("ahi") },
   {
     kind: "percentile",
     title: "Leak P95",
-    metric: nightsMetric("leak_p95"),
+    metric: getNightsMetric("leak_p95"),
     signal: PercentileSignal.Leak,
     fitAxis: false,
   },
   {
     kind: "percentile",
     title: "Pressure P95",
-    metric: nightsMetric("mask_pressure_p95"),
+    metric: getNightsMetric("mask_pressure_p95"),
     signal: PercentileSignal.MaskPressure,
     fitAxis: true,
   },
   {
     kind: "line",
     title: "Sessions per night",
-    metric: nightsMetric("sessions"),
+    metric: getNightsMetric("sessions"),
   },
   {
     kind: "line",
     title: "Longest unbroken stretch",
-    metric: nightsMetric("longest_stretch"),
+    metric: getNightsMetric("longest_stretch"),
   },
 ];
 
@@ -74,7 +74,7 @@ export const THERAPY_TILES: TherapyTile[] = [
  * `column` over the `nights` dataset, by night, across `range`. Each bucket contains one night, so
  * the mean equals that night's value.
  */
-export function tileSpec(column: string, range: NightRange): QuerySpec {
+export function buildTileSpec(column: string, range: NightRange): QuerySpec {
   return {
     v: 1,
     dataset: "nights",

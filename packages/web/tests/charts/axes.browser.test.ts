@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { SummaryStep } from "@airway/contract/api/summary";
 import {
-  axisOption,
-  axisTitle,
-  clockChangeLines,
-  clockChanges,
+  buildAxisOption,
+  formatAxisTitle,
+  findClockChangeLines,
+  findClockChanges,
   hasClockChange,
-  instantTicks,
-  zonelessX,
+  pickInstantTicks,
+  toZonelessX,
   type TimeAxis,
 } from "../../src/charts/axes.ts";
 import { formatInstant } from "../../src/lib/format.ts";
@@ -16,14 +16,16 @@ const at = (iso: string): Temporal.Instant => Temporal.Instant.from(iso);
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 const wall = (iso: string): Temporal.PlainDateTime => Temporal.PlainDateTime.from(iso);
 
-/** Returns the label of each tick that `instantTicks` places between `from` and `to`. */
+/** Returns the label of each tick that `pickInstantTicks` returns between `from` and `to`. */
 function labels(from: string, to: string, zone: string, maxTicks: number): string[] {
-  return instantTicks(at(from), at(to), zone, maxTicks).map((tick) => formatInstant(tick, zone));
+  return pickInstantTicks(at(from), at(to), zone, maxTicks).map((tick) =>
+    formatInstant(tick, zone),
+  );
 }
 
-// The browser test project runs in Asia/Tokyo, so these tests fail if `instantTicks` uses the
+// The browser test project runs in Asia/Tokyo, so these tests fail if `pickInstantTicks` uses the
 // device's zone.
-describe("instantTicks", () => {
+describe("pickInstantTicks", () => {
   it("shows 1:00 AM twice with different abbreviations on the fall-back night", () => {
     expect(labels("2026-11-01T04:00Z", "2026-11-01T09:00Z", "America/New_York", 6)).toEqual([
       "12:00 AM EDT",
@@ -88,7 +90,12 @@ describe("instantTicks", () => {
   });
 
   it("places ticks on whole hours in a zone with a half-hour offset", () => {
-    const ticks = instantTicks(at("2026-11-24T15:10Z"), at("2026-11-24T18:40Z"), "Asia/Kolkata", 6);
+    const ticks = pickInstantTicks(
+      at("2026-11-24T15:10Z"),
+      at("2026-11-24T18:40Z"),
+      "Asia/Kolkata",
+      6,
+    );
 
     expect(
       ticks.map((tick) => tick.toZonedDateTimeISO("Asia/Kolkata").toPlainTime().toString()),
@@ -110,7 +117,7 @@ describe("instantTicks", () => {
   });
 
   it("places ticks at every fourteenth midnight across eleven weeks", () => {
-    const ticks = instantTicks(
+    const ticks = pickInstantTicks(
       at("2026-09-07T04:00Z"),
       at("2026-11-23T05:00Z"),
       "America/New_York",
@@ -130,10 +137,10 @@ describe("instantTicks", () => {
   });
 });
 
-describe("axisOption", () => {
+describe("buildAxisOption", () => {
   /** Returns the label of each tick on an instant axis from `from` to `to` in New York. */
   function tickLabels(from: string, to: string): string[] {
-    const option = axisOption(
+    const option = buildAxisOption(
       { kind: "instant", from: at(from), to: at(to) },
       "America/New_York",
       6,
@@ -166,7 +173,7 @@ describe("axisOption", () => {
 
   /** Returns the label of each tick on `axis`, with at most six ticks and New York as the home zone. */
   function labelsOf(axis: TimeAxis): string[] {
-    const option = axisOption(axis, "America/New_York", 6);
+    const option = buildAxisOption(axis, "America/New_York", 6);
 
     return option.type === "time"
       ? option.axisLabel.customValues.map((value) => option.axisLabel.formatter(value))
@@ -291,9 +298,9 @@ describe("hasClockChange", () => {
   );
 });
 
-describe("clockChanges", () => {
+describe("findClockChanges", () => {
   const changes = (from: string, to: string): string[] =>
-    clockChanges(at(from), at(to), "America/New_York").map(String);
+    findClockChanges(at(from), at(to), "America/New_York").map(String);
 
   it("returns the instant when clocks fall back", () => {
     expect(changes("2026-11-01T04:00Z", "2026-11-01T09:00Z")).toEqual(["2026-11-01T06:00:00Z"]);
@@ -311,10 +318,10 @@ describe("clockChanges", () => {
   });
 });
 
-describe("clockChangeLines", () => {
+describe("findClockChangeLines", () => {
   const zone = "America/New_York";
   const lines = (axis: TimeAxis): number[] =>
-    clockChangeLines(axis, axisOption(axis, zone, 6), zone);
+    findClockChangeLines(axis, buildAxisOption(axis, zone, 6), zone);
   const fallBack = at("2026-11-01T06:00Z").epochMilliseconds;
 
   it("returns the clock change on an instant axis whose ticks are times of day", () => {
@@ -330,7 +337,7 @@ describe("clockChangeLines", () => {
   });
 
   // The axis runs from noon on Mar 7 to noon on Mar 10, and clocks spring forward on Mar 8. A
-  // 12-hour step would produce seven ticks, and the limit is six. `instantTicks` uses a one-day
+  // 12-hour step would produce seven ticks, and the limit is six. `pickInstantTicks` uses a one-day
   // step instead, so every tick is at midnight.
   it("returns no lines on a three-day instant axis whose ticks are all at midnight", () => {
     expect(
@@ -355,38 +362,40 @@ describe("clockChangeLines", () => {
   });
 });
 
-describe("axisTitle", () => {
+describe("formatAxisTitle", () => {
   const instantAxis = (from: string, to: string) =>
     ({ kind: "instant", from: at(from), to: at(to) }) as const;
 
   it("shows the plain time on a night without a clock change", () => {
     const axis = instantAxis("2026-11-24T02:00Z", "2026-11-24T12:00Z");
 
-    expect(axisTitle(axis, at("2026-11-24T08:00Z").epochMilliseconds, "America/New_York")).toBe(
-      "3:00 AM",
-    );
+    expect(
+      formatAxisTitle(axis, at("2026-11-24T08:00Z").epochMilliseconds, "America/New_York"),
+    ).toBe("3:00 AM");
   });
 
   it("shows the zone's abbreviation on the fall-back night", () => {
     const axis = instantAxis("2026-11-01T04:00Z", "2026-11-01T09:00Z");
 
-    expect(axisTitle(axis, at("2026-11-01T06:00Z").epochMilliseconds, "America/New_York")).toBe(
-      "1:00 AM EST",
-    );
+    expect(
+      formatAxisTitle(axis, at("2026-11-01T06:00Z").epochMilliseconds, "America/New_York"),
+    ).toBe("1:00 AM EST");
   });
 
   it("shows the date before the time on an axis that covers more than one night", () => {
     const axis = instantAxis("2026-11-23T17:00Z", "2026-11-25T17:00Z");
 
-    expect(axisTitle(axis, at("2026-11-24T08:00Z").epochMilliseconds, "America/New_York")).toBe(
-      "Nov 24, 3:00 AM",
-    );
+    expect(
+      formatAxisTitle(axis, at("2026-11-24T08:00Z").epochMilliseconds, "America/New_York"),
+    ).toBe("Nov 24, 3:00 AM");
   });
 
   it("shows a point on a date axis as its date", () => {
     const axis: TimeAxis = { kind: "date", from: date("2026-11-24"), to: date("2026-11-30") };
 
-    expect(axisTitle(axis, zonelessX(date("2026-11-25")), "America/New_York")).toBe("Nov 25");
+    expect(formatAxisTitle(axis, toZonelessX(date("2026-11-25")), "America/New_York")).toBe(
+      "Nov 25",
+    );
   });
 
   it("shows a point on a wall axis as its date and wall time", () => {
@@ -396,7 +405,7 @@ describe("axisTitle", () => {
       to: wall("2026-03-08T04:00"),
     };
 
-    expect(axisTitle(axis, zonelessX(wall("2026-03-08T02:30")), "America/New_York")).toBe(
+    expect(formatAxisTitle(axis, toZonelessX(wall("2026-03-08T02:30")), "America/New_York")).toBe(
       "Mar 8, 2:30 AM",
     );
   });
@@ -404,7 +413,7 @@ describe("axisTitle", () => {
   it("shows a week bucket as its first and last nights", () => {
     const axis: TimeAxis = { kind: "night", step: SummaryStep.Week, buckets: [] };
 
-    expect(axisTitle(axis, "2026-11-23", "America/New_York")).toBe("Nov 23 – 29");
+    expect(formatAxisTitle(axis, "2026-11-23", "America/New_York")).toBe("Nov 23 – 29");
   });
 
   it("shows a night bucket as its two dates", () => {
@@ -414,21 +423,25 @@ describe("axisTitle", () => {
       buckets: [date("2026-11-23"), date("2026-11-24")],
     };
 
-    expect(axisTitle(axis, "2026-11-24", "America/New_York")).toBe("Tue, Nov 24 → Wed, Nov 25");
+    expect(formatAxisTitle(axis, "2026-11-24", "America/New_York")).toBe(
+      "Tue, Nov 24 → Wed, Nov 25",
+    );
   });
 
   it("shows the year before the time on an instant axis that covers New Year in the home zone", () => {
     const axis = instantAxis("2026-12-31T17:00Z", "2027-01-01T17:00Z");
 
-    expect(axisTitle(axis, at("2027-01-01T08:00Z").epochMilliseconds, "America/New_York")).toBe(
-      "Jan 1, 2027, 3:00 AM",
-    );
+    expect(
+      formatAxisTitle(axis, at("2027-01-01T08:00Z").epochMilliseconds, "America/New_York"),
+    ).toBe("Jan 1, 2027, 3:00 AM");
   });
 
   it("shows the year of a point on a date axis that covers two years", () => {
     const axis: TimeAxis = { kind: "date", from: date("2026-12-29"), to: date("2027-01-03") };
 
-    expect(axisTitle(axis, zonelessX(date("2027-01-01")), "America/New_York")).toBe("Jan 1, 2027");
+    expect(formatAxisTitle(axis, toZonelessX(date("2027-01-01")), "America/New_York")).toBe(
+      "Jan 1, 2027",
+    );
   });
 
   it("shows the year of a point on a wall axis that covers two years", () => {
@@ -438,7 +451,7 @@ describe("axisTitle", () => {
       to: wall("2027-01-01T04:00"),
     };
 
-    expect(axisTitle(axis, zonelessX(wall("2027-01-01T02:30")), "America/New_York")).toBe(
+    expect(formatAxisTitle(axis, toZonelessX(wall("2027-01-01T02:30")), "America/New_York")).toBe(
       "Jan 1, 2027, 2:30 AM",
     );
   });
@@ -450,7 +463,7 @@ describe("axisTitle", () => {
       buckets: [date("2026-12-30"), date("2026-12-31"), date("2027-01-01")],
     };
 
-    expect(axisTitle(axis, "2026-12-31", "America/New_York")).toBe(
+    expect(formatAxisTitle(axis, "2026-12-31", "America/New_York")).toBe(
       "Thu, Dec 31, 2026 → Fri, Jan 1, 2027",
     );
   });
@@ -463,7 +476,9 @@ describe("axisTitle", () => {
       buckets: [date("2026-12-21"), date("2026-12-28")],
     };
 
-    expect(axisTitle(axis, "2026-12-21", "America/New_York")).toBe("Dec 21 – 27, 2026");
-    expect(axisTitle(axis, "2026-12-28", "America/New_York")).toBe("Dec 28, 2026 – Jan 3, 2027");
+    expect(formatAxisTitle(axis, "2026-12-21", "America/New_York")).toBe("Dec 21 – 27, 2026");
+    expect(formatAxisTitle(axis, "2026-12-28", "America/New_York")).toBe(
+      "Dec 28, 2026 – Jan 3, 2027",
+    );
   });
 });

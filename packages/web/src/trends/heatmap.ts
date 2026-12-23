@@ -2,9 +2,9 @@ import type { QueryResult } from "@airway/contract/api/query";
 import { EventType } from "@airway/contract/derived/values";
 import type { NightRange } from "@airway/contract/api/summary";
 import type { HeatmapEvents } from "@airway/contract/query/heatmap";
-import { hourLabel } from "../charts/axes.ts";
+import { formatHourLabel } from "../charts/axes.ts";
 import type { HeatmapRamp } from "../charts/theme.ts";
-import { shortNightLabel } from "../lib/format.ts";
+import { formatShortNightLabel } from "../lib/format.ts";
 
 /** Lists the event-type picker's choices in the picker's order. */
 export const HEATMAP_CHOICES: HeatmapEvents[] = [
@@ -44,7 +44,7 @@ const MAX_NIGHTS = 365;
  * itself, or the latest 365 nights of a longer range, so the builder's result always includes
  * every row of those nights.
  */
-export function heatmapRange(range: NightRange): NightRange {
+export function getHeatmapRange(range: NightRange): NightRange {
   const from = range.to.subtract({ days: MAX_NIGHTS - 1 });
 
   return Temporal.PlainDate.compare(from, range.from) > 0 ? { from, to: range.to } : range;
@@ -56,7 +56,7 @@ const NOON = 12;
 // The heatmap always shows 21:00 (position 9) through 08:00 (position 20), the hours of a usual night.
 const FIRST_POSITION = 9;
 const LAST_POSITION = 20;
-const position = (hour: number): number => (hour + NOON) % HOURS_PER_DAY;
+const getPosition = (hour: number): number => (hour + NOON) % HOURS_PER_DAY;
 
 /**
  * Resolves to one heatmap cell: the hour and the night as category values, the count, and the
@@ -88,7 +88,7 @@ type HeatmapGrid = {
  * its row blank. The columns run from 21:00 to 08:00 and widen to include every hour that has
  * events.
  */
-export function heatmapCells(
+export function buildHeatmapCells(
   result: QueryResult,
   importedNights: Temporal.PlainDate[],
 ): HeatmapGrid {
@@ -110,7 +110,7 @@ export function heatmapCells(
     }
   }
 
-  const positions = [...totals.keys()].map(position);
+  const positions = [...totals.keys()].map(getPosition);
   const first = Math.min(FIRST_POSITION, ...positions);
   const last = Math.max(LAST_POSITION, ...positions);
   const hours = Array.from(
@@ -156,9 +156,9 @@ export function heatmapCells(
  * of night, one row per night, Sep 7 to Dec 1. The peak hour is 03:00. Nights with no data are
  * blank." The sentence includes the events, the range, and the peak hour.
  */
-export function heatmapDescription(label: string, { range, peak }: HeatmapGrid): string {
-  const nights = `${shortNightLabel(range.from)} to ${shortNightLabel(range.to)}`;
-  const peakText = peak === null ? "No events." : `The peak hour is ${hourLabel(peak)}.`;
+export function describeHeatmap(label: string, { range, peak }: HeatmapGrid): string {
+  const nights = `${formatShortNightLabel(range.from)} to ${formatShortNightLabel(range.to)}`;
+  const peakText = peak === null ? "No events." : `The peak hour is ${formatHourLabel(peak)}.`;
 
   return `${label} per hour of night, one row per night, ${nights}. ${peakText} Nights with no data are blank.`;
 }
