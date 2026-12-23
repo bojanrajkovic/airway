@@ -4,7 +4,7 @@ This page covers deploying and running airway, the rebuild command, and runbooks
 
 ## Deploy checklist
 
-airway runs as one container from the published image, which is built only for `linux/amd64`. Before you deploy airway, set up:
+airway runs as one container from the published image, which is built for `linux/amd64` and `linux/arm64`. Before you deploy airway, set up:
 
 - **Postgres 19**, and a `DATABASE_URL` for a user that can create schemas. airway creates the `notes`, `drizzle`, `card`, and `derived` schemas itself. Back up `notes` and `card`, because airway can't rebuild either one. Connect airway to Postgres directly, not through a connection pooler ([Connection poolers](query.md#connection-poolers)).
 - **A standby**, if you want one to answer queries. Set `DATABASE_READ_URL` to its URL. A standby that lags behind the primary can briefly return data from before the latest import. Until the standby has the `derived` tables, `/readyz` returns 503 with [`derived_unreadable`](#fix-unreadable-derived-tables).

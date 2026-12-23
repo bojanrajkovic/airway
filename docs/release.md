@@ -24,7 +24,7 @@ The GitHub releases serve as the changelog, in place of a `CHANGELOG.md` file.
 
 ## Publishing
 
-The tag starts `.github/workflows/publish.yml`. It builds the image once with the build cache disabled, so every layer in the release image comes from this build. It runs the image tests and the Grype scan on that build, then pushes it to `ghcr.io/bojanrajkovic/airway:<version>` and attaches signed [build provenance](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations). It's the only job with write access to packages. Only releases are published.
+The tag starts `.github/workflows/publish.yml`. It builds the image for `linux/amd64` and `linux/arm64`, on native runners, because emulation is much slower and can't run the image tests reliably. Each build runs once with the build cache disabled, so every layer in the release image comes from this run. The workflow runs the image tests and the Grype scan on each build, then pushes the build as `<version>-<arch>`. Once both builds pass, the workflow combines them into one multi-platform image, `ghcr.io/bojanrajkovic/airway:<version>`, and attaches signed [build provenance](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations). Only `<version>` has provenance, so deploy that tag rather than a per-architecture one. Publish's jobs are the only ones with write access to packages. Only releases are published.
 
 The first publish creates the package as private. Make it public once, in the package's settings on GitHub, so it can be pulled without credentials.
 
