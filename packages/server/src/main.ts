@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { loadConfig } from "./config.ts";
+import { parseConfig } from "./config.ts";
 import { startPiscina } from "./ingest/workers/threads.ts";
 import { runRebuild, Server, type Paths } from "./runtime/bootstrap.ts";
 import { parseCommand, USAGE } from "./runtime/command.ts";
@@ -14,7 +14,7 @@ if (command.kind === "unknown_command") {
   process.exit(2);
 }
 
-const loaded = loadConfig();
+const loaded = parseConfig(process.env);
 
 if (loaded.kind === "invalid") {
   process.stderr.write(

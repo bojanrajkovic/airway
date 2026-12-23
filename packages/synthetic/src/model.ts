@@ -19,7 +19,7 @@ import {
   type MachineEventType,
   type WeightedRanges,
 } from "./patients.ts";
-import { EDGE_CASES, edgeCaseNames, edgeCaseSeed, type EdgeCaseName } from "./cases.ts";
+import { EDGE_CASES, edgeCaseNames, type EdgeCaseName } from "./cases.ts";
 
 export type SyntheticOptions = {
   seed: number;
@@ -200,6 +200,17 @@ function roundToStep(file: EdfFileType): (label: string, value: number) => numbe
 
 const snapPld = roundToStep(AIRSENSE.pld);
 const snapStr = roundToStep(AIRSENSE.str);
+
+/** Returns a case's seed, which mixes the model's seed with the case's name. */
+function edgeCaseSeed(seed: number, name: EdgeCaseName): number {
+  let hash = seed;
+
+  for (let i = 0; i < name.length; i += 1) {
+    hash = (Math.imul(hash, 31) + name.charCodeAt(i)) >>> 0;
+  }
+
+  return hash;
+}
 
 /**
  * Generates `nights` random nights from `seed`, then appends the nights of each edge case in
