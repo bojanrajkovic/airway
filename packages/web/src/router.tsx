@@ -289,6 +289,9 @@ const editNoteRoute = createRoute({
   getParentRoute: () => notesRoute,
   path: "$id/edit",
   beforeLoad: getNoteIdContext,
+  // Remounts the page when the note ID changes, because the page and the form store the note that
+  // they opened with in React state.
+  remountDeps: ({ params }) => params,
   loader: async ({ context: { api, noteId } }): Promise<void> => {
     if ((await loadNote(api, noteId)).deletedAt !== null) {
       // oxlint-disable-next-line typescript/only-throw-error -- the router catches this object

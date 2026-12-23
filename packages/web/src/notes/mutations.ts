@@ -1,5 +1,6 @@
 import type { Note } from "@airway/contract/api/procedures";
 import { useMutation } from "@tanstack/react-query";
+import { getHttpStatus } from "../api/errors.ts";
 import type { Api } from "../api/trpc.ts";
 import { toastQueue } from "../ui/aria/Toast.tsx";
 import { createNotesQueries } from "./queries.ts";
@@ -45,13 +46,26 @@ function toastError(action: string, error: { message: string }): void {
   );
 }
 
-/** Returns a mutation that calls `notes.update` and then stores the edited note. */
+/**
+ * Returns a mutation that calls `notes.update` and then stores the edited note. When the server
+ * rejects the save with `CONFLICT`, the mutation fetches the note again before the page's `onError`
+ * runs, so `onError` can read the other person's version from the cache. If that fetch fails, the
+ * cached note doesn't change.
+ */
 // oxlint-disable-next-line typescript/explicit-function-return-type -- tRPC infers the mutation's types
 export function useUpdateNote(api: Api) {
   return useMutation(
     api.trpc.notes.update.mutationOptions({
       onSuccess: (note) => {
         storeNote(api, note);
+      },
+      onError: async (error, { id }) => {
+        if (getHttpStatus(error) === 409) {
+          // `staleTime: 0` forces a fetch, because the cached note is out of date.
+          await api.queryClient
+            .query({ ...createNotesQueries(api.trpc).note(id), staleTime: 0 })
+            .catch(() => undefined);
+        }
       },
     }),
   );

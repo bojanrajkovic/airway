@@ -1,7 +1,9 @@
+import type { Note } from "@airway/contract/api/procedures";
 import type { AppStatus } from "@airway/contract/api/status";
 import { RuleSet } from "@airway/contract/profile";
 import { SummaryStep, type SummaryRange } from "@airway/contract/api/summary";
 import { EventType } from "@airway/contract/derived/values";
+import type { UpdateNote } from "@airway/contract/notes/inputs";
 import { NoteCategory } from "@airway/contract/notes/values";
 import { transformer } from "@airway/contract/transformer";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -419,10 +421,20 @@ async function renderEdit(fetch: typeof globalThis.fetch) {
     ILLNESS_NOTE,
   );
 
-  return await renderAt("/notes/6/edit", api);
+  return { ...(await renderAt("/notes/6/edit", api)), api };
 }
 
-it("sends only the id and the category when the category is the only change", async () => {
+/** Returns the parsed body of each `notes.update` request that `fetch` received, in order. */
+function listUpdates(fetch: ReturnType<typeof batchFetch>): unknown[] {
+  return fetch.mock.calls
+    .filter(([input]) => typeof input === "string" && input.includes("notes.update"))
+    .map(([, init]): unknown => JSON.parse(typeof init?.body === "string" ? init.body : ""));
+}
+
+/** Returns the body of a request that calls one procedure with `input`. */
+const batchOf = (input: UpdateNote): unknown => ({ "0": transformer.serialize(input) });
+
+it("sends only the ID, loadedUpdatedAt, and the category when only the category changed", async () => {
   const fetch = batchFetch({
     "notes.update": { ...ILLNESS_NOTE, category: NoteCategory.Equipment },
     "notes.list": NOTES,
@@ -434,14 +446,91 @@ it("sends only the id and the category when the category is the only change", as
   await screen.getByRole("button", { name: "Save note" }).click();
 
   await expect.poll(() => router.state.location.pathname).toBe("/notes/6");
-  const [, init] =
-    fetch.mock.calls.find(
-      ([input]) => typeof input === "string" && input.includes("notes.update"),
-    ) ?? [];
-  const body = typeof init?.body === "string" ? init.body : "";
-  const payload: unknown = JSON.parse(body);
-  // superjson writes plain values under `json`, and the batch numbers each call.
-  expect(payload).toEqual({ "0": { json: { id: 6, category: NoteCategory.Equipment } } });
+  expect(listUpdates(fetch)).toEqual([
+    batchOf({ id: 6, loadedUpdatedAt: null, category: NoteCategory.Equipment }),
+  ]);
+});
+
+// Contains the note after Sam changed its category and body.
+const SAMS_EDIT: Note = {
+  ...ILLNESS_NOTE,
+  category: NoteCategory.Other,
+  body: "Sam's text.",
+  updatedAt: Temporal.Instant.from("2026-11-13T15:00:00.123456Z"),
+  updatedByEmail: "sam@example.com",
+  updatedByName: "Sam",
+};
+const CONFLICT = { procedure: "notes.update", code: "CONFLICT", httpStatus: 409 };
+
+it("keeps the typed body after a conflict, and sends the stored updatedAt with the next save", async () => {
+  const fetch = batchFetch({
+    "notes.get": SAMS_EDIT,
+    "notes.update": { ...SAMS_EDIT, body: "Edited." },
+    "notes.list": NOTES,
+  });
+  fetch.mockImplementationOnce(batchFetch({}, CONFLICT));
+  const { screen, router } = await renderEdit(fetch);
+  const body = screen.getByRole("textbox", { name: "Body" });
+
+  await body.fill("Edited.");
+  await screen.getByRole("button", { name: "Save note" }).click();
+
+  // The message lists only the fields that Sam changed.
+  await expect
+    .element(screen.getByRole("alert"))
+    .toHaveTextContent(
+      "Sam changed this note after you opened it. If you save again, your changes replace theirs in any field that you both changed. Cancel discards your edit.CategoryotherBodySam's text.",
+    );
+  await expect.element(body).toHaveValue("Edited.");
+
+  await screen.getByRole("button", { name: "Save note" }).click();
+
+  await expect.poll(() => router.state.location.pathname).toBe("/notes/6");
+  // The second save omits the category, so it doesn't overwrite Sam's.
+  expect(listUpdates(fetch)).toEqual([
+    batchOf({ id: 6, loadedUpdatedAt: null, body: "Edited." }),
+    batchOf({ id: 6, loadedUpdatedAt: SAMS_EDIT.updatedAt, body: "Edited." }),
+  ]);
+});
+
+it("links to the note when someone edits and then deletes it while the form is open", async () => {
+  const fetch = batchFetch({
+    "notes.get": { ...SAMS_EDIT, deletedAt: Temporal.Instant.from("2026-11-20T15:00:00Z") },
+  });
+  fetch.mockImplementationOnce(batchFetch({}, CONFLICT));
+  const { screen } = await renderEdit(fetch);
+
+  await screen.getByRole("textbox", { name: "Body" }).fill("Edited.");
+  await screen.getByRole("button", { name: "Save note" }).click();
+
+  await expect.element(screen.getByRole("link", { name: "Restore it" })).toBeVisible();
+});
+
+it("shows the second note's body after going from one note's edit page to another's", async () => {
+  const { screen, router, api } = await renderEdit(batchFetch({}));
+  api.queryClient.setQueryData(createNotesQueries(api.trpc).note(4).queryKey, {
+    ...SAMS_EDIT,
+    id: 4,
+  });
+  const body = screen.getByRole("textbox", { name: "Body" });
+  await expect.element(body).toHaveValue(ILLNESS_NOTE.body);
+
+  await router.navigate({ to: "/notes/$id/edit", params: { id: "4" }, search: true });
+
+  await expect.element(body).toHaveValue(SAMS_EDIT.body);
+});
+
+it("sends only the typed body when the cached note changes while the form is open", async () => {
+  const fetch = batchFetch({ "notes.update": SAMS_EDIT, "notes.list": NOTES });
+  const { screen, router, api } = await renderEdit(fetch);
+  const body = screen.getByRole("textbox", { name: "Body" });
+  await body.fill("Edited.");
+
+  api.queryClient.setQueryData(createNotesQueries(api.trpc).note(6).queryKey, SAMS_EDIT);
+  await screen.getByRole("button", { name: "Save note" }).click();
+
+  await expect.poll(() => router.state.location.pathname).toBe("/notes/6");
+  expect(listUpdates(fetch)).toEqual([batchOf({ id: 6, loadedUpdatedAt: null, body: "Edited." })]);
 });
 
 it("links to the note when the server rejects a save with NOT_FOUND", async () => {

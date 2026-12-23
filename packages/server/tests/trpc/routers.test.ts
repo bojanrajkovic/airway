@@ -10,7 +10,12 @@ import { describe, expect, it, vi } from "vitest";
 import { ConnectionFailed } from "../../src/db/query.ts";
 import type { FindingRefused } from "../../src/findings/findings-service.ts";
 import type { RunRefused } from "../../src/db/run.ts";
-import type { NoteMissing, NoteRefused, NoteSaved } from "../../src/notes/notes-service.ts";
+import type {
+  NoteConflict,
+  NoteMissing,
+  NoteRefused,
+  NoteSaved,
+} from "../../src/notes/notes-service.ts";
 import type { NightError } from "../../src/waveform/waveform-service.ts";
 import type { WebChannel } from "../../src/runtime/channel.ts";
 import { appRouter } from "../../src/trpc/router.ts";
@@ -289,7 +294,9 @@ describe("the notes router", () => {
     expect(await caller.notes.list({})).toEqual([NOTE]);
     expect(await caller.notes.get({ id: 7 })).toEqual(NOTE);
     expect(await caller.notes.add(input)).toEqual(NOTE);
-    expect(await caller.notes.update({ id: 7, body: "Edited." })).toEqual(NOTE);
+    expect(await caller.notes.update({ id: 7, loadedUpdatedAt: null, body: "Edited." })).toEqual(
+      NOTE,
+    );
     expect(await caller.notes.delete({ id: 7 })).toEqual(NOTE);
     expect(await caller.notes.restore({ id: 7 })).toEqual(NOTE);
     expect(calls).toEqual([
@@ -318,14 +325,17 @@ describe("the notes router", () => {
     });
   });
 
-  it.each<[NoteRefused | NoteMissing, string, string]>([
+  it.each<[NoteRefused | NoteMissing | NoteConflict, string, string]>([
     [INVALID, "BAD_REQUEST", INVALID.message],
     [{ kind: "not_found" }, "NOT_FOUND", "NOT_FOUND"],
+    [{ kind: "conflict" }, "CONFLICT", "CONFLICT"],
   ])("maps %j from notes.update to %s with the message %j", async (error, code, message) => {
     const { caller, web } = harness();
     vi.spyOn(web.notes, "update").mockResolvedValue(error);
 
-    expect(await failure(caller.notes.update({ id: 7, body: "Edited." }))).toEqual({
+    expect(
+      await failure(caller.notes.update({ id: 7, loadedUpdatedAt: null, body: "Edited." })),
+    ).toEqual({
       code,
       message,
     });

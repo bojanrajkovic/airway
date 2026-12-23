@@ -101,6 +101,9 @@ export type NoteFound = { kind: "found"; note: Note };
 /** Reports that no note has the ID, or that the ID passed to `update` is a deleted note's. */
 export type NoteMissing = { kind: "not_found" };
 
+/** Reports that someone edited the note after the caller loaded it. */
+export type NoteConflict = { kind: "conflict" };
+
 /** Reports that the input broke a rule. `message` tells the person which one. */
 export type NoteRefused = { kind: "invalid"; reason: keyof typeof MESSAGES; message: string };
 
@@ -248,20 +251,20 @@ export class NotesService {
   /**
    * Changes the fields that `patch` names and records `author` as the editor. It checks the note
    * as it will be after the change. It returns `not_found` for a deleted note until the note is
-   * restored.
+   * restored, and `conflict` when the stored `updatedAt` isn't `loadedUpdatedAt`.
    */
   @Traced()
   async update(
-    { id, ...patch }: UpdateNote,
+    { id, loadedUpdatedAt, ...patch }: UpdateNote,
     author: Author,
-  ): Promise<NoteSaved | NoteRefused | NoteMissing> {
+  ): Promise<NoteSaved | NoteRefused | NoteMissing | NoteConflict> {
     const span = getCurrentSpan();
     span.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
 
-    let outcome: NoteSaved | NoteRefused | NoteMissing;
+    let outcome: NoteSaved | NoteRefused | NoteMissing | NoteConflict;
     try {
-      // The row lock makes a second edit of the same note wait, so each edit checks the fields that
-      // the edit before it saved.
+      // The row lock makes a second edit of the same note wait, so each edit checks the `updatedAt`
+      // that the edit before it saved.
       outcome = await this.db.transaction(async (tx) => {
         const [stored] = await tx
           .select()
@@ -270,6 +273,13 @@ export class NotesService {
           .for("update");
         if (stored === undefined) {
           return this.reportMissing();
+        }
+
+        // `!==` compares Temporal objects by identity, so this compares their text.
+        if (String(stored.updatedAt) !== String(loadedUpdatedAt)) {
+          this.log.info("edit rejected because the note changed after the caller loaded it");
+
+          return { kind: "conflict" };
         }
 
         const validity = validateNote(applyPatch(stored, patch), this.zone, stored);
@@ -331,7 +341,7 @@ export class NotesService {
  * Returns the checked fields of `stored` after `patch`. A field that `patch` omits comes from
  * `stored`.
  */
-function applyPatch(stored: Note, patch: Omit<UpdateNote, "id">): CheckedNote {
+function applyPatch(stored: Note, patch: Omit<UpdateNote, "id" | "loadedUpdatedAt">): CheckedNote {
   return {
     firstNight: patch.firstNight ?? stored.firstNight,
     lastNight: patch.lastNight === undefined ? stored.lastNight : patch.lastNight,

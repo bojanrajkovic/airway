@@ -53,10 +53,13 @@ export const AddNote = z.strictObject({
 export type AddNote = z.infer<typeof AddNote>;
 
 /**
- * Validates the input of `notes.update`, which is the note's ID and the fields to change. A
- * finding note is read-only except for its body.
+ * Validates the input of `notes.update`, which is the note's ID, the fields to change, and
+ * `loadedUpdatedAt`. `loadedUpdatedAt` is the note's `updatedAt` at the time the caller loaded the
+ * note, or null if nobody had edited the note. A finding note is read-only except for its body.
  */
-export const UpdateNote = AddNote.partial().extend(NoteId.shape).strict();
+export const UpdateNote = AddNote.partial()
+  .extend({ ...NoteId.shape, loadedUpdatedAt: Instant.nullable() })
+  .strict();
 export type UpdateNote = z.infer<typeof UpdateNote>;
 
 /**

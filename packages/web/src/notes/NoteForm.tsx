@@ -42,7 +42,7 @@ const FIRST_INVALID =
  *
  * - `notice` is a line that the form shows under its title, or null.
  * - `pending` is true while the save runs. Save shows a spinner and ignores presses.
- * - `serverMessage` is the server's reason for rejecting the last save, or null.
+ * - `serverMessage` says why the last save failed, or is null.
  * - `storedRange` is the time range that the form starts with, or null. The range is an edited
  *   note's stored range or the range in a link from the waveform viewer. The form shows and sends
  *   the range until the person changes the nights, the date precision, From, or To.
@@ -261,9 +261,9 @@ export function NoteForm(props: NoteFormProps): React.JSX.Element {
           }}
         />
         {serverMessage === null ? null : (
-          <p className={styles.serverMessage} role="alert">
+          <div className={styles.serverMessage} role="alert">
             {serverMessage}
-          </p>
+          </div>
         )}
         <div className={styles.buttons}>
           <Button type="submit" isPending={pending}>
