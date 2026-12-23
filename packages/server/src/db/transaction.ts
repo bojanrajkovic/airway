@@ -4,6 +4,10 @@ import type { DerivedSchema } from "@airway/derived/ddl";
 /**
  * Runs `statements` in one transaction on `client`, with `schema` as the search path. When a
  * statement fails, rolls back and throws the statement's error.
+ *
+ * When `schema` is `derived_next`, the commit doesn't wait for Postgres to flush its write-ahead
+ * log to disk. A Postgres crash can lose the most recent commits, but the next rebuild starts over
+ * anyway.
  */
 export async function inTransaction(
   client: pg.ClientBase,
@@ -14,6 +18,11 @@ export async function inTransaction(
 
   try {
     await client.query(`set local search_path to ${schema}`);
+
+    if (schema === "derived_next") {
+      await client.query("set local synchronous_commit to off");
+    }
+
     await statements();
     await client.query("commit");
   } catch (error) {
