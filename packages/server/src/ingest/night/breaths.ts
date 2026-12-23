@@ -293,7 +293,7 @@ export function toBreaths(
 export class BreathReader {
   private readonly flowFilter = new FlowFilter();
 
-  constructor(private readonly edf: Pick<EdfFiles, "read">) {}
+  constructor(private readonly edf: EdfFiles) {}
 
   /**
    * Detects the breaths in each segment's BRP file and returns one `BreathBlock` per file, with

@@ -14,8 +14,8 @@ import type { HistoryStore } from "./history-store.ts";
 export type RunServiceDependencies = {
   query: Pick<QueryService, "run">;
   sql: Pick<SqlService, "run">;
-  links: Pick<LinkStore, "shorten" | "forSpec" | "forSql">;
-  history: Pick<HistoryStore, "record">;
+  links: LinkStore;
+  history: HistoryStore;
 };
 
 export class RunService {

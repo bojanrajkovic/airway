@@ -6,10 +6,7 @@ import { NotesService } from "./notes-service.ts";
 export class NotesModule {
   readonly notes: NotesService;
 
-  constructor(
-    { config, logger }: Pick<CoreModule, "config" | "logger">,
-    db: Pick<DbModule, "write">,
-  ) {
+  constructor({ config, logger }: CoreModule, db: DbModule) {
     this.notes = new NotesService(db.write.db, config.timeZone, config.publicUrl, logger);
   }
 }

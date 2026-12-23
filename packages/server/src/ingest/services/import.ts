@@ -107,11 +107,11 @@ export const lastChanged = ({
  * reader, and the STR.edf writer that an import pass calls.
  */
 export type ImportSteps = {
-  folder: Pick<CpapFolder, "read">;
-  scanner: Pick<FolderScanner, "scan">;
-  versions: Pick<FileVersions, "check">;
-  identification: Pick<Identification, "read">;
-  str: Pick<StrWriter, "write" | "checkHistory">;
+  folder: CpapFolder;
+  scanner: FolderScanner;
+  versions: FileVersions;
+  identification: Identification;
+  str: StrWriter;
 };
 
 /** Collects the connections, logger, and span that every step of one import pass uses. */
@@ -277,7 +277,7 @@ export class Importer {
   constructor(
     private readonly config: Pick<Config, "ingestWorkers" | "timeZone">,
     private readonly clock: () => Temporal.Instant,
-    private readonly nights: Pick<IngestWorkers, "compute">,
+    private readonly nights: IngestWorkers,
     private readonly steps: ImportSteps,
   ) {}
 

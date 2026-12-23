@@ -19,13 +19,11 @@ import { SummaryService } from "../trends/summary-service.ts";
 import { WaveformService } from "../waveform/waveform-service.ts";
 import type { CoreModule } from "./core.ts";
 
-type Core = Pick<CoreModule, "config" | "logger" | "clock" | "folder">;
-
 /** Holds the modules that both channels share. Each one writes through the write pool. */
 export type SharedModules = {
-  links: Pick<LinksModule, "links">;
-  history: Pick<HistoryModule, "history">;
-  notes: Pick<NotesModule, "notes">;
+  links: LinksModule;
+  history: HistoryModule;
+  notes: NotesModule;
 };
 
 /**
@@ -48,8 +46,8 @@ export abstract class ChannelModule {
   readonly notes: NotesService;
 
   protected constructor(
-    { config, logger, clock, folder }: Core,
-    db: Pick<DbModule, "write">,
+    { config, logger, clock, folder }: CoreModule,
+    db: DbModule,
     runner: QueryRunner,
     shared: SharedModules,
     sqlRowLimit: number,
@@ -79,7 +77,7 @@ export abstract class ChannelModule {
 export class WebChannel extends ChannelModule {
   readonly channel = Channel.Web;
 
-  constructor(core: Core, db: Pick<DbModule, "write" | "runner">, shared: SharedModules) {
+  constructor(core: CoreModule, db: DbModule, shared: SharedModules) {
     super(core, db, db.runner("api"), shared, WEB_ROW_LIMIT);
   }
 }
@@ -91,7 +89,7 @@ export class WebChannel extends ChannelModule {
 export class McpChannel extends ChannelModule {
   readonly channel = Channel.Mcp;
 
-  constructor(core: Core, db: Pick<DbModule, "write" | "runner">, shared: SharedModules) {
+  constructor(core: CoreModule, db: DbModule, shared: SharedModules) {
     super(core, db, db.runner("agent"), shared, AGENT_ROW_LIMIT);
   }
 }

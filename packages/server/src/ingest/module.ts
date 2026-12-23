@@ -31,7 +31,7 @@ export class IngestModule implements AsyncDisposable {
   private readonly workers: IngestWorkers;
 
   constructor(
-    core: Pick<CoreModule, "config" | "logger" | "clock" | "folder">,
+    core: CoreModule,
     write: pg.Pool,
     startThreads: () => WorkerThreads,
     lockTimeout?: Temporal.Duration,

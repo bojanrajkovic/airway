@@ -64,7 +64,7 @@ export function checkImport(summary: ImportSummary): UnusableImport | null {
  * or derived_next that a crashed rebuild left behind, and creates derived_next's tables.
  */
 async function prepare(
-  scanner: Pick<FolderScanner, "scan">,
+  scanner: FolderScanner,
   client: pg.ClientBase,
   allowDroppedNights: boolean,
 ): Promise<void> {
@@ -92,8 +92,8 @@ export class Rebuilder {
     private readonly logger: Logger,
     private readonly clock: () => Temporal.Instant,
     private readonly write: pg.Pool,
-    private readonly scanner: Pick<FolderScanner, "scan">,
-    private readonly importer: Pick<Importer, "importFolder">,
+    private readonly scanner: FolderScanner,
+    private readonly importer: Importer,
   ) {
     this.log = logger.child({ module: "Rebuilder" });
   }

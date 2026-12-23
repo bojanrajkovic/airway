@@ -74,10 +74,10 @@ export function nightChecks(task: NightFiles, read: readonly FileCheck[]): FileC
 /** Reads a night's files and computes everything that ingest writes for the night. */
 export class NightComputation {
   constructor(
-    private readonly segmenter: Pick<Segmenter, "build">,
-    private readonly scorer: Pick<EventScorer, "score">,
-    private readonly samples: Pick<SampleReader, "read">,
-    private readonly breaths: Pick<BreathReader, "read">,
+    private readonly segmenter: Segmenter,
+    private readonly scorer: EventScorer,
+    private readonly samples: SampleReader,
+    private readonly breaths: BreathReader,
   ) {}
 
   /**
@@ -135,7 +135,7 @@ export class NightComputation {
  * the same classes as a worker.
  */
 export function nightComputation(
-  folder: Pick<CpapFolder, "read" | "open">,
+  folder: CpapFolder,
   config: Pick<Config, "patient">,
   logger: Logger,
 ): NightComputation {

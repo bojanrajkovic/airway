@@ -31,10 +31,7 @@ export type ReadinessSource = { notReady: () => NotReady[] | Promise<NotReady[]>
  * `loop.queryable()` is false, the source skips that second check, because `loop.notReady()` already
  * returns the reason.
  */
-export const readServer = (
-  db: Pick<DbModule, "notReady">,
-  loop: Pick<IngestLoop, "queryable">,
-): ReadinessSource => ({
+export const readServer = (db: DbModule, loop: IngestLoop): ReadinessSource => ({
   notReady: async () => await db.notReady(loop.queryable() ? derivedReasons : () => []),
 });
 

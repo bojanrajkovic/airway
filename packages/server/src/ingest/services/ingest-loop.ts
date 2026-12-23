@@ -155,7 +155,7 @@ export class IngestLoop implements AsyncDisposable {
     logger: Logger,
     private readonly write: pg.Pool,
     private readonly rebuilder: Pick<Rebuilder, "run">,
-    private readonly poller: Pick<Poller, "poll">,
+    private readonly poller: Poller,
     private readonly lockTimeout = LOCK_TIMEOUT,
   ) {
     this.log = logger.child({ module: "IngestLoop" });

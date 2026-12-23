@@ -23,10 +23,7 @@ export type WorkerThreads = {
  * an idle worker's event loop and stop its telemetry from exporting. The pool lowers their priority,
  * so the main thread's requests run first when the CPUs are busy.
  */
-export function startPiscina(
-  { config, logger }: Pick<CoreModule, "config" | "logger">,
-  filename: string,
-): WorkerThreads {
+export function startPiscina({ config, logger }: CoreModule, filename: string): WorkerThreads {
   const { cpapDataPath, patient, logLevel } = config;
   const log = logger.child({ module: "IngestWorkers" });
   const threads = new Piscina<WorkerMessage, WorkerReply>({

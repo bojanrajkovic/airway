@@ -123,7 +123,7 @@ export class Poller {
     private readonly logger: Logger,
     private readonly clock: () => Temporal.Instant,
     private readonly write: pg.Pool,
-    private readonly importer: Pick<Importer, "importFolder">,
+    private readonly importer: Importer,
   ) {}
 
   /**

@@ -5,7 +5,7 @@ import { HistoryStore } from "./history-store.ts";
 export class HistoryModule {
   readonly history: HistoryStore;
 
-  constructor(db: Pick<DbModule, "write">) {
+  constructor(db: DbModule) {
     this.history = new HistoryStore(db.write.db);
   }
 }
