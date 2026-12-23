@@ -7,9 +7,9 @@
 export type Next = Temporal.Duration | "stop";
 
 /**
- * Runs `pass` on a timer, one pass at a time. Each pass resolves to the wait before the next pass,
- * or to `"stop"`. When a pass throws or rejects, the loop calls `onThrow` with the error and uses
- * the `Next` that `onThrow` returns.
+ * Calls `runPass` on a timer, one pass at a time. Each pass resolves to the wait before the next
+ * pass, or to `"stop"`. When a pass throws or rejects, the loop calls `onThrow` with the error and
+ * uses the `Next` that `onThrow` returns.
  */
 export class Loop implements AsyncDisposable {
   private stopped = false;
@@ -17,7 +17,7 @@ export class Loop implements AsyncDisposable {
   private running: Promise<void> = Promise.resolve();
 
   constructor(
-    private readonly pass: () => Promise<Next>,
+    private readonly runPass: () => Promise<Next>,
     private readonly onThrow: (error: unknown) => Next,
   ) {}
 
@@ -36,7 +36,7 @@ export class Loop implements AsyncDisposable {
     }
 
     this.timer = setTimeout(() => {
-      this.running = Promise.try(this.pass)
+      this.running = Promise.try(this.runPass)
         .catch(this.onThrow)
         .then((next) => {
           if (next !== "stop") {

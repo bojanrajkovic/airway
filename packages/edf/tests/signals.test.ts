@@ -204,7 +204,7 @@ describe("createSignalView", () => {
         const { decoded, view } = read(records);
 
         expect(view.length).toBe(decoded.length);
-        expect(view.values(from, to)).toEqual(Array.from(decoded.subarray(from, to)));
+        expect(view.readValues(from, to)).toEqual(Array.from(decoded.subarray(from, to)));
       }),
     );
   });
@@ -219,7 +219,7 @@ describe("createSignalView", () => {
           ).filter((value) => !Number.isNaN(value)),
         );
 
-        expect(view.extents(from, to, perBucket)).toEqual({
+        expect(view.readExtents(from, to, perBucket)).toEqual({
           min: buckets.map((values) => (values.length === 0 ? Number.NaN : Math.min(...values))),
           max: buckets.map((values) => (values.length === 0 ? Number.NaN : Math.max(...values))),
         });
@@ -236,7 +236,7 @@ describe("createSignalView", () => {
     const file = readable(bytes);
     const view = createSignalView(bytes.subarray(file.header.headerBytes), file, "Press.40ms");
 
-    expect(view.extents(0, 2, 2)).toEqual({
+    expect(view.readExtents(0, 2, 2)).toEqual({
       min: [expect.closeTo(30, 10)],
       max: [expect.closeTo(40, 10)],
     });

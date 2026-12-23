@@ -112,19 +112,19 @@ export function createNightRange(
 
 /**
  * Groups `markers` by the x value on a time scale axis where `Chart` draws them, and returns the
- * groups in x order. Each marker goes on the earliest of `times` in `range(marker.night)`, and
+ * groups in x order. Each marker goes on the earliest of `times` in `getRange(marker.night)`, and
  * `groupMarkersByTime` leaves out a marker whose range has no data. `times` lists the x value of
  * each point that has data, in epoch milliseconds.
  */
 export function groupMarkersByTime(
   markers: Marker[],
   times: number[],
-  range: (night: Temporal.PlainDate) => XRange,
+  getRange: (night: Temporal.PlainDate) => XRange,
 ): MarkerBucket[] {
   const sorted = times.toSorted((a, b) => a - b);
   const placed = Map.groupBy(
     markers.flatMap((marker) => {
-      const [from, to] = range(marker.night);
+      const [from, to] = getRange(marker.night);
       const x = sorted.find((time) => time >= from && time < to);
 
       return x === undefined ? [] : [{ x, marker }];

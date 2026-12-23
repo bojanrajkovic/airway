@@ -56,11 +56,11 @@ export function downsample(run: Run, window: Buckets): WaveformPiece | undefined
 
   // `from` is on a bucket edge, so every bucket but the file's last holds `perBucket` samples.
   return perBucket === 1
-    ? { kind: "samples", start, step: run.step, values: run.samples.values(from, to) }
+    ? { kind: "samples", start, step: run.step, values: run.samples.readValues(from, to) }
     : {
         kind: "range",
         start,
         step: perBucket * run.step,
-        ...run.samples.extents(from, to, perBucket),
+        ...run.samples.readExtents(from, to, perBucket),
       };
 }

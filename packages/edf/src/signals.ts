@@ -70,8 +70,8 @@ type SampleExtents = { min: number[]; max: number[] };
 
 /**
  * Reads one signal's samples from record bytes. A view decodes samples only when a caller calls
- * `values` or `extents`. A position is a sample's index among the signal's samples in the bytes,
- * starting at 0. Both methods require `0 <= from <= to <= length`, and `to` is exclusive.
+ * `readValues` or `readExtents`. A position is a sample's index among the signal's samples in the
+ * bytes, starting at 0. Both methods require `0 <= from <= to <= length`, and `to` is exclusive.
  */
 export type SignalView = {
   /** `length` is the number of the signal's samples in the bytes. */
@@ -80,14 +80,14 @@ export type SignalView = {
    * Returns the samples from `from` up to `to` in physical units, with NaN for a value outside the
    * signal's digital range.
    */
-  values: (from: number, to: number) => number[];
+  readValues: (from: number, to: number) => number[];
   /**
    * Splits the samples from `from` up to `to` into buckets of `perBucket` samples and returns each
    * bucket's lowest and highest value. The last bucket can hold fewer samples. The method ignores
    * a value outside the signal's digital range, and returns NaN for both the lowest and the
    * highest value of a bucket whose values are all outside the range.
    */
-  extents: (from: number, to: number, perBucket: number) => SampleExtents;
+  readExtents: (from: number, to: number, perBucket: number) => SampleExtents;
 };
 
 function viewOf(view: DataView, layout: Layout): SignalView {
@@ -96,18 +96,18 @@ function viewOf(view: DataView, layout: Layout): SignalView {
 
   return {
     length: Math.floor(view.byteLength / stride) * per,
-    values: (from, to) => {
-      // `decode` reads whole records, so `values` decodes the records that contain the samples
+    readValues: (from, to) => {
+      // `decode` reads whole records, so `readValues` decodes the records that contain the samples
       // from `from` up to `to` and cuts the result to those samples.
       const fromRecord = Math.floor(from / per);
       const decoded = decode(view, layout, fromRecord, Math.ceil(to / per));
 
       return Array.from(decoded.subarray(from - fromRecord * per, to - fromRecord * per));
     },
-    // `extents` has its own loop, because it returns two values per bucket and `decode` would
+    // `readExtents` has its own loop, because it returns two values per bucket and `decode` would
     // convert every sample. The loop compares the stored 16-bit values, skips a value outside the
     // digital range, and converts only each bucket's lowest and highest value to physical units.
-    extents: (from, to, perBucket) => {
+    readExtents: (from, to, perBucket) => {
       const min: number[] = [];
       const max: number[] = [];
 

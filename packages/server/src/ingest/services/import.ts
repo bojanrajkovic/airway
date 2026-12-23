@@ -331,13 +331,13 @@ export class Importer {
     target: ImportTarget,
   ): Promise<StrNotReady | LoadedNights> {
     const { scanner, versions } = this.steps;
-    const { imported, seen, since } =
+    const { imported, seen, getFirstSeen } =
       target.schema === "derived"
-        ? { imported: target.imported, seen: target.state.seen, since: () => target.now }
-        : { imported: [], seen: new Map<string, SeenFile>(), since: getLastChanged };
+        ? { imported: target.imported, seen: target.state.seen, getFirstSeen: () => target.now }
+        : { imported: [], seen: new Map<string, SeenFile>(), getFirstSeen: getLastChanged };
 
     const scan = await scanner.scan();
-    const states = await versions.check(seen, scan, { now: this.clock(), since, imported });
+    const states = await versions.check(seen, scan, { now: this.clock(), getFirstSeen, imported });
 
     if (!states.ready.some(({ kind }) => kind === FileKind.Str)) {
       pass.span.setAttribute(ATTR_AIRWAY_INGEST_NIGHTS_PLANNED, 0);
