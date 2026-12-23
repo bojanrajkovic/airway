@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ConnectionFailed } from "../../src/db/query.ts";
 import { buildServer } from "../../src/mcp/server.ts";
 import type { NotesService } from "../../src/notes/notes-service.ts";
-import { BODY_LIMIT, toNotesTable } from "../../src/mcp/tools/list-notes.ts";
+import { toNotesTable } from "../../src/mcp/tools/list-notes.ts";
 import { call, connect, mcpServices } from "../support/mcp.ts";
 
 const AGENT: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Mcp };
@@ -82,18 +82,18 @@ describe("toNotesTable", () => {
     ]);
   });
 
-  it("cuts a long body to the limit and reports its full length", () => {
+  it("cuts a long body to 2,000 characters and reports its full length", () => {
     // An emoji is two UTF-16 code units and one character.
-    const body = "😴".repeat(BODY_LIMIT + 5);
+    const body = "😴".repeat(2005);
 
     const [row = []] = toNotesTable([{ ...NOTE, body }]).rows;
 
-    expect(row.at(-2)).toBe(`${"😴".repeat(BODY_LIMIT)}…`);
-    expect(row.at(-1)).toBe(BODY_LIMIT + 5);
+    expect(row.at(-2)).toBe(`${"😴".repeat(2000)}…`);
+    expect(row.at(-1)).toBe(2005);
   });
 
-  it("returns a body of exactly the limit without cutting it", () => {
-    const body = "a".repeat(BODY_LIMIT);
+  it("returns a body of exactly 2,000 characters without cutting it", () => {
+    const body = "a".repeat(2000);
 
     const [row = []] = toNotesTable([{ ...NOTE, body }]).rows;
 
@@ -157,7 +157,7 @@ describe("list_notes", () => {
   });
 
   it("fits many long notes in the result and marks it truncated", async () => {
-    const long = { ...NOTE, body: "a".repeat(BODY_LIMIT * 3) };
+    const long = { ...NOTE, body: "a".repeat(6000) };
     const client = await clientWith(
       async () => await Promise.resolve(Array.from({ length: 40 }, () => long)),
     );

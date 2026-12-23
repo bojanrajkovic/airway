@@ -21,7 +21,7 @@ import type { NightResult } from "../night/night.ts";
 import type { NightFiles } from "../night/segments.ts";
 
 /** Pairs a night's task with the result that `NightComputation.compute` returned for it. */
-export type ComputedNight = { task: NightFiles; result: NightResult };
+type ComputedNight = { task: NightFiles; result: NightResult };
 
 /** Counts the rows that `writeNight` wrote to each table. */
 type NightCounts = Record<

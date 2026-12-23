@@ -58,7 +58,7 @@ const EVENT_TYPES = valuesOf(EventType);
 export type NightError = RunRefused | { kind: "not_found" };
 
 /** Marks a stretch of time between two instants. */
-export type TimeRange = { from: Temporal.Instant; to: Temporal.Instant };
+type TimeRange = { from: Temporal.Instant; to: Temporal.Instant };
 
 /**
  * Reports that no recording overlaps a stretch of a night. `recorded` runs from the start of the

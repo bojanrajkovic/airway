@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import { test, withClient } from "@airway/testing/postgres";
-import { MIGRATION_RETRY } from "../../src/db/migrate.ts";
 import { Server } from "../../src/runtime/bootstrap.ts";
 import { folderImport, syntheticFolder } from "../support/cpap-folder.ts";
 
@@ -141,7 +140,7 @@ test("returns 503 with unknown_migration while /healthz returns 200", async ({ d
   expect((await server.app.request("/healthz")).status).toBe(200);
 });
 
-test("retries a failed migration run after the retry wait", async ({ databaseUrl }) => {
+test("retries a failed migration run after 2 minutes", async ({ databaseUrl }) => {
   // The folder starts empty, so the first run fails, and the test fills it before the retry.
   const folder = await mkdtemp(join(tmpdir(), "airway-migrations-"));
   onTestFinished(async () => {
@@ -159,7 +158,11 @@ test("retries a failed migration run after the retry wait", async ({ databaseUrl
   });
 
   await cp(migrations, folder, { recursive: true });
-  await vi.advanceTimersByTimeAsync(MIGRATION_RETRY.total("milliseconds"));
+  await vi.advanceTimersByTimeAsync(110_000);
+  expect(await (await server.app.request("/readyz")).text()).toContain(
+    '{"kind":"migration_failed"}',
+  );
+  await vi.advanceTimersByTimeAsync(10_000);
   await vi.waitFor(
     async () => {
       expect(await (await server.app.request("/readyz")).json()).toEqual({ status: "ready" });

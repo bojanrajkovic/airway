@@ -47,7 +47,7 @@ export type NightFiles = {
 };
 
 /** Resolves to the parts of `NightFiles` that `planSegments` reads. */
-export type SegmentInputs = Omit<NightFiles, "eveFiles" | "rejected" | "crcFiles">;
+type SegmentInputs = Omit<NightFiles, "eveFiles" | "rejected" | "crcFiles">;
 
 /**
  * Describes the stretch of time that one BRP file recorded, with the PLD files attached to it.

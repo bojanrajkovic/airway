@@ -8,7 +8,7 @@ import { toolResult } from "../result.ts";
 import { defineTool } from "../tool.ts";
 
 /** A longer body is cut to this many characters, so that one long note can't fill the result. */
-export const BODY_LIMIT = 2000;
+const BODY_LIMIT = 2000;
 
 const input = agentInput(ListNotes, {
   from: PlainDateString.optional().describe("Leaves out the notes that end before this night."),

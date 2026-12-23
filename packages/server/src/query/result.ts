@@ -2,7 +2,7 @@
 import type { Cell, Group, SeriesRow } from "@airway/contract/api/query";
 import { capRows } from "../db/run.ts";
 
-export type Groups = { groups: Group[]; truncated: boolean };
+type Groups = { groups: Group[]; truncated: boolean };
 
 /**
  * Splits each row of the totals statement into a group, ranked in the statement's order. The

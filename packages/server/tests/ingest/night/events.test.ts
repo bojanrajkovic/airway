@@ -5,7 +5,7 @@ import { readHeader } from "@airway/edf/header";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import { ReadFailed } from "../../../src/cpap-folder.ts";
 import { EdfFiles } from "../../../src/ingest/files/edf.ts";
-import { EventScorer, toEvents, type FileAnnotations } from "../../../src/ingest/night/events.ts";
+import { EventScorer, toEvents } from "../../../src/ingest/night/events.ts";
 import {
   caseNight,
   editEve,
@@ -24,7 +24,7 @@ const file = (
   path: string,
   offsetSeconds: number,
   annotations: { onset: number; duration: number; label: string }[],
-): FileAnnotations => ({ path, start: start.add({ seconds: offsetSeconds }), annotations });
+) => ({ path, start: start.add({ seconds: offsetSeconds }), annotations });
 
 describe("toEvents", () => {
   it("ignores case when mapping labels to event types, drops Recording starts, and turns an unknown label into an event of type other that keeps the label's text", () => {

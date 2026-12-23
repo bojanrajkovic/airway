@@ -140,5 +140,12 @@ export default defineConfig({
       files: ["tests/**/*.ts", "packages/*/tests/**/*.{ts,tsx}", "packages/testing/src/**/*.ts"],
       rules: { "no-empty-pattern": ["error", { allowObjectPatternsAsParameters: true }] },
     },
+    // Lets test helpers omit their return types, so a source file doesn't have to export a type only
+    // for a helper's signature. Lint fixtures are excluded because they break this rule on purpose.
+    {
+      files: ["tests/**/*.ts", "packages/*/tests/**/*.{ts,tsx}"],
+      excludeFiles: ["**/fixtures/lint/**"],
+      rules: { "typescript/explicit-function-return-type": "off" },
+    },
   ],
 });

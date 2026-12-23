@@ -4,10 +4,10 @@ import { readHeader } from "@airway/edf/header";
 import { strFile } from "@airway/synthetic/files";
 import { syntheticNights } from "@airway/synthetic/model";
 import { EdgeCaseName } from "@airway/synthetic/cases";
-import { inNight, planNights, planTasks } from "../../../src/ingest/night/planner.ts";
+import { planNights, planTasks } from "../../../src/ingest/night/planner.ts";
 import type { ScannedFile } from "../../../src/ingest/files/scan.ts";
 import type { FileStates, FileVersion, ReadyFile } from "../../../src/ingest/files/versions.ts";
-import { fileStates, syntheticFolder, usedDays } from "../../support/cpap-folder.ts";
+import { fileStates, inNight, syntheticFolder, usedDays } from "../../support/cpap-folder.ts";
 
 // The model has three synthetic nights. STR.edf's records stop at the third night.
 const model = syntheticNights({ seed: 3, nights: 3 });

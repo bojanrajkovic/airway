@@ -2,7 +2,7 @@ import { spec as anySpec } from "@airway/contract/query/arbitrary";
 import { querySpec, type Filter, type QuerySpec } from "@airway/contract/query/spec";
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { compile, type Compiled } from "../../src/query/compile.ts";
+import { compile } from "../../src/query/compile.ts";
 
 const OPTIONS = {
   zone: "America/Chicago",
@@ -17,7 +17,7 @@ const RANGE = ["2026-01-01", "2026-01-31"];
 type Clauses = { dataset: string; [clause: string]: unknown };
 
 /** Compiles a spec that has only the clauses a test sets. */
-function compiled(clauses: Clauses): Compiled {
+function compiled(clauses: Clauses) {
   return compile(querySpec.parse({ v: 1, nights: { last: 1 }, ...clauses }), OPTIONS);
 }
 

@@ -16,7 +16,7 @@ import { roundAll } from "./round.ts";
 import type { PlannedNight } from "./segments.ts";
 
 /** Names a column of the samples table that holds a PLD signal. */
-export type SampleColumn = (typeof PLD_SAMPLE_COLUMNS)[number][1];
+type SampleColumn = (typeof PLD_SAMPLE_COLUMNS)[number][1];
 
 type PldLabel = DataLabel<typeof AIRSENSE.pld>;
 

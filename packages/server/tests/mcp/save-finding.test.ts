@@ -5,11 +5,7 @@ import type { Client } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { pino } from "pino";
 import { describe, expect, it, vi } from "vitest";
-import {
-  SQL_QUERY_MESSAGE,
-  type FindingRefused,
-  type FindingsService,
-} from "../../src/findings/findings-service.ts";
+import type { FindingRefused, FindingsService } from "../../src/findings/findings-service.ts";
 import { buildServer } from "../../src/mcp/server.ts";
 import { call, connect, mcpServices } from "../support/mcp.ts";
 
@@ -81,7 +77,11 @@ describe("save_finding", () => {
   });
 
   it.each<[string, FindingRefused, string]>([
-    ["a SQL short link", { kind: "invalid", message: SQL_QUERY_MESSAGE }, SQL_QUERY_MESSAGE],
+    [
+      "a SQL short link",
+      { kind: "invalid", message: "not a builder query" },
+      "not a builder query",
+    ],
     [
       "an unknown short link",
       { kind: "not_found" },

@@ -13,7 +13,7 @@ import type { SummaryService } from "../trends/summary-service.ts";
 import type { WaveformService } from "../waveform/waveform-service.ts";
 
 /** Lists the services that the procedures call. The server passes a `WebChannel`. */
-export type ApiServices = {
+type ApiServices = {
   query: QueryService;
   runs: RunService;
   links: LinkStore;

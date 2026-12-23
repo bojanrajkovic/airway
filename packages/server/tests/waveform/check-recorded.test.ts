@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { checkRecorded, type TimeRange } from "../../src/waveform/waveform-service.ts";
+import { checkRecorded } from "../../src/waveform/waveform-service.ts";
 
 const at = (time: string): Temporal.Instant => Temporal.Instant.from(`2030-01-13T${time}:00Z`);
-const range = (from: string, to: string): TimeRange => ({ from: at(from), to: at(to) });
+const range = (from: string, to: string) => ({ from: at(from), to: at(to) });
 // Two recordings with the mask off from 05:00 to 05:30.
 const SEGMENTS = [range("03:00", "05:00"), range("05:30", "11:00")];
 const unrecorded = { kind: "unrecorded", recorded: range("03:00", "11:00") };

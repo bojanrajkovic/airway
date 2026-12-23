@@ -7,7 +7,7 @@ import { DERIVED_VERSION, derivedTables } from "@airway/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../../src/db/lock.ts";
 import { POLL_INTERVAL } from "../../../src/ingest/services/poller.ts";
-import { derivedReasons, RETRY } from "../../../src/ingest/services/ingest-loop.ts";
+import { derivedReasons } from "../../../src/ingest/services/ingest-loop.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
 import { DERIVED_SCHEMA_HASH } from "../../../src/ingest/tables/meta.ts";
 import {
@@ -163,7 +163,10 @@ test("stays blocked on nights_dropped until another rebuild with allowDroppedNig
     allowDroppedNights: true,
     lockTimeout,
   });
-  await vi.advanceTimersByTimeAsync(RETRY.total("milliseconds"));
+  // After a failed startup pass, the loop waits 2 minutes, then checks again whether to rebuild.
+  await vi.advanceTimersByTimeAsync(110_000);
+  expect(ingest.status()).toEqual({ kind: "blocked", reason: "nights_dropped" });
+  await vi.advanceTimersByTimeAsync(10_000);
   await vi.waitFor(() => {
     expect(ingest.status()).toEqual({ kind: "ready" });
   }, SLOW_RUNNER);

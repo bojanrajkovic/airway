@@ -43,7 +43,7 @@ import type { ReadyFile } from "../files/versions.ts";
 export type EveFile = ReadyFile & { kind: FileKind.Eve; edf: EdfFileHeaders };
 
 /** Describes one night's input to `EventScorer.score`. `Segmenter.build` produces `sessions`. */
-export type NightEvents = {
+type NightEvents = {
   night: Temporal.PlainDate;
   /** `toInstant` reads each EVE header's device-clock start in this home time zone. */
   zone: string;
@@ -59,7 +59,7 @@ export type ScoredEvents = ScoredNight & { events: EventRow[]; checks: FileCheck
  * Describes the annotations that `readEve` read from one EVE file. Each onset is the number of
  * seconds after `start`, which is the file's start time.
  */
-export type FileAnnotations = {
+type FileAnnotations = {
   path: string;
   start: Temporal.Instant;
   annotations: readonly EdfAnnotation[];

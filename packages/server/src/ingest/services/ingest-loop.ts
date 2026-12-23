@@ -15,7 +15,7 @@ import { LOCK_RETRY_INTERVAL, POLL_INTERVAL, type Poller, type PollOutcome } fro
 import type { Rebuilder } from "./rebuild.ts";
 
 /** Defines the wait before the loop decides again after a failed startup pass. */
-export const RETRY = Temporal.Duration.from({ minutes: 2 });
+const RETRY = Temporal.Duration.from({ minutes: 2 });
 
 // When the lock wait times out, the pass fails with lock_unavailable, and the loop tries again
 // after RETRY.

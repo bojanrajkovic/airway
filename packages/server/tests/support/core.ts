@@ -5,14 +5,13 @@ import { LogLevel, type Config } from "../../src/config.ts";
 import { CpapFolder } from "../../src/cpap-folder.ts";
 import { DbModule } from "../../src/db/module.ts";
 import { HistoryModule } from "../../src/history/module.ts";
-import { createApp, type AppOptions, type Channels } from "../../src/http/app.ts";
+import { createApp, type AppOptions } from "../../src/http/app.ts";
 import type { WorkerThreads } from "../../src/ingest/workers/threads.ts";
 import { LinksModule } from "../../src/links/module.ts";
 import type { Logger } from "../../src/logger.ts";
 import { NotesModule } from "../../src/notes/module.ts";
 import { McpChannel, WebChannel } from "../../src/runtime/channel.ts";
 import type { CoreModule } from "../../src/runtime/core.ts";
-import type { Readiness } from "../../src/runtime/startup.ts";
 
 const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 
@@ -84,7 +83,7 @@ export const noThreads = (): WorkerThreads => {
 };
 
 /** Builds each channel's services from `core` and `db`, as `Server` does. */
-export function testServices(core: TestCore, db: DbModule): Channels {
+export function testServices(core: TestCore, db: DbModule) {
   const shared = {
     links: new LinksModule(core, db),
     history: new HistoryModule(db),
@@ -99,5 +98,4 @@ export const testApp = (core: TestCore, db: DbModule, options: AppOptions): Hono
   createApp(core, testServices(core, db), options);
 
 /** Resolves to `{ status: "ready" }`, for tests of routes other than /readyz. */
-export const alwaysReady = async (): Promise<Readiness> =>
-  await Promise.resolve({ status: "ready" });
+export const alwaysReady = async () => await Promise.resolve({ status: "ready" } as const);

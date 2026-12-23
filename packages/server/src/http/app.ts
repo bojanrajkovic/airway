@@ -23,7 +23,7 @@ import { zstd } from "./zstd.ts";
  * the services in `mcp`. Passing one channel in place of the other is a type error, because each
  * class's `channel` field has its own literal type.
  */
-export type Channels = { web: WebChannel; mcp: McpChannel };
+type Channels = { web: WebChannel; mcp: McpChannel };
 
 export type AppOptions = {
   /**

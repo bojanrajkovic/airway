@@ -4,7 +4,7 @@ import { AhiOutcome, FileChecksum } from "@airway/contract/derived/values";
 import type { DerivedRows } from "@airway/derived/rows";
 import { edgeCaseNames } from "@airway/synthetic/cases";
 import { test } from "@airway/testing/postgres";
-import { countDerived, type DerivedCounts } from "../../../src/ingest/tables/counts.ts";
+import { countDerived } from "../../../src/ingest/tables/counts.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
 import { folderImport, synthesizedNights } from "../../support/cpap-folder.ts";
 
@@ -12,7 +12,7 @@ const tally = <T>(items: readonly T[], pick: (item: T) => string, value: string)
   items.filter((item) => pick(item) === value).length;
 
 /** Computes the counts that `countDerived` should return for tables holding `rows`. */
-const expectedCounts = (rows: DerivedRows): DerivedCounts => ({
+const expectedCounts = (rows: DerivedRows) => ({
   nights: rows.nights.length,
   segments: rows.segments.length,
   sessions: rows.sessions.length,

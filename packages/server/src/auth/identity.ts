@@ -48,7 +48,7 @@ export type Identify = (
  * when the profile's name is unset. The author's name is then the email's local part, so an author
  * always has a name.
  */
-export function toAuthor({ email, name = "" }: Identity, channel: Channel): Author {
+function toAuthor({ email, name = "" }: Identity, channel: Channel): Author {
   const [localPart = email] = email.split("@");
 
   return { email, name: name.trim() === "" ? localPart : name.trim(), channel };
