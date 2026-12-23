@@ -358,14 +358,3 @@ export const edgeCaseNames = (cases: "all" | readonly EdgeCaseName[]): EdgeCaseN
   valuesOf(EdgeCaseName).filter((name) =>
     cases === "all" ? !DST_CASES.has(name) : cases.includes(name),
   );
-
-/** Returns a case's seed, which mixes the model's seed with the case's name. */
-export function edgeCaseSeed(seed: number, name: EdgeCaseName): number {
-  let hash = seed;
-
-  for (let i = 0; i < name.length; i += 1) {
-    hash = (Math.imul(hash, 31) + name.charCodeAt(i)) >>> 0;
-  }
-
-  return hash;
-}

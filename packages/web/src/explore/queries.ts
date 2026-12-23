@@ -118,10 +118,6 @@ export function sqlRunOptions(
   });
 }
 
-/** Returns the code of a short link, such as `k3m9x2pq7a` for `https://host/s/k3m9x2pq7a`. */
-export const linkCode = (shortLink: string): string =>
-  new URL(shortLink).pathname.replace(/^\/s\//v, "");
-
 // The History tab loads this many runs at a time.
 const HISTORY_PAGE = 20;
 

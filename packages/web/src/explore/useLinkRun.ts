@@ -2,7 +2,7 @@ import type { RunLinks } from "@airway/contract/api/procedures";
 import { useMutation, type UseQueryOptions } from "@tanstack/react-query";
 import { useNavigate, useRouteContext } from "@tanstack/react-router";
 import type { Api } from "../api/trpc.ts";
-import { errorText, linkCode, type RunKey } from "./queries.ts";
+import { errorText, type RunKey } from "./queries.ts";
 import type { RunStatus } from "./RunActions.tsx";
 
 /**
@@ -15,6 +15,9 @@ type LinkRun<Draft> = {
   status: RunStatus;
   clearError: () => void;
 };
+
+/** Returns the code of a short link, such as `k3m9x2pq7a` for `https://host/s/k3m9x2pq7a`. */
+const linkCode = (shortLink: string): string => new URL(shortLink).pathname.replace(/^\/s\//v, "");
 
 /**
  * Returns a run for a draft that has no link until the server stores the draft: a SQL statement,

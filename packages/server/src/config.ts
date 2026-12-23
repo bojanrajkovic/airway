@@ -169,7 +169,3 @@ export function parseConfig(env: Record<string, string | undefined>): ConfigPars
 
   return { kind: "parsed", config };
 }
-
-export function loadConfig(): ConfigParsed | ConfigInvalid {
-  return parseConfig(process.env);
-}
