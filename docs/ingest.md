@@ -297,7 +297,7 @@ sequenceDiagram
 
 - **The lock.** The rebuild holds the advisory lock for its whole run, so polls skip and notes migrations wait.
 - **Dropped nights.** Ingest keeps a night's rows after its files leave the folder, but a rebuild reads only the folder. The rebuild therefore fails with `nights_dropped` before it loads anything when `derived` has nights whose folders are gone. `--allow-dropped-nights` turns the check off.
-- **Indexes and keys.** The rebuild creates the indexes and foreign keys after the load. Building an index over loaded rows costs less than updating it on every insert, and checking every foreign key in one pass costs less than checking one row at a time.
+- **Indexes and keys.** The rebuild creates the indexes and foreign keys after the load. Building an index over loaded rows costs less than updating it on every insert.
 - **Imports that would empty the tables.** The rebuild fails with `str_not_ready` when STR.edf isn't ready, and with `nothing_imported` when it planned nights but none committed. The machine rewrites STR.edf around noon, so a rebuild that starts within 2 minutes of the rewrite fails, and a later one succeeds.
 - **Failed nights.** A night that fails to import doesn't stop the rebuild. The next poll imports it.
 - **Loads that stop early.** The rebuild fails with `rebuild_stopped` when it can't get a database connection or loses the lock. If it swapped in the incomplete tables, queries would return no data for the missing nights.

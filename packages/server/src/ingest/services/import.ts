@@ -160,9 +160,10 @@ const filesOf = ({ files, eveFiles }: NightFiles): ReadyFile[] => [...files, ...
 // as long as with 4.
 const WRITERS = 4;
 
-// A rebuild fills the percentiles with 3 statements at the same time. The `samples` key uses a
-// fourth connection, and the other tables' statements use a fifth.
-const PERCENTILE_PARTS = 3;
+// A rebuild fills the percentiles with 6 statements at the same time. This step takes about half as
+// long with 6 as with 3, and 9 is only slightly faster. The statement that adds the `samples` key
+// uses a seventh connection, and the other tables' statements use an eighth.
+const PERCENTILE_PARTS = 6;
 
 /**
  * Runs each statement on its own pooled connection, all at the same time. When one fails, waits for

@@ -180,7 +180,7 @@ export function createPools(
     statement_timeout: timeoutMs,
     options: "-c search_path=derived -c client_connection_check_interval=1000",
   });
-  // An import uses 5 connections: 1 for the advisory lock and 4 for night writes. A rebuild uses 6
+  // An import uses 5 connections: 1 for the advisory lock and 4 for night writes. A rebuild uses 9
   // while it builds indexes and computes percentiles. The remaining connections are for other
   // work, such as notes and short links.
   const write = pool("write", 10);
