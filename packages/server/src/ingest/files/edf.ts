@@ -26,13 +26,13 @@ import {
 } from "../../attributes.ts";
 import { isNotFound, ReadFailed, type CpapFolder } from "../../cpap-folder.ts";
 import type { Logger } from "../../logger.ts";
-import { currentSpan, Traced } from "../../telemetry.ts";
+import { getCurrentSpan, Traced } from "../../telemetry.ts";
 
 /**
  * Returns the path of the file that `error` is about, or undefined when `error` isn't a
  * `ReadFailed` or an `EdfFormatError`.
  */
-export const failedPath = (error: unknown): string | undefined =>
+export const getFailedPath = (error: unknown): string | undefined =>
   error instanceof ReadFailed || error instanceof EdfFormatError ? error.path : undefined;
 
 /**
@@ -114,7 +114,7 @@ export class EdfFiles {
     type: EdfFileType,
     labels?: readonly string[],
   ): Promise<CheckedFile<EdfSignalFile<string> | EdfAnnotationFile>> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     span.setAttribute(ATTR_AIRWAY_FILE_PATH, path);
 
     const bytes = await this.folder.read(path);

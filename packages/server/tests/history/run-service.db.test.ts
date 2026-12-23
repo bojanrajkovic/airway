@@ -55,11 +55,11 @@ async function runsOn(databaseUrl: string, fail: Fakes = {}): Promise<Harness> {
   const history = new HistoryStore(db.write.db);
   const caps: number[] = [];
   const { config, clock } = testCore();
-  const query = new QueryService(db.runner("api"), clock, config.timeZone);
+  const query = new QueryService(db.getRunner("api"), clock, config.timeZone);
   vi.spyOn(query, "run").mockResolvedValue(
     fail.query ?? { kind: "ran", result: RESULT, derivedVersion: 1 },
   );
-  const sql = new SqlService(db.runner("api"));
+  const sql = new SqlService(db.getRunner("api"));
   vi.spyOn(sql, "run").mockImplementation(async (_text, { cap }) => {
     caps.push(cap);
 

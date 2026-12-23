@@ -2,7 +2,7 @@ import { expect, onTestFinished } from "vitest";
 import { test } from "@airway/testing/postgres";
 import { testDb } from "../support/core.ts";
 
-test("notReady returns database_unreachable when the check takes longer than 2 seconds", async ({
+test("getNotReadyReasons returns database_unreachable when the check takes longer than 2 seconds", async ({
   databaseUrl,
 }) => {
   const db = testDb(databaseUrl);
@@ -13,7 +13,7 @@ test("notReady returns database_unreachable when the check takes longer than 2 s
     await db[Symbol.asyncDispose]();
   });
 
-  expect(await db.notReady(async () => await slow.promise)).toEqual([
+  expect(await db.getNotReadyReasons(async () => await slow.promise)).toEqual([
     { kind: "database_unreachable" },
   ]);
 });

@@ -7,7 +7,7 @@ import { DERIVED_VERSION, derivedTables } from "@airway/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../../src/db/lock.ts";
 import { POLL_INTERVAL } from "../../../src/ingest/services/poller.ts";
-import { derivedReasons } from "../../../src/ingest/services/ingest-loop.ts";
+import { getDerivedReasons } from "../../../src/ingest/services/ingest-loop.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
 import { DERIVED_SCHEMA_HASH } from "../../../src/ingest/tables/meta.ts";
 import {
@@ -84,15 +84,15 @@ test("rebuilds an empty derived, writes meta, and then reports ready", async ({ 
     await ingest[Symbol.asyncDispose]();
   });
 
-  expect(ingest.status()).toEqual({ kind: "rebuilding" });
-  expect(ingest.queryable()).toBe(false);
+  expect(ingest.getStatus()).toEqual({ kind: "rebuilding" });
+  expect(ingest.isQueryable()).toBe(false);
 
   await vi.advanceTimersByTimeAsync(0);
   await vi.waitFor(() => {
-    expect(ingest.status()).toEqual({ kind: "ready" });
+    expect(ingest.getStatus()).toEqual({ kind: "ready" });
   }, SLOW_RUNNER);
 
-  expect(ingest.queryable()).toBe(true);
+  expect(ingest.isQueryable()).toBe(true);
   expect(await metaVersions(databaseUrl)).toEqual([DERIVED_VERSION]);
 });
 
@@ -106,7 +106,7 @@ test("serves the old tables while it rebuilds a version with the same schema", a
   });
   await sql(databaseUrl, "update derived.meta set derived_version = $1", [DERIVED_VERSION - 1]);
 
-  // Holds the lock, so the rebuild waits while the test checks queryable().
+  // Holds the lock, so the rebuild waits while the test checks isQueryable().
   const held = Promise.withResolvers<undefined>();
   const released = Promise.withResolvers<undefined>();
   const holding = withAdvisoryLock(write, { kind: "try" }, async () => {
@@ -122,15 +122,15 @@ test("serves the old tables while it rebuilds a version with the same schema", a
   });
   await vi.advanceTimersByTimeAsync(0);
   await vi.waitFor(() => {
-    expect(ingest.queryable()).toBe(true);
+    expect(ingest.isQueryable()).toBe(true);
   }, SLOW_RUNNER);
 
-  expect(ingest.status()).toEqual({ kind: "rebuilding" });
+  expect(ingest.getStatus()).toEqual({ kind: "rebuilding" });
 
   released.resolve(undefined);
   await holding;
   await vi.waitFor(() => {
-    expect(ingest.status()).toEqual({ kind: "ready" });
+    expect(ingest.getStatus()).toEqual({ kind: "ready" });
   }, SLOW_RUNNER);
 
   expect(await metaVersions(databaseUrl)).toEqual([DERIVED_VERSION]);
@@ -156,7 +156,7 @@ test("stays blocked on nights_dropped until another rebuild with allowDroppedNig
   });
   await vi.advanceTimersByTimeAsync(0);
   await vi.waitFor(() => {
-    expect(ingest.status()).toEqual({ kind: "blocked", reason: "nights_dropped" });
+    expect(ingest.getStatus()).toEqual({ kind: "blocked", reason: "nights_dropped" });
   }, SLOW_RUNNER);
 
   await new IngestModule(folder.core, write, folder.startThreads).rebuilder.run({
@@ -165,10 +165,10 @@ test("stays blocked on nights_dropped until another rebuild with allowDroppedNig
   });
   // After a failed startup pass, the loop waits 2 minutes, then checks again whether to rebuild.
   await vi.advanceTimersByTimeAsync(110_000);
-  expect(ingest.status()).toEqual({ kind: "blocked", reason: "nights_dropped" });
+  expect(ingest.getStatus()).toEqual({ kind: "blocked", reason: "nights_dropped" });
   await vi.advanceTimersByTimeAsync(10_000);
   await vi.waitFor(() => {
-    expect(ingest.status()).toEqual({ kind: "ready" });
+    expect(ingest.getStatus()).toEqual({ kind: "ready" });
   }, SLOW_RUNNER);
 });
 
@@ -186,7 +186,7 @@ test("rebuilds when a running poller finds derived.meta empty", async ({ databas
   });
   await vi.advanceTimersByTimeAsync(0);
   await vi.waitFor(() => {
-    expect(ingest.status()).toEqual({ kind: "ready" });
+    expect(ingest.getStatus()).toEqual({ kind: "ready" });
   }, SLOW_RUNNER);
 
   // Each check advances one poll interval, because the poll that started during the wait above may
@@ -197,13 +197,13 @@ test("rebuilds when a running poller finds derived.meta empty", async ({ databas
       await vi.advanceTimersByTimeAsync(POLL_INTERVAL.total("milliseconds"));
 
       expect(await metaVersions(databaseUrl)).toEqual([DERIVED_VERSION]);
-      expect(ingest.status()).toEqual({ kind: "ready" });
+      expect(ingest.getStatus()).toEqual({ kind: "ready" });
     },
     { timeout: 10_000 },
   );
 });
 
-test("derivedReasons returns derived_unreadable unless this image's queries can read the server's tables", async ({
+test("getDerivedReasons returns derived_unreadable unless this image's queries can read the server's tables", async ({
   databaseUrl,
 }) => {
   const unreadable = [{ kind: "derived_unreadable" }];
@@ -239,7 +239,7 @@ test("derivedReasons returns derived_unreadable unless this image's queries can 
     for (const { state, change, expected } of steps) {
       await client.query(change);
 
-      expect(await derivedReasons(client), state).toEqual(expected);
+      expect(await getDerivedReasons(client), state).toEqual(expected);
     }
   });
 });

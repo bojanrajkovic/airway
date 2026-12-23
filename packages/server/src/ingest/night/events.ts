@@ -28,12 +28,12 @@ import {
   ATTR_AIRWAY_NIGHT,
   ATTR_ERROR_TYPE,
 } from "../../attributes.ts";
-import { errorKind } from "../../db/query.ts";
+import { getErrorKind } from "../../db/query.ts";
 import type { Logger } from "../../logger.ts";
 import type { Config } from "../../config.ts";
-import { currentSpan, Traced } from "../../telemetry.ts";
+import { getCurrentSpan, Traced } from "../../telemetry.ts";
 import { settleAll } from "../../promises.ts";
-import { failedPath, type CheckedFile, type EdfFiles, type FileCheck } from "../files/edf.ts";
+import { getFailedPath, type CheckedFile, type EdfFiles, type FileCheck } from "../files/edf.ts";
 import type { ReadyFile } from "../files/versions.ts";
 
 /**
@@ -197,7 +197,7 @@ export class EventScorer {
   async score(input: NightEvents): Promise<ScoredEvents> {
     const { night, zone, day, files, sessions } = input;
     const log = this.log.child({ night: night.toString() });
-    const span = currentSpan();
+    const span = getCurrentSpan();
 
     span.setAttributes({
       [ATTR_AIRWAY_NIGHT]: night.toString(),
@@ -209,8 +209,8 @@ export class EventScorer {
       read = await settleAll(files.map(async (file) => await readEve(this.edf, zone, file)));
     } catch (error) {
       span.addEvent("ingest.event_file_failed", {
-        [ATTR_AIRWAY_FILE_PATH]: failedPath(error),
-        [ATTR_ERROR_TYPE]: errorKind(error),
+        [ATTR_AIRWAY_FILE_PATH]: getFailedPath(error),
+        [ATTR_ERROR_TYPE]: getErrorKind(error),
       });
       log.error({ err: error }, "EVE file failed to read or parse");
 

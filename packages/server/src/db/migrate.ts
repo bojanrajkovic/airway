@@ -8,7 +8,7 @@ import { SpanStatusCode } from "@opentelemetry/api";
 import { ATTR_AIRWAY_NOTES_MIGRATIONS_APPLIED, ATTR_ERROR_TYPE } from "../attributes.ts";
 import type { Logger } from "../logger.ts";
 import { Loop, type Next } from "../loop.ts";
-import { currentSpan, Traced } from "../telemetry.ts";
+import { getCurrentSpan, Traced } from "../telemetry.ts";
 import { withAdvisoryLock, type LockUnavailable } from "./lock.ts";
 import type { Queryable } from "./query.ts";
 
@@ -64,7 +64,7 @@ const NOT_READY = {
 } as const satisfies Record<Exclude<MigrationStatus["kind"], "done">, MigrationNotReady["kind"]>;
 
 /** Returns the reason that /readyz reports for `status`, or an empty list when the status is `done`. */
-export const migrationReasons = ({ kind }: MigrationStatus): MigrationNotReady[] =>
+export const getMigrationReasons = ({ kind }: MigrationStatus): MigrationNotReady[] =>
   kind === "done" ? [] : [{ kind: NOT_READY[kind] }];
 
 /**
@@ -104,8 +104,8 @@ export class NotesMigrator implements AsyncDisposable {
   }
 
   /** Returns the reason that /readyz reports until a run succeeds. */
-  notReady(): MigrationNotReady[] {
-    return migrationReasons(this.current);
+  getNotReadyReasons(): MigrationNotReady[] {
+    return getMigrationReasons(this.current);
   }
 
   /**
@@ -118,14 +118,14 @@ export class NotesMigrator implements AsyncDisposable {
    */
   @Traced()
   async migrate(): Promise<Migrated | UnknownMigration | LockUnavailable> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     const known = readMigrationFiles({ migrationsFolder: this.folder });
 
     const outcome = await withAdvisoryLock(
       this.pool,
       { kind: "wait", timeout: this.lockTimeout },
       async (client): Promise<Migrated | UnknownMigration> => {
-        const applied = await appliedHashes(client);
+        const applied = await readAppliedHashes(client);
         const check = checkMigrations(
           applied,
           known.map(({ hash }) => hash),
@@ -190,7 +190,7 @@ export class NotesMigrator implements AsyncDisposable {
 }
 
 // Returns an empty list when `drizzle.__drizzle_migrations` doesn't exist, as on a fresh database.
-async function appliedHashes(client: Queryable): Promise<string[]> {
+async function readAppliedHashes(client: Queryable): Promise<string[]> {
   const { rows } = await client.query<{ exists: boolean }>(
     "select to_regclass('drizzle.__drizzle_migrations') is not null as exists",
   );

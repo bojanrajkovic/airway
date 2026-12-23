@@ -2,7 +2,7 @@ import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { SpanStatusCode } from "@opentelemetry/api";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
 import { describe, beforeEach, expect, it } from "vitest";
-import { currentSpan, Traced } from "../src/telemetry.ts";
+import { getCurrentSpan, Traced } from "../src/telemetry.ts";
 
 const { spans } = inMemoryTelemetry();
 
@@ -29,7 +29,7 @@ class Nights {
 
   @Traced()
   plain(): number {
-    currentSpan().setAttribute("airway.test.count", this.count);
+    getCurrentSpan().setAttribute("airway.test.count", this.count);
 
     return this.count;
   }

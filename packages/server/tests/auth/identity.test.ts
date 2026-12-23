@@ -2,16 +2,16 @@ import { Writable } from "node:stream";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { Channel } from "@airway/contract/author";
-import { identifier } from "../../src/auth/identity.ts";
+import { createIdentifier } from "../../src/auth/identity.ts";
 import { testCore } from "../support/core.ts";
 import { MCP_HOST, testIssuer, UI_HOST } from "../support/tokens.ts";
 
 const issuer = testIssuer();
 
-describe("identifier with auth off", () => {
+describe("createIdentifier with auth off", () => {
   it("returns the configured local person, on the request's channel, when the headers are empty", async () => {
     const { config, logger, clock } = testCore();
-    const identify = identifier(config, logger, clock);
+    const identify = createIdentifier(config, logger, clock);
 
     expect(await identify(new Headers(), Channel.Mcp)).toEqual({
       kind: "identified",
@@ -25,7 +25,7 @@ describe("identifier with auth off", () => {
   ])("given the configured name %j, returns an author named %j", async (name, expected) => {
     const { config, logger, clock } = testCore();
     const auth = { mode: "none", author: { email: "sam@example.test", name } } as const;
-    const identify = identifier({ ...config, auth }, logger, clock);
+    const identify = createIdentifier({ ...config, auth }, logger, clock);
 
     expect(await identify(new Headers(), Channel.Web)).toMatchObject({
       author: { email: "sam@example.test", name: expected, channel: "web" },
@@ -33,10 +33,10 @@ describe("identifier with auth off", () => {
   });
 });
 
-describe("identifier with Pomerium", () => {
+describe("createIdentifier with Pomerium", () => {
   it("falls back to the email's local part when the token's name is empty", async () => {
     const { config, logger, clock } = testCore();
-    const identify = identifier(
+    const identify = createIdentifier(
       { ...config, auth: { mode: "pomerium", mcpHost: MCP_HOST, jwksUrl: issuer.jwksUrl() } },
       logger,
       clock,
@@ -61,7 +61,7 @@ describe("identifier with Pomerium", () => {
     });
     const now = Temporal.Instant.from("2026-01-15T12:00:00Z");
     const { config } = testCore();
-    const identify = identifier(
+    const identify = createIdentifier(
       { ...config, auth: { mode: "pomerium", mcpHost: MCP_HOST, jwksUrl: issuer.jwksUrl() } },
       pino(sink),
       () => now,

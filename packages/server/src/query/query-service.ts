@@ -19,7 +19,7 @@ import {
   ATTR_AIRWAY_QUERY_TRUNCATED,
 } from "../attributes.ts";
 import { capRows, type QueryRunner, type Ran, type RunRefused, type Statement } from "../db/run.ts";
-import { currentSpan, Traced } from "../telemetry.ts";
+import { getCurrentSpan, Traced } from "../telemetry.ts";
 import { compile, type OutputColumn } from "./compile.ts";
 import { compileRows, ROW_LIMIT } from "./compile-rows.ts";
 import { resolveNights } from "./nights.ts";
@@ -35,7 +35,7 @@ type VersionedResult = Ran<QueryResult> & { derivedVersion: number };
 const NO_SERIES: Statement = { text: "select 1 where false" };
 
 // The values are in display units, so the stored unit stays on the server.
-const described = (columns: readonly OutputColumn[]): QueryResult["columns"] =>
+const toResultColumns = (columns: readonly OutputColumn[]): QueryResult["columns"] =>
   columns.map(({ key, label, kind, unit }) =>
     unit === undefined ? { key, label, kind } : { key, label, kind, unit },
   );
@@ -54,7 +54,7 @@ export class QueryService {
    */
   @Traced()
   async run(spec: QuerySpec, signal: AbortSignal): Promise<VersionedResult | RunRefused> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     const nights = resolveNights(spec.nights, this.clock(), this.zone);
     const { totals, series, columns } = compile(spec, { zone: this.zone, nights });
     // The series statement ends with its `order by`, so the limit keeps the first rows.
@@ -106,7 +106,7 @@ export class QueryService {
     });
 
     const result: QueryResult = {
-      columns: described(columns),
+      columns: toResultColumns(columns),
       groups: groups.groups,
       ...(series === undefined
         ? {}
@@ -128,11 +128,11 @@ export class QueryService {
    * units. With a bucket, the rows are in that time bucket of the query's series.
    */
   @Traced()
-  async rows(
+  async listRows(
     selection: BucketSelection,
     signal: AbortSignal,
   ): Promise<Ran<BucketRows> | RunRefused> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     const { spec } = selection;
     const nights = resolveNights(spec.nights, this.clock(), this.zone);
     const { statement, columns } = compileRows(selection, { zone: this.zone, nights });
@@ -164,7 +164,7 @@ export class QueryService {
     return {
       kind: "ran",
       result: {
-        columns: described(columns),
+        columns: toResultColumns(columns),
         rows: toDisplayRows(rows, columns).flatMap((values) => {
           const night = values[nightAt];
           const ts = values[instantAt];

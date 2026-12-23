@@ -86,20 +86,20 @@ export class HistogramMetric<A extends Attributes = Record<string, never>> {
     failed?: (error: unknown) => A,
   ): Promise<T> {
     const started = performance.now();
-    const seconds = (): number => (performance.now() - started) / 1000;
+    const getElapsedSeconds = (): number => (performance.now() - started) / 1000;
 
     let settled: T;
     try {
       settled = await fn();
     } catch (error) {
       if (failed !== undefined) {
-        this.record(seconds(), failed(error));
+        this.record(getElapsedSeconds(), failed(error));
       }
 
       throw error;
     }
 
-    this.record(seconds(), attributes(settled));
+    this.record(getElapsedSeconds(), attributes(settled));
 
     return settled;
   }

@@ -17,14 +17,14 @@ export type DatabaseNotReady = { kind: "database_unreachable" };
 
 /**
  * Queries a server and returns the reasons that the server isn't ready. A check returns its own
- * failures as reasons. If it rejects, `DbModule.notReady` returns `database_unreachable`.
+ * failures as reasons. If it rejects, `DbModule.getNotReadyReasons` returns `database_unreachable`.
  */
 type ServerCheck<R> = (server: Queryable) => R[] | Promise<R[]>;
 
 // Runs `select 1` on a connection from `api`, then calls `check` with that connection and resolves to
 // the reasons that `check` returns. Resolves to `database_unreachable` when `select 1` fails, or when
 // the two steps take longer than 2 seconds in total.
-async function databaseReasons<R>(
+async function getDatabaseReasons<R>(
   api: pg.Pool,
   check: ServerCheck<R>,
 ): Promise<(DatabaseNotReady | R)[]> {
@@ -93,7 +93,7 @@ export class DbModule implements AsyncDisposable {
   }
 
   /** Returns the runner for `pool`. The web app reads from `api`, and agents read from `agent`. */
-  runner(pool: QueryPool): QueryRunner {
+  getRunner(pool: QueryPool): QueryRunner {
     return this.runners[pool];
   }
 
@@ -101,8 +101,8 @@ export class DbModule implements AsyncDisposable {
    * Returns the reasons that `check` returns for the server that the `api` pool connects to. Returns
    * `database_unreachable` instead when that server doesn't respond within 2 seconds.
    */
-  async notReady<R>(check: ServerCheck<R>): Promise<(DatabaseNotReady | R)[]> {
-    return await databaseReasons(this.pools.api, check);
+  async getNotReadyReasons<R>(check: ServerCheck<R>): Promise<(DatabaseNotReady | R)[]> {
+    return await getDatabaseReasons(this.pools.api, check);
   }
 
   async [Symbol.asyncDispose](): Promise<void> {

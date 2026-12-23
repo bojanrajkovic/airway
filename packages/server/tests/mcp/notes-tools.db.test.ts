@@ -14,7 +14,7 @@ test("list_notes returns a note that add_note stored, with the agent as its auth
   databaseUrl,
 }) => {
   const db = await notesDb(databaseUrl);
-  const app = testApp(testCore(), db, { webRoot: undefined, readiness: alwaysReady });
+  const app = testApp(testCore(), db, { webRoot: undefined, checkReadiness: alwaysReady });
   const client = await connect(async (request) => await app.request(request));
 
   const added = await call(client, "add_note", {
@@ -59,7 +59,7 @@ test(
       await loadDerived(client, rows, { builtAt: Temporal.Instant.from("2030-03-01T12:00:00Z") });
     });
     const db = await notesDb(databaseUrl);
-    const app = testApp(testCore(), db, { webRoot: undefined, readiness: alwaysReady });
+    const app = testApp(testCore(), db, { webRoot: undefined, checkReadiness: alwaysReady });
     const client = await connect(async (request) => await app.request(request));
 
     const ran = await call(client, "run_query", {

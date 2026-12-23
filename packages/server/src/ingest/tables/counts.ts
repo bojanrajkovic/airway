@@ -24,7 +24,7 @@ type DerivedCounts = z.infer<typeof Counts>;
 
 // Builds a JSON object with one count per enum value, so a value with no rows counts as 0. The
 // values come from the contract's enums, so they're safe to put in the SQL.
-const countsBy = (column: string, values: readonly string[]): string =>
+const buildCountsSql = (column: string, values: readonly string[]): string =>
   `jsonb_build_object(${values
     .map((value) => `'${value}', count(*) filter (where ${column} = '${value}')`)
     .join(", ")})`;
@@ -43,9 +43,9 @@ export async function countDerived(
          as "nightsMatchingExpectedSessions",
        (select coalesce(sum(events_outside_mask_on), 0)::int from ${schema}.nights)
          as "eventsOutsideMaskOn",
-       (select ${countsBy("ahi_check", valuesOf(AhiOutcome))} from ${schema}.nights)
+       (select ${buildCountsSql("ahi_check", valuesOf(AhiOutcome))} from ${schema}.nights)
          as "nightsByAhiCheck",
-       (select ${countsBy("checksum", valuesOf(FileChecksum))} from ${schema}.files)
+       (select ${buildCountsSql("checksum", valuesOf(FileChecksum))} from ${schema}.files)
          as "filesByChecksum",
        (select count(*)::int from ${schema}.files where bad_records > 0) as "filesWithBadRecords"`,
   );

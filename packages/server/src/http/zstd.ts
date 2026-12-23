@@ -29,7 +29,7 @@ const COMPRESSED_TYPES = ["application/json", "multipart/form-data"];
  * separately. For a request that accepts zstd, the request's span records the body's size before
  * and after compression.
  */
-export const zstd: MiddlewareHandler = async (c, next) => {
+export const compressWithZstd: MiddlewareHandler = async (c, next) => {
   await next();
 
   const type = c.res.headers.get("Content-Type") ?? "";

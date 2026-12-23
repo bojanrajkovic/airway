@@ -19,13 +19,13 @@ import {
 } from "@opentelemetry/sdk-metrics";
 import { bundle } from "../rolldown.config.ts";
 import {
-  instrumentations,
+  createInstrumentations,
   resourceDetectors,
-  serviceInstanceId,
+  getServiceInstanceId,
   views,
 } from "../src/instrument.ts";
 
-const { spans } = inMemoryTelemetry({ instrumentations: await instrumentations() });
+const { spans } = inMemoryTelemetry({ instrumentations: await createInstrumentations() });
 
 const server = http.createServer((_req, res) => res.end("ok"));
 let origin = "";
@@ -73,13 +73,15 @@ describe("inbound HTTP spans", () => {
   });
 });
 
-describe("serviceInstanceId", () => {
+describe("getServiceInstanceId", () => {
   it("is the host name on the main thread", () => {
-    expect(serviceInstanceId({ isMainThread: true, threadId: 0 })).toBe(hostname());
+    expect(getServiceInstanceId({ isMainThread: true, threadId: 0 })).toBe(hostname());
   });
 
   it("adds the thread's ID in a worker", () => {
-    expect(serviceInstanceId({ isMainThread: false, threadId: 3 })).toBe(`${hostname()}/worker-3`);
+    expect(getServiceInstanceId({ isMainThread: false, threadId: 3 })).toBe(
+      `${hostname()}/worker-3`,
+    );
   });
 });
 

@@ -22,9 +22,9 @@ import {
   ATTR_EDF_WARNING_KIND,
   ATTR_EDF_WARNING_STARTDATE,
 } from "../../attributes.ts";
-import { ReadFailed, readFailed, type CpapFolder } from "../../cpap-folder.ts";
+import { ReadFailed, throwReadFailed, type CpapFolder } from "../../cpap-folder.ts";
 import type { Logger } from "../../logger.ts";
-import { currentSpan, Traced } from "../../telemetry.ts";
+import { getCurrentSpan, Traced } from "../../telemetry.ts";
 import { parseFile } from "./edf.ts";
 
 /**
@@ -54,7 +54,7 @@ const CONCURRENT_FILES = 8;
 
 // Returns a header warning's kind and details as span event attributes. The build fails here when
 // a new warning kind has different fields.
-function warningAttributes({ kind, headerDate, startdate }: EdfWarning): Attributes {
+function toWarningAttributes({ kind, headerDate, startdate }: EdfWarning): Attributes {
   return {
     [ATTR_EDF_WARNING_KIND]: kind,
     [ATTR_EDF_WARNING_HEADER_DATE]: headerDate.toString(),
@@ -73,18 +73,18 @@ function reportWarnings(
   span.setAttribute(ATTR_EDF_WARNING_COUNT, warnings.length);
 
   for (const warning of warnings) {
-    span.addEvent("edf.warning", warningAttributes(warning));
+    span.addEvent("edf.warning", toWarningAttributes(warning));
     logger.warn({ path, warning }, "EDF header warning");
   }
 }
 
-async function headerFromHandle(handle: FileHandle, path: string): Promise<EdfFileHeaders> {
-  const { size } = await handle.stat().catch(readFailed(path));
+async function readHeaderFromHandle(handle: FileHandle, path: string): Promise<EdfFileHeaders> {
+  const { size } = await handle.stat().catch(throwReadFailed(path));
 
   const parseFirstBytes = async (length: number): Promise<EdfFileHeaders> => {
     const { buffer, bytesRead } = await handle
       .read(new Uint8Array(length), 0, length, 0)
-      .catch(readFailed(path));
+      .catch(throwReadFailed(path));
 
     return parseFile(path, () => readHeader(buffer.subarray(0, bytesRead), size));
   };
@@ -158,7 +158,7 @@ export class FileInspector {
    */
   @Traced()
   private async read({ path, need }: FileRequest): Promise<FileContents> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     span.setAttribute(ATTR_AIRWAY_FILE_PATH, path);
 
     if (need === "header") {
@@ -182,7 +182,7 @@ export class FileInspector {
     const handle = await this.folder.open(path);
 
     try {
-      return await headerFromHandle(handle, path);
+      return await readHeaderFromHandle(handle, path);
     } finally {
       await handle.close();
     }

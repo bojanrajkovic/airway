@@ -10,7 +10,7 @@ export const NIGHTS_METRICS = nights.columns.filter((column) => column.role === 
 const sum = (values: readonly number[]): number =>
   values.reduce((total, value) => total + value, 0);
 
-function median(values: readonly number[]): number | null {
+function computeMedian(values: readonly number[]): number | null {
   const sorted = values.toSorted((a, b) => a - b);
   const upper = sorted[Math.floor(sorted.length / 2)];
   const lower = sorted[Math.ceil(sorted.length / 2) - 1];
@@ -19,7 +19,7 @@ function median(values: readonly number[]): number | null {
 }
 
 // Averages each night's index weighted by usage. That equals total events divided by total hours.
-function rate(rows: readonly MetricValues[], name: string): number | null {
+function computeRate(rows: readonly MetricValues[], name: string): number | null {
   const weighted = rows.flatMap((row) => {
     const value = row[name] ?? null;
     const usage = row["usage"] ?? null;
@@ -43,11 +43,11 @@ export function combine(rows: readonly MetricValues[]): MetricValues {
 
       switch (how) {
         case Combine.Rate: {
-          return [name, rate(rows, name)];
+          return [name, computeRate(rows, name)];
         }
 
         case Combine.Median: {
-          return [name, median(values)];
+          return [name, computeMedian(values)];
         }
 
         case Combine.Max: {

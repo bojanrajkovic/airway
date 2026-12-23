@@ -40,7 +40,7 @@ export function readStr(bytes: Uint8Array): StrFile {
   const values = file.samples;
 
   // Returns a signal's value in `record`, rounded to the step in that signal's header.
-  const at = (label: StrLabel, record: number): number | null => {
+  const readValue = (label: StrLabel, record: number): number | null => {
     const value = values[label][record] ?? Number.NaN;
     const header = headers.get(label);
 
@@ -49,7 +49,7 @@ export function readStr(bytes: Uint8Array): StrFile {
       : round(value, decimalsForStep(step(header)));
   };
 
-  const slots = (label: StrLabel, record: number): number[] => {
+  const readSlots = (label: StrLabel, record: number): number[] => {
     const per = headers.get(label)?.samplesPerRecord ?? 0;
 
     return [...values[label].subarray(record * per, (record + 1) * per)];
@@ -60,26 +60,28 @@ export function readStr(bytes: Uint8Array): StrFile {
   const days = records.map((record): StrDay => {
     const day = start.add({ days: record });
 
-    if (at("OnDuration", record) === null) {
+    if (readValue("OnDuration", record) === null) {
       return { day, used: false };
     }
 
     return {
       day,
       used: true,
-      maskOn: slots("MaskOn", record),
-      maskOff: slots("MaskOff", record),
-      maskEvents: at("MaskEvents", record) ?? 0,
+      maskOn: readSlots("MaskOn", record),
+      maskOff: readSlots("MaskOff", record),
+      maskEvents: readValue("MaskEvents", record) ?? 0,
       signals: Object.fromEntries(
-        STR_NIGHT_COLUMNS.map(([label, column]) => [column, at(label, record)]),
+        STR_NIGHT_COLUMNS.map(([label, column]) => [column, readValue(label, record)]),
       ),
-      settings: Object.fromEntries(STR_SETTINGS.map(([label, name]) => [name, at(label, record)])),
+      settings: Object.fromEntries(
+        STR_SETTINGS.map(([label, name]) => [name, readValue(label, record)]),
+      ),
     };
   });
 
   const warnings = records.flatMap((record): StrWarning[] => {
     const expected = start.add({ days: record });
-    const count = at("Date", record);
+    const count = readValue("Date", record);
     const date = count === null ? null : EPOCH.add({ days: count });
 
     return date?.equals(expected) === true

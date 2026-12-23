@@ -8,7 +8,7 @@ import {
 } from "../../attributes.ts";
 import { withAdvisoryLock, type LockUnavailable } from "../../db/lock.ts";
 import type { Logger } from "../../logger.ts";
-import { currentSpan, Traced } from "../../telemetry.ts";
+import { getCurrentSpan, Traced } from "../../telemetry.ts";
 import type { Importer, ImportSummary } from "./import.ts";
 import {
   countDroppedNights,
@@ -106,8 +106,8 @@ export class Rebuilder {
    *    unless `allowDroppedNights` is true.
    * 2. Drops any derived_old or derived_next that a crashed rebuild left behind, and creates
    *    derived_next's tables.
-   * 3. Loads the folder's nights into derived_next. A file whose `lastChanged` time is more than 2
-   *    minutes old is ready at once. Fails with `rebuild_stopped` when every writer stops
+   * 3. Loads the folder's nights into derived_next. A file that last changed more than
+   *    2 minutes ago is ready at once. Fails with `rebuild_stopped` when every writer stops
    *    before the load finishes, or when the session that holds the lock ends.
    * 4. Builds the indexes, adds the foreign keys, and fills the percentiles on pooled connections,
    *    then rewrites the STR.edf tables.
@@ -128,7 +128,7 @@ export class Rebuilder {
     allowDroppedNights: boolean;
     lockTimeout: Temporal.Duration;
   }): Promise<ImportSummary> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
 
     const summary = await withAdvisoryLock(
       this.write,

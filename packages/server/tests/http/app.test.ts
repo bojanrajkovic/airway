@@ -23,7 +23,7 @@ afterAll(async () => {
 });
 
 const get = async (url: string): Promise<Response> =>
-  await testApp(testCore(), testDb(), { webRoot, readiness: alwaysReady }).request(url);
+  await testApp(testCore(), testDb(), { webRoot, checkReadiness: alwaysReady }).request(url);
 
 /** Resolves to the style nonce in a response's CSP header and the `nonce` attribute in the response body. */
 type Nonces = { header: string; page: string };
@@ -78,7 +78,7 @@ describe("createApp", () => {
     // Port 1 is closed, so the connection fails.
     const app = testApp(testCore(), testDb("postgres://airway:secret@127.0.0.1:1/airway"), {
       webRoot: undefined,
-      readiness: alwaysReady,
+      checkReadiness: alwaysReady,
     });
 
     const response = await app.request("/recordings/2030-01-07");
@@ -90,7 +90,7 @@ describe("createApp", () => {
   it("responds with 500 and omits the error's details for any other error", async () => {
     const app = testApp(testCore(), testDb(), {
       webRoot: undefined,
-      readiness: async () => await Promise.reject(new Error("the synthetic failure")),
+      checkReadiness: async () => await Promise.reject(new Error("the synthetic failure")),
     });
 
     const response = await app.request("/readyz");

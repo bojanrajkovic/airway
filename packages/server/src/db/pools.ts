@@ -136,7 +136,7 @@ export function createPools(
 ): Pools {
   const log = logger.child({ module: "db" });
 
-  function pool(name: string, max: number, settings: pg.PoolConfig = {}): pg.Pool {
+  function createPool(name: string, max: number, settings: pg.PoolConfig = {}): pg.Pool {
     const created = new Pool({
       connectionString: config.databaseUrl,
       max,
@@ -175,7 +175,7 @@ export function createPools(
   // Query pools set search_path to derived, so Postgres finds unqualified tables such as `nights`
   // there. client_connection_check_interval makes Postgres check the connection every second while a
   // statement runs. Postgres ends the statement if airway has closed the connection.
-  const query = (timeoutMs: number): pg.PoolConfig => ({
+  const createQueryConfig = (timeoutMs: number): pg.PoolConfig => ({
     connectionString: config.readDatabaseUrl,
     statement_timeout: timeoutMs,
     options: "-c search_path=derived -c client_connection_check_interval=1000",
@@ -183,10 +183,10 @@ export function createPools(
   // An import uses 5 connections: 1 for the advisory lock and 4 for night writes. A rebuild uses 9
   // while it builds indexes and computes percentiles. The remaining connections are for other
   // work, such as notes and short links.
-  const write = pool("write", 10);
+  const write = createPool("write", 10);
   // One load of the trends page runs 5 queries at the same time.
-  const api = pool("api", 20, query(10_000));
-  const agent = pool("agent", 10, query(15_000));
+  const api = createPool("api", 20, createQueryConfig(10_000));
+  const agent = createPool("agent", 10, createQueryConfig(15_000));
   const stopReporting = reportPools({ write, api, agent });
 
   return {

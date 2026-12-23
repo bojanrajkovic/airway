@@ -13,7 +13,7 @@ import {
 } from "../attributes.ts";
 import { targetOf } from "../links/link-store.ts";
 import { queryHistory, shortLinks } from "../notes/schema.ts";
-import { currentSpan, Traced } from "../telemetry.ts";
+import { getCurrentSpan, Traced } from "../telemetry.ts";
 
 /** Describes a run for `record` to write. `record` takes the run's author separately. */
 type HistoryEntry = Pick<typeof queryHistory.$inferInsert, "shortCode" | "rowCount" | "truncated">;
@@ -24,7 +24,7 @@ export class HistoryStore {
   /** Writes one run. Postgres sets the run's time. */
   @Traced()
   async record(entry: HistoryEntry, author: Author): Promise<void> {
-    currentSpan().setAttributes({
+    getCurrentSpan().setAttributes({
       [ATTR_AIRWAY_LINK_CODE]: entry.shortCode,
       [ATTR_AIRWAY_CHANNEL]: author.channel,
       [ATTR_AIRWAY_HISTORY_ROWS]: entry.rowCount,
@@ -80,7 +80,7 @@ export class HistoryStore {
       },
     );
 
-    currentSpan().setAttribute(ATTR_AIRWAY_HISTORY_ENTRIES, entries.length);
+    getCurrentSpan().setAttribute(ATTR_AIRWAY_HISTORY_ENTRIES, entries.length);
 
     return {
       entries,

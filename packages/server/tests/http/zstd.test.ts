@@ -1,13 +1,13 @@
 import { zstdDecompressSync } from "node:zlib";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { zstd } from "../../src/http/zstd.ts";
+import { compressWithZstd } from "../../src/http/zstd.ts";
 
 const LARGE = { values: Array.from({ length: 2000 }, (_, i) => i % 7) };
 const SMALL = { ok: true };
 
 const app = new Hono()
-  .use(zstd)
+  .use(compressWithZstd)
   .get("/large", (c) => c.json(LARGE))
   .get("/small", (c) => c.json(SMALL))
   .get("/form", () => {
@@ -25,7 +25,7 @@ const get = async (path: string, acceptEncoding?: string): Promise<Response> =>
     acceptEncoding === undefined ? {} : { headers: { "Accept-Encoding": acceptEncoding } },
   );
 
-describe("zstd", () => {
+describe("compressWithZstd", () => {
   it("compresses a JSON response over 1 KB for a request that accepts zstd", async () => {
     const response = await get("/large", "gzip, deflate, br, zstd");
     const body = Buffer.from(await response.arrayBuffer());

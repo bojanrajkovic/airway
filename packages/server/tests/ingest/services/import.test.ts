@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { lastChanged } from "../../../src/ingest/services/import.ts";
+import { getLastChanged } from "../../../src/ingest/services/import.ts";
 
 const at = (iso: string): Temporal.Instant => Temporal.Instant.from(iso);
 
-describe("lastChanged", () => {
+describe("getLastChanged", () => {
   it.each([
     {
       name: "a copy preserved an older mtime",
@@ -17,7 +17,7 @@ describe("lastChanged", () => {
     },
     { name: "mtime equals ctime", mtime: "2026-06-01T00:00:00Z", expected: "2026-06-01T00:00:00Z" },
   ])("returns the earlier of mtime and ctime when $name", ({ mtime, expected }) => {
-    expect(lastChanged({ ctime: at("2026-06-01T00:00:00Z"), mtime: at(mtime) })).toEqual(
+    expect(getLastChanged({ ctime: at("2026-06-01T00:00:00Z"), mtime: at(mtime) })).toEqual(
       at(expected),
     );
   });

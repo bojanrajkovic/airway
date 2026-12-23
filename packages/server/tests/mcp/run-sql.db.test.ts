@@ -8,7 +8,7 @@ import { notesDb } from "../support/notes.ts";
 
 async function clientOn(databaseUrl: string): Promise<Client> {
   const db = await notesDb(databaseUrl);
-  const app = testApp(testCore(), db, { webRoot: undefined, readiness: alwaysReady });
+  const app = testApp(testCore(), db, { webRoot: undefined, checkReadiness: alwaysReady });
 
   return await connect(async (request) => await app.request(request));
 }

@@ -8,12 +8,12 @@ import { DrizzleQueryError } from "drizzle-orm/errors";
 import { DatabaseError } from "pg";
 import { pino } from "pino";
 import { afterEach, beforeAll, describe, expect } from "vitest";
-import { driverError, isDatabaseError, isDrizzleQueryError } from "../../src/db/failure.ts";
+import { unwrapDriverError, isDatabaseError, isDrizzleQueryError } from "../../src/db/failure.ts";
 import { createPools, type Pools } from "../../src/db/pools.ts";
-import { ConnectionFailed, errorKind } from "../../src/db/query.ts";
-import { instrumentations } from "../../src/instrument.ts";
+import { ConnectionFailed, getErrorKind } from "../../src/db/query.ts";
+import { createInstrumentations } from "../../src/instrument.ts";
 
-const { spans } = inMemoryTelemetry({ instrumentations: await instrumentations() });
+const { spans } = inMemoryTelemetry({ instrumentations: await createInstrumentations() });
 
 // Requires pg after the helper's beforeAll starts the SDK, as the preload does.
 // The instrumentation patches pg when pg is required after the SDK starts.
@@ -150,8 +150,8 @@ describe("ConnectionFailed", () => {
     const error = await failureOf(write.db.select({ one: sql`1` }).from(sql`pg_class`));
 
     expect(error).toBeInstanceOf(DrizzleQueryError);
-    expect(driverError(error)).toBeInstanceOf(ConnectionFailed);
-    expect(driverError(error)).toMatchObject(refused);
+    expect(unwrapDriverError(error)).toBeInstanceOf(ConnectionFailed);
+    expect(unwrapDriverError(error)).toMatchObject(refused);
   });
 
   test("reports no_free_connection when a call times out while callers hold every connection", async ({
@@ -185,7 +185,7 @@ describe("ConnectionFailed", () => {
   });
 });
 
-describe("errorKind", () => {
+describe("getErrorKind", () => {
   test("returns unavailable when the connection drops during a Drizzle transaction", async ({
     databaseUrl,
   }) => {
@@ -200,9 +200,9 @@ describe("errorKind", () => {
     // The `select` fails with 57P01. Drizzle then runs `rollback` on the closed connection. The
     // rollback fails with a plain `Error` from pg, and Drizzle throws that error instead of the
     // 57P01 error.
-    expect(driverError(error)).not.toBeInstanceOf(DatabaseError);
-    expect(driverError(error)).toBeInstanceOf(Error);
-    expect(errorKind(error)).toBe("unavailable");
+    expect(unwrapDriverError(error)).not.toBeInstanceOf(DatabaseError);
+    expect(unwrapDriverError(error)).toBeInstanceOf(Error);
+    expect(getErrorKind(error)).toBe("unavailable");
   });
 });
 
@@ -212,7 +212,7 @@ test("isDrizzleQueryError recognizes only Drizzle's error, and isDatabaseError r
   const { write } = poolsFor(databaseUrl);
 
   const error = await failureOf(write.db.execute("select * from no_such_table"));
-  const cause = driverError(error);
+  const cause = unwrapDriverError(error);
 
   expect(error).toBeInstanceOf(DrizzleQueryError);
   expect(cause).toBeInstanceOf(DatabaseError);

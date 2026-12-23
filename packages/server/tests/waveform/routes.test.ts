@@ -15,15 +15,15 @@ const FILES = [
   { kind: FileKind.Pld, name: "20300107_221500_PLD.edf", bytes: PLD },
 ] as const;
 
-type Recordings = WaveformService["recordings"];
+type Recordings = WaveformService["readRecordings"];
 
 /**
- * Returns an app that sets a fixed author and mounts the routes with a service whose `recordings`
- * method is `recordings`.
+ * Returns an app that sets a fixed author and mounts the routes with a service whose
+ * `readRecordings` method is `recordings`.
  */
 function appWith(recordings: Recordings): Hono<AuthorEnv> {
   const { web } = testServices(testCore(), testDb());
-  vi.spyOn(web.waveform, "recordings").mockImplementation(recordings);
+  vi.spyOn(web.waveform, "readRecordings").mockImplementation(recordings);
 
   return new Hono<AuthorEnv>()
     .use(async (c, next) => {

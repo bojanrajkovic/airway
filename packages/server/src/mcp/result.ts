@@ -2,7 +2,7 @@ import { AGENT_CHARACTER_LIMIT, AGENT_HINT, type AgentResult } from "@airway/con
 import type { Cell } from "@airway/contract/api/query";
 import { cutRows } from "../query/agent-table.ts";
 
-/** Describes the rows of a tool's table before `toolResult` cuts them to fit. */
+/** Describes the rows of a tool's table before `formatToolResult` cuts them to fit. */
 type ToolTable = {
   columns: string[];
   rows: Cell[][];
@@ -19,7 +19,7 @@ type ToolTable = {
  * long. It keeps the leading rows that fit. When it drops rows, or the service already did, the
  * result has `truncated: true` and the hint.
  */
-export function toolResult({ columns, rows, truncated, link, shortLink }: ToolTable): string {
+export function formatToolResult({ columns, rows, truncated, link, shortLink }: ToolTable): string {
   const links = {
     ...(link === undefined ? {} : { link }),
     ...(shortLink === undefined ? {} : { short_link: shortLink }),

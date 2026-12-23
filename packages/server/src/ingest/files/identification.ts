@@ -4,7 +4,7 @@ import type { DeviceRow } from "@airway/derived/rows";
 import { companionMatches } from "@airway/edf/checksum";
 import { ATTR_AIRWAY_DEVICE_MODEL, ATTR_AIRWAY_FILE_CHECKSUM } from "../../attributes.ts";
 import { isNotFound, ReadFailed, type CpapFolder } from "../../cpap-folder.ts";
-import { currentSpan, Traced } from "../../telemetry.ts";
+import { getCurrentSpan, Traced } from "../../telemetry.ts";
 
 /** Pairs the device row with the result of checking Identification.tgt against its `.crc`. */
 export type DeviceIdentification = { device: DeviceRow; check: FileChecksum };
@@ -66,7 +66,7 @@ export class Identification {
    */
   @Traced()
   async read(): Promise<DeviceIdentification> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     const tgt = await this.folder.read("Identification.tgt");
     const device = parseIdentification(tgt);
     const check = await checksumOf(this.folder, tgt);

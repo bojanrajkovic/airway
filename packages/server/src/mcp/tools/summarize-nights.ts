@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { Imported } from "../../query/imported-data-service.ts";
 import { NIGHTS_METRICS } from "../../trends/combine.ts";
 import { toSummaryTable } from "../../trends/summary-table.ts";
-import { toolResult } from "../result.ts";
+import { formatToolResult } from "../result.ts";
 import { defineTool, INTERNAL_ERROR, type ToolError } from "../tool.ts";
 import { toToolError } from "./run-sql.ts";
 
@@ -116,12 +116,12 @@ export const summarizeNights = defineTool(
       return missing;
     }
 
-    const summary = await services.summary.range(range, signal);
+    const summary = await services.summary.summarizeRange(range, signal);
     if (summary.kind !== "ran") {
       return toToolError(summary);
     }
 
-    return toolResult({
+    return formatToolResult({
       ...toSummaryTable(summary.result, metrics),
       truncated: false,
       link: summary.result.link,

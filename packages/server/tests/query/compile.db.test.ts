@@ -53,7 +53,7 @@ async function loaded(databaseUrl: string): Promise<Loaded> {
   await loading;
   db ??= testDb(databaseUrl);
 
-  return { runner: db.runner("api"), db, rows };
+  return { runner: db.getRunner("api"), db, rows };
 }
 
 afterAll(async () => {

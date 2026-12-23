@@ -1,4 +1,4 @@
-import { emptyNotes } from "@airway/testing/database";
+import { truncateNotes } from "@airway/testing/database";
 import { onTestFinished } from "vitest";
 import type { DbModule } from "../../src/db/module.ts";
 import { testDb } from "./core.ts";
@@ -15,7 +15,7 @@ export async function notesDb(databaseUrl: string): Promise<DbModule> {
   });
 
   await db.migrator.migrate();
-  await emptyNotes(databaseUrl);
+  await truncateNotes(databaseUrl);
 
   return db;
 }

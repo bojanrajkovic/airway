@@ -10,7 +10,7 @@ import {
   ATTR_RPC_SYSTEM_NAME,
   ATTR_TRPC_TYPE,
 } from "../attributes.ts";
-import { errorKind } from "../db/query.ts";
+import { getErrorKind } from "../db/query.ts";
 import { HistogramMetric } from "../metrics.ts";
 import type { TrpcContext } from "./context.ts";
 
@@ -32,7 +32,7 @@ const callDuration = new HistogramMetric<CallAttributes>({
 });
 
 // Returns the `error.type` attribute for a failed call, and an empty object for a successful call.
-const failure = (
+const toErrorAttributes = (
   result: { ok: true } | { ok: false; error: TRPCError },
 ): Pick<CallAttributes, typeof ATTR_ERROR_TYPE> =>
   result.ok ? {} : { [ATTR_ERROR_TYPE]: result.error.code };
@@ -51,10 +51,10 @@ const observed = t.middleware(async ({ path, type, ctx, next }) => {
 
     const result = await callDuration.time(
       async () => await next({ ctx: { log: ctx.log.child({ path }) } }),
-      (settled) => ({ ...attributes, ...failure(settled) }),
+      (settled) => ({ ...attributes, ...toErrorAttributes(settled) }),
     );
 
-    span.setAttributes(failure(result));
+    span.setAttributes(toErrorAttributes(result));
     if (!result.ok && getHTTPStatusCodeFromError(result.error) >= 500) {
       span.setStatus({ code: SpanStatusCode.ERROR });
     }
@@ -86,7 +86,7 @@ const mapped = t.middleware(async ({ ctx, next }) => {
   ctx.log.error({ err: cause }, "procedure failed");
 
   throw new TRPCError({
-    code: errorKind(cause) === "unavailable" ? "SERVICE_UNAVAILABLE" : "INTERNAL_SERVER_ERROR",
+    code: getErrorKind(cause) === "unavailable" ? "SERVICE_UNAVAILABLE" : "INTERNAL_SERVER_ERROR",
   });
 });
 

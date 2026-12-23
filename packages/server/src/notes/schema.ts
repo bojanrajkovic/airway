@@ -29,10 +29,11 @@ const oneOf = (column: Column, values: readonly string[]): SQL =>
 
 /**
  * Returns the columns that record who made a request and through which channel, for `notes` and
- * `query_history`. `authorColumns` is a function because each table needs its own column builders.
+ * `query_history`. `createAuthorColumns` is a function because each table needs its own column
+ * builders.
  */
 // oxlint-disable-next-line typescript/explicit-function-return-type -- drizzle infers these columns' types; writing them out would repeat them
-const authorColumns = () => ({
+const createAuthorColumns = () => ({
   authorEmail: text("author_email").notNull(),
   authorName: text("author_name").notNull(),
   authorChannel: text("author_channel", { enum: valuesOf(Channel) }).notNull(),
@@ -58,7 +59,7 @@ export const notes = notesSchema.table(
     endsAt: instant("ends_at"),
     category: text("category", { enum: valuesOf(NoteCategory) }).notNull(),
     body: text("body").notNull(),
-    ...authorColumns(),
+    ...createAuthorColumns(),
     createdAt: instant("created_at")
       .notNull()
       .default(sql`now()`),
@@ -182,7 +183,7 @@ export const queryHistory = notesSchema.table(
     shortCode: text("short_code")
       .notNull()
       .references(() => shortLinks.code),
-    ...authorColumns(),
+    ...createAuthorColumns(),
     ranAt: instant("ran_at")
       .notNull()
       .default(sql`now()`),

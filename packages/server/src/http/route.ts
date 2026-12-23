@@ -12,7 +12,7 @@ import { matchedRoutes } from "hono/route";
  * Hono registers app-wide middleware as `ALL /*`, so this middleware skips those entries and takes
  * the first remaining matched route.
  */
-export const httpRoute: MiddlewareHandler = async (c, next) => {
+export const recordHttpRoute: MiddlewareHandler = async (c, next) => {
   const route = matchedRoutes(c).find(({ method, path }) => !(method === "ALL" && path === "/*"));
   const metadata = getRPCMetadata(context.active());
   if (route !== undefined && metadata?.type === RPCType.HTTP) {

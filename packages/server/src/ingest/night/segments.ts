@@ -18,7 +18,7 @@ import {
   ATTR_AIRWAY_SESSIONS_APPROXIMATE,
 } from "../../attributes.ts";
 import type { Logger } from "../../logger.ts";
-import { currentSpan, Traced } from "../../telemetry.ts";
+import { getCurrentSpan, Traced } from "../../telemetry.ts";
 import type { EveFile } from "./events.ts";
 import type { ReadyFile, RejectedFile } from "../files/versions.ts";
 
@@ -86,7 +86,7 @@ function place(file: SegmentFile, zone: string): Placed {
   return { file, start, end: start.add({ milliseconds }) };
 }
 
-const overlap = (a: Span, b: Span): number =>
+const computeOverlap = (a: Span, b: Span): number =>
   Math.max(
     0,
     Math.min(a.end.epochMilliseconds, b.end.epochMilliseconds) -
@@ -117,7 +117,7 @@ export function planSegments({ night, zone, day, files }: SegmentInputs): NightS
   const plds = brps.map((): SegmentFile[] => []);
 
   for (const pld of read(FileKind.Pld)) {
-    const overlaps = brps.map((brp) => overlap(brp, pld));
+    const overlaps = brps.map((brp) => computeOverlap(brp, pld));
     const best = Math.max(0, ...overlaps);
 
     if (best > 0) {
@@ -157,7 +157,7 @@ export function planSegments({ night, zone, day, files }: SegmentInputs): NightS
   };
 }
 
-function warningAttributes(warning: SegmentWarning): Attributes {
+function toWarningAttributes(warning: SegmentWarning): Attributes {
   const attributes = {
     [ATTR_AIRWAY_SEGMENT_WARNING_KIND]: warning.kind,
     [ATTR_AIRWAY_FILE_PATH]: warning.path,
@@ -189,7 +189,7 @@ export class Segmenter {
   build(input: SegmentInputs): NightSegments {
     const night = input.night.toString();
     const log = this.log.child({ night });
-    const span = currentSpan();
+    const span = getCurrentSpan();
     const planned = planSegments(input);
 
     span.setAttributes({
@@ -201,7 +201,7 @@ export class Segmenter {
     });
 
     for (const warning of planned.warnings) {
-      span.addEvent("ingest.segment_warning", warningAttributes(warning));
+      span.addEvent("ingest.segment_warning", toWarningAttributes(warning));
       log.warn({ warning }, "Segment warning");
     }
 

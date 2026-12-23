@@ -59,7 +59,7 @@ async function service(databaseUrl: string, now = "2030-01-16T12:00:00Z"): Promi
   db ??= testDb(databaseUrl);
 
   return new SummaryService(
-    db.runner("api"),
+    db.getRunner("api"),
     new URL("https://airway.example.test"),
     () => Temporal.Instant.from(now),
     HOME,
@@ -72,7 +72,7 @@ afterAll(async () => {
 
 async function weeks(databaseUrl: string, to: Temporal.PlainDate): Promise<SummaryBucket[]> {
   const summary = await service(databaseUrl);
-  const result = await summary.range(
+  const result = await summary.summarizeRange(
     { from: MONDAY, to, step: SummaryStep.Week },
     new AbortController().signal,
   );
@@ -85,7 +85,7 @@ const inFirstWeek = rows.nights.filter(
 );
 
 // Loading the nights can take longer than Vitest's default timeout.
-describe("SummaryService.range", { timeout: 30_000 }, () => {
+describe("SummaryService.summarizeRange", { timeout: 30_000 }, () => {
   test("a week's AHI is its total events over its total hours", async ({ databaseUrl }) => {
     const [week] = await weeks(databaseUrl, LAST);
     const scored = inFirstWeek.flatMap(({ signals: { ahi, usage } }) =>
@@ -152,7 +152,7 @@ describe("SummaryService.range", { timeout: 30_000 }, () => {
 
   test("returns an absolute link to the trends page", async ({ databaseUrl }) => {
     const summary = await service(databaseUrl);
-    const result = await summary.range(
+    const result = await summary.summarizeRange(
       { from: MONDAY, to: LAST, step: SummaryStep.Night },
       new AbortController().signal,
     );
@@ -165,7 +165,7 @@ describe("SummaryService.range", { timeout: 30_000 }, () => {
   });
 });
 
-describe("SummaryService.lastNight", { timeout: 30_000 }, () => {
+describe("SummaryService.getLastNight", { timeout: 30_000 }, () => {
   test("returns the night's values in display units once its files are imported", async ({
     databaseUrl,
   }) => {
@@ -173,7 +173,7 @@ describe("SummaryService.lastNight", { timeout: 30_000 }, () => {
     const summary = await service(databaseUrl, "2030-01-16T17:00:00Z");
     const row = rows.nights.find(({ night }) => night.equals(LAST));
 
-    const { result } = ran(await summary.lastNight(new AbortController().signal));
+    const { result } = ran(await summary.getLastNight(new AbortController().signal));
 
     expect(result).toMatchObject({ night: LAST, status: "arrived", arrivedAt: row?.arrived_at });
     expect(result.status === "arrived" ? result.values["leak_p95"] : null).toBeCloseTo(
@@ -186,7 +186,7 @@ describe("SummaryService.lastNight", { timeout: 30_000 }, () => {
   }) => {
     const summary = await service(databaseUrl, "2030-01-17T21:00:00Z");
 
-    const { result } = ran(await summary.lastNight(new AbortController().signal));
+    const { result } = ran(await summary.getLastNight(new AbortController().signal));
 
     expect(result).toEqual({
       night: USED_ONLY,
@@ -198,13 +198,13 @@ describe("SummaryService.lastNight", { timeout: 30_000 }, () => {
   });
 });
 
-describe("SummaryService.settingsChanges", { timeout: 30_000 }, () => {
+describe("SummaryService.listSettingsChanges", { timeout: 30_000 }, () => {
   test("lists the changes inside the range by night and then by setting", async ({
     databaseUrl,
   }) => {
     const summary = await service(databaseUrl);
 
-    const changes = await summary.settingsChanges(
+    const changes = await summary.listSettingsChanges(
       { from: date("2030-01-09"), to: date("2030-01-12") },
       new AbortController().signal,
     );

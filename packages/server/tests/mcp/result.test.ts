@@ -7,14 +7,14 @@ import {
 } from "@airway/contract/api/agent";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { toolResult } from "../../src/mcp/result.ts";
+import { formatToolResult } from "../../src/mcp/result.ts";
 
 const SHORT = "https://airway.example.test/s/abcdefghij";
 const parse = (text: string): AgentResult => agentResult.parse(JSON.parse(text));
 
-describe("toolResult", () => {
+describe("formatToolResult", () => {
   it("returns every row of a small SQL result, with a short link and without an explorer link", () => {
-    const text = toolResult({
+    const text = formatToolResult({
       columns: ["night", "ahi"],
       rows: [[Temporal.PlainDate.from("2030-01-31"), 2.5]],
       truncated: false,
@@ -28,7 +28,7 @@ describe("toolResult", () => {
 
   it("writes dates, instants, and missing values as ISO strings and null", () => {
     const { rows } = parse(
-      toolResult({
+      formatToolResult({
         columns: ["at", "local", "missing"],
         rows: [
           [
@@ -47,7 +47,13 @@ describe("toolResult", () => {
 
   it("keeps the hint when the service already dropped rows", () => {
     const result = parse(
-      toolResult({ columns: ["n"], rows: [[1]], truncated: true, link: "l", shortLink: SHORT }),
+      formatToolResult({
+        columns: ["n"],
+        rows: [[1]],
+        truncated: true,
+        link: "l",
+        shortLink: SHORT,
+      }),
     );
 
     expect(result).toEqual({
@@ -66,7 +72,7 @@ describe("toolResult", () => {
         fc.array(fc.array(fc.oneof(fc.string({ maxLength: 400 }), fc.double({ noNaN: true })))),
         fc.option(fc.webUrl(), { nil: undefined }),
         (rows, link) => {
-          const text = toolResult({
+          const text = formatToolResult({
             columns: ["a", "b"],
             rows,
             truncated: false,

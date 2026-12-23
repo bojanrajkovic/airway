@@ -14,8 +14,8 @@ import {
 } from "@opentelemetry/api";
 import { W3CTraceContextPropagator } from "@opentelemetry/core";
 import { ATTR_ERROR_TYPE } from "./attributes.ts";
-import { driverError } from "./db/failure.ts";
-import { errorKind, isTagged } from "./db/query.ts";
+import { unwrapDriverError } from "./db/failure.ts";
+import { getErrorKind, isTagged } from "./db/query.ts";
 import type { RunRefused } from "./db/run.ts";
 import type { FileChanged } from "./waveform/waveform-service.ts";
 
@@ -39,7 +39,7 @@ const FAILED_KINDS: ReadonlySet<string> = new Set<(RunRefused | FileChanged)["ki
  * and sets `error.type` to the `kind`.
  *
  * When `fn` throws, `inSpan` marks the span failed, records the exception, sets `error.type` to the
- * name that `errorKind` returns for the exception, and rethrows.
+ * name that `getErrorKind` returns for the exception, and rethrows.
  */
 export function inSpan<T>(name: string, fn: (span: Span) => T): T {
   return tracer.startActiveSpan(name, (span) => {
@@ -69,7 +69,7 @@ export async function inSpanAsync<T>(name: string, fn: (span: Span) => Promise<T
  * Returns a method decorator that runs the method in an active span, as `inSpan` does. The method
  * can return a plain value, a `Promise`, or another thenable. The span ends when the method returns
  * a plain value, or when the `Promise` or thenable settles. If the method returns a thenable that
- * isn't a `Promise`, the caller receives a `Promise`. Inside the method, `currentSpan()` returns
+ * isn't a `Promise`, the caller receives a `Promise`. Inside the method, `getCurrentSpan()` returns
  * this span.
  *
  * `@Traced()` names the span `Class.method`, and reads the class name from the instance.
@@ -113,7 +113,7 @@ const isThenable = (value: unknown): value is PromiseLike<unknown> =>
 const NON_RECORDING = trace.wrapSpanContext(INVALID_SPAN_CONTEXT);
 
 /** Returns the active span, or a non-recording span when no span is active. */
-export function currentSpan(): Span {
+export function getCurrentSpan(): Span {
   return trace.getActiveSpan() ?? NON_RECORDING;
 }
 
@@ -149,21 +149,21 @@ async function settle<T>(span: Span, run: () => PromiseLike<T>): Promise<T> {
  * Drizzle's message includes the row's values.
  */
 function fail(span: Span, error: unknown): never {
-  const recorded = driverError(error);
+  const recorded = unwrapDriverError(error);
   span.recordException(recorded instanceof Error ? recorded : String(recorded));
   span.setStatus({ code: SpanStatusCode.ERROR });
-  span.setAttribute(ATTR_ERROR_TYPE, errorKind(error));
+  span.setAttribute(ATTR_ERROR_TYPE, getErrorKind(error));
   span.end();
 
   throw error;
 }
 
-// OTEL_PROPAGATORS=none makes the global propagator a no-op, so `currentTraceparent` and
+// OTEL_PROPAGATORS=none makes the global propagator a no-op, so `getCurrentTraceparent` and
 // `contextOf` use this propagator directly.
 const propagator = new W3CTraceContextPropagator();
 
 /** Returns the active trace context as a W3C `traceparent`, or null outside a trace. */
-export function currentTraceparent(): string | null {
+export function getCurrentTraceparent(): string | null {
   const carrier: { traceparent?: string } = {};
   propagator.inject(context.active(), carrier, defaultTextMapSetter);
 

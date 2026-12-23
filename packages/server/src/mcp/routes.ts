@@ -14,7 +14,7 @@ const CONNECTING: readonly unknown[] = ["initialize", "server/discover"];
  * Returns true when `body` contains a message whose method is in `CONNECTING`. Returns false when
  * `body` isn't JSON, because the SDK returns the parse error for that body.
  */
-async function connects(body: Request): Promise<boolean> {
+async function isConnecting(body: Request): Promise<boolean> {
   const parsed: unknown = await body.json().catch(() => undefined);
 
   return [parsed]
@@ -44,13 +44,13 @@ export function routes(
 
   app.all("/", async (c) => {
     const request = c.req.raw;
-    // The SDK reads the body of `request`, so `connects` needs a copy. The SDK calls the function
-    // below only when the body is within the SDK's size limit, so `connects` never reads an oversized
-    // body.
+    // The SDK reads the body of `request`, so `isConnecting` needs a copy. The SDK calls the
+    // function below only when the body is within the SDK's size limit, so `isConnecting` never
+    // reads an oversized body.
     const copy = request.clone();
     const handler = createMcpHandler(
       async () => {
-        const instructions = (await connects(copy))
+        const instructions = (await isConnecting(copy))
           ? buildInstructions(await services.status.readForAgent(request.signal))
           : undefined;
 

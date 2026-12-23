@@ -1,6 +1,6 @@
 // Classifies the errors that pg and Drizzle throw.
 import type pg from "pg";
-import { driverError, isDatabaseError, isDrizzleQueryError } from "./failure.ts";
+import { unwrapDriverError, isDatabaseError, isDrizzleQueryError } from "./failure.ts";
 
 /** Matches a client or a pool. Both run each statement on one connection. */
 export type Queryable = Pick<pg.ClientBase, "query">;
@@ -21,7 +21,7 @@ const CONNECTION_MESSAGES = {
  * - `connection_lost`: the connection closed while `QueryRunner` ran a statement on it.
  */
 export class ConnectionFailed extends Error {
-  // Without this, `name` is "Error", and `databaseFailure` returns `name` for the log.
+  // Without this, `name` is "Error", and `describeDatabaseFailure` returns `name` for the log.
   override readonly name = "ConnectionFailed";
   readonly kind = "unavailable";
 
@@ -76,8 +76,8 @@ export const isPlainError = (error: unknown): boolean =>
  *   dropped connection
  * - the error's class name, such as `TypeError`, for any other error
  */
-export function errorKind(error: unknown): string {
-  const cause = driverError(error);
+export function getErrorKind(error: unknown): string {
+  const cause = unwrapDriverError(error);
   if (isTagged(cause)) {
     return cause.kind;
   }

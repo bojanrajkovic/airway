@@ -33,7 +33,7 @@ import {
   ATTR_AIRWAY_SUMMARY_STEP,
 } from "../attributes.ts";
 import type { QueryRunner, Ran, RunRefused } from "../db/run.ts";
-import { currentSpan, Traced } from "../telemetry.ts";
+import { getCurrentSpan, Traced } from "../telemetry.ts";
 import { groupNights, startOf, type NightBucket } from "./buckets.ts";
 import { combine, NIGHTS_METRICS } from "./combine.ts";
 
@@ -97,11 +97,12 @@ type SummaryRows = {
   cut: readonly PercentileRow[];
 };
 
-const number = (cell: Cell | undefined): number | null => (typeof cell === "number" ? cell : null);
+const toNumber = (cell: Cell | undefined): number | null =>
+  typeof cell === "number" ? cell : null;
 
 // Maps the cells after a statement's leading columns, in order, to the metrics of the `nights` table.
-const metricValues = (cells: readonly Cell[]): MetricValues =>
-  Object.fromEntries(NIGHTS_METRICS.map(({ name }, index) => [name, number(cells[index])]));
+const toMetricValues = (cells: readonly Cell[]): MetricValues =>
+  Object.fromEntries(NIGHTS_METRICS.map(({ name }, index) => [name, toNumber(cells[index])]));
 
 const toNightValues = (rows: readonly Cell[][]): NightValues[] =>
   rows.flatMap(([night, ...cells]) =>
@@ -109,7 +110,7 @@ const toNightValues = (rows: readonly Cell[][]): NightValues[] =>
       ? [
           {
             night,
-            values: metricValues(cells),
+            values: toMetricValues(cells),
           },
         ]
       : [],
@@ -120,7 +121,7 @@ const toPercentileRows = (rows: readonly Cell[][]): PercentileRow[] =>
     start instanceof Temporal.PlainDate &&
     typeof signal === "string" &&
     isOneOf(valuesOf(PercentileSignal), signal)
-      ? [{ start, signal, p50: number(p50), p95: number(p95) }]
+      ? [{ start, signal, p50: toNumber(p50), p95: toNumber(p95) }]
       : [],
   );
 
@@ -133,7 +134,7 @@ export function storedUnitOf(dataset: "nights" | "samples", name: string): Colum
   return column === undefined ? undefined : metricUnit(column);
 }
 
-const display = (
+const toDisplayValue = (
   value: number | null,
   dataset: "nights" | "samples",
   name: string,
@@ -146,26 +147,26 @@ const display = (
 /** Converts a night's or a bucket's metrics from stored units to display units. */
 const toDisplayValues = (values: MetricValues): MetricValues =>
   Object.fromEntries(
-    Object.entries(values).map(([name, value]) => [name, display(value, "nights", name)]),
+    Object.entries(values).map(([name, value]) => [name, toDisplayValue(value, "nights", name)]),
   );
 
 function groupBy<Row>(
   rows: readonly Row[],
-  start: (row: Row) => Temporal.PlainDate,
+  getStart: (row: Row) => Temporal.PlainDate,
 ): Map<string, Row[]> {
-  return Map.groupBy(rows, (row) => start(row).toString());
+  return Map.groupBy(rows, (row) => getStart(row).toString());
 }
 
-function samplePercentiles(rows: readonly PercentileRow[]): SamplePercentiles {
+function toSamplePercentiles(rows: readonly PercentileRow[]): SamplePercentiles {
   const bySignal = new Map(rows.map((row) => [row.signal, row]));
-  const one = (signal: PercentileSignal): SamplePercentiles[PercentileSignal] => ({
-    p50: display(bySignal.get(signal)?.p50 ?? null, "samples", signal),
-    p95: display(bySignal.get(signal)?.p95 ?? null, "samples", signal),
+  const getPercentiles = (signal: PercentileSignal): SamplePercentiles[PercentileSignal] => ({
+    p50: toDisplayValue(bySignal.get(signal)?.p50 ?? null, "samples", signal),
+    p95: toDisplayValue(bySignal.get(signal)?.p95 ?? null, "samples", signal),
   });
 
   return {
-    [PercentileSignal.Leak]: one(PercentileSignal.Leak),
-    [PercentileSignal.MaskPressure]: one(PercentileSignal.MaskPressure),
+    [PercentileSignal.Leak]: getPercentiles(PercentileSignal.Leak),
+    [PercentileSignal.MaskPressure]: getPercentiles(PercentileSignal.MaskPressure),
   };
 }
 
@@ -198,7 +199,7 @@ export function toBuckets(
       samplePercentiles:
         step === SummaryStep.Night
           ? null
-          : samplePercentiles((bucket.whole ? storedOf : cutOf).get(key) ?? []),
+          : toSamplePercentiles((bucket.whole ? storedOf : cutOf).get(key) ?? []),
     };
   });
 }
@@ -250,8 +251,8 @@ export class SummaryService {
 
   /** Returns last night's status, and the night's values once its data has arrived. */
   @Traced()
-  async lastNight(signal: AbortSignal): Promise<Ran<LastNightSummary> | RunRefused> {
-    const span = currentSpan();
+  async getLastNight(signal: AbortSignal): Promise<Ran<LastNightSummary> | RunRefused> {
+    const span = getCurrentSpan();
     const now = this.clock();
     const night = lastNightKey(now, this.home.zone);
     const values = [night.toString()];
@@ -269,14 +270,14 @@ export class SummaryService {
 
     const [nights, usage] = outcome.results;
     const [arrivedAt, ...cells] = nights.rows[0] ?? [];
-    const used = number(usage.rows[0]?.[0]);
+    const used = toNumber(usage.rows[0]?.[0]);
 
     const summary = toLastNight(
       {
         night,
         arrived:
           arrivedAt instanceof Temporal.Instant
-            ? { arrivedAt, values: metricValues(cells) }
+            ? { arrivedAt, values: toMetricValues(cells) }
             : undefined,
         strDay: used === null ? undefined : { usage: used },
       },
@@ -291,11 +292,11 @@ export class SummaryService {
 
   /** Lists the machine settings that changed on the nights of the range, in the device's units. */
   @Traced()
-  async settingsChanges(
+  async listSettingsChanges(
     { from, to }: NightRange,
     signal: AbortSignal,
   ): Promise<Ran<SettingChange[]> | RunRefused> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
 
     const outcome = await this.runner.run(
       [{ text: SETTINGS_CHANGES, values: [from.toString(), to.toString()] }],
@@ -308,7 +309,7 @@ export class SummaryService {
     const [{ rows }] = outcome.results;
     const changes = rows.flatMap(([night, setting, oldValue, newValue]): SettingChange[] =>
       night instanceof Temporal.PlainDate && typeof setting === "string"
-        ? [{ night, setting, oldValue: number(oldValue), newValue: number(newValue) }]
+        ? [{ night, setting, oldValue: toNumber(oldValue), newValue: toNumber(newValue) }]
         : [],
     );
 
@@ -322,12 +323,15 @@ export class SummaryService {
    * transaction, so they all read the same snapshot even if an import finishes during the call.
    */
   @Traced()
-  async range(range: SummaryRange, signal: AbortSignal): Promise<Ran<RangeSummary> | RunRefused> {
-    const span = currentSpan();
+  async summarizeRange(
+    range: SummaryRange,
+    signal: AbortSignal,
+  ): Promise<Ran<RangeSummary> | RunRefused> {
+    const span = getCurrentSpan();
     const { from, to, step } = range;
     const buckets = groupNights(range);
     const cutBuckets = step === SummaryStep.Night ? [] : buckets.filter(({ whole }) => !whole);
-    const dates = (pick: (bucket: NightBucket) => Temporal.PlainDate): string[] =>
+    const toDates = (pick: (bucket: NightBucket) => Temporal.PlainDate): string[] =>
       cutBuckets.map((bucket) => pick(bucket).toString());
     const bounds = [from.toString(), to.toString()];
 
@@ -349,9 +353,9 @@ export class SummaryService {
         {
           text: CUT_PERCENTILES,
           values: [
-            dates(({ start }) => start),
-            dates((bucket) => bucket.from),
-            dates((bucket) => bucket.to),
+            toDates(({ start }) => start),
+            toDates((bucket) => bucket.from),
+            toDates((bucket) => bucket.to),
           ],
         },
       ],

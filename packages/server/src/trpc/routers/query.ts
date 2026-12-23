@@ -17,5 +17,7 @@ export const queryRouter = router({
   /** Lists the rows behind a group or a bucket of a builder query. Only `run` records history. */
   rows: procedure
     .input(BucketSelection)
-    .query(async ({ ctx, input }) => resultOf(await ctx.services.query.rows(input, ctx.signal))),
+    .query(async ({ ctx, input }) =>
+      resultOf(await ctx.services.query.listRows(input, ctx.signal)),
+    ),
 });

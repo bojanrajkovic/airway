@@ -55,16 +55,16 @@ typed:     select night, ahi from nights where ahi > 5
 recorded:  select night, ahi from nights where ahi > $1
 ```
 
-To run a class method in a span, add the `@Traced()` decorator. The method sets attributes on `currentSpan()`:
+To run a class method in a span, add the `@Traced()` decorator. The method sets attributes on the span that `getCurrentSpan()` returns:
 
 ```ts
 import { ATTR_AIRWAY_LINK_CODE } from "../attributes.ts";
-import { currentSpan, Traced } from "../telemetry.ts";
+import { getCurrentSpan, Traced } from "../telemetry.ts";
 
 export class LinkStore {
   @Traced()
   async resolve(code: string): Promise<ShortLinkTarget | LinkMissing> {
-    currentSpan().setAttribute(ATTR_AIRWAY_LINK_CODE, code);
+    getCurrentSpan().setAttribute(ATTR_AIRWAY_LINK_CODE, code);
 
     return (await this.stored(code)) ?? { kind: "not_found" };
   }

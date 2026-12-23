@@ -1,15 +1,16 @@
 import { isSpanContextValid, trace } from "@opentelemetry/api";
 import { pino, stdSerializers, type DestinationStream, type Logger } from "pino";
 import type { LogLevel } from "./config.ts";
-import { databaseFailure, isDatabaseError, isDrizzleQueryError } from "./db/failure.ts";
+import { describeDatabaseFailure, isDatabaseError, isDrizzleQueryError } from "./db/failure.ts";
 
 export type { Logger };
 
 // Serializes a thrown error, which code logs under `err`. For a pg or Drizzle error, calls
-// `databaseFailure`, because Drizzle's message and Postgres's `detail` include the row's values.
-const thrown = (error: unknown): unknown => {
+// `describeDatabaseFailure`, because Drizzle's message and Postgres's `detail` include the row's
+// values.
+const serializeThrown = (error: unknown): unknown => {
   if (isDatabaseError(error) || isDrizzleQueryError(error)) {
-    return databaseFailure(error);
+    return describeDatabaseFailure(error);
   }
 
   return error instanceof Error ? stdSerializers.errWithCause(error) : error;
@@ -26,7 +27,7 @@ export function createLogger(level: LogLevel, destination?: DestinationStream): 
       level,
       base: { service: "airway" },
       formatters: { level: (label) => ({ level: label }) },
-      serializers: { err: thrown },
+      serializers: { err: serializeThrown },
       mixin: () => {
         const span = trace.getActiveSpan()?.spanContext();
 

@@ -10,8 +10,8 @@ import { CpapFolder } from "../../cpap-folder.ts";
 import { createLogger, type Logger } from "../../logger.ts";
 import { contextOf, flushSpans, inSpanAsync } from "../../telemetry.ts";
 import {
-  nightComputation,
-  nightFailed,
+  createNightComputation,
+  toNightFailed,
   type NightComputation,
   type NightComputed,
   type NightFailed,
@@ -23,7 +23,7 @@ import { encodeInspection, encodeNight, type WorkerConfig, type WorkerMessage } 
 let computation: NightComputation | undefined = undefined;
 let inspector: FileInspector | undefined = undefined;
 
-const threadLogger = (config: WorkerConfig): Logger =>
+const createThreadLogger = (config: WorkerConfig): Logger =>
   createLogger(config.logLevel).child({ thread: threadId });
 
 /**
@@ -43,10 +43,10 @@ export async function computeNight(
       async () =>
         await inSpanAsync("computeNight", async (span) => {
           span.setAttribute(ATTR_AIRWAY_NIGHT, task.night.toString());
-          computation ??= nightComputation(
+          computation ??= createNightComputation(
             new CpapFolder(config.cpapDataPath),
             config,
-            threadLogger(config),
+            createThreadLogger(config),
           );
 
           return await computation.compute(task);
@@ -55,7 +55,7 @@ export async function computeNight(
 
     return { kind: "computed", night };
   } catch (error) {
-    return nightFailed(error);
+    return toNightFailed(error);
   }
 }
 
@@ -70,7 +70,7 @@ async function inspectFiles(
 ): Promise<FileInspection[]> {
   const files = (inspector ??= new FileInspector(
     new CpapFolder(config.cpapDataPath),
-    threadLogger(config),
+    createThreadLogger(config),
   ));
 
   return await context.with(contextOf(traceparent), async () => await files.inspect(requests));

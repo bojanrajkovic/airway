@@ -1,4 +1,4 @@
-import { emptyNotes } from "@airway/testing/database";
+import { truncateNotes } from "@airway/testing/database";
 import { expect, test as base } from "@playwright/test";
 import { DATABASE_URL_VARIABLE } from "./server.ts";
 
@@ -9,7 +9,7 @@ const REPORT_VIOLATIONS = `document.addEventListener("securitypolicyviolation", 
 });`;
 
 /**
- * Extends Playwright's `test` so that it calls `emptyNotes` before each test, and fails a test
+ * Extends Playwright's `test` so that it calls `truncateNotes` before each test, and fails a test
  * when its page violates the Content-Security-Policy. Every spec imports `test` from this file.
  */
 export const test = base.extend<{ cspViolations: undefined; emptyNotes: undefined }>({
@@ -21,7 +21,7 @@ export const test = base.extend<{ cspViolations: undefined; emptyNotes: undefine
         throw new Error(`Global setup didn't set ${DATABASE_URL_VARIABLE}.`);
       }
 
-      await emptyNotes(url);
+      await truncateNotes(url);
       await use(undefined);
     },
     { auto: true },

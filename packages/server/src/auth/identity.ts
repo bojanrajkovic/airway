@@ -5,7 +5,7 @@ import { ATTR_AIRWAY_AUTH_MODE, ATTR_AIRWAY_CHANNEL, ATTR_ERROR_TYPE } from "../
 import type { Config } from "../config.ts";
 import type { Logger } from "../logger.ts";
 import { inSpanAsync } from "../telemetry.ts";
-import { pomeriumVerifier } from "./pomerium.ts";
+import { createPomeriumVerifier } from "./pomerium.ts";
 
 /** Describes why identification failed. Only `provider_unavailable` is a server error. */
 export type IdentityFailure = {
@@ -34,7 +34,7 @@ type Identified = { kind: "identified"; author: Author };
  */
 export type Verifier = (headers: Headers, channel: Channel) => Promise<Verified | IdentityFailure>;
 
-/** The config fields that `identifier` reads. */
+/** The config fields that `createIdentifier` reads. */
 type AuthSettings = Pick<Config, "auth" | "publicUrl">;
 
 /** Finds the author of a request from its headers. */
@@ -63,7 +63,7 @@ function verifierFor(config: AuthSettings, clock: () => Temporal.Instant): Verif
     }
 
     case "pomerium": {
-      return pomeriumVerifier(auth, config.publicUrl, clock);
+      return createPomeriumVerifier(auth, config.publicUrl, clock);
     }
   }
 }
@@ -73,7 +73,7 @@ function verifierFor(config: AuthSettings, clock: () => Temporal.Instant): Verif
  * `config.auth`. The function runs each check in a `requireAuthor` span, and logs a refusal at
  * warn with the failure's kind and cause.
  */
-export function identifier(
+export function createIdentifier(
   config: AuthSettings,
   logger: Logger,
   clock: () => Temporal.Instant,

@@ -1,7 +1,7 @@
 import { AGENT_ROW_LIMIT, agentInput } from "@airway/contract/api/agent";
 import { SqlStatement, SqlText } from "@airway/contract/api/procedures";
 import type { RunRefused } from "../../db/run.ts";
-import { toolResult } from "../result.ts";
+import { formatToolResult } from "../result.ts";
 import { defineTool, type ToolError } from "../tool.ts";
 
 /** Returns the error that tells an agent why a query or a statement didn't run. */
@@ -41,6 +41,11 @@ export const runSql = defineTool(
 
     const { columns, rows, truncated, shortLink } = outcome.result;
 
-    return toolResult({ columns: columns.map(({ name }) => name), rows, truncated, shortLink });
+    return formatToolResult({
+      columns: columns.map(({ name }) => name),
+      rows,
+      truncated,
+      shortLink,
+    });
   },
 );

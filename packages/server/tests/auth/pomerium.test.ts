@@ -1,7 +1,7 @@
 import { errors } from "jose";
 import { describe, expect, it } from "vitest";
 import { Channel } from "@airway/contract/author";
-import { classify, pomeriumVerifier } from "../../src/auth/pomerium.ts";
+import { classify, createPomeriumVerifier } from "../../src/auth/pomerium.ts";
 import { MCP_HOST, testIssuer, UI_HOST, type TestIssuer } from "../support/tokens.ts";
 
 const issuer = testIssuer();
@@ -28,27 +28,30 @@ describe("classify", () => {
   });
 });
 
-const verifier = ({ jwksUrl }: TestIssuer = issuer): ReturnType<typeof pomeriumVerifier> =>
-  pomeriumVerifier(
+const verifier = ({ jwksUrl }: TestIssuer = issuer): ReturnType<typeof createPomeriumVerifier> =>
+  createPomeriumVerifier(
     { mode: "pomerium", mcpHost: MCP_HOST, jwksUrl: jwksUrl() },
     new URL(`https://${UI_HOST}`),
     () => NOW,
   );
 const withToken = (token: string): Headers => new Headers({ "X-Pomerium-Jwt-Assertion": token });
 
-describe.each(["ES384", "RS256"] as const)("pomeriumVerifier with an %s token", (algorithm) => {
-  const signer = testIssuer(algorithm);
+describe.each(["ES384", "RS256"] as const)(
+  "createPomeriumVerifier with an %s token",
+  (algorithm) => {
+    const signer = testIssuer(algorithm);
 
-  it("accepts the token", async () => {
-    const token = await signer.mint(NOW, { host: UI_HOST });
+    it("accepts the token", async () => {
+      const token = await signer.mint(NOW, { host: UI_HOST });
 
-    expect(await verifier(signer)(withToken(token), Channel.Web)).toMatchObject({
-      kind: "verified",
+      expect(await verifier(signer)(withToken(token), Channel.Web)).toMatchObject({
+        kind: "verified",
+      });
     });
-  });
-});
+  },
+);
 
-describe("pomeriumVerifier", () => {
+describe("createPomeriumVerifier", () => {
   it("returns the token's email and name", async () => {
     const result = await verifier()(
       withToken(await issuer.mint(NOW, { host: UI_HOST })),

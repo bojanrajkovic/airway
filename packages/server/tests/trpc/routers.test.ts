@@ -105,7 +105,7 @@ function harness(thrown?: Error): Harness {
   vi.spyOn(web.query, "run").mockImplementation(
     async () => await outcome("query.run", { kind: "ran", result: RESULT, derivedVersion: 1 }),
   );
-  vi.spyOn(web.query, "rows").mockImplementation(
+  vi.spyOn(web.query, "listRows").mockImplementation(
     async () => await outcome("query.rows", { kind: "ran", result: ROWS }),
   );
   vi.spyOn(web.runs, "runSpec").mockImplementation(
@@ -155,7 +155,7 @@ function harness(thrown?: Error): Harness {
   vi.spyOn(web.status, "read").mockImplementation(
     async () => await outcome("status.read", { kind: "ran", result: STATUS }),
   );
-  vi.spyOn(web.waveform, "night").mockImplementation(
+  vi.spyOn(web.waveform, "getNight").mockImplementation(
     async ({ night }) =>
       await outcome("waveform.night", {
         kind: "ran",
@@ -252,7 +252,7 @@ describe("the query, sql, links, and history routers", () => {
       vi.spyOn(web.runs, "runSql").mockResolvedValue(error);
       vi.spyOn(web.runs, "runSpec").mockResolvedValue(error);
       vi.spyOn(web.query, "run").mockResolvedValue(error);
-      vi.spyOn(web.query, "rows").mockResolvedValue(error);
+      vi.spyOn(web.query, "listRows").mockResolvedValue(error);
 
       expect(await failure(caller.sql.run({ sql: "select 1" }))).toEqual({
         code: sqlCode,
@@ -392,7 +392,7 @@ describe("the waveform router", () => {
     [{ kind: "timeout" }, "TIMEOUT"],
   ])("maps %j to %s", async (error, code) => {
     const { caller, web } = harness();
-    vi.spyOn(web.waveform, "night").mockResolvedValue(error);
+    vi.spyOn(web.waveform, "getNight").mockResolvedValue(error);
 
     expect((await failure(caller.waveform.night({ night }))).code).toBe(code);
   });

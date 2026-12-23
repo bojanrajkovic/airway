@@ -37,9 +37,9 @@ describe("IngestWorkers", () => {
   it("reports night_workers_not_ready until a worker replies to the warm-up", async () => {
     const nights = testWorkers(await worker(ECHO));
 
-    expect(nights.notReady()).toEqual([{ kind: "night_workers_not_ready" }]);
+    expect(nights.getNotReadyReasons()).toEqual([{ kind: "night_workers_not_ready" }]);
     await nights.warmUp();
-    expect(nights.notReady()).toEqual([]);
+    expect(nights.getNotReadyReasons()).toEqual([]);
   });
 
   it("keeps reporting night_workers_not_ready when the worker can't load", async () => {
@@ -47,7 +47,7 @@ describe("IngestWorkers", () => {
 
     await nights.warmUp();
 
-    expect(nights.notReady()).toEqual([{ kind: "night_workers_not_ready" }]);
+    expect(nights.getNotReadyReasons()).toEqual([{ kind: "night_workers_not_ready" }]);
   });
 
   it("sends the task to a worker and decodes its result", async () => {
@@ -207,7 +207,7 @@ export default async function () {
     const result = outcome.night;
 
     expect(await readFile(bundle, "utf8")).not.toMatch(/(?:from|import) "(?:pg|drizzle-orm)[\/"]/v);
-    expect(nights.notReady()).toEqual([]);
+    expect(nights.getNotReadyReasons()).toEqual([]);
     expect(result.night.equals(night.night)).toBe(true);
     expect(result.scored.events).toHaveLength(
       synthetic.rows.events.filter((row) => row.night.equals(night.night)).length,

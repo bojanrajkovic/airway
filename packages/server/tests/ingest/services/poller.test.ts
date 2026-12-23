@@ -1,7 +1,7 @@
 import { DERIVED_VERSION } from "@airway/derived/ddl";
 import { describe, expect, test } from "vitest";
 import type { ImportSummary } from "../../../src/ingest/services/import.ts";
-import { checkMeta, pollOutcome } from "../../../src/ingest/services/poller.ts";
+import { checkMeta, toPollOutcome } from "../../../src/ingest/services/poller.ts";
 
 const summary = (failed: string[]): ImportSummary => ({
   planned: 2,
@@ -10,34 +10,34 @@ const summary = (failed: string[]): ImportSummary => ({
   nightsBeforeStr: 0,
 });
 
-describe("pollOutcome", () => {
+describe("toPollOutcome", () => {
   test("returns ok when every planned night committed", () => {
     const clean = summary([]);
 
-    expect(pollOutcome(clean)).toEqual({ kind: "ok", summary: clean });
+    expect(toPollOutcome(clean)).toEqual({ kind: "ok", summary: clean });
   });
 
   test("returns failed when a night failed", () => {
     const partial = summary(["2030-03-01"]);
 
-    expect(pollOutcome(partial)).toEqual({ kind: "failed", summary: partial });
+    expect(toPollOutcome(partial)).toEqual({ kind: "failed", summary: partial });
   });
 
   test("returns waiting when STR.edf isn't ready", () => {
     const waiting = { ...summary([]), planned: 0, committed: 0, nightsBeforeStr: null };
 
-    expect(pollOutcome(waiting)).toEqual({ kind: "waiting" });
+    expect(toPollOutcome(waiting)).toEqual({ kind: "waiting" });
   });
 
   test("returns skipped when another session holds the lock", () => {
-    expect(pollOutcome({ kind: "lock_unavailable" })).toEqual({ kind: "skipped" });
+    expect(toPollOutcome({ kind: "lock_unavailable" })).toEqual({ kind: "skipped" });
   });
 
   test.each([
     { kind: "version_mismatch", stored: DERIVED_VERSION + 1 },
     { kind: "derived_empty" },
   ] as const)("returns $kind unchanged", (unusable) => {
-    expect(pollOutcome(unusable)).toEqual(unusable);
+    expect(toPollOutcome(unusable)).toEqual(unusable);
   });
 });
 

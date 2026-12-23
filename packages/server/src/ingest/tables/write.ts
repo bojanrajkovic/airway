@@ -16,7 +16,13 @@ import {
 } from "../../attributes.ts";
 import { inTransaction } from "../../db/transaction.ts";
 import { inSpanAsync } from "../../telemetry.ts";
-import { binaryCopy, BREATH_COLUMNS, breathRows, SAMPLE_COLUMNS, sampleRows } from "./copy.ts";
+import {
+  generateBinaryCopy,
+  BREATH_COLUMNS,
+  encodeBreathRows,
+  SAMPLE_COLUMNS,
+  encodeSampleRows,
+} from "./copy.ts";
 import type { NightResult } from "../night/night.ts";
 import type { NightFiles } from "../night/segments.ts";
 
@@ -30,7 +36,7 @@ type NightCounts = Record<
 >;
 
 /** Returns the newest ctime among the night's ready files, or undefined when it has none. */
-function arrivedAt(task: NightFiles): Temporal.Instant | undefined {
+function getArrivedAt(task: NightFiles): Temporal.Instant | undefined {
   return [...task.files, ...task.eveFiles, ...task.crcFiles]
     .map(({ ctime }) => ctime)
     .reduce<Temporal.Instant | undefined>(
@@ -41,7 +47,7 @@ function arrivedAt(task: NightFiles): Temporal.Instant | undefined {
 }
 
 /** Returns the `files` rows of the night's ready BRP, PLD, EVE, and `.crc` files. */
-function fileRows(task: NightFiles, result: NightResult): FileRow[] {
+function buildFileRows(task: NightFiles, result: NightResult): FileRow[] {
   const segmentOf = new Map(
     result.segments.segments.flatMap(({ segment, brp, plds }) =>
       [brp, ...plds].map(({ path }): [string, number] => [path, segment]),
@@ -83,7 +89,7 @@ async function insertRows(
   );
 }
 
-const text = (value: Temporal.Instant | Temporal.PlainDate): string => value.toString();
+const toText = (value: Temporal.Instant | Temporal.PlainDate): string => value.toString();
 
 // COPYs `rows` into `table`'s `columns`. Each buffer in `rows` contains binary COPY tuples.
 async function copyRows(
@@ -93,7 +99,7 @@ async function copyRows(
   rows: readonly Buffer[],
 ): Promise<void> {
   await pipeline(
-    Readable.from(binaryCopy(rows)),
+    Readable.from(generateBinaryCopy(rows)),
     client.query(copyFrom(`copy ${table} (${columns.join(", ")}) from stdin (format binary)`)),
   );
 }
@@ -115,7 +121,7 @@ export async function writeNight(
   { task, result }: ComputedNight,
 ): Promise<NightCounts> {
   const night = task.night.toString();
-  const arrived = arrivedAt(task);
+  const arrived = getArrivedAt(task);
 
   // This error means a bug in the planner, which plans only nights that have a new ready file.
   if (arrived === undefined) {
@@ -129,9 +135,9 @@ export async function writeNight(
     ...signals,
     night,
     possibly_corrupted: possiblyCorrupted(result.checks, task.rejected.length),
-    arrived_at: text(arrived),
+    arrived_at: toText(arrived),
   };
-  const files = fileRows(task, result);
+  const files = buildFileRows(task, result);
   const counts: NightCounts = {
     sessions: result.segments.sessions.length,
     segments: result.segments.segments.length,
@@ -166,8 +172,8 @@ export async function writeNight(
         result.segments.sessions.map(({ session, start, end, source }) => [
           night,
           session,
-          text(start),
-          text(end),
+          toText(start),
+          toText(end),
           source,
         ]),
       );
@@ -185,8 +191,8 @@ export async function writeNight(
           night,
           segment,
           session,
-          text(start),
-          text(end),
+          toText(start),
+          toText(end),
         ]),
       );
       await insertRows(
@@ -205,7 +211,7 @@ export async function writeNight(
         result.scored.events.map((event) => [
           night,
           event.session,
-          text(event.ts),
+          toText(event.ts),
           event.duration,
           event.type,
           event.label,
@@ -234,7 +240,7 @@ export async function writeNight(
           file.segment,
           file.size,
           file.sha256,
-          text(file.ctime),
+          toText(file.ctime),
           file.checksum,
           file.bad_records,
         ]),
@@ -243,13 +249,13 @@ export async function writeNight(
         client,
         "samples",
         SAMPLE_COLUMNS,
-        result.samples.map((block) => sampleRows(task.night, block)),
+        result.samples.map((block) => encodeSampleRows(task.night, block)),
       );
       await copyRows(
         client,
         "breaths",
         BREATH_COLUMNS,
-        result.breaths.map((block) => breathRows(task.night, block)),
+        result.breaths.map((block) => encodeBreathRows(task.night, block)),
       );
     });
 

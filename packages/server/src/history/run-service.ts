@@ -52,7 +52,7 @@ export class RunService {
       author,
     );
 
-    return { kind: "ran", result: { ...result, ...links.forSpec(spec, shortCode) } };
+    return { kind: "ran", result: { ...result, ...links.buildSpecLinks(spec, shortCode) } };
   }
 
   /**
@@ -78,6 +78,6 @@ export class RunService {
       author,
     );
 
-    return { kind: "ran", result: { ...result, ...links.forSql(shortCode) } };
+    return { kind: "ran", result: { ...result, ...links.buildSqlLinks(shortCode) } };
   }
 }

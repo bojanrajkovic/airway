@@ -5,7 +5,7 @@ import { plan } from "simdkit/plan";
 import type { BreathBlock } from "../night/breaths.ts";
 import type { SampleBlock } from "../night/samples.ts";
 
-/** Lists the samples table's columns in the order that `sampleRows` writes them. */
+/** Lists the samples table's columns in the order that `encodeSampleRows` writes them. */
 export const SAMPLE_COLUMNS = [
   "night",
   "segment",
@@ -14,7 +14,7 @@ export const SAMPLE_COLUMNS = [
   ...PLD_SAMPLE_COLUMNS.map(([, column]) => column),
 ] as const;
 
-/** Lists the breaths table's columns in the order that `breathRows` writes them. */
+/** Lists the breaths table's columns in the order that `encodeBreathRows` writes them. */
 export const BREATH_COLUMNS = [
   "night",
   "segment",
@@ -149,7 +149,7 @@ function encodeEach(
 }
 
 /** Returns a sample block's rows as binary COPY tuples, in `SAMPLE_COLUMNS` order. Writes NaN as null. */
-export function sampleRows(night: Temporal.PlainDate, block: SampleBlock): Buffer {
+export function encodeSampleRows(night: Temporal.PlainDate, block: SampleBlock): Buffer {
   return encode(
     night,
     block,
@@ -158,7 +158,7 @@ export function sampleRows(night: Temporal.PlainDate, block: SampleBlock): Buffe
 }
 
 /** Returns a breath block's rows as binary COPY tuples, in `BREATH_COLUMNS` order. Writes NaN as null. */
-export function breathRows(night: Temporal.PlainDate, block: BreathBlock): Buffer {
+export function encodeBreathRows(night: Temporal.PlainDate, block: BreathBlock): Buffer {
   return encode(night, block, [block.duration, block.amplitude, block.inspiratory_volume]);
 }
 
@@ -168,7 +168,7 @@ const HEADER = Buffer.concat([Buffer.from("PGCOPY\n\u00FF\r\n\0", "latin1"), Buf
 const TRAILER = Buffer.from([0xff, 0xff]);
 
 /** Yields a binary COPY stream: the format's header, each buffer of tuples in `rows`, and the trailer. */
-export function* binaryCopy(rows: Iterable<Buffer>): Generator<Buffer> {
+export function* generateBinaryCopy(rows: Iterable<Buffer>): Generator<Buffer> {
   yield HEADER;
   yield* rows;
   yield TRAILER;

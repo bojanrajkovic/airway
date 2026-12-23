@@ -8,7 +8,7 @@ import {
   ATTR_AIRWAY_FILES_WAITING,
 } from "../../attributes.ts";
 import type { Logger } from "../../logger.ts";
-import { currentSpan, Traced } from "../../telemetry.ts";
+import { getCurrentSpan, Traced } from "../../telemetry.ts";
 import type { FileInspection, FileRequest } from "./inspect.ts";
 import {
   checkReadiness,
@@ -90,8 +90,8 @@ export class FileVersions {
    *
    * `since(file)` returns the time at which a new size and ctime count as first seen. For a poll, the
    * importer passes a function that returns the poll's start time, so a file waits 2 minutes. For a
-   * rebuild, it passes `lastChanged`, so a file that last changed more than 2 minutes ago is ready on
-   * the first check.
+   * rebuild, it passes `getLastChanged`, so a file that last changed more than 2 minutes ago is
+   * ready on the first check.
    */
   @Traced()
   async check(
@@ -103,7 +103,7 @@ export class FileVersions {
       imported: readonly ImportedFile[];
     },
   ): Promise<FileStates> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
 
     const states = await this.sortByReadiness(seen, scan, inputs);
 
@@ -145,7 +145,7 @@ export class FileVersions {
     const rows = new Map(imported.map((row) => [row.path, row]));
     rememberImported(seen, scan, rows);
 
-    const unchanged = unchangedNights(seen, scan, rows);
+    const unchanged = findUnchangedNights(seen, scan, rows);
 
     const pending: Pending[] = [];
 
@@ -304,7 +304,7 @@ function withHeader(entry: SeenFile, result: FileInspection | undefined): SeenFi
   return file === null ? entry : { ...entry, header: { kind: "read", file } };
 }
 
-const sameVersion = (
+const isSameVersion = (
   a: Pick<ScannedFile, "size" | "ctime">,
   b: Pick<ScannedFile, "size" | "ctime">,
 ): boolean =>
@@ -329,7 +329,7 @@ function rememberImported(
   for (const file of scan.files) {
     const row = rows.get(file.path);
 
-    if (row !== undefined && !seen.has(file.path) && sameVersion(file, row)) {
+    if (row !== undefined && !seen.has(file.path) && isSameVersion(file, row)) {
       seen.set(file.path, {
         size: file.size,
         ctime: file.ctime,
@@ -347,7 +347,7 @@ function rememberImported(
  * both its `seen` entry and its `files` row. It checks the rows because a rebuild in another process
  * can remove a night's rows while `seen` still contains the night's files.
  */
-function unchangedNights(
+function findUnchangedNights(
   seen: ReadonlyMap<string, SeenFile>,
   scan: Scan,
   rows: ReadonlyMap<string, ImportedFile>,
@@ -365,9 +365,9 @@ function unchangedNights(
 
       if (
         entry?.header.kind !== "unread" ||
-        !sameVersion(file, entry) ||
+        !isSameVersion(file, entry) ||
         row === undefined ||
-        !sameVersion(file, row)
+        !isSameVersion(file, row)
       ) {
         changed.add(night);
       }

@@ -5,7 +5,7 @@ import { nightFileType, NightFileType } from "@airway/edf/airsense";
 import { ATTR_AIRWAY_FILES, ATTR_AIRWAY_SKIPPED } from "../../attributes.ts";
 import type { CpapFolder } from "../../cpap-folder.ts";
 import { settleAll } from "../../promises.ts";
-import { currentSpan, Traced } from "../../telemetry.ts";
+import { getCurrentSpan, Traced } from "../../telemetry.ts";
 
 /**
  * Describes a file that ingest reads. `size`, `ctime`, and `mtime` come from one stat call. `path`
@@ -58,7 +58,7 @@ const SKIPPED_NIGHT_FILES: Partial<Record<NightFileType, SkipReason>> = {
  * lists the .crc file of each file that ingest imports, so that import can verify the checksum.
  * Returns undefined for any other name.
  */
-export function nightFileKind(name: string): ScannedFile["kind"] | undefined {
+export function getNightFileKind(name: string): ScannedFile["kind"] | undefined {
   const file = nightFileType(name);
   const kind = file === undefined ? undefined : IMPORTED_NIGHT_FILES[file.type];
 
@@ -66,7 +66,7 @@ export function nightFileKind(name: string): ScannedFile["kind"] | undefined {
 }
 
 // Returns the reason that the scan skips a night file, or undefined for any other name.
-function skipReason(name: string): SkipReason | undefined {
+function getSkipReason(name: string): SkipReason | undefined {
   const file = nightFileType(name);
   const reason = file === undefined ? undefined : SKIPPED_NIGHT_FILES[file.type];
 
@@ -115,7 +115,7 @@ export class FolderScanner {
    */
   @Traced()
   async scan(): Promise<Scan> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     const scan = await walk(this.folder);
 
     span.setAttribute(ATTR_AIRWAY_FILES, scan.files.length);
@@ -133,7 +133,7 @@ const CONCURRENT_FOLDERS = 16;
 
 type Skipped = Scan["skipped"];
 
-const noneSkipped = (): Skipped => ({
+const createSkipCounts = (): Skipped => ({
   [SkipReason.Sad]: 0,
   [SkipReason.Csl]: 0,
   [SkipReason.Crc]: 0,
@@ -143,7 +143,7 @@ const noneSkipped = (): Skipped => ({
 
 /** Joins `scans` into one, with their files in order and their skip counts added up. */
 function joinScans(scans: readonly Scan[]): Scan {
-  const skipped = noneSkipped();
+  const skipped = createSkipCounts();
 
   for (const scan of scans) {
     for (const reason of valuesOf(SkipReason)) {
@@ -154,7 +154,7 @@ function joinScans(scans: readonly Scan[]): Scan {
   return { files: scans.flatMap(({ files }) => files), skipped };
 }
 
-async function scanned(
+async function statFile(
   cpapFolder: CpapFolder,
   path: string,
   kind: ScannedFile["kind"],
@@ -178,17 +178,17 @@ async function walkNight(
   path: string,
   night: Temporal.PlainDate,
 ): Promise<Scan> {
-  const skipped = noneSkipped();
+  const skipped = createSkipCounts();
   const files: Promise<ScannedFile>[] = [];
 
   for (const entry of await cpapFolder.list(path)) {
     const name = entry.isFile() ? entry.name : "";
-    const kind = nightFileKind(name);
+    const kind = getNightFileKind(name);
 
     if (kind === undefined) {
-      skipped[skipReason(name) ?? SkipReason.Other]++;
+      skipped[getSkipReason(name) ?? SkipReason.Other]++;
     } else {
-      files.push(scanned(cpapFolder, `${path}/${entry.name}`, kind, night));
+      files.push(statFile(cpapFolder, `${path}/${entry.name}`, kind, night));
     }
   }
 
@@ -203,7 +203,7 @@ type NightFolder = { path: string; night: Temporal.PlainDate };
  */
 async function walkNights(cpapFolder: CpapFolder): Promise<Scan> {
   const entries = await cpapFolder.list("DATALOG");
-  const skipped = noneSkipped();
+  const skipped = createSkipCounts();
   const nights = entries.flatMap((entry): NightFolder[] => {
     const night = entry.isDirectory() ? nightOf(entry.name) : null;
 
@@ -230,7 +230,7 @@ async function walkNights(cpapFolder: CpapFolder): Promise<Scan> {
 }
 
 async function walk(cpapFolder: CpapFolder): Promise<Scan> {
-  const skipped = noneSkipped();
+  const skipped = createSkipCounts();
   const files: Promise<ScannedFile>[] = [];
   let hasDatalog = false;
 
@@ -238,7 +238,7 @@ async function walk(cpapFolder: CpapFolder): Promise<Scan> {
     const kind = entry.isFile() ? ROOT_FILES[entry.name] : undefined;
 
     if (kind !== undefined) {
-      files.push(scanned(cpapFolder, entry.name, kind, null));
+      files.push(statFile(cpapFolder, entry.name, kind, null));
     } else if (entry.name === "DATALOG" && entry.isDirectory()) {
       hasDatalog = true;
     } else {

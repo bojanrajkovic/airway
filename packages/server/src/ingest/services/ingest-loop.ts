@@ -6,10 +6,10 @@ import {
   ATTR_AIRWAY_INGEST_STARTUP_DECISION,
   ATTR_AIRWAY_INGEST_STARTUP_REASON,
 } from "../../attributes.ts";
-import { errorKind, type Queryable } from "../../db/query.ts";
+import { getErrorKind, type Queryable } from "../../db/query.ts";
 import type { Logger } from "../../logger.ts";
 import { Loop, type Next } from "../../loop.ts";
-import { currentSpan, Traced } from "../../telemetry.ts";
+import { getCurrentSpan, Traced } from "../../telemetry.ts";
 import { DERIVED_SCHEMA_HASH, readMeta, type StoredMeta } from "../tables/meta.ts";
 import { LOCK_RETRY_INTERVAL, POLL_INTERVAL, type Poller, type PollOutcome } from "./poller.ts";
 import type { Rebuilder } from "./rebuild.ts";
@@ -57,7 +57,7 @@ export type DerivedNotReady = { kind: "derived_unreadable" };
  * Reads derived.meta on `server`. Returns `derived_unreadable` when derived is missing or empty
  * there, when its tables have another image's schema, or when the read fails.
  */
-export async function derivedReasons(server: Queryable): Promise<DerivedNotReady[]> {
+export async function getDerivedReasons(server: Queryable): Promise<DerivedNotReady[]> {
   try {
     const decision = decideStartupRebuild(await readMeta(server), DERIVED_SCHEMA_HASH);
 
@@ -73,7 +73,7 @@ export async function derivedReasons(server: Queryable): Promise<DerivedNotReady
  * - `rebuilding`: the loop is deciding or rebuilding.
  * - `ready`: derived is current and the loop is polling.
  * - `blocked`: the last pass failed with `reason`, and the loop tries again after `RETRY`.
- *   `reason` is the error's `errorKind`.
+ *   `reason` is the name that `getErrorKind` returns for the error.
  */
 export type IngestStatus =
   | { kind: "rebuilding" }
@@ -89,7 +89,7 @@ export type IngestNotReady =
  * Returns the reason that /readyz reports for the ingest loop, or an empty list when `queryable` is
  * true. The server is ready while queries read the old tables, even if the loop is blocked.
  */
-export function ingestReasons(queryable: boolean, status: IngestStatus): IngestNotReady[] {
+export function getIngestReasons(queryable: boolean, status: IngestStatus): IngestNotReady[] {
   if (queryable) {
     return [];
   }
@@ -116,7 +116,7 @@ type AfterPoll = { phase: Phase; wait: Temporal.Duration };
  * - `skipped`: `polling` after `LOCK_RETRY_INTERVAL`.
  * - any other kind: `polling` after `POLL_INTERVAL`.
  */
-export function afterPoll(kind: PollOutcome["kind"]): AfterPoll {
+export function planAfterPoll(kind: PollOutcome["kind"]): AfterPoll {
   if (kind === "derived_empty") {
     return { phase: "starting", wait: NO_WAIT };
   }
@@ -135,10 +135,10 @@ export function afterPoll(kind: PollOutcome["kind"]): AfterPoll {
  *   `polling`. On `rebuild`, it rebuilds on the write pool, with `allowDroppedNights` false, and
  *   then moves to `polling`. A failed pass waits `RETRY` and decides again, so the loop picks up
  *   tables that another process swaps in, such as `airway rebuild --allow-dropped-nights`.
- * - `polling`: runs one poll, then waits for the duration that `afterPoll` returns. After a poll
- *   that finds derived empty, the loop moves to `starting`.
+ * - `polling`: runs one poll, then waits for the duration that `planAfterPoll` returns. After a
+ *   poll that finds derived empty, the loop moves to `starting`.
  *
- * The loop is in `polling` while `status()` returns `ready`, and in `starting` otherwise.
+ * The loop is in `polling` while `getStatus()` returns `ready`, and in `starting` otherwise.
  *
  * `lockTimeout` sets how long a rebuild waits for the advisory lock. Tests shorten it.
  */
@@ -167,23 +167,23 @@ export class IngestLoop implements AsyncDisposable {
   }
 
   /** Returns true when queries can read derived. */
-  queryable(): boolean {
+  isQueryable(): boolean {
     return this.serving;
   }
 
-  status(): IngestStatus {
+  getStatus(): IngestStatus {
     return this.current;
   }
 
   /** Returns `derived_rebuilding` or `derived_blocked` while queries can't read derived. */
-  notReady(): IngestNotReady[] {
-    return ingestReasons(this.serving, this.current);
+  getNotReadyReasons(): IngestNotReady[] {
+    return getIngestReasons(this.serving, this.current);
   }
 
   /** Reads derived.meta, decides whether to rebuild, and rebuilds if so. */
   @Traced()
   async startUp(): Promise<void> {
-    const span = currentSpan();
+    const span = getCurrentSpan();
     const decision = decideStartupRebuild(await readMeta(this.write), DERIVED_SCHEMA_HASH);
 
     span.setAttribute(ATTR_AIRWAY_INGEST_STARTUP_DECISION, decision.kind);
@@ -207,7 +207,7 @@ export class IngestLoop implements AsyncDisposable {
   private async runPass(): Promise<Next> {
     if (this.current.kind === "ready") {
       const { kind } = await this.poller.poll();
-      const { phase, wait } = afterPoll(kind);
+      const { phase, wait } = planAfterPoll(kind);
 
       if (phase === "starting") {
         this.current = { kind: "rebuilding" };
@@ -232,11 +232,11 @@ export class IngestLoop implements AsyncDisposable {
     if (this.current.kind === "ready") {
       this.log.error({ err: error }, "poll threw");
 
-      return afterPoll("error").wait;
+      return planAfterPoll("error").wait;
     }
 
     this.log.warn({ err: error }, "startup pass failed; deciding again after the retry wait");
-    this.current = { kind: "blocked", reason: errorKind(error) };
+    this.current = { kind: "blocked", reason: getErrorKind(error) };
 
     return RETRY;
   }

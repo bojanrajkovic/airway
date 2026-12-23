@@ -4,7 +4,7 @@ import { ConnectionFailed } from "../../src/db/query.ts";
 import {
   capRows,
   classify,
-  sqlErrorLevel,
+  getSqlErrorLevel,
   wrapStatement,
   type RunRefused,
 } from "../../src/db/run.ts";
@@ -39,7 +39,7 @@ describe("capRows", () => {
   });
 });
 
-describe("sqlErrorLevel", () => {
+describe("getSqlErrorLevel", () => {
   test.for<[string, string | undefined, "error" | "info"]>([
     ["a full disk", "53100", "error"],
     ["a file that Postgres can't read", "58030", "error"],
@@ -49,7 +49,10 @@ describe("sqlErrorLevel", () => {
     ["an attempted write", "25006", "info"],
     ["a value that a parser rejects", undefined, "info"],
   ])("maps %s (%s) to %s for either brokenSqlLevel", ([, code, level]) => {
-    expect([sqlErrorLevel(code, "error"), sqlErrorLevel(code, "info")]).toEqual([level, level]);
+    expect([getSqlErrorLevel(code, "error"), getSqlErrorLevel(code, "info")]).toEqual([
+      level,
+      level,
+    ]);
   });
 
   test.for([
@@ -57,7 +60,10 @@ describe("sqlErrorLevel", () => {
     ["a missing table", "42P01"],
     ["a missing schema", "3F000"],
   ] as const)("maps %s (%s) to brokenSqlLevel", ([, code]) => {
-    expect([sqlErrorLevel(code, "error"), sqlErrorLevel(code, "info")]).toEqual(["error", "info"]);
+    expect([getSqlErrorLevel(code, "error"), getSqlErrorLevel(code, "info")]).toEqual([
+      "error",
+      "info",
+    ]);
   });
 });
 

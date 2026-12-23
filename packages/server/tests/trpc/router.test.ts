@@ -9,7 +9,7 @@ import { createLogger } from "../../src/logger.ts";
 import { procedure, router } from "../../src/trpc/init.ts";
 import { alwaysReady, testApp, testCore, testDb, testServices } from "../support/core.ts";
 
-const app = testApp(testCore(), testDb(), { webRoot: undefined, readiness: alwaysReady });
+const app = testApp(testCore(), testDb(), { webRoot: undefined, checkReadiness: alwaysReady });
 
 const Success = z.object({ result: z.object({ data: z.unknown() }) });
 

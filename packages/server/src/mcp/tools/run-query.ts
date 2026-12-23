@@ -9,7 +9,7 @@ import { DATASETS } from "@airway/contract/registry/datasets";
 import { Comparison, Granularity, Membership, NullCheck } from "@airway/contract/registry/define";
 import { z } from "zod";
 import { toTable } from "../../query/agent-table.ts";
-import { toolResult } from "../result.ts";
+import { formatToolResult } from "../result.ts";
 import { defineTool } from "../tool.ts";
 import { toToolError } from "./run-sql.ts";
 
@@ -104,7 +104,7 @@ export const runQuery = defineTool(
 
     const { truncated, link, shortLink, ...result } = outcome.result;
 
-    return toolResult({
+    return formatToolResult({
       ...toTable({ ...result, truncated }),
       truncated,
       ...(link === null ? {} : { link }),

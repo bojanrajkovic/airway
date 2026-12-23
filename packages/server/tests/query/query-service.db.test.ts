@@ -56,7 +56,7 @@ async function service(databaseUrl: string): Promise<QueryService> {
   await loading;
   db ??= testDb(databaseUrl, { logger });
 
-  return new QueryService(db.runner("api"), () => NOW.toInstant(), ZONE);
+  return new QueryService(db.getRunner("api"), () => NOW.toInstant(), ZONE);
 }
 
 afterAll(async () => {
@@ -182,7 +182,7 @@ describe("QueryService.run", { timeout: 30_000 }, () => {
   });
 });
 
-describe("QueryService.rows", { timeout: 30_000 }, () => {
+describe("QueryService.listRows", { timeout: 30_000 }, () => {
   test("lists the first 01:00 hour of a fall-back night without the second 01:00's rows", async ({
     databaseUrl,
   }) => {
@@ -200,7 +200,7 @@ describe("QueryService.rows", { timeout: 30_000 }, () => {
       .flatMap(({ bucket }) => (bucket instanceof Temporal.Instant ? [bucket] : []));
 
     const { rows, truncated } = ran(
-      await queries.rows({ spec, bucket: first, breakdowns: [1] }, never()),
+      await queries.listRows({ spec, bucket: first, breakdowns: [1] }, never()),
     ).result;
 
     expect(first?.until(second ?? first).total("hours")).toBe(1);
@@ -228,7 +228,10 @@ describe("QueryService.rows", { timeout: 30_000 }, () => {
     );
 
     const listed = ran(
-      await queries.rows({ spec, breakdowns: [typeof type === "string" ? type : null] }, never()),
+      await queries.listRows(
+        { spec, breakdowns: [typeof type === "string" ? type : null] },
+        never(),
+      ),
     ).result;
     const typeAt = listed.columns.findIndex(({ key }) => key === "type");
 
@@ -244,7 +247,7 @@ describe("QueryService.rows", { timeout: 30_000 }, () => {
     const queries = await service(databaseUrl);
 
     const listed = ran(
-      await queries.rows({ spec: parsed({ dataset: "nights" }), breakdowns: [] }, never()),
+      await queries.listRows({ spec: parsed({ dataset: "nights" }), breakdowns: [] }, never()),
     ).result;
 
     expect(listed.rows.map(({ night, ts }) => [night.toString(), ts])).toEqual([

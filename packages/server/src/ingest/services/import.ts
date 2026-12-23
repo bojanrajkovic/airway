@@ -22,13 +22,13 @@ import {
   ATTR_ERROR_TYPE,
   ATTR_OUTCOME,
 } from "../../attributes.ts";
-import { errorKind } from "../../db/query.ts";
+import { getErrorKind } from "../../db/query.ts";
 import type { Config } from "../../config.ts";
 import type { CpapFolder } from "../../cpap-folder.ts";
 import type { Logger } from "../../logger.ts";
 import { CounterMetric, GaugeMetric, HistogramMetric, type Outcome } from "../../metrics.ts";
 import { settleAll } from "../../promises.ts";
-import { currentSpan, Traced } from "../../telemetry.ts";
+import { getCurrentSpan, Traced } from "../../telemetry.ts";
 import type { Identification } from "../files/identification.ts";
 import {
   NightStep,
@@ -77,7 +77,7 @@ export type PollState = { seen: Map<string, SeenFile>; percentilesDue: boolean }
  * - `derived`: a poll. The pass plans only the nights whose files differ from `imported`, which lists
  *   the `files` rows. A new file version counts as first seen at `now`.
  * - `derived_next`: a rebuild. The pass plans every night that has ready files. A new file
- *   version counts as first seen at the file's `lastChanged` time.
+ *   version counts as first seen at the time that `getLastChanged` returns for the file.
  */
 export type ImportTarget =
   | {
@@ -96,7 +96,7 @@ export type ImportTarget =
  * sets each mtime to the original's, so an old file is ready at once. A copy from a host with a
  * skewed clock can set an mtime in the future, and this function then returns ctime.
  */
-export const lastChanged = ({
+export const getLastChanged = ({
   ctime,
   mtime,
 }: Pick<ScannedFile, "ctime" | "mtime">): Temporal.Instant =>
@@ -170,12 +170,12 @@ const PERCENTILE_PARTS = 6;
  * the others to finish before it throws, because after a failure the rebuild drops the schema that
  * they use.
  */
-async function together(pool: pg.Pool, statements: readonly string[]): Promise<void> {
+async function runTogether(pool: pg.Pool, statements: readonly string[]): Promise<void> {
   await settleAll(statements.map(async (sql) => await pool.query(sql)));
 }
 
 /** Runs the statements one after another, and stops at the first that fails. */
-async function inOrder(pool: pg.Pool, statements: readonly string[]): Promise<void> {
+async function runInOrder(pool: pg.Pool, statements: readonly string[]): Promise<void> {
   for (const sql of statements) {
     await pool.query(sql);
   }
@@ -294,7 +294,7 @@ export class Importer {
   async importFolder(target: ImportTarget, logger: Logger): Promise<ImportSummary> {
     const { schema, client, pool } = target;
     const log = logger.child({ module: "Importer", schema });
-    const pass: ImportPass = { schema, client, pool, logger: log, span: currentSpan() };
+    const pass: ImportPass = { schema, client, pool, logger: log, span: getCurrentSpan() };
 
     return await this.importDuration.time(
       async () => {
@@ -334,7 +334,7 @@ export class Importer {
     const { imported, seen, since } =
       target.schema === "derived"
         ? { imported: target.imported, seen: target.state.seen, since: () => target.now }
-        : { imported: [], seen: new Map<string, SeenFile>(), since: lastChanged };
+        : { imported: [], seen: new Map<string, SeenFile>(), since: getLastChanged };
 
     const scan = await scanner.scan();
     const states = await versions.check(seen, scan, { now: this.clock(), since, imported });
@@ -403,9 +403,9 @@ export class Importer {
     const keys = derivedKeyStatements(schema);
 
     const finishSamples = async (): Promise<void> => {
-      await together(pool, sqlOf(indexes, true));
+      await runTogether(pool, sqlOf(indexes, true));
       await settleAll([
-        inOrder(pool, sqlOf(keys, true)),
+        runInOrder(pool, sqlOf(keys, true)),
         this.percentilesDuration.time(
           async () => {
             await this.fillPercentiles(pass);
@@ -418,7 +418,7 @@ export class Importer {
 
     await settleAll([
       finishSamples(),
-      inOrder(pool, [...sqlOf(keys, false), ...sqlOf(indexes, false)]),
+      runInOrder(pool, [...sqlOf(keys, false), ...sqlOf(indexes, false)]),
     ]);
   }
 
@@ -429,7 +429,7 @@ export class Importer {
       rebuildPercentilesPart(schema, part, PERCENTILE_PARTS),
     );
 
-    await together(pool, parts);
+    await runTogether(pool, parts);
   }
 
   /**
@@ -623,7 +623,7 @@ export class Importer {
 
       return true;
     } catch (error) {
-      pass.logger.warn({ night, reason: errorKind(error), err: error }, "night not imported");
+      pass.logger.warn({ night, reason: getErrorKind(error), err: error }, "night not imported");
       outcomes.failed.push(task.night);
 
       return false;

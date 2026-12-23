@@ -33,7 +33,9 @@ const isNew = (file: ReadyFile, imported: ReadonlyMap<string, FileVersion>): boo
  * Returns a function that tells whether STR.edf has a record for a night. Each whole record covers
  * one day, starting on STR.edf's start date.
  */
-function strCovers(str: ReadyFile | undefined): (night: Temporal.PlainDate) => boolean {
+function createStrCoverageCheck(
+  str: ReadyFile | undefined,
+): (night: Temporal.PlainDate) => boolean {
   if (str?.edf?.size.verdict !== "read") {
     return () => false;
   }
@@ -58,23 +60,23 @@ function strCovers(str: ReadyFile | undefined): (night: Temporal.PlainDate) => b
  */
 export function planNights(states: FileStates, imported: readonly FileVersion[]): NightPlan {
   const versions = new Map(imported.map((version) => [version.path, version]));
-  const covered = strCovers(states.ready.find(({ kind }) => kind === FileKind.Str));
-  const nightKeys = (files: readonly ScannedFile[]): Set<string> =>
+  const isCovered = createStrCoverageCheck(states.ready.find(({ kind }) => kind === FileKind.Str));
+  const getNightKeys = (files: readonly ScannedFile[]): Set<string> =>
     new Set(files.flatMap(({ night }) => (night === null ? [] : [night.toString()])));
 
-  const held = nightKeys(states.waiting);
-  const changed = nightKeys(states.ready.filter((file) => isNew(file, versions)));
+  const held = getNightKeys(states.waiting);
+  const changed = getNightKeys(states.ready.filter((file) => isNew(file, versions)));
   const nights = [
-    ...nightKeys([...states.ready, ...states.unchanged, ...states.waiting, ...states.rejected]),
+    ...getNightKeys([...states.ready, ...states.unchanged, ...states.waiting, ...states.rejected]),
   ]
     .map((night) => Temporal.PlainDate.from(night))
     .toSorted((a, b) => Temporal.PlainDate.compare(a, b));
-  const waits = (night: Temporal.PlainDate): boolean =>
-    held.has(night.toString()) || !covered(night);
+  const mustWait = (night: Temporal.PlainDate): boolean =>
+    held.has(night.toString()) || !isCovered(night);
 
   return {
-    nights: nights.filter((night) => changed.has(night.toString()) && !waits(night)),
-    waiting: nights.filter(waits),
+    nights: nights.filter((night) => changed.has(night.toString()) && !mustWait(night)),
+    waiting: nights.filter(mustWait),
     rejected: states.rejected,
     rewriteStrTables: states.ready.some(
       (file) =>
@@ -85,7 +87,7 @@ export function planNights(states: FileStates, imported: readonly FileVersion[])
 }
 
 /** Returns the night of a file's DATALOG folder as a string, or null for a file outside DATALOG. */
-const nightKey = ({ night }: ScannedFile): string | null => night?.toString() ?? null;
+const getNightKey = ({ night }: ScannedFile): string | null => night?.toString() ?? null;
 
 /**
  * Resolves to the tasks for a poll's planned nights. `unused` lists the planned nights whose STR.edf
@@ -118,8 +120,8 @@ export function planTasks(
 ): NightTasks {
   const byDay = new Map(days.map((day) => [day.day.toString(), day]));
   // Groups the files by night once, so each night's lookup is one map read.
-  const readyByNight = Map.groupBy(states.ready, nightKey);
-  const rejectedByNight = Map.groupBy(states.rejected, nightKey);
+  const readyByNight = Map.groupBy(states.ready, getNightKey);
+  const rejectedByNight = Map.groupBy(states.rejected, getNightKey);
 
   return nights.reduce<NightTasks>(
     (planned, night) => {
