@@ -131,7 +131,7 @@ export function withSamples(fields: HeaderFields, records: number[][]): Uint8Arr
 }
 
 /** Returns an annotation signal with `samples` int16 samples per record. Each sample is 2 bytes. */
-export const annotationSignal = (samples: number): SignalFields => ({
+const annotationSignal = (samples: number): SignalFields => ({
   label: "EDF Annotations",
   unit: "",
   physicalMin: "-1",

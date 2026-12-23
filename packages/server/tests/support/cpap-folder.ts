@@ -39,7 +39,7 @@ import { createLogger, type Logger } from "../../src/logger.ts";
 import { nightFileKind, ROOT_FILES, type ScannedFile } from "../../src/ingest/files/scan.ts";
 import type { WorkerThreads } from "../../src/ingest/workers/threads.ts";
 import { encodeInspection, encodeNight } from "../../src/ingest/workers/wire.ts";
-import type { FileStates, RejectedFile } from "../../src/ingest/files/versions.ts";
+import type { FileStates } from "../../src/ingest/files/versions.ts";
 import { withClient } from "@airway/testing/postgres";
 import { testCore, type TestCore } from "./core.ts";
 
@@ -118,14 +118,8 @@ export const segmentFiles = (
 ): SegmentFile[] => fileStates(files).ready.filter(inNight(night)).filter(isSegmentFile);
 
 /** Returns the ready EVE files in `night`'s DATALOG folder as `EveFile`s. */
-export const eveFiles = (files: readonly CpapFile[], night: Temporal.PlainDate): EveFile[] =>
+const eveFiles = (files: readonly CpapFile[], night: Temporal.PlainDate): EveFile[] =>
   fileStates(files).ready.filter(inNight(night)).filter(isEveFile);
-
-/** Returns the BRP, PLD, and EVE files in `night`'s DATALOG folder that fail the size check. */
-export const rejectedFiles = (
-  files: readonly CpapFile[],
-  night: Temporal.PlainDate,
-): RejectedFile[] => fileStates(files).rejected.filter(inNight(night));
 
 /** Returns `files` after flipping the low bit of the byte at `offset` in the file at `path`. */
 export const flipByte = (files: readonly CpapFile[], path: string, offset: number): CpapFile[] =>
@@ -348,7 +342,7 @@ export function withStartdateMismatch(file: CpapFile): CpapFile {
 }
 
 /** Pairs a logger with the parsed JSON of each line it has written. */
-export type CapturedLogs = { logger: Logger; lines: Record<string, unknown>[] };
+type CapturedLogs = { logger: Logger; lines: Record<string, unknown>[] };
 
 const logLine = z.record(z.string(), z.unknown());
 
@@ -365,7 +359,7 @@ export function capturingLogger(): CapturedLogs {
 }
 
 /** Holds a synthetic folder's planned nights, its files, and the rows that `synthesize` returns. */
-export type SynthesizedNights = { planned: PlannedNight[]; files: CpapFile[]; rows: DerivedRows };
+type SynthesizedNights = { planned: PlannedNight[]; files: CpapFile[]; rows: DerivedRows };
 
 /**
  * Synthesizes `nights` plain nights from seed 7, followed by the `cases` edge cases, and plans the

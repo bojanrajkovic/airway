@@ -6,7 +6,7 @@ import { exportJWK, generateKeyPair, SignJWT, UnsecuredJWT, type CryptoKey } fro
 import { afterAll, beforeAll } from "vitest";
 
 /** An algorithm that Pomerium signs tokens with. */
-export type PomeriumAlgorithm = "ES256" | "ES384" | "RS256";
+type PomeriumAlgorithm = "ES256" | "ES384" | "RS256";
 
 export const UI_HOST = "airway.example.test";
 export const MCP_HOST = "airway-mcp.example.test";

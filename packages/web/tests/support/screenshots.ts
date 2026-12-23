@@ -12,7 +12,7 @@ const VIEWPORTS = [
 const SCHEMES = ["light", "dark"] as const;
 const CHART_START_MS = 100;
 
-export type ColorScheme = (typeof SCHEMES)[number];
+type ColorScheme = (typeof SCHEMES)[number];
 
 declare module "vitest/browser" {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- module augmentation merges into an interface
