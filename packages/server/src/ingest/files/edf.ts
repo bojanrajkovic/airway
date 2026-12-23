@@ -62,10 +62,7 @@ export type CheckedFile<T> = { file: T; check: FileCheck };
 
 // Reads the .crc beside the EDF file at `path`. Returns null when the file has no .crc. Throws a
 // `ReadFailed` with the .crc's path when it can't read the .crc.
-async function readCompanion(
-  folder: Pick<CpapFolder, "read">,
-  path: string,
-): Promise<Uint8Array | null> {
+async function readCompanion(folder: CpapFolder, path: string): Promise<Uint8Array | null> {
   try {
     return await folder.read(path.replace(/\.edf$/v, ".crc"));
   } catch (error) {
@@ -85,7 +82,7 @@ export class EdfFiles {
   private readonly log: Logger;
 
   constructor(
-    private readonly folder: Pick<CpapFolder, "read">,
+    private readonly folder: CpapFolder,
     logger: Logger,
   ) {
     this.log = logger.child({ module: "EdfFiles" });

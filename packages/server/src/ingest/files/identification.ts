@@ -38,10 +38,7 @@ export function parseIdentification(bytes: Uint8Array): DeviceRow {
 }
 
 // Compares Identification.tgt with its .crc. Returns `unchecked` when the .crc is missing.
-async function checksumOf(
-  folder: Pick<CpapFolder, "read">,
-  tgt: Uint8Array,
-): Promise<FileChecksum> {
+async function checksumOf(folder: CpapFolder, tgt: Uint8Array): Promise<FileChecksum> {
   try {
     return companionMatches(tgt, await folder.read("Identification.crc"))
       ? FileChecksum.Match
@@ -60,7 +57,7 @@ async function checksumOf(
  * the CPAP data folder.
  */
 export class Identification {
-  constructor(private readonly folder: Pick<CpapFolder, "read">) {}
+  constructor(private readonly folder: CpapFolder) {}
 
   /**
    * Reads Identification.tgt and Identification.crc, and returns the device row and the checksum

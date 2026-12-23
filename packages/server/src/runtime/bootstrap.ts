@@ -39,7 +39,7 @@ export class Server implements AsyncDisposable {
   private readonly resources = new AsyncDisposableStack();
 
   constructor(
-    private readonly core: Pick<CoreModule, "config" | "logger" | "clock" | "folder">,
+    private readonly core: CoreModule,
     startThreads: () => WorkerThreads,
     private readonly options: ServerOptions,
   ) {

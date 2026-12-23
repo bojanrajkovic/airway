@@ -6,7 +6,7 @@ import { LinkStore } from "./link-store.ts";
 export class LinksModule {
   readonly links: LinkStore;
 
-  constructor({ config }: Pick<CoreModule, "config">, db: Pick<DbModule, "write">) {
+  constructor({ config }: CoreModule, db: DbModule) {
     this.links = new LinkStore(db.write.db, config.publicUrl);
   }
 }

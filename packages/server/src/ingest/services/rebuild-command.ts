@@ -30,7 +30,7 @@ export class RebuildCommand {
   constructor(
     logger: Logger,
     private readonly write: pg.Pool,
-    private readonly rebuilder: Pick<Rebuilder, "run">,
+    private readonly rebuilder: Rebuilder,
   ) {
     this.log = logger.child({ module: "RebuildCommand" });
   }

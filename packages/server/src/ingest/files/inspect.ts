@@ -113,7 +113,7 @@ export class FileInspector {
   private readonly log: Logger;
 
   constructor(
-    private readonly folder: Pick<CpapFolder, "read" | "open">,
+    private readonly folder: CpapFolder,
     logger: Logger,
   ) {
     this.log = logger.child({ module: "FileInspector" });

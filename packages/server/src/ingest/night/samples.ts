@@ -74,7 +74,7 @@ export function toSamples(
 
 /** Reads a night's PLD files into sample blocks. */
 export class SampleReader {
-  constructor(private readonly edf: Pick<EdfFiles, "read">) {}
+  constructor(private readonly edf: EdfFiles) {}
 
   /**
    * Reads every PLD file attached to the night's segments and returns one `SampleBlock` per file,

@@ -101,8 +101,8 @@ export class FindingsService {
 
   constructor(
     private readonly db: NodePgDatabase,
-    private readonly links: Pick<LinkStore, "resolve" | "shorten">,
-    private readonly query: Pick<QueryService, "run">,
+    private readonly links: LinkStore,
+    private readonly query: QueryService,
     private readonly clock: () => Temporal.Instant,
     logger: Logger,
   ) {
