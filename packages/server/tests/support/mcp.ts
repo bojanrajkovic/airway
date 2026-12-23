@@ -1,32 +1,15 @@
 import { type Client, connectClient } from "@airway/testing/mcp";
 import { onTestFinished } from "vitest";
-import { ConnectionFailed } from "../../src/db/query.ts";
-import type { RunRefused } from "../../src/db/run.ts";
-import type { ToolServices } from "../../src/mcp/tool.ts";
+import type { McpChannel } from "../../src/runtime/channel.ts";
+import { testCore, testDb, testServices } from "./core.ts";
 
 export { call, type Called } from "@airway/testing/mcp";
 
-const cancelled = async (): Promise<RunRefused> => await Promise.resolve({ kind: "cancelled" });
-
-const unavailable = async (): Promise<never> =>
-  await Promise.reject(new ConnectionFailed("connect_failed", {}));
-
-/** Holds services whose every call fails. A test replaces the services that its tool uses. */
-export const FAILING_SERVICES: ToolServices = {
-  runs: {
-    runSql: cancelled,
-    runSpec: cancelled,
-  },
-  imported: { read: cancelled },
-  summary: { range: cancelled },
-  waveform: { open: cancelled },
-  notes: {
-    list: unavailable,
-    add: unavailable,
-    link: () => "",
-  },
-  findings: { save: cancelled },
-};
+/**
+ * Returns an `McpChannel` with real services and an unreachable database. A test uses `vi.spyOn` to
+ * replace the methods that its tool calls. Any other method that queries the database fails.
+ */
+export const mcpServices = (): McpChannel => testServices(testCore(), testDb()).mcp;
 
 /** Connects an MCP client that sends each of its HTTP requests to `serve`. */
 export async function connect(

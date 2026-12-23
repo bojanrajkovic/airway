@@ -181,7 +181,7 @@ export class WaveformService {
 
   constructor(
     private readonly runner: QueryRunner,
-    private readonly folder: Pick<CpapFolder, "read">,
+    private readonly folder: CpapFolder,
     private readonly config: Pick<Config, "publicUrl">,
     logger: Logger,
   ) {

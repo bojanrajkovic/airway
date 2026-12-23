@@ -37,7 +37,7 @@ async function connects(body: Request): Promise<boolean> {
  */
 export function routes(
   logger: Logger,
-  services: ToolServices & { status: Pick<StatusService, "readForAgent"> },
+  services: ToolServices & { status: StatusService },
 ): Hono<AuthorEnv> {
   const app = new Hono<AuthorEnv>();
   const log = logger.child({ module: "mcp" });

@@ -93,11 +93,9 @@ function nightOf(name: string): Temporal.PlainDate | null {
   }
 }
 
-type ScanFolder = Pick<CpapFolder, "stat" | "list">;
-
 /** Scans the CPAP data folder for the files that ingest reads. */
 export class FolderScanner {
-  constructor(private readonly folder: ScanFolder) {}
+  constructor(private readonly folder: CpapFolder) {}
 
   /**
    * Lists the files that ingest reads in the CPAP data folder, each with its .crc file:
@@ -157,7 +155,7 @@ function joinScans(scans: readonly Scan[]): Scan {
 }
 
 async function scanned(
-  cpapFolder: ScanFolder,
+  cpapFolder: CpapFolder,
   path: string,
   kind: ScannedFile["kind"],
   night: Temporal.PlainDate | null,
@@ -176,7 +174,7 @@ async function scanned(
 
 /** Scans one night's DATALOG folder. Returns its files in the order that `readdir` lists them. */
 async function walkNight(
-  cpapFolder: ScanFolder,
+  cpapFolder: CpapFolder,
   path: string,
   night: Temporal.PlainDate,
 ): Promise<Scan> {
@@ -203,7 +201,7 @@ type NightFolder = { path: string; night: Temporal.PlainDate };
  * Scans DATALOG's night folders in order, and stops at the first folder that it can't read.
  * Counts the entries that aren't night folders.
  */
-async function walkNights(cpapFolder: ScanFolder): Promise<Scan> {
+async function walkNights(cpapFolder: CpapFolder): Promise<Scan> {
   const entries = await cpapFolder.list("DATALOG");
   const skipped = noneSkipped();
   const nights = entries.flatMap((entry): NightFolder[] => {
@@ -231,7 +229,7 @@ async function walkNights(cpapFolder: ScanFolder): Promise<Scan> {
   return joinScans([{ files: [], skipped }, ...scans]);
 }
 
-async function walk(cpapFolder: ScanFolder): Promise<Scan> {
+async function walk(cpapFolder: CpapFolder): Promise<Scan> {
   const skipped = noneSkipped();
   const files: Promise<ScannedFile>[] = [];
   let hasDatalog = false;

@@ -5,11 +5,10 @@ import { DatePrecision, NoteCategory } from "@airway/contract/notes/values";
 import type { Client } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { pino } from "pino";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildServer } from "../../src/mcp/server.ts";
-import type { NoteSaved } from "../../src/notes/notes-service.ts";
-import type { ToolServices } from "../../src/mcp/tool.ts";
-import { call, connect, FAILING_SERVICES } from "../support/mcp.ts";
+import type { NoteSaved, NotesService } from "../../src/notes/notes-service.ts";
+import { call, connect, mcpServices } from "../support/mcp.ts";
 
 const AGENT: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Mcp };
 // The tool reads only the ID of the note that the service returns.
@@ -21,16 +20,13 @@ const ARGS = {
   body: "Switched to a nasal mask.",
 };
 
-async function clientWith(add: ToolServices["notes"]["add"]): Promise<Client> {
-  const notes = {
-    ...FAILING_SERVICES.notes,
-    add,
-    link: (id: number) => `https://airway.example.test/notes/${String(id)}`,
-  };
+async function clientWith(add: NotesService["add"]): Promise<Client> {
+  const services = mcpServices();
+  vi.spyOn(services.notes, "add").mockImplementation(add);
   const handler = createMcpHandler(() =>
     buildServer(
       {
-        services: { ...FAILING_SERVICES, notes },
+        services,
         author: AGENT,
         logger: pino({ level: "silent" }),
       },

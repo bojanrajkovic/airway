@@ -4,11 +4,14 @@ import type { SaveFinding } from "@airway/contract/notes/inputs";
 import type { Client } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { pino } from "pino";
-import { describe, expect, it } from "vitest";
-import { SQL_QUERY_MESSAGE, type FindingRefused } from "../../src/findings/findings-service.ts";
+import { describe, expect, it, vi } from "vitest";
+import {
+  SQL_QUERY_MESSAGE,
+  type FindingRefused,
+  type FindingsService,
+} from "../../src/findings/findings-service.ts";
 import { buildServer } from "../../src/mcp/server.ts";
-import type { ToolServices } from "../../src/mcp/tool.ts";
-import { call, connect, FAILING_SERVICES } from "../support/mcp.ts";
+import { call, connect, mcpServices } from "../support/mcp.ts";
 
 const AGENT: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Mcp };
 const CODE = "0123456789";
@@ -21,15 +24,13 @@ const NOTE = {
   lastNight: Temporal.PlainDate.from("2030-01-31"),
 } as Note;
 
-async function clientWith(save: ToolServices["findings"]["save"]): Promise<Client> {
-  const notes = {
-    ...FAILING_SERVICES.notes,
-    link: (id: number) => `https://airway.example.test/notes/${String(id)}`,
-  };
+async function clientWith(save: FindingsService["save"]): Promise<Client> {
+  const services = mcpServices();
+  vi.spyOn(services.findings, "save").mockImplementation(save);
   const handler = createMcpHandler(() =>
     buildServer(
       {
-        services: { ...FAILING_SERVICES, notes, findings: { save } },
+        services,
         author: AGENT,
         logger: pino({ level: "silent" }),
       },

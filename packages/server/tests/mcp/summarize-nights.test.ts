@@ -4,11 +4,10 @@ import { Channel, type Author } from "@airway/contract/author";
 import type { Client } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { pino } from "pino";
-import { describe, expect, it } from "vitest";
-import type { Ran } from "../../src/db/run.ts";
+import { describe, expect, it, vi } from "vitest";
 import { buildServer } from "../../src/mcp/server.ts";
 import type { Imported } from "../../src/query/imported-data-service.ts";
-import { call, connect, FAILING_SERVICES } from "../support/mcp.ts";
+import { call, connect, mcpServices } from "../support/mcp.ts";
 
 const AGENT: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Mcp };
 const date = (text: string): Temporal.PlainDate => Temporal.PlainDate.from(text);
@@ -48,21 +47,17 @@ const summaryOf = (range: SummaryRange): RangeSummary => ({
 
 /** Connects a client to a server whose summary service records each range and returns one bucket. */
 async function clientWith(ranges: SummaryRange[], imported = IMPORTED): Promise<Client> {
-  const summary = {
-    range: async (range: SummaryRange): Promise<Ran<RangeSummary>> => {
-      ranges.push(range);
+  const services = mcpServices();
+  vi.spyOn(services.imported, "read").mockResolvedValue({ kind: "ran", result: imported });
+  vi.spyOn(services.summary, "range").mockImplementation(async (range) => {
+    ranges.push(range);
 
-      return await Promise.resolve({ kind: "ran", result: summaryOf(range) });
-    },
-  };
+    return await Promise.resolve({ kind: "ran", result: summaryOf(range) });
+  });
   const handler = createMcpHandler(() =>
     buildServer(
       {
-        services: {
-          ...FAILING_SERVICES,
-          imported: { read: async () => await Promise.resolve({ kind: "ran", result: imported }) },
-          summary,
-        },
+        services,
         author: AGENT,
         logger: pino({ level: "silent" }),
       },

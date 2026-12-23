@@ -6,15 +6,15 @@ import { Channel, type Author } from "@airway/contract/author";
 import { DatePrecision, NoteCategory, ShortLinkKind } from "@airway/contract/notes/values";
 import { RuleSet } from "@airway/contract/profile";
 import { TRPCError } from "@trpc/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ConnectionFailed } from "../../src/db/query.ts";
 import type { FindingRefused } from "../../src/findings/findings-service.ts";
 import type { RunRefused } from "../../src/db/run.ts";
 import type { NoteMissing, NoteRefused, NoteSaved } from "../../src/notes/notes-service.ts";
 import type { NightError } from "../../src/waveform/waveform-service.ts";
-import type { ApiServices } from "../../src/trpc/context.ts";
+import type { WebChannel } from "../../src/runtime/channel.ts";
 import { appRouter } from "../../src/trpc/router.ts";
-import { testCore } from "../support/core.ts";
+import { testCore, testDb, testServices } from "../support/core.ts";
 
 const SPEC = { v: 1, dataset: "events", nights: { last: 7 } } as const;
 const RESULT: QueryResult = {
@@ -80,95 +80,97 @@ const AUTHOR: Author = { email: "sam@example.test", name: "Sam", channel: Channe
 
 type Harness = {
   caller: ReturnType<typeof appRouter.createCaller>;
+  web: WebChannel;
   calls: string[];
 };
 
 /**
- * Returns a router caller for a web author, with services that record each call. When `fail` is an
- * `Error`, every service throws it. When `fail` is an outcome, every service returns it.
+ * Returns a router caller for a web author. Every service method that the routers call records its
+ * name in `calls` and then returns a fixed result, or throws `thrown` when it's set. A test replaces
+ * a method on `web` to return another outcome.
  */
-function harness(
-  fail?: Error | RunRefused | NoteRefused | NoteMissing | FindingRefused | NightError,
-): Harness {
+function harness(thrown?: Error): Harness {
   const calls: string[] = [];
+  const { web } = testServices(testCore(), testDb());
   const outcome = async <T>(name: string, value: T): Promise<T> => {
     calls.push(name);
 
-    if (fail instanceof Error) {
-      throw fail;
+    if (thrown !== undefined) {
+      throw thrown;
     }
 
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one outcome stands in for each service's own union
-    return await Promise.resolve(fail === undefined ? value : (fail as unknown as T));
+    return await Promise.resolve(value);
   };
 
-  const query: ApiServices["query"] = {
-    run: async () => await outcome("query.run", { kind: "ran", result: RESULT, derivedVersion: 1 }),
-    rows: async () => await outcome("query.rows", { kind: "ran", result: ROWS }),
-  };
-  const summary: ApiServices["summary"] = {
-    range: async (range) =>
-      await outcome("summary.range", { kind: "ran", result: { ...range, buckets: [], link: "" } }),
-    lastNight: async () =>
-      await outcome("summary.lastNight", {
+  vi.spyOn(web.query, "run").mockImplementation(
+    async () => await outcome("query.run", { kind: "ran", result: RESULT, derivedVersion: 1 }),
+  );
+  vi.spyOn(web.query, "rows").mockImplementation(
+    async () => await outcome("query.rows", { kind: "ran", result: ROWS }),
+  );
+  vi.spyOn(web.runs, "runSpec").mockImplementation(
+    async () => await outcome("runs.runSpec", { kind: "ran", result: { ...RESULT, ...LINKS } }),
+  );
+  vi.spyOn(web.runs, "runSql").mockImplementation(
+    async () =>
+      await outcome("runs.runSql", {
         kind: "ran",
-        result: { night: Temporal.PlainDate.from("2030-01-01"), status: "unused" },
+        result: { ...TABLE, shortLink: LINKS.shortLink },
       }),
-    settingsChanges: async () =>
-      await outcome("summary.settingsChanges", { kind: "ran", result: [] }),
-  };
-  const waveform: ApiServices["waveform"] = {
-    night: async ({ night }) =>
+  );
+  vi.spyOn(web.links, "resolve").mockImplementation(
+    async (code) =>
+      await outcome(
+        "links.resolve",
+        code === "0123456789"
+          ? { kind: ShortLinkKind.Sql, text: "select 1" }
+          : { kind: "not_found" },
+      ),
+  );
+  vi.spyOn(web.history, "list").mockImplementation(
+    async () => await outcome("history.list", { entries: [], before: null }),
+  );
+  vi.spyOn(web.notes, "list").mockImplementation(async () => await outcome("notes.list", [NOTE]));
+  vi.spyOn(web.notes, "get").mockImplementation(
+    async () => await outcome("notes.get", { kind: "found", note: NOTE }),
+  );
+  vi.spyOn(web.notes, "add").mockImplementation(
+    async (_input, author) => await outcome(`notes.add by ${author.name}`, SAVED),
+  );
+  vi.spyOn(web.notes, "update").mockImplementation(
+    async (_patch, author) => await outcome(`notes.update by ${author.name}`, SAVED),
+  );
+  vi.spyOn(web.notes, "remove").mockImplementation(
+    async () => await outcome("notes.remove", SAVED),
+  );
+  vi.spyOn(web.notes, "restore").mockImplementation(
+    async () => await outcome("notes.restore", SAVED),
+  );
+  vi.spyOn(web.findings, "get").mockImplementation(
+    async () => await outcome("findings.get", { kind: "found", finding: FINDING }),
+  );
+  vi.spyOn(web.findings, "runNow").mockImplementation(
+    async () => await outcome("findings.runNow", { kind: "ran", result: SNAPSHOT }),
+  );
+  vi.spyOn(web.status, "read").mockImplementation(
+    async () => await outcome("status.read", { kind: "ran", result: STATUS }),
+  );
+  vi.spyOn(web.waveform, "night").mockImplementation(
+    async ({ night }) =>
       await outcome("waveform.night", {
         kind: "ran",
         result: { night, sessions: [], segments: [], events: [] },
       }),
-  };
-  const services: ApiServices = {
-    waveform,
-    summary,
-    query,
-    runs: {
-      runSpec: async () =>
-        await outcome("runs.runSpec", { kind: "ran", result: { ...RESULT, ...LINKS } }),
-      runSql: async () =>
-        await outcome("runs.runSql", {
-          kind: "ran",
-          result: { ...TABLE, shortLink: LINKS.shortLink },
-        }),
-    },
-    links: {
-      resolve: async (code) =>
-        await outcome(
-          "links.resolve",
-          code === "0123456789"
-            ? { kind: ShortLinkKind.Sql, text: "select 1" }
-            : { kind: "not_found" },
-        ),
-    },
-    history: { list: async () => await outcome("history.list", { entries: [], before: null }) },
-    notes: {
-      list: async () => await outcome("notes.list", [NOTE]),
-      get: async () => await outcome("notes.get", { kind: "found", note: NOTE }),
-      add: async (_input, author) => await outcome(`notes.add by ${author.name}`, SAVED),
-      update: async (_patch, author) => await outcome(`notes.update by ${author.name}`, SAVED),
-      remove: async () => await outcome("notes.remove", SAVED),
-      restore: async () => await outcome("notes.restore", SAVED),
-    },
-    status: { read: async () => await outcome("status.read", { kind: "ran", result: STATUS }) },
-    findings: {
-      get: async () => await outcome("findings.get", { kind: "found", finding: FINDING }),
-      runNow: async () => await outcome("findings.runNow", { kind: "ran", result: SNAPSHOT }),
-    },
-  };
+  );
+
   const caller = appRouter.createCaller({
-    services,
+    services: web,
     author: AUTHOR,
     signal: new AbortController().signal,
     log: testCore().logger,
   });
 
-  return { caller, calls };
+  return { caller, web, calls };
 }
 
 /** Returns the tRPC error that a call rejects with. */
@@ -246,7 +248,11 @@ describe("the query, sql, links, and history routers", () => {
   ])(
     "maps %j to %s for sql.run and %s for query.run, with the message %j",
     async (error, sqlCode, queryCode, message) => {
-      const { caller } = harness(error);
+      const { caller, web } = harness();
+      vi.spyOn(web.runs, "runSql").mockResolvedValue(error);
+      vi.spyOn(web.runs, "runSpec").mockResolvedValue(error);
+      vi.spyOn(web.query, "run").mockResolvedValue(error);
+      vi.spyOn(web.query, "rows").mockResolvedValue(error);
 
       expect(await failure(caller.sql.run({ sql: "select 1" }))).toEqual({
         code: sqlCode,
@@ -296,22 +302,33 @@ describe("the notes router", () => {
     ]);
   });
 
-  it.each<[NoteRefused | NoteMissing, string, string]>([
-    [
-      {
-        kind: "invalid",
-        reason: "notes_last_night_order",
-        message: "The last night must be on or after the first night.",
-      },
-      "BAD_REQUEST",
-      "The last night must be on or after the first night.",
-    ],
-    [{ kind: "not_found" }, "NOT_FOUND", "NOT_FOUND"],
-  ])("maps %j to %s with the message %j", async (error, code, message) => {
-    const { caller } = harness(error);
+  const INVALID: NoteRefused = {
+    kind: "invalid",
+    reason: "notes_last_night_order",
+    message: "The last night must be on or after the first night.",
+  };
 
-    expect(await failure(caller.notes.add(input))).toEqual({ code, message });
-    expect((await failure(caller.notes.update({ id: 7, body: "Edited." }))).code).toBe(code);
+  it("maps an invalid result from notes.add to BAD_REQUEST with the service's message", async () => {
+    const { caller, web } = harness();
+    vi.spyOn(web.notes, "add").mockResolvedValue(INVALID);
+
+    expect(await failure(caller.notes.add(input))).toEqual({
+      code: "BAD_REQUEST",
+      message: INVALID.message,
+    });
+  });
+
+  it.each<[NoteRefused | NoteMissing, string, string]>([
+    [INVALID, "BAD_REQUEST", INVALID.message],
+    [{ kind: "not_found" }, "NOT_FOUND", "NOT_FOUND"],
+  ])("maps %j from notes.update to %s with the message %j", async (error, code, message) => {
+    const { caller, web } = harness();
+    vi.spyOn(web.notes, "update").mockResolvedValue(error);
+
+    expect(await failure(caller.notes.update({ id: 7, body: "Edited." }))).toEqual({
+      code,
+      message,
+    });
   });
 
   it.each([
@@ -336,13 +353,21 @@ describe("app.status", () => {
     expect(calls).toEqual(["status.read"]);
   });
 
-  it.each<[Error | RunRefused, string]>([
-    [new ConnectionFailed("connect_failed", {}), "SERVICE_UNAVAILABLE"],
-    [{ kind: "sql_error", code: "53100", message: "disk full" }, "INTERNAL_SERVER_ERROR"],
-  ])("maps a read that fails with %o to %s", async (error, code) => {
-    const { caller } = harness(error);
+  it("maps a thrown ConnectionFailed to SERVICE_UNAVAILABLE", async () => {
+    const { caller } = harness(new ConnectionFailed("connect_failed", {}));
 
-    expect((await failure(caller.app.status())).code).toBe(code);
+    expect((await failure(caller.app.status())).code).toBe("SERVICE_UNAVAILABLE");
+  });
+
+  it("maps a sql_error to INTERNAL_SERVER_ERROR", async () => {
+    const { caller, web } = harness();
+    vi.spyOn(web.status, "read").mockResolvedValue({
+      kind: "sql_error",
+      code: "53100",
+      message: "disk full",
+    });
+
+    expect((await failure(caller.app.status())).code).toBe("INTERNAL_SERVER_ERROR");
   });
 });
 
@@ -366,7 +391,8 @@ describe("the waveform router", () => {
     [{ kind: "sql_error", code: "42P01", message: "column gone" }, "INTERNAL_SERVER_ERROR"],
     [{ kind: "timeout" }, "TIMEOUT"],
   ])("maps %j to %s", async (error, code) => {
-    const { caller } = harness(error);
+    const { caller, web } = harness();
+    vi.spyOn(web.waveform, "night").mockResolvedValue(error);
 
     expect((await failure(caller.waveform.night({ night }))).code).toBe(code);
   });
@@ -382,7 +408,8 @@ describe("the findings router", () => {
   });
 
   it("responds to findings.get with NOT_FOUND for an unknown ID", async () => {
-    const { caller } = harness({ kind: "not_found" });
+    const { caller, web } = harness();
+    vi.spyOn(web.findings, "get").mockResolvedValue({ kind: "not_found" });
 
     expect((await failure(caller.findings.get({ id: 7 }))).code).toBe("NOT_FOUND");
   });
@@ -393,7 +420,8 @@ describe("the findings router", () => {
     [{ kind: "timeout" }, "TIMEOUT"],
     [{ kind: "sql_error", code: "42P01", message: "column gone" }, "INTERNAL_SERVER_ERROR"],
   ])("maps %j from findings.runNow to %s", async (error, code) => {
-    const { caller } = harness(error);
+    const { caller, web } = harness();
+    vi.spyOn(web.findings, "runNow").mockResolvedValue(error);
 
     expect((await failure(caller.findings.runNow({ id: 7 }))).code).toBe(code);
   });

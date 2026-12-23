@@ -1,10 +1,11 @@
 import { Channel, type Author } from "@airway/contract/author";
 import { FileKind } from "@airway/contract/derived/values";
 import { Hono } from "hono";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AuthorEnv } from "../../src/auth/middleware.ts";
 import { routes } from "../../src/waveform/routes.ts";
 import type { RecordingsError, WaveformService } from "../../src/waveform/waveform-service.ts";
+import { testCore, testDb, testServices } from "../support/core.ts";
 
 const AUTHOR: Author = { name: "Sam Rivera", email: "sam@example.test", channel: Channel.Web };
 const BRP = new Uint8Array([1, 2, 3, 4]);
@@ -21,14 +22,15 @@ type Recordings = WaveformService["recordings"];
  * method is `recordings`.
  */
 function appWith(recordings: Recordings): Hono<AuthorEnv> {
-  const waveform = { recordings };
+  const { web } = testServices(testCore(), testDb());
+  vi.spyOn(web.waveform, "recordings").mockImplementation(recordings);
 
   return new Hono<AuthorEnv>()
     .use(async (c, next) => {
       c.set("author", AUTHOR);
       await next();
     })
-    .route("/recordings", routes({ waveform }));
+    .route("/recordings", routes(web));
 }
 
 // Serves the same files, at version "v1", for every night.

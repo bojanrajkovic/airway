@@ -8,7 +8,7 @@ import { syntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
-import { afterAll, describe, expect } from "vitest";
+import { afterAll, describe, expect, vi } from "vitest";
 import { ReadFailed } from "../../src/cpap-folder.ts";
 import type { DbModule } from "../../src/db/module.ts";
 import type { QueryRunner } from "../../src/db/run.ts";
@@ -153,18 +153,16 @@ describe("WaveformService.recordings", { timeout: 30_000 }, () => {
     const slow = Promise.withResolvers<Uint8Array<ArrayBuffer>>();
     const failed = Promise.withResolvers<null>();
     // The first file's read fails immediately, and the other reads wait for `slow`.
-    const folder = {
-      read: async (path: string) => {
-        if (path !== RECORDED[0]?.path) {
-          return await slow.promise;
-        }
+    const { config, logger, folder } = testCore();
+    vi.spyOn(folder, "read").mockImplementation(async (path) => {
+      if (path !== RECORDED[0]?.path) {
+        return await slow.promise;
+      }
 
-        failed.resolve(null);
+      failed.resolve(null);
 
-        throw new ReadFailed(path, { cause: new Error("the disk failed") });
-      },
-    };
-    const { config, logger } = testCore();
+      throw new ReadFailed(path, { cause: new Error("the disk failed") });
+    });
     const service = new WaveformService(runnerOn(databaseUrl), folder, config, logger);
     let settled = false;
 

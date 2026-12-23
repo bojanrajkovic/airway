@@ -12,20 +12,17 @@ import type { StatusService } from "../status.ts";
 import type { SummaryService } from "../trends/summary-service.ts";
 import type { WaveformService } from "../waveform/waveform-service.ts";
 
-/**
- * Lists the service methods that the procedures call. The server passes a `WebChannel`, and the
- * router tests pass fakes.
- */
+/** Lists the services that the procedures call. The server passes a `WebChannel`. */
 export type ApiServices = {
-  query: Pick<QueryService, "run" | "rows">;
-  runs: Pick<RunService, "runSpec" | "runSql">;
-  links: Pick<LinkStore, "resolve">;
-  history: Pick<HistoryStore, "list">;
-  notes: Pick<NotesService, "list" | "get" | "add" | "update" | "remove" | "restore">;
-  findings: Pick<FindingsService, "get" | "runNow">;
-  status: Pick<StatusService, "read">;
-  summary: Pick<SummaryService, "range" | "lastNight" | "settingsChanges">;
-  waveform: Pick<WaveformService, "night">;
+  query: QueryService;
+  runs: RunService;
+  links: LinkStore;
+  history: HistoryStore;
+  notes: NotesService;
+  findings: FindingsService;
+  status: StatusService;
+  summary: SummaryService;
+  waveform: WaveformService;
 };
 
 /** tRPC passes this to every procedure as `ctx`. */

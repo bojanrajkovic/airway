@@ -1,6 +1,6 @@
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FileKind } from "@airway/contract/derived/values";
 import { CpapFolder, ReadFailed } from "../../../src/cpap-folder.ts";
 import { FolderScanner, type Scan, SkipReason } from "../../../src/ingest/files/scan.ts";
@@ -119,20 +119,20 @@ describe("FolderScanner.scan", () => {
 
     const folder = new CpapFolder(root);
     const listed: string[] = [];
-    const scanner = new FolderScanner({
-      stat: async (path) => await folder.stat(path),
-      list: async (path) => {
-        listed.push(path);
+    const list = folder.list.bind(folder);
+    vi.spyOn(folder, "list").mockImplementation(async (path) => {
+      listed.push(path);
 
-        if (path.startsWith("DATALOG/")) {
-          throw new ReadFailed(path, { cause: new Error("synthetic failure") });
-        }
+      if (path.startsWith("DATALOG/")) {
+        throw new ReadFailed(path, { cause: new Error("synthetic failure") });
+      }
 
-        return await folder.list(path);
-      },
+      return await list(path);
     });
 
-    const failure: unknown = await scanner.scan().catch((error: unknown) => error);
+    const failure: unknown = await new FolderScanner(folder)
+      .scan()
+      .catch((error: unknown) => error);
 
     // The scan lists the root and DATALOG before the first night.
     expect(failure).toMatchObject({ kind: "read_failed", path: listed[2] });

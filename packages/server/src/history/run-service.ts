@@ -12,8 +12,8 @@ import type { SqlService } from "../sql/sql-service.ts";
 import type { HistoryStore } from "./history-store.ts";
 
 export type RunServiceDependencies = {
-  query: Pick<QueryService, "run">;
-  sql: Pick<SqlService, "run">;
+  query: QueryService;
+  sql: SqlService;
   links: LinkStore;
   history: HistoryStore;
 };
