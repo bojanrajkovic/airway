@@ -18,6 +18,7 @@ import { synthesize } from "@airway/synthetic/synthesize";
 import { LogLevel } from "../../src/config.ts";
 import { CpapFolder } from "../../src/cpap-folder.ts";
 import { EdfFiles } from "../../src/ingest/files/edf.ts";
+import { FileInspector } from "../../src/ingest/files/inspect.ts";
 import { BreathReader } from "../../src/ingest/night/breaths.ts";
 import { EventScorer, type EveFile, type NightEvents } from "../../src/ingest/night/events.ts";
 import {
@@ -37,7 +38,7 @@ import { readStr } from "../../src/ingest/files/str.ts";
 import { createLogger, type Logger } from "../../src/logger.ts";
 import { nightFileKind, ROOT_FILES } from "../../src/ingest/files/scan.ts";
 import type { WorkerThreads } from "../../src/ingest/workers/threads.ts";
-import { encodeNight } from "../../src/ingest/workers/wire.ts";
+import { encodeInspection, encodeNight } from "../../src/ingest/workers/wire.ts";
 import type { FileStates, RejectedFile } from "../../src/ingest/files/versions.ts";
 import { withClient } from "@airway/testing/postgres";
 import { testCore, type TestCore } from "./core.ts";
@@ -236,20 +237,25 @@ export const breathReader = (core: FolderReader): BreathReader =>
 
 /**
  * Returns a function that tests pass to `IngestModule` as `startThreads`. The function returns a
- * `WorkerThreads` whose `run` handles each message in the test's thread. `run` computes each night of
- * `core`'s folder with the same classes that a worker thread builds. If `fails` returns true for a
- * night, `run` returns a `NightFailed`.
+ * `WorkerThreads` whose `run` handles each message in the test's thread. `run` computes the nights
+ * and inspects the files of `core`'s folder with the same classes that a worker thread builds. If
+ * `fails` returns true for a night, `run` returns a `NightFailed`.
  */
 export function inThread(
   core: FolderReader,
   fails: (night: Temporal.PlainDate) => boolean = () => false,
 ): () => WorkerThreads {
   const computation = computationFor(core);
+  const inspector = new FileInspector(core.folder, core.logger);
 
   return () => ({
     run: async (message) => {
       if (message.kind === "warm_up") {
         return "ready";
+      }
+
+      if (message.kind === "inspect") {
+        return (await inspector.inspect(message.requests)).map(encodeInspection);
       }
 
       const task = transformer.deserialize<NightFiles>(message.task);
@@ -316,6 +322,23 @@ export function beforeEachNight(folder: FolderImport, act: () => Promise<void>):
       };
     },
   };
+}
+
+/**
+ * Returns `file` with the recording field's Startdate moved to another day, so `readHeader` reports a
+ * `startdate_mismatch`.
+ */
+export function withStartdateMismatch(file: CpapFile): CpapFile {
+  const bytes = file.bytes.slice();
+  // The recording field starts at byte 88.
+  const recording = new TextDecoder().decode(bytes.subarray(88, 168));
+  const changed = recording.replace(
+    /Startdate (\d{2})/v,
+    (_, day: string) => `Startdate ${day === "01" ? "02" : "01"}`,
+  );
+  bytes.set(new TextEncoder().encode(changed), 88);
+
+  return { ...file, bytes };
 }
 
 /** Pairs a logger with the parsed JSON of each line it has written. */

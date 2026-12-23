@@ -38,6 +38,7 @@ describe("checkReadiness", () => {
   const unparsed = seen({
     header: {
       kind: "failed",
+      reason: "bad_format",
       error: new EdfFormatError({ kind: "header_too_short", headerBytes: 256 }),
     },
   });

@@ -1,6 +1,5 @@
 import type pg from "pg";
 import type { CoreModule } from "../runtime/core.ts";
-import { EdfFiles } from "./files/edf.ts";
 import { Identification } from "./files/identification.ts";
 import { FolderScanner } from "./files/scan.ts";
 import { FileVersions } from "./files/versions.ts";
@@ -44,7 +43,7 @@ export class IngestModule implements AsyncDisposable {
     this.importer = new Importer(config, clock, this.workers, {
       folder,
       scanner,
-      versions: new FileVersions(folder, new EdfFiles(folder, logger), logger),
+      versions: new FileVersions(this.workers, logger),
       identification: new Identification(folder),
       str: new StrWriter(logger),
     });

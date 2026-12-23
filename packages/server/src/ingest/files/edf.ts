@@ -1,7 +1,5 @@
 // Reads EDF files from the CPAP data folder and runs each read in its own span. @airway/edf
 // parses the bytes.
-import type { FileHandle } from "node:fs/promises";
-import type { Attributes, Span } from "@opentelemetry/api";
 import { FileChecksum } from "@airway/contract/derived/values";
 import type { FileRow } from "@airway/derived/rows";
 import type {
@@ -17,27 +15,16 @@ import {
   type EdfFile,
   type EdfSignalFile,
 } from "@airway/edf/file";
-import {
-  EdfFormatError,
-  FIXED_BYTES,
-  readHeader,
-  type EdfFileHeaders,
-  type EdfWarning,
-} from "@airway/edf/header";
+import { EdfFormatError } from "@airway/edf/header";
 import {
   ATTR_AIRWAY_FILE_PATH,
   ATTR_EDF_BAD_RECORDS,
   ATTR_EDF_CHECKSUM,
   ATTR_EDF_FORMAT,
-  ATTR_EDF_HEADER_COUNT,
   ATTR_EDF_RECORDS,
-  ATTR_EDF_VERDICT,
   ATTR_EDF_WARNING_COUNT,
-  ATTR_EDF_WARNING_HEADER_DATE,
-  ATTR_EDF_WARNING_KIND,
-  ATTR_EDF_WARNING_STARTDATE,
 } from "../../attributes.ts";
-import { isNotFound, readFailed, ReadFailed, type CpapFolder } from "../../cpap-folder.ts";
+import { isNotFound, ReadFailed, type CpapFolder } from "../../cpap-folder.ts";
 import type { Logger } from "../../logger.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
 
@@ -58,62 +45,6 @@ export function parseFile<T>(path: string, parse: () => T): T {
   } catch (error) {
     if (error instanceof EdfFormatError) {
       error.path = path;
-    }
-
-    throw error;
-  }
-}
-
-// Returns a header warning's kind and details as span event attributes. The build fails here when
-// a new warning kind has different fields.
-function warningAttributes({ kind, headerDate, startdate }: EdfWarning): Attributes {
-  return {
-    [ATTR_EDF_WARNING_KIND]: kind,
-    [ATTR_EDF_WARNING_HEADER_DATE]: headerDate.toString(),
-    [ATTR_EDF_WARNING_STARTDATE]: startdate.toString(),
-  };
-}
-
-// Adds an `edf.warning` span event for each header warning, and logs the warning at `warn` with
-// `path`.
-function reportWarnings(
-  span: Span,
-  logger: Logger,
-  path: string,
-  warnings: readonly EdfWarning[],
-): void {
-  span.setAttribute(ATTR_EDF_WARNING_COUNT, warnings.length);
-
-  for (const warning of warnings) {
-    span.addEvent("edf.warning", warningAttributes(warning));
-    logger.warn({ path, warning }, "EDF header warning");
-  }
-}
-
-async function headerFromHandle(handle: FileHandle, path: string): Promise<EdfFileHeaders> {
-  const { size } = await handle.stat().catch(readFailed(path));
-
-  const parseFirstBytes = async (length: number): Promise<EdfFileHeaders> => {
-    const { buffer, bytesRead } = await handle
-      .read(new Uint8Array(length), 0, length, 0)
-      .catch(readFailed(path));
-
-    return parseFile(path, () => readHeader(buffer.subarray(0, bytesRead), size));
-  };
-
-  try {
-    return await parseFirstBytes(Math.min(FIXED_BYTES, size));
-  } catch (error) {
-    // The first 256 bytes include the header's length. When the header is longer than that and the
-    // file contains all of it, reads the whole header. When the file is shorter than its declared
-    // header, rethrows the first `header_too_short` error.
-    if (
-      error instanceof EdfFormatError &&
-      error.reason.kind === "header_too_short" &&
-      error.reason.headerBytes > FIXED_BYTES &&
-      error.reason.headerBytes <= size
-    ) {
-      return await parseFirstBytes(error.reason.headerBytes);
     }
 
     throw error;
@@ -154,47 +85,10 @@ export class EdfFiles {
   private readonly log: Logger;
 
   constructor(
-    private readonly folder: Pick<CpapFolder, "read" | "open">,
+    private readonly folder: Pick<CpapFolder, "read">,
     logger: Logger,
   ) {
     this.log = logger.child({ module: "EdfFiles" });
-  }
-
-  /**
-   * Reads only the header of the EDF file at `path` and checks the file's size against it. The
-   * readiness check calls this method for every new or changed file, and reading only the header
-   * saves time. `path` is relative to the CPAP data folder. The method reads the first 256 bytes,
-   * which include the header's length, and then reads the rest of the header. The method's span
-   * records the path, the format, the size verdict, the number of whole records on disk, and the warning count. The
-   * method adds an `edf.warning` span event for each header warning and logs the warning at `warn`.
-   */
-  @Traced()
-  async readHeader(path: string): Promise<EdfFileHeaders> {
-    const span = currentSpan();
-    span.setAttribute(ATTR_AIRWAY_FILE_PATH, path);
-
-    const handle = await this.folder.open(path);
-    let file: EdfFileHeaders;
-    try {
-      file = await headerFromHandle(handle, path);
-    } finally {
-      await handle.close();
-    }
-
-    span.setAttributes({
-      [ATTR_EDF_FORMAT]: file.header.format,
-      [ATTR_EDF_VERDICT]: file.size.verdict,
-    });
-    if (file.size.verdict !== "reject") {
-      span.setAttributes({
-        [ATTR_EDF_RECORDS]: file.size.records,
-        [ATTR_EDF_HEADER_COUNT]: file.size.header,
-      });
-    }
-
-    reportWarnings(span, this.log, path, file.warnings);
-
-    return file;
   }
 
   /**
@@ -203,9 +97,9 @@ export class EdfFiles {
    * relative to the CPAP data folder. It also compares the file with the `.crc` beside it, and sets
    * the checksum to `unchecked` when the file has no `.crc`. The method's span records the path,
    * the format, the number of whole records on disk, the warning count, the checksum result, and
-   * the number of bad records. This method only counts the header's warnings, because `readHeader`
-   * logged them when the readiness check read the header. It logs a `.crc` mismatch and the bad
-   * records at `warn`.
+   * the number of bad records. This method only counts the header's warnings, because
+   * `FileInspector` logged them when the readiness check read the header. It logs a `.crc` mismatch
+   * and the bad records at `warn`.
    *
    * Throws a `ReadFailed` when it can't read the file or its `.crc`. The error's `path` is the
    * path of the file that it couldn't read. Throws an `EdfFormatError` with the file's path when

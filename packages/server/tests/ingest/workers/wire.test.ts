@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { transformer } from "@airway/contract/transformer";
 import { nightFailed, type NightResult } from "../../../src/ingest/night/night.ts";
 import { ReadFailed } from "../../../src/cpap-folder.ts";
-import { decodeNight, encodeNight } from "../../../src/ingest/workers/wire.ts";
+import {
+  decodeInspection,
+  decodeNight,
+  encodeInspection,
+  encodeNight,
+} from "../../../src/ingest/workers/wire.ts";
+import { readHeader } from "@airway/edf/header";
 import {
   computationFor,
   folderCore,
@@ -60,6 +66,38 @@ describe("encodeNight", () => {
       reason: "read_failed",
       path: error.path,
       error: { message: error.message, stack: error.stack, cause: { message: cause.message } },
+    });
+  });
+});
+
+describe("encodeInspection", () => {
+  it("round-trips a header through structured cloning, Temporal values included", () => {
+    const [brp] = synthesizedNights([], 1).files.filter(({ path }) => path.endsWith("_BRP.edf"));
+    const header = readHeader(brp?.bytes ?? new Uint8Array());
+
+    const back = decodeInspection(
+      structuredClone(encodeInspection({ kind: "inspected", header, sha256: "abc" })),
+    );
+
+    if (back.kind === "failed") {
+      throw new Error("expected an inspected file");
+    }
+
+    expect(back.header?.header.start.equals(header.header.start)).toBe(true);
+    expect(JSON.stringify(back)).toBe(JSON.stringify({ kind: "inspected", header, sha256: "abc" }));
+  });
+
+  it("round-trips a failed inspection's reason and the error's message", () => {
+    const error = new ReadFailed("STR.edf", { cause: new Error("EACCES") });
+
+    const back = decodeInspection(
+      structuredClone(encodeInspection({ kind: "failed", reason: "read_failed", error })),
+    );
+
+    expect(back).toMatchObject({
+      kind: "failed",
+      reason: "read_failed",
+      error: { message: error.message, cause: { message: "EACCES" } },
     });
   });
 });

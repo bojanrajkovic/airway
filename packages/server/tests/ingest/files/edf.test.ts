@@ -28,43 +28,6 @@ const synthetic = (suffix: string): CpapFile => {
 
 const missing = "DATALOG/20300101/missing_BRP.edf";
 
-describe("EdfFiles.readHeader", () => {
-  it("reads a header longer than 256 bytes and checks the size on disk", async () => {
-    // A BRP header describes three signals, so it's 1,024 bytes long and `readHeader` reads it
-    // in two steps.
-    const brp = synthetic("_BRP.edf");
-    const edf = new EdfFiles(new CpapFolder(await writeFolder([brp])), silent);
-    const read = await edf.readHeader(brp.path);
-
-    expect(read.header.headerBytes).toBe(1024);
-    expect(read.signals.map(({ label }) => label)).toEqual(["Flow.40ms", "Press.40ms", "Crc16"]);
-    expect(read.size.verdict).toBe("read");
-  });
-
-  it("throws header_too_short, with the path, for a file cut off inside its header", async () => {
-    const brp = synthetic("_BRP.edf");
-    const edf = new EdfFiles(
-      new CpapFolder(await writeFolder([{ ...brp, bytes: brp.bytes.subarray(0, 500) }])),
-      silent,
-    );
-
-    await expect(edf.readHeader(brp.path)).rejects.toMatchObject({
-      reason: { kind: "header_too_short", headerBytes: 1024 },
-      path: brp.path,
-    });
-  });
-
-  it("throws ReadFailed with the relative path when the file can't be opened", async () => {
-    const edf = new EdfFiles(new CpapFolder(await writeFolder([])), silent);
-
-    await expect(edf.readHeader(missing)).rejects.toMatchObject({
-      kind: "read_failed",
-      path: missing,
-      cause: { code: "ENOENT" },
-    });
-  });
-});
-
 describe("EdfFiles.read", () => {
   it("reads a whole file's samples", async () => {
     const brp = synthetic("_BRP.edf");

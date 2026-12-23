@@ -3,9 +3,8 @@ import { chmod, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { FileKind } from "@airway/contract/derived/values";
 import { EdgeCaseName } from "@airway/synthetic/cases";
-import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { pino } from "pino";
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { CpapFolder } from "../../../src/cpap-folder.ts";
 import type { SeenFile } from "../../../src/ingest/files/readiness.ts";
 import { FolderScanner, type ScannedFile } from "../../../src/ingest/files/scan.ts";
@@ -14,37 +13,47 @@ import {
   type FileStates,
   type ImportedFile,
 } from "../../../src/ingest/files/versions.ts";
-import { EdfFiles } from "../../../src/ingest/files/edf.ts";
+import { FileInspector, type FileRequest } from "../../../src/ingest/files/inspect.ts";
 import type { Logger } from "../../../src/logger.ts";
 import { capturingLogger, syntheticFolder, writeFolder } from "../../support/cpap-folder.ts";
 
-const { spans } = inMemoryTelemetry();
 const t0 = Temporal.Instant.from("2030-01-08T14:00:00Z");
 const at = (minutes: number): Temporal.Instant => t0.add({ minutes });
 
-beforeEach(() => {
-  spans.reset();
-});
-
 const silent = pino({ level: "silent" });
 
-/** Pairs the scan and the readiness check of the CPAP data folder at one root. */
-type Steps = { scanner: FolderScanner; versions: FileVersions };
+/**
+ * Groups the scan and the readiness check of the CPAP data folder at one root. `requests` contains
+ * the requests that the latest poll sent to the inspector.
+ */
+type Steps = { scanner: FolderScanner; versions: FileVersions; requests: FileRequest[] };
 
-const stepsFor = (root: string, logger: Logger = silent): Steps => ({
-  scanner: new FolderScanner(new CpapFolder(root)),
-  versions: new FileVersions(
-    new CpapFolder(root),
-    new EdfFiles(new CpapFolder(root), logger),
-    logger,
-  ),
-});
+function stepsFor(root: string, logger: Logger = silent): Steps {
+  const folder = new CpapFolder(root);
+  const inspector = new FileInspector(folder, logger);
+  const requests: FileRequest[] = [];
+
+  return {
+    scanner: new FolderScanner(folder),
+    versions: new FileVersions(
+      {
+        inspect: async (sent) => {
+          requests.push(...sent);
+
+          return await inspector.inspect(sent);
+        },
+      },
+      logger,
+    ),
+    requests,
+  };
+}
 
 /**
- * Describes one poll's file states, and the number of `EdfFiles.readHeader` and `FileVersions.hash` spans
- * that the poll recorded.
+ * Describes one poll's file states, the number of headers and hashes that the poll requested, and
+ * the number of files it read.
  */
-type Poll = FileStates & { reads: number; hashes: number };
+type Poll = FileStates & { reads: number; hashes: number; files: number };
 
 async function poll(
   steps: Steps,
@@ -58,13 +67,18 @@ async function poll(
     imported?: readonly ImportedFile[];
   } = {},
 ): Promise<Poll> {
-  spans.reset();
+  steps.requests.length = 0;
   const scan = await steps.scanner.scan();
   const states = await steps.versions.check(seen, scan, { now, since, imported });
-  const count = (name: string): number =>
-    spans.getFinishedSpans().filter((span) => span.name === name).length;
+  const count = (need: FileRequest["need"]): number =>
+    steps.requests.filter((request) => request.need === need || request.need === "both").length;
 
-  return { ...states, reads: count("EdfFiles.readHeader"), hashes: count("FileVersions.hash") };
+  return {
+    ...states,
+    reads: count("header"),
+    hashes: count("hash"),
+    files: steps.requests.length,
+  };
 }
 
 describe("FileVersions.check", () => {
@@ -160,7 +174,7 @@ describe("FileVersions.check", () => {
     expect(failing.rejected.map(({ path }) => path)).toEqual(["STR.edf"]);
     expect(recovered.ready.map(({ path }) => path)).toContain("STR.edf");
     expect(recovered.rejected).toEqual([]);
-    const logged = lines.filter(({ msg }) => msg === "header not read; retrying next poll");
+    const logged = lines.filter(({ msg }) => msg === "file not read; retrying next poll");
     expect(logged).toHaveLength(2);
     expect(logged[0]).toMatchObject({
       path: "STR.edf",
@@ -176,11 +190,14 @@ describe("FileVersions.check", () => {
       since: byCtime,
     });
 
-    expect(later).toMatchObject({ waiting: [], rejected: [] });
+    expect(later).toMatchObject({ waiting: [], rejected: [], hashes: later.ready.length });
     expect(later.ready.length).toBeGreaterThan(0);
+    // The check sends one request per file, even when it needs both the header and the hash.
+    expect(later.reads).toBeGreaterThan(0);
+    expect(later.files).toBe(later.ready.length);
   });
 
-  it("lists the ready files in scan order when it checks more files than it reads at once", async () => {
+  it("lists the ready files in scan order when it checks more files than the inspector reads at once", async () => {
     const steps = stepsFor(await writeFolder(syntheticFolder(4)));
     const scan = await steps.scanner.scan();
     const byCtime = (file: ScannedFile): Temporal.Instant => file.ctime;
