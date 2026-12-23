@@ -35,7 +35,7 @@ type Identified = { kind: "identified"; author: Author };
 export type Verifier = (headers: Headers, channel: Channel) => Promise<Verified | IdentityFailure>;
 
 /** The config fields that `identifier` reads. */
-export type AuthSettings = Pick<Config, "auth" | "publicUrl">;
+type AuthSettings = Pick<Config, "auth" | "publicUrl">;
 
 /** Finds the author of a request from its headers. */
 export type Identify = (
