@@ -13,7 +13,7 @@ import { bucketStart } from "../../src/charts/markers.ts";
  * Resolves to one synthetic bucket's values and sample percentiles, or null for a bucket with no
  * summarized nights.
  */
-export type BucketFill = Pick<SummaryBucket, "values" | "samplePercentiles"> | null;
+type BucketFill = Pick<SummaryBucket, "values" | "samplePercentiles"> | null;
 
 const STEP_LENGTH = {
   [SummaryStep.Night]: { days: 1 },

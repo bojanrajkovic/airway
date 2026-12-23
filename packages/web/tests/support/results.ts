@@ -30,7 +30,7 @@ function unitOf(dataset: Dataset, name: string): ColumnUnit | undefined {
 }
 
 /** Returns the result columns for `spec`: its breakdowns, then its calculations. */
-export function resultColumns(spec: QuerySpec): ResultColumn[] {
+function resultColumns(spec: QuerySpec): ResultColumn[] {
   const dataset = datasetOf(spec);
   const breakdowns = spec.breakdowns.map((name, index): ResultColumn => {
     const kind = dataset.columns.find((column) => column.name === name)?.kind ?? "integer";
@@ -69,7 +69,7 @@ export type GroupFill = {
  * Describes a synthetic result: the nights in its range, its groups in rank order, the buckets
  * passed to `GroupFill.values`, and whether the result is truncated.
  */
-export type ResultFill = {
+type ResultFill = {
   nights: QueryResult["nights"];
   groups: GroupFill[];
   buckets?: (Temporal.Instant | Temporal.PlainDate)[];

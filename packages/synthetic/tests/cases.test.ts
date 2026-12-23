@@ -4,15 +4,13 @@ import { readHeader } from "@airway/edf/header";
 import { EdgeCaseError, EdgeCaseName, edgeCaseNames } from "../src/cases.ts";
 import { Patient } from "../src/patients.ts";
 import { annotationsOf } from "./edf.ts";
-import { maskSlots, nightFiles, type MaskSlots, type NightFile } from "../src/files.ts";
-import { syntheticNights, type Synthetic, type SyntheticNight } from "../src/model.ts";
-import { synthesize, type Synthesized } from "../src/synthesize.ts";
+import { maskSlots, nightFiles, type NightFile } from "../src/files.ts";
+import { syntheticNights, type SyntheticNight } from "../src/model.ts";
+import { synthesize } from "../src/synthesize.ts";
 
 const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
 
-type Built = Synthetic & Synthesized & { night: SyntheticNight };
-
-function edgeCase(name: EdgeCaseName, zone = "America/Chicago"): Built {
+function edgeCase(name: EdgeCaseName, zone = "America/Chicago") {
   const model = syntheticNights({ seed: 7, nights: 0, cases: [name], zone });
   const [night] = model.nights;
 
@@ -28,7 +26,7 @@ function edgeCase(name: EdgeCaseName, zone = "America/Chicago"): Built {
   return { ...model, ...synthesized, night };
 }
 
-const slots = (night: SyntheticNight): MaskSlots => maskSlots(night, "America/Chicago");
+const slots = (night: SyntheticNight) => maskSlots(night, "America/Chicago");
 
 describe("edge cases", () => {
   it("leave the base nights unchanged", () => {

@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
-import { RunState, type RunStateProps } from "../../src/explore/RunState.tsx";
+import { RunState } from "../../src/explore/RunState.tsx";
 
 const ERROR = new Error("canceling statement due to statement timeout");
 
 /** Returns a run with `data` and `error`. */
-const runOf = (data: string | undefined, error: Error | null): RunStateProps<string>["run"] => ({
+const runOf = (data: string | undefined, error: Error | null) => ({
   data,
   error,
   isFetching: false,

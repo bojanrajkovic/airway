@@ -27,7 +27,7 @@ const NO_UNIT = { unit: "", decimals: 0 };
  * focus. `selection` is the selected group and bucket, and `onSelect` receives a chart click's
  * group and bucket. `groupLabel` uses the breakdown columns to label each group.
  */
-export type ChartPanelProps = {
+type ChartPanelProps = {
   chart: ResultChart;
   spec: QuerySpec;
   breakdowns: ResultColumn[];

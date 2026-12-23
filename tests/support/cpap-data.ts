@@ -8,7 +8,7 @@ import { synthesize } from "@airway/synthetic/synthesize";
 import { withClient } from "@airway/testing/database";
 
 /** Pairs a CPAP data folder with the number of nights loaded from it. */
-export type Prepared = { folder: string; nights: number };
+type Prepared = { folder: string; nights: number };
 
 /**
  * Writes a synthetic CPAP data folder for a child and loads its nights into derived.
@@ -46,7 +46,7 @@ export async function prepareCpapData(
 export const LOCAL_AUTHOR_NAME = "Sample Person";
 
 /** Resolves to the settings that differ between the servers that the tests start. */
-export type ServerOptions = { databaseUrl: string; port: number; cpapDataPath: string };
+type ServerOptions = { databaseUrl: string; port: number; cpapDataPath: string };
 
 /**
  * Returns the environment variables that configure a test server. The server has a sample child

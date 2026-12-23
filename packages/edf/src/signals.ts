@@ -1,7 +1,7 @@
 import type { EdfFileHeaders } from "./header.ts";
 import { layoutOf, signalReader, type Layout } from "./layout.ts";
 
-export type { EdfSamples, RecordRange } from "./layout.ts";
+export type { EdfSamples } from "./layout.ts";
 
 // Decodes one signal's samples from `view`, for the records from `fromRecord` up to `toRecord`.
 // Returns the samples in physical units, with NaN for a value outside the signal's digital range.

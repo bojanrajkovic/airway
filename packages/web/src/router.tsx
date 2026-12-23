@@ -314,7 +314,7 @@ const routeTree = rootRoute.addChildren([
 type AppRouterOptions = { context: RouterContext; history?: RouterHistory };
 
 /** Resolves to the router type for airway's route tree. */
-export type AppRouter = Router<typeof routeTree>;
+type AppRouter = Router<typeof routeTree>;
 
 /** Creates a router with airway's route tree and the given context and history. */
 export function createAppRouter({ context, history }: AppRouterOptions): AppRouter {

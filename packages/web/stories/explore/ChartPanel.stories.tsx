@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
-import { ChartPanel, type ChartPanelProps } from "../../src/explore/ChartPanel.tsx";
+import { ChartPanel } from "../../src/explore/ChartPanel.tsx";
 import { chartSeries } from "../../src/explore/chartSeries.ts";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import {
@@ -16,7 +16,7 @@ import {
 const ZONE = "America/New_York";
 
 /** Returns the panel's props for a synthetic result. */
-function props({ spec, result }: SpecResult): ChartPanelProps {
+function props({ spec, result }: SpecResult) {
   const chart = chartSeries(result, spec, ZONE);
 
   if (chart === null) {

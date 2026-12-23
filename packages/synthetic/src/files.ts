@@ -212,7 +212,7 @@ const EPOCH = Temporal.PlainDate.from("1970-01-01");
  * Lists a night's MaskOn and MaskOff values as STR.edf stores them, in whole minutes since noon
  * on the device clock.
  */
-export type MaskSlots = { maskOn: number[]; maskOff: number[] };
+type MaskSlots = { maskOn: number[]; maskOff: number[] };
 
 /**
  * Returns the night's first 10 mask-on periods as STR.edf records them. STR.edf puts a mask-on

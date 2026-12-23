@@ -11,7 +11,7 @@ const SETTLE_MS = 200;
 type Moved = { window: TimeRange; base: TimeRange | null };
 
 /** Resolves to the window that the viewer shows and the function that moves it. */
-export type LiveWindow = [window: TimeRange, move: (window: TimeRange) => void];
+type LiveWindow = [window: TimeRange, move: (window: TimeRange) => void];
 
 /**
  * Stores the window that the waveform viewer shows while the reader zooms or pans. `range` is the

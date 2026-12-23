@@ -18,7 +18,7 @@ import { render } from "vitest-browser-react";
 import { type Api, createApi } from "../src/api/trpc.ts";
 import { RouteError } from "../src/layout/RouteError.tsx";
 import { notesQueries } from "../src/notes/queries.ts";
-import { createAppRouter, type AppRouter } from "../src/router.tsx";
+import { createAppRouter } from "../src/router.tsx";
 import "../src/styles/base.css";
 import { responseError } from "./support/errors.ts";
 import { heatmapResult } from "./support/heatmap.ts";
@@ -51,9 +51,7 @@ function apiWith(status: AppStatus): Api {
   return api;
 }
 
-type Rendered = { screen: Awaited<ReturnType<typeof render>>; router: AppRouter };
-
-async function renderAt(path: string, api: Api = apiWith(STATUS)): Promise<Rendered> {
+async function renderAt(path: string, api: Api = apiWith(STATUS)) {
   const router = createAppRouter({
     context: { api },
     history: createMemoryHistory({ initialEntries: [path] }),
@@ -409,7 +407,7 @@ function batchFetch(
   });
 }
 
-async function renderEdit(fetch: typeof globalThis.fetch): Promise<Rendered> {
+async function renderEdit(fetch: typeof globalThis.fetch) {
   const api = createApi(fetch);
   api.queryClient.setQueryData(api.trpc.app.status.queryKey(), STATUS);
   preloadNotes(api);

@@ -77,7 +77,7 @@ function yValue(value: unknown): number | null {
 }
 
 /** Resolves to the fields of an axis tooltip point that `axisTooltip` reads. */
-export type AxisPoint = Pick<
+type AxisPoint = Pick<
   Exclude<TooltipParams, unknown[]>,
   "seriesIndex" | "seriesName" | "dataIndex" | "value"
 >;
@@ -129,7 +129,7 @@ export function axisTooltip(
 }
 
 /** Resolves to the fields of a tooltip point that `cellTooltip` reads. */
-export type CellPoint = Pick<Exclude<TooltipParams, unknown[]>, "seriesIndex" | "value">;
+type CellPoint = Pick<Exclude<TooltipParams, unknown[]>, "seriesIndex" | "value">;
 
 /**
  * Returns the formatter for a heatmap cell's tooltip. A cell's value is `[x, night, count]`: the x

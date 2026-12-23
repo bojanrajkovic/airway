@@ -7,7 +7,7 @@ import styles from "./RunState.module.css";
  * Resolves to the `useQuery` result of a run, whether the messages say "query" or "statement", the
  * function that "Try again" calls, and the function that renders the run's result.
  */
-export type RunStateProps<Data> = {
+type RunStateProps<Data> = {
   run: Pick<UseQueryResult<Data>, "data" | "error" | "isFetching">;
   noun: "query" | "statement";
   onRetry: () => void;

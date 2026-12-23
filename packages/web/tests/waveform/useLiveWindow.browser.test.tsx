@@ -1,21 +1,22 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderHook, type RenderHookResult } from "vitest-browser-react";
 import type { TimeRange } from "../../src/waveform/extent.ts";
-import { useLiveWindow, type LiveWindow } from "../../src/waveform/useLiveWindow.ts";
+import { useLiveWindow } from "../../src/waveform/useLiveWindow.ts";
 import { stretch } from "../support/waveform.ts";
 
 const RANGE = stretch("03:12:00", "03:17:00");
 const EXTENT = stretch("00:40:00", "06:50:00");
 const onSettle = vi.fn<(window: TimeRange) => void>();
 
-type Hook = RenderHookResult<LiveWindow, TimeRange>;
-
 // `renderHook` calls the hook without a range on the first render.
-const renderLiveWindow = async (): Promise<Hook> =>
+const renderLiveWindow = async () =>
   await renderHook((range: TimeRange = RANGE) => useLiveWindow(range, EXTENT, onSettle));
 
 /** Moves the fake clock forward by `ms` milliseconds and renders the state that the timers set. */
-const wait = async ({ act }: Hook, ms: number): Promise<void> => {
+const wait = async (
+  { act }: Pick<RenderHookResult<unknown, unknown>, "act">,
+  ms: number,
+): Promise<void> => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
   });

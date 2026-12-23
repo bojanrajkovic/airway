@@ -41,7 +41,7 @@ const COUNT = { unit: "", decimals: 0 };
  * - `importedNights` lists the nights that airway imported in the range.
  * - `events` is the picked event type, and `onEventsChange` reports a new pick.
  */
-export type HeatmapTileProps = {
+type HeatmapTileProps = {
   range: NightRange;
   result: QueryResult;
   importedNights: Temporal.PlainDate[];
