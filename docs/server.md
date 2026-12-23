@@ -1,6 +1,6 @@
 # Server
 
-The server in `packages/server` is one Node process, a Hono app that serves the API and the built web app. `src/main.ts` is the entry point, and Rolldown bundles it to `dist/main.js`. Rolldown bundles the telemetry preload, `src/instrument.ts`, on its own to `dist/instrument.js`, and `node --import` runs the preload first ([Observability](observability.md#telemetry-startup)). The night worker is a third bundle, `dist/night-worker.js`, because each worker thread loads its own file.
+The server in `packages/server` is one Node process, a Hono app that serves the API and the built web app. `src/main.ts` is the entry point, and Rolldown bundles it to `dist/main.js`. Rolldown bundles the telemetry preload, `src/instrument.ts`, on its own to `dist/instrument.js`, and `node --import` runs the preload first ([Observability](observability.md#telemetry-startup)). The ingest worker is a third bundle, `dist/ingest-worker.js`, because each worker thread loads its own file.
 
 ## Startup and shutdown
 
@@ -8,25 +8,23 @@ The server in `packages/server` is one Node process, a Hono app that serves the 
 
 ```mermaid
 flowchart TD
-  night["NightWorkers"] --> ingest["IngestModule"]
-  db["DbModule"] -- "write pool" --> ingest
+  db["DbModule"] -- "write pool" --> ingest["IngestModule"]
   db -- "write pool" --> shared["LinksModule, HistoryModule,<br/>and NotesModule"]
   db -- "api runner, write pool" --> web["WebChannel"]
   db -- "agent runner, write pool" --> mcp["McpChannel"]
   shared --> web & mcp
-  night & ingest & db --> ready["ReadinessCheck"]
+  ingest & db --> ready["ReadinessCheck"]
   ready & web & mcp --> app["createApp"]
 ```
 
-An arrow means "is passed to". `CoreModule` contains the config, the logger, the clock, and the `CpapFolder`. The diagram leaves it out because nearly every module uses it. `NightWorkers` starts the worker threads, and each thread builds its own logger and `CpapFolder`.
+An arrow means "is passed to". `CoreModule` contains the config, the logger, the clock, and the `CpapFolder`. The diagram leaves it out because nearly every module uses it. `IngestModule` builds the `IngestWorkers`, which starts the worker threads. Each thread builds its own logger and `CpapFolder`.
 
-`start()` starts the night workers, the HTTP listener, the notes migrations, and ingest, in that order. `/healthz` returns 200 as soon as the listener starts. `/readyz` returns 503 until every [readiness](#readiness) check passes. On SIGTERM or SIGINT, `main.ts` disposes the server, which shuts down in this order:
+`start()` starts the HTTP listener, the notes migrations, and ingest, in that order. `/healthz` returns 200 as soon as the listener starts. `/readyz` returns 503 until every [readiness](#readiness) check passes. On SIGTERM or SIGINT, `main.ts` disposes the server, which shuts down in this order:
 
-1. Stops ingest.
+1. Stops the ingest loop, and then the ingest workers.
 2. Stops the notes migration retries.
 3. Closes the HTTP listener.
-4. Stops the night workers.
-5. Closes the database pools.
+4. Closes the database pools.
 
 The notes migrations ([Notes](notes.md#migrations)) and ingest ([Ingest](ingest.md#startup)) run at the same time, because `derived` doesn't depend on `notes`. Both acquire airway's advisory lock, so only one of them runs its locked steps at a time. Ingest reads `derived.meta` without the lock, so a migration never delays ingest's check that `derived` is current. The migrator retries a failed run after 2 minutes. When a run fails with `unknown_migration`, the migrator stops retrying and logs an error, because a person has to deploy the newer image again.
 
@@ -44,7 +42,7 @@ Disposing the server waits for a migration, poll, or rebuild in flight. A rebuil
 |---|---|
 | `database_unreachable` | `select 1` failed on the read server (the one at `DATABASE_READ_URL`), or the whole read server check took more than 2 seconds. |
 | `derived_unreadable` | The read server responds, but its `derived` schema is missing, is empty, or has tables that this image's queries can't read. [Operations](operations.md#fix-unreadable-derived-tables) lists the causes. |
-| `night_workers_not_ready` | The night workers' warm-up task is still running or has failed. |
+| `night_workers_not_ready` | The ingest workers' warm-up task is still running or has failed. |
 | `notes_migrating` | The notes migrations are still running. |
 | `migration_failed` | A migration run failed, and the migrator retries it in 2 minutes. |
 | `unknown_migration` | The database has a migration from a newer image, so this image is a rollback. |
@@ -65,7 +63,7 @@ flowchart TD
   start["Ingest reads derived.meta"]
   rebuild["rebuild imports all nights"]
   poll["poll imports new and changed files"]
-  workers["night workers compute each night"]
+  workers["ingest workers compute each night"]
   next[("derived_next")]
   tables[("derived")]
   start -- "missing, empty, or another version" --> rebuild

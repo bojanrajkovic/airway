@@ -13,6 +13,7 @@ import { LOCK_RETRY_INTERVAL, POLL_INTERVAL, Poller } from "../../../src/ingest/
 import { RebuildRefused, type Rebuilder } from "../../../src/ingest/services/rebuild.ts";
 import { IngestLoop } from "../../../src/ingest/services/ingest-loop.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
+import { IngestWorkers } from "../../../src/ingest/workers/pool.ts";
 import {
   capturingLogger,
   firstNightFolder,
@@ -132,7 +133,7 @@ test("waits 2 minutes on new files, imports them on the next poll, and stops whe
   const { folder, write, setNow, clockReads } = await polling(databaseUrl, 2);
   await lastSuccess();
 
-  const ingest = new IngestModule(folder.core, write, folder.nights).loop;
+  const ingest = new IngestModule(folder.core, write, folder.startThreads).loop;
   ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   const waiting = pollSpans()[0];
@@ -173,7 +174,7 @@ test("waits 2 minutes on new files, imports them on the next poll, and stops whe
 test("nests the import's scan and readiness spans under the poll span", async ({ databaseUrl }) => {
   const { folder, write } = await polling(databaseUrl, 1);
 
-  const ingest = new IngestModule(folder.core, write, folder.nights).loop;
+  const ingest = new IngestModule(folder.core, write, folder.startThreads).loop;
   ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await ingest[Symbol.asyncDispose]();
@@ -195,14 +196,14 @@ test("nests the import's scan and readiness spans under the poll span", async ({
   }
 });
 
-test("returns `failed` and sets the poll and import spans' status to error when nights don't import, then records last_success when a later poll imports them", async ({
+test("returns `failed` and sets the status of the poll, import, and night spans to error when every night fails, then records last_success when a later poll imports the nights", async ({
   databaseUrl,
 }) => {
   let failing = true;
   const { folder, write, setNow } = await polling(databaseUrl, 2, () => failing);
   await lastSuccess();
 
-  const ingest = new IngestModule(folder.core, write, folder.nights).loop;
+  const ingest = new IngestModule(folder.core, write, folder.startThreads).loop;
   ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   await lastSuccess();
@@ -216,6 +217,8 @@ test("returns `failed` and sets the poll and import spans' status to error when 
 
   expect(lastOutcome()).toBe("failed");
   expect(failed).toEqual([
+    ["IngestWorkers.compute", "Error"],
+    ["IngestWorkers.compute", "Error"],
     ["Importer.importFolder", "nights_failed"],
     ["Poller.poll", "nights_failed"],
   ]);
@@ -244,7 +247,7 @@ test("returns `skipped`, leaves the span status unset, and records no last_succe
   });
   await held.promise;
 
-  const ingest = new IngestModule(folder.core, write, folder.nights).loop;
+  const ingest = new IngestModule(folder.core, write, folder.startThreads).loop;
   ingest.start();
   await nextPoll(Temporal.Duration.from({ seconds: 0 }));
   released.resolve(undefined);
@@ -346,8 +349,8 @@ type Rebuilt = Polling & { poller: Poller; rebuild: () => Promise<void> };
 /** Calls `polling` and runs one rebuild, which imports every night for which `fails` returns false. */
 async function rebuilt(...args: Parameters<typeof polling>): Promise<Rebuilt> {
   const base = await polling(...args);
-  const { core, nights } = base.folder;
-  const { importer, rebuilder } = new IngestModule(core, base.write, nights);
+  const { core, startThreads } = base.folder;
+  const { importer, rebuilder } = new IngestModule(core, base.write, startThreads);
   const rebuild = async (): Promise<void> => {
     await rebuilder.run({
       allowDroppedNights: false,
@@ -404,7 +407,7 @@ test("recomputes every period's percentiles on a poller's first poll, and skips 
 test("recomputes every period's percentiles on the poll after a failed recompute, without importing the night again", async ({
   databaseUrl,
 }) => {
-  const { poller, write, folder } = await rebuilt(databaseUrl, 2);
+  const { poller, write } = await rebuilt(databaseUrl, 2);
   const filled = await count(databaseUrl, "period_percentiles");
   await poller.poll();
 
@@ -414,7 +417,7 @@ test("recomputes every period's percentiles on the poll after a failed recompute
     "delete from derived.files where night = (select min(night) from derived.nights)",
   );
   await write.query("alter table derived.period_percentiles rename to hidden");
-  const compute = vi.spyOn(folder.nights, "compute");
+  using compute = vi.spyOn(IngestWorkers.prototype, "compute");
   await poller.poll();
   await write.query("alter table derived.hidden rename to period_percentiles");
   await write.query("delete from derived.period_percentiles");

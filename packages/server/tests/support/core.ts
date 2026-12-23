@@ -6,8 +6,7 @@ import { CpapFolder } from "../../src/cpap-folder.ts";
 import { DbModule } from "../../src/db/module.ts";
 import { HistoryModule } from "../../src/history/module.ts";
 import { createApp, type AppOptions, type Channels } from "../../src/http/app.ts";
-import { nightFailed } from "../../src/ingest/night/night.ts";
-import type { NightWorkers } from "../../src/ingest/night/workers.ts";
+import type { WorkerThreads } from "../../src/ingest/workers/threads.ts";
 import { LinksModule } from "../../src/links/module.ts";
 import type { Logger } from "../../src/logger.ts";
 import { NotesModule } from "../../src/notes/module.ts";
@@ -79,10 +78,9 @@ export function testDb(
   return new DbModule({ config, logger }, { migrationsFolder, ...options });
 }
 
-/** Replaces `NightWorkers` in tests that don't compute nights. `compute` returns a `NightFailed` for every night. */
-export const noNightWorkers: Pick<NightWorkers, "compute"> = {
-  compute: async () =>
-    await Promise.resolve(nightFailed(new Error("this test has no night workers"))),
+/** Throws when called. Tests that don't use the ingest workers pass it as `startThreads`. */
+export const noThreads = (): WorkerThreads => {
+  throw new Error("this test has no ingest workers");
 };
 
 /** Builds each channel's services from `core` and `db`, as `Server` does. */

@@ -2,7 +2,7 @@ import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { context, SpanStatusCode, trace, type Attributes } from "@opentelemetry/api";
 import { DataPointType } from "@opentelemetry/sdk-metrics";
 import { beforeEach, describe, expect, it } from "vitest";
-import { computeNight } from "../../../src/ingest/night/night-worker.ts";
+import { computeNight } from "../../../src/ingest/workers/ingest-worker.ts";
 import { currentTraceparent } from "../../../src/telemetry.ts";
 import {
   folderCore,
@@ -10,7 +10,7 @@ import {
   synthesizedNights,
   writeFolder,
 } from "../../support/cpap-folder.ts";
-import { bundledWorker, startWorkers } from "../../support/night-workers.ts";
+import { bundledWorker, testWorkers } from "../../support/ingest-workers.ts";
 
 const { spans, metricReader } = inMemoryTelemetry();
 
@@ -43,10 +43,10 @@ async function histograms(): Promise<Map<string, HistogramPoint[]>> {
   );
 }
 
-describe("the night worker", () => {
+describe("the ingest worker", () => {
   it("opens the computeNight span as a child of the caller's span", async () => {
     const core = folderCore(await writeFolder(synthetic.files));
-    const parent = trace.getTracer("test").startSpan("NightWorkers.compute");
+    const parent = trace.getTracer("test").startSpan("IngestWorkers.compute");
     const traceparent = context.with(trace.setSpan(context.active(), parent), currentTraceparent);
     parent.end();
 
@@ -67,10 +67,10 @@ describe("the night worker", () => {
   });
 });
 
-describe("NightWorkers.compute", () => {
+describe("IngestWorkers.compute", () => {
   it("records how long the night took and how long it waited for a worker", async () => {
     const core = folderCore(await writeFolder(synthetic.files));
-    const nights = startWorkers(await bundledWorker(), core);
+    const nights = testWorkers(await bundledWorker(), core);
 
     const outcome = await nights.compute(task);
 
@@ -93,7 +93,7 @@ describe("NightWorkers.compute", () => {
 
   it("sets the span's error.type to the reason and records the duration with the outcome error when an EVE file can't be read", async () => {
     const files = synthetic.files.filter(({ path }) => !path.endsWith("_EVE.edf"));
-    const nights = startWorkers(await bundledWorker(), folderCore(await writeFolder(files)));
+    const nights = testWorkers(await bundledWorker(), folderCore(await writeFolder(files)));
     await histograms();
 
     const outcome = await nights.compute(task);
@@ -103,7 +103,7 @@ describe("NightWorkers.compute", () => {
       reason: "read_failed",
       path: task.eveFiles[0]?.path,
     });
-    const span = spans.getFinishedSpans().find(({ name }) => name === "NightWorkers.compute");
+    const span = spans.getFinishedSpans().find(({ name }) => name === "IngestWorkers.compute");
     expect(span?.status.code).toBe(SpanStatusCode.ERROR);
     expect(span?.attributes["error.type"]).toBe("read_failed");
     expect((await histograms()).get("airway.ingest.night.duration")).toMatchObject([

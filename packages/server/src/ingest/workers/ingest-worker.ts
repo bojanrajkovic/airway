@@ -1,4 +1,4 @@
-// Computes nights for `NightWorkers`. The build bundles this file as dist/night-worker.js. Each
+// Computes nights for `IngestWorkers`. The build bundles this file as dist/ingest-worker.js. Each
 // worker thread loads it once and runs one task at a time. Workers inherit the main thread's
 // `--import instrument.js`, so each one exports its own spans.
 import { threadId } from "node:worker_threads";
@@ -15,8 +15,8 @@ import {
   type NightComputation,
   type NightComputed,
   type NightFailed,
-} from "./night.ts";
-import type { NightFiles } from "./segments.ts";
+} from "../night/night.ts";
+import type { NightFiles } from "../night/segments.ts";
 import { encodeNight, type WorkerConfig, type WorkerMessage } from "./wire.ts";
 
 let computation: NightComputation | undefined = undefined;
@@ -65,7 +65,7 @@ export default async function run(message: WorkerMessage): Promise<unknown> {
     return "ready";
   }
 
-  // piscina's `workerData` is the config that `NightWorkers.start()` serialized.
+  // piscina's `workerData` is the config that `startPiscina` serialized.
   // oxlint-disable-next-line typescript/no-unsafe-argument -- piscina types `workerData` as any
   const config = transformer.deserialize<WorkerConfig>(workerData);
   const task = transformer.deserialize<NightFiles>(message.task);

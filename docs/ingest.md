@@ -8,7 +8,7 @@ flowchart TD
   scan --> ready["Readiness check: is each file complete?"]
   ready --> plan["Plan: which nights are new or changed?"]
   plan --> segments
-  subgraph worker["Night worker"]
+  subgraph worker["Ingest worker"]
     segments["Segments and sessions"] --> events["Events"] --> samples["2 s samples"] --> breaths["Breaths"]
   end
   breaths --> write["Write the night in one transaction"]
@@ -200,7 +200,7 @@ stateDiagram-v2
 - Detection runs on each file separately. It drops the flow before a file's first onset, and the file's last breath, because that breath has no end.
 - The detector finds breaths in smoothed flow, but it measures inspiratory volume from the raw flow. Smoothing mixes the negative flow around each crossing into the in-breath, which would lower the volume.
 
-## Night workers
+## Ingest workers
 
 Worker threads compute the nights, so a long import never blocks HTTP requests. `AIRWAY_INGEST_WORKERS` sets the maximum number of threads. They run at a lower priority than the main thread, so requests run first when the CPUs are busy.
 

@@ -17,7 +17,7 @@ The container runs as UID 65532. It supports a read-only root filesystem if `/tm
 Point the probes at these endpoints:
 
 - **Liveness:** `GET /healthz`. It returns 200 once the listener starts.
-- **Readiness:** `GET /readyz`. It returns 503 until the notes migrations finish, the night worker loads, and queries can read `derived` on the server that runs them. The response lists the checks that haven't passed ([Server](server.md#readiness)).
+- **Readiness:** `GET /readyz`. It returns 503 until the notes migrations finish, the ingest worker loads, and queries can read `derived` on the server that runs them. The response lists the checks that haven't passed ([Server](server.md#readiness)).
 
 On its first start against an empty database, the server rebuilds `derived` from the whole CPAP data folder, so `/readyz` can take minutes to return 200.
 

@@ -5,9 +5,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import { test, withClient } from "@airway/testing/postgres";
 import { MIGRATION_RETRY } from "../../src/db/migrate.ts";
-import { DbModule } from "../../src/db/module.ts";
-import { IngestModule } from "../../src/ingest/module.ts";
-import { Server, type ServerParts } from "../../src/runtime/bootstrap.ts";
+import { Server } from "../../src/runtime/bootstrap.ts";
 import { folderImport, syntheticFolder } from "../support/cpap-folder.ts";
 
 const migrations = fileURLToPath(new URL("../../drizzle", import.meta.url));
@@ -20,29 +18,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
-
-/**
- * Returns a stub with the `NightWorkers` methods that `Server` calls. As in `NightWorkers`,
- * `notReady()` returns `night_workers_not_ready` until `start()` and then `warmUp()` have run.
- */
-function stubNightWorkers(): ServerParts["nightWorkers"] {
-  let started = false;
-  let warm = false;
-
-  return {
-    start: () => {
-      started = true;
-    },
-    warmUp: async () => {
-      warm = started;
-      await Promise.resolve();
-    },
-    notReady: () => (warm ? [] : [{ kind: "night_workers_not_ready" }]),
-    [Symbol.asyncDispose]: async () => {
-      await Promise.resolve();
-    },
-  };
-}
 
 /**
  * Drops every schema that startup creates, and builds a `Server` that imports a 2-night synthetic
@@ -64,10 +39,13 @@ async function freshServer(
     ...folder.core,
     config: { ...folder.core.config, databaseUrl, readDatabaseUrl, port: 0 },
   };
-  const db = new DbModule(core, { migrationsFolder, connectionTimeoutMillis: 0, lockTimeout });
-  const ingest = new IngestModule(core, db.write.pool, folder.nights, lockTimeout);
 
-  return new Server(core, { db, nightWorkers: stubNightWorkers(), ingest }, { webRoot: undefined });
+  return new Server(core, folder.startThreads, {
+    migrationsFolder,
+    webRoot: undefined,
+    connectionTimeoutMillis: 0,
+    lockTimeout,
+  });
 }
 
 test("returns 503 from /readyz until the migrations and the rebuild finish, then 200", async ({
@@ -82,8 +60,8 @@ test("returns 503 from /readyz until the migrations and the rebuild finish, then
       expect(await (await server.app.request("/readyz")).json()).toEqual({
         status: "not_ready",
         reasons: [
-          { kind: "night_workers_not_ready" },
           { kind: "notes_migrating" },
+          { kind: "night_workers_not_ready" },
           { kind: "derived_rebuilding" },
         ],
       });

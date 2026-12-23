@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { transformer } from "@airway/contract/transformer";
 import { nightFailed, type NightResult } from "../../../src/ingest/night/night.ts";
 import { ReadFailed } from "../../../src/cpap-folder.ts";
-import { decodeNight, encodeNight } from "../../../src/ingest/night/wire.ts";
+import { decodeNight, encodeNight } from "../../../src/ingest/workers/wire.ts";
 import {
   computationFor,
   folderCore,

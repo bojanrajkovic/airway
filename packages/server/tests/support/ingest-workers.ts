@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { build } from "rolldown";
 import { onTestFinished } from "vitest";
 import { bundle } from "../../rolldown.config.ts";
-import { NightWorkers } from "../../src/ingest/night/workers.ts";
+import { IngestWorkers } from "../../src/ingest/workers/pool.ts";
+import { startPiscina } from "../../src/ingest/workers/threads.ts";
 import { testCore } from "./core.ts";
 
 // The tests write workers under the package directory, so a bundled worker resolves its
@@ -21,23 +22,22 @@ export async function workerDir(): Promise<string> {
   return dir;
 }
 
-/** Bundles the night worker as the server build does, and returns the bundle's path. */
+/** Bundles the ingest worker as the server build does, and returns the bundle's path. */
 export async function bundledWorker(): Promise<string> {
   const dir = await workerDir();
-  await build(bundle("night-worker", "src/ingest/night/night-worker.ts", dir));
+  await build(bundle("ingest-worker", "src/ingest/workers/ingest-worker.ts", dir));
 
-  return join(dir, "night-worker.js");
+  return join(dir, "ingest-worker.js");
 }
 
 /**
- * Starts a `NightWorkers` that runs the worker at `filename`, and closes it when the test finishes.
+ * Returns an `IngestWorkers` that runs the worker at `filename`, and stops its threads when the test finishes.
  */
-export function startWorkers(filename: string, core = testCore()): NightWorkers {
-  const started = new NightWorkers(core.config, core.logger, filename);
-  started.start();
+export function testWorkers(filename: string, core = testCore()): IngestWorkers {
+  const workers = new IngestWorkers(core.logger, () => startPiscina(core, filename));
   onTestFinished(async () => {
-    await started[Symbol.asyncDispose]();
+    await workers[Symbol.asyncDispose]();
   });
 
-  return started;
+  return workers;
 }

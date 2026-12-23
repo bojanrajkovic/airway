@@ -8,7 +8,7 @@ import { parseConfig } from "../../../src/config.ts";
 import { createPools } from "../../../src/db/pools.ts";
 import { countDerived } from "../../../src/ingest/tables/counts.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
-import { inThreadNights } from "../../support/cpap-folder.ts";
+import { inThread } from "../../support/cpap-folder.ts";
 import { testCore } from "../../support/core.ts";
 
 // Loads the settings the way `pnpm dev` does. process.loadEnvFile skips a variable that's already set, so shell values override .env, and
@@ -40,12 +40,10 @@ test(
     const core = testCore({ config, clock: () => Temporal.Now.instant() });
 
     // The rebuild fails with str_not_ready if any file in the folder changed in the last 2 minutes.
-    const summary = await new IngestModule(core, db.write.pool, inThreadNights(core)).rebuilder.run(
-      {
-        allowDroppedNights: false,
-        lockTimeout: Temporal.Duration.from({ seconds: 1 }),
-      },
-    );
+    const summary = await new IngestModule(core, db.write.pool, inThread(core)).rebuilder.run({
+      allowDroppedNights: false,
+      lockTimeout: Temporal.Duration.from({ seconds: 1 }),
+    });
     const counts = await countDerived(db.write.pool, "derived");
 
     // The first run writes the file, and `pnpm check:real -u` overwrites it with changed counts.

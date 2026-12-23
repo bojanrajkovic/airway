@@ -1,4 +1,4 @@
-// Recognizes and describes the errors that pg and Drizzle throw. Every night worker loads this module,
+// Recognizes and describes the errors that pg and Drizzle throw. Every ingest worker loads this module,
 // so it imports only types from pg and Drizzle.
 import type { DrizzleQueryError } from "drizzle-orm/errors";
 import type { DatabaseError } from "pg";

@@ -53,9 +53,9 @@ const copyMigrations: Plugin = {
 };
 
 // Node loads the preload with `--import`, which the image sets in NODE_OPTIONS.
-// The night workers load dist/night-worker.js and inherit the preload.
+// The ingest workers load dist/ingest-worker.js and inherit the preload.
 export default defineConfig([
   { ...bundle("main", "src/main.ts"), plugins: [decorators, copyMigrations] },
   bundle("instrument", "src/instrument.ts"),
-  bundle("night-worker", "src/ingest/night/night-worker.ts"),
+  bundle("ingest-worker", "src/ingest/workers/ingest-worker.ts"),
 ]);
