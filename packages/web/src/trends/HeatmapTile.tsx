@@ -1,7 +1,7 @@
 import type { QueryResult } from "@airway/contract/api/query";
 import type { NightRange } from "@airway/contract/api/summary";
-import { canonicalJson } from "@airway/contract/query/canonical";
-import { heatmapSpec, type HeatmapEvents } from "@airway/contract/query/heatmap";
+import { toCanonicalJson } from "@airway/contract/query/canonical";
+import { buildHeatmapSpec, type HeatmapEvents } from "@airway/contract/query/heatmap";
 import { Link } from "@tanstack/react-router";
 import clsx from "clsx";
 import { VisuallyHidden } from "react-aria-components/VisuallyHidden";
@@ -37,7 +37,7 @@ const COUNT = { unit: "", decimals: 0 };
  * Resolves to the heatmap tile's inputs.
  *
  * - `range` is the page's range.
- * - `result` is the result of `heatmapSpec(events, getHeatmapRange(range))` from `query.tile`.
+ * - `result` is what `query.tile` returns for `buildHeatmapSpec(events, getHeatmapRange(range))`.
  * - `importedNights` lists the nights that airway imported in the range.
  * - `events` is the picked event type, and `onEventsChange` reports a new pick.
  */
@@ -106,7 +106,7 @@ export function HeatmapTile({
       </TileHead>
       <Link
         className={styles.link}
-        search={{ q: canonicalJson(heatmapSpec(events, result.nights)) }}
+        search={{ q: toCanonicalJson(buildHeatmapSpec(events, result.nights)) }}
         to="/explore"
       >
         <VisuallyHidden elementType="span">{description}</VisuallyHidden>

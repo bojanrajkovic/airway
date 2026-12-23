@@ -1,5 +1,5 @@
 import { SummaryStep, type SummaryRange } from "@airway/contract/api/summary";
-import { heatmapSpec, type HeatmapEvents } from "@airway/contract/query/heatmap";
+import { buildHeatmapSpec, type HeatmapEvents } from "@airway/contract/query/heatmap";
 import type { Api } from "../api/trpc.ts";
 import { getHeatmapRange } from "./heatmap.ts";
 
@@ -25,6 +25,6 @@ export function createTrendsQueries(trpc: Api["trpc"], range: SummaryRange, even
     nights: trpc.summary.range.queryOptions({ step: SummaryStep.Night, ...heatmapNights }, STALE),
     settingsChanges: trpc.summary.settingsChanges.queryOptions(nights, STALE),
     notes: trpc.notes.list.queryOptions(nights, STALE),
-    heatmap: trpc.query.tile.queryOptions(heatmapSpec(events, heatmapNights), STALE),
+    heatmap: trpc.query.tile.queryOptions(buildHeatmapSpec(events, heatmapNights), STALE),
   };
 }

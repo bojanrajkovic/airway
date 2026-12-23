@@ -1,6 +1,6 @@
 // The lists in this file pair PLD and STR signals with their dataset columns, and STR settings with
 // their names in `settings_changes`.
-import { AIRSENSE, dataSignals, type DataLabel } from "@airway/edf/airsense";
+import { AIRSENSE, getDataSignals, type DataLabel } from "@airway/edf/airsense";
 import { nights } from "./nights.ts";
 import { SAMPLE_SIGNALS, type SampleName } from "./samples.ts";
 
@@ -39,7 +39,7 @@ const SETTING_NAMES: Partial<Record<StrSetting, string>> = {
 };
 
 /** Pairs each STR setting with its name in `settings_changes`. */
-export const STR_SETTINGS: readonly (readonly [label: StrSetting, name: string])[] = dataSignals(
+export const STR_SETTINGS: readonly (readonly [label: StrSetting, name: string])[] = getDataSignals(
   AIRSENSE.str,
 ).flatMap(({ label }) =>
   isSetting(label) ? [[label, SETTING_NAMES[label] ?? label] as const] : [],

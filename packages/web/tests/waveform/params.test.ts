@@ -1,4 +1,4 @@
-import { waveformLink } from "@airway/contract/api/waveform";
+import { buildWaveformLink } from "@airway/contract/api/waveform";
 import { describe, expect, it } from "vitest";
 import { parseWaveformParams } from "../../src/waveform/params.ts";
 
@@ -10,8 +10,8 @@ const RANGE = {
 const PARAMS = { night: "2030-01-07", from: "2030-01-08T08:12:00Z", to: "2030-01-08T08:17:00Z" };
 
 describe("parseWaveformParams", () => {
-  it("parses the path that waveformLink builds", () => {
-    const [, , night = "", from = "", to = ""] = waveformLink(RANGE).split("/");
+  it("parses the path that buildWaveformLink builds", () => {
+    const [, , night = "", from = "", to = ""] = buildWaveformLink(RANGE).split("/");
 
     expect(parseWaveformParams({ night, from, to }).data).toEqual(RANGE);
   });

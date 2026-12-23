@@ -36,7 +36,7 @@ const STEP_LABELS: Record<SummaryStep, string> = {
  * - `summary` is the result of `summary.range` for the page's range and step.
  * - `settingsChanges` and `notes` are the changes and notes in the range. Each tile draws a
  *   marker for each one.
- * - `heatmap` is the result of `heatmapSpec(events, getHeatmapRange(range))`.
+ * - `heatmap` is what `query.tile` returns for `buildHeatmapSpec(events, getHeatmapRange(range))`.
  * - `importedNights` lists the nights that airway imported in the range.
  * - `events` is the event type picked in the heatmap.
  * - The heatmap calls `onEventsChange` when the user picks another event type.

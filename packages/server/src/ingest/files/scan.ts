@@ -1,7 +1,7 @@
 import { pMapIterable } from "p-map";
 import { FileKind } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
-import { nightFileType, NightFileType } from "@airway/edf/airsense";
+import { getNightFileType, NightFileType } from "@airway/edf/airsense";
 import { ATTR_AIRWAY_FILES, ATTR_AIRWAY_SKIPPED } from "../../attributes.ts";
 import type { CpapFolder } from "../../cpap-folder.ts";
 import { settleAll } from "../../promises.ts";
@@ -59,7 +59,7 @@ const SKIPPED_NIGHT_FILES: Partial<Record<NightFileType, SkipReason>> = {
  * Returns undefined for any other name.
  */
 export function getNightFileKind(name: string): ScannedFile["kind"] | undefined {
-  const file = nightFileType(name);
+  const file = getNightFileType(name);
   const kind = file === undefined ? undefined : IMPORTED_NIGHT_FILES[file.type];
 
   return kind !== undefined && file?.crc === true ? FileKind.Crc : kind;
@@ -67,7 +67,7 @@ export function getNightFileKind(name: string): ScannedFile["kind"] | undefined 
 
 // Returns the reason that the scan skips a night file, or undefined for any other name.
 function getSkipReason(name: string): SkipReason | undefined {
-  const file = nightFileType(name);
+  const file = getNightFileType(name);
   const reason = file === undefined ? undefined : SKIPPED_NIGHT_FILES[file.type];
 
   return reason !== undefined && file?.crc === true ? SkipReason.Crc : reason;

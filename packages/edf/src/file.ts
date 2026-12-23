@@ -1,12 +1,12 @@
 import {
-  dataSignals,
+  getDataSignals,
   type DataLabel,
   type EdfAnnotationFileType,
   type EdfFileType,
   type EdfSignalFileType,
 } from "./airsense.ts";
 import { readAnnotations, type EdfAnnotation } from "./annotations.ts";
-import { badRecords } from "./checksum.ts";
+import { findBadRecords } from "./checksum.ts";
 import {
   EdfFormat,
   EdfFormatError,
@@ -128,7 +128,7 @@ export function readEdf(
     header,
     signals,
     records: size.records,
-    badRecords: badRecords(bytes, headers),
+    badRecords: findBadRecords(bytes, headers),
     warnings,
   };
 
@@ -137,7 +137,7 @@ export function readEdf(
     return { ...base, annotations: isReadable(headers) ? readAnnotations(bytes, headers) : [] };
   }
 
-  const labels = requested ?? dataSignals(type).map((signal) => signal.label);
+  const labels = requested ?? getDataSignals(type).map((signal) => signal.label);
   const samples = isReadable(headers)
     ? readSignals(bytes, headers, labels)
     : Object.fromEntries(labels.map((label) => [label, new Float64Array()]));

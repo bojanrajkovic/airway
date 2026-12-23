@@ -3,7 +3,7 @@ import { expect } from "vitest";
 import { z } from "zod";
 import { test } from "@airway/testing/postgres";
 import { loadDerived } from "../src/load.ts";
-import { syntheticNights, type SyntheticNight } from "../src/model.ts";
+import { generateSyntheticNights, type SyntheticNight } from "../src/model.ts";
 import { Patient } from "../src/patients.ts";
 import { synthesize } from "../src/synthesize.ts";
 
@@ -45,7 +45,7 @@ test(
   // Building and loading 30 nights can take longer than Vitest's default timeout.
   { timeout: 30_000 },
   async ({ databaseUrl }) => {
-    const { nights } = syntheticNights({ seed: 7, nights: 30 });
+    const { nights } = generateSyntheticNights({ seed: 7, nights: 30 });
 
     await load(databaseUrl, nights, "derived");
 
@@ -84,7 +84,7 @@ test(
 );
 
 test("loads only a daily_usage row for a night with no segments", async ({ databaseUrl }) => {
-  const [first, second, third] = syntheticNights({ seed: 7, nights: 3 }).nights;
+  const [first, second, third] = generateSyntheticNights({ seed: 7, nights: 3 }).nights;
 
   if (first === undefined || second === undefined || third === undefined) {
     throw new Error("expected three nights");

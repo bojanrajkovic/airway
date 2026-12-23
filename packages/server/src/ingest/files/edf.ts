@@ -8,7 +8,7 @@ import type {
   EdfFileType,
   EdfSignalFileType,
 } from "@airway/edf/airsense";
-import { companionMatches } from "@airway/edf/checksum";
+import { matchesCompanion } from "@airway/edf/checksum";
 import {
   readEdf,
   type EdfAnnotationFile,
@@ -123,7 +123,7 @@ export class EdfFiles {
     const checksum =
       crc === null
         ? FileChecksum.Unchecked
-        : companionMatches(bytes, crc)
+        : matchesCompanion(bytes, crc)
           ? FileChecksum.Match
           : FileChecksum.Mismatch;
 

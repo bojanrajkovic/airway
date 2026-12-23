@@ -1,4 +1,4 @@
-import { nightOpens } from "@airway/contract/clock";
+import { getNightStart } from "@airway/contract/clock";
 import { SessionSource } from "@airway/contract/derived/values";
 import type { UsedStrDay } from "./str.ts";
 
@@ -30,12 +30,12 @@ const SLACK_SECONDS = 60;
 // Leftover segments this close together are one mask-on period.
 const JOIN_SECONDS = 90;
 
-const seconds = (from: Temporal.Instant, to: Temporal.Instant): number =>
+const getSeconds = (from: Temporal.Instant, to: Temporal.Instant): number =>
   from.until(to).total("seconds");
 
 // Returns the seconds that `span` overlaps `session`, after widening `session` by the slack on each
 // side. Returns 0 when they don't overlap.
-function overlap(span: Span, session: Span): number {
+function computeOverlap(span: Span, session: Span): number {
   const slack = SLACK_SECONDS * 1000;
   const start = Math.max(span.start.epochMilliseconds, session.start.epochMilliseconds - slack);
   const end = Math.min(span.end.epochMilliseconds, session.end.epochMilliseconds + slack);
@@ -44,9 +44,9 @@ function overlap(span: Span, session: Span): number {
 }
 
 // Returns STR.edf's used slots as spans. Slot 0 without a mask-on starts at noon, as in OSCAR.
-function slotSpans({ night, zone, maskOn, maskOff }: SessionInputs): Span[] {
-  const noon = nightOpens(night, zone);
-  const instant = (minutes: number): Temporal.Instant => noon.add({ minutes });
+function getSlotSpans({ night, zone, maskOn, maskOff }: SessionInputs): Span[] {
+  const noon = getNightStart(night, zone);
+  const toInstant = (minutes: number): Temporal.Instant => noon.add({ minutes });
 
   return maskOff.flatMap((off, slot): Span[] => {
     const on =
@@ -54,13 +54,13 @@ function slotSpans({ night, zone, maskOn, maskOff }: SessionInputs): Span[] {
 
     return Number.isNaN(on) || Number.isNaN(off) || on === off
       ? []
-      : [{ start: instant(on), end: instant(off) }];
+      : [{ start: toInstant(on), end: toInstant(off) }];
   });
 }
 
 /** Builds a night's sessions from STR.edf's slots and BRP segments, as docs/ingest.md describes. */
 export function buildSessions(inputs: SessionInputs): Sessions {
-  const candidates: Candidate[] = slotSpans(inputs).map((span) => ({
+  const candidates: Candidate[] = getSlotSpans(inputs).map((span) => ({
     span,
     source: SessionSource.Str,
     members: [],
@@ -69,12 +69,12 @@ export function buildSessions(inputs: SessionInputs): Sessions {
   let run: Candidate | undefined = undefined;
 
   inputs.segments.forEach((segment, i) => {
-    const overlaps = candidates.slice(0, strCount).map(({ span }) => overlap(segment, span));
+    const overlaps = candidates.slice(0, strCount).map(({ span }) => computeOverlap(segment, span));
     const best = Math.max(0, ...overlaps);
 
     if (best > 0) {
       candidates[overlaps.indexOf(best)]?.members.push(i);
-    } else if (run !== undefined && seconds(run.span.end, segment.start) <= JOIN_SECONDS) {
+    } else if (run !== undefined && getSeconds(run.span.end, segment.start) <= JOIN_SECONDS) {
       run.span = { start: run.span.start, end: segment.end };
       run.members.push(i);
     } else {
@@ -111,18 +111,19 @@ export function assignEvents(events: readonly Span[], sessions: readonly Session
   return events.map((event): EventPlace => {
     const inside = sessions.find(
       ({ start, end }) =>
-        seconds(start, event.start) >= -SLACK_SECONDS && seconds(event.end, end) >= -SLACK_SECONDS,
+        getSeconds(start, event.start) >= -SLACK_SECONDS &&
+        getSeconds(event.end, end) >= -SLACK_SECONDS,
     );
 
     if (inside !== undefined) {
       return { session: inside.session, outsideMaskOn: false };
     }
 
-    const distance = ({ start, end }: Span): number =>
-      Math.max(seconds(event.end, start), seconds(end, event.start), 0);
+    const computeDistance = ({ start, end }: Span): number =>
+      Math.max(getSeconds(event.end, start), getSeconds(end, event.start), 0);
     const nearest = sessions.reduce<Session | undefined>(
       (best, session) =>
-        best === undefined || distance(session) < distance(best) ? session : best,
+        best === undefined || computeDistance(session) < computeDistance(best) ? session : best,
       undefined,
     );
 

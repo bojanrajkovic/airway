@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { nightFiles, strFile, writtenDuration, type NightFile } from "../src/files.ts";
-import { syntheticNights } from "../src/model.ts";
+import { buildNightFiles, buildStrFile, getWrittenDuration, type NightFile } from "../src/files.ts";
+import { generateSyntheticNights } from "../src/model.ts";
 import { readSignals } from "@airway/edf/signals";
 import { annotationsOf, readable } from "./edf.ts";
 
 const zone = "America/New_York";
-const { nights } = syntheticNights({ seed: 7, nights: 4 });
+const { nights } = generateSyntheticNights({ seed: 7, nights: 4 });
 const [first, , third] = nights;
 
 const files = (night: (typeof nights)[number] | undefined): NightFile[] =>
-  night === undefined ? [] : nightFiles(night, zone);
+  night === undefined ? [] : buildNightFiles(night, zone);
 
-describe("nightFiles", () => {
+describe("buildNightFiles", () => {
   const written = files(first);
 
   it("writes a BRP, PLD, and SAD file per segment, and one EVE and CSL pair", () => {
@@ -46,7 +46,7 @@ describe("nightFiles", () => {
     const start = first?.eventFiles[0]?.start;
     const expected = (first?.events ?? []).map((event) => ({
       onset: Math.round((start?.until(event.at).total("seconds") ?? 0) + event.duration),
-      duration: writtenDuration(event),
+      duration: getWrittenDuration(event),
     }));
     const annotations = annotationsOf(eve?.bytes ?? new Uint8Array(256));
 
@@ -103,9 +103,9 @@ describe("nightFiles", () => {
   });
 });
 
-describe("strFile", () => {
+describe("buildStrFile", () => {
   // Leaving out the second night makes it an unused day.
-  const bytes = strFile(
+  const bytes = buildStrFile(
     nights.filter((_night, i) => i !== 1 && i !== 3),
     zone,
   );
@@ -144,12 +144,12 @@ describe("strFile", () => {
   });
 
   it("writes the same file whatever order the nights come in", () => {
-    const sorted = strFile(nights, zone);
+    const sorted = buildStrFile(nights, zone);
 
-    expect(strFile([...nights].reverse(), zone)).toEqual(sorted);
+    expect(buildStrFile([...nights].reverse(), zone)).toEqual(sorted);
   });
 
   it("throws for an empty list of nights", () => {
-    expect(() => strFile([], zone)).toThrow("at least one night");
+    expect(() => buildStrFile([], zone)).toThrow("at least one night");
   });
 });

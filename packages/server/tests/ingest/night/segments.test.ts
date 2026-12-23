@@ -3,7 +3,7 @@ import { FileKind } from "@airway/contract/derived/values";
 import type { DerivedRows, SessionRow } from "@airway/derived/rows";
 import type { Session } from "@airway/derived/sessions";
 import { EdgeCaseName } from "@airway/synthetic/cases";
-import { syntheticNights } from "@airway/synthetic/model";
+import { generateSyntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { planSegments, type NightSegments } from "../../../src/ingest/night/segments.ts";
@@ -13,7 +13,7 @@ const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
 
 // Returns one edge case's test inputs, files, and expected rows.
 function edgeCase(name: EdgeCaseName) {
-  const { nights, zone } = syntheticNights({ seed: 7, nights: 0, cases: [name] });
+  const { nights, zone } = generateSyntheticNights({ seed: 7, nights: 0, cases: [name] });
   const { files, rows } = synthesize(nights, zone, {
     patient: Patient.Child,
     arrivedAt,

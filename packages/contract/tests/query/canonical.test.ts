@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { spec, specInput } from "../../src/query/arbitrary.ts";
-import { canonicalJson, canonicalize } from "../../src/query/canonical.ts";
+import { toCanonicalJson, canonicalize } from "../../src/query/canonical.ts";
 import { querySpec, type QuerySpec } from "../../src/query/spec.ts";
 
 const parsed = (input: unknown): QuerySpec => querySpec.parse(input);
@@ -66,7 +66,7 @@ describe("canonicalize", () => {
       v: 1,
     };
 
-    expect(canonicalJson(parsed(written))).toBe(
+    expect(toCanonicalJson(parsed(written))).toBe(
       '{"v":1,"dataset":"events","nights":{"from":"2031-03-01","to":"2031-03-31"},' +
         '"calculations":[{"op":"P95","column":"duration"}],' +
         '"filters":[{"column":"session","op":">","value":3}],"granularity":"night"}',
@@ -165,7 +165,7 @@ describe("canonicalize", () => {
   it("gives the same JSON whatever order the keys were written in", async () => {
     await fc.assert(
       fc.property(specInput, (input) => {
-        expect(canonicalJson(parsed(reversed(input)))).toBe(canonicalJson(parsed(input)));
+        expect(toCanonicalJson(parsed(reversed(input)))).toBe(toCanonicalJson(parsed(input)));
       }),
     );
   });

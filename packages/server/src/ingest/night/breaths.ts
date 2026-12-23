@@ -3,8 +3,8 @@
 // they produced a breath rate that matched the machine's RespRate.
 import { input, plan } from "simdkit/plan";
 import { toInstant } from "@airway/contract/clock";
-import { decimalsForStep } from "@airway/contract/registry/units";
-import { AIRSENSE, FLOW, step } from "@airway/edf/airsense";
+import { getDecimalsForStep } from "@airway/contract/registry/units";
+import { AIRSENSE, FLOW, getStep } from "@airway/edf/airsense";
 import type { EdfSignalHeader } from "@airway/edf/header";
 import {
   ATTR_AIRWAY_INGEST_FILES,
@@ -277,7 +277,7 @@ function toBreaths(
   start: Temporal.Instant,
 ): Pick<BreathBlock, "ts" | "duration" | "amplitude" | "inspiratory_volume"> {
   const detected = detectBreaths(flowFilter.filter(flow, signal), flow);
-  const decimals = decimalsForStep(step(signal));
+  const decimals = getDecimalsForStep(getStep(signal));
   const first = start.epochMilliseconds;
   const samplesPerSecond = 1000 / SAMPLE_MS;
 

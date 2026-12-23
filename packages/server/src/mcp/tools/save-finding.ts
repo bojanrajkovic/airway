@@ -4,8 +4,8 @@ import type { FindingRefused } from "../../findings/findings-service.ts";
 import { defineTool, type ToolError } from "../tool.ts";
 import { toToolError } from "./run-sql.ts";
 
-// The agent passes the `short_link` that run_query returned. `agentInput` would name the field
-// `short_code`, so this input declares `short_link` and maps it to `shortCode` itself.
+// The agent passes the `short_link` that run_query returned. `createAgentInput` would name the
+// field `short_code`, so this input declares `short_link` and maps it to `shortCode` itself.
 const input = z
   .strictObject({
     short_link: ShortLink.describe(

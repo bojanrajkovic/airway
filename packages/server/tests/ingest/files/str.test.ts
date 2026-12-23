@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   isReadable,
   readHeader,
-  recordBytes,
+  getRecordBytes,
   type ReadableEdfFileHeaders,
 } from "@airway/edf/header";
 import type { DerivedRows } from "@airway/derived/rows";
-import { settingsChanges } from "@airway/derived/settings";
+import { findSettingsChanges } from "@airway/derived/settings";
 import { EdgeCaseName } from "@airway/synthetic/cases";
-import { maskSlots, strFile } from "@airway/synthetic/files";
-import { syntheticNights, type Synthetic } from "@airway/synthetic/model";
+import { getMaskSlots, buildStrFile } from "@airway/synthetic/files";
+import { generateSyntheticNights, type Synthetic } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { readStr } from "../../../src/ingest/files/str.ts";
@@ -34,8 +34,8 @@ const tenSlots = (slots: readonly number[]): number[] =>
 type Case = Synthetic & { bytes: Uint8Array; rows: DerivedRows };
 
 function edgeCase(name: EdgeCaseName): Case {
-  const model = syntheticNights({ seed: 7, nights: 0, cases: [name] });
-  const bytes = strFile(model.nights, model.zone);
+  const model = generateSyntheticNights({ seed: 7, nights: 0, cases: [name] });
+  const bytes = buildStrFile(model.nights, model.zone);
   const { rows } = synthesize(model.nights, model.zone, {
     patient: Patient.Child,
     arrivedAt,
@@ -57,7 +57,7 @@ describe("readStr", () => {
     for (const night of nights) {
       const day = days.find((record) => record.day.equals(night.night));
       const row = rows.nights.find((record) => record.night.equals(night.night));
-      const { maskOn, maskOff } = maskSlots(night, zone);
+      const { maskOn, maskOff } = getMaskSlots(night, zone);
 
       expect(day).toMatchObject({
         used: true,
@@ -79,7 +79,7 @@ describe("readStr", () => {
     }
 
     expect(rows.settings_changes).toEqual([expect.objectContaining({ setting: "max_pressure" })]);
-    expect(settingsChanges(days, first.night)).toEqual(rows.settings_changes);
+    expect(findSettingsChanges(days, first.night)).toEqual(rows.settings_changes);
   });
 
   it("warns when a record's Date is -1, and dates the day by its record index", () => {
@@ -87,7 +87,7 @@ describe("readStr", () => {
     const file = readable(bytes);
     const changed = bytes.slice();
     // Date is the first signal, so it's the first int16 of record 1.
-    const at = file.header.headerBytes + recordBytes(file);
+    const at = file.header.headerBytes + getRecordBytes(file);
 
     new DataView(changed.buffer).setInt16(at, -1, true);
 

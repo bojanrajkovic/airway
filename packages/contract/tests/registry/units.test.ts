@@ -1,8 +1,8 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
-  decimalsForStep,
-  displayUnit,
+  getDecimalsForStep,
+  getDisplayUnit,
   toDisplay,
   toStored,
   type ColumnUnit,
@@ -12,7 +12,7 @@ const litresPerSecond: ColumnUnit = { unit: "L/s", decimals: 2 };
 const litres: ColumnUnit = { unit: "L", decimals: 2 };
 const pressure: ColumnUnit = { unit: "cmH2O", decimals: 2 };
 
-describe("decimalsForStep", () => {
+describe("getDecimalsForStep", () => {
   it.each([
     [1, 0],
     [0.2, 1],
@@ -22,11 +22,11 @@ describe("decimalsForStep", () => {
     [30 / 240, 3],
     [1 / 3, 6],
   ])("a step of %d needs %d decimals", (step, decimals) => {
-    expect(decimalsForStep(step)).toBe(decimals);
+    expect(getDecimalsForStep(step)).toBe(decimals);
   });
 });
 
-describe("displayUnit", () => {
+describe("getDisplayUnit", () => {
   it.each([
     [litresPerSecond, { unit: "L/min", decimals: 1 }],
     [litres, { unit: "mL", decimals: 0 }],
@@ -40,7 +40,7 @@ describe("displayUnit", () => {
       { unit: "furlongs", decimals: 3 },
     ],
   ])("shows %o as %o", (stored, display) => {
-    expect(displayUnit(stored)).toEqual(display);
+    expect(getDisplayUnit(stored)).toEqual(display);
   });
 });
 

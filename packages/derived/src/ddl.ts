@@ -24,26 +24,26 @@ export const DERIVED_VERSION = 1;
 export type DerivedSchema = "derived" | "derived_next";
 
 // Returns the names of the dataset's columns that ingest reads from EDF files.
-const signals = ({ columns }: Dataset): string[] =>
+const listSignals = ({ columns }: Dataset): string[] =>
   columns
     .filter((column) => column.role === "metric" && column.recorded !== null)
     .map(({ name }) => name);
 
 const oneOf = (column: string, values: readonly string[]): string =>
   `check (${column} in (${values.map((value) => `'${value}'`).join(", ")}))`;
-const doubles = (names: readonly string[]): string =>
+const buildDoubleColumns = (names: readonly string[]): string =>
   names.map((name) => `${name} double precision`).join(",\n  ");
 
 /**
- * Returns the statements that create `schema` and every derived table in it. `derivedIndexes`
- * returns the statements for the indexes, and `derivedKeys` returns the statements for the foreign
- * keys.
+ * Returns the statements that create `schema` and every derived table in it. `buildDerivedIndexes`
+ * returns the statements for the indexes, and `buildDerivedKeys` returns the statements for the
+ * foreign keys.
  *
  * The tables are logged, so Postgres keeps their rows after a switchover, failover, or crash and
  * replicates them to standbys. Deleting a nights row removes that night from every table that holds
  * a night's rows.
  */
-export function derivedTables(schema: DerivedSchema): string {
+export function buildDerivedTables(schema: DerivedSchema): string {
   return `
 create schema ${schema};
 
@@ -88,7 +88,7 @@ create table ${schema}.period_percentiles (
 create table ${schema}.nights (
   night date primary key,
   -- The machine's own numbers, null when STR.edf has no usage for the night.
-  ${doubles(signals(nights))},
+  ${buildDoubleColumns(listSignals(nights))},
   -- The numbers that airway computes.
   sessions integer not null,
   expected_sessions integer not null,
@@ -160,7 +160,7 @@ create table ${schema}.samples (
   segment smallint not null,
   session smallint not null,
   ts timestamptz not null,
-  ${doubles(signals(samples))}
+  ${buildDoubleColumns(listSignals(samples))}
 );
 
 create table ${schema}.breaths (
@@ -188,7 +188,7 @@ export type TableStatement = { table: "events" | "files" | "samples" | "breaths"
  * than any other step that runs at the same time. Airway writes a night's segments, samples, and
  * breaths from one computed night, so every loaded row already has its segment.
  */
-export function derivedKeyStatements(schema: DerivedSchema): TableStatement[] {
+export function buildDerivedKeyStatements(schema: DerivedSchema): TableStatement[] {
   return [
     {
       table: "files",
@@ -201,12 +201,12 @@ export function derivedKeyStatements(schema: DerivedSchema): TableStatement[] {
   ];
 }
 
-const joined = (statements: readonly TableStatement[]): string =>
+const joinStatements = (statements: readonly TableStatement[]): string =>
   `\n${statements.map(({ sql }) => `${sql};`).join("\n")}\n`;
 
-/** Joins the statements from `derivedKeyStatements` into one string. */
-export function derivedKeys(schema: DerivedSchema): string {
-  return joined(derivedKeyStatements(schema));
+/** Joins the statements from `buildDerivedKeyStatements` into one string. */
+export function buildDerivedKeys(schema: DerivedSchema): string {
+  return joinStatements(buildDerivedKeyStatements(schema));
 }
 
 /**
@@ -214,7 +214,7 @@ export function derivedKeys(schema: DerivedSchema): string {
  * after it loads the nights. It builds the `samples` indexes before it fills the percentiles,
  * because the percentile statements scan `samples` by night.
  */
-export function derivedIndexStatements(schema: DerivedSchema): TableStatement[] {
+export function buildDerivedIndexStatements(schema: DerivedSchema): TableStatement[] {
   const percentiles = valuesOf(PercentileSignal).map(
     (signal) => `create index samples_night_${signal} on ${schema}.samples (night, ${signal})`,
   );
@@ -237,7 +237,7 @@ export function derivedIndexStatements(schema: DerivedSchema): TableStatement[] 
   ];
 }
 
-/** Joins the statements from `derivedIndexStatements` into one string. */
-export function derivedIndexes(schema: DerivedSchema): string {
-  return joined(derivedIndexStatements(schema));
+/** Joins the statements from `buildDerivedIndexStatements` into one string. */
+export function buildDerivedIndexes(schema: DerivedSchema): string {
+  return joinStatements(buildDerivedIndexStatements(schema));
 }

@@ -19,7 +19,7 @@ export type Author = {
  * Returns the label the app shows for an author. The label is the author's first name, or
  * "Agent for <first name>" when the author is an agent.
  */
-export function authorLabel(author: Author): string {
+export function formatAuthorLabel(author: Author): string {
   const [first = author.name] = author.name.trim().split(/\s+/v);
 
   return author.channel === Channel.Mcp ? `Agent for ${first}` : first;

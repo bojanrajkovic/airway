@@ -41,7 +41,7 @@ An agent can call these tools:
 
 Each tool's own description tells the agent when to call it and what it returns.
 
-To add a tool, define it with `defineTool` and add it to `TOOLS`. A tool is a controller, like a tRPC procedure: it calls a service and maps the result ([Server](server.md#trpc)). When a procedure does the same job, build the tool's input from that procedure's schema with `agentInput`. The tool and the web app then run the same checks, and the agent still gets snake_case names and ISO dates.
+To add a tool, define it with `defineTool` and add it to `TOOLS`. A tool is a controller, like a tRPC procedure: it calls a service and maps the result ([Server](server.md#trpc)). When a procedure does the same job, build the tool's input from that procedure's schema with `createAgentInput`. The tool and the web app then run the same checks, and the agent still gets snake_case names and ISO dates.
 
 A failed call returns a message that helps the agent correct the call and try again. When airway itself fails, the agent gets a general `internal_error` and the log records the cause. Spans, metrics, and logs leave out arguments and results, because those contain queries and data.
 

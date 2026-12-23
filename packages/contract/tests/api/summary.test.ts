@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { SAMPLE_METRICS, SummaryRange, SummaryStep, trendsLink } from "../../src/api/summary.ts";
+import {
+  SAMPLE_METRICS,
+  SummaryRange,
+  SummaryStep,
+  buildTrendsLink,
+} from "../../src/api/summary.ts";
 
 const from = Temporal.PlainDate.from("2030-01-01");
 const range = (nights: number): unknown => ({
@@ -20,7 +25,7 @@ test("rejects a range that ends before it starts", () => {
 });
 
 test("builds the trends path from the step and the two nights", () => {
-  expect(trendsLink(SummaryRange.parse(range(31)))).toBe("/trends/week/2030-01-01/2030-01-31");
+  expect(buildTrendsLink(SummaryRange.parse(range(31)))).toBe("/trends/week/2030-01-01/2030-01-31");
 });
 
 test("lists the P50 and P95 metrics for leak and mask pressure", () => {

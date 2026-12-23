@@ -30,7 +30,7 @@ const T7 = advance(T6);
  * Returns the CRC-16/CCITT-FALSE of `bytes`. The CRC starts from `initial`, which defaults to
  * 0xFFFF. To continue a CRC over more bytes, pass the earlier CRC as `initial`.
  */
-export function crc16(bytes: Uint8Array, initial = 0xff_ff): number {
+export function computeCrc16(bytes: Uint8Array, initial = 0xff_ff): number {
   // Two 32-bit loads per step cost less than eight byte loads. They're big-endian, so each word's
   // top byte is the earliest byte.
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

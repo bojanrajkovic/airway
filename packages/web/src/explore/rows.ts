@@ -1,6 +1,6 @@
 import type { BucketRows, BucketSelection } from "@airway/contract/api/procedures";
 import type { Cell, QueryResult, ResultColumn } from "@airway/contract/api/query";
-import { waveformLink } from "@airway/contract/api/waveform";
+import { buildWaveformLink } from "@airway/contract/api/waveform";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import type { Selection } from "./selection.ts";
 
@@ -65,7 +65,7 @@ export function buildRowLink(
   const toNoon = (date: Temporal.PlainDate): Temporal.Instant =>
     date.toZonedDateTime({ timeZone: zone, plainTime: NOON }).toInstant();
 
-  return waveformLink(
+  return buildWaveformLink(
     ts === null
       ? { night, from: toNoon(night), to: toNoon(night.add({ days: 1 })) }
       : { night, from: ts.subtract(HALF_WINDOW), to: ts.add(HALF_WINDOW) },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FileChecksum, FileKind } from "@airway/contract/derived/values";
 import { valuesOf } from "@airway/contract/enum";
-import { possiblyCorrupted } from "@airway/derived/nights";
+import { isPossiblyCorrupted } from "@airway/derived/nights";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import type { FileCheck } from "../../../src/ingest/files/edf.ts";
 import { NightStep } from "../../../src/ingest/night/night.ts";
@@ -64,7 +64,7 @@ describe("NightComputation.compute", () => {
           expected.map(({ path, checksum, bad_records }) => ({ path, checksum, bad_records })),
         ),
       );
-      expect(possiblyCorrupted(checks, task.rejected.length)).toBe(night?.possibly_corrupted);
+      expect(isPossiblyCorrupted(checks, task.rejected.length)).toBe(night?.possibly_corrupted);
     }
   });
 
@@ -86,7 +86,7 @@ describe("NightComputation.compute", () => {
       checksum: FileChecksum.Mismatch,
       bad_records: 1,
     });
-    expect(possiblyCorrupted(checks, task.rejected.length)).toBe(true);
+    expect(isPossiblyCorrupted(checks, task.rejected.length)).toBe(true);
   });
 
   it("marks every file unchecked and leaves the night unflagged when the night has no .crc files", async () => {
@@ -101,7 +101,7 @@ describe("NightComputation.compute", () => {
     const { checks } = await computationFor(folderCore(await writeFolder(files))).compute(task);
 
     expect(checks.every(({ checksum }) => checksum === FileChecksum.Unchecked)).toBe(true);
-    expect(possiblyCorrupted(checks, task.rejected.length)).toBe(false);
+    expect(isPossiblyCorrupted(checks, task.rejected.length)).toBe(false);
   });
 
   it("throws a read_failed error with the path of a missing EVE file", async () => {

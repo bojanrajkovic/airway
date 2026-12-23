@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type pg from "pg";
 import { testDb } from "../../support/core.ts";
 import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
-import { DERIVED_VERSION, derivedTables } from "@airway/derived/ddl";
+import { DERIVED_VERSION, buildDerivedTables } from "@airway/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../../src/db/lock.ts";
 import { POLL_INTERVAL } from "../../../src/ingest/services/poller.ts";
@@ -212,7 +212,7 @@ test("getDerivedReasons returns derived_unreadable unless this image's queries c
   // Each step changes the state that the previous step left.
   const steps = [
     { state: "missing", change: "drop schema if exists derived cascade", expected: unreadable },
-    { state: "empty", change: derivedTables("derived"), expected: unreadable },
+    { state: "empty", change: buildDerivedTables("derived"), expected: unreadable },
     {
       state: "the image's version with another hash",
       change: present(DERIVED_VERSION, "other"),

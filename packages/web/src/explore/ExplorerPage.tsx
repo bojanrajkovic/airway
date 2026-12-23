@@ -1,5 +1,5 @@
-import { lastNightKey } from "@airway/contract/api/last-night";
-import { canonicalJson } from "@airway/contract/query/canonical";
+import { getLastNightKey } from "@airway/contract/api/last-night";
+import { toCanonicalJson } from "@airway/contract/query/canonical";
 import { toExploreUrl } from "@airway/contract/query/link";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { useQuery } from "@tanstack/react-query";
@@ -45,7 +45,7 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [tab, setTab] = useState<PanelTab>("rows");
   const [panelOpen, setPanelOpen] = useState(false);
-  const edited = spec !== null && canonicalJson(draft) !== canonicalJson(spec);
+  const edited = spec !== null && toCanonicalJson(draft) !== toCanonicalJson(spec);
   // Reads the cached run that the results area shows. The query is disabled on a page without a
   // query.
   const applied = useQuery(
@@ -88,7 +88,7 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
     }
 
     api.queryClient.removeQueries({ queryKey: buildRunOptions(api, draft).queryKey, exact: true });
-    void navigate({ to: "/explore", search: { q: canonicalJson(draft) } });
+    void navigate({ to: "/explore", search: { q: toCanonicalJson(draft) } });
   };
 
   return (
@@ -104,7 +104,7 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
         <Builder
           draft={draft}
           imported={status.nights}
-          lastNight={lastNightKey(Temporal.Now.instant(), zone)}
+          lastNight={getLastNightKey(Temporal.Now.instant(), zone)}
           onChange={(next) => {
             longRun.clearError();
             setDraft(next);

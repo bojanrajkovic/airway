@@ -1,13 +1,13 @@
 // Reads the figures for the trends page and the `summarize_nights` tool. docs/trends.md describes them.
 import {
-  dataDeadline,
-  dataMissing,
-  lastNightKey,
+  getDataDeadline,
+  getDataStatus,
+  getLastNightKey,
   type DataMissingHome,
 } from "@airway/contract/api/last-night";
 import {
   SummaryStep,
-  trendsLink,
+  buildTrendsLink,
   type LastNightSummary,
   type MetricValues,
   type NightRange,
@@ -20,7 +20,7 @@ import {
 import type { Cell } from "@airway/contract/api/query";
 import { PercentileSignal } from "@airway/contract/derived/values";
 import { isOneOf, valuesOf } from "@airway/contract/enum";
-import { metricUnit } from "@airway/contract/registry/define";
+import { getMetricUnit } from "@airway/contract/registry/define";
 import { samples } from "@airway/contract/registry/samples";
 import { toDisplay, type ColumnUnit } from "@airway/contract/registry/units";
 import { SIGNAL_PERCENTILES, SIGNAL_ROWS } from "@airway/derived/percentiles";
@@ -131,7 +131,7 @@ export function storedUnitOf(dataset: "nights" | "samples", name: string): Colum
     (candidate) => candidate.name === name,
   );
 
-  return column === undefined ? undefined : metricUnit(column);
+  return column === undefined ? undefined : getMetricUnit(column);
 }
 
 const toDisplayValue = (
@@ -216,8 +216,9 @@ type LastNightRows = {
 
 /**
  * Builds last night's summary. `arrived` is the night's `nights` row, which exists once the
- * night's DATALOG folder is imported. When `arrived` is undefined, `dataMissing` decides the status from `strDay`,
- * the night's `daily_usage` row. A `pending` or `missing` night includes the deadline.
+ * night's DATALOG folder is imported. When `arrived` is undefined, `getDataStatus` decides the
+ * status from `strDay`, the night's `daily_usage` row. A `pending` or `missing` night includes the
+ * deadline.
  */
 export function toLastNight(
   { night, arrived, strDay }: LastNightRows,
@@ -233,11 +234,11 @@ export function toLastNight(
     };
   }
 
-  const status = dataMissing(strDay, false, now, home);
+  const status = getDataStatus(strDay, false, now, home);
 
   return status === "unused"
     ? { night, status }
-    : { night, status, deadline: dataDeadline(night, home) };
+    : { night, status, deadline: getDataDeadline(night, home) };
 }
 
 export class SummaryService {
@@ -254,7 +255,7 @@ export class SummaryService {
   async getLastNight(signal: AbortSignal): Promise<Ran<LastNightSummary> | RunRefused> {
     const span = getCurrentSpan();
     const now = this.clock();
-    const night = lastNightKey(now, this.home.zone);
+    const night = getLastNightKey(now, this.home.zone);
     const values = [night.toString()];
 
     const outcome = await this.runner.run(
@@ -379,7 +380,7 @@ export class SummaryService {
           stored: toPercentileRows(stored.rows),
           cut: toPercentileRows(cut.rows),
         }),
-        link: new URL(trendsLink(range), this.publicUrl).href,
+        link: new URL(buildTrendsLink(range), this.publicUrl).href,
       },
     };
   }

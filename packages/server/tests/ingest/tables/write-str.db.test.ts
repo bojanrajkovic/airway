@@ -2,7 +2,7 @@ import { pino } from "pino";
 import { expect } from "vitest";
 import { z } from "zod";
 import { FileChecksum } from "@airway/contract/derived/values";
-import { derivedIndexes, derivedKeys, derivedTables } from "@airway/derived/ddl";
+import { buildDerivedIndexes, buildDerivedKeys, buildDerivedTables } from "@airway/derived/ddl";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import { test, withClient } from "@airway/testing/postgres";
 import { parseIdentification } from "../../../src/ingest/files/identification.ts";
@@ -28,7 +28,7 @@ const input = {
 const writer = new StrWriter(pino({ level: "silent" }));
 
 // The tests in this file share one database, so each test drops and recreates the `derived` schema.
-const FRESH = `drop schema if exists derived cascade; ${derivedTables("derived")} ${derivedIndexes("derived")} ${derivedKeys("derived")}`;
+const FRESH = `drop schema if exists derived cascade; ${buildDerivedTables("derived")} ${buildDerivedIndexes("derived")} ${buildDerivedKeys("derived")}`;
 
 test("writes the STR.edf tables, the device row, and the root files' `files` rows that synthesize expects", async ({
   databaseUrl,

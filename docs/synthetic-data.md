@@ -26,10 +26,10 @@ The generator also copies how the machine writes them:
 
 ## Synthetic nights
 
-`syntheticNights` in `@airway/synthetic/model` builds the nights that everything else on this page starts from. The same options always produce the same nights:
+`generateSyntheticNights` in `@airway/synthetic/model` builds the nights that everything else on this page starts from. The same options always produce the same nights:
 
 ```ts
-const { nights, zone } = syntheticNights({ seed: 7, nights: 30 });
+const { nights, zone } = generateSyntheticNights({ seed: 7, nights: 30 });
 // nights[0].night is 2030-01-07; nights[0].str["AHI"] is the machine's AHI for it.
 // zone is America/Chicago, so the files' device clock runs at -06:00.
 ```
@@ -56,7 +56,7 @@ STR.edf has slots for 10 periods. On a child's night with more than 10 periods, 
 `cases` adds nights that are each built around one edge case. It's `"all"` or a list of names. It defaults to none, so tests get edge cases only when they ask, and the base nights are the same with or without them. A test that wants one case on its own passes `nights: 0`:
 
 ```ts
-const { nights, zone } = syntheticNights({
+const { nights, zone } = generateSyntheticNights({
   seed: 7,
   nights: 0,
   cases: [EdgeCaseName.NoonEdge],
@@ -81,7 +81,7 @@ const { nights, zone } = syntheticNights({
 
 ## The CPAP data folder
 
-`cpapData(nights, zone)` in `@airway/synthetic/cpap-data` returns the whole folder as a list of paths and bytes, laid out as on an SD card:
+`buildCpapData(nights, zone)` in `@airway/synthetic/cpap-data` returns the whole folder as a list of paths and bytes, laid out as on an SD card:
 
 ```
 Identification.tgt
@@ -106,7 +106,7 @@ DATALOG/
 `synthesize` returns the CPAP data folder and the rows that ingest should derive from it, as one list per derived table. Both come from the same nights, so a test that edits a night gets files and rows that agree:
 
 ```ts
-const { nights, zone } = syntheticNights({ seed: 7, nights: 10 });
+const { nights, zone } = generateSyntheticNights({ seed: 7, nights: 10 });
 const { files, rows } = synthesize(nights, zone, { patient: Patient.Child, arrivedAt });
 // rows.nights[0].ahi_check is "match"; rows.samples holds one row per 2 s.
 ```
@@ -119,7 +119,7 @@ Ingest's tests import the files and compare the result with the rows. Ingest fin
 
 ```ts
 test("counts a night with 12 mask-on periods", async ({ databaseUrl }) => {
-  const { nights, zone } = syntheticNights({ seed: 3, nights: 60 });
+  const { nights, zone } = generateSyntheticNights({ seed: 3, nights: 60 });
   const busy = nights.filter((night) => night.periods.length > 10);
   const { rows } = synthesize(busy, zone, { patient: Patient.Child, arrivedAt });
   const client = new pg.Client(databaseUrl);
@@ -145,6 +145,6 @@ pnpm synth --out /tmp/airway-cpap-data [--seed 1] [--nights 10] [--patient child
   [--cases all|none|<name>,<name>...] [--time-zone America/Chicago]
 ```
 
-It defaults to 10 child nights from seed 1, including any short or bad nights the model generates, followed by every edge case in `'all'`. `--cases` defaults to `all`, where `syntheticNights` defaults to none, so local development and end-to-end tests always include the edge cases. Pass `none` for plain nights, or a list of case names, which can include the DST cases. `--time-zone` is the zone used for bedtimes, DST nights, and the device clock's offset. It defaults to America/Chicago, the zone in `.env.example`.
+It defaults to 10 child nights from seed 1, including any short or bad nights the model generates, followed by every edge case in `'all'`. `--cases` defaults to `all`, where `generateSyntheticNights` defaults to none, so local development and end-to-end tests always include the edge cases. Pass `none` for plain nights, or a list of case names, which can include the DST cases. `--time-zone` is the zone used for bedtimes, DST nights, and the device clock's offset. It defaults to America/Chicago, the zone in `.env.example`.
 
 It prints the `AIRWAY_TIME_ZONE` that the server must use. With any other zone, the server imports the folder's nights at the wrong times. The `--out` folder must be empty or not exist yet, so synthetic files never mix with real files or with an older run's files.

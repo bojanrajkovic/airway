@@ -1,5 +1,5 @@
 import { ShortLinkKind } from "@airway/contract/notes/values";
-import { canonicalJson } from "@airway/contract/query/canonical";
+import { toCanonicalJson } from "@airway/contract/query/canonical";
 import { getRouteApi } from "@tanstack/react-router";
 import { ExplorerPage } from "./ExplorerPage.tsx";
 import { SqlView } from "./SqlView.tsx";
@@ -16,7 +16,7 @@ export function SharedQueryPage(): React.JSX.Element {
 
   // Each key changes with the query, so React remounts the page and resets its draft.
   return target.kind === ShortLinkKind.Spec ? (
-    <ExplorerPage key={canonicalJson(target.spec)} spec={target.spec} />
+    <ExplorerPage key={toCanonicalJson(target.spec)} spec={target.spec} />
   ) : (
     <SqlView key={target.text} statement={target.text} />
   );

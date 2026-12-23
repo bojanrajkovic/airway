@@ -1,6 +1,10 @@
-import { AGENT_CHARACTER_LIMIT, AGENT_ROW_LIMIT, agentInput } from "@airway/contract/api/agent";
+import {
+  AGENT_CHARACTER_LIMIT,
+  AGENT_ROW_LIMIT,
+  createAgentInput,
+} from "@airway/contract/api/agent";
 import type { Note } from "@airway/contract/api/procedures";
-import { authorLabel } from "@airway/contract/author";
+import { formatAuthorLabel } from "@airway/contract/author";
 import { PlainDateString } from "@airway/contract/dates";
 import { ListNotes } from "@airway/contract/notes/inputs";
 import type { AgentTable } from "../../query/agent-table.ts";
@@ -10,7 +14,7 @@ import { defineTool } from "../tool.ts";
 /** A longer body is cut to this many characters, so that one long note can't fill the result. */
 const BODY_LIMIT = 2000;
 
-const input = agentInput(ListNotes, {
+const input = createAgentInput(ListNotes, {
   from: PlainDateString.optional().describe("Leaves out the notes that end before this night."),
   to: PlainDateString.optional().describe("Leaves out the notes that start after this night."),
 });
@@ -56,7 +60,7 @@ export function toNotesTable(notes: Note[]): AgentTable {
         note.startsAt,
         note.endsAt,
         note.category,
-        authorLabel({
+        formatAuthorLabel({
           email: note.authorEmail,
           name: note.authorName,
           channel: note.authorChannel,

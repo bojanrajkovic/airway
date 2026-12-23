@@ -1,5 +1,5 @@
 import type { Note } from "@airway/contract/api/procedures";
-import { authorLabel, Channel } from "@airway/contract/author";
+import { formatAuthorLabel, Channel } from "@airway/contract/author";
 import { createLink } from "@tanstack/react-router";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { formatTimeRange } from "../lib/format.ts";
@@ -56,7 +56,7 @@ export function NoteView({
   children,
 }: NoteViewProps): React.JSX.Element {
   const zone = useHomeZone();
-  const author = authorLabel({
+  const author = formatAuthorLabel({
     email: note.authorEmail,
     name: note.authorName,
     channel: note.authorChannel,
@@ -65,7 +65,7 @@ export function NoteView({
   const editor =
     note.updatedAt === null || note.updatedByName === null || note.updatedByEmail === null
       ? null
-      : `edited by ${authorLabel({ email: note.updatedByEmail, name: note.updatedByName, channel: Channel.Web })} ${dayIn(note.updatedAt, zone)}`;
+      : `edited by ${formatAuthorLabel({ email: note.updatedByEmail, name: note.updatedByName, channel: Channel.Web })} ${dayIn(note.updatedAt, zone)}`;
 
   return (
     <article className={styles.note}>

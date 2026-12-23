@@ -1,5 +1,5 @@
 import type { EdfFileHeaders } from "./header.ts";
-import { layoutOf, signalReader, type Layout } from "./layout.ts";
+import { layoutOf, createSignalReader, type Layout } from "./layout.ts";
 
 export type { EdfSamples } from "./layout.ts";
 
@@ -56,7 +56,7 @@ function decode(
 }
 
 // A browser bundle loads these functions. Node loads the ones in signals.node.ts.
-export const { readSignals, readRecords } = signalReader((bytes, layout) =>
+export const { readSignals, readRecords } = createSignalReader((bytes, layout) =>
   decode(
     new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     layout,
@@ -92,7 +92,7 @@ export type SignalView = {
 
 function viewOf(view: DataView, layout: Layout): SignalView {
   const { stride, offset, perRecord: per, digitalMin, digitalMax, physicalMin, scale } = layout;
-  const physical = (digital: number): number => physicalMin + (digital - digitalMin) * scale;
+  const toPhysical = (digital: number): number => physicalMin + (digital - digitalMin) * scale;
 
   return {
     length: Math.floor(view.byteLength / stride) * per,
@@ -136,8 +136,8 @@ function viewOf(view: DataView, layout: Layout): SignalView {
           }
         }
 
-        const first = low > high ? Number.NaN : physical(low);
-        const second = low > high ? Number.NaN : physical(high);
+        const first = low > high ? Number.NaN : toPhysical(low);
+        const second = low > high ? Number.NaN : toPhysical(high);
 
         // The lowest digital value is the highest physical one when the header's physical range
         // is inverted.
@@ -155,7 +155,7 @@ function viewOf(view: DataView, layout: Layout): SignalView {
  * at the first byte of a record, as in `readRecords`. The view returns the same values that
  * `readRecords` returns for the signal. Throws an `EdfFormatError` when the file lacks the signal.
  */
-export function signalView(
+export function createSignalView(
   bytes: Uint8Array,
   { signals }: Pick<EdfFileHeaders, "signals">,
   label: string,

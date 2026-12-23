@@ -1,6 +1,6 @@
 import {
   SummaryStep,
-  trendsLink,
+  buildTrendsLink,
   type RangeSummary,
   type SummaryBucket,
   type SummaryRange,
@@ -59,7 +59,7 @@ export function rangeSummary(
     });
   }
 
-  return { ...range, buckets, link: `https://airway.example${trendsLink(range)}` };
+  return { ...range, buckets, link: `https://airway.example${buildTrendsLink(range)}` };
 }
 
 /**

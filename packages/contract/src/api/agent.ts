@@ -69,7 +69,7 @@ type SnakeCase<Key extends string> = Key extends `${infer Head}${infer Tail}`
   ? `${Head extends Lowercase<Head> ? Head : `_${Lowercase<Head>}`}${SnakeCase<Tail>}`
   : Key;
 
-const snakeCase = (key: string): string =>
+const toSnakeCase = (key: string): string =>
   key.replaceAll(/[A-Z]/gv, (letter) => `_${letter.toLowerCase()}`);
 
 // The keys of the fields that take a Temporal value. An agent sends JSON, so `fields` must give
@@ -91,7 +91,10 @@ type AgentShape<Shape extends z.ZodRawShape, Fields> = {
     : Shape[Key];
 };
 
-/** The type of the schema that `agentInput` returns. It takes snake_case arguments and outputs `z.output<Schema>`. */
+/**
+ * The type of the schema that `createAgentInput` returns. It takes snake_case arguments and outputs
+ * `z.output<Schema>`.
+ */
 type AgentInput<Schema extends z.ZodObject, Fields> = z.ZodType<
   z.output<Schema>,
   z.input<z.ZodObject<AgentShape<Schema["shape"], Fields>, z.core.$strict>>
@@ -109,17 +112,20 @@ type AgentInput<Schema extends z.ZodObject, Fields> = z.ZodType<
  * result with `schema`. The tool runs the same checks as the procedure, and its handler gets the
  * procedure's input type.
  */
-export function agentInput<Schema extends z.ZodObject, Fields extends AgentFields<Schema["shape"]>>(
+export function createAgentInput<
+  Schema extends z.ZodObject,
+  Fields extends AgentFields<Schema["shape"]>,
+>(
   schema: Schema,
-  // `never` rejects a key that isn't in the schema. `agentInput` would ignore a misspelled key and
-  // lose its replacement without an error.
+  // `never` rejects a key that isn't in the schema. `createAgentInput` would ignore a misspelled
+  // key and lose its replacement without an error.
   fields: Fields & Record<Exclude<keyof Fields, keyof Schema["shape"]>, never>,
 ): AgentInput<Schema, Fields> {
   const target: z.ZodObject = schema;
   const replaced: Partial<Record<string, z.ZodType>> = fields;
   const keys = Object.keys(target.shape);
   const shape = Object.fromEntries(
-    keys.map((key) => [snakeCase(key), replaced[key] ?? target.shape[key]]),
+    keys.map((key) => [toSnakeCase(key), replaced[key] ?? target.shape[key]]),
   );
 
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the shape above follows AgentShape, and `target` is `schema`
@@ -127,7 +133,7 @@ export function agentInput<Schema extends z.ZodObject, Fields extends AgentField
     .strictObject(shape)
     .transform((args: Record<string, unknown>) =>
       Object.fromEntries(
-        keys.filter((key) => snakeCase(key) in args).map((key) => [key, args[snakeCase(key)]]),
+        keys.filter((key) => toSnakeCase(key) in args).map((key) => [key, args[toSnakeCase(key)]]),
       ),
     )
     .pipe(target) as unknown as AgentInput<Schema, Fields>;

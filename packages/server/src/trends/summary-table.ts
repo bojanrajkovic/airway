@@ -1,5 +1,5 @@
 import { SAMPLE_METRICS, type RangeSummary } from "@airway/contract/api/summary";
-import { displayUnit } from "@airway/contract/registry/units";
+import { getDisplayUnit } from "@airway/contract/registry/units";
 import type { AgentTable } from "../query/agent-table.ts";
 import { storedUnitOf } from "./summary-service.ts";
 
@@ -16,7 +16,7 @@ export function toSummaryTable({ buckets }: RangeSummary, metrics: readonly stri
     const stored =
       sample === undefined ? storedUnitOf("nights", name) : storedUnitOf("samples", sample.signal);
 
-    const unit = stored === undefined ? "" : displayUnit(stored).unit;
+    const unit = stored === undefined ? "" : getDisplayUnit(stored).unit;
 
     // A per-hour index has no unit in the EDF header.
     return { name, sample, label: unit === "" ? name : `${name} (${unit})` };

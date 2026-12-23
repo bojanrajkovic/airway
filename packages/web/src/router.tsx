@@ -12,7 +12,7 @@ import {
   useRouteContext,
 } from "@tanstack/react-router";
 import { NoteCategory } from "@airway/contract/notes/values";
-import { canonicalJson } from "@airway/contract/query/canonical";
+import { toCanonicalJson } from "@airway/contract/query/canonical";
 import { z } from "zod";
 import { getHttpStatus } from "./api/errors.ts";
 import type { Api } from "./api/trpc.ts";
@@ -125,7 +125,7 @@ function getParsedOrNotFound<T>(parsed: z.ZodSafeParseResult<T>): T {
   return parsed.data;
 }
 
-// The path matches `trendsLink` in the contract.
+// The path matches the one that the contract's `buildTrendsLink` returns.
 const trendsRangeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "trends/$step/$from/$to",
@@ -159,10 +159,10 @@ const exploreRoute = createRoute({
   beforeLoad: ({ search }) => {
     const query = readExploreQuery(search.q);
 
-    if (query.kind === "spec" && canonicalJson(query.spec) !== search.q) {
+    if (query.kind === "spec" && toCanonicalJson(query.spec) !== search.q) {
       redirect({
         to: "/explore",
-        search: { q: canonicalJson(query.spec) },
+        search: { q: toCanonicalJson(query.spec) },
         replace: true,
         throw: true,
       });
@@ -196,12 +196,12 @@ const sharedQueryRoute = createRoute({
       }),
 }).lazy(async () => (await import("./routes/explore.lazy.tsx")).SharedQueryRoute);
 
-// The path matches `waveformLink` in the contract. The loader shows the not-found panel when
-// `waveform.night` returns `NOT_FOUND`. When the stretch isn't inside the night's extent
-// (`getNightExtent`) or isn't in whole seconds, the loader redirects to the stretch that
-// `clampRange` returns, so the address always matches what the page shows. The loader starts the
-// request for the night's recording files before it awaits the overview, so both load at the same
-// time.
+// The path matches the one that the contract's `buildWaveformLink` returns. The loader shows the
+// not-found panel when `waveform.night` returns `NOT_FOUND`. When the stretch isn't inside the
+// night's extent (`getNightExtent`) or isn't in whole seconds, the loader redirects to the stretch
+// that `clampRange` returns, so the address always matches what the page shows. The loader starts
+// the request for the night's recording files before it awaits the overview, so both load at the
+// same time.
 const waveformRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "waveform/$night/$from/$to",

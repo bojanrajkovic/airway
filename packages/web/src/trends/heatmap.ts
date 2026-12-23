@@ -82,11 +82,11 @@ type HeatmapGrid = {
 };
 
 /**
- * Builds the heatmap's grid from the result of `heatmapSpec` and the nights that airway imported.
- * The result leaves out nights with no events, so an imported night that's missing from the result
- * has a count of 0 in every hour. A night that wasn't imported has no cells, and the chart leaves
- * its row blank. The columns run from 21:00 to 08:00 and widen to include every hour that has
- * events.
+ * Builds the heatmap's grid from the result of the `buildHeatmapSpec` query and the nights that
+ * airway imported. The result leaves out nights with no events, so an imported night that's missing
+ * from the result has a count of 0 in every hour. A night that wasn't imported has no cells, and
+ * the chart leaves its row blank. The columns run from 21:00 to 08:00 and widen to include every
+ * hour that has events.
  */
 export function buildHeatmapCells(
   result: QueryResult,

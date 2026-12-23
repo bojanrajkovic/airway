@@ -1,7 +1,7 @@
 import { SummaryStep, type RangeSummary, type SummaryBucket } from "@airway/contract/api/summary";
 import type { PercentileSignal } from "@airway/contract/derived/values";
 import { Combine, type NightsMetric } from "@airway/contract/registry/define";
-import { displayUnit, type ColumnUnit } from "@airway/contract/registry/units";
+import { getDisplayUnit, type ColumnUnit } from "@airway/contract/registry/units";
 import type { TimeAxis } from "../charts/axes.ts";
 import type { Marker } from "../charts/markers.ts";
 import { formatDuration, formatNumber, formatShortNightLabel } from "../lib/format.ts";
@@ -33,7 +33,7 @@ export function getCombineLabel(metric: NightsMetric, step: SummaryStep): string
 /**
  * Returns the unit and rounding that a tile uses to write `metric`'s values at `step`.
  *
- * - For a machine signal, it converts the registry's unit with `displayUnit`.
+ * - For a machine signal, it converts the registry's unit with `getDisplayUnit`.
  * - For a computed metric, it returns the registry's unit.
  * - For a count, such as sessions, it returns an empty unit, because the tile's title says what
  *   the count measures. A night's count has 0 decimals, and the mean of a count over a week or
@@ -41,7 +41,7 @@ export function getCombineLabel(metric: NightsMetric, step: SummaryStep): string
  */
 export function getNightsUnit(metric: NightsMetric, step: SummaryStep): ColumnUnit {
   if (metric.recorded !== null) {
-    return displayUnit(metric.unit);
+    return getDisplayUnit(metric.unit);
   }
 
   // The registry sets 0 decimals for a count and at least 1 for every other computed metric.

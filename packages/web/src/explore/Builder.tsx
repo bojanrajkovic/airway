@@ -4,7 +4,7 @@ import {
   CalculationOp,
   FilterCombination,
   LIMITS,
-  nightCount,
+  countNights,
   type QuerySpec,
 } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
@@ -357,7 +357,7 @@ export function Builder({
               {draft.granularity === "auto" ? (
                 <span className={styles.hint}>
                   Auto picks {STEP_LABELS[getAutoStep(draft)]} for{" "}
-                  {formatNightCount(nightCount(draft.nights))}
+                  {formatNightCount(countNights(draft.nights))}
                 </span>
               ) : null}
             </>

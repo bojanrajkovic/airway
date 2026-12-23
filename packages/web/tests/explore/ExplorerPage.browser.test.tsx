@@ -1,6 +1,6 @@
 import type { AppStatus } from "@airway/contract/api/status";
 import { RuleSet } from "@airway/contract/profile";
-import { canonicalJson } from "@airway/contract/query/canonical";
+import { toCanonicalJson } from "@airway/contract/query/canonical";
 import { CalculationOp, type QuerySpec } from "@airway/contract/query/spec";
 import { ShortLinkKind } from "@airway/contract/notes/values";
 import { transformer } from "@airway/contract/transformer";
@@ -104,7 +104,7 @@ async function openWithRouter(fetch: typeof globalThis.fetch, at: QuerySpec = sp
   // Turns off retries so a failed request shows its error at once.
   api.queryClient.setDefaultOptions({ queries: { retry: false } });
   const history = createMemoryHistory({
-    initialEntries: [`/explore?q=${encodeURIComponent(canonicalJson(at))}`],
+    initialEntries: [`/explore?q=${encodeURIComponent(toCanonicalJson(at))}`],
   });
 
   const router = createAppRouter({ context: { api }, history });
@@ -313,7 +313,7 @@ it("keeps a dataset switch in the draft until Run and lists the clauses that the
 
   await expect.element(screen.getByText("Edited, not run yet")).not.toBeInTheDocument();
   expect(router.state.location.search).toStrictEqual({
-    q: canonicalJson({
+    q: toCanonicalJson({
       ...spec,
       dataset: "nights",
       calculations: [{ op: CalculationOp.Count }],
@@ -335,7 +335,7 @@ it("runs the draft on Shift+Enter in the builder", async () => {
   await expect.element(screen.getByRole("button", { name: "sessions Dataset" })).toHaveFocus();
 
   await userEvent.keyboard("{Enter}{Escape}");
-  expect(router.state.location.search.q).toBe(canonicalJson(spec));
+  expect(router.state.location.search.q).toBe(toCanonicalJson(spec));
   await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
 
   await expect.element(screen.getByText("Edited, not run yet")).not.toBeInTheDocument();
@@ -369,7 +369,7 @@ it("runs an edited draft again when its result is already cached, and reuses it 
   const { screen, router } = await openWithRouter(fetch, nightly);
   await expect.element(screen.getByRole("button", { name: "Run" })).toBeVisible();
   await expect.poll(() => runs(fetch)).toBe(1);
-  await router.navigate({ to: "/explore", search: { q: canonicalJson(weekly) } });
+  await router.navigate({ to: "/explore", search: { q: toCanonicalJson(weekly) } });
   await expect.poll(() => runs(fetch)).toBe(2);
 
   // Switching back to nights makes the draft the first query, whose result is cached.

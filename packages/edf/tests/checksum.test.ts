@@ -1,7 +1,7 @@
 import { crc32 } from "node:zlib";
-import { crc16 } from "../src/crc16.ts";
+import { computeCrc16 } from "../src/crc16.ts";
 import { describe, expect, it } from "vitest";
-import { badRecords, companionMatches } from "../src/checksum.ts";
+import { findBadRecords, matchesCompanion } from "../src/checksum.ts";
 import { readHeader, type EdfFileHeaders } from "../src/header.ts";
 import * as fc from "fast-check";
 import { crc16 as crc16Signal, file, flow, plain, withSamples } from "./bytes.ts";
@@ -16,7 +16,7 @@ function signed(records: number[][]): Uint8Array {
   const first = bytes.length - RECORD_BYTES * records.length;
 
   for (let start = first; start < bytes.length; start += RECORD_BYTES) {
-    view.setUint16(start + 4, crc16(bytes.subarray(start, start + 4)), true);
+    view.setUint16(start + 4, computeCrc16(bytes.subarray(start, start + 4)), true);
   }
 
   return bytes;
@@ -24,7 +24,7 @@ function signed(records: number[][]): Uint8Array {
 
 const headersOf = (bytes: Uint8Array): EdfFileHeaders => readHeader(bytes);
 
-describe("badRecords", () => {
+describe("findBadRecords", () => {
   it("returns an empty list when every Crc16 matches", () => {
     const bytes = signed([
       [1, 2, 0],
@@ -32,7 +32,7 @@ describe("badRecords", () => {
       [5, 6, 0],
     ]);
 
-    expect(badRecords(bytes, headersOf(bytes))).toEqual([]);
+    expect(findBadRecords(bytes, headersOf(bytes))).toEqual([]);
   });
 
   it("reports the number of each record whose bytes changed after its Crc16 was written", () => {
@@ -45,20 +45,20 @@ describe("badRecords", () => {
 
     bytes[first + RECORD_BYTES + 1] = (bytes[first + RECORD_BYTES + 1] ?? 0) ^ 0x10;
 
-    expect(badRecords(bytes, headersOf(bytes))).toEqual([1]);
+    expect(findBadRecords(bytes, headersOf(bytes))).toEqual([1]);
   });
 
   it("reports a record whose Crc16 is zero", () => {
     const bytes = withSamples(plain({ records: "1" }), [[1, 2, 0]]);
 
-    expect(badRecords(bytes, headersOf(bytes))).toEqual([0]);
+    expect(findBadRecords(bytes, headersOf(bytes))).toEqual([0]);
   });
 
   it("reports the same records as a check that computes each record's CRC in one call, for records of any size", async () => {
     // A record holds `samples` 2-byte Flow samples and a Crc16. simdkit folds a record's
-    // whole 16-byte blocks, and `badRecords` computes the CRC of the remaining bytes in JavaScript.
-    // simdkit processes 1,024 bytes at a time, so the long records reach code that the short
-    // ones don't. A record with no samples holds only its Crc16.
+    // whole 16-byte blocks, and `findBadRecords` computes the CRC of the remaining bytes in
+    // JavaScript. simdkit processes 1,024 bytes at a time, so the long records reach code that the
+    // short ones don't. A record with no samples holds only its Crc16.
     const anyFile = fc
       .record({
         samples: fc.oneof(fc.integer({ min: 0, max: 40 }), fc.integer({ min: 2040, max: 2100 })),
@@ -96,7 +96,11 @@ describe("badRecords", () => {
         const view = new DataView(bytes.buffer);
 
         for (let start = first; start < bytes.length; start += size) {
-          view.setUint16(start + size - 2, crc16(bytes.subarray(start, start + size - 2)), true);
+          view.setUint16(
+            start + size - 2,
+            computeCrc16(bytes.subarray(start, start + size - 2)),
+            true,
+          );
         }
 
         for (const bit of flips) {
@@ -108,12 +112,12 @@ describe("badRecords", () => {
         const expected = values
           .map((_, record) => first + record * size)
           .map((start) => ({
-            crc: crc16(bytes.subarray(start, start + size - 2)),
+            crc: computeCrc16(bytes.subarray(start, start + size - 2)),
             stored: view.getUint16(start + size - 2, true),
           }))
           .flatMap(({ crc, stored }, record) => (crc === stored ? [] : [record]));
 
-        expect(badRecords(bytes, headersOf(bytes))).toEqual(expected);
+        expect(findBadRecords(bytes, headersOf(bytes))).toEqual(expected);
       }),
     );
   });
@@ -121,7 +125,7 @@ describe("badRecords", () => {
   it("returns an empty list for a header-only file", () => {
     const bytes = file(plain({ records: "0" }), 0);
 
-    expect(badRecords(bytes, headersOf(bytes))).toEqual([]);
+    expect(findBadRecords(bytes, headersOf(bytes))).toEqual([]);
   });
 });
 
@@ -137,7 +141,7 @@ function littleEndian(...values: number[]): Uint8Array {
   return bytes;
 }
 
-describe("companionMatches", () => {
+describe("matchesCompanion", () => {
   const edf = signed([
     [1, 2, 0],
     [3, 4, 0],
@@ -145,7 +149,7 @@ describe("companionMatches", () => {
   const nightCrc = littleEndian(crc32(edf.subarray(0, 256)), crc32(edf.subarray(256)));
 
   it("matches a night file with its two CRC-32s, one over the first 256 bytes and one over the rest", () => {
-    expect(companionMatches(edf, nightCrc)).toBe(true);
+    expect(matchesCompanion(edf, nightCrc)).toBe(true);
   });
 
   it.each([
@@ -156,17 +160,17 @@ describe("companionMatches", () => {
 
     changed[offset] = (changed[offset] ?? 0) ^ 0x01;
 
-    expect(companionMatches(changed, nightCrc)).toBe(false);
+    expect(matchesCompanion(changed, nightCrc)).toBe(false);
   });
 
   it("matches a .crc that holds one CRC-32 of the whole file, as Identification.crc does", () => {
     const tgt = new TextEncoder().encode("#SRN 00000000000\n#PNA AirSense_11\n");
 
-    expect(companionMatches(tgt, littleEndian(crc32(tgt)))).toBe(true);
-    expect(companionMatches(tgt, littleEndian(crc32(tgt) ^ 1))).toBe(false);
+    expect(matchesCompanion(tgt, littleEndian(crc32(tgt)))).toBe(true);
+    expect(matchesCompanion(tgt, littleEndian(crc32(tgt) ^ 1))).toBe(false);
   });
 
   it.each([0, 3, 12])("returns false for a %i-byte .crc", (length) => {
-    expect(companionMatches(edf, new Uint8Array(length))).toBe(false);
+    expect(matchesCompanion(edf, new Uint8Array(length))).toBe(false);
   });
 });

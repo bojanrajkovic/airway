@@ -2,8 +2,8 @@
 import pg from "pg";
 import type { ResultColumn } from "@airway/contract/api/query";
 import {
-  calculationKind,
-  calculationLabel,
+  getCalculationKind,
+  formatCalculationLabel,
   CalculationOp,
   FilterCombination,
   granularityOf,
@@ -19,13 +19,13 @@ import {
   Granularity,
   homeZone,
   Membership,
-  metricUnit,
+  getMetricUnit,
   NullCheck,
   render,
   type Column,
   type Dataset,
 } from "@airway/contract/registry/define";
-import { displayUnit, toStored, type ColumnUnit } from "@airway/contract/registry/units";
+import { getDisplayUnit, toStored, type ColumnUnit } from "@airway/contract/registry/units";
 import type { Statement } from "../db/run.ts";
 
 /** Describes one column of a compiled statement's rows. */
@@ -36,9 +36,9 @@ export type OutputColumn = ResultColumn & {
 
 /** Adds the stored and display units to `described` when `column` is a metric that has a unit. */
 export function withUnits(column: Column, described: ResultColumn): OutputColumn {
-  const stored = metricUnit(column);
+  const stored = getMetricUnit(column);
 
-  return stored === undefined ? described : { ...described, stored, unit: displayUnit(stored) };
+  return stored === undefined ? described : { ...described, stored, unit: getDisplayUnit(stored) };
 }
 
 type Compiled = {
@@ -147,7 +147,7 @@ function buildPredicate(dataset: Dataset, filter: Filter, binder: Binder): strin
   }
 
   // A filter's number is in the display unit, and the table holds the stored unit.
-  const unit = metricUnit(column);
+  const unit = getMetricUnit(column);
   const toStoredValue = (value: number | string | boolean): number | string | boolean =>
     typeof value === "number" && unit !== undefined ? toStored(value, unit) : value;
   const { op, value } = filter;
@@ -246,8 +246,8 @@ function buildCalculationColumn(
 ): OutputColumn {
   const column: OutputColumn = {
     key: `c${index.toFixed(0)}`,
-    label: calculationLabel(calculation),
-    kind: calculationKind(dataset, calculation),
+    label: formatCalculationLabel(calculation),
+    kind: getCalculationKind(dataset, calculation),
   };
 
   if (calculation.op === CalculationOp.Count || calculation.op === CalculationOp.CountDistinct) {
@@ -317,17 +317,17 @@ function buildGroupedSql(query: Query, binder: Binder, bucket?: string): string 
 /** Returns the alias of the spec's calculation that an order or a having names. */
 function getCalculationAlias(
   spec: QuerySpec,
-  reference: Parameters<typeof calculationLabel>[0],
+  reference: Parameters<typeof formatCalculationLabel>[0],
 ): string {
-  const label = calculationLabel(reference);
+  const label = formatCalculationLabel(reference);
 
-  return `c${spec.calculations.findIndex((one) => calculationLabel(one) === label).toFixed(0)}`;
+  return `c${spec.calculations.findIndex((one) => formatCalculationLabel(one) === label).toFixed(0)}`;
 }
 
 /** Returns the condition that keeps the groups a having matches. */
 function buildHavingPredicate({ dataset, spec }: Query, having: Having, binder: Binder): string {
   const reference = { op: having.calculate_op, column: having.column };
-  const kind = calculationKind(dataset, reference);
+  const kind = getCalculationKind(dataset, reference);
   const unit =
     having.column === undefined
       ? undefined

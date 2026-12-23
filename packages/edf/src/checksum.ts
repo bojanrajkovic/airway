@@ -2,11 +2,11 @@
 // beside Identification.tgt and some night files.
 import { crc32 } from "node:zlib";
 import { plan } from "simdkit/plan";
-import { crc16 } from "./crc16.ts";
-import { FIXED_BYTES, isReadable, recordBytes, type EdfFileHeaders } from "./header.ts";
+import { computeCrc16 } from "./crc16.ts";
+import { FIXED_BYTES, isReadable, getRecordBytes, type EdfFileHeaders } from "./header.ts";
 
 // Returns x^power mod P, where P is the CRC's polynomial, x^16 + x^12 + x^5 + 1.
-function xPower(power: number): bigint {
+function computeXPower(power: number): bigint {
   let value = 1n;
 
   for (let i = 0; i < power; i += 1) {
@@ -24,19 +24,19 @@ const FOLD_BYTES = 16;
 const FOLD = plan()
   .loadRuns("u8", { every: "recordBytes", at: 0, count: "folded" }, { records: "records" })
   .per("folded")
-  .reduce({ state: { clmulFold: [xPower(192), xPower(128)] } });
+  .reduce({ state: { clmulFold: [computeXPower(192), computeXPower(128)] } });
 
 /**
  * Returns the 0-based numbers of the records whose Crc16 sample differs from the
  * CRC-16/CCITT-FALSE of the record's other bytes. Each record stores its Crc16 in its last 2
  * bytes, little-endian. Returns an empty list unless `checkFileSize` returned the `read` verdict.
  */
-export function badRecords(bytes: Uint8Array, headers: EdfFileHeaders): number[] {
+export function findBadRecords(bytes: Uint8Array, headers: EdfFileHeaders): number[] {
   if (!isReadable(headers)) {
     return [];
   }
 
-  const size = recordBytes(headers);
+  const size = getRecordBytes(headers);
   const { records } = headers.size;
   const first = headers.header.headerBytes;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -51,18 +51,18 @@ export function badRecords(bytes: Uint8Array, headers: EdfFileHeaders): number[]
   // The fold starts every CRC from 0, and the card's CRC starts from 0xFFFF. An XOR with a
   // constant converts one to the other. The constant is the CRC, started from 0, of two 0xFF
   // bytes followed by zeros up to the covered length.
-  const offset = crc16(new Uint8Array(covered).fill(0xff, 0, 2), 0);
+  const offset = computeCrc16(new Uint8Array(covered).fill(0xff, 0, 2), 0);
   const bad: number[] = [];
 
   for (let record = 0; record < records; record += 1) {
     const start = first + record * size;
     const end = start + covered;
-    const head = crc16(state.subarray(record * FOLD_BYTES, (record + 1) * FOLD_BYTES), 0);
-    // A record shorter than one block skips the fold, so `crc16` computes its whole CRC.
+    const head = computeCrc16(state.subarray(record * FOLD_BYTES, (record + 1) * FOLD_BYTES), 0);
+    // A record shorter than one block skips the fold, so `computeCrc16` computes its whole CRC.
     const crc =
       folded === 0
-        ? crc16(bytes.subarray(start, end))
-        : crc16(bytes.subarray(start + folded, end), head) ^ offset;
+        ? computeCrc16(bytes.subarray(start, end))
+        : computeCrc16(bytes.subarray(start + folded, end), head) ^ offset;
 
     if (crc !== view.getUint16(end, true)) {
       bad.push(record);
@@ -81,7 +81,7 @@ export function badRecords(bytes: Uint8Array, headers: EdfFileHeaders): number[]
  *
  * Returns false for a `.crc` of any other length.
  */
-export function companionMatches(bytes: Uint8Array, crc: Uint8Array): boolean {
+export function matchesCompanion(bytes: Uint8Array, crc: Uint8Array): boolean {
   const view = new DataView(crc.buffer, crc.byteOffset, crc.byteLength);
 
   return crc.length === 8

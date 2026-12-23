@@ -22,7 +22,7 @@ The night runs from the start of its first session or recording to the end of it
 
 ## Links
 
-The web app and the server both link to the viewer. They build the path, `/waveform/<night>/<from>/<to>`, with the contract's `waveformLink`, so every link has the same form: the night as a date, and the two times in UTC. MCP's [`open_waveform`](mcp.md#tools) returns such a link to an agent.
+The web app and the server both link to the viewer. They build the path, `/waveform/<night>/<from>/<to>`, with the contract's `buildWaveformLink`, so every link has the same form: the night as a date, and the two times in UTC. MCP's [`open_waveform`](mcp.md#tools) returns such a link to an agent.
 
 ## What the viewer requests
 

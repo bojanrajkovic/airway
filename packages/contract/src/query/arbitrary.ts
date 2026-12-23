@@ -14,8 +14,8 @@ import {
 } from "../registry/define.ts";
 import {
   breakdownsFor,
-  calculationKind,
-  calculationLabel,
+  getCalculationKind,
+  formatCalculationLabel,
   CalculationOp,
   columnsFor,
   FilterCombination,
@@ -81,7 +81,7 @@ const direction = fc.option(fc.constantFrom(...valuesOf(SortOrder)), {
 });
 
 /** Generates orders and havings that refer to the given calculations and breakdowns. */
-function references(
+function generateReferences(
   dataset: Dataset,
   calculations: readonly Calculation[],
   breakdowns: readonly string[],
@@ -102,7 +102,7 @@ function references(
       fc
         .tuple(
           fc.constantFrom(...valuesOf(Comparison)),
-          VALUES[calculationKind(dataset, { op, ...column })],
+          VALUES[getCalculationKind(dataset, { op, ...column })],
         )
         .map(([comparison, value]) => ({ calculate_op: op, ...column, op: comparison, value })),
     );
@@ -140,7 +140,7 @@ function specOf(dataset: Dataset): fc.Arbitrary<QuerySpecInput> {
       calculations: fc.uniqueArray(calculationOf(dataset), {
         minLength: 1,
         maxLength: LIMITS.calculations,
-        selector: calculationLabel,
+        selector: formatCalculationLabel,
       }),
       filters: fc.array(filter, { maxLength: LIMITS.filters }),
       filter_combination: fc.constantFrom(...valuesOf(FilterCombination)),
@@ -153,7 +153,7 @@ function specOf(dataset: Dataset): fc.Arbitrary<QuerySpecInput> {
   return clauses.chain((spec) =>
     fc
       .tuple(
-        references(
+        generateReferences(
           dataset,
           spec.calculations ?? [{ op: CalculationOp.Count }],
           spec.breakdowns ?? [],

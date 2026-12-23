@@ -1,10 +1,10 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { EdfFormatError, isReadable, readHeader, recordBytes } from "../src/header.ts";
+import { EdfFormatError, isReadable, readHeader, getRecordBytes } from "../src/header.ts";
 import * as native from "../src/signals.node.ts";
 import * as portable from "../src/signals.ts";
 import type { RecordRange } from "../src/layout.ts";
-import { signalView, type SignalView } from "../src/signals.ts";
+import { createSignalView, type SignalView } from "../src/signals.ts";
 import { readable } from "./readable.ts";
 import { crc16, flow, plain, withSamples, type HeaderFields, type SignalFields } from "./bytes.ts";
 
@@ -80,7 +80,7 @@ describe.each([
       Array.from({ length: 6 }, (_, n) => record(n + 1)),
     );
     const file = readable(bytes);
-    const offset = (n: number): number => file.header.headerBytes + n * recordBytes(file);
+    const offset = (n: number): number => file.header.headerBytes + n * getRecordBytes(file);
     const labels = ["Flow.40ms", "Leak.2s"] as const;
 
     expect(readRecords(bytes.subarray(offset(3), offset(5)), file, labels)).toEqual(
@@ -151,7 +151,7 @@ describe.each([
   });
 });
 
-describe("signalView", () => {
+describe("createSignalView", () => {
   // Pressure's digital range is 0 to 2000, so the generated values include some outside it.
   const press: SignalFields = {
     label: "Press.40ms",
@@ -194,7 +194,7 @@ describe("signalView", () => {
 
     return {
       decoded: portable.readRecords(body, file, ["Press.40ms"])["Press.40ms"],
-      view: signalView(body, file, "Press.40ms"),
+      view: createSignalView(body, file, "Press.40ms"),
     };
   }
 
@@ -234,7 +234,7 @@ describe("signalView", () => {
     });
     const bytes = withSamples(inverted, [[0, 500, 0]]);
     const file = readable(bytes);
-    const view = signalView(bytes.subarray(file.header.headerBytes), file, "Press.40ms");
+    const view = createSignalView(bytes.subarray(file.header.headerBytes), file, "Press.40ms");
 
     expect(view.extents(0, 2, 2)).toEqual({
       min: [expect.closeTo(30, 10)],
@@ -246,9 +246,9 @@ describe("signalView", () => {
     const bytes = withSamples(fields(1), [record(1)]);
     const file = readable(bytes);
 
-    expect(() => signalView(bytes.subarray(file.header.headerBytes), file, "Press.40ms")).toThrow(
-      new EdfFormatError({ kind: "missing_signal", label: "Press.40ms" }),
-    );
+    expect(() =>
+      createSignalView(bytes.subarray(file.header.headerBytes), file, "Press.40ms"),
+    ).toThrow(new EdfFormatError({ kind: "missing_signal", label: "Press.40ms" }));
   });
 });
 

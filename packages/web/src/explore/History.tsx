@@ -1,5 +1,5 @@
 import type { HistoryEntryView } from "@airway/contract/api/procedures";
-import { authorLabel } from "@airway/contract/author";
+import { formatAuthorLabel } from "@airway/contract/author";
 import { ShortLinkKind } from "@airway/contract/notes/values";
 import { formatCell, formatNumber } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
@@ -61,7 +61,7 @@ export function History({
           <GridListItem id={entry.id} textValue={summaryOf(entry, zone)}>
             <span className={styles.top}>
               <span>
-                <span className={styles.who}>{authorLabel(entry.author)}</span>{" "}
+                <span className={styles.who}>{formatAuthorLabel(entry.author)}</span>{" "}
                 <span className={styles.meta}>{formatCell(entry.ranAt, undefined, zone)}</span>
               </span>
               <span className={styles.kind}>

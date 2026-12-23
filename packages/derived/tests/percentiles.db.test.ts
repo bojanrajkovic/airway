@@ -1,7 +1,7 @@
 import { test, withClient } from "@airway/testing/postgres";
 import { expect } from "vitest";
 import { z } from "zod";
-import { derivedTables } from "../src/ddl.ts";
+import { buildDerivedTables } from "../src/ddl.ts";
 import {
   rebuildAllPercentiles,
   rebuildPercentilesPart,
@@ -34,7 +34,7 @@ insert into derived.samples (night, segment, session, ts, leak)
 values ${leaks.map((leak, i) => `('${date}', 1, 1, '${date}T02:00Z'::timestamptz + interval '${(2 * i).toString()} seconds', ${leak.toString()})`).join(", ")};`;
 
 // The tests in this file share one database, so each test drops and recreates the `derived` schema.
-const FRESH = `drop schema if exists derived cascade; ${derivedTables("derived")}`;
+const FRESH = `drop schema if exists derived cascade; ${buildDerivedTables("derived")}`;
 
 // The week of Monday 2030-01-28 ends in February, so it includes both nights.
 test("stores the P50 and P95 that percentile_cont computes for each week and month", async ({

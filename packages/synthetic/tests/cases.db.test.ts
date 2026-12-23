@@ -3,7 +3,7 @@ import { expect } from "vitest";
 import { z } from "zod";
 import { test } from "@airway/testing/postgres";
 import { loadDerived } from "../src/load.ts";
-import { syntheticNights } from "../src/model.ts";
+import { generateSyntheticNights } from "../src/model.ts";
 import { Patient } from "../src/patients.ts";
 import { synthesize } from "../src/synthesize.ts";
 
@@ -15,7 +15,7 @@ test(
   // Building and loading every case takes a few seconds, and Vitest's default timeout is 5 s.
   { timeout: 30_000 },
   async ({ databaseUrl }) => {
-    const model = syntheticNights({ seed: 7, nights: 0, cases: "all" });
+    const model = generateSyntheticNights({ seed: 7, nights: 0, cases: "all" });
     const { rows } = synthesize(model.nights, model.zone, {
       patient: Patient.Child,
       arrivedAt,

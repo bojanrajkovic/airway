@@ -1,5 +1,5 @@
 import type { Note } from "@airway/contract/api/procedures";
-import { authorLabel } from "@airway/contract/author";
+import { formatAuthorLabel } from "@airway/contract/author";
 import { valuesOf } from "@airway/contract/enum";
 import { NoteCategory } from "@airway/contract/notes/values";
 import { createLink, Link } from "@tanstack/react-router";
@@ -66,7 +66,7 @@ export function NotesView({
                 <span className={styles.date}>{formatNoteDate(note)}</span>
                 <span className={styles.tag}>{note.category}</span>
                 <span className={styles.author}>
-                  {authorLabel({
+                  {formatAuthorLabel({
                     email: note.authorEmail,
                     name: note.authorName,
                     channel: note.authorChannel,

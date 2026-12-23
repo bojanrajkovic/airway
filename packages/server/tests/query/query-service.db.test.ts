@@ -4,7 +4,7 @@ import { querySpec, type QuerySpec } from "@airway/contract/query/spec";
 import { DERIVED_VERSION } from "@airway/derived/ddl";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import { loadDerived } from "@airway/synthetic/load";
-import { syntheticNights } from "@airway/synthetic/model";
+import { generateSyntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
@@ -21,7 +21,7 @@ const { spans } = inMemoryTelemetry();
 const ZONE = "America/New_York";
 const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
 const START = Temporal.PlainDate.from("2030-01-31");
-const { nights } = syntheticNights({
+const { nights } = generateSyntheticNights({
   seed: 11,
   nights: 3,
   start: START,

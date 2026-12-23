@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { settingsChanges } from "../src/settings.ts";
+import { findSettingsChanges } from "../src/settings.ts";
 import type { StrDay } from "../src/str.ts";
 
 const date = (day: number): Temporal.PlainDate =>
@@ -17,7 +17,7 @@ const used = (day: number, settings: Partial<typeof BASE> = {}): StrDay => ({
 });
 const unused = (day: number): StrDay => ({ day: date(day), used: false });
 
-describe("settingsChanges", () => {
+describe("findSettingsChanges", () => {
   it("returns one row for each setting that changed", () => {
     const days = [
       used(0),
@@ -25,7 +25,7 @@ describe("settingsChanges", () => {
       used(2, { max_pressure: 14, ramp_time: 5 }),
     ];
 
-    expect(settingsChanges(days, date(0))).toEqual([
+    expect(findSettingsChanges(days, date(0))).toEqual([
       { night: date(1), setting: "max_pressure", old_value: 12, new_value: 14 },
       { night: date(2), setting: "ramp_time", old_value: 20, new_value: 5 },
     ]);
@@ -34,7 +34,7 @@ describe("settingsChanges", () => {
   it("skips unused days and compares a used day with the used day before it", () => {
     const days = [used(0), unused(1), unused(2), used(3, { min_pressure: 7 })];
 
-    expect(settingsChanges(days, date(0))).toEqual([
+    expect(findSettingsChanges(days, date(0))).toEqual([
       { night: date(3), setting: "min_pressure", old_value: 6, new_value: 7 },
     ]);
   });
@@ -42,7 +42,7 @@ describe("settingsChanges", () => {
   it("compares the first day on or after `from` with the used day before it", () => {
     const days = [used(0), used(1, { epr_level: 3 }), used(2, { epr_level: 3 })];
 
-    expect(settingsChanges(days, date(1))).toEqual([
+    expect(findSettingsChanges(days, date(1))).toEqual([
       { night: date(1), setting: "epr_level", old_value: 2, new_value: 3 },
     ]);
   });
@@ -50,17 +50,17 @@ describe("settingsChanges", () => {
   it("leaves out changes made before `from`", () => {
     const days = [used(0), used(1, { epr_level: 3 }), used(2, { epr_level: 3 })];
 
-    expect(settingsChanges(days, date(2))).toEqual([]);
+    expect(findSettingsChanges(days, date(2))).toEqual([]);
   });
 
   it("returns an empty list when only one day is used", () => {
-    expect(settingsChanges([unused(0), used(1, { max_pressure: 20 })], date(0))).toEqual([]);
+    expect(findSettingsChanges([unused(0), used(1, { max_pressure: 20 })], date(0))).toEqual([]);
   });
 
   it("reports a setting that became null as a change", () => {
     const days = [used(0), { ...used(1), settings: { ...BASE, ramp_time: null } }];
 
-    expect(settingsChanges(days, date(0))).toEqual([
+    expect(findSettingsChanges(days, date(0))).toEqual([
       { night: date(1), setting: "ramp_time", old_value: 20, new_value: null },
     ]);
   });

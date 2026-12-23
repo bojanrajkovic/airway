@@ -1,7 +1,7 @@
-import { AIRSENSE, step, type DataLabel } from "@airway/edf/airsense";
+import { AIRSENSE, getStep, type DataLabel } from "@airway/edf/airsense";
 import type { EdfSignalHeader } from "@airway/edf/header";
 import { valuesOf } from "../enum.ts";
-import { decimalsForStep, type ColumnUnit } from "./units.ts";
+import { getDecimalsForStep, type ColumnUnit } from "./units.ts";
 
 /** Stands for the home time zone in a column's SQL. `render` turns it into a bound parameter. */
 export const homeZone: unique symbol = Symbol("homeZone");
@@ -149,7 +149,7 @@ export function signal<K extends SignalFile, const N extends string>(
     description,
     role: "metric",
     kind: "number",
-    unit: { unit: header.unit, decimals: decimalsForStep(step(header)) },
+    unit: { unit: header.unit, decimals: getDecimalsForStep(getStep(header)) },
     recorded: { file, label },
   };
 }
@@ -173,7 +173,7 @@ export function metric(
 }
 
 /** Returns the unit that a metric column is stored in, or undefined for a time or dimension column. */
-export const metricUnit = (column: Column): ColumnUnit | undefined =>
+export const getMetricUnit = (column: Column): ColumnUnit | undefined =>
   column.role === "metric" ? column.unit : undefined;
 
 export function dimension(

@@ -1,4 +1,4 @@
-import { signalView } from "@airway/edf/signals";
+import { createSignalView } from "@airway/edf/signals";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { downsample, type Buckets, type Run } from "../../src/waveform/downsample.ts";
@@ -32,7 +32,7 @@ function file(values: number[]): Run {
     view.setInt16(2 * i, Number.isNaN(value) ? MISSING : value, true);
   });
 
-  const samples = signalView(bytes, { signals: [SIGNAL] }, "Flow.40ms");
+  const samples = createSignalView(bytes, { signals: [SIGNAL] }, "Flow.40ms");
 
   return { start: START, step: STEP, samples };
 }

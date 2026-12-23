@@ -4,7 +4,7 @@ import { test, withClient } from "@airway/testing/postgres";
 import pg from "pg";
 import { expect } from "vitest";
 import { z } from "zod";
-import { derivedIndexes, derivedKeys, derivedTables } from "../src/ddl.ts";
+import { buildDerivedIndexes, buildDerivedKeys, buildDerivedTables } from "../src/ddl.ts";
 
 const NIGHT_TABLES = ["files", "sessions", "segments", "events", "samples", "breaths"] as const;
 const Tables = z.array(z.object({ name: z.string(), persistence: z.string() }));
@@ -47,9 +47,9 @@ values ('${night}', 1, 1, '${night}T02:00Z', 3.2, 0.3, 0.25);`;
 // The file's tests share one database, so each test that uses `derived` recreates the schema.
 const freshDerived =
   "drop schema if exists derived cascade;" +
-  derivedTables("derived") +
-  derivedIndexes("derived") +
-  derivedKeys("derived");
+  buildDerivedTables("derived") +
+  buildDerivedIndexes("derived") +
+  buildDerivedKeys("derived");
 
 const countsByNight = NIGHT_TABLES.map(
   (table) =>
@@ -59,7 +59,9 @@ const countsByNight = NIGHT_TABLES.map(
 test("creates every table in derived_next as a logged table", async ({ databaseUrl }) => {
   const tables = await withClient(databaseUrl, async (client) => {
     await client.query(
-      derivedTables("derived_next") + derivedIndexes("derived_next") + derivedKeys("derived_next"),
+      buildDerivedTables("derived_next") +
+        buildDerivedIndexes("derived_next") +
+        buildDerivedKeys("derived_next"),
     );
     const result = await client.query(
       `select relname as name, relpersistence as persistence from pg_class

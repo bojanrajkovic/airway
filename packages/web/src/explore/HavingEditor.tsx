@@ -1,7 +1,7 @@
 import { valuesOf } from "@airway/contract/enum";
 import {
-  calculationKind,
-  calculationLabel,
+  getCalculationKind,
+  formatCalculationLabel,
   type Calculation,
   type QuerySpec,
 } from "@airway/contract/query/spec";
@@ -45,20 +45,20 @@ export function HavingEditor({
   const [label, setLabel] = useState(
     current === undefined
       ? null
-      : calculationLabel({ op: current.calculate_op, column: current.column }),
+      : formatCalculationLabel({ op: current.calculate_op, column: current.column }),
   );
   const [op, setOp] = useState(current?.op ?? Comparison.GreaterThan);
   const [value, setValue] = useState<number | string | null>(current?.value ?? null);
   const dataset = datasetOf(spec);
   const calculation =
-    spec.calculations.find((one) => calculationLabel(one) === label) ?? spec.calculations[0];
+    spec.calculations.find((one) => formatCalculationLabel(one) === label) ?? spec.calculations[0];
 
   const edit = (
     target: Calculation,
     nextOp: Comparison,
     nextValue: number | string | null,
   ): void => {
-    setLabel(calculationLabel(target));
+    setLabel(formatCalculationLabel(target));
     setOp(nextOp);
     setValue(nextValue);
 
@@ -83,7 +83,7 @@ export function HavingEditor({
 
   // The contract accepts any number for a count, so a count's field accepts decimals too.
   const fieldOf = (one: Calculation): Pick<ValueFieldProps, "kind" | "unit"> => {
-    const kind = calculationKind(dataset, one);
+    const kind = getCalculationKind(dataset, one);
 
     return { kind: kind === "integer" ? "number" : kind, unit: getCalculationUnit(spec, one) };
   };
@@ -95,7 +95,7 @@ export function HavingEditor({
       <Select
         label="Calculation"
         onChange={(key) => {
-          const next = spec.calculations.find((one) => calculationLabel(one) === key);
+          const next = spec.calculations.find((one) => formatCalculationLabel(one) === key);
 
           if (next !== undefined) {
             const { kind, unit } = fieldOf(next);
@@ -103,9 +103,9 @@ export function HavingEditor({
             edit(next, op, kind === field.kind && unit === field.unit ? value : null);
           }
         }}
-        value={calculationLabel(calculation)}
+        value={formatCalculationLabel(calculation)}
       >
-        {spec.calculations.map(calculationLabel).map((one) => (
+        {spec.calculations.map(formatCalculationLabel).map((one) => (
           <SelectItem id={one} key={one}>
             {one}
           </SelectItem>

@@ -1,8 +1,8 @@
-import { syntheticNights } from "@airway/synthetic/model";
+import { generateSyntheticNights } from "@airway/synthetic/model";
 import { expect, test } from "./fixtures.ts";
 import { syntheticOptions } from "./server.ts";
 
-const { nights } = syntheticNights(syntheticOptions());
+const { nights } = generateSyntheticNights(syntheticOptions());
 const seconds = (from: Temporal.Instant, to: Temporal.Instant): number =>
   from.until(to).total("seconds");
 const link = (night: Temporal.PlainDate, from: Temporal.Instant, to: Temporal.Instant): string =>

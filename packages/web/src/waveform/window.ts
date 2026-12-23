@@ -3,14 +3,14 @@ import type { WaveformEvent } from "@airway/contract/api/waveform";
 import { toInstant } from "@airway/contract/clock";
 import { FileKind } from "@airway/contract/derived/values";
 import {
-  decimalsForStep,
-  displayUnit,
+  getDecimalsForStep,
+  getDisplayUnit,
   toDisplay,
   type ColumnUnit,
 } from "@airway/contract/registry/units";
-import { AIRSENSE, step } from "@airway/edf/airsense";
+import { AIRSENSE, getStep } from "@airway/edf/airsense";
 import type { EdfFileHeaders, EdfSignalHeader } from "@airway/edf/header";
-import { signalView } from "@airway/edf/signals";
+import { createSignalView } from "@airway/edf/signals";
 import { downsample, type Buckets, type Run, type SampleClock } from "./downsample.ts";
 import { eventsIn } from "./events.ts";
 import {
@@ -43,14 +43,14 @@ const SOURCES: readonly Source[] = [
 
 const getStoredUnit = (header: EdfSignalHeader): ColumnUnit => ({
   unit: header.unit,
-  decimals: decimalsForStep(step(header)),
+  decimals: getDecimalsForStep(getStep(header)),
 });
 
 function seriesOf(signal: WaveformSignal): WaveformSeries {
   const header = SOURCES.find((one) => one.signal === signal)?.header;
 
   return {
-    unit: header === undefined ? "" : displayUnit(getStoredUnit(header)).unit,
+    unit: header === undefined ? "" : getDisplayUnit(getStoredUnit(header)).unit,
     pieces: [],
   };
 }
@@ -102,7 +102,7 @@ export function buildSignalRuns(
   zone: string,
 ): SignalRun[] {
   return SOURCES.filter((one) => one.kind === kind).flatMap(({ signal, header }): SignalRun[] => {
-    const samples = signalView(records, file, header.label);
+    const samples = createSignalView(records, file, header.label);
     const clock = clockOf(file, header.label, zone);
 
     return clock === undefined

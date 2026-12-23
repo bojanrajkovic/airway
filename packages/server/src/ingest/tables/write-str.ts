@@ -2,7 +2,7 @@
 // device, and those files' `files` rows.
 import type pg from "pg";
 import type { DerivedSchema } from "@airway/derived/ddl";
-import { settingsChanges } from "@airway/derived/settings";
+import { findSettingsChanges } from "@airway/derived/settings";
 import type { UsedStrDay } from "@airway/derived/str";
 import { FileChecksum, FileKind } from "@airway/contract/derived/values";
 import {
@@ -69,7 +69,7 @@ export class StrWriter {
       first === undefined
         ? []
         : str.days.filter(({ day }) => Temporal.PlainDate.compare(day, first) >= 0);
-    const changes = first === undefined ? [] : settingsChanges(str.days, first);
+    const changes = first === undefined ? [] : findSettingsChanges(str.days, first);
     const rootFiles = files.filter(({ night }) => night === null);
     const getChecksum = ({ kind }: ReadyFile): FileChecksum =>
       kind === FileKind.Identification ? identification.check : FileChecksum.Unchecked;

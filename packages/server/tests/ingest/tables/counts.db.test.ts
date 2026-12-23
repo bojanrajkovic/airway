@@ -2,7 +2,7 @@ import pg from "pg";
 import { expect, onTestFinished } from "vitest";
 import { AhiOutcome, FileChecksum } from "@airway/contract/derived/values";
 import type { DerivedRows } from "@airway/derived/rows";
-import { edgeCaseNames } from "@airway/synthetic/cases";
+import { listEdgeCaseNames } from "@airway/synthetic/cases";
 import { test } from "@airway/testing/postgres";
 import { countDerived } from "../../../src/ingest/tables/counts.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
@@ -45,7 +45,7 @@ test(
     onTestFinished(async () => {
       await pool.end();
     });
-    const { files, rows } = synthesizedNights(edgeCaseNames("all"), 2);
+    const { files, rows } = synthesizedNights(listEdgeCaseNames("all"), 2);
     const { core, startThreads } = await folderImport(files);
     await new IngestModule(core, pool, startThreads).rebuilder.run({
       allowDroppedNights: false,

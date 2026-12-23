@@ -1,9 +1,9 @@
 import pg from "pg";
 import { expect } from "vitest";
 import { z } from "zod";
-import { derivedTables } from "@airway/derived/ddl";
+import { buildDerivedTables } from "@airway/derived/ddl";
 import { test } from "@airway/testing/postgres";
-import { syntheticNights } from "../src/model.ts";
+import { generateSyntheticNights } from "../src/model.ts";
 import { Patient } from "../src/patients.ts";
 import { synthesize } from "../src/synthesize.ts";
 
@@ -18,7 +18,7 @@ const columnsOf = (row: object): string[] =>
 // COPY sets a column that rows.ts leaves out to null without an error, so this test compares
 // rows.ts's columns with ddl.ts's.
 test("builds rows with exactly the columns of each derived table", async ({ databaseUrl }) => {
-  const [first, second] = syntheticNights({ seed: 7, nights: 2 }).nights;
+  const [first, second] = generateSyntheticNights({ seed: 7, nights: 2 }).nights;
 
   if (first === undefined || second === undefined) {
     throw new Error("expected two nights");
@@ -36,7 +36,7 @@ test("builds rows with exactly the columns of each derived table", async ({ data
 
   const tables = await (async () => {
     try {
-      await client.query(derivedTables("derived"));
+      await client.query(buildDerivedTables("derived"));
       const result = await client.query(
         `select table_name as table, column_name as column from information_schema.columns
          where table_schema = 'derived'`,

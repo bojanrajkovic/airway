@@ -1,12 +1,12 @@
 import { DATASETS } from "@airway/contract/registry/datasets";
-import { metricUnit, operationsFor, type Column } from "@airway/contract/registry/define";
-import { displayUnit } from "@airway/contract/registry/units";
+import { getMetricUnit, operationsFor, type Column } from "@airway/contract/registry/define";
+import { getDisplayUnit } from "@airway/contract/registry/units";
 import { z } from "zod";
 import type { Imported } from "../../query/imported-data-service.ts";
 import { defineTool, INTERNAL_ERROR } from "../tool.ts";
 
 function describeColumn(column: Column): Record<string, unknown> {
-  const stored = metricUnit(column);
+  const stored = getMetricUnit(column);
 
   return {
     name: column.name,
@@ -14,7 +14,7 @@ function describeColumn(column: Column): Record<string, unknown> {
     role: column.role,
     ...(stored === undefined
       ? {}
-      : { stored_unit: stored.unit, display_unit: displayUnit(stored).unit }),
+      : { stored_unit: stored.unit, display_unit: getDisplayUnit(stored).unit }),
     ...(column.kind === "enum" ? { values: column.values } : {}),
     description: column.description,
   };

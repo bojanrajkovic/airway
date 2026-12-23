@@ -1,5 +1,5 @@
 import { spec } from "@airway/contract/query/arbitrary";
-import { canonicalJson } from "@airway/contract/query/canonical";
+import { toCanonicalJson } from "@airway/contract/query/canonical";
 import { toExploreUrl } from "@airway/contract/query/link";
 import { defaultParseSearch } from "@tanstack/react-router";
 import * as fc from "fast-check";
@@ -16,7 +16,7 @@ describe("stringifySearch and parseSearch", () => {
         // Skip a generated spec when its link would be longer than LINK_LIMIT.
         fc.pre(built.kind === "built");
 
-        const q = canonicalJson(generated);
+        const q = toCanonicalJson(generated);
         const search = stringifySearch({ q });
 
         expect(built).toEqual({ kind: "built", url: `/explore${search}` });
@@ -52,7 +52,7 @@ describe("readExploreQuery", () => {
     const read = readExploreQuery(EVENTS);
 
     expect(read.kind).toBe("spec");
-    expect(read.kind === "spec" && canonicalJson(read.spec)).toBe(EVENTS);
+    expect(read.kind === "spec" && toCanonicalJson(read.spec)).toBe(EVENTS);
   });
 
   it("returns the raw text and the issues of a q it can't read", () => {

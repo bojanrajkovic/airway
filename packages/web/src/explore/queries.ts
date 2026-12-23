@@ -1,7 +1,7 @@
 import type { QueryResult } from "@airway/contract/api/query";
 import type { RunLinks } from "@airway/contract/api/procedures";
 import type { SqlResult } from "@airway/contract/api/sql";
-import { canonicalJson } from "@airway/contract/query/canonical";
+import { toCanonicalJson } from "@airway/contract/query/canonical";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { infiniteQueryOptions, queryOptions, type UseQueryOptions } from "@tanstack/react-query";
 import { getHttpStatus } from "../api/errors.ts";
@@ -38,7 +38,7 @@ export function buildRunOptions(
   spec: QuerySpec,
 ): UseQueryOptions<RunResult, Error, RunResult, RunKey> {
   return queryOptions<RunResult, Error, RunResult, RunKey>({
-    queryKey: ["query.run", canonicalJson(spec)],
+    queryKey: ["query.run", toCanonicalJson(spec)],
     queryFn: async ({ signal }) => {
       const result = await api.client.query.run.mutate(spec, { signal });
       // The run added a history row, so the History tab loads its list again.
@@ -72,7 +72,7 @@ export function buildAllGroupsOptions(
   const total = toAllGroupsSpec(spec);
 
   return queryOptions<QueryResult, Error, QueryResult, RunKey>({
-    queryKey: ["query.tile", canonicalJson(total)],
+    queryKey: ["query.tile", toCanonicalJson(total)],
     queryFn: async ({ signal }) => await api.client.query.tile.query(total, { signal }),
     enabled: spec.breakdowns.length > 0,
     ...ONCE,

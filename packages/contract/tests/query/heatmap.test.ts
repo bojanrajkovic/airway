@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EventSource, EventType } from "../../src/derived/values.ts";
-import { AHI_EVENT_TYPES, heatmapSpec, type HeatmapEvents } from "../../src/query/heatmap.ts";
+import { AHI_EVENT_TYPES, buildHeatmapSpec, type HeatmapEvents } from "../../src/query/heatmap.ts";
 import { parseSpec } from "../../src/query/spec.ts";
 
 const RANGE = {
@@ -9,9 +9,9 @@ const RANGE = {
 };
 const EVERY: HeatmapEvents[] = ["all", ...AHI_EVENT_TYPES];
 
-describe("heatmapSpec", () => {
+describe("buildHeatmapSpec", () => {
   it.for(EVERY)("counts only the machine's events for %s", (events) => {
-    expect(heatmapSpec(events, RANGE).filters).toContainEqual({
+    expect(buildHeatmapSpec(events, RANGE).filters).toContainEqual({
       column: "source",
       op: "=",
       value: EventSource.Resmed,
@@ -19,13 +19,13 @@ describe("heatmapSpec", () => {
   });
 
   it.for(EVERY)("returns a spec that parseSpec accepts for %s", (events) => {
-    const spec = heatmapSpec(events, RANGE);
+    const spec = buildHeatmapSpec(events, RANGE);
 
     expect(parseSpec(spec)).toEqual({ kind: "parsed", spec });
   });
 
   it('counts the four AHI event types for "all"', () => {
-    expect(heatmapSpec("all", RANGE).filters).toContainEqual({
+    expect(buildHeatmapSpec("all", RANGE).filters).toContainEqual({
       column: "type",
       op: "in",
       value: [
@@ -38,7 +38,7 @@ describe("heatmapSpec", () => {
   });
 
   it("counts only the event type it's given", () => {
-    expect(heatmapSpec(EventType.Hypopnea, RANGE).filters).toContainEqual({
+    expect(buildHeatmapSpec(EventType.Hypopnea, RANGE).filters).toContainEqual({
       column: "type",
       op: "=",
       value: EventType.Hypopnea,
@@ -46,7 +46,7 @@ describe("heatmapSpec", () => {
   });
 
   it("counts events per night and hour of night over the range", () => {
-    const spec = heatmapSpec("all", RANGE);
+    const spec = buildHeatmapSpec("all", RANGE);
 
     expect(spec).toMatchObject({
       dataset: "events",

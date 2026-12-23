@@ -2,7 +2,7 @@ import type pg from "pg";
 import { expect } from "vitest";
 import { z } from "zod";
 import { EdgeCaseName } from "@airway/synthetic/cases";
-import { derivedIndexes, derivedKeys, derivedTables } from "@airway/derived/ddl";
+import { buildDerivedIndexes, buildDerivedKeys, buildDerivedTables } from "@airway/derived/ddl";
 import { test, withClient } from "@airway/testing/postgres";
 import type { NightFiles } from "../../../src/ingest/night/segments.ts";
 import { writeNight } from "../../../src/ingest/tables/write.ts";
@@ -15,7 +15,7 @@ import {
 } from "../../support/cpap-folder.ts";
 
 // The tests in this file share one database, so each test drops and recreates the `derived` schema.
-const FRESH = `drop schema if exists derived cascade; ${derivedTables("derived")} ${derivedIndexes("derived")} ${derivedKeys("derived")}`;
+const FRESH = `drop schema if exists derived cascade; ${buildDerivedTables("derived")} ${buildDerivedIndexes("derived")} ${buildDerivedKeys("derived")}`;
 
 const synthetic = synthesizedNights(
   [EdgeCaseName.DamagedFiles, EdgeCaseName.SplitFiles, EdgeCaseName.ManyPeriods],

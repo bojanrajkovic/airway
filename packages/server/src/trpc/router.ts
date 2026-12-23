@@ -1,4 +1,4 @@
-import { authorLabel } from "@airway/contract/author";
+import { formatAuthorLabel } from "@airway/contract/author";
 import { procedure, router } from "./init.ts";
 import { statusRouter } from "./routers/app.ts";
 import { findingsRouter } from "./routers/findings.ts";
@@ -12,7 +12,7 @@ import { waveformRouter } from "./routers/waveform.ts";
 
 export const appRouter = router({
   /** Answers with the caller's label, so a client can check the API and auth end to end. */
-  ping: procedure.query(({ ctx }) => ({ author: authorLabel(ctx.author) })),
+  ping: procedure.query(({ ctx }) => ({ author: formatAuthorLabel(ctx.author) })),
   query: queryRouter,
   sql: sqlRouter,
   links: linksRouter,

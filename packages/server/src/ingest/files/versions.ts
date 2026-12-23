@@ -1,6 +1,6 @@
 import { FileKind } from "@airway/contract/derived/values";
 import type { FileRow } from "@airway/derived/rows";
-import { recordBytes, type EdfFileHeaders } from "@airway/edf/header";
+import { getRecordBytes, type EdfFileHeaders } from "@airway/edf/header";
 import {
   ATTR_AIRWAY_FILES_READY,
   ATTR_AIRWAY_FILES_REJECTED,
@@ -388,7 +388,7 @@ function logRejection(
       ? {
           declaredRecords: header.file.header.declaredRecords,
           recordsOnDisk: Math.floor(
-            (file.size - header.file.header.headerBytes) / recordBytes(header.file),
+            (file.size - header.file.header.headerBytes) / getRecordBytes(header.file),
           ),
         }
       : {};

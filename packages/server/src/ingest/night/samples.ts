@@ -1,8 +1,8 @@
 // Reads each night's PLD files into columns for the samples table.
 import { toInstant } from "@airway/contract/clock";
 import { PLD_SAMPLE_COLUMNS } from "@airway/contract/registry/signals";
-import { decimalsForStep } from "@airway/contract/registry/units";
-import { AIRSENSE, PLD_SAMPLE_SECONDS, step, type DataLabel } from "@airway/edf/airsense";
+import { getDecimalsForStep } from "@airway/contract/registry/units";
+import { AIRSENSE, PLD_SAMPLE_SECONDS, getStep, type DataLabel } from "@airway/edf/airsense";
 import type { EdfSignalFile } from "@airway/edf/file";
 import {
   ATTR_AIRWAY_INGEST_FILES,
@@ -51,7 +51,7 @@ export function toSamples(
   const roundSignal = (label: PldLabel): Float64Array => {
     const values = file.samples[label];
     const header = headers.get(label);
-    const decimals = header === undefined ? 0 : decimalsForStep(step(header));
+    const decimals = header === undefined ? 0 : getDecimalsForStep(getStep(header));
 
     return roundAll(values, decimals, values);
   };

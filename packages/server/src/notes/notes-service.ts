@@ -2,7 +2,7 @@
 // checks on a note.
 import type { Note } from "@airway/contract/api/procedures";
 import type { Author } from "@airway/contract/author";
-import { nightOpens } from "@airway/contract/clock";
+import { getNightStart } from "@airway/contract/clock";
 import type { AddNote, ListNotes, UpdateNote } from "@airway/contract/notes/inputs";
 import { DatePrecision, NoteCategory } from "@airway/contract/notes/values";
 import { and, desc, eq, isNull, lte, sql, type SQL } from "drizzle-orm";
@@ -68,8 +68,8 @@ export function validateNote(
     return { kind: "ok" };
   }
 
-  const opens = nightOpens(firstNight, zone);
-  const closes = nightOpens((lastNight ?? firstNight).add({ days: 1 }), zone);
+  const opens = getNightStart(firstNight, zone);
+  const closes = getNightStart((lastNight ?? firstNight).add({ days: 1 }), zone);
   const inside =
     Temporal.Instant.compare(startsAt, opens) >= 0 && Temporal.Instant.compare(endsAt, closes) <= 0;
 

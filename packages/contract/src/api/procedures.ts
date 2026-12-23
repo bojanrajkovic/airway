@@ -26,7 +26,7 @@ const cell = z.union([
 const DATE_STEPS: readonly Granularity[] = [Granularity.Night, Granularity.Week, Granularity.Month];
 
 /** Returns whether `bucket` has the type that the spec's series uses for a bucket's start. */
-function bucketFits({
+function doesBucketFit({
   spec,
   bucket,
 }: {
@@ -66,7 +66,7 @@ export const BucketSelection = z
     path: ["breakdowns"],
     error: "expected one value for each of the query's breakdowns",
   })
-  .refine(bucketFits, {
+  .refine(doesBucketFit, {
     path: ["bucket"],
     error:
       "expected an instant for a step shorter than a night, a date for night, week, or month, and no bucket for a query with no granularity",

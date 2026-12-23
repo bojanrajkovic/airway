@@ -1,7 +1,7 @@
 // Runs builder queries. docs/query.md (Running a query) describes the steps.
 import type { BucketRows, BucketSelection } from "@airway/contract/api/procedures";
 import { WEB_ROW_LIMIT, type QueryResult } from "@airway/contract/api/query";
-import { nightCount, type QuerySpec } from "@airway/contract/query/spec";
+import { countNights, type QuerySpec } from "@airway/contract/query/spec";
 import {
   ATTR_AIRWAY_DERIVED_VERSION,
   ATTR_AIRWAY_QUERY_BREAKDOWNS,
@@ -68,7 +68,7 @@ export class QueryService {
 
     span.setAttributes({
       [ATTR_AIRWAY_QUERY_DATASET]: spec.dataset,
-      [ATTR_AIRWAY_QUERY_NIGHTS]: nightCount(spec.nights),
+      [ATTR_AIRWAY_QUERY_NIGHTS]: countNights(spec.nights),
       [ATTR_AIRWAY_QUERY_FILTERS]: spec.filters.length,
       [ATTR_AIRWAY_QUERY_BREAKDOWNS]: spec.breakdowns.length,
       [ATTR_AIRWAY_QUERY_CALCULATIONS]: spec.calculations.length,

@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { FileKind } from "@airway/contract/derived/values";
 import { readHeader } from "@airway/edf/header";
-import { EdgeCaseError, EdgeCaseName, edgeCaseNames } from "../src/cases.ts";
+import { EdgeCaseError, EdgeCaseName, listEdgeCaseNames } from "../src/cases.ts";
 import { Patient } from "../src/patients.ts";
 import { annotationsOf } from "./edf.ts";
-import { maskSlots, nightFiles, type NightFile } from "../src/files.ts";
-import { syntheticNights, type SyntheticNight } from "../src/model.ts";
+import { getMaskSlots, buildNightFiles, type NightFile } from "../src/files.ts";
+import { generateSyntheticNights, type SyntheticNight } from "../src/model.ts";
 import { synthesize } from "../src/synthesize.ts";
 
 const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
 
 function edgeCase(name: EdgeCaseName, zone = "America/Chicago") {
-  const model = syntheticNights({ seed: 7, nights: 0, cases: [name], zone });
+  const model = generateSyntheticNights({ seed: 7, nights: 0, cases: [name], zone });
   const [night] = model.nights;
 
   if (night === undefined) {
@@ -26,19 +26,19 @@ function edgeCase(name: EdgeCaseName, zone = "America/Chicago") {
   return { ...model, ...synthesized, night };
 }
 
-const slots = (night: SyntheticNight) => maskSlots(night, "America/Chicago");
+const slots = (night: SyntheticNight) => getMaskSlots(night, "America/Chicago");
 
 describe("edge cases", () => {
   it("leave the base nights unchanged", () => {
-    const base = syntheticNights({ seed: 7, nights: 3 });
-    const withCases = syntheticNights({ seed: 7, nights: 3, cases: "all" });
+    const base = generateSyntheticNights({ seed: 7, nights: 3 });
+    const withCases = generateSyntheticNights({ seed: 7, nights: 3, cases: "all" });
 
     expect(withCases.nights.slice(0, 3)).toEqual(base.nights);
     expect(withCases.nights.length).toBeGreaterThan(3);
   });
 
   it("follow the base nights in date order, each case starting the day after the last", () => {
-    const { nights } = syntheticNights({ seed: 7, nights: 2, cases: "all" });
+    const { nights } = generateSyntheticNights({ seed: 7, nights: 2, cases: "all" });
     const gaps = nights.slice(1).map((night, i) => nights[i]?.night.until(night.night).days);
 
     // Only unused-days leaves a gap: its two nights are 3 days apart.
@@ -163,7 +163,7 @@ describe("edge cases", () => {
 
   describe("damaged-files", () => {
     const { night, zone, rows } = edgeCase(EdgeCaseName.DamagedFiles);
-    const written = nightFiles(night, zone);
+    const written = buildNightFiles(night, zone);
     const verdicts = (kind: NightFile["kind"]): string[] =>
       written
         .filter((file) => file.kind === kind)
@@ -234,7 +234,7 @@ describe("edge cases", () => {
 
   describe("split-files", () => {
     const { night, zone, rows } = edgeCase(EdgeCaseName.SplitFiles);
-    const written = nightFiles(night, zone);
+    const written = buildNightFiles(night, zone);
 
     const pldsOf = (segment: number): string[] =>
       rows.files
@@ -289,13 +289,13 @@ describe("edge cases", () => {
     });
 
     it("throws in a zone without daylight saving time", () => {
-      expect(() => syntheticNights({ seed: 7, nights: 0, cases: [name], zone: "UTC" })).toThrow(
-        new EdgeCaseError(name, "UTC"),
-      );
+      expect(() =>
+        generateSyntheticNights({ seed: 7, nights: 0, cases: [name], zone: "UTC" }),
+      ).toThrow(new EdgeCaseError(name, "UTC"));
     });
 
     it("is left out of 'all'", () => {
-      expect(edgeCaseNames("all")).not.toContain(name);
+      expect(listEdgeCaseNames("all")).not.toContain(name);
     });
   });
 });

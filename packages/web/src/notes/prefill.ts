@@ -1,5 +1,5 @@
 // Fills in the new note form from the night and the time range in the page's address.
-import { nightOpens } from "@airway/contract/clock";
+import { getNightStart } from "@airway/contract/clock";
 import { DatePrecision } from "@airway/contract/notes/values";
 import type { z } from "zod";
 import { parseWaveformParams } from "../waveform/params.ts";
@@ -68,8 +68,8 @@ export function buildNotePrefill(
 
   const range = parsed.data;
   const inside =
-    Temporal.Instant.compare(range.from, nightOpens(range.night, zone)) >= 0 &&
-    Temporal.Instant.compare(range.to, nightOpens(range.night.add({ days: 1 }), zone)) <= 0;
+    Temporal.Instant.compare(range.from, getNightStart(range.night, zone)) >= 0 &&
+    Temporal.Instant.compare(range.to, getNightStart(range.night.add({ days: 1 }), zone)) <= 0;
 
   return inside
     ? {

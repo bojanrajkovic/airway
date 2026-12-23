@@ -1,4 +1,4 @@
-import { canonicalJson } from "@airway/contract/query/canonical";
+import { toCanonicalJson } from "@airway/contract/query/canonical";
 import { createLazyRoute } from "@tanstack/react-router";
 import { ExplorerPage } from "../explore/ExplorerPage.tsx";
 import { SharedQueryPage } from "../explore/SharedQueryPage.tsx";
@@ -18,7 +18,7 @@ export const ExploreRoute = createLazyRoute("/explore")({
     ) : (
       // The key changes with the query, so React remounts the page and resets the selection.
       <ExplorerPage
-        key={query.kind === "spec" ? canonicalJson(query.spec) : ""}
+        key={query.kind === "spec" ? toCanonicalJson(query.spec) : ""}
         spec={query.kind === "spec" ? query.spec : null}
       />
     );

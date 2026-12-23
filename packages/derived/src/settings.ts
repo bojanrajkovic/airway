@@ -6,7 +6,7 @@ import type { StrDay, UsedStrDay } from "./str.ts";
  * setting that changed. Only days on or after `from` get rows, but the previous used day can be
  * earlier. A day with no DATALOG folder still gets its rows. Unused days are skipped.
  */
-export function settingsChanges(
+export function findSettingsChanges(
   days: readonly StrDay[],
   from: Temporal.PlainDate,
 ): SettingsChangeRow[] {

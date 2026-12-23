@@ -1,5 +1,5 @@
 import { ShortLinkKind } from "../notes/values.ts";
-import { canonicalJson } from "./canonical.ts";
+import { toCanonicalJson } from "./canonical.ts";
 import type { QuerySpec } from "./spec.ts";
 
 // This package is built without DOM or Node types, so it declares the two globals it uses. Node
@@ -22,9 +22,13 @@ const LENGTH = 10;
 const BITS = 5n * BigInt(LENGTH);
 const BYTES = 7;
 
-/** Returns the text that `shortCode` hashes. Two targets are the same link when their texts match. */
-export function hashedText(target: ShortLinkTarget): string {
-  const text = target.kind === ShortLinkKind.Spec ? canonicalJson(target.spec) : target.text.trim();
+/**
+ * Returns the text that `computeShortCode` hashes. Two targets are the same link when their texts
+ * match.
+ */
+export function getHashedText(target: ShortLinkTarget): string {
+  const text =
+    target.kind === ShortLinkKind.Spec ? toCanonicalJson(target.spec) : target.text.trim();
 
   return `${target.kind}\n${text}`;
 }
@@ -35,8 +39,11 @@ export function hashedText(target: ShortLinkTarget): string {
  * with the same text get different codes. A SQL statement is hashed without the white space at
  * its ends.
  */
-export async function shortCode(target: ShortLinkTarget): Promise<string> {
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(hashedText(target)));
+export async function computeShortCode(target: ShortLinkTarget): Promise<string> {
+  const hash = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(getHashedText(target)),
+  );
   // Read the first 7 bytes as one number, keep its top 50 bits, and write them 5 bits at a time.
   const leading = new Uint8Array(hash)
     .slice(0, BYTES)

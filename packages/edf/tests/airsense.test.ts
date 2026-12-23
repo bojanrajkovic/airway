@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AIRSENSE, NightFileType, nightFileType, step } from "../src/airsense.ts";
+import { AIRSENSE, NightFileType, getNightFileType, getStep } from "../src/airsense.ts";
 
 describe("AIRSENSE", () => {
   it("lists STR.edf's 81 signals", () => {
@@ -15,11 +15,11 @@ describe("AIRSENSE", () => {
   ])("%s has a step of %s", (label, file, expected) => {
     const signal = file.signals.find((s) => s.label === label);
 
-    expect(signal === undefined ? Number.NaN : step(signal)).toBeCloseTo(expected, 9);
+    expect(signal === undefined ? Number.NaN : getStep(signal)).toBeCloseTo(expected, 9);
   });
 });
 
-describe("nightFileType", () => {
+describe("getNightFileType", () => {
   it.each([
     ["20300107_213412_BRP.edf", { type: NightFileType.Brp, crc: false }],
     ["20300107_213413_PLD.crc", { type: NightFileType.Pld, crc: true }],
@@ -27,13 +27,13 @@ describe("nightFileType", () => {
     ["20300107_213412_EVE.crc", { type: NightFileType.Eve, crc: true }],
     ["20300107_213412_CSL.edf", { type: NightFileType.Csl, crc: false }],
   ])("reads the type of %s and whether it's a .crc file", (name, expected) => {
-    expect(nightFileType(name)).toEqual(expected);
+    expect(getNightFileType(name)).toEqual(expected);
   });
 
   it.each(["STR.edf", "Identification.crc", "20300107_213412_BRP.txt", "notes_BRP.edf.bak"])(
     "returns undefined for %s",
     (name) => {
-      expect(nightFileType(name)).toBeUndefined();
+      expect(getNightFileType(name)).toBeUndefined();
     },
   );
 });

@@ -4,9 +4,9 @@ import type pg from "pg";
 import { from as copyFrom } from "pg-copy-streams";
 import {
   DERIVED_VERSION,
-  derivedIndexes,
-  derivedKeys,
-  derivedTables,
+  buildDerivedIndexes,
+  buildDerivedKeys,
+  buildDerivedTables,
   type DerivedSchema,
 } from "@airway/derived/ddl";
 import { rebuildAllPercentiles } from "@airway/derived/percentiles";
@@ -66,7 +66,7 @@ const isSignals = (value: Cell | SignalValues): value is SignalValues =>
 
 // Returns `cell` in COPY's text format. In a string, it escapes backslashes, tabs, and newlines,
 // because COPY treats those characters as special.
-function text(cell: Cell, decimals: number | undefined): string {
+function toCopyText(cell: Cell, decimals: number | undefined): string {
   if (cell === null) {
     return "\\N";
   }
@@ -91,7 +91,7 @@ function text(cell: Cell, decimals: number | undefined): string {
 }
 
 // Returns the name and value of each column in `row`, including the columns inside `signals`.
-function cells(row: Row): [string, Cell][] {
+function listCells(row: Row): [string, Cell][] {
   return Object.entries(row).flatMap(([key, value]): [string, Cell][] =>
     isSignals(value) ? Object.entries(value) : [[key, value]],
   );
@@ -106,17 +106,17 @@ async function copy(client: pg.Client, { schema, table, rows }: Target): Promise
     return;
   }
 
-  const columns = cells(first).map(([column]) => column);
+  const columns = listCells(first).map(([column]) => column);
   const places = columns.map((column) => DECIMALS.get(`${table}.${column}`));
   // Rows go out in batches, because a stream chunk per row costs more than the row itself.
-  const batches = function* (): Generator<string> {
+  const generateBatches = function* (): Generator<string> {
     for (let start = 0; start < rows.length; start += BATCH_ROWS) {
       yield rows
         .slice(start, start + BATCH_ROWS)
         .map(
           (row) =>
-            `${cells(row)
-              .map(([, cell], i) => text(cell, places[i]))
+            `${listCells(row)
+              .map(([, cell], i) => toCopyText(cell, places[i]))
               .join("\t")}\n`,
         )
         .join("");
@@ -124,7 +124,7 @@ async function copy(client: pg.Client, { schema, table, rows }: Target): Promise
   };
 
   await pipeline(
-    Readable.from(batches()),
+    Readable.from(generateBatches()),
     client.query(copyFrom(`copy ${schema}.${table} (${columns.join(", ")}) from stdin`)),
   );
 }
@@ -138,13 +138,13 @@ export async function loadDerived(
   await client.query("begin");
 
   try {
-    await client.query(derivedTables(schema));
+    await client.query(buildDerivedTables(schema));
 
     for (const table of ORDER) {
       await copy(client, { schema, table, rows: rows[table] });
     }
 
-    await client.query(derivedIndexes(schema) + derivedKeys(schema));
+    await client.query(buildDerivedIndexes(schema) + buildDerivedKeys(schema));
     await client.query(rebuildAllPercentiles(schema));
     // The server reads schema_hash only when derived_version differs from its own, and these tables
     // use the current version.

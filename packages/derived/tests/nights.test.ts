@@ -1,7 +1,7 @@
 import { EventType, FileChecksum, SessionSource } from "@airway/contract/derived/values";
 import { RuleSet } from "@airway/contract/profile";
 import { describe, expect, it } from "vitest";
-import { ahiCheck, nightRow, possiblyCorrupted, type NightEvent } from "../src/nights.ts";
+import { checkAhi, buildNightRow, isPossiblyCorrupted, type NightEvent } from "../src/nights.ts";
 import type { Session } from "../src/sessions.ts";
 import type { UsedStrDay } from "../src/str.ts";
 
@@ -20,16 +20,16 @@ const events = (count: number, event: Partial<NightEvent> = {}): NightEvent[] =>
     ...event,
   }));
 
-describe("ahiCheck", () => {
+describe("checkAhi", () => {
   it("matches 18 events in 400 minutes to an AHI of 2.7, though 18 / 400 × 60 comes to 2.69999… in floating point", () => {
-    expect(ahiCheck(day({ usage: 400, ahi: 2.7 }), events(18))).toEqual({
+    expect(checkAhi(day({ usage: 400, ahi: 2.7 }), events(18))).toEqual({
       outcome: "match",
       tenths: 27,
     });
   });
 
   it("reports both AHIs in tenths when they disagree", () => {
-    expect(ahiCheck(day({ usage: 400, ahi: 2.8 }), events(18))).toEqual({
+    expect(checkAhi(day({ usage: 400, ahi: 2.8 }), events(18))).toEqual({
       outcome: "mismatch",
       computed: 27,
       machine: 28,
@@ -37,7 +37,7 @@ describe("ahiCheck", () => {
   });
 
   it("returns mismatch when the day has no machine AHI", () => {
-    expect(ahiCheck(day({ usage: 400, ahi: null }), events(18))).toEqual({
+    expect(checkAhi(day({ usage: 400, ahi: null }), events(18))).toEqual({
       outcome: "mismatch",
       computed: 27,
       machine: null,
@@ -45,8 +45,8 @@ describe("ahiCheck", () => {
   });
 
   it("returns no_usage when usage is 0 or missing", () => {
-    expect(ahiCheck(day({ usage: 0, ahi: 0 }), [])).toEqual({ outcome: "no_usage" });
-    expect(ahiCheck(day({ usage: null, ahi: null }), [])).toEqual({ outcome: "no_usage" });
+    expect(checkAhi(day({ usage: 0, ahi: 0 }), [])).toEqual({ outcome: "no_usage" });
+    expect(checkAhi(day({ usage: null, ahi: null }), [])).toEqual({ outcome: "no_usage" });
   });
 
   it("counts apneas and hypopneas, including those outside mask-on time, and skips arousals and other events", () => {
@@ -62,14 +62,14 @@ describe("ahiCheck", () => {
     ];
 
     // 4 events in 60 minutes is an AHI of 4.0.
-    expect(ahiCheck(day({ usage: 60, ahi: 4 }), [...counted, ...ignored])).toEqual({
+    expect(checkAhi(day({ usage: 60, ahi: 4 }), [...counted, ...ignored])).toEqual({
       outcome: "match",
       tenths: 40,
     });
   });
 });
 
-describe("nightRow", () => {
+describe("buildNightRow", () => {
   const sessions: Session[] = [
     { session: 1, start: at(0), end: at(90), source: SessionSource.Str },
     { session: 2, start: at(100), end: at(250), source: SessionSource.Derived },
@@ -82,7 +82,7 @@ describe("nightRow", () => {
     ...events(5, { type: EventType.Arousal, outside_mask_on: true }),
     ...events(1, { type: EventType.Other }),
   ];
-  const { row, ahi } = nightRow({
+  const { row, ahi } = buildNightRow({
     day: day({ usage: 240, ahi: 2.5, leak_p95: 0.2 }, 6),
     sessions: { sessions, approximate: true },
     events: nightEvents,
@@ -114,7 +114,7 @@ describe("nightRow", () => {
   });
 
   it("sets longest_stretch to 0 for a night with no sessions", () => {
-    const empty = nightRow({
+    const empty = buildNightRow({
       day: day({ usage: 0, ahi: 0 }, 0),
       sessions: { sessions: [], approximate: false },
       events: [],
@@ -125,22 +125,22 @@ describe("nightRow", () => {
   });
 });
 
-describe("possiblyCorrupted", () => {
+describe("isPossiblyCorrupted", () => {
   const clean = { checksum: FileChecksum.Match, bad_records: 0 };
   const unread = { checksum: FileChecksum.Unchecked, bad_records: null };
 
   it("returns false when every file matches or is unchecked and the rejected count is 0", () => {
-    expect(possiblyCorrupted([clean, unread], 0)).toBe(false);
+    expect(isPossiblyCorrupted([clean, unread], 0)).toBe(false);
   });
 
   it.each([
     ["a file that doesn't match its .crc", { checksum: FileChecksum.Mismatch, bad_records: 0 }],
     ["a file with a bad record", { checksum: FileChecksum.Unchecked, bad_records: 1 }],
   ])("returns true for %s", (_, file) => {
-    expect(possiblyCorrupted([clean, file], 0)).toBe(true);
+    expect(isPossiblyCorrupted([clean, file], 0)).toBe(true);
   });
 
   it("returns true when checkFileSize rejected one of the night's files", () => {
-    expect(possiblyCorrupted([clean], 1)).toBe(true);
+    expect(isPossiblyCorrupted([clean], 1)).toBe(true);
   });
 });

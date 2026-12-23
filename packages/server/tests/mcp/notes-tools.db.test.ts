@@ -1,6 +1,6 @@
 import { agentResult } from "@airway/contract/api/agent";
 import { loadDerived } from "@airway/synthetic/load";
-import { syntheticNights } from "@airway/synthetic/model";
+import { generateSyntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
 import { test, withClient } from "@airway/testing/postgres";
@@ -50,7 +50,7 @@ test(
   async ({ databaseUrl }) => {
     const zone = "America/Chicago";
     const start = Temporal.PlainDate.from("2030-01-29");
-    const { nights } = syntheticNights({ seed: 11, nights: 3, start, zone });
+    const { nights } = generateSyntheticNights({ seed: 11, nights: 3, start, zone });
     const { rows } = synthesize(nights, zone, {
       patient: Patient.Child,
       arrivedAt: Temporal.Instant.from("2030-03-01T12:00:00Z"),
