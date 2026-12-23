@@ -178,9 +178,8 @@ jobs:
           load: true
           tags: airway:ci
           build-args: GIT_SHA=${{ github.sha }}
-          cache-from: type=gha
-          # Only the amd64 job saves layers, because a second set would exceed the repo's cache limit.
-          cache-to: ${{ github.ref == 'refs/heads/main' && matrix.arch == 'amd64' && 'type=gha,mode=max' || '' }}
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && format('type=gha,mode=max,scope={0}', matrix.arch) || '' }}
       # This job never pushes the image, so caching is safe.
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with: # zizmor: ignore[cache-poisoning]
