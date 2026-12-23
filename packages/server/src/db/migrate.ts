@@ -24,7 +24,7 @@ export const MIGRATION_RETRY = Temporal.Duration.from({ minutes: 2 });
  * - `ok`: every applied hash matches one of the image's migrations.
  * - `unknown`: a newer image applied the migrations in `hashes`, so this image is a rollback.
  */
-export type MigrationCheck = { kind: "ok" } | { kind: "unknown"; hashes: string[] };
+type MigrationCheck = { kind: "ok" } | { kind: "unknown"; hashes: string[] };
 
 /** Finds the applied migration hashes that are missing from the image's migrations. */
 export function checkMigrations(
@@ -40,7 +40,7 @@ export function checkMigrations(
 type UnknownMigration = { kind: "unknown_migration"; hashes: string[] };
 
 /** Counts the migrations that a run applied. */
-export type Migrated = { kind: "migrated"; applied: number };
+type Migrated = { kind: "migrated"; applied: number };
 
 /**
  * Tracks the notes migrations:
@@ -50,7 +50,7 @@ export type Migrated = { kind: "migrated"; applied: number };
  * - `failed`: the migrator is waiting to retry.
  * - `unknown`: the database has a migration from a newer image.
  */
-export type MigrationStatus = { kind: "migrating" | "done" | "failed" | "unknown" };
+type MigrationStatus = { kind: "migrating" | "done" | "failed" | "unknown" };
 
 /** A reason that /readyz reports until the notes migrations finish. */
 export type MigrationNotReady = {

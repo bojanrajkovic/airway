@@ -19,7 +19,7 @@ export type DatabaseNotReady = { kind: "database_unreachable" };
  * Queries a server and returns the reasons that the server isn't ready. A check returns its own
  * failures as reasons. If it rejects, `DbModule.notReady` returns `database_unreachable`.
  */
-export type ServerCheck<R> = (server: Queryable) => R[] | Promise<R[]>;
+type ServerCheck<R> = (server: Queryable) => R[] | Promise<R[]>;
 
 // Runs `select 1` on a connection from `api`, then calls `check` with that connection and resolves to
 // the reasons that `check` returns. Resolves to `database_unreachable` when `select 1` fails, or when

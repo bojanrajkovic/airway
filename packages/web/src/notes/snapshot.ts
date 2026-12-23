@@ -14,7 +14,7 @@ type Kind = ResultColumn["kind"];
  * table. `chart` describes the line charts, and is null for a snapshot that the page draws without
  * line charts.
  */
-export type SnapshotTable = { columns: TableColumn[]; rows: Cell[][]; chart: TableChart | null };
+type SnapshotTable = { columns: TableColumn[]; rows: Cell[][]; chart: TableChart | null };
 
 /**
  * Returns whether the version of the derived tables has changed since `snapshot` ran.

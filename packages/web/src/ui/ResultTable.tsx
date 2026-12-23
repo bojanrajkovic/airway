@@ -37,7 +37,7 @@ export type TableColumn = Omit<ResultColumn, "kind"> & {
  * a click on a body row, or Enter or Space on it, selects the row and passes its ID to
  * `selection.onSelect`. The row whose ID is `selection.selectedId` shows as selected.
  */
-export type ResultTableProps = {
+type ResultTableProps = {
   "aria-label": string;
   id: string;
   columns: TableColumn[];

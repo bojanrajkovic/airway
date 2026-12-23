@@ -74,7 +74,7 @@ function rangeErrors(error: RangeError, zone: string): FieldErrors {
  * Resolves to the instants of From and To, with null for a field that has no time or a skipped
  * time.
  */
-export type PlacedTimes = { from: Temporal.Instant | null; to: Temporal.Instant | null };
+type PlacedTimes = { from: Temporal.Instant | null; to: Temporal.Instant | null };
 
 const instantOf = (placed: TimePlaced | SkippedTime): Temporal.Instant | null =>
   placed.kind === "placed" ? placed.instant : null;

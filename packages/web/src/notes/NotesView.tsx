@@ -15,7 +15,7 @@ const ALL = "all";
 const AddLink = createLink(LinkButton);
 
 /** Resolves to the note fields that a row in the notes list shows. */
-export type ListedNote = Pick<
+type ListedNote = Pick<
   Note,
   | "id"
   | "firstNight"
@@ -36,7 +36,7 @@ export type ListedNote = Pick<
  * - `onCategoryChange` runs when the reader picks another category.
  * - `detail` is the open child page, or null on `/notes` itself.
  */
-export type NotesViewProps = {
+type NotesViewProps = {
   notes: ListedNote[];
   category: NoteCategory | undefined;
   onCategoryChange: (category: NoteCategory | undefined) => void;

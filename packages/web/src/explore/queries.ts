@@ -8,7 +8,7 @@ import { httpStatus } from "../api/errors.ts";
 import type { Api } from "../api/trpc.ts";
 
 /** Resolves to what `query.run` returns: the result and its links. */
-export type RunResult = QueryResult & RunLinks;
+type RunResult = QueryResult & RunLinks;
 
 /**
  * Resolves to a cache key: the procedure, then the spec's canonical JSON or the SQL statement's

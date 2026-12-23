@@ -98,7 +98,7 @@ export const inNight =
  * day is unused. Until the machine rewrites STR.edf around noon, the record for the night that just
  * ended has -1 in every field, so that night is in `unused`.
  */
-export type NightTasks = { tasks: NightFiles[]; unused: Temporal.PlainDate[] };
+type NightTasks = { tasks: NightFiles[]; unused: Temporal.PlainDate[] };
 
 /** Tells whether a ready file is a BRP or PLD file whose header passed the size check. */
 export const isSegmentFile = (file: ReadyFile): file is SegmentFile =>

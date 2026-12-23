@@ -12,7 +12,7 @@ import type { Selection } from "./selection.ts";
  * Resolves to the query that the results area runs and shows, the selected group and bucket, and
  * the function that receives a new selection.
  */
-export type RunResultsProps = {
+type RunResultsProps = {
   spec: QuerySpec;
   selection: Selection | null;
   onSelect: (selection: Selection) => void;

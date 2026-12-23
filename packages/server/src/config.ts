@@ -115,13 +115,13 @@ const Auth = z.discriminatedUnion(
   { error: "must be pomerium or none" },
 );
 
-export type ConfigParsed = { kind: "parsed"; config: Config };
+type ConfigParsed = { kind: "parsed"; config: Config };
 
 /**
  * Lists the settings that are missing or malformed. Each problem contains the setting's key and the
  * reason, such as `DATABASE_URL: is required`.
  */
-export type ConfigInvalid = { kind: "invalid"; problems: string[] };
+type ConfigInvalid = { kind: "invalid"; problems: string[] };
 
 /** Parses airway's settings from `env`. */
 export function parseConfig(env: Record<string, string | undefined>): ConfigParsed | ConfigInvalid {

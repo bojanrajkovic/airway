@@ -17,7 +17,7 @@ const OPERATIONS = valuesOf(CalculationOp);
  * Resolves to the draft, the index of the calculation that the editor edits, and the function that
  * receives each edited draft. An `index` of `spec.calculations.length` edits a new calculation.
  */
-export type CalculationEditorProps = {
+type CalculationEditorProps = {
   spec: QuerySpec;
   index: number;
   onChange: (spec: QuerySpec) => void;

@@ -20,7 +20,7 @@ import { useLinkRun } from "./useLinkRun.ts";
  * Resolves to the SQL statement that the view runs, which is the text that the short link stores,
  * or null on `/explore/sql`.
  */
-export type SqlViewProps = { statement: string | null };
+type SqlViewProps = { statement: string | null };
 
 /**
  * Renders the explorer's SQL view. The editor is a text area whose draft starts from `statement`.

@@ -6,12 +6,12 @@ import { parseSpec, type QuerySpec, type SpecIssue, type SpecParsed } from "./sp
  * request whose headers exceed 16 KB. Cookies and the identity proxy's headers also count toward
  * that 16 KB, so the limit is well below it.
  */
-export const LINK_LIMIT = 4000;
+const LINK_LIMIT = 4000;
 
-export type LinkBuilt = { kind: "built"; url: string };
+type LinkBuilt = { kind: "built"; url: string };
 
 /** Reports that a query's explorer link is longer than `LINK_LIMIT`. */
-export type LinkTooLong = { kind: "too_long" };
+type LinkTooLong = { kind: "too_long" };
 
 /**
  * Builds the explorer link for a query, which is `/explore?q=` followed by the query's canonical

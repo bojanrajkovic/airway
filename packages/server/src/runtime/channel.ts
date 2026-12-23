@@ -20,7 +20,7 @@ import { WaveformService } from "../waveform/waveform-service.ts";
 import type { CoreModule } from "./core.ts";
 
 /** Holds the modules that both channels share. Each one writes through the write pool. */
-export type SharedModules = {
+type SharedModules = {
   links: LinksModule;
   history: HistoryModule;
   notes: NotesModule;
@@ -31,7 +31,7 @@ export type SharedModules = {
  * history, and notes services that both channels share. `FindingsService` writes through the write
  * pool.
  */
-export abstract class ChannelModule {
+abstract class ChannelModule {
   abstract readonly channel: Channel;
   readonly query: QueryService;
   readonly sql: SqlService;

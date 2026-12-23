@@ -9,7 +9,7 @@ import { TableCharts } from "../ui/TableCharts.tsx";
 import { sqlColumns } from "./sqlResult.ts";
 
 /** Resolves to a SQL statement's result and when the statement ran. */
-export type SqlResultsProps = { result: SqlResult; ranAt: Temporal.Instant };
+type SqlResultsProps = { result: SqlResult; ranAt: Temporal.Instant };
 
 /**
  * Renders a SQL statement's result in a `ResultsSection`:

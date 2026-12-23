@@ -10,7 +10,7 @@ import type { RunStatus } from "./RunActions.tsx";
  * for `RunActions`, and the function that clears a failed run's error. The status is `running`
  * from the start of the run until the linked page opens.
  */
-export type LinkRun<Draft> = {
+type LinkRun<Draft> = {
   run: (draft: Draft) => void;
   status: RunStatus;
   clearError: () => void;

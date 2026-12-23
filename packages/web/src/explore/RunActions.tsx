@@ -16,7 +16,7 @@ export type RunStatus =
  * the run that Run started, and the function that runs the draft. `canRun` is false for a blank
  * SQL statement.
  */
-export type RunActionsProps = {
+type RunActionsProps = {
   canRun: boolean;
   edited: boolean;
   status: RunStatus;

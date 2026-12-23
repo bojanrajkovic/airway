@@ -35,7 +35,7 @@ function zoneName(instant: Temporal.Instant, zone: string, locale: string): stri
 }
 
 /** Returns the abbreviation of `zone` at `instant`, such as `EST`, `BST`, or `GMT+9`. */
-export function zoneAbbreviation(instant: Temporal.Instant, zone: string): string {
+function zoneAbbreviation(instant: Temporal.Instant, zone: string): string {
   const usName = zoneName(instant, zone, "en-US");
 
   // The lookup uses US English and then British English in every browser, because together they
@@ -256,7 +256,7 @@ export function rangeLabel({ step, from, to }: SummaryRange, buckets: number): s
  * `formatCell` writes every time with its seconds. When `year` is true, it writes every date with
  * its year.
  */
-export type TimeFormat = { seconds: boolean; year: boolean };
+type TimeFormat = { seconds: boolean; year: boolean };
 
 const NO_SECONDS_OR_YEAR: TimeFormat = { seconds: false, year: false };
 const MILLISECONDS_PER_SECOND = 1000;

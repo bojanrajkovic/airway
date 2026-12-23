@@ -61,7 +61,7 @@ export function useUpdateNote(api: Api) {
  * Resolves to the callbacks that `useDeleteNote` runs after a delete. `onDeleted` leaves the note
  * page, and the toast's Undo button calls `onUndo`.
  */
-export type DeleteCallbacks = { onDeleted: () => Promise<void>; onUndo: (note: Note) => void };
+type DeleteCallbacks = { onDeleted: () => Promise<void>; onUndo: (note: Note) => void };
 
 /**
  * Returns a mutation that calls `notes.delete`. When the delete succeeds, the mutation:

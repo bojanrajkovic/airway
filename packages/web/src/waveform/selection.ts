@@ -24,7 +24,7 @@ export function dragSelection(anchor: Temporal.Instant, head: Temporal.Instant):
  * Resolves to the left edge and the width of a selection's box, as shares of the lanes' width from
  * 0 to 1.
  */
-export type SelectionBox = { left: number; width: number };
+type SelectionBox = { left: number; width: number };
 
 /**
  * Returns where to draw `selection` over lanes that show `window`. The box stops at the window's

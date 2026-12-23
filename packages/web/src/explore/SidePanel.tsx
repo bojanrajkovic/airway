@@ -8,7 +8,7 @@ export type PanelTab = "rows" | "history";
  * Resolves to the tab that the side panel shows, the function that receives a new tab, and the
  * content of the Rows and History tabs. `rows` is null before anything is selected.
  */
-export type SidePanelProps = {
+type SidePanelProps = {
   tab: PanelTab;
   onTabChange: (tab: PanelTab) => void;
   rows: React.ReactNode;

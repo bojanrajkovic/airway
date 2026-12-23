@@ -92,7 +92,7 @@ type AgentShape<Shape extends z.ZodRawShape, Fields> = {
 };
 
 /** The type of the schema that `agentInput` returns. It takes snake_case arguments and outputs `z.output<Schema>`. */
-export type AgentInput<Schema extends z.ZodObject, Fields> = z.ZodType<
+type AgentInput<Schema extends z.ZodObject, Fields> = z.ZodType<
   z.output<Schema>,
   z.input<z.ZodObject<AgentShape<Schema["shape"], Fields>, z.core.$strict>>
 >;

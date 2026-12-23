@@ -12,7 +12,7 @@ declare const trusted: unique symbol;
  * Marks SQL that a developer typed in a `sql` template. Every part comes from source code, so the
  * SQL is safe to put in a statement.
  */
-export type TrustedSql = { readonly parts: readonly SqlPart[]; readonly [trusted]: true };
+type TrustedSql = { readonly parts: readonly SqlPart[]; readonly [trusted]: true };
 
 function trust(parts: readonly SqlPart[]): TrustedSql {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the one place a TrustedSql is made, from a template's source text
@@ -41,7 +41,7 @@ export function sql(
 }
 
 /** Maps each marker to the number of its bound parameter, such as 3 for `$3`. */
-export type RenderParameters = { homeZone: number };
+type RenderParameters = { homeZone: number };
 
 /** Returns the SQL text with each marker replaced by its parameter. */
 export function render(trustedSql: TrustedSql, parameters: RenderParameters): string {
@@ -79,10 +79,10 @@ export enum Combine {
 }
 
 /** Lists the `AIRSENSE` file types that a `signal` column can come from. */
-export type SignalFile = "pld" | "str";
+type SignalFile = "pld" | "str";
 
 /** Identifies an EDF signal by its `AIRSENSE` file type and its label. */
-export type Recorded<K extends SignalFile = SignalFile> = {
+type Recorded<K extends SignalFile = SignalFile> = {
   [File in K]: { file: File; label: DataLabel<(typeof AIRSENSE)[File]> };
 }[K];
 
@@ -102,7 +102,7 @@ export type MetricColumn = Described & {
  * Describes the metric column that `signal` returns. Its `name` has a literal type, and its
  * `recorded` is never null.
  */
-export type SignalColumn<K extends SignalFile, N extends string> = Omit<
+type SignalColumn<K extends SignalFile, N extends string> = Omit<
   MetricColumn,
   "name" | "recorded"
 > & { name: N; recorded: Recorded<K> };

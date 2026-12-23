@@ -8,7 +8,7 @@ import { isOutdated } from "./snapshot.ts";
 const route = getRouteApi("/notes/$id");
 
 /** Resolves to a finding's note and `NoteView`'s callbacks, which `NotePage` passes down. */
-export type FindingPageProps = Omit<
+type FindingPageProps = Omit<
   FindingViewProps,
   "shortCode" | "snapshot" | "outdated" | "markers" | "markersError"
 >;

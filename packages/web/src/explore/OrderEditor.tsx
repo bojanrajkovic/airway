@@ -11,7 +11,7 @@ import { targetLabel } from "./labels.ts";
  * Resolves to the draft, the index of the order that the editor edits, and the function that
  * receives each edited draft. An `index` of `spec.orders.length` edits a new order.
  */
-export type OrderEditorProps = {
+type OrderEditorProps = {
   spec: QuerySpec;
   index: number;
   onChange: (spec: QuerySpec) => void;

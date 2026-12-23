@@ -4,7 +4,7 @@ import type { WaveformPiece } from "./model.ts";
  * Resolves to a point on a lane's line: its time in epoch milliseconds and its value. The line
  * breaks at a point with a null value.
  */
-export type LanePoint = [x: number, y: number | null];
+type LanePoint = [x: number, y: number | null];
 
 /** Returns the points of one piece. A bucket's two points are both at the bucket's start. */
 function piecePoints(piece: WaveformPiece): LanePoint[] {

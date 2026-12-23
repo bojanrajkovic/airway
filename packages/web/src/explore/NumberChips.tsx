@@ -5,7 +5,7 @@ import { Tag, TagGroup } from "../ui/aria/TagGroup.tsx";
 const WHOLE_NUMBER: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 
 /** Resolves to the whole numbers of a list filter and the function that receives each new list. */
-export type NumberChipsProps = {
+type NumberChipsProps = {
   values: readonly number[];
   onChange: (values: number[]) => void;
 };

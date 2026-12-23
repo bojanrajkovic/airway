@@ -14,7 +14,7 @@ import styles from "./ResultsSection.module.css";
  * - `truncated` is the message of the "Truncated." banner, or null for a complete result.
  * - `charts` renders between the two banners, and `children` is the table.
  */
-export type ResultsSectionProps = {
+type ResultsSectionProps = {
   titleId: string;
   summary: string | null;
   ranAt: Temporal.Instant;

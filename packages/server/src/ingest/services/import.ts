@@ -106,7 +106,7 @@ export const lastChanged = ({
  * Collects the `CpapFolder`, the folder scanner, the file version check, the Identification.tgt
  * reader, and the STR.edf writer that an import pass calls.
  */
-export type ImportSteps = {
+type ImportSteps = {
   folder: CpapFolder;
   scanner: FolderScanner;
   versions: FileVersions;
@@ -134,7 +134,7 @@ type LoadedNights = { kind: "loaded"; planned: Planned; tasks: number; outcomes:
 type ComputingNight = { task: NightFiles; outcome: Promise<NightComputed | NightFailed> };
 
 /** Names the data that a database write stores, as the value of the `airway.ingest.write` attribute. */
-export enum WriteKind {
+enum WriteKind {
   Night = "night",
   Str = "str",
 }
@@ -214,7 +214,7 @@ function* computeAhead(
  * stopped or because the session that held the advisory lock ended. `nightsLeft` counts the nights
  * that no writer took.
  */
-export class RebuildStopped extends Error {
+class RebuildStopped extends Error {
   override readonly name = "RebuildStopped";
   readonly kind = "rebuild_stopped";
 

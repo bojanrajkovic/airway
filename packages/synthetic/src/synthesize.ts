@@ -37,7 +37,7 @@ import { isNightStrLabel, type SyntheticNight } from "./model.ts";
 import { Patient } from "./patients.ts";
 import { breathPeaks, breaths } from "./signals.ts";
 
-export type SynthesizeOptions = {
+type SynthesizeOptions = {
   /** A child's nights use the `pediatric` rule set, and an adult's nights use `adult`. */
   patient: Patient;
   /** Sets every file's ctime and every night's `arrived_at`. Ingest reads both from the import. */

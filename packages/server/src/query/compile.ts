@@ -65,7 +65,7 @@ export type CompileOptions = {
 };
 
 /** Collects a statement's values and returns the placeholder for each one. */
-export type Binder = {
+type Binder = {
   values: unknown[];
   /**
    * Adds `value` and returns its placeholder with a cast, such as `$3::float8`. Postgres reads the

@@ -12,7 +12,7 @@ const MINUTES = new Set(["min", "min."]);
 const MINUTES_PER_HOUR = 60;
 
 /** Returns whether `unit` is minutes, which tiles show as hours and minutes. */
-export const isMinutes = (unit: ColumnUnit): boolean => MINUTES.has(unit.unit);
+const isMinutes = (unit: ColumnUnit): boolean => MINUTES.has(unit.unit);
 
 /**
  * Maps each way of combining nights to the label that a week or month tile shows after its title,
@@ -82,7 +82,7 @@ export function measure(value: number | null, unit: ColumnUnit): string {
 const HOURS: ColumnUnit = { unit: "h", decimals: 1 };
 
 /** Resolves to a line's values and unit as the chart draws them. */
-export type ChartLine = { data: (number | null)[]; unit: ColumnUnit };
+type ChartLine = { data: (number | null)[]; unit: ColumnUnit };
 
 /**
  * Returns a line's values and unit for the chart. Minutes become hours, so the y axis and the
@@ -122,7 +122,7 @@ export function bucketValues(
  * Resolves to the function that `tileDescription` formats each value with, and the markers that
  * the tile's chart draws.
  */
-export type DescriptionOptions = { format: (value: number) => string; markers: Marker[] };
+type DescriptionOptions = { format: (value: number) => string; markers: Marker[] };
 
 /**
  * Returns the sentences that describe a tile's chart to screen readers. They state the title, the
@@ -175,7 +175,7 @@ function markerCounts(markers: Marker[]): string {
  * Resolves to a percentile tile's lines. `machine` is the machine's value per bucket. `samples` is
  * the P95 of each bucket's 2 s samples, or null at the night step.
  */
-export type PercentileLines = { machine: (number | null)[]; samples: (number | null)[] | null };
+type PercentileLines = { machine: (number | null)[]; samples: (number | null)[] | null };
 
 /**
  * Returns the lines of a percentile tile, such as leak P95. At the night step, the machine's line

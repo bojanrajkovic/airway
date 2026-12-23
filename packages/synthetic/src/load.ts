@@ -13,7 +13,7 @@ import { rebuildAllPercentiles } from "@airway/derived/percentiles";
 import type { BreathRow, DerivedRows, SignalValues } from "@airway/derived/rows";
 import { DATASETS } from "@airway/contract/registry/datasets";
 
-export type LoadOptions = {
+type LoadOptions = {
   /** Defaults to `derived`, the schema that queries read. */
   schema?: DerivedSchema;
   /** `meta` records this instant as the time the schema was built. */

@@ -53,7 +53,7 @@ export type SegmentInputs = Omit<NightFiles, "eveFiles" | "rejected" | "crcFiles
  * Describes the stretch of time that one BRP file recorded, with the PLD files attached to it.
  * Segments are numbered from 1 in time order.
  */
-export type NightSegment = Span & {
+type NightSegment = Span & {
   segment: number;
   session: number;
   brp: SegmentFile;
@@ -64,7 +64,7 @@ export type NightSegment = Span & {
  * Reports a file that planSegments left out. The kind is `header_only` for a header-only file,
  * and `unattached_pld` for a PLD file that doesn't match any segment.
  */
-export type SegmentWarning =
+type SegmentWarning =
   | { kind: "header_only"; path: string; fileKind: SegmentFile["kind"] }
   | { kind: "unattached_pld"; path: string; start: Temporal.Instant; end: Temporal.Instant };
 

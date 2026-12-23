@@ -31,7 +31,7 @@ const SAMPLES = "recomputed from 2 s samples";
  *   The y axis then covers only the chart's values. Without `fitAxis`, the axis starts at 0, and
  *   changes of a few tenths around 10 cmH₂O would look like a flat line.
  */
-export type PercentileTileProps = {
+type PercentileTileProps = {
   title: string;
   metric: NightsMetric;
   signal: PercentileSignal;

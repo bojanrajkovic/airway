@@ -10,7 +10,7 @@ const EXCERPT_LENGTH = 300;
  * Resolves to a note's Markdown text and whether to show it as an excerpt. An excerpt is the plain
  * text, with the Markdown formatting removed, for a row in the notes list.
  */
-export type NoteBodyProps = { body: string; excerpt?: boolean };
+type NoteBodyProps = { body: string; excerpt?: boolean };
 
 const COMPONENTS: Components = {
   // The Content-Security-Policy allows images only from airway, so `NoteBody` renders an image as

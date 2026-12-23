@@ -8,7 +8,7 @@ import styles from "./Rows.module.css";
 import type { Selection } from "./selection.ts";
 
 /** Resolves to the query that produced the selection, and the selected group and bucket. */
-export type RowsPanelProps = { spec: QuerySpec; selection: Selection };
+type RowsPanelProps = { spec: QuerySpec; selection: Selection };
 
 /**
  * Loads the selection's rows through `query.rows` and renders them. It reads `spec`'s result from

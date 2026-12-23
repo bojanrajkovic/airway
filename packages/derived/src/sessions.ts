@@ -104,7 +104,7 @@ export function buildSessions(inputs: SessionInputs): Sessions {
 type Candidate = { span: Span; source: Session["source"]; members: number[] };
 
 /** Describes an event's session, and whether the event fell outside every mask-on period. */
-export type EventPlace = { session: number | null; outsideMaskOn: boolean };
+type EventPlace = { session: number | null; outsideMaskOn: boolean };
 
 /** Returns each event's session, as docs/ingest.md describes. */
 export function assignEvents(events: readonly Span[], sessions: readonly Session[]): EventPlace[] {

@@ -62,7 +62,7 @@ const position = (hour: number): number => (hour + NOON) % HOURS_PER_DAY;
  * Resolves to one heatmap cell: the hour and the night as category values, the count, and the
  * ramp bucket from 0 to `TOP_BUCKET`.
  */
-export type HeatmapCell = [hour: string, night: string, count: number, bucket: number];
+type HeatmapCell = [hour: string, night: string, count: number, bucket: number];
 
 /**
  * Resolves to a heatmap's grid.
@@ -73,7 +73,7 @@ export type HeatmapCell = [hour: string, night: string, count: number, bucket: n
  * - `cells` has a cell for every hour of every imported night.
  * - `peak` is the hour with the most events, or null when the range has no events.
  */
-export type HeatmapGrid = {
+type HeatmapGrid = {
   range: { from: Temporal.PlainDate; to: Temporal.PlainDate };
   nights: Temporal.PlainDate[];
   hours: number[];

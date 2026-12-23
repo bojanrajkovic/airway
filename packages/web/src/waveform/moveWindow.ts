@@ -82,7 +82,7 @@ export function instantAt({ from, to }: TimeRange, share: number): Temporal.Inst
  * pixels, and `share` is the pointer's distance from the lanes' left edge as a share of their
  * width.
  */
-export type Wheel = { dx: number; dy: number; shiftKey: boolean; ctrlKey: boolean; share: number };
+type Wheel = { dx: number; dy: number; shiftKey: boolean; ctrlKey: boolean; share: number };
 
 // A zoom multiplies the window's length by e^(pixels × rate). A mouse wheel's notch is about 100
 // pixels, which changes the length by a fifth. The browser reports a trackpad pinch as wheel

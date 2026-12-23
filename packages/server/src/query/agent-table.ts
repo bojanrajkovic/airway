@@ -35,7 +35,7 @@ export function toTable({ columns, groups, series }: QueryResult): AgentTable {
   };
 }
 
-export type CutRows = { rows: AgentCell[][]; truncated: boolean };
+type CutRows = { rows: AgentCell[][]; truncated: boolean };
 
 // Dates and times become ISO 8601 strings, which is how Temporal prints them.
 const toJson = (cell: Cell): AgentCell =>

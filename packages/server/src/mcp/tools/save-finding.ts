@@ -25,7 +25,7 @@ The result has the finding's \`id\`, a \`link\` that opens it in airway, its \`f
 Example: {"short_link":"https://airway.example/s/0123456789","body":"Leak rose after the mask change on 12 January."}`;
 
 /** Maps a `FindingRefused` to the `ToolError` that the tool returns. */
-export function toFindingToolError(error: FindingRefused): ToolError {
+function toFindingToolError(error: FindingRefused): ToolError {
   if (error.kind === "invalid") {
     return { kind: "invalid_input", message: error.message };
   }

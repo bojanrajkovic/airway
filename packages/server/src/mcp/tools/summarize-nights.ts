@@ -56,7 +56,7 @@ type Checked = { kind: "checked"; range: SummaryRange; metrics: readonly string[
  * Checks that a sample percentile has step week or month. The input schema runs the contract's
  * checks, and this rule applies only to agents.
  */
-export function checkArgs({
+function checkArgs({
   metrics = DEFAULT_METRICS,
   ...range
 }: z.output<typeof SummaryRequest>): Checked | ToolError {
@@ -77,10 +77,7 @@ export function checkArgs({
  * imported night or starts after the last. Returns undefined when the range overlaps the imported
  * nights.
  */
-export function checkImported(
-  { from, to }: SummaryRange,
-  { nights }: Imported,
-): ToolError | undefined {
+function checkImported({ from, to }: SummaryRange, { nights }: Imported): ToolError | undefined {
   if (nights === null) {
     return { kind: "not_found", message: "No data has been imported yet." };
   }

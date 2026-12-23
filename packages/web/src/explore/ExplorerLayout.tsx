@@ -16,7 +16,7 @@ const EditorLink = createLink(Link);
  * and the dialog call `onPanelOpenChange` with each new open state. `current` is the editor that
  * the page shows. The layout sets `aria-current="page"` on that editor's link.
  */
-export type ExplorerLayoutProps = {
+type ExplorerLayoutProps = {
   current: "builder" | "sql";
   editor: React.ReactNode;
   actions: React.ReactNode;

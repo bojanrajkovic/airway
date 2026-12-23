@@ -22,7 +22,7 @@ Pass the \`night\` and the timestamps of rows that a query returned. Ask for a f
 Example for five minutes around an event at 07:12 UTC: {"night":"2030-01-12","from":"2030-01-13T07:10:00Z","to":"2030-01-13T07:15:00Z"}`;
 
 /** Maps an error of `WaveformService.open` to the `ToolError` that the tool returns. */
-export function toOpenToolError(
+function toOpenToolError(
   { night, from, to }: WaveformRange,
   error: NightError | Unrecorded,
 ): ToolError {

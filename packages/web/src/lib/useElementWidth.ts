@@ -5,7 +5,7 @@ import { useCallback, useState } from "react";
 const SETTLE_MS = 200;
 
 /** Resolves to the ref to attach to an element and the element's width in whole pixels. */
-export type ElementWidth<E extends Element> = [
+type ElementWidth<E extends Element> = [
   ref: (element: E | null) => (() => void) | undefined,
   width: number | null,
 ];

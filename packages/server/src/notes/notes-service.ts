@@ -20,12 +20,12 @@ import { currentSpan, Traced } from "../telemetry.ts";
 import { notes } from "./schema.ts";
 
 /** Holds the fields of a note that `validateNote` checks. */
-export type CheckedNote = Pick<
+type CheckedNote = Pick<
   Note,
   "firstNight" | "lastNight" | "datePrecision" | "startsAt" | "endsAt" | "category"
 >;
 
-export type NoteValidity =
+type NoteValidity =
   | { kind: "ok" }
   | { kind: "invalid"; reason: "time_range_outside_nights" | "finding_read_only" };
 

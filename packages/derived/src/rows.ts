@@ -19,7 +19,7 @@ export type SignalValues = Readonly<Record<string, number | null>>;
 
 export type DeviceRow = { serial: string; model: string };
 
-export type DailyUsageRow = { day: Temporal.PlainDate; usage: number };
+type DailyUsageRow = { day: Temporal.PlainDate; usage: number };
 
 export type SettingsChangeRow = {
   night: Temporal.PlainDate;

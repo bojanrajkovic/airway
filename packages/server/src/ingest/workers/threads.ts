@@ -5,7 +5,7 @@ import type { CoreModule } from "../../runtime/core.ts";
 import type { WorkerConfig, WorkerMessage, WorkerReplies } from "./wire.ts";
 
 /** What a worker returns for any kind of message. */
-export type WorkerReply = WorkerReplies[keyof WorkerReplies];
+type WorkerReply = WorkerReplies[keyof WorkerReplies];
 
 /**
  * The threads that handle the messages that `IngestWorkers` sends. `run` resolves to the reply for

@@ -33,7 +33,7 @@ async function runAsAdmin(sql: string): Promise<void> {
  * Resolves to an empty database. `url` connects to it as the admin user. `drop` closes any
  * connections that are still open, then removes the database.
  */
-export type TestDatabase = { url: string; drop: () => Promise<void> };
+type TestDatabase = { url: string; drop: () => Promise<void> };
 
 /** Creates an empty database with a random name on the test Postgres. */
 export async function createDatabase(): Promise<TestDatabase> {

@@ -41,7 +41,7 @@ export type WorkerReplies = {
  * a `NightFailed` directly, but it copies only the message, stack, and cause of the `Error` in
  * `error`.
  */
-export type NightWire =
+type NightWire =
   | { kind: "computed"; payload: Serialized; samples: SampleBlock[]; breaths: BreathBlock[] }
   | NightFailed;
 
@@ -49,7 +49,7 @@ export type NightWire =
  * Stores one file's inspection in a form that `postMessage` can send. `header` is serialized with
  * superjson, because a header contains Temporal values.
  */
-export type InspectionWire =
+type InspectionWire =
   | { kind: "inspected"; header: Serialized | null; sha256: string | null }
   | Extract<FileInspection, { kind: "failed" }>;
 

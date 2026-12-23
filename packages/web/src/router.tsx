@@ -38,7 +38,7 @@ import { WaveformPage } from "./waveform/WaveformPage.tsx";
 const STATUS_STALE_MS = 60_000;
 
 /** Resolves to the API client that every route can read with `useRouteContext`. */
-export type RouterContext = { api: Api };
+type RouterContext = { api: Api };
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({
   // Every route reads `status` from its context. Child routes run after this resolves. When a
@@ -311,7 +311,7 @@ const routeTree = rootRoute.addChildren([
  * Resolves to the options for `createAppRouter`. Tests pass a memory history, and the app leaves
  * `history` out to get the browser's.
  */
-export type AppRouterOptions = { context: RouterContext; history?: RouterHistory };
+type AppRouterOptions = { context: RouterContext; history?: RouterHistory };
 
 /** Resolves to the router type for airway's route tree. */
 export type AppRouter = Router<typeof routeTree>;

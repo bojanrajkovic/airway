@@ -20,7 +20,7 @@ import type { PlannedNight } from "./segments.ts";
 /** A crossing counts once flow passes this many L/s, in either direction. */
 export const BREATH_THRESHOLD = 0.01;
 /** Accepted onsets are at least this many samples (1.0 s at 25 Hz) apart. */
-export const MIN_BREATH_SAMPLES = 25;
+const MIN_BREATH_SAMPLES = 25;
 const SAMPLE_MS = 40;
 
 // simdkit runs each plan's loop with SIMD instructions. Don't reorder either plan's steps. A
@@ -128,7 +128,7 @@ export class FlowFilter {
 }
 
 /** Holds the breaths in one stretch of smoothed flow, as columns. `start` and `duration` count samples. */
-export type DetectedBreaths = {
+type DetectedBreaths = {
   start: Int32Array;
   duration: Int32Array;
   /** Lists each breath's peak-to-trough flow, in L/s. */
@@ -264,13 +264,13 @@ export type BreathBlock = {
 };
 
 /** Resolves to a night's breath blocks and the checksum checks of the BRP files they came from. */
-export type BreathBlocks = { blocks: BreathBlock[]; checks: FileCheck[] };
+type BreathBlocks = { blocks: BreathBlock[]; checks: FileCheck[] };
 
 /**
  * Returns the breaths in one BRP file's flow as columns, with sample 0 at `start`. Smooths the flow
  * with `flowFilter`. Rounds amplitude and volume to the decimals of the flow signal's step.
  */
-export function toBreaths(
+function toBreaths(
   flowFilter: FlowFilter,
   flow: Float64Array,
   signal: EdfSignalHeader,

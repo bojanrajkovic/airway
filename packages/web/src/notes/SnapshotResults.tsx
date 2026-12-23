@@ -11,7 +11,7 @@ import { snapshotTable } from "./snapshot.ts";
  * Resolves to a finding's snapshot (as `findings.get` returns it), whether the snapshot is outdated, and the settings changes and notes that its charts mark. `outdated` is true
  * when the version of the derived tables has changed since the snapshot ran.
  */
-export type SnapshotResultsProps = { snapshot: Snapshot; outdated: boolean; markers: Marker[] };
+type SnapshotResultsProps = { snapshot: Snapshot; outdated: boolean; markers: Marker[] };
 
 /**
  * Renders a finding's snapshot in a `ResultsSection`:

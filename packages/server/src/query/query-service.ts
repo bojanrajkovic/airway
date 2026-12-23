@@ -29,7 +29,7 @@ import { toDisplayRows } from "./units.ts";
 const VERSION: Statement = { text: "select derived_version from derived.meta" };
 
 /** Holds a builder result with the `derived_version` of the tables that it was read from. */
-export type VersionedResult = Ran<QueryResult> & { derivedVersion: number };
+type VersionedResult = Ran<QueryResult> & { derivedVersion: number };
 
 // A query without a series runs this statement in the series statement's place. Its result is empty.
 const NO_SERIES: Statement = { text: "select 1 where false" };

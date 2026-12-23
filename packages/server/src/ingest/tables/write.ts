@@ -24,7 +24,7 @@ import type { NightFiles } from "../night/segments.ts";
 export type ComputedNight = { task: NightFiles; result: NightResult };
 
 /** Counts the rows that `writeNight` wrote to each table. */
-export type NightCounts = Record<
+type NightCounts = Record<
   "sessions" | "segments" | "events" | "files" | "samples" | "breaths",
   number
 >;

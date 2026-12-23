@@ -10,7 +10,7 @@ import styles from "./TableCharts.module.css";
 /**
  * Resolves to the charts that `tableChart` returned for a table, the settings changes and notes to mark, and the table's `id`, which each chart sets as its `aria-describedby`.
  */
-export type TableChartsProps = { chart: TableChart; tableId: string; markers: Marker[] };
+type TableChartsProps = { chart: TableChart; tableId: string; markers: Marker[] };
 
 /**
  * Renders one line chart per line of `chart`, each under the column's label and with its own y
