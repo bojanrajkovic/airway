@@ -50,30 +50,7 @@ A finding's nights and category come from its query, so an edit can change only 
 
 ## Two edits of one note
 
-Two people can open the same note and both save it. The second save fails with `CONFLICT`, so the second person sees the first person's changes before overwriting any of them.
-
-```mermaid
-sequenceDiagram
-  participant Sam
-  participant airway
-  participant Alex
-  Sam->>airway: open the note
-  Alex->>airway: open the note
-  Sam->>airway: save with loadedUpdatedAt
-  airway-->>Sam: saved, with a new updatedAt
-  Alex->>airway: save with loadedUpdatedAt
-  airway-->>Alex: CONFLICT
-  Alex->>airway: fetch the note
-  Note over Alex: the form shows Sam's changes
-  Alex->>airway: save again with Sam's updatedAt
-  airway-->>Alex: saved
-```
-
-`notes.update` requires `loadedUpdatedAt`, the note's `updatedAt` at the time the form loaded the note. airway locks the row, and then compares `loadedUpdatedAt` with the stored `updatedAt`. `updatedAt` works as the note's version because only an edit changes it, and Postgres stores it to the microsecond. A separate version column would need a migration.
-
-Deleting and restoring a note skip the check, because neither one changes the note's content. Neither one changes `updatedAt` either, so a person can still save an edit after someone else deletes and restores the note.
-
-After the conflict, the form keeps what Alex typed and lists the fields that Sam changed. When Alex saves again, the form sends only the fields that Alex changed, so Sam's changes to the remaining fields aren't overwritten. Cancel discards Alex's edit.
+When two people edit the same note at once, the second save fails with `CONFLICT`, and the form shows what the first person changed. airway detects this by comparing the note's `updatedAt` with the one that the form loaded. `updatedAt` works as the note's version because only an edit changes it, so the table needs no version column.
 
 ## Findings
 
