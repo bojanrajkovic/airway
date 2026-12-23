@@ -1,22 +1,28 @@
-// Computes nights on worker threads, so a long import never blocks the main thread's HTTP
-// handling.
+// Computes nights and inspects files on worker threads, so a long import never blocks the main
+// thread's HTTP handling.
 import { SpanStatusCode } from "@opentelemetry/api";
 import { transformer } from "@airway/contract/transformer";
 import { ATTR_AIRWAY_NIGHT, ATTR_ERROR_TYPE, ATTR_OUTCOME } from "../../attributes.ts";
 import type { Logger } from "../../logger.ts";
 import { HistogramMetric, type Outcome } from "../../metrics.ts";
 import { currentSpan, currentTraceparent, Traced } from "../../telemetry.ts";
+import type { FileInspection, FileRequest } from "../files/inspect.ts";
 import type { NightComputed, NightFailed } from "../night/night.ts";
 import type { NightFiles } from "../night/segments.ts";
 import type { WorkerThreads } from "./threads.ts";
-import { decodeNight, type WorkerMessage, type WorkerReplies } from "./wire.ts";
+import { decodeInspection, decodeNight, type WorkerMessage, type WorkerReplies } from "./wire.ts";
 
 /** The reason that /readyz reports until the warm-up succeeds. */
 export type IngestWorkersNotReady = { kind: "night_workers_not_ready" };
 
+// The number of files in one message to a worker. It's small enough to spread a rebuild's files
+// evenly over the workers, and large enough that sending a batch takes much less time than reading
+// its files.
+const INSPECT_BATCH = 200;
+
 /**
- * Sends nights to worker threads and returns the results. `IngestWorkers` calls `startThreads` when
- * it sends its first message. Disposing the `IngestWorkers` stops the threads.
+ * Sends nights and files to worker threads and returns the results. `IngestWorkers` calls
+ * `startThreads` when it sends its first message. Disposing the `IngestWorkers` stops the threads.
  */
 export class IngestWorkers implements AsyncDisposable {
   private readonly log: Logger;
@@ -91,6 +97,25 @@ export class IngestWorkers implements AsyncDisposable {
     this.nightDuration.record(seconds, { [ATTR_OUTCOME]: "ok" });
 
     return outcome;
+  }
+
+  /**
+   * Reads the header, the hash, or both for each file in `requests` on the workers, and returns the
+   * results in the same order. Returns a `failed` result for a file that can't be read or parsed.
+   * Rejects when a worker crashes or can't load.
+   */
+  async inspect(requests: readonly FileRequest[]): Promise<FileInspection[]> {
+    const traceparent = currentTraceparent();
+    const batches = Array.from({ length: Math.ceil(requests.length / INSPECT_BATCH) }, (_, i) =>
+      requests.slice(i * INSPECT_BATCH, (i + 1) * INSPECT_BATCH),
+    );
+    const replies = await Promise.all(
+      batches.map(
+        async (batch) => await this.send({ kind: "inspect", requests: batch, traceparent }),
+      ),
+    );
+
+    return replies.flat().map(decodeInspection);
   }
 
   async [Symbol.asyncDispose](): Promise<void> {

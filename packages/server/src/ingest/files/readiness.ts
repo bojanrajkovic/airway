@@ -1,5 +1,5 @@
-import type { EdfFileHeaders, EdfFormatError } from "@airway/edf/header";
-import type { ReadFailed } from "../../cpap-folder.ts";
+import type { EdfFileHeaders } from "@airway/edf/header";
+import type { FileInspection } from "./inspect.ts";
 
 /** Ingest imports a file once its size and ctime have stayed the same for this long. */
 export const STABLE_FOR = Temporal.Duration.from({ minutes: 2 });
@@ -13,7 +13,7 @@ export const STABLE_FOR = Temporal.Duration.from({ minutes: 2 });
 export type HeaderRead =
   | { kind: "unread" }
   | { kind: "read"; file: EdfFileHeaders }
-  | { kind: "failed"; error: EdfFormatError | ReadFailed }
+  | Extract<FileInspection, { kind: "failed" }>
   | { kind: "not_edf" };
 
 /** Ingest remembers these fields about each path between polls. */
@@ -37,6 +37,13 @@ export type Readiness =
   | { state: "rejected"; reason: RejectReason };
 
 /**
+ * Returns true when `now` is at least `STABLE_FOR` after `since`, the time when ingest first saw
+ * the file's current size and ctime.
+ */
+export const isStable = (since: Temporal.Instant, now: Temporal.Instant): boolean =>
+  Temporal.Duration.compare(now.since(since), STABLE_FOR) >= 0;
+
+/**
  * Returns whether ingest can import a file:
  *
  * - `waiting` until the file's size and ctime have stayed the same for STABLE_FOR, because a
@@ -50,7 +57,7 @@ export function checkReadiness(
   current: SeenFile,
   now: Temporal.Instant,
 ): Readiness {
-  if (Temporal.Duration.compare(now.since(current.since), STABLE_FOR) < 0) {
+  if (!isStable(current.since, now)) {
     const resized = previous !== undefined && previous.size !== current.size;
 
     return { state: "waiting", reason: resized ? "size_changed" : "too_soon" };

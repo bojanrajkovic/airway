@@ -1,13 +1,13 @@
-// Computes nights for `IngestWorkers`. The build bundles this file as dist/ingest-worker.js. Each
-// worker thread loads it once and runs one task at a time. Workers inherit the main thread's
-// `--import instrument.js`, so each one exports its own spans.
+// Computes nights and inspects files for `IngestWorkers`. The build bundles this file as
+// dist/ingest-worker.js. Each worker thread loads it once and runs one task at a time. Workers
+// inherit the main thread's `--import instrument.js`, so each one exports its own spans.
 import { threadId } from "node:worker_threads";
 import { context } from "@opentelemetry/api";
 import { move, transferableSymbol, valueSymbol, workerData } from "piscina";
 import { transformer } from "@airway/contract/transformer";
 import { ATTR_AIRWAY_NIGHT } from "../../attributes.ts";
 import { CpapFolder } from "../../cpap-folder.ts";
-import { createLogger } from "../../logger.ts";
+import { createLogger, type Logger } from "../../logger.ts";
 import { contextOf, flushSpans, inSpanAsync } from "../../telemetry.ts";
 import {
   nightComputation,
@@ -16,16 +16,15 @@ import {
   type NightComputed,
   type NightFailed,
 } from "../night/night.ts";
+import { FileInspector, type FileInspection, type FileRequest } from "../files/inspect.ts";
 import type { NightFiles } from "../night/segments.ts";
-import { encodeNight, type WorkerConfig, type WorkerMessage } from "./wire.ts";
+import { encodeInspection, encodeNight, type WorkerConfig, type WorkerMessage } from "./wire.ts";
 
 let computation: NightComputation | undefined = undefined;
+let inspector: FileInspector | undefined = undefined;
 
-function build(config: WorkerConfig): NightComputation {
-  const logger = createLogger(config.logLevel).child({ thread: threadId });
-
-  return nightComputation(new CpapFolder(config.cpapDataPath), config, logger);
-}
+const threadLogger = (config: WorkerConfig): Logger =>
+  createLogger(config.logLevel).child({ thread: threadId });
 
 /**
  * Computes the night in `task` inside a `computeNight` span, whose parent is the span that
@@ -44,7 +43,11 @@ export async function computeNight(
       async () =>
         await inSpanAsync("computeNight", async (span) => {
           span.setAttribute(ATTR_AIRWAY_NIGHT, task.night.toString());
-          computation ??= build(config);
+          computation ??= nightComputation(
+            new CpapFolder(config.cpapDataPath),
+            config,
+            threadLogger(config),
+          );
 
           return await computation.compute(task);
         }),
@@ -57,8 +60,29 @@ export async function computeNight(
 }
 
 /**
- * Returns `"ready"` for a `warm_up` message. For a night message, runs `computeNight`, exports the
- * thread's spans, and moves the result's buffers back to the main thread.
+ * Inspects the files in `requests`. Each file's span is a child of the span that `traceparent`
+ * identifies. On the thread's first call, also builds the thread's `FileInspector` from `config`.
+ */
+export async function inspectFiles(
+  requests: readonly FileRequest[],
+  traceparent: string | null,
+  config: WorkerConfig,
+): Promise<FileInspection[]> {
+  const files = (inspector ??= new FileInspector(
+    new CpapFolder(config.cpapDataPath),
+    threadLogger(config),
+  ));
+
+  return await context.with(contextOf(traceparent), async () => await files.inspect(requests));
+}
+
+/**
+ * Handles one message from `IngestWorkers`:
+ *
+ * - `warm_up`: returns `"ready"`.
+ * - `night`: runs `computeNight`, exports the thread's spans, and moves the result's buffers back
+ *   to the main thread.
+ * - `inspect`: runs `inspectFiles`, exports the thread's spans, and returns the results.
  */
 export default async function run(message: WorkerMessage): Promise<unknown> {
   if (message.kind === "warm_up") {
@@ -68,6 +92,14 @@ export default async function run(message: WorkerMessage): Promise<unknown> {
   // piscina's `workerData` is the config that `startPiscina` serialized.
   // oxlint-disable-next-line typescript/no-unsafe-argument -- piscina types `workerData` as any
   const config = transformer.deserialize<WorkerConfig>(workerData);
+
+  if (message.kind === "inspect") {
+    const inspected = await inspectFiles(message.requests, message.traceparent, config);
+    await flushSpans();
+
+    return inspected.map(encodeInspection);
+  }
+
   const task = transformer.deserialize<NightFiles>(message.task);
   const { wire, transfer } = encodeNight(await computeNight(task, message.traceparent, config));
   await flushSpans();

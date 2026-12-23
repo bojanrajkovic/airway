@@ -202,12 +202,16 @@ stateDiagram-v2
 
 ## Ingest workers
 
-Worker threads compute the nights, so a long import never blocks HTTP requests. `AIRWAY_INGEST_WORKERS` sets the maximum number of threads. They run at a lower priority than the main thread, so requests run first when the CPUs are busy.
+Worker threads check the files and compute the nights, so a long import never blocks HTTP requests. `AIRWAY_INGEST_WORKERS` sets the maximum number of threads. They run at a lower priority than the main thread, so requests run first when the CPUs are busy.
 
 ```mermaid
 sequenceDiagram
   participant Main as main thread
   participant Worker as worker thread
+  Main->>Worker: files to check, trace context
+  Worker->>Worker: read each file's header, hash the file, or both
+  Worker-->>Main: the headers and hashes
+  Main->>Main: decide which files are ready, plan the nights
   Main->>Worker: the night's files, trace context
   Worker->>Worker: read the files, compute the night
   Worker-->>Main: the night's rows, buffers transferred

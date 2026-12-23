@@ -386,22 +386,24 @@ test("counts one `pld` read error when a night fails on its PLD file", async ({ 
   const base = await folderImport(syntheticFolder(1));
   const folder: FolderImport = {
     ...base,
-    startThreads: () => ({
-      ...base.startThreads(),
-      run: async (message) => {
-        if (message.kind === "warm_up") {
-          return "ready";
-        }
+    startThreads: () => {
+      const threads = base.startThreads();
 
-        const { files } = transformer.deserialize<NightFiles>(message.task);
-        const pld = files.find(({ kind }) => kind === FileKind.Pld);
-        const cause = new Error("synthetic failure");
+      return {
+        ...threads,
+        run: async (message) => {
+          if (message.kind !== "night") {
+            return await threads.run(message);
+          }
 
-        return await Promise.resolve(
-          nightFailed(new ReadFailed(pld?.path ?? "no PLD file", { cause })),
-        );
-      },
-    }),
+          const { files } = transformer.deserialize<NightFiles>(message.task);
+          const pld = files.find(({ kind }) => kind === FileKind.Pld);
+          const cause = new Error("synthetic failure");
+
+          return nightFailed(new ReadFailed(pld?.path ?? "no PLD file", { cause }));
+        },
+      };
+    },
   };
   await collectPoints();
 

@@ -1,19 +1,22 @@
-import pMap from "p-map";
 import { FileKind } from "@airway/contract/derived/values";
 import type { FileRow } from "@airway/derived/rows";
-import { EdfFormatError, recordBytes, type EdfFileHeaders } from "@airway/edf/header";
+import { recordBytes, type EdfFileHeaders } from "@airway/edf/header";
 import {
   ATTR_AIRWAY_FILES_READY,
   ATTR_AIRWAY_FILES_REJECTED,
   ATTR_AIRWAY_FILES_UNCHANGED,
   ATTR_AIRWAY_FILES_WAITING,
-  ATTR_AIRWAY_FILE_PATH,
 } from "../../attributes.ts";
 import type { Logger } from "../../logger.ts";
-import { ReadFailed, type CpapFolder } from "../../cpap-folder.ts";
 import { currentSpan, Traced } from "../../telemetry.ts";
-import type { EdfFiles } from "./edf.ts";
-import { checkReadiness, type HeaderRead, type RejectReason, type SeenFile } from "./readiness.ts";
+import type { FileInspection, FileRequest } from "./inspect.ts";
+import {
+  checkReadiness,
+  isStable,
+  type HeaderRead,
+  type RejectReason,
+  type SeenFile,
+} from "./readiness.ts";
 import type { Scan, ScannedFile } from "./scan.ts";
 
 /** Identifies one version of an imported file. A new size or hash makes a new version. */
@@ -41,23 +44,30 @@ export type FileStates = {
   unchanged: UnchangedFile[];
 };
 
-type Checked =
-  | { state: "ready"; file: ReadyFile }
-  | { state: "unchanged"; file: UnchangedFile }
-  | { state: "waiting"; file: ScannedFile }
-  | { state: "rejected"; file: RejectedFile };
+/** Inspects files on the ingest workers and returns the results in the order of `requests`. */
+export type InspectFiles = (requests: readonly FileRequest[]) => Promise<FileInspection[]>;
 
-// A full rebuild reads every header and hashes every file. Checking 16 files at a time keeps the
-// open file count far below the process limit.
-const CONCURRENT_FILES = 16;
+/**
+ * Describes one scanned file while `check` runs. `entry` is the file's `seen` entry for this check.
+ * `need` is the part of the file that a worker must read before `check` can sort the file. It's
+ * null when `check` already has everything it needs.
+ */
+type Pending = {
+  file: ScannedFile;
+  previous: SeenFile | undefined;
+  entry: SeenFile;
+  need: FileRequest["need"] | null;
+};
 
-/** Checks which scanned files are ready to import. It reads headers through `EdfFiles` and hashes the ready files. */
+/**
+ * Checks which scanned files are ready to import. The ingest workers read the headers and hash the
+ * files.
+ */
 export class FileVersions {
   private readonly log: Logger;
 
   constructor(
-    private readonly folder: Pick<CpapFolder, "read">,
-    private readonly edf: Pick<EdfFiles, "readHeader">,
+    private readonly workers: { inspect: InspectFiles },
     logger: Logger,
   ) {
     this.log = logger.child({ module: "FileVersions" });
@@ -134,150 +144,160 @@ export class FileVersions {
 
     const unchanged = unchangedNights(seen, scan, rows);
 
-    const check = async (file: ScannedFile): Promise<Checked> => {
+    const pending: Pending[] = [];
+
+    for (const file of scan.files) {
       const previous = seen.get(file.path);
 
       if (previous?.sha256 != null && file.night !== null && unchanged.has(file.night.toString())) {
-        return { state: "unchanged", file: { ...file, sha256: previous.sha256 } };
-      }
-
-      const current = await this.update(previous, file, since);
-      seen.set(file.path, current);
-
-      const readiness = checkReadiness(previous, current, now);
-
-      if (readiness.state === "waiting") {
-        return { state: "waiting", file };
-      }
-
-      if (readiness.state === "rejected") {
-        if (!current.rejectionLogged) {
-          logRejection(this.log, file, readiness.reason, current.header);
-          current.rejectionLogged = true;
-        }
-
-        return { state: "rejected", file: { ...file, reason: readiness.reason } };
-      }
-
-      // A file that can't be hashed is forgotten, so the next poll starts it over.
-      const hashed = current.sha256 ?? (await this.hashOf(file));
-
-      if (hashed === null) {
-        seen.delete(file.path);
-
-        return { state: "waiting", file };
-      }
-
-      current.sha256 = hashed;
-      const edf = current.header.kind === "read" ? current.header.file : null;
-
-      return { state: "ready", file: { ...file, sha256: hashed, edf } };
-    };
-
-    // `pMap` returns the results in scan order, whichever file finishes first.
-    for (const checked of await pMap(scan.files, check, { concurrency: CONCURRENT_FILES })) {
-      if (checked.state === "ready") {
-        states.ready.push(checked.file);
-      } else if (checked.state === "unchanged") {
-        states.unchanged.push(checked.file);
-      } else if (checked.state === "rejected") {
-        states.rejected.push(checked.file);
+        states.unchanged.push({ ...file, sha256: previous.sha256 });
       } else {
-        states.waiting.push(checked.file);
+        pending.push(prepare(file, previous, { now, since }));
       }
+    }
+
+    const inspected = await this.inspect(pending);
+
+    for (const item of pending) {
+      this.settle(states, seen, item, inspected.get(item.file.path), now);
     }
 
     return states;
   }
 
-  /**
-   * Returns the previous entry when the file's size and ctime are unchanged, and a new entry
-   * otherwise. When an I/O error stopped the header read, every poll reads the header again and
-   * keeps the entry's `since`. When an unchanged entry has an unread header, `update` reads the
-   * header and returns the entry with the same hash. A header that doesn't parse isn't read again
-   * until the file changes, because the same bytes would fail the same way.
-   */
-  private async update(
-    previous: SeenFile | undefined,
-    file: ScannedFile,
-    since: (file: ScannedFile) => Temporal.Instant,
-  ): Promise<SeenFile> {
-    const unchanged =
-      previous !== undefined && previous.size === file.size && previous.ctime.equals(file.ctime)
-        ? previous
-        : undefined;
-    const ioFailed =
-      unchanged?.header.kind === "failed" && unchanged.header.error.kind === "read_failed";
+  // Sends each file with a non-null `need` to the ingest workers. Returns a map from path to
+  // result.
+  private async inspect(pending: readonly Pending[]): Promise<Map<string, FileInspection>> {
+    const requests = pending.flatMap(({ file: { path }, need }) =>
+      need === null ? [] : [{ path, need }],
+    );
 
-    if (unchanged?.header.kind === "unread") {
-      return { ...unchanged, header: await this.readHeaderOf(file) };
+    if (requests.length === 0) {
+      return new Map();
     }
 
-    if (unchanged !== undefined && !ioFailed) {
-      return unchanged;
-    }
+    const results = await this.workers.inspect(requests);
 
-    return {
-      size: file.size,
-      ctime: file.ctime,
-      since: unchanged?.since ?? since(file),
-      header: await this.readHeaderOf(file),
-      sha256: null,
-      rejectionLogged: unchanged?.rejectionLogged ?? false,
-    };
-  }
+    return new Map(
+      requests.map(({ path }, i) => {
+        const result = results[i];
 
-  private async readHeaderOf(file: ScannedFile): Promise<HeaderRead> {
-    if (file.kind === FileKind.Identification || file.kind === FileKind.Crc) {
-      return { kind: "not_edf" };
-    }
+        if (result === undefined) {
+          throw new Error(`the ingest workers returned no result for ${path}`);
+        }
 
-    try {
-      return { kind: "read", file: await this.edf.readHeader(file.path) };
-    } catch (error) {
-      if (error instanceof ReadFailed) {
-        this.log.warn({ path: file.path, err: error }, "header not read; retrying next poll");
-
-        return { kind: "failed", error };
-      }
-
-      if (error instanceof EdfFormatError) {
-        return { kind: "failed", error };
-      }
-
-      throw error;
-    }
-  }
-
-  /** Returns the file's hash. When the read fails, logs the error and returns null. */
-  private async hashOf(file: ScannedFile): Promise<string | null> {
-    try {
-      return await this.hash(file.path);
-    } catch (error) {
-      if (error instanceof ReadFailed) {
-        this.log.warn({ err: error }, "file not hashed");
-
-        return null;
-      }
-
-      throw error;
-    }
+        return [path, result];
+      }),
+    );
   }
 
   /**
-   * Reads a file from the CPAP data folder and returns its SHA-256 in hex.
-   *
-   * `crypto.subtle.digest` hashes on Node's thread pool, so the main thread stays free while a
-   * rebuild hashes every file on the card.
+   * Adds the file to its list in `states` and stores its entry in `seen`. When a worker couldn't
+   * hash a ready file, removes the file from `seen`, so the next poll treats it as a new file.
    */
-  @Traced()
-  private async hash(path: string): Promise<string> {
-    currentSpan().setAttribute(ATTR_AIRWAY_FILE_PATH, path);
+  private settle(
+    states: FileStates,
+    seen: Map<string, SeenFile>,
+    { file, previous, entry, need }: Pending,
+    result: FileInspection | undefined,
+    now: Temporal.Instant,
+  ): void {
+    const current = need === "header" || need === "both" ? withHeader(entry, result) : entry;
+    seen.set(file.path, current);
 
-    const bytes = await this.folder.read(path);
+    const readiness = checkReadiness(previous, current, now);
 
-    return Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex");
+    if (readiness.state === "waiting") {
+      states.waiting.push(file);
+
+      return;
+    }
+
+    if (readiness.state === "rejected") {
+      if (!current.rejectionLogged) {
+        logRejection(this.log, file, readiness.reason, current.header);
+        current.rejectionLogged = true;
+      }
+
+      states.rejected.push({ ...file, reason: readiness.reason });
+
+      return;
+    }
+
+    const sha256 = current.sha256 ?? (result?.kind === "inspected" ? result.sha256 : null);
+
+    if (sha256 === null) {
+      seen.delete(file.path);
+      states.waiting.push(file);
+
+      return;
+    }
+
+    current.sha256 = sha256;
+    const edf = current.header.kind === "read" ? current.header.file : null;
+    states.ready.push({ ...file, sha256, edf });
   }
+}
+
+const isEdf = ({ kind }: ScannedFile): boolean =>
+  kind !== FileKind.Identification && kind !== FileKind.Crc;
+
+/**
+ * Returns the file's entry for this check and the parts of the file that a worker must read.
+ *
+ * - `prepare` reuses the previous entry when the file's size and ctime are unchanged, and creates a
+ *   new entry otherwise.
+ * - A worker reads the header when the entry is new or its header is unread. When an I/O error
+ *   stopped the last read, every poll requests the header again and leaves `since` unchanged. When
+ *   a header doesn't parse, ingest waits until the file changes before it reads the header again,
+ *   because the same bytes would fail the same way.
+ * - A worker hashes the file once its size and ctime have been stable for 2 minutes. `prepare`
+ *   skips the hash when an earlier header read already shows that the file will be rejected.
+ */
+function prepare(
+  file: ScannedFile,
+  previous: SeenFile | undefined,
+  { now, since }: { now: Temporal.Instant; since: (file: ScannedFile) => Temporal.Instant },
+): Pending {
+  const unchanged =
+    previous !== undefined && previous.size === file.size && previous.ctime.equals(file.ctime)
+      ? previous
+      : undefined;
+  const ioFailed = unchanged?.header.kind === "failed" && unchanged.header.reason === "read_failed";
+  const entry: SeenFile =
+    unchanged !== undefined && !ioFailed
+      ? { ...unchanged, header: isEdf(file) ? unchanged.header : { kind: "not_edf" } }
+      : {
+          size: file.size,
+          ctime: file.ctime,
+          since: unchanged?.since ?? since(file),
+          header: isEdf(file) ? { kind: "unread" } : { kind: "not_edf" },
+          sha256: null,
+          rejectionLogged: unchanged?.rejectionLogged ?? false,
+        };
+
+  const header = entry.header.kind === "unread";
+  const hash =
+    entry.sha256 === null &&
+    (header ? isStable(entry.since, now) : checkReadiness(previous, entry, now).state === "ready");
+
+  return {
+    file,
+    previous,
+    entry,
+    need: header ? (hash ? "both" : "header") : hash ? "hash" : null,
+  };
+}
+
+/** Returns `entry` with the header that the inspection read, or with the inspection's failure. */
+function withHeader(entry: SeenFile, result: FileInspection | undefined): SeenFile {
+  if (result?.kind === "failed") {
+    return { ...entry, header: result };
+  }
+
+  const file = result?.header ?? null;
+
+  return file === null ? entry : { ...entry, header: { kind: "read", file } };
 }
 
 const sameVersion = (

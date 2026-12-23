@@ -63,7 +63,7 @@ flowchart TD
   start["Ingest reads derived.meta"]
   rebuild["rebuild imports all nights"]
   poll["poll imports new and changed files"]
-  workers["ingest workers compute each night"]
+  workers["ingest workers check the files<br/>and compute each night"]
   next[("derived_next")]
   tables[("derived")]
   start -- "missing, empty, or another version" --> rebuild

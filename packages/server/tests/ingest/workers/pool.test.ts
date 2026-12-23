@@ -7,6 +7,7 @@ import {
   synthesizedNights,
   writeFolder,
 } from "../../support/cpap-folder.ts";
+import { testCore } from "../../support/core.ts";
 import { bundledWorker, testWorkers, workerDir } from "../../support/ingest-workers.ts";
 
 // Writes a worker module with `source` as its body and returns its path.
@@ -107,6 +108,59 @@ export default async function (message) {
     ]);
     expect(unhandled).toEqual([]);
   });
+
+  it("splits the requests into batches and returns the results in the requests' order", async () => {
+    // The worker returns the first batch last. It sets each result's hash to the file's path and
+    // the batch size.
+    const workers = testWorkers(
+      await worker(`
+export default async function ({ requests }) {
+  if (requests[0].path === "0") await new Promise((resolve) => setTimeout(resolve, 100));
+  return requests.map(({ path }) => ({ kind: "inspected", header: null, sha256: path + "/" + requests.length }));
+}
+`),
+      testCore({ config: { ...testCore().config, ingestWorkers: 2 } }),
+    );
+    const requests = Array.from({ length: 450 }, (_, i) => ({
+      path: String(i),
+      need: "hash" as const,
+    }));
+
+    const results = await workers.inspect(requests);
+
+    expect(results).toEqual(
+      requests.map(({ path }, i) => ({
+        kind: "inspected",
+        header: null,
+        sha256: `${path}/${i < 400 ? "200" : "50"}`,
+      })),
+    );
+  });
+
+  it("rejects an inspection when the worker crashes", async () => {
+    const workers = testWorkers(
+      await worker(`export default async function () { throw new Error("crashed"); }`),
+    );
+
+    await expect(workers.inspect([{ path: "STR.edf", need: "hash" }])).rejects.toThrow("crashed");
+  });
+
+  it("returns a synthetic file's header and a failed read's reason from a bundled worker", async () => {
+    const { files } = synthesizedNights([], 1);
+    const brp = files.find(({ path }) => path.endsWith("_BRP.edf"));
+    const workers = testWorkers(await bundledWorker(), folderCore(await writeFolder(files)));
+
+    const results = await workers.inspect([
+      { path: brp?.path ?? "", need: "both" },
+      { path: "missing.edf", need: "both" },
+    ]);
+
+    expect(results).toMatchObject([
+      { kind: "inspected", header: { size: { verdict: "read" } } },
+      { kind: "failed", reason: "read_failed" },
+    ]);
+    expect(results[0]).toHaveProperty("header.header.start", expect.any(Temporal.PlainDateTime));
+  }, 60_000);
 
   it("keeps an idle worker's event loop running between tasks", async () => {
     // A blocking wait between tasks would freeze the worker's timers, including the timer that
