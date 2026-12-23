@@ -6,7 +6,7 @@ This page covers deploying and running airway, the rebuild command, and runbooks
 
 airway runs as one container from the published image, which is built only for `linux/amd64`. Before you deploy airway, set up:
 
-- **Postgres 19**, and a `DATABASE_URL` for a user that can create schemas. airway creates the `notes`, `drizzle`, and `derived` schemas itself. Connect airway to Postgres directly, not through a connection pooler ([Connection poolers](query.md#connection-poolers)).
+- **Postgres 19**, and a `DATABASE_URL` for a user that can create schemas. airway creates the `notes`, `drizzle`, `card`, and `derived` schemas itself. Back up `notes` and `card`, because airway can't rebuild either one. Connect airway to Postgres directly, not through a connection pooler ([Connection poolers](query.md#connection-poolers)).
 - **A standby**, if you want one to answer queries. Set `DATABASE_READ_URL` to its URL. A standby that lags behind the primary can briefly return data from before the latest import. Until the standby has the `derived` tables, `/readyz` returns 503 with [`derived_unreadable`](#fix-unreadable-derived-tables).
 - **An auth proxy**, such as Pomerium, that passes a signed JWT whose `aud` and `iss` are the public hostname of each route ([Auth](auth.md)). Without a proxy, set `AIRWAY_AUTH=none`, and every request acts as the local author.
 - **The CPAP data folder**, mounted read-only at the path in `AIRWAY_CPAP_DATA_PATH`.
@@ -50,9 +50,28 @@ When the command fails with `lock_unavailable`, another import held the advisory
 
 When it fails with `str_not_ready`, STR.edf changed in the last 2 minutes, so it might be half-written. The machine rewrites it around noon, for example. Wait 2 minutes, then run the command again.
 
-When it fails with `nights_dropped`, the CPAP data folder is missing the folders of nights that `derived` holds, and a rebuild would delete them. The log line includes the count. If the folders are gone for good, run the command again with `--allow-dropped-nights`. The server's startup loop retries every 2 minutes, so `/readyz` returns 200 within 2 minutes of the swap, without a restart.
+When it fails with `nights_dropped`, `derived` holds nights that a rebuild can't import again, so the rebuild would delete them. The log line includes the count. Each of those nights is missing at least one of these:
+
+- **A complete file in its DATALOG folder.** Put the folder or its files back in the CPAP data folder.
+- **A used STR.edf day.** STR.edf restarted its history, and airway hadn't [saved the earlier days](ingest.md#saved-days). Restore the `card` schema from a backup. If you have the old STR.edf, you can instead put it in the CPAP data folder until one import finishes, and then put the current file back.
+
+If you can't restore the files or the days, run the command again with `--allow-dropped-nights`. The server's startup loop retries every 2 minutes, so `/readyz` returns 200 within 2 minutes of the swap, without a restart.
 
 When the command fails with `rebuild_stopped`, the rebuild couldn't get a database connection, or it lost the connection that holds the advisory lock. Queries keep reading the old tables. In the log line, `lockLost` says which one happened, and `nightsLeft` counts the nights that the rebuild didn't get to. Check that the database is up and accepts new connections, then run the command again.
+
+## Delete saved STR.edf days
+
+airway keeps every day that it reads from STR.edf. If another machine's STR.edf was in the CPAP data folder, that machine's days stay saved after you remove the file. To delete them:
+
+1. Put the correct STR.edf back. Otherwise, the next import saves the other machine's days again.
+2. Delete the other machine's days with the SQL below.
+3. [Rebuild](#rebuild-by-hand).
+
+```sql
+delete from card.str_days where day between '2030-01-01' and '2030-01-31';
+```
+
+The rebuild saves the current STR.edf's days again, so you can delete a range that includes some of them.
 
 ## Fix unreadable derived tables
 

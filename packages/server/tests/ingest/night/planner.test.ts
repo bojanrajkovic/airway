@@ -1,18 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { FileKind } from "@airway/contract/derived/values";
-import { readHeader } from "@airway/edf/header";
 import { buildStrFile } from "@airway/synthetic/files";
 import { generateSyntheticNights } from "@airway/synthetic/model";
 import { EdgeCaseName } from "@airway/synthetic/cases";
-import { planNights, planTasks } from "../../../src/ingest/night/planner.ts";
+import {
+  planNights as planWithDays,
+  planTasks,
+  type NightPlan,
+} from "../../../src/ingest/night/planner.ts";
+import { readStr } from "../../../src/ingest/files/str.ts";
 import type { ScannedFile } from "../../../src/ingest/files/scan.ts";
 import type { FileStates, FileVersion, ReadyFile } from "../../../src/ingest/files/versions.ts";
 import { fileStates, inNight, syntheticFolder, usedDays } from "../../support/cpap-folder.ts";
 
-// The model has three synthetic nights. STR.edf's records stop at the third night.
+// The model has three synthetic nights. The saved STR.edf days stop at the third night.
 const model = generateSyntheticNights({ seed: 3, nights: 3 });
 const [first, second, third] = model.nights.map(({ night }) => night);
-const strEdf = readHeader(buildStrFile(model.nights, model.zone));
+const { days: strDays } = readStr(buildStrFile(model.nights, model.zone));
 const afterStr = model.nights.at(-1)?.night.add({ days: 1 });
 
 const scanned = (path: string, night: Temporal.PlainDate | null): ScannedFile => ({
@@ -28,7 +32,7 @@ const ready = (path: string, night: Temporal.PlainDate | null, sha256 = "a"): Re
   sha256,
   edf: null,
 });
-const str: ReadyFile = { ...ready("STR.edf", null), edf: strEdf };
+const str = ready("STR.edf", null);
 const brp = (night: Temporal.PlainDate | undefined, n = 1, sha256 = "a"): ReadyFile =>
   ready(`DATALOG/${night?.toString() ?? ""}/${n.toString()}_BRP.edf`, night ?? null, sha256);
 const version = ({ path, size, sha256 }: ReadyFile): FileVersion => ({ path, size, sha256 });
@@ -40,6 +44,9 @@ const states = (overrides: Partial<FileStates>): FileStates => ({
   unchanged: [],
   ...overrides,
 });
+
+const planNights = (files: FileStates, imported: readonly FileVersion[]): NightPlan =>
+  planWithDays(files, imported, strDays);
 
 describe("planNights", () => {
   it("imports a new night", () => {
@@ -107,15 +114,10 @@ describe("planNights", () => {
     expect(planNights(states({ ready: [str, brp(first, 1)] }), imported).nights).toEqual([]);
   });
 
-  it("holds back a night that is missing from STR.edf, and holds back every night while STR.edf is waiting", () => {
-    const withStr = planNights(states({ ready: [str, brp(third), brp(afterStr)] }), [version(str)]);
-    expect(withStr).toMatchObject({ nights: [third], waiting: [afterStr] });
+  it("holds back a night that no saved STR.edf day covers", () => {
+    const plan = planNights(states({ ready: [str, brp(third), brp(afterStr)] }), [version(str)]);
 
-    const waitingStr = planNights(
-      states({ ready: [brp(first)], waiting: [scanned("STR.edf", null)] }),
-      [version(str)],
-    );
-    expect(waitingStr).toMatchObject({ nights: [], waiting: [first] });
+    expect(plan).toMatchObject({ nights: [third], waiting: [afterStr] });
   });
 
   it("sets rewriteStrTables when STR.edf or Identification.tgt has a new version", () => {

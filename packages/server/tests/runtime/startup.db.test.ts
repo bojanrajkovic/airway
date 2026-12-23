@@ -29,7 +29,7 @@ async function freshServer(
 ): Promise<Server> {
   await withClient(databaseUrl, async (client) => {
     await client.query(
-      "drop schema if exists notes cascade; drop schema if exists drizzle cascade; drop schema if exists derived cascade; drop schema if exists derived_next cascade; drop schema if exists derived_old cascade",
+      "drop schema if exists notes cascade; drop schema if exists drizzle cascade; drop schema if exists card cascade; drop schema if exists derived cascade; drop schema if exists derived_next cascade; drop schema if exists derived_old cascade",
     );
   });
 

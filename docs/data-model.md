@@ -55,9 +55,9 @@ A signal's number of decimals comes from its step. For example, leak has a step 
 
 ## Derived tables
 
-Everything airway derives from the card's files lives in one Postgres schema, `derived`. A [rebuild](ingest.md#rebuild) builds the same tables in `derived_next`, beside the ones in use, and then swaps them in. What people and agents write lives in a second schema, `notes`, which [Notes](notes.md) describes.
+Everything airway derives from the card's files lives in one Postgres schema, `derived`. A [rebuild](ingest.md#rebuild) builds the same tables in `derived_next`, beside the ones in use, and then swaps them in. The days that airway saves from STR.edf live in the [`card`](#saved-stredf-days) schema. What people and agents write lives in the `notes` schema, which [Notes](notes.md) describes.
 
-airway can rebuild every table from the files, but the tables are logged anyway. After a crash, a failover, or a switchover, Postgres empties unlogged tables, and a standby can never read them. Because the tables are logged, airway can answer queries after any of those events without a rebuild. In exchange, a rebuild takes longer, and the write-ahead log (WAL) that it writes is larger than the tables.
+airway can rebuild every table from the card's files and the saved STR.edf days, but the tables are logged anyway. After a crash, a failover, or a switchover, Postgres empties unlogged tables, and a standby can never read them. Because the tables are logged, airway can answer queries after any of those events without a rebuild. In exchange, a rebuild takes longer, and the write-ahead log (WAL) that it writes is larger than the tables.
 
 A rebuild writes the `meta` row after it loads every other table, so an empty `meta` means the tables are incomplete.
 
@@ -94,7 +94,7 @@ These columns need care in SQL:
 | `files` | Imported file |
 | `device` | Machine |
 | `settings_changes` | Setting that changed on a used day, compared with the previous used day |
-| `daily_usage` | Day in STR.edf, used or not, starting at its first used day |
+| `daily_usage` | [Saved STR.edf day](#saved-stredf-days), used or not, starting at the first used day |
 | `period_percentiles` | Signal, for each week and each month |
 | `meta` | The schema: one row with its `derived_version`, the hash of the SQL that built it, and when it was built |
 
@@ -115,3 +115,27 @@ Text columns with a fixed set of values, such as an event's `type`, have a CHECK
 ### Period percentiles
 
 `period_percentiles` stores the median (P50) and 95th percentile (P95) of leak and mask pressure for each week and month. Weeks start on Monday. The [trends page](trends.md#the-summary-service) reads these percentiles. A stored value equals the percentile that a query computes from the same samples, because both use `percentile_cont`.
+
+## Saved STR.edf days
+
+The `card` schema keeps every day that STR.edf has covered, because STR.edf [loses its earlier days](ingest.md#saved-days) when its history restarts. airway can't read those days from the folder again, so a rebuild doesn't drop `card`.
+
+```mermaid
+erDiagram
+  str_layouts ||--o{ str_days : decodes
+  str_layouts {
+    text id PK "SHA-256 of the signal headers"
+    bytea header
+  }
+  str_days {
+    date day PK
+    boolean used
+    bytea record
+    text layout FK
+  }
+```
+
+- **`str_days.record`** is the day's raw data record. It holds every signal, including the ones that airway doesn't read, so a later version can read them for old days too. To see a day's values in SQL, read `daily_usage`, `settings_changes`, or `nights`.
+- **`str_layouts.header`** is the STR.edf header that decodes the record. The header is much larger than a record and rarely changes, so days with the same signal headers share one row.
+
+Ingest creates these tables itself, at the start of each import. The notes migrations run at the same time as ingest. If the migrations created these tables, ingest would have to wait for them, and a failed migration would stop imports. To change a table's shape, write SQL that also upgrades the existing tables.

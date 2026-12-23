@@ -5,7 +5,7 @@ import { expect, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 import { listEdgeCaseNames } from "@airway/synthetic/cases";
 import { DERIVED_VERSION, buildDerivedIndexStatements } from "@airway/derived/ddl";
-import { test } from "@airway/testing/postgres";
+import { test, withClient } from "@airway/testing/postgres";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import type { ImportSummary } from "../../../src/ingest/services/import.ts";
 import { RebuildRefused } from "../../../src/ingest/services/rebuild.ts";
@@ -13,6 +13,7 @@ import { IngestModule } from "../../../src/ingest/module.ts";
 import {
   beforeEachNight,
   folderImport,
+  restartedFolder,
   synthesizedNights,
   syntheticFolder,
   type FolderImport,
@@ -32,7 +33,7 @@ async function cleanPool(databaseUrl: string): Promise<pg.Pool> {
     await pool.end();
   });
   await pool.query(
-    "drop schema if exists derived cascade; drop schema if exists derived_next cascade; drop schema if exists derived_old cascade",
+    "drop schema if exists derived cascade; drop schema if exists derived_next cascade; drop schema if exists derived_old cascade; drop schema if exists card cascade",
   );
 
   return pool;
@@ -335,6 +336,88 @@ test("fails with nights_dropped when a night's folder is gone, and swaps when al
   await run(folder, pool, true);
 
   expect(await count(pool, "derived.nights")).toBe(2);
+});
+
+/** Reads the rows of the STR.edf tables, and the dates of the stored nights. */
+async function strRows(pool: pg.Pool): Promise<unknown[]> {
+  const results = await Promise.all(
+    [
+      "select night::text from derived.nights order by night",
+      "select day::text, usage from derived.daily_usage order by day",
+      "select night::text, setting, old_value, new_value from derived.settings_changes order by night, setting",
+    ].map(async (sql) => await pool.query(sql)),
+  );
+
+  return results.map(({ rows }): unknown => rows);
+}
+
+test("a poll and a rebuild keep the nights, usage, and settings changes from before STR.edf restarted", async ({
+  databaseUrl,
+}) => {
+  const pool = await cleanPool(databaseUrl);
+  const folder = await folderImport(syntheticFolder(4));
+  const ingest = new IngestModule(folder.core, pool, folder.startThreads);
+  await run(folder, pool);
+  const before = await strRows(pool);
+  const str = restartedFolder(4, 2).find(({ path }) => path === "STR.edf");
+  await writeFile(join(folder.core.config.cpapDataPath, "STR.edf"), str?.bytes ?? "");
+
+  await withClient(databaseUrl, async (client) => {
+    await ingest.importer.importFolder(
+      {
+        schema: "derived",
+        client,
+        pool,
+        imported: [],
+        state: { seen: new Map(), percentilesDue: true },
+        now: folder.core.clock().subtract({ minutes: 3 }),
+      },
+      folder.core.logger,
+    );
+  });
+  const polled = await strRows(pool);
+  await run(folder, pool);
+
+  expect(before[0]).toHaveLength(4);
+  expect(polled).toEqual(before);
+  expect(await strRows(pool)).toEqual(before);
+});
+
+test("fails with nights_dropped when no saved STR.edf day covers a stored night", async ({
+  databaseUrl,
+}) => {
+  const pool = await cleanPool(databaseUrl);
+  await run(await folderImport(syntheticFolder(4)), pool);
+  const restarted = await folderImport(restartedFolder(4, 2));
+  await pool.query("drop schema if exists card cascade");
+
+  await expect(run(restarted, pool)).rejects.toThrow(
+    new RebuildRefused({ kind: "nights_dropped", count: 2 }),
+  );
+  expect(await count(pool, "derived.nights")).toBe(4);
+  expect(await schemas(pool)).toEqual(["derived"]);
+
+  await run(restarted, pool, true);
+  expect(await count(pool, "derived.nights")).toBe(2);
+});
+
+test("fails with nights_dropped when every file of a stored night is rejected", async ({
+  databaseUrl,
+}) => {
+  const pool = await cleanPool(databaseUrl);
+  const folder = await folderImport(syntheticFolder(2));
+  await run(folder, pool);
+  const datalog = join(folder.core.config.cpapDataPath, "DATALOG");
+  const [night = ""] = await readdir(datalog);
+
+  for (const name of await readdir(join(datalog, night))) {
+    const path = join(datalog, night, name);
+    await (name.endsWith(".crc") ? rm(path) : writeFile(path, "truncated"));
+  }
+
+  await expect(run(folder, pool)).rejects.toThrow(
+    new RebuildRefused({ kind: "nights_dropped", count: 1 }),
+  );
 });
 
 test("rebuilds after a crashed rebuild left derived_old and derived_next behind", async ({

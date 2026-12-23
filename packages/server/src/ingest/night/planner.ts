@@ -13,8 +13,8 @@ export type NightPlan = {
    */
   nights: Temporal.PlainDate[];
   /**
-   * Ingest postpones these nights, because one of their files is waiting, or because STR.edf isn't
-   * ready or doesn't cover them.
+   * Ingest postpones these nights, because one of their files is waiting, or because no saved
+   * STR.edf day covers them.
    */
   waiting: Temporal.PlainDate[];
   /** The planner ignores these files when it decides whether to import a night. */
@@ -29,40 +29,27 @@ const isNew = (file: ReadyFile, imported: ReadonlyMap<string, FileVersion>): boo
   return version?.size !== file.size || version.sha256 !== file.sha256;
 };
 
-/**
- * Returns a function that tells whether STR.edf has a record for a night. Each whole record covers
- * one day, starting on STR.edf's start date.
- */
-function createStrCoverageCheck(
-  str: ReadyFile | undefined,
-): (night: Temporal.PlainDate) => boolean {
-  if (str?.edf?.size.verdict !== "read") {
-    return () => false;
-  }
-
-  const start = str.edf.header.start.toPlainDate();
-  const end = start.add({ days: str.edf.size.records });
-
-  return (night) =>
-    Temporal.PlainDate.compare(night, start) >= 0 && Temporal.PlainDate.compare(night, end) < 0;
-}
+/** Returns the nights that `files` belong to, as strings. */
+export const getNightKeys = (files: readonly ScannedFile[]): Set<string> =>
+  new Set(files.flatMap(({ night }) => (night === null ? [] : [night.toString()])));
 
 /**
- * Decides which nights a poll imports, from the readiness of the poll's files and the versions
- * already imported.
+ * Decides which nights a poll imports, from the readiness of the poll's files, the versions
+ * already imported, and the saved STR.edf days.
  *
  * - A night is imported when one of its ready files is new or changed.
- * - A night waits while any of its files waits, or while STR.edf isn't ready or has no record for
- *   the night.
+ * - A night waits while any of its files waits, or while `days` doesn't include it.
  * - Rejected files are ignored, so a file that never finishes can't make its night wait.
  * - A rejected file is never imported, so a later complete version of it counts as new.
  * - Imported files that are missing from the folder are ignored.
  */
-export function planNights(states: FileStates, imported: readonly FileVersion[]): NightPlan {
+export function planNights(
+  states: FileStates,
+  imported: readonly FileVersion[],
+  days: readonly StrDay[],
+): NightPlan {
   const versions = new Map(imported.map((version) => [version.path, version]));
-  const isCovered = createStrCoverageCheck(states.ready.find(({ kind }) => kind === FileKind.Str));
-  const getNightKeys = (files: readonly ScannedFile[]): Set<string> =>
-    new Set(files.flatMap(({ night }) => (night === null ? [] : [night.toString()])));
+  const covered = new Set(days.map(({ day }) => day.toString()));
 
   const held = getNightKeys(states.waiting);
   const changed = getNightKeys(states.ready.filter((file) => isNew(file, versions)));
@@ -72,7 +59,7 @@ export function planNights(states: FileStates, imported: readonly FileVersion[])
     .map((night) => Temporal.PlainDate.from(night))
     .toSorted((a, b) => Temporal.PlainDate.compare(a, b));
   const mustWait = (night: Temporal.PlainDate): boolean =>
-    held.has(night.toString()) || !isCovered(night);
+    held.has(night.toString()) || !covered.has(night.toString());
 
   return {
     nights: nights.filter((night) => changed.has(night.toString()) && !mustWait(night)),

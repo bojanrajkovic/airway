@@ -17,7 +17,6 @@ import {
   swapNext,
   writeMeta,
 } from "../tables/meta.ts";
-import type { FolderScanner } from "../files/scan.ts";
 
 type NightsDropped = { kind: "nights_dropped"; count: number };
 type UnusableImport = { kind: "str_not_ready" } | { kind: "nothing_imported" };
@@ -38,7 +37,7 @@ export class RebuildRefused extends Error {
 }
 
 /**
- * Returns `nights_dropped` when a rebuild would delete `count` nights whose folders are gone,
+ * Returns `nights_dropped` when a rebuild would delete `count` nights that it can't import again,
  * unless `allowDroppedNights` is true. Returns null when the rebuild can continue.
  */
 function checkDropped(count: number, allowDroppedNights: boolean): NightsDropped | null {
@@ -60,27 +59,6 @@ function checkImport(summary: ImportSummary): UnusableImport | null {
 }
 
 /**
- * Throws a `RebuildRefused` when the rebuild would delete nights. Otherwise drops any derived_old
- * or derived_next that a crashed rebuild left behind, and creates derived_next's tables.
- */
-async function prepare(
-  scanner: FolderScanner,
-  client: pg.ClientBase,
-  allowDroppedNights: boolean,
-): Promise<void> {
-  const { files } = await scanner.scan();
-  const folders = files.flatMap(({ night }) => (night === null ? [] : [night.toString()]));
-  const count = await countDroppedNights(client, [...new Set(folders)]);
-  const dropped = checkDropped(count, allowDroppedNights);
-
-  if (dropped !== null) {
-    throw new RebuildRefused(dropped);
-  }
-
-  await prepareNext(client);
-}
-
-/**
  * Rebuilds the derived tables from the CPAP data folder and swaps them in. Every statement runs on
  * the write pool.
  */
@@ -92,7 +70,6 @@ export class Rebuilder {
     private readonly logger: Logger,
     private readonly clock: () => Temporal.Instant,
     private readonly write: pg.Pool,
-    private readonly scanner: FolderScanner,
     private readonly importer: Importer,
   ) {
     this.log = logger.child({ module: "Rebuilder" });
@@ -102,10 +79,10 @@ export class Rebuilder {
    * Rebuilds the derived tables and swaps them in, holding airway's advisory lock for the whole
    * run. It waits up to `lockTimeout` for the lock.
    *
-   * 1. Fails with `nights_dropped` when derived has nights whose folders are missing from the scan,
-   *    unless `allowDroppedNights` is true.
-   * 2. Drops any derived_old or derived_next that a crashed rebuild left behind, and creates
+   * 1. Drops any derived_old or derived_next that a crashed rebuild left behind, and creates
    *    derived_next's tables.
+   * 2. Saves STR.edf's days. Unless `allowDroppedNights` is true, fails with `nights_dropped` when
+   *    any night in derived has no complete file in DATALOG or no used STR.edf day.
    * 3. Loads the folder's nights into derived_next. A file that last changed more than
    *    2 minutes ago is ready at once. Fails with `rebuild_stopped` when every writer stops
    *    before the load finishes, or when the session that holds the lock ends.
@@ -160,9 +137,9 @@ export class Rebuilder {
    */
   private async build(client: pg.ClientBase, allowDroppedNights: boolean): Promise<ImportSummary> {
     try {
-      await prepare(this.scanner, client, allowDroppedNights);
+      await prepareNext(client);
 
-      return await this.load(client);
+      return await this.load(client, allowDroppedNights);
     } catch (error) {
       await discardNext(client, this.log);
 
@@ -178,9 +155,18 @@ export class Rebuilder {
    * advisory lock. `load` waits for those statements, so the rebuild still holds the lock while they
    * run.
    */
-  private async load(client: pg.ClientBase): Promise<ImportSummary> {
+  private async load(client: pg.ClientBase, allowDroppedNights: boolean): Promise<ImportSummary> {
+    const checkNights = async (importable: readonly string[]): Promise<void> => {
+      const count = await countDroppedNights(client, importable);
+      const dropped = checkDropped(count, allowDroppedNights);
+
+      if (dropped !== null) {
+        throw new RebuildRefused(dropped);
+      }
+    };
+
     const summary = await this.importer.importFolder(
-      { schema: "derived_next", client, pool: this.write },
+      { schema: "derived_next", client, pool: this.write, checkNights },
       this.logger,
     );
     const unusable = checkImport(summary);

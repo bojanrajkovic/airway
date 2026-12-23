@@ -17,7 +17,11 @@ import type { DeviceIdentification } from "../files/identification.ts";
 import type { StrFile } from "../files/str.ts";
 import type { ReadyFile } from "../files/versions.ts";
 
-/** Collects the parsed STR.edf, the device identification, and the root files' versions for `StrWriter.write`. */
+/**
+ * Collects the parsed STR.edf, the device identification, and the root files' versions for
+ * `StrWriter.write`. `str.days` lists every saved day, including days that the
+ * current STR.edf doesn't cover.
+ */
 type StrInput = {
   str: StrFile;
   identification: DeviceIdentification;
@@ -28,7 +32,7 @@ type StrInput = {
 /** Counts the rows that `StrWriter.write` inserted into each table. */
 type StrCounts = { daily_usage: number; settings_changes: number; files: number };
 
-/** Returns STR.edf's first used day, or undefined when the machine was never used. */
+/** Returns the first used day, or undefined when the machine was never used. */
 const getFirstUsedDay = (str: StrFile): Temporal.PlainDate | undefined =>
   str.days.find(({ used }) => used)?.day;
 
@@ -46,7 +50,7 @@ export class StrWriter {
    * Replaces daily_usage, settings_changes, device, and the `files` rows of STR.edf,
    * Identification.tgt, and Identification.crc, in one transaction.
    *
-   * - `daily_usage` has a row for every STR.edf day from the first used day on. An unused day has
+   * - `daily_usage` has a row for every day in `str.days` from the first used day on. An unused day has
    *   0 hours.
    * - `settings_changes` has a row for each setting that changed between a used day and the used
    *   day before it, from the first used day on.
@@ -147,10 +151,9 @@ export class StrWriter {
   }
 
   /**
-   * Returns how many `nights` rows are older than STR.edf's first used day, and logs a `warn` when
-   * there are any. Such nights mean STR.edf restarted its history after a new SD card or a machine
-   * reset. `write` has already deleted the usage of the days before the restart. Returns 0 when
-   * STR.edf has no used day.
+   * Returns how many `nights` rows are older than the first used day in `str.days`, and logs a `warn`
+   * when there are any. Such nights mean STR.edf restarted its history before airway saved the
+   * earlier days, so their usage is missing. Returns 0 when `str.days` has no used day.
    */
   @Traced()
   async checkHistory(client: pg.ClientBase, schema: DerivedSchema, str: StrFile): Promise<number> {
@@ -169,7 +172,7 @@ export class StrWriter {
     if (count > 0) {
       this.log.warn(
         { nights: count, firstUsedDay: first.toString() },
-        "nights are older than STR.edf's first used day",
+        "nights are older than the first used day in the saved STR.edf days",
       );
     }
 

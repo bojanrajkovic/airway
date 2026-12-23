@@ -98,7 +98,7 @@ test("writes the STR.edf tables, the device row, and the root files' `files` row
   );
 });
 
-test("counts the nights older than STR.edf's first used day", async ({ databaseUrl }) => {
+test("counts the nights older than the first used day", async ({ databaseUrl }) => {
   const [before, after] = await withClient(databaseUrl, async (client) => {
     await client.query(FRESH);
     const counted = async (): Promise<number> =>

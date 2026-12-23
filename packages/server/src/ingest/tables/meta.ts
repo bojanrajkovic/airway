@@ -68,12 +68,12 @@ export async function prepareNext(client: Queryable): Promise<void> {
 }
 
 /**
- * Counts the nights in derived whose dates aren't in `folders`. Returns 0 when derived.nights
+ * Counts the nights in derived whose dates aren't in `importable`. Returns 0 when derived.nights
  * doesn't exist yet.
  */
 export async function countDroppedNights(
   client: Queryable,
-  folders: readonly string[],
+  importable: readonly string[],
 ): Promise<number> {
   const { rows } = await client.query<{ exists: boolean }>(
     "select to_regclass('derived.nights') is not null as exists",
@@ -85,7 +85,7 @@ export async function countDroppedNights(
 
   const counted = await client.query<{ n: number }>(
     "select count(*)::int as n from derived.nights where not (night = any($1::date[]))",
-    [folders],
+    [importable],
   );
 
   return counted.rows[0]?.n ?? 0;

@@ -29,7 +29,7 @@ import {
 const { metricReader } = inMemoryTelemetry();
 
 // The tests in this file share one database, so each test drops and recreates the `derived` schema.
-const FRESH = `drop schema if exists derived cascade; ${buildDerivedTables("derived")} ${buildDerivedIndexes("derived")} ${buildDerivedKeys("derived")}`;
+const FRESH = `drop schema if exists card cascade; drop schema if exists derived cascade; ${buildDerivedTables("derived")} ${buildDerivedIndexes("derived")} ${buildDerivedKeys("derived")}`;
 
 /** Returns a pool for the test's database that closes when the test finishes. */
 function poolFor(databaseUrl: string): pg.Pool {
