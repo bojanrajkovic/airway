@@ -151,8 +151,17 @@ jobs:
           if-no-files-found: ignore
 
   image:
-    name: Image
-    runs-on: ubuntu-26.04
+    name: Image (${{ matrix.arch }})
+    # A native runner builds and runs each architecture's image.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     # The image test runs the image against this Postgres.
     services: *postgres
@@ -162,16 +171,16 @@ jobs:
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # Builds only amd64 until #77 adds arm64.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          platforms: linux/amd64
+          platforms: linux/${{ matrix.arch }}
           load: true
           tags: airway:ci
           build-args: GIT_SHA=${{ github.sha }}
           cache-from: type=gha
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
+          # Only the amd64 job saves layers, because a second set would exceed the repo's cache limit.
+          cache-to: ${{ github.ref == 'refs/heads/main' && matrix.arch == 'amd64' && 'type=gha,mode=max' || '' }}
       # This job never pushes the image, so caching is safe.
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with: # zizmor: ignore[cache-poisoning]
