@@ -63,7 +63,7 @@ describe("readStr", () => {
         used: true,
         maskOn: tenSlots(maskOn),
         maskOff: tenSlots(maskOff),
-        maskEvents: night.str["MaskEvents"],
+        maskEvents: night.str.MaskEvents,
         signals: row?.signals,
       });
     }

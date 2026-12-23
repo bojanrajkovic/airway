@@ -64,13 +64,13 @@ describe("syntheticNights", () => {
   it.each(nights.map((night) => [night.night.toString(), night] as const))(
     "%s scores AHI with the integer formula and counts two mask events per session",
     (_date, night) => {
-      const usage = night.str["Duration"];
+      const usage = night.str.Duration;
       const tenths = (n: number): number => Math.floor((600 * n) / usage) / 10;
       const apneas = counts(night, "obstructive_apnea", "central_apnea", "unclassified_apnea");
 
-      expect(night.str["AHI"]).toBeCloseTo(tenths(apneas + counts(night, "hypopnea")), 9);
-      expect(night.str["OAI"]).toBeCloseTo(tenths(counts(night, "obstructive_apnea")), 9);
-      expect(night.str["MaskEvents"]).toBe(2 * night.periods.length);
+      expect(night.str.AHI).toBeCloseTo(tenths(apneas + counts(night, "hypopnea")), 9);
+      expect(night.str.OAI).toBeCloseTo(tenths(counts(night, "obstructive_apnea")), 9);
+      expect(night.str.MaskEvents).toBe(2 * night.periods.length);
     },
   );
 
@@ -146,8 +146,8 @@ describe("syntheticNights", () => {
   });
 
   it("generates a short night, a high-AHI night, and every kind of pause within 30 nights", () => {
-    const usage = nights.map((night) => night.str["OnDuration"]);
-    const ahi = nights.map((night) => night.str["AHI"]);
+    const usage = nights.map((night) => night.str.OnDuration);
+    const ahi = nights.map((night) => night.str.AHI);
     const kinds = new Set(nights.flatMap((night) => night.pauses.map((pause) => pause.kind)));
 
     expect(Math.min(...usage)).toBeLessThan(300);

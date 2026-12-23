@@ -138,7 +138,7 @@ function usedDay(night: SyntheticNight, zone: string): UsedStrDay {
     day: night.night,
     used: true,
     ...maskSlots(night, zone),
-    maskEvents: night.str["MaskEvents"],
+    maskEvents: night.str.MaskEvents,
     signals: Object.fromEntries(
       STR_NIGHT_COLUMNS.flatMap(([label, column]) =>
         isNightStrLabel(label) ? [[column, value(night.str[label])]] : [],

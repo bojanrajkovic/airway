@@ -31,7 +31,7 @@ describe("synthesize", () => {
     );
 
     for (const [i, row] of rows.nights.entries()) {
-      expect(row.signals["ahi"]).toBe(nights[i]?.str["AHI"]);
+      expect(row.signals["ahi"]).toBe(nights[i]?.str.AHI);
       expect(row.ahi_check).toBe("match");
       expect(row.rule_set).toBe("pediatric");
     }
@@ -157,7 +157,7 @@ describe("synthesize", () => {
     const edited = run([first, { ...second, segments: [], eventFiles: [] }, ...rest]).rows;
 
     expect(edited.daily_usage.find((row) => row.day.equals(second.night))?.usage).toBe(
-      second.str["Duration"],
+      second.str.Duration,
     );
 
     const nightRows: readonly { night: Temporal.PlainDate | null }[] = [
@@ -178,9 +178,9 @@ describe("synthesize", () => {
     const gap = run([first, third].filter((night) => night !== undefined)).rows;
 
     expect(gap.daily_usage.map((row) => row.usage)).toEqual([
-      first?.str["Duration"],
+      first?.str.Duration,
       0,
-      third?.str["Duration"],
+      third?.str.Duration,
     ]);
   });
 

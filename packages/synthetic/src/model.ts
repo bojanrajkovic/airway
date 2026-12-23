@@ -233,7 +233,7 @@ export function syntheticNights(options: SyntheticOptions): Synthetic {
 
   return {
     nights: nights.map((night) => {
-      patientHours += night.str["Duration"] / 60;
+      patientHours += night.str.Duration / 60;
 
       return { ...night, str: { ...night.str, PatientHours: Math.floor(patientHours) } };
     }),
