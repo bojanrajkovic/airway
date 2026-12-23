@@ -29,6 +29,8 @@ export type MintOptions = {
 export type TestIssuer = {
   /** Returns the JWKS URL, which is valid once the file's tests start. */
   jwksUrl: () => string;
+  /** Returns how many requests the JWKS server has received. */
+  fetches: () => number;
   /** Signs a token for Sam that's issued at `now`. */
   mint: (now: Temporal.Instant, options: MintOptions) => Promise<string>;
   /** Returns an `alg: none` token with the same claims as `mint`'s. */
@@ -43,6 +45,7 @@ export type TestIssuer = {
 export function testIssuer(algorithm: PomeriumAlgorithm = "ES256"): TestIssuer {
   let keys: { signing: CryptoKey; foreign: CryptoKey } | undefined = undefined;
   let url = "";
+  let fetches = 0;
   const server = http.createServer();
 
   beforeAll(async () => {
@@ -53,6 +56,7 @@ export function testIssuer(algorithm: PomeriumAlgorithm = "ES256"): TestIssuer {
     };
     keys = { signing: signing.privateKey, foreign: foreign.privateKey };
     server.on("request", (_request, response) => {
+      fetches += 1;
       response.setHeader("content-type", "application/json");
       response.end(JSON.stringify(jwks));
     });
@@ -79,6 +83,7 @@ export function testIssuer(algorithm: PomeriumAlgorithm = "ES256"): TestIssuer {
 
   return {
     jwksUrl: () => url,
+    fetches: () => fetches,
     mint: async (now, { host, audience = host, expiresAt, foreignKey = false, ...omitted }) => {
       if (keys === undefined) {
         throw new Error("mint() was called before the issuer started; call it inside a test");

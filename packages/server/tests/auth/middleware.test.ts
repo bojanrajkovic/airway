@@ -142,6 +142,18 @@ describe("requireAuthor with Pomerium", () => {
     expect(response.status).not.toBe(503);
   });
 
+  it("fetches the JWKS once for all mounts", async () => {
+    const app = pomeriumApp();
+    const before = issuer.fetches();
+
+    await app.request("/trpc/ping", {
+      headers: { [TOKEN_HEADER]: await mint({ host: UI_HOST }) },
+    });
+    await app.request("/mcp", { headers: { [TOKEN_HEADER]: await mint({ host: MCP_HOST }) } });
+
+    expect(issuer.fetches() - before).toBe(1);
+  });
+
   it.each(["/healthz", "/explore"])("serves %s with no token", async (url) => {
     expect((await pomeriumApp().request(url)).status).toBe(200);
   });
