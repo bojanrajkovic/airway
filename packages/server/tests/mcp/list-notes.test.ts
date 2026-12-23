@@ -6,11 +6,12 @@ import { DatePrecision, NoteCategory } from "@airway/contract/notes/values";
 import type { Client } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { pino } from "pino";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { ConnectionFailed } from "../../src/db/query.ts";
 import { buildServer } from "../../src/mcp/server.ts";
-import type { ToolServices } from "../../src/mcp/tool.ts";
+import type { NotesService } from "../../src/notes/notes-service.ts";
 import { BODY_LIMIT, toNotesTable } from "../../src/mcp/tools/list-notes.ts";
-import { call, connect, FAILING_SERVICES } from "../support/mcp.ts";
+import { call, connect, mcpServices } from "../support/mcp.ts";
 
 const AGENT: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Mcp };
 const NOTE: Note = {
@@ -32,11 +33,13 @@ const NOTE: Note = {
   deletedAt: null,
 };
 
-async function clientWith(notes: Pick<ToolServices["notes"], "list">): Promise<Client> {
+async function clientWith(list: NotesService["list"]): Promise<Client> {
+  const services = mcpServices();
+  vi.spyOn(services.notes, "list").mockImplementation(list);
   const handler = createMcpHandler(() =>
     buildServer(
       {
-        services: { ...FAILING_SERVICES, notes: { ...FAILING_SERVICES.notes, ...notes } },
+        services,
         author: AGENT,
         logger: pino({ level: "silent" }),
       },
@@ -101,12 +104,10 @@ describe("toNotesTable", () => {
 describe("list_notes", () => {
   it("passes the range and category to the service and returns the notes as a table", async () => {
     const filters: ListNotes[] = [];
-    const client = await clientWith({
-      list: async (filter) => {
-        filters.push(filter);
+    const client = await clientWith(async (filter) => {
+      filters.push(filter);
 
-        return await Promise.resolve([NOTE]);
-      },
+      return await Promise.resolve([NOTE]);
     });
 
     const { text, isError } = await call(client, "list_notes", {
@@ -144,12 +145,10 @@ describe("list_notes", () => {
 
   it("lists every note when the call has no arguments", async () => {
     const filters: ListNotes[] = [];
-    const client = await clientWith({
-      list: async (filter) => {
-        filters.push(filter);
+    const client = await clientWith(async (filter) => {
+      filters.push(filter);
 
-        return await Promise.resolve([]);
-      },
+      return await Promise.resolve([]);
     });
 
     await call(client, "list_notes", {});
@@ -159,9 +158,9 @@ describe("list_notes", () => {
 
   it("fits many long notes in the result and marks it truncated", async () => {
     const long = { ...NOTE, body: "a".repeat(BODY_LIMIT * 3) };
-    const client = await clientWith({
-      list: async () => await Promise.resolve(Array.from({ length: 40 }, () => long)),
-    });
+    const client = await clientWith(
+      async () => await Promise.resolve(Array.from({ length: 40 }, () => long)),
+    );
 
     const result = agentResult.parse(JSON.parse((await call(client, "list_notes", {})).text));
 
@@ -170,7 +169,9 @@ describe("list_notes", () => {
   });
 
   it("returns internal_error when the notes service is unavailable", async () => {
-    const client = await clientWith(FAILING_SERVICES.notes);
+    const client = await clientWith(
+      async () => await Promise.reject(new ConnectionFailed("connect_failed", {})),
+    );
 
     const { text, isError } = await call(client, "list_notes", {});
 

@@ -5,7 +5,7 @@ import type { RecordingsError, WaveformService } from "./waveform-service.ts";
 
 /** Lists the services that the recordings route calls. */
 export type RecordingServices = {
-  waveform: Pick<WaveformService, "recordings">;
+  waveform: WaveformService;
 };
 
 // Matches one entity tag, such as W/"abc" or "abc", and captures the text between the quotes.

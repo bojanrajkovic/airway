@@ -8,10 +8,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { ConnectionFailed } from "../../src/db/query.ts";
 import { defineTool, INTERNAL_ERROR, type Tool, type ToolError } from "../../src/mcp/tool.ts";
-import { call, connect, FAILING_SERVICES as services, type Called } from "../support/mcp.ts";
+import { call, connect, mcpServices, type Called } from "../support/mcp.ts";
 
 const { spans, metricReader } = inMemoryTelemetry();
 const AGENT: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Mcp };
+const services = mcpServices();
 const input = z.strictObject({ text: z.string() });
 
 beforeEach(() => {

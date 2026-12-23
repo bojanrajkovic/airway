@@ -4,11 +4,14 @@ import { Channel, type Author } from "@airway/contract/author";
 import { querySpec } from "@airway/contract/query/spec";
 import { Granularity } from "@airway/contract/registry/define";
 import { test, withClient } from "@airway/testing/postgres";
-import { describe, expect } from "vitest";
+import { describe, expect, vi } from "vitest";
 import type { RunRefused } from "../../src/db/run.ts";
-import { RunService, type RunServiceDependencies } from "../../src/history/run-service.ts";
+import { RunService } from "../../src/history/run-service.ts";
 import { HistoryStore } from "../../src/history/history-store.ts";
 import { LinkStore } from "../../src/links/link-store.ts";
+import { QueryService } from "../../src/query/query-service.ts";
+import { SqlService } from "../../src/sql/sql-service.ts";
+import { testCore } from "../support/core.ts";
 import { notesDb } from "../support/notes.ts";
 import { ran } from "../support/run.ts";
 
@@ -51,17 +54,17 @@ async function runsOn(databaseUrl: string, fail: Fakes = {}): Promise<Harness> {
   const db = await notesDb(databaseUrl);
   const history = new HistoryStore(db.write.db);
   const caps: number[] = [];
-  const query: RunServiceDependencies["query"] = {
-    run: async () =>
-      await Promise.resolve(fail.query ?? { kind: "ran", result: RESULT, derivedVersion: 1 }),
-  };
-  const sql: RunServiceDependencies["sql"] = {
-    run: async (_text, { cap }) => {
-      caps.push(cap);
+  const { config, clock } = testCore();
+  const query = new QueryService(db.runner("api"), clock, config.timeZone);
+  vi.spyOn(query, "run").mockResolvedValue(
+    fail.query ?? { kind: "ran", result: RESULT, derivedVersion: 1 },
+  );
+  const sql = new SqlService(db.runner("api"));
+  vi.spyOn(sql, "run").mockImplementation(async (_text, { cap }) => {
+    caps.push(cap);
 
-      return await Promise.resolve(fail.sql ?? { kind: "ran", result: TABLE });
-    },
-  };
+    return await Promise.resolve(fail.sql ?? { kind: "ran", result: TABLE });
+  });
   const links = new LinkStore(db.write.db, new URL("https://airway.example.test"));
   const runs = new RunService({ query, sql, links, history }, SQL_ROW_LIMIT);
 

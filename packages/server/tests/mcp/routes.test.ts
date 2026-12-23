@@ -1,11 +1,10 @@
 import { RuleSet } from "@airway/contract/profile";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { pino } from "pino";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { routes } from "../../src/mcp/routes.ts";
-import type { AgentStatus } from "../../src/status.ts";
 import { alwaysReady, testApp, testCore, testDb } from "../support/core.ts";
-import { call, connect, FAILING_SERVICES } from "../support/mcp.ts";
+import { call, connect, mcpServices } from "../support/mcp.ts";
 
 const app = testApp(testCore(), testDb(), { webRoot: undefined, readiness: alwaysReady });
 
@@ -76,22 +75,15 @@ describe("/mcp", () => {
     ["initialize", "legacy"],
     ["server/discover", "auto"],
   ] as const)("reads the status only for %s", async (_method, mode) => {
-    let reads = 0;
-    const readForAgent = async (): Promise<AgentStatus> => {
-      reads += 1;
-
-      return await Promise.resolve({
-        displayName: "Test Patient",
-        age: { years: 13, months: 7 },
-        ruleSet: RuleSet.Pediatric,
-        device: { kind: "known", model: "TestDevice 1" },
-      });
-    };
-
-    const mcp = routes(pino({ level: "silent" }), {
-      ...FAILING_SERVICES,
-      status: { readForAgent },
+    const services = mcpServices();
+    const readForAgent = vi.spyOn(services.status, "readForAgent").mockResolvedValue({
+      displayName: "Test Patient",
+      age: { years: 13, months: 7 },
+      ruleSet: RuleSet.Pediatric,
+      device: { kind: "known", model: "TestDevice 1" },
     });
+
+    const mcp = routes(pino({ level: "silent" }), services);
     const client = new Client(
       { name: "airway-tests", version: "0" },
       { versionNegotiation: { mode } },
@@ -111,7 +103,7 @@ describe("/mcp", () => {
 
     expect(client.getInstructions()).toContain("The device is a TestDevice 1.");
     expect(tools).not.toHaveLength(0);
-    expect(reads).toBe(1);
+    expect(readForAgent).toHaveBeenCalledTimes(1);
   });
 
   it("returns the SDK's parse error for a body that isn't JSON", async () => {

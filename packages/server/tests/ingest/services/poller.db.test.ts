@@ -10,7 +10,7 @@ import { test, withClient } from "@airway/testing/postgres";
 import { withAdvisoryLock } from "../../../src/db/lock.ts";
 import { DERIVED_SCHEMA_HASH } from "../../../src/ingest/tables/meta.ts";
 import { LOCK_RETRY_INTERVAL, POLL_INTERVAL, Poller } from "../../../src/ingest/services/poller.ts";
-import { RebuildRefused, type Rebuilder } from "../../../src/ingest/services/rebuild.ts";
+import { RebuildRefused } from "../../../src/ingest/services/rebuild.ts";
 import { IngestLoop } from "../../../src/ingest/services/ingest-loop.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
 import { IngestWorkers } from "../../../src/ingest/workers/pool.ts";
@@ -290,16 +290,14 @@ test("returns derived_empty, stops polling, and sets ingest's status to rebuildi
   // The first rebuild succeeds without writing, so ingest polls the empty derived. The second
   // rebuild waits until the test releases it, so ingest stays in rebuilding.
   const release = Promise.withResolvers<undefined>();
-  const rebuilder = {
-    run: vi
-      .fn<Rebuilder["run"]>()
-      .mockResolvedValueOnce({ planned: 0, committed: 0, failed: [], nightsBeforeStr: 0 })
-      .mockImplementation(async () => {
-        await release.promise;
+  const { rebuilder } = new IngestModule(folder.core, write, folder.startThreads);
+  vi.spyOn(rebuilder, "run")
+    .mockResolvedValueOnce({ planned: 0, committed: 0, failed: [], nightsBeforeStr: 0 })
+    .mockImplementation(async () => {
+      await release.promise;
 
-        throw new RebuildRefused({ kind: "lock_unavailable" });
-      }),
-  };
+      throw new RebuildRefused({ kind: "lock_unavailable" });
+    });
 
   const ingest = new IngestLoop(folder.core.logger, write, rebuilder, testPoller(folder, write));
   ingest.start();

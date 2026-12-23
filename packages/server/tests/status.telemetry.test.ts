@@ -1,11 +1,12 @@
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { SpanStatusCode } from "@opentelemetry/api";
 import { pino } from "pino";
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { ConnectionFailed } from "../src/db/query.ts";
 import type { RunRefused } from "../src/db/run.ts";
+import { ImportedDataService } from "../src/query/imported-data-service.ts";
 import { StatusService } from "../src/status.ts";
-import { testCore } from "./support/core.ts";
+import { testCore, testDb } from "./support/core.ts";
 
 const { spans } = inMemoryTelemetry();
 
@@ -19,13 +20,21 @@ const untilAborted = async (signal: AbortSignal): Promise<RunRefused> =>
     });
   });
 
+/** Returns an `ImportedDataService` with its `read` method replaced by the `read` argument. */
+function importedWith(read: ImportedDataService["read"]): ImportedDataService {
+  const imported = new ImportedDataService(testDb().runner("agent"));
+  vi.spyOn(imported, "read").mockImplementation(read);
+
+  return imported;
+}
+
 beforeEach(() => {
   spans.reset();
 });
 
 it("marks readForAgent's span as failed when the read returns a RunRefused", async () => {
   const status = new StatusService(
-    { read: async () => await Promise.resolve({ kind: "timeout" }) },
+    importedWith(async () => await Promise.resolve({ kind: "timeout" })),
     testCore(),
   );
 
@@ -42,10 +51,10 @@ it("logs a thrown read error once, marks readForAgent's span as failed, and retu
   const lines: unknown[] = [];
   const logger = pino({ level: "info" }, { write: (line) => lines.push(JSON.parse(line)) });
   const status = new StatusService(
-    {
-      read: async () =>
+    importedWith(
+      async () =>
         await Promise.reject(new ConnectionFailed("connect_failed", { cause: new Error("down") })),
-    },
+    ),
     testCore({ logger }),
   );
 
@@ -60,7 +69,7 @@ it("logs a thrown read error once, marks readForAgent's span as failed, and retu
 
 it("ends a read that takes longer than the limit, and records a timeout instead of a cancellation", async () => {
   const status = new StatusService(
-    { read: untilAborted },
+    importedWith(untilAborted),
     testCore(),
     Temporal.Duration.from({ milliseconds: 1 }),
   );
@@ -74,7 +83,7 @@ it("ends a read that takes longer than the limit, and records a timeout instead 
 });
 
 it("records a cancellation when the client disconnects during the read", async () => {
-  const status = new StatusService({ read: untilAborted }, testCore());
+  const status = new StatusService(importedWith(untilAborted), testCore());
   const client = new AbortController();
 
   const reading = status.readForAgent(client.signal);

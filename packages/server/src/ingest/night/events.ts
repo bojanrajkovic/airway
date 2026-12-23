@@ -140,7 +140,7 @@ export function toEvents(
 
 // Reads one EVE file's annotations. `readEdf` returns an empty list for a header-only file.
 async function readEve(
-  edf: Pick<EdfFiles, "read">,
+  edf: EdfFiles,
   zone: string,
   { path }: EveFile,
 ): Promise<CheckedFile<FileAnnotations>> {
@@ -180,7 +180,7 @@ export class EventScorer {
 
   constructor(
     private readonly config: Pick<Config, "patient">,
-    private readonly edf: Pick<EdfFiles, "read">,
+    private readonly edf: EdfFiles,
     logger: Logger,
   ) {
     this.log = logger.child({ module: "EventScorer" });

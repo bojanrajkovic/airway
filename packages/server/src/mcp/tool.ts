@@ -38,14 +38,14 @@ export const INTERNAL_ERROR: ToolError = {
   message: "airway couldn't complete the call. Try again later.",
 };
 
-/** Lists the service methods that the tools call. */
+/** Lists the services that the tools call. The server passes an `McpChannel`. */
 export type ToolServices = {
-  runs: Pick<RunService, "runSql" | "runSpec">;
-  imported: Pick<ImportedDataService, "read">;
-  summary: Pick<SummaryService, "range">;
-  waveform: Pick<WaveformService, "open">;
-  notes: Pick<NotesService, "list" | "add" | "link">;
-  findings: Pick<FindingsService, "save">;
+  runs: RunService;
+  imported: ImportedDataService;
+  summary: SummaryService;
+  waveform: WaveformService;
+  notes: NotesService;
+  findings: FindingsService;
 };
 
 /** Holds the services, author, and logger that `register` binds to a tool for one request. */

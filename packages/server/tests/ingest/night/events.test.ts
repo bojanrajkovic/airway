@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EventSource, SessionSource } from "@airway/contract/derived/values";
 import type { Session } from "@airway/derived/sessions";
 import { readHeader } from "@airway/edf/header";
 import { EdgeCaseName } from "@airway/synthetic/cases";
 import { ReadFailed } from "../../../src/cpap-folder.ts";
+import { EdfFiles } from "../../../src/ingest/files/edf.ts";
 import { EventScorer, toEvents, type FileAnnotations } from "../../../src/ingest/night/events.ts";
 import {
   caseNight,
@@ -180,18 +181,18 @@ describe("EventScorer.score", () => {
     const { input } = caseNight(EdgeCaseName.SplitFiles);
     const paths = input.files.map(({ path }) => path);
     const failed: string[] = [];
+    const { config, logger, folder } = testCore();
+    const edf = new EdfFiles(folder, logger);
     // The files fail in reverse order.
-    const read = async (path: string): Promise<never> => {
+    vi.spyOn(edf, "read").mockImplementation(async (path) => {
       await new Promise((resolve) => setTimeout(resolve, 20 * (3 - paths.indexOf(path))));
 
       failed.push(path);
 
       throw new ReadFailed(path, { cause: new Error("synthetic failure") });
-    };
+    });
 
-    const { config, logger } = testCore();
-
-    await expect(new EventScorer(config, { read }, logger).score(input)).rejects.toMatchObject({
+    await expect(new EventScorer(config, edf, logger).score(input)).rejects.toMatchObject({
       path: paths[0],
     });
     expect(failed).toEqual(paths.toReversed());

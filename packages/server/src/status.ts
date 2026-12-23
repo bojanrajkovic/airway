@@ -73,7 +73,7 @@ export class StatusService {
   private readonly log: Logger;
 
   constructor(
-    private readonly imported: Pick<ImportedDataService, "read">,
+    private readonly imported: ImportedDataService,
     private readonly core: StatusCore & { logger: Logger },
     private readonly readLimit = READ_LIMIT,
   ) {

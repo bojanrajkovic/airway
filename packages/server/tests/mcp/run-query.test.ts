@@ -6,10 +6,10 @@ import { parseSpec, querySpec, type QuerySpec } from "@airway/contract/query/spe
 import type { Client } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { pino } from "pino";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildServer } from "../../src/mcp/server.ts";
 import { runQuery } from "../../src/mcp/tools/run-query.ts";
-import { call, connect, FAILING_SERVICES } from "../support/mcp.ts";
+import { call, connect, mcpServices } from "../support/mcp.ts";
 
 const AGENT: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Mcp };
 const RESULT: QueryResult & RunLinks = {
@@ -34,20 +34,16 @@ type Ran = { spec: QuerySpec; author: Author };
 
 /** Connects a client to a server whose `runSpec` records its arguments and returns `RESULT`. */
 async function clientWith(ran: Ran[]): Promise<Client> {
+  const services = mcpServices();
+  vi.spyOn(services.runs, "runSpec").mockImplementation(async (spec, author) => {
+    ran.push({ spec, author });
+
+    return await Promise.resolve({ kind: "ran", result: RESULT });
+  });
   const handler = createMcpHandler(() =>
     buildServer(
       {
-        services: {
-          ...FAILING_SERVICES,
-          runs: {
-            ...FAILING_SERVICES.runs,
-            runSpec: async (spec, author) => {
-              ran.push({ spec, author });
-
-              return await Promise.resolve({ kind: "ran", result: RESULT });
-            },
-          },
-        },
+        services,
         author: AGENT,
         logger: pino({ level: "silent" }),
       },
