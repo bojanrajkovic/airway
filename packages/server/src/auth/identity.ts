@@ -38,7 +38,10 @@ export type Verifier = (headers: Headers, channel: Channel) => Promise<Verified 
 export type AuthSettings = Pick<Config, "auth" | "publicUrl">;
 
 /** Finds the author of a request from its headers. */
-type Identify = (headers: Headers, channel: Channel) => Promise<Identified | IdentityFailure>;
+export type Identify = (
+  headers: Headers,
+  channel: Channel,
+) => Promise<Identified | IdentityFailure>;
 
 /**
  * Builds the author for an identity on a channel. Pomerium sends an empty name, or omits the name,
