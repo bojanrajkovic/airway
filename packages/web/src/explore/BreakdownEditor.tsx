@@ -7,7 +7,7 @@ import { breakdownChoices, setBreakdown } from "./draft.ts";
  * Resolves to the draft, the index of the breakdown that the editor edits, and the function that
  * receives the edited draft. An `index` of `spec.breakdowns.length` edits a new breakdown.
  */
-export type BreakdownEditorProps = {
+type BreakdownEditorProps = {
   spec: QuerySpec;
   index: number;
   onChange: (spec: QuerySpec) => void;

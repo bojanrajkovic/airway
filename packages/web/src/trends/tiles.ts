@@ -29,7 +29,7 @@ export function nightsMetric(name: string): NightsMetric {
  * `percentile` tile also draws the P95 that airway recomputes from `signal`'s 2 s samples, and
  * when `fitAxis` is true, the tile fits its y axis to the values.
  */
-export type TherapyTile =
+type TherapyTile =
   | { kind: "line"; title: string; metric: NightsMetric }
   | {
       kind: "percentile";

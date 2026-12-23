@@ -2,7 +2,7 @@
 const RELOADED = "airway.reloaded-for-sign-in";
 
 /** Resolves to the browser APIs that `signInFetch` calls. Tests pass their own. */
-export type SignInDeps = {
+type SignInDeps = {
   fetch: typeof globalThis.fetch;
   reload: () => void;
   storage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -13,7 +13,7 @@ export type SignInDeps = {
  * session ended. `reloaded` is true when the page already reloaded after a 401 and received
  * another 401.
  */
-export function shouldReload(status: number, reloaded: boolean): boolean {
+function shouldReload(status: number, reloaded: boolean): boolean {
   return status === 401 && !reloaded;
 }
 

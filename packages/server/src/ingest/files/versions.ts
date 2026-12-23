@@ -34,7 +34,7 @@ export type ImportedFile = FileVersion & Pick<FileRow, "ctime">;
  * Describes a file in a night where every file matches its `files` row. Ingest hasn't read its
  * header, so the planner can't build a task from it.
  */
-export type UnchangedFile = ScannedFile & FileVersion;
+type UnchangedFile = ScannedFile & FileVersion;
 
 /** Groups the scanned files by readiness. */
 export type FileStates = {
@@ -45,7 +45,7 @@ export type FileStates = {
 };
 
 /** Inspects files on the ingest workers and returns the results in the order of `requests`. */
-export type InspectFiles = (requests: readonly FileRequest[]) => Promise<FileInspection[]>;
+type InspectFiles = (requests: readonly FileRequest[]) => Promise<FileInspection[]>;
 
 /**
  * Describes one scanned file while `check` runs. `entry` is the file's `seen` entry for this check.

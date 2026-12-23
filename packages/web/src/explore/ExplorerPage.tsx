@@ -22,7 +22,7 @@ import { SidePanel, type PanelTab } from "./SidePanel.tsx";
 import { useLinkRun } from "./useLinkRun.ts";
 
 /** Resolves to the query that the page runs, or null when the link has no query. */
-export type ExplorerPageProps = { spec: QuerySpec | null };
+type ExplorerPageProps = { spec: QuerySpec | null };
 
 /**
  * Renders the explorer's builder view. The builder edits a draft that starts from `spec`, or from

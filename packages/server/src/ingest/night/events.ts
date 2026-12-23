@@ -68,9 +68,9 @@ export type FileAnnotations = {
 /**
  * Records how many times an EVE label that airway doesn't recognize appears in one EVE file.
  */
-export type UnknownLabel = { label: string; path: string; count: number };
+type UnknownLabel = { label: string; path: string; count: number };
 
-export type PlacedEvents = { events: EventRow[]; unknownLabels: UnknownLabel[] };
+type PlacedEvents = { events: EventRow[]; unknownLabels: UnknownLabel[] };
 
 /** Maps each EVE label, in lowercase, to its event type. */
 const EVENT_TYPE_OF: ReadonlyMap<string, EventType> = new Map(

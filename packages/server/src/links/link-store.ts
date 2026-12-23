@@ -22,7 +22,7 @@ export class CodeCollision extends Error {
 }
 
 /** Reports that no link has the code, or that the stored spec no longer parses. */
-export type LinkMissing = { kind: "not_found" };
+type LinkMissing = { kind: "not_found" };
 
 type Row = typeof shortLinks.$inferSelect;
 

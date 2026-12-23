@@ -4,7 +4,7 @@ import styles from "./ColumnOption.module.css";
 import { columnUnit } from "./labels.ts";
 
 /** Resolves to the column that an option shows. */
-export type ColumnOptionProps = { column: Column };
+type ColumnOptionProps = { column: Column };
 
 /**
  * Renders a column as an option of a select or a combo box. The first line has the column's name

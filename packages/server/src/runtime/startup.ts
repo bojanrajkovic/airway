@@ -10,7 +10,7 @@ import {
 } from "../ingest/services/ingest-loop.ts";
 
 /** Describes one check that hasn't passed. Every reason that /readyz can report is in this union. */
-export type NotReady =
+type NotReady =
   | DatabaseNotReady
   | DerivedNotReady
   | IngestWorkersNotReady
@@ -22,7 +22,7 @@ export type NotReady =
  * is ready. A component returns its own failures as reasons, and sets its own timeout on anything it
  * awaits.
  */
-export type ReadinessSource = { notReady: () => NotReady[] | Promise<NotReady[]> };
+type ReadinessSource = { notReady: () => NotReady[] | Promise<NotReady[]> };
 
 /**
  * Returns a `ReadinessSource` that checks whether the read server, the one that queries run on,

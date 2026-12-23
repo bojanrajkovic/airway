@@ -9,7 +9,7 @@ import { CopyMessage } from "../ui/CopyMessage.tsx";
  * Resolves to the links of the query that ran, as `query.run` returned them. Null disables the
  * menu.
  */
-export type LinkMenuProps = { links: RunLinks | null };
+type LinkMenuProps = { links: RunLinks | null };
 
 /**
  * Renders the "Link" menu button. "Copy link" copies the full link, and "Copy short link" copies

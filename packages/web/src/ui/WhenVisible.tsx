@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 const ROOT_MARGIN = "200px";
 
 /** Resolves to the height to reserve and the child that renders once it nears the viewport. */
-export type WhenVisibleProps = { height: number; children: React.ReactNode };
+type WhenVisibleProps = { height: number; children: React.ReactNode };
 
 /**
  * Reserves `height` pixels and renders `children` the first time the reserved box comes within

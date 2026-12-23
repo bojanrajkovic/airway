@@ -41,7 +41,7 @@ export class RebuildRefused extends Error {
  * Returns `nights_dropped` when a rebuild would delete `count` nights whose folders are gone,
  * unless `allowDroppedNights` is true. Returns null when the rebuild can continue.
  */
-export function checkDropped(count: number, allowDroppedNights: boolean): NightsDropped | null {
+function checkDropped(count: number, allowDroppedNights: boolean): NightsDropped | null {
   return count > 0 && !allowDroppedNights ? { kind: "nights_dropped", count } : null;
 }
 
@@ -51,7 +51,7 @@ export function checkDropped(count: number, allowDroppedNights: boolean): Nights
  * Swapping in either import would empty the tables that queries read. Returns null when the import
  * can replace `derived`.
  */
-export function checkImport(summary: ImportSummary): UnusableImport | null {
+function checkImport(summary: ImportSummary): UnusableImport | null {
   if (summary.nightsBeforeStr === null) {
     return { kind: "str_not_ready" };
   }

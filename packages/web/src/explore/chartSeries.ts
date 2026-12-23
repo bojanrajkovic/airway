@@ -7,7 +7,7 @@ import { bucketStart } from "../charts/markers.ts";
 import { numberOrNull } from "../ui/lineSeries.ts";
 
 /** Caps the groups that each chart draws. The table lists every group. */
-export const CHARTED_GROUPS = 10;
+const CHARTED_GROUPS = 10;
 
 // A bucket without rows has a count or sum of 0, and a null value for any other calculation.
 const ZERO_WHEN_EMPTY = new Set<CalculationOp>([
@@ -28,13 +28,13 @@ const NOON = Temporal.PlainTime.from("12:00");
  * Resolves to one group's line, with its values in bucket order. `filled` contains the indexes
  * of `data` where the group has no row and `chartSeries` writes 0.
  */
-export type GroupLine<Point> = { group: Group; data: Point[]; filled: ReadonlySet<number> };
+type GroupLine<Point> = { group: Group; data: Point[]; filled: ReadonlySet<number> };
 
 /**
  * Resolves to what the explorer draws for one calculation. `lines` has a line per group. `time`
  * marks a calculation that returns a time or a date, which only the table shows.
  */
-export type CalculationLines<Point> =
+type CalculationLines<Point> =
   | { kind: "lines"; column: ResultColumn; lines: GroupLine<Point>[] }
   | { kind: "time"; column: ResultColumn };
 

@@ -5,7 +5,7 @@ import type { QuerySpec } from "@airway/contract/query/spec";
 import type { Selection } from "./selection.ts";
 
 /** Resolves to a column of the Rows panel and the index of its value in each row's `values`. */
-export type RowColumn = { column: ResultColumn; at: number };
+type RowColumn = { column: ResultColumn; at: number };
 
 const LABELS: Partial<Record<string, string>> = { night: "Night", ts: "Time" };
 

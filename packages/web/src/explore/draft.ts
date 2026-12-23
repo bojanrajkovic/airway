@@ -340,7 +340,7 @@ export function autoStep(spec: QuerySpec): Granularity {
 }
 
 /** Resolves to the first and last night of a range, both included. */
-export type NightDates = { from: Temporal.PlainDate; to: Temporal.PlainDate };
+type NightDates = { from: Temporal.PlainDate; to: Temporal.PlainDate };
 
 /**
  * Returns the dates that a range of nights covers. The most recent `last` nights end at

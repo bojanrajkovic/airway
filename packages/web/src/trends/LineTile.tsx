@@ -23,7 +23,7 @@ import { Tile } from "./Tile.tsx";
  * - `spec` is the builder spec that the tile opens in the explorer.
  * - `markers` are the settings changes and notes to draw on the night axis.
  */
-export type LineTileProps = {
+type LineTileProps = {
   title: string;
   metric: NightsMetric;
   summary: RangeSummary;

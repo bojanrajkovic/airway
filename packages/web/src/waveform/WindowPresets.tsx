@@ -20,7 +20,7 @@ const PRESETS = Object.values(WindowPreset);
  * - `sessions`: the night's sessions, in time order
  * - `onMove`: the function that receives a preset's stretch when the reader presses its button
  */
-export type WindowPresetsProps = {
+type WindowPresetsProps = {
   range: TimeRange;
   extent: TimeRange;
   sessions: readonly TimeRange[];

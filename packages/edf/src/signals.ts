@@ -66,7 +66,7 @@ export const { readSignals, readRecords } = signalReader((bytes, layout) =>
 );
 
 /** Holds the lowest and highest value of each bucket, in physical units. */
-export type SampleExtents = { min: number[]; max: number[] };
+type SampleExtents = { min: number[]; max: number[] };
 
 /**
  * Reads one signal's samples from record bytes. A view decodes samples only when a caller calls

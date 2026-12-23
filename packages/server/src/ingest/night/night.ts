@@ -63,7 +63,7 @@ export const nightFailed = (error: unknown): NightFailed => ({
  * missing from `read`, such as a header-only BRP or a PLD outside every segment, is `unchecked`,
  * with null `bad_records`.
  */
-export function nightChecks(task: NightFiles, read: readonly FileCheck[]): FileCheck[] {
+function nightChecks(task: NightFiles, read: readonly FileCheck[]): FileCheck[] {
   const byPath = new Map(read.map((check) => [check.path, check]));
 
   return [...task.files, ...task.eveFiles].map(

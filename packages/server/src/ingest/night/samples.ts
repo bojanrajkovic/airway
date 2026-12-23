@@ -37,7 +37,7 @@ export type SampleBlock = {
 };
 
 /** Resolves to a night's sample blocks and the checksum checks of the PLD files they came from. */
-export type SampleBlocks = { blocks: SampleBlock[]; checks: FileCheck[] };
+type SampleBlocks = { blocks: SampleBlock[]; checks: FileCheck[] };
 
 /**
  * Returns one PLD file's samples as columns, with the first row at `start`. Rounds each signal's

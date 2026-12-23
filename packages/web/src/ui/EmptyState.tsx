@@ -5,7 +5,7 @@ import styles from "./EmptyState.module.css";
  * and the explanation are centered under a drawing of a dashed line, for a section whose chart has
  * no data yet.
  */
-export type EmptyStateProps = { title: string; chart?: boolean; children: React.ReactNode };
+type EmptyStateProps = { title: string; chart?: boolean; children: React.ReactNode };
 
 /** Renders a short heading and explanation in an empty section. */
 export function EmptyState({ title, chart = false, children }: EmptyStateProps): React.JSX.Element {

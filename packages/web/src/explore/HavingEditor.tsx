@@ -16,7 +16,7 @@ import { ValueField, type ValueFieldProps } from "./ValueField.tsx";
  * Resolves to the draft, the index of the having that the editor edits, and the function that
  * receives each edited draft. An `index` of `spec.havings.length` edits a new having.
  */
-export type HavingEditorProps = {
+type HavingEditorProps = {
   spec: QuerySpec;
   index: number;
   onChange: (spec: QuerySpec) => void;

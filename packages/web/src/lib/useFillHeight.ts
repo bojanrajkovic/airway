@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 
 /** Resolves to the ref to attach to an element and the height in pixels to give that element. */
-export type FillHeight<E extends Element> = [
+type FillHeight<E extends Element> = [
   ref: (element: E | null) => (() => void) | undefined,
   height: number,
 ];

@@ -8,7 +8,7 @@ import styles from "./LinkButton.module.css";
  * Resolves to React Aria's `Link` props without `className`, which `LinkButton` sets, and the
  * `variant` of the `Button` that the link looks like.
  */
-export type LinkButtonProps = Omit<LinkProps, "className"> & { variant: "primary" | "secondary" };
+type LinkButtonProps = Omit<LinkProps, "className"> & { variant: "primary" | "secondary" };
 
 /**
  * Renders a link that looks like a `Button` with the given `variant`. To link to a route, wrap

@@ -6,7 +6,7 @@ import { readEdf } from "@airway/edf/file";
 import { parseFile } from "./edf.ts";
 
 /** Reports a record whose Date signal differs from the header's start date plus the record index. `date` is null when the machine wrote -1 as the Date. */
-export type StrWarning = {
+type StrWarning = {
   kind: "date_mismatch";
   record: number;
   expected: Temporal.PlainDate;

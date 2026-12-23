@@ -1,5 +1,5 @@
 /** Combines the size fields from a file's header with the file's size on disk. */
-export type FileSizeInputs = {
+type FileSizeInputs = {
   size: number;
   headerBytes: number;
   recordBytes: number;
@@ -14,7 +14,7 @@ export type FileSizeInputs = {
  * Says whether the header's record count is unknown, equal to the number of whole records on disk,
  * or lower than that number.
  */
-export type HeaderCount = "matches" | "unknown_length" | "undercounted";
+type HeaderCount = "matches" | "unknown_length" | "undercounted";
 
 /**
  * Tells ingest whether to read, skip, or reject a file, based on the file's size and header.

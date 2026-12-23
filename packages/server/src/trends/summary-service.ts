@@ -77,10 +77,10 @@ where night between $1::date and $2::date
 order by night, setting`;
 
 /** Holds one night's metrics in stored units. */
-export type NightValues = { night: Temporal.PlainDate; values: MetricValues };
+type NightValues = { night: Temporal.PlainDate; values: MetricValues };
 
 /** Holds one signal's sample percentiles for the bucket that starts on `start`, in stored units. */
-export type PercentileRow = {
+type PercentileRow = {
   start: Temporal.PlainDate;
   signal: PercentileSignal;
   p50: number | null;
@@ -88,7 +88,7 @@ export type PercentileRow = {
 };
 
 /** Holds the rows that `toBuckets` assembles into buckets. */
-export type SummaryRows = {
+type SummaryRows = {
   nights: readonly NightValues[];
   usedDays: readonly Temporal.PlainDate[];
   /** `stored` has ingest's percentiles for whole weeks or months. */
@@ -144,7 +144,7 @@ const display = (
 };
 
 /** Converts a night's or a bucket's metrics from stored units to display units. */
-export const toDisplayValues = (values: MetricValues): MetricValues =>
+const toDisplayValues = (values: MetricValues): MetricValues =>
   Object.fromEntries(
     Object.entries(values).map(([name, value]) => [name, display(value, "nights", name)]),
   );
@@ -204,10 +204,10 @@ export function toBuckets(
 }
 
 /** Holds last night's `nights` row, with its metrics in stored units. */
-export type ArrivedNight = { arrivedAt: Temporal.Instant; values: MetricValues };
+type ArrivedNight = { arrivedAt: Temporal.Instant; values: MetricValues };
 
 /** Holds the rows that `toLastNight` reads. A missing row is undefined. */
-export type LastNightRows = {
+type LastNightRows = {
   night: Temporal.PlainDate;
   arrived: ArrivedNight | undefined;
   strDay: { usage: number } | undefined;

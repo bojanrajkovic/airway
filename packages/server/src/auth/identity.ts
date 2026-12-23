@@ -20,13 +20,13 @@ export type IdentityFailure = {
 };
 
 /** Contains the email and optional name that an identity provider verified for a request. */
-export type Identity = { email: string; name?: string | undefined };
+type Identity = { email: string; name?: string | undefined };
 
 /** Contains the verified identity of a request. */
-export type Verified = { kind: "verified"; identity: Identity };
+type Verified = { kind: "verified"; identity: Identity };
 
 /** Contains the author of an identified request. */
-export type Identified = { kind: "identified"; author: Author };
+type Identified = { kind: "identified"; author: Author };
 
 /**
  * Checks a request's headers with one provider, such as Pomerium, to find who sent the request.
@@ -38,10 +38,7 @@ export type Verifier = (headers: Headers, channel: Channel) => Promise<Verified 
 export type AuthSettings = Pick<Config, "auth" | "publicUrl">;
 
 /** Finds the author of a request from its headers. */
-export type Identify = (
-  headers: Headers,
-  channel: Channel,
-) => Promise<Identified | IdentityFailure>;
+type Identify = (headers: Headers, channel: Channel) => Promise<Identified | IdentityFailure>;
 
 /**
  * Builds the author for an identity on a channel. Pomerium sends an empty name, or omits the name,

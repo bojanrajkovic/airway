@@ -79,7 +79,7 @@ export function laneLabel({ name, rate }: Lane, unit: string): string {
 }
 
 /** Resolves to the lowest and highest values on a lane's y axis. */
-export type LaneRange = { min: number; max: number };
+type LaneRange = { min: number; max: number };
 
 /**
  * Returns the range of the lane's y axis for a signal's `pieces`. The range is the lane's `min`

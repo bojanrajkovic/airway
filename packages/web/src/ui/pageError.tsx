@@ -8,7 +8,7 @@ type PageErrorFields = {
 };
 
 /** Resolves to a kind of error that a page can show. */
-export type PageErrorKind = keyof PageErrorFields;
+type PageErrorKind = keyof PageErrorFields;
 
 /**
  * Resolves to an error that a page can show in place of its content. `no-access` means the server
@@ -20,7 +20,7 @@ export type PageError<K extends PageErrorKind = PageErrorKind> = {
 }[K];
 
 /** Resolves to the title and message of an error panel. */
-export type PanelText = { title: string; message: React.ReactNode };
+type PanelText = { title: string; message: React.ReactNode };
 
 // TypeScript requires an entry for every kind, so a new kind needs text before the code compiles.
 const PANEL_TEXT: { [K in PageErrorKind]: (error: PageError<K>) => PanelText } = {

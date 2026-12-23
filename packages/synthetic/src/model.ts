@@ -49,7 +49,7 @@ export type PldSeries = EdfSamples<DataLabel<typeof AIRSENSE.pld>>;
 const CLOCK_LABELS = ["Date", "MaskOn", "MaskOff"] as const;
 /** Resolves to every STR.edf data label except Date, MaskOn, and MaskOff. */
 export type NightStrLabel = Exclude<DataLabel<typeof AIRSENSE.str>, (typeof CLOCK_LABELS)[number]>;
-export type NightStr = Readonly<Record<NightStrLabel, number>>;
+type NightStr = Readonly<Record<NightStrLabel, number>>;
 
 export const isNightStrLabel = (label: DataLabel<typeof AIRSENSE.str>): label is NightStrLabel =>
   !(CLOCK_LABELS as readonly string[]).includes(label);
@@ -88,7 +88,7 @@ export const UNDAMAGED_FILES: SegmentFiles = {
 };
 
 /** Sets a segment's PLD files: none, one, or two split at a record while the BRP file continues. */
-export type PldFiles =
+type PldFiles =
   | { files: "none" }
   | { files: "one"; damage: FileDamage }
   | { files: "split"; atRecord: number };
@@ -107,7 +107,7 @@ export type MachineEvent = { at: Temporal.Instant; duration: number; type: Machi
  * - `pediatric`: at least 2 breaths but under 10 s, which only airway's pediatric step finds
  * - `dip`: under 2 breaths, which nothing should flag
  */
-export type Pause = {
+type Pause = {
   at: Temporal.Instant;
   duration: number;
   kind: "machine_apnea" | "pediatric" | "dip";
@@ -277,7 +277,7 @@ export function randomNight(
  * Sets a night's mask-on periods and BRP file times by hand. `randomEvents` adds the model's own
  * events and pauses, which fall inside segments; `extraEvents` are added at their own `at` times.
  */
-export type NightLayout = {
+type NightLayout = {
   periods: readonly MaskPeriod[];
   segmentTimes: readonly Interval[];
   randomEvents: boolean;

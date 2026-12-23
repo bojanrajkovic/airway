@@ -37,10 +37,10 @@ export const SQL_QUERY_MESSAGE =
  * Reports that the short code holds a SQL statement. `message` tells the caller to rebuild the
  * statement as a builder query.
  */
-export type FindingInvalid = { kind: "invalid"; message: string };
+type FindingInvalid = { kind: "invalid"; message: string };
 
 /** Reports an unknown finding ID or an unknown short code. */
-export type FindingMissing = { kind: "not_found" };
+type FindingMissing = { kind: "not_found" };
 
 /**
  * Reports why `save` or `runNow` failed. A `RunRefused` means that the finding's query failed, timed
@@ -52,7 +52,7 @@ export type FindingRefused = FindingInvalid | FindingMissing | RunRefused;
 export type FindingSaved = { kind: "saved"; note: Note; rowCount: number; truncated: boolean };
 
 /** Contains the finding that `get` returns. */
-export type FindingFound = { kind: "found"; finding: Finding };
+type FindingFound = { kind: "found"; finding: Finding };
 
 /**
  * Returns the column that contains each bucket's start in the snapshot of a result with a series.
@@ -84,7 +84,7 @@ export function toSnapshotResult(result: QueryResult): SnapshotResult {
 }
 
 /** Stores a finding's result under the snapshot's `derived_version`. */
-export async function writeSnapshot(
+async function writeSnapshot(
   db: Pick<NodePgDatabase, "insert">,
   noteId: number,
   snapshot: Snapshot,

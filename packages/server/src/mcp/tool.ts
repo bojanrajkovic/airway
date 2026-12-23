@@ -52,7 +52,7 @@ export type ToolServices = {
 export type ToolDeps = { services: ToolServices; author: Author; logger: Logger };
 
 /** Describes a tool to the agent. `tools/list` returns these fields. */
-export type ToolSpec<Input extends z.ZodType<object>> = {
+type ToolSpec<Input extends z.ZodType<object>> = {
   name: string;
   title: string;
   description: string;
@@ -65,7 +65,7 @@ export type ToolSpec<Input extends z.ZodType<object>> = {
 };
 
 /** Holds the context a handler receives for one call. `signal` aborts when the client cancels the call. */
-export type ToolCall = Pick<ToolDeps, "services" | "author"> & { signal: AbortSignal };
+type ToolCall = Pick<ToolDeps, "services" | "author"> & { signal: AbortSignal };
 
 export type Tool = {
   spec: ToolSpec<z.ZodType<object>>;

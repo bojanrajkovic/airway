@@ -38,6 +38,7 @@ const authorColumns = () => ({
   authorChannel: text("author_channel", { enum: valuesOf(Channel) }).notNull(),
 });
 
+// drizzle-kit reads this export. Without it, the next generated migration drops the schema.
 export const notesSchema = pgSchema("notes");
 
 /**

@@ -21,7 +21,7 @@ export type EditedValue = NonNullable<FilterFields["value"]> | null;
  * - `value` is the filter's value, or null before the reader enters one.
  * - `onChange` receives each new value, or null when the reader empties the input.
  */
-export type FilterValueProps = {
+type FilterValueProps = {
   column: Column;
   op: FilterOperation;
   value: EditedValue;

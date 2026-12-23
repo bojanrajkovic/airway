@@ -86,7 +86,7 @@ const perNight = (column: MetricColumn): NightsMetric => combined(column, Combin
 const eventCount = (name: string, what: string): NightsMetric =>
   perNight(metric(name, count("events"), `${what} that the machine flagged.`));
 
-export type NightsColumn = TimeColumn | DimensionColumn | NightsMetric;
+type NightsColumn = TimeColumn | DimensionColumn | NightsMetric;
 
 export const nights: Omit<Dataset, "columns"> & {
   columns: readonly [NightsColumn, ...NightsColumn[]];

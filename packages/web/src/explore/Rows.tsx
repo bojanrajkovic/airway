@@ -15,7 +15,7 @@ import type { Selection } from "./selection.ts";
 const FIRST_ROWS = 20;
 
 /** Resolves to the query, its result, the selected group and bucket, and the bucket's rows. */
-export type RowsProps = {
+type RowsProps = {
   spec: QuerySpec;
   result: QueryResult;
   selection: Selection;

@@ -64,7 +64,7 @@ const choiceLabel = (choice: StepChoice): string =>
  * - `onChange` receives each edited draft.
  * - `onRun` runs the draft.
  */
-export type BuilderProps = {
+type BuilderProps = {
   draft: QuerySpec;
   lastNight: Temporal.PlainDate;
   imported: AppStatus["nights"];

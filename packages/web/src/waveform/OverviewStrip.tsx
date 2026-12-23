@@ -32,7 +32,7 @@ const STEPS_PER_WINDOW = 10;
  * - `range`: the stretch that the viewer shows
  * - `onMove`: the function that receives the stretch each time the reader moves the box
  */
-export type OverviewStripProps = {
+type OverviewStripProps = {
   overview: Pick<WaveformOverview, "sessions" | "events">;
   extent: TimeRange;
   range: TimeRange;

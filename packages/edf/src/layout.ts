@@ -40,7 +40,7 @@ export type Layout = {
  * starts at the first byte of a record. Returns the samples in physical units, with NaN for a
  * value outside the signal's digital range.
  */
-export type Decode = (bytes: Uint8Array, layout: Layout) => Float64Array;
+type Decode = (bytes: Uint8Array, layout: Layout) => Float64Array;
 
 export function layoutOf(signals: readonly EdfSignalHeader[], label: string): Layout {
   const index = signals.findIndex((signal) => signal.label === label);
@@ -65,7 +65,7 @@ export function layoutOf(signals: readonly EdfSignalHeader[], label: string): La
 }
 
 /** The two functions that read samples. `signalReader` returns them for a given `Decode`. */
-export type SignalReader = {
+type SignalReader = {
   /**
    * Reads the samples of the signals named in `labels` and returns them in physical units, one
    * array per label.

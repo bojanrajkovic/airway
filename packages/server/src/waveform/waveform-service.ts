@@ -67,7 +67,7 @@ export type TimeRange = { from: Temporal.Instant; to: Temporal.Instant };
 export type Unrecorded = { kind: "unrecorded"; recorded: TimeRange | null };
 
 /** Reports that at least one recording overlaps a stretch of a night. */
-export type Recorded = { kind: "recorded" };
+type Recorded = { kind: "recorded" };
 
 /**
  * Checks that at least one of a night's recorded `segments` overlaps the stretch from `from` to
@@ -153,7 +153,7 @@ export function recordingsVersion(
 }
 
 /** Holds one recording file's bytes. `name` is the file's name without its folder. */
-export type Recording = {
+type Recording = {
   kind: FileKind.Brp | FileKind.Pld;
   name: string;
   bytes: Uint8Array<ArrayBuffer>;
@@ -163,7 +163,7 @@ export type Recording = {
  * Holds a night's recording files and their version. When the caller already has that version,
  * `kind` is `unchanged` and `files` is absent.
  */
-export type NightRecordings =
+type NightRecordings =
   | { kind: "unchanged"; version: string }
   | { kind: "changed"; version: string; files: Recording[] };
 
@@ -174,7 +174,7 @@ export type FileChanged = { kind: "file_changed"; path: string };
 export type RecordingsError = NightError | FileChanged;
 
 /** Holds the URL that opens the waveform viewer at a stretch of one night. */
-export type WaveformOpened = { kind: "opened"; link: string };
+type WaveformOpened = { kind: "opened"; link: string };
 
 export class WaveformService {
   private readonly log: Logger;

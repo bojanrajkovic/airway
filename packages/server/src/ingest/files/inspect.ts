@@ -37,7 +37,7 @@ export type FileRequest = { path: string; need: "header" | "hash" | "both" };
  * Contains the result of a `FileRequest`. `header` is null for a `hash` request, and `sha256` is
  * null for a `header` request.
  */
-export type FileContents = { header: EdfFileHeaders | null; sha256: string | null };
+type FileContents = { header: EdfFileHeaders | null; sha256: string | null };
 
 /**
  * Represents the result of inspecting one file. `reason` is `read_failed` when the file system

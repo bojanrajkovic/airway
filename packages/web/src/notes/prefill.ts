@@ -32,7 +32,7 @@ export const INVALID_NOTICE =
  *   `storedRange`.
  * - `notice`: the line that the form shows under its title, or null
  */
-export type NotePrefill = {
+type NotePrefill = {
   values: NoteFormValues;
   range: InstantRange | null;
   notice: string | null;

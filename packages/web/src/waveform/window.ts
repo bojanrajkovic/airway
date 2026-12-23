@@ -56,7 +56,7 @@ function seriesOf(signal: WaveformSignal): WaveformSeries {
 }
 
 /** Returns every signal with its display unit and an empty list of pieces. */
-export const emptySeries = (): Record<WaveformSignal, WaveformSeries> => ({
+const emptySeries = (): Record<WaveformSignal, WaveformSeries> => ({
   [WaveformSignal.Flow]: seriesOf(WaveformSignal.Flow),
   [WaveformSignal.Pressure]: seriesOf(WaveformSignal.Pressure),
   [WaveformSignal.Leak]: seriesOf(WaveformSignal.Leak),

@@ -12,7 +12,7 @@ export const AHI_EVENT_TYPES = [
 ] as const;
 
 /** Resolves to one of the event types that count toward the AHI. */
-export type AhiEventType = (typeof AHI_EVENT_TYPES)[number];
+type AhiEventType = (typeof AHI_EVENT_TYPES)[number];
 
 /** Resolves to the events that the heatmap counts. `"all"` counts every AHI event type. */
 export type HeatmapEvents = "all" | AhiEventType;

@@ -5,7 +5,7 @@ import { NodeSDK, type NodeSDKConfiguration } from "@opentelemetry/sdk-node";
 import * as tracing from "@opentelemetry/sdk-trace";
 import { afterAll, beforeAll } from "vitest";
 
-export type TestTelemetry = {
+type TestTelemetry = {
   /** Stores every span that has ended. Call `reset()` to drop what earlier tests recorded. */
   spans: tracing.InMemorySpanExporter;
   /** Exports only on `collect()` or shutdown, because its interval is longer than any test. */

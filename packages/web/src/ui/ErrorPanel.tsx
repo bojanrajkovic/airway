@@ -7,7 +7,7 @@ import { panelText, type PageError } from "./pageError.tsx";
 const RouterLink = createLink(Link);
 
 /** Resolves to the error that the panel shows and the handler that Retry calls. */
-export type ErrorPanelProps = { error: PageError; onRetry?: () => void };
+type ErrorPanelProps = { error: PageError; onRetry?: () => void };
 
 /**
  * Renders a page error in place of the page, with the error's title as the page's `<h1>`. A

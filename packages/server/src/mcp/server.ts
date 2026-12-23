@@ -11,7 +11,7 @@ import { saveFinding } from "./tools/save-finding.ts";
 import { summarizeNights } from "./tools/summarize-nights.ts";
 
 /** Lists every tool the server offers. */
-export const TOOLS: Tool[] = [
+const TOOLS: Tool[] = [
   describeDatasetsTool,
   runQuery,
   runSql,

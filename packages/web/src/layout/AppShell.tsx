@@ -11,7 +11,7 @@ const NavLink = createLink(Link);
  * Resolves to the page to render in `<main>` and the status that the header and the page use.
  * `status` is null while `app.status` loads and when it fails.
  */
-export type AppShellProps = {
+type AppShellProps = {
   status: Pick<AppStatus, "displayName" | "deviceModel" | "timeZone"> | null;
   children: React.ReactNode;
 };

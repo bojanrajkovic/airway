@@ -7,7 +7,7 @@ import { bucketX, type Bucket, type Selection } from "./selection.ts";
  * chart. `select` lists the selection's rows, the same as a click.
  * `ignore` leaves the key to the browser.
  */
-export type ChartKeyAction =
+type ChartKeyAction =
   | { kind: "move"; selection: Selection }
   | { kind: "select"; selection: Selection }
   | { kind: "ignore" };

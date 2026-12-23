@@ -2,7 +2,7 @@ import type { EdfFileHeaders } from "@airway/edf/header";
 import type { FileInspection } from "./inspect.ts";
 
 /** Ingest imports a file once its size and ctime have stayed the same for this long. */
-export const STABLE_FOR = Temporal.Duration.from({ minutes: 2 });
+const STABLE_FOR = Temporal.Duration.from({ minutes: 2 });
 
 /**
  * Records how the last read of a file's header ended. `read` means the header parsed, and `failed`

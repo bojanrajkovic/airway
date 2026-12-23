@@ -131,7 +131,7 @@ export function lanesOption(color: string, rowHeight: number): ChartOption {
 }
 
 /** Resolves to the colors that the event band reads from the chart's theme. */
-export type BandTheme = Pick<ChartTheme, "text" | "page" | "events">;
+type BandTheme = Pick<ChartTheme, "text" | "page" | "events">;
 
 /**
  * Returns the event band's series, which draws a rectangle for each event in `events`:

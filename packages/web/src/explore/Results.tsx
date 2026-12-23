@@ -30,7 +30,7 @@ import { Swatch } from "./Swatch.tsx";
  * `selection` is the selected group and bucket. `onSelect` receives the group of a clicked table
  * row, or the group and bucket of a clicked chart point.
  */
-export type ResultsProps = {
+type ResultsProps = {
   spec: QuerySpec;
   result: QueryResult;
   ranAt: Temporal.Instant;

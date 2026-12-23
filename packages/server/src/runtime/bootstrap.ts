@@ -20,7 +20,7 @@ import { ReadinessCheck, readServer } from "./startup.ts";
 export type Paths = { ingestWorker: string; migrationsFolder: string; webRoot: string | undefined };
 
 /** The paths that `Server` loads, and two timeouts that tests change. */
-export type ServerOptions = Pick<Paths, "migrationsFolder" | "webRoot"> & {
+type ServerOptions = Pick<Paths, "migrationsFolder" | "webRoot"> & {
   connectionTimeoutMillis?: number;
   lockTimeout?: Temporal.Duration;
 };

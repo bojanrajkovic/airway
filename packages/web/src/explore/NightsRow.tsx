@@ -26,7 +26,7 @@ type DateRange = { start: CalendarDate; end: CalendarDate };
  * - `resetStep` is the step that the last change of range replaced with Auto, or null.
  * - `onChange` receives the query with a new range and the step that the change replaced.
  */
-export type NightsRowProps = {
+type NightsRowProps = {
   draft: QuerySpec;
   lastNight: Temporal.PlainDate;
   imported: AppStatus["nights"];

@@ -22,7 +22,7 @@ import type { NightRange } from "./nights.ts";
 /** A bucket lists at most this many rows. */
 export const ROW_LIMIT = 100;
 
-export type CompiledRows = {
+type CompiledRows = {
   /**
    * Returns up to one row more than `ROW_LIMIT`, oldest first. Each row has one value per
    * registry column.

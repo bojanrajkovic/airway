@@ -4,7 +4,7 @@ import type { AuthorEnv } from "../auth/middleware.ts";
 import type { RecordingsError, WaveformService } from "./waveform-service.ts";
 
 /** Lists the services that the recordings route calls. */
-export type RecordingServices = {
+type RecordingServices = {
   waveform: WaveformService;
 };
 

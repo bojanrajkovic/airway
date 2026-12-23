@@ -23,7 +23,7 @@ import { lanesOption, signalsOption, timeOption, waveformHeight } from "./wavefo
  * - `onSelect`: the function that receives the selection for each event of a mouse drag, or null
  *   for a click
  */
-export type WaveformChartProps = {
+type WaveformChartProps = {
   data: WaveformData;
   range: TimeRange;
   extent: TimeRange;

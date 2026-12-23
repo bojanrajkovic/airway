@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 
 /** Resolves to the messages that `useCopyLink` returns after a copy succeeds or fails. */
-export type CopyMessages = { copied: string; failed: string };
+type CopyMessages = { copied: string; failed: string };
 
 /**
  * Resolves to the function that copies text and the latest copy's message. The message is null
  * before the first copy and after it clears.
  */
-export type CopyLink = { message: string | null; copy: (text: string) => void };
+type CopyLink = { message: string | null; copy: (text: string) => void };
 
 const LINK_MESSAGES: CopyMessages = { copied: "Link copied", failed: "Couldn’t copy the link" };
 // The message stays this long after each copy.

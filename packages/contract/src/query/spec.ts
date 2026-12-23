@@ -88,7 +88,7 @@ export enum CalculationOp {
   Max = "MAX",
 }
 
-export const PERCENTILES = [
+const PERCENTILES = [
   CalculationOp.P001,
   CalculationOp.P01,
   CalculationOp.P05,
@@ -332,13 +332,13 @@ export const STEP_SECONDS: Record<Granularity, number> = {
   [Granularity.Month]: 30 * 86_400,
 };
 /** `auto` puts at most this many buckets in one group, about as many as a chart can show. */
-export const AUTO_BUCKETS = 300;
+const AUTO_BUCKETS = 300;
 
 /**
  * Returns the most buckets one group can have at a step. It counts every night as a full 24 hours,
  * noon to noon, though a real night has data only while the mask is on.
  */
-export const bucketCount = (nights: Nights, step: Granularity): number =>
+const bucketCount = (nights: Nights, step: Granularity): number =>
   (nightCount(nights) * STEP_SECONDS[Granularity.Night]) / STEP_SECONDS[step];
 
 /** Describes the fields of a spec that decide how it's bucketed. */

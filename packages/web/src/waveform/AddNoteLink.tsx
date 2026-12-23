@@ -9,7 +9,7 @@ const NoteLink = createLink(LinkButton);
  * when the time range is the viewer's selection, and false when it's the stretch that the viewer
  * shows.
  */
-export type AddNoteLinkProps = { night: Temporal.PlainDate; range: TimeRange; selected: boolean };
+type AddNoteLinkProps = { night: Temporal.PlainDate; range: TimeRange; selected: boolean };
 
 /**
  * Renders a link that looks like a button. The link opens `/notes/new` with the night and a time

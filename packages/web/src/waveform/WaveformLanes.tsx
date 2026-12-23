@@ -15,7 +15,7 @@ import styles from "./WaveformLanes.module.css";
  * - `error`: the error of a load that failed, or null
  * - `isFetching`: true while the recordings load
  */
-export type WindowSignals = { data: WaveformData | undefined; error: unknown; isFetching: boolean };
+type WindowSignals = { data: WaveformData | undefined; error: unknown; isFetching: boolean };
 
 /**
  * Resolves to:

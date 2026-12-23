@@ -14,7 +14,7 @@ import { TileHead } from "./TileHead.tsx";
  * Resolves to one legend entry, which has a label and a solid or dashed swatch. A dashed swatch marks
  * the chart's second series.
  */
-export type LegendKey = { label: string; dashed: boolean };
+type LegendKey = { label: string; dashed: boolean };
 
 /**
  * Resolves to a tile's text, link, and chart.
@@ -28,7 +28,7 @@ export type LegendKey = { label: string; dashed: boolean };
  * - When `fitAxis` is true, the y axis covers only the chart's values. When it's false, the axis
  *   starts at 0.
  */
-export type TileProps = {
+type TileProps = {
   title: string;
   rule: string | null;
   latest: MeasureParts;

@@ -13,7 +13,7 @@ import type { TimeRange } from "./extent.ts";
  * - `onMove`: the function that receives the stretch around an event when the reader presses a
  *   button
  */
-export type EventNavProps = {
+type EventNavProps = {
   events: readonly WaveformEvent[];
   range: TimeRange;
   extent: TimeRange;

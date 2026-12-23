@@ -63,7 +63,7 @@ export async function computeNight(
  * Inspects the files in `requests`. Each file's span is a child of the span that `traceparent`
  * identifies. On the thread's first call, also builds the thread's `FileInspector` from `config`.
  */
-export async function inspectFiles(
+async function inspectFiles(
   requests: readonly FileRequest[],
   traceparent: string | null,
   config: WorkerConfig,

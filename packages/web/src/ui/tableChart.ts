@@ -13,7 +13,7 @@ const NO_UNIT: ColumnUnit = { unit: "", decimals: 0 };
  * Resolves to one column's line. `column` is the column's label, and `data` has one `[x, value]`
  * point per charted row, with x in epoch milliseconds.
  */
-export type TableLine = { column: string; unit: ColumnUnit; data: [number, number | null][] };
+type TableLine = { column: string; unit: ColumnUnit; data: [number, number | null][] };
 
 /**
  * Resolves to the line charts of a table. `x` is an instant axis for a column of instants, a wall

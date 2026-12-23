@@ -11,7 +11,7 @@ import {
  * The name, description, and unit of a metric's instrument, and the name of the meter that creates
  * the instrument.
  */
-export type MetricOptions = { meter: string; name: string; description: string; unit: string };
+type MetricOptions = { meter: string; name: string; description: string; unit: string };
 
 // Each metric creates its instrument when it first records a value, so code can build a metric
 // before the SDK starts. If a metric records a value before the SDK starts, it creates a no-op

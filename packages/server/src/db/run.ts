@@ -15,13 +15,13 @@ export type Statement = { text: string; values?: unknown[] };
 export type QueryPool = "api" | "agent";
 
 /** Holds the rows of one statement, each an array with one cell per field. */
-export type StatementResult = pg.QueryArrayResult<Cell[]>;
+type StatementResult = pg.QueryArrayResult<Cell[]>;
 
 /** Holds the result of a run that succeeded. */
 export type Ran<T> = { kind: "ran"; result: T };
 
 /** Holds one result per statement. For two statements, `results` is a pair. */
-export type Results<S extends readonly Statement[]> = {
+type Results<S extends readonly Statement[]> = {
   kind: "ran";
   results: { [K in keyof S]: StatementResult };
 };
@@ -84,7 +84,7 @@ export function classify(error: unknown, aborted: boolean): RunRefused {
 export const wrapStatement = (sql: string, cap: number): string =>
   `select * from (\n${sql}\n) q limit ${String(cap + 1)}`;
 
-export type Capped<Row> = { rows: Row[]; truncated: boolean };
+type Capped<Row> = { rows: Row[]; truncated: boolean };
 
 /** Keeps the first `cap` rows. `truncated` is true when there were more. */
 export const capRows = <Row>(rows: Row[], cap: number): Capped<Row> =>

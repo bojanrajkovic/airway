@@ -19,7 +19,7 @@ export type TimePlaced = { kind: "placed"; instant: Temporal.Instant };
 export type InstantRange = { startsAt: Temporal.Instant; endsAt: Temporal.Instant };
 
 /** Contains the time range that `toInstantRange` built. */
-export type RangePlaced = { kind: "placed" } & InstantRange;
+type RangePlaced = { kind: "placed" } & InstantRange;
 
 /**
  * Resolves to the reason that `toInstantRange` can't build a range. For a skipped time, `field`
@@ -83,7 +83,7 @@ export function placeTime(
 }
 
 /** Resolves to a note's nights and the clock times of its time range. */
-export type TimeRangeInput = {
+type TimeRangeInput = {
   firstNight: Temporal.PlainDate;
   lastNight: Temporal.PlainDate | null;
   from: Temporal.PlainTime;

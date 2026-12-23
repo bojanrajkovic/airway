@@ -14,7 +14,7 @@ const { encodeHTML } = echarts.format;
  * Resolves to the color of the square before a row's label, which is an event type's color or,
  * for `plain`, the text color.
  */
-export type Swatch = EventColor | "plain";
+type Swatch = EventColor | "plain";
 
 /**
  * Resolves to a tooltip row: a label, a value, and the marker shape that goes before the value.

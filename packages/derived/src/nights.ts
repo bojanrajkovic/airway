@@ -19,7 +19,7 @@ const AHI_EVENTS: ReadonlySet<EventType> = new Set([
  * Describes the result of comparing the AHI that airway computes from the night's events with the
  * machine's AHI. Both values are in tenths.
  */
-export type AhiCheck =
+type AhiCheck =
   | { outcome: AhiOutcome.Match; tenths: number }
   | { outcome: AhiOutcome.Mismatch; computed: number; machine: number | null }
   | { outcome: AhiOutcome.NoUsage };
@@ -47,7 +47,7 @@ export function ahiCheck(day: UsedStrDay, events: readonly NightEvent[]): AhiChe
     : { outcome: AhiOutcome.Mismatch, computed, machine };
 }
 
-export type NightInputs = {
+type NightInputs = {
   day: UsedStrDay;
   sessions: Pick<Sessions, "sessions" | "approximate">;
   events: readonly NightEvent[];

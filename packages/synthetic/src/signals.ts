@@ -3,10 +3,10 @@ import { PLD_SAMPLE_SECONDS } from "@airway/edf/airsense";
 import { random, type Segment, type SyntheticNight } from "./model.ts";
 
 /** Describes one breath, with times in seconds from the segment's start and volume in litres. */
-export type Breath = { start: number; inhale: number; exhale: number; volume: number };
+type Breath = { start: number; inhale: number; exhale: number; volume: number };
 
 /** Contains BRP's two 25 Hz signals for one segment: flow in L/s and pressure in cmH2O. */
-export type BrpSignals = { flow: Float64Array; pressure: Float64Array };
+type BrpSignals = { flow: Float64Array; pressure: Float64Array };
 
 const HZ = 25;
 // Sets the share of a breath spent breathing in.
@@ -110,7 +110,7 @@ export function breaths(
 }
 
 /** Holds a breath's peak in-breath and out-breath flow, in L/s. */
-export type BreathPeaks = { in: number; out: number };
+type BreathPeaks = { in: number; out: number };
 
 /**
  * Returns a breath's peak in-breath flow and peak out-breath flow, in L/s. Each half is a half sine

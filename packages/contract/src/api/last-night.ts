@@ -6,7 +6,7 @@
  * - `pending`: the machine was used, and the DATALOG folder can still arrive before the cutoff
  * - `missing`: the machine was used, and the DATALOG folder didn't arrive by the cutoff
  */
-export type LastNightStatus = "arrived" | "pending" | "missing" | "unused";
+type LastNightStatus = "arrived" | "pending" | "missing" | "unused";
 
 /**
  * `zone` is the home time zone. `cutoff` is the time of day in `zone` after which a used night

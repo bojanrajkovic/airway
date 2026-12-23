@@ -424,7 +424,7 @@ function timeOption(
  * Resolves to the x-axis option that `axisOption` returns. An instant, wall, or date axis is an
  * ECharts time axis with a label at each of its ticks. A night or hour axis is a category axis.
  */
-export type TimeAxisOption =
+type TimeAxisOption =
   | {
       type: "time";
       min: number;
@@ -445,7 +445,7 @@ export type TimeAxisOption =
  * Resolves to the option that `axisOption` returns for an instant, wall, or date axis, which is an
  * ECharts time axis.
  */
-export type TimeScaleOption = Extract<TimeAxisOption, { type: "time" }>;
+type TimeScaleOption = Extract<TimeAxisOption, { type: "time" }>;
 
 /**
  * Returns the x of each line that `Chart` draws at a clock change on `axis`. `option` is the

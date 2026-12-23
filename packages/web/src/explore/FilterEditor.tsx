@@ -38,7 +38,7 @@ function shapedFor(op: FilterOperation, value: EditedValue): EditedValue {
  * Resolves to the draft, the index of the filter that the editor edits, and the function that
  * receives each edited draft. An `index` of `spec.filters.length` edits a new filter.
  */
-export type FilterEditorProps = {
+type FilterEditorProps = {
   spec: QuerySpec;
   index: number;
   onChange: (spec: QuerySpec) => void;

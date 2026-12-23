@@ -31,7 +31,7 @@ export function lonePoints(values: (number | null)[]): boolean[] {
  * tooltip skips those indexes. With a breakdown by night, for example, each group has a row on one
  * night only, so a night's tooltip lists only that night's group.
  */
-export type Line = {
+type Line = {
   name: string;
   unit: ColumnUnit;
   data: (number | null)[] | [number, number | null][];
@@ -73,7 +73,7 @@ export function lineSeries({ name, unit, data, color, dashed, filled }: Line): S
  * Resolves to a chart's y axis: either one that ECharts fits to the values, with about
  * `splitNumber` gaps between labels, or one from 0 to `max` with a label every `interval`.
  */
-export type YAxis =
+type YAxis =
   | { type: "value"; splitNumber: number }
   | { type: "value"; min: 0; max: number; interval: number };
 

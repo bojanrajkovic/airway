@@ -16,7 +16,7 @@ import {
 import type { Breathing } from "./patients.ts";
 
 /** Contains the inputs that an edge case builds its nights from. */
-export type EdgeCaseContext = {
+type EdgeCaseContext = {
   /** Each case has its own generator, so adding a case leaves the other cases' nights unchanged. */
   random: Random;
   breathing: Breathing;
@@ -25,7 +25,7 @@ export type EdgeCaseContext = {
   zone: string;
 };
 
-export type EdgeCaseNights = { nights: SyntheticNight[] };
+type EdgeCaseNights = { nights: SyntheticNight[] };
 
 /** Reports that a caller asked for a DST case in a zone that doesn't observe DST. */
 export class EdgeCaseError extends Error {

@@ -14,7 +14,7 @@ const ABBREVIATIONS: Partial<Record<string, string>> = {
 };
 
 /** Resolves to the left edge and the width of an event's rectangle in the event band, in pixels. */
-export type BandSpan = { x: number; width: number };
+type BandSpan = { x: number; width: number };
 
 /**
  * Returns the left edge and the width of an event's rectangle in the event band. `start` and `end`

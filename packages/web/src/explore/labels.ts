@@ -337,7 +337,7 @@ export function rankText(spec: QuerySpec): string | null {
  * Returns the name of a clause that a dataset switch removed, such as `P95(duration)` for a
  * calculation or `filter on duration` for a filter.
  */
-export function clauseLabel(clause: RemovedClause): string {
+function clauseLabel(clause: RemovedClause): string {
   switch (clause.kind) {
     case "calculation": {
       return calculationLabel(clause.calculation);

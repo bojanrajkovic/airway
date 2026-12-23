@@ -37,7 +37,7 @@ export enum NightFileType {
 }
 
 /** Resolves to a night file's type and whether the file is a `.crc` file. */
-export type NightFileName = { type: NightFileType; crc: boolean };
+type NightFileName = { type: NightFileType; crc: boolean };
 
 const NIGHT_FILE_TYPES: Readonly<Record<string, NightFileType>> = {
   BRP: NightFileType.Brp,
@@ -60,7 +60,7 @@ export function nightFileType(name: string): NightFileName | undefined {
 }
 
 /** Resolves to the union of a file type's signal labels. */
-export type LabelOf<F extends EdfFileType> = F["signals"][number]["label"];
+type LabelOf<F extends EdfFileType> = F["signals"][number]["label"];
 /** Resolves to the union of a file type's signal labels, excluding the trailing Crc16. */
 export type DataLabel<F extends EdfFileType> = Exclude<LabelOf<F>, "Crc16">;
 

@@ -3,7 +3,7 @@ import type { Cell } from "@airway/contract/api/query";
 import { cutRows } from "../query/agent-table.ts";
 
 /** Describes the rows of a tool's table before `toolResult` cuts them to fit. */
-export type ToolTable = {
+type ToolTable = {
   columns: string[];
   rows: Cell[][];
   /** `truncated` is true when the service already dropped rows. */
