@@ -43,9 +43,10 @@ export type ClauseRowProps = {
  *   editor for a new clause.
  * - The arrow keys move between chips. Delete or Backspace removes the focused chip, and so does
  *   the chip's × button or the popover's Remove button.
- * - When the row has `onMove` and two or more chips, the popover has Move earlier and Move later
- *   buttons. After a move, the popover stays open on the moved clause. When the popover closes,
- *   focus moves to that clause's chip.
+ * - When the row has `onMove` and two or more chips, the popover has a Move earlier button at its
+ *   top left and a Move later button at its top right. While either button has
+ *   focus, the Left and Right arrow keys also move the clause. After a move, the popover stays
+ *   open on the moved clause. When the popover closes, focus moves to that clause's chip.
  * - When the query has `max` clauses, the add button is disabled.
  * - When `canAdd` is false, the row hides the add button, except while a new clause's popover is
  *   open. The popover is anchored to the button.
@@ -136,23 +137,52 @@ export function ClauseRow({
           onRemove(index);
         };
 
+  const canMoveTo = (to: number): boolean => to >= 0 && to < chips.length;
+
+  const move = (from: number, to: number): void => {
+    onMove?.(from, to);
+    setTarget(to);
+    setAnchor(tags.current.get(to) ?? null);
+    setMoved(true);
+
+    // When the clause reaches either end of the row, one button becomes disabled and can't keep
+    // focus. In the next frame, the callback focuses the other button, which is enabled by then.
+    if (!canMoveTo(to - 1) || !canMoveTo(to + 1)) {
+      requestAnimationFrame(() =>
+        moveButtons.current?.querySelector<HTMLElement>("button:enabled")?.focus(),
+      );
+    }
+  };
+
   const renderMoveButton = (text: string, from: number, to: number): React.JSX.Element => (
     <Button
-      isDisabled={to < 0 || to >= chips.length}
-      onPress={() => {
-        onMove?.(from, to);
-        setTarget(to);
-        setAnchor(tags.current.get(to) ?? null);
-        setMoved(true);
+      isDisabled={!canMoveTo(to)}
+      onKeyDown={(event) => {
+        const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
 
-        // When the clause reaches either end of the row, the pressed button becomes disabled and
-        // loses focus. In the next frame, the callback focuses the other button, which is enabled
-        // by then.
-        if (to === 0 || to === chips.length - 1) {
-          requestAnimationFrame(() =>
-            moveButtons.current?.querySelector<HTMLElement>("button:enabled")?.focus(),
-          );
+        // Ignore an arrow key pressed with a modifier, because the combination can be a browser
+        // shortcut, such as Alt+Left for Back.
+        if (
+          step === undefined ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey
+        ) {
+          // React Aria stops the event here by default, and Escape must reach the popover to close it.
+          event.continuePropagation();
+
+          return;
         }
+
+        event.preventDefault();
+
+        if (canMoveTo(from + step)) {
+          move(from, from + step);
+        }
+      }}
+      onPress={() => {
+        move(from, to);
       }}
       variant="secondary"
     >
@@ -227,13 +257,13 @@ export function ClauseRow({
                 className={styles.editor}
                 key={opened}
               >
-                {renderEditor(target, close)}
                 {onMove === undefined || chips.length < 2 || target >= chips.length ? null : (
                   <div className={styles.move} ref={moveButtons}>
                     {renderMoveButton("Move earlier", target, target - 1)}
                     {renderMoveButton("Move later", target, target + 1)}
                   </div>
                 )}
+                {renderEditor(target, close)}
                 <div className={styles.footer}>
                   {chips[target] === undefined || remove === undefined ? null : (
                     <span className={styles.remove}>

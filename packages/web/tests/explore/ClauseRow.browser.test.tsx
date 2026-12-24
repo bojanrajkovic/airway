@@ -147,6 +147,30 @@ it("keeps the popover open on a chip that the keyboard moves to the end, and foc
   await expect.element(screen.getByRole("row", { name: "COUNT" })).toHaveFocus();
 });
 
+it("moves a chip with the Left and Right arrow keys while a move button has focus", async () => {
+  const screen = await render(<MovingRow />);
+  const later = screen.getByRole("button", { name: "Move later" });
+  const earlier = screen.getByRole("button", { name: "Move earlier" });
+
+  await userEvent.tab();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(earlier).toBeDisabled();
+  await userEvent.tab();
+  await expect.element(later).toHaveFocus();
+
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.element(screen.getByText("Fields for 1")).toBeVisible();
+
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.element(screen.getByText("Fields for 2")).toBeVisible();
+  await expect.element(earlier).toHaveFocus();
+
+  // The chip is already last, so pressing Right again doesn't move it.
+  await userEvent.keyboard("{ArrowRight}{ArrowLeft}");
+  await expect.element(screen.getByText("Fields for 1")).toBeVisible();
+  await expect.element(screen.getByRole("dialog", { name: "Edit COUNT" })).toBeVisible();
+});
+
 it("keeps the popover under a chip that moves past a wider chip", async () => {
   // Below 640 px, the popover is as wide as the page.
   await page.viewport(1280, 800);

@@ -17,6 +17,7 @@
 
 .move {
   display: flex;
+  justify-content: space-between;
   gap: var(--space-8);
 }
 
