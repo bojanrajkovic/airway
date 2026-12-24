@@ -1,8 +1,17 @@
 import { capForAgent, type AgentCell } from "@airway/contract/api/agent";
 import type { Cell, QueryResult } from "@airway/contract/api/query";
+import type { ColumnUnit } from "@airway/contract/registry/units";
 
 /** Describes a builder result as one flat table, the form an agent reads. */
 export type AgentTable = { columns: string[]; rows: Cell[][] };
+
+/**
+ * Returns the column name that an agent reads, which is `name` followed by the unit in
+ * parentheses, such as `leak_p95 (L/min)`. Returns only `name` when `unit` is undefined or its
+ * text is empty. The unit of an hourly index is empty.
+ */
+export const formatColumnName = (name: string, unit: ColumnUnit | undefined): string =>
+  unit === undefined || unit.unit === "" ? name : `${name} (${unit.unit})`;
 
 /**
  * Flattens a builder result into one table. A result without a series has one row per group, with
@@ -12,9 +21,7 @@ export type AgentTable = { columns: string[]; rows: Cell[][] };
  * such as `P95(leak) (L/min)`.
  */
 export function toTable({ columns, groups, series }: QueryResult): AgentTable {
-  const names = columns.map(({ label, unit }) =>
-    unit === undefined ? label : `${label} (${unit.unit})`,
-  );
+  const names = columns.map(({ label, unit }) => formatColumnName(label, unit));
 
   if (series === undefined) {
     return {
