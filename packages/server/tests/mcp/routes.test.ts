@@ -9,7 +9,7 @@ import { call, connect, mcpServices } from "../support/mcp.ts";
 const app = testApp(testCore(), testDb(), { webRoot: undefined, checkReadiness: alwaysReady });
 
 describe("/mcp", () => {
-  it("lists the tools, marks add_note and save_finding as the ones that write, gives run_sql one `sql` string, and gives save_finding a `short_link` string", async () => {
+  it("lists the tools with their read, write, and edit hints, and declares a `sql` string input for run_sql and a `short_link` string input for save_finding", async () => {
     const client = await connect(async (request) => await app.request(request));
 
     const { tools } = await client.listTools();
@@ -23,15 +23,17 @@ describe("/mcp", () => {
       "summarize_nights",
       "open_waveform",
       "list_notes",
+      "get_note",
       "add_note",
+      "update_note",
       "save_finding",
     ]);
     expect(tools.map((tool) => tool.annotations)).toEqual(
       tools.map(({ name }) =>
-        name === "add_note" || name === "save_finding"
+        ["add_note", "update_note", "save_finding"].includes(name)
           ? {
               readOnlyHint: false,
-              destructiveHint: false,
+              destructiveHint: name === "update_note",
               idempotentHint: false,
               openWorldHint: false,
             }

@@ -3,12 +3,14 @@ import pkg from "../../package.json" with { type: "json" };
 import type { Tool, ToolDeps } from "./tool.ts";
 import { addNote } from "./tools/add-note.ts";
 import { describeDatasetsTool } from "./tools/describe-datasets.ts";
+import { getNote } from "./tools/get-note.ts";
 import { listNotes } from "./tools/list-notes.ts";
 import { openWaveform } from "./tools/open-waveform.ts";
 import { runQuery } from "./tools/run-query.ts";
 import { runSql } from "./tools/run-sql.ts";
 import { saveFinding } from "./tools/save-finding.ts";
 import { summarizeNights } from "./tools/summarize-nights.ts";
+import { updateNote } from "./tools/update-note.ts";
 
 /** Lists every tool the server offers. */
 const TOOLS: Tool[] = [
@@ -18,7 +20,9 @@ const TOOLS: Tool[] = [
   summarizeNights,
   openWaveform,
   listNotes,
+  getNote,
   addNote,
+  updateNote,
   saveFinding,
 ];
 

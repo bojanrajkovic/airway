@@ -23,12 +23,13 @@ import type { WaveformService } from "../waveform/waveform-service.ts";
 
 /**
  * Tells the agent why a call failed. `invalid_input` means the arguments broke a rule that the
- * tool checks itself. `not_found` means airway has no data for the range or item in the call. `query_error`
- * means the statement failed, timed out, or was cancelled, and the agent can correct it and send
- * it again. `internal_error` means airway failed.
+ * tool checks itself. `not_found` means airway has no data for the range or item in the call.
+ * `conflict` means someone changed the item after the agent read it. `query_error` means the
+ * statement failed, timed out, or was cancelled, and the agent can correct it and send it again.
+ * `internal_error` means airway failed.
  */
 export type ToolError = {
-  kind: "invalid_input" | "not_found" | "query_error" | "internal_error";
+  kind: "invalid_input" | "not_found" | "conflict" | "query_error" | "internal_error";
   message: string;
 };
 
@@ -58,10 +59,10 @@ type ToolSpec<Input extends z.ZodType<object>> = {
   description: string;
   input: Input;
   /**
-   * `access` is `read` for a tool that only reads and `write` for a tool that also writes.
-   * `tools/list` returns it as hints.
+   * `access` is `read` for a tool that only reads, `write` for a tool that adds a record, and
+   * `edit` for a tool that changes an existing record. `tools/list` returns it as hints.
    */
-  access: "read" | "write";
+  access: "read" | "write" | "edit";
 };
 
 /** Holds the context a handler receives for one call. `signal` aborts when the client cancels the call. */
@@ -74,12 +75,20 @@ export type Tool = {
 };
 
 // A read returns the same data until the next import. A write adds a record on every call and
-// never removes one. Every tool works on airway's own data, so `openWorldHint` is false.
+// never removes one. An edit can replace what a person wrote, so its `destructiveHint` is
+// true, and a client can ask the person before the call runs. Every tool works on airway's own
+// data, so `openWorldHint` is false.
 const HINTS = {
   read: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   write: {
     readOnlyHint: false,
     destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
+  edit: {
+    readOnlyHint: false,
+    destructiveHint: true,
     idempotentHint: false,
     openWorldHint: false,
   },

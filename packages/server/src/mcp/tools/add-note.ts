@@ -23,7 +23,7 @@ const input = createAgentInput(AddNote, {
   body: AddNote.shape.body.describe("The note's text, in Markdown."),
 });
 
-const DESCRIPTION = `Adds a note about one or more nights, such as a procedure, a sleep study, a medication, an illness, or an equipment change. Call it only when the person asks you to record something. The note is stored under the person's name and marked as added by an agent. The person can edit or delete it in airway.
+const DESCRIPTION = `Adds a note about one or more nights, such as a procedure, a sleep study, a medication, an illness, or an equipment change. Call it only when the person asks you to record something. The note is stored under the person's name and marked as added by an agent. To change a note, call update_note. The person can delete a note in airway, but an agent can't.
 
 A note can cover one night or a range of nights. When the exact date isn't known, it can cover a month or a year. A night runs from noon to noon and is named for the date it starts on, so something that happened at 02:00 on 16 January belongs to the night of 15 January. Nights follow the CPAP's clock, which stays on winter time all year. Where clocks move forward for summer, a summer night runs from 13:00 to 13:00 local time. \`starts_at\` and \`ends_at\` are optional, need day precision, and must fall inside the note's nights.
 
