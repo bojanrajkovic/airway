@@ -14,9 +14,10 @@ import styles from "./TableCharts.module.css";
 type TableChartsProps = { chart: TableChart; tableId: string; markers: Marker[] };
 
 /**
- * Renders one line chart per line of `chart`, each under the column's label and with its own y
- * axis, because the columns can differ in scale. The charts ignore clicks and keys, and the table
- * is their text alternative. Each chart marks `markers`. When `markers` has entries, a legend of the marker shapes renders above the charts.
+ * Renders one line chart per line of `chart`, each with its own y axis, because the columns can
+ * differ in scale. A heading above each chart shows the column's label and unit. The charts ignore
+ * clicks and keys, and the table is their text alternative. Each chart draws `markers`. When
+ * `markers` has entries, a legend of the marker shapes renders above the charts.
  */
 export function TableCharts({ chart, tableId, markers }: TableChartsProps): React.JSX.Element {
   const theme = useChartTheme();
@@ -38,7 +39,9 @@ export function TableCharts({ chart, tableId, markers }: TableChartsProps): Reac
         // Two columns of a table can have the same label.
         // oxlint-disable-next-line react/no-array-index-key -- the lines keep their order
         <section className={styles.chart} key={index}>
-          <h3 className={styles.heading}>{column}</h3>
+          <h3 className={styles.heading}>
+            {column} <span className={styles.detail}>{unit.unit}</span>
+          </h3>
           <Chart
             aria-describedby={tableId}
             aria-label={`Line chart of ${column}`}

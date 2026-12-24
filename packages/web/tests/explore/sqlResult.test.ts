@@ -30,6 +30,24 @@ describe("buildSqlColumns", () => {
     ]);
   });
 
+  it("uses the unit and decimals that the server sends for a column", () => {
+    const columns = buildSqlColumns({
+      columns: [
+        { name: "leak", kind: "number", unit: { unit: "L/s", decimals: 2 } },
+        { name: "pressure", kind: "number", unit: { unit: "cmH2O", decimals: 2 } },
+        { name: "ahi", kind: "number", unit: { unit: "", decimals: 1 } },
+      ],
+      rows: [[0.4, 10, 2]],
+      truncated: false,
+    });
+
+    expect(columns).toEqual([
+      { key: "c0", label: "leak", kind: "number", unit: { unit: "L/s", decimals: 2 } },
+      { key: "c1", label: "pressure", kind: "number", unit: { unit: "cmH₂O", decimals: 2 } },
+      { key: "c2", label: "ahi", kind: "number", unit: { unit: "", decimals: 1 } },
+    ]);
+  });
+
   it("ignores a NaN value when it sets a column's decimals", () => {
     const columns = buildSqlColumns(result({ whole: "number" }, [[12], [Number.NaN]]));
 
