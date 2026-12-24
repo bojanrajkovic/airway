@@ -1,6 +1,7 @@
 import { AGENT_ROW_LIMIT, createAgentInput } from "@airway/contract/api/agent";
 import { SqlStatement, SqlText } from "@airway/contract/api/procedures";
 import type { RunRefused } from "../../db/run.ts";
+import { formatColumnName } from "../../query/agent-table.ts";
 import { formatToolResult } from "../result.ts";
 import { defineTool, type ToolError } from "../tool.ts";
 
@@ -27,6 +28,7 @@ export const runSql = defineTool(
     description: [
       "Runs one read-only PostgreSQL SELECT statement against the CPAP data and returns its rows.",
       "The tables are in the `derived` schema, and numbers are in the units the device stored.",
+      "When you select a metric unchanged, its column name in the result includes the unit, such as `leak_p95 (L/s)`. In SQL, write the name without the unit.",
       `A result has at most ${String(AGENT_ROW_LIMIT)} rows. When \`truncated\` is true, aggregate or filter to get the rest.`,
       "`short_link` opens the statement in airway. Give it to the person with your answer.",
     ].join(" "),
@@ -44,7 +46,7 @@ export const runSql = defineTool(
     const { columns, rows, truncated, shortLink } = outcome.result;
 
     return formatToolResult({
-      columns: columns.map(({ name }) => name),
+      columns: columns.map(({ name, unit }) => formatColumnName(name, unit)),
       rows,
       truncated,
       shortLink,

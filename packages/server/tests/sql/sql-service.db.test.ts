@@ -1,10 +1,11 @@
 // This file can start an OpenTelemetry SDK because the db project isolates each test file.
-import { test } from "@airway/testing/postgres";
+import { test, withClient } from "@airway/testing/postgres";
 import { inMemoryTelemetry } from "@airway/testing/telemetry";
 import { SpanStatusCode } from "@opentelemetry/api";
 import { pino } from "pino";
-import { afterEach, describe, expect } from "vitest";
+import { afterEach, describe, expect, vi } from "vitest";
 import type { DbModule } from "../../src/db/module.ts";
+import { prepareNext, swapNext } from "../../src/ingest/tables/meta.ts";
 import { SqlService } from "../../src/sql/sql-service.ts";
 import { testDb } from "../support/core.ts";
 import { ran } from "../support/run.ts";
@@ -24,6 +25,14 @@ afterEach(async () => {
   db = undefined;
   spans.reset();
 });
+
+/** Replaces the derived schema with new, empty tables, as a rebuild does. */
+async function rebuildEmpty(databaseUrl: string): Promise<void> {
+  await withClient(databaseUrl, async (client) => {
+    await prepareNext(client);
+    await swapNext(client, pino({ level: "silent" }));
+  });
+}
 
 const options = (cap = 100) => ({ cap, signal: new AbortController().signal });
 
@@ -118,6 +127,94 @@ describe("SqlService.run", () => {
         { name: "n", kind: "text" },
       ],
       rows: [[1, "one"]],
+    });
+  });
+
+  test("returns the stored unit of a metric that the statement selects unchanged", async ({
+    databaseUrl,
+  }) => {
+    await rebuildEmpty(databaseUrl);
+    const sql = service(databaseUrl);
+
+    const result = await sql.run(
+      `with n as (select night, ahi, leak_p95 as leak from nights)
+       select n.night, n.ahi, n.leak, e.duration
+         from n join events e using (night)`,
+      options(),
+    );
+
+    expect(ran(result).result.columns).toEqual([
+      { name: "night", kind: "date" },
+      { name: "ahi", kind: "number", unit: { unit: "", decimals: 1 } },
+      { name: "leak", kind: "number", unit: { unit: "L/s", decimals: 2 } },
+      { name: "duration", kind: "number", unit: { unit: "s", decimals: 1 } },
+    ]);
+  });
+
+  test("omits the unit for an expression or an aggregate on a metric", async ({ databaseUrl }) => {
+    await rebuildEmpty(databaseUrl);
+    const sql = service(databaseUrl);
+
+    const result = await sql.run(
+      "select leak_p95 * 60 as leak_p95, avg(leak_p95) as mean from nights group by leak_p95",
+      options(),
+    );
+
+    expect(ran(result).result.columns).toEqual([
+      { name: "leak_p95", kind: "number" },
+      { name: "mean", kind: "number" },
+    ]);
+  });
+
+  test("returns units after a rebuild replaces the tables", async ({ databaseUrl }) => {
+    await rebuildEmpty(databaseUrl);
+    const sql = service(databaseUrl);
+    await sql.run("select leak_p95 from nights", options());
+
+    await rebuildEmpty(databaseUrl);
+    const result = await sql.run("select leak_p95 from nights", options());
+
+    expect(ran(result).result.columns).toEqual([
+      { name: "leak_p95", kind: "number", unit: { unit: "L/s", decimals: 2 } },
+    ]);
+  });
+
+  test("returns units when a rebuild replaces the tables while the statement runs", async ({
+    databaseUrl,
+  }) => {
+    await rebuildEmpty(databaseUrl);
+    const sql = service(databaseUrl);
+
+    await withClient(databaseUrl, async (client) => {
+      const waitUntil = async (condition: string): Promise<void> => {
+        await vi.waitFor(async () => {
+          const { rows } = await client.query<{ met: boolean }>(`select ${condition} as met`);
+          expect(rows[0]?.met).toBe(true);
+        });
+      };
+
+      // The statement waits for this lock, so the rebuild can swap the schemas while the
+      // statement runs.
+      await client.query("select pg_advisory_lock(538)");
+      const running = sql.run(
+        `select leak_p95
+           from (select pg_advisory_xact_lock(538)) held left join nights on true`,
+        options(),
+      );
+      await waitUntil(
+        "exists (select from pg_locks where locktype = 'advisory' and objid = 538 and not granted)",
+      );
+
+      // The rebuild renames the schemas, then waits for the statement to finish before dropping the
+      // old schema.
+      const rebuilding = rebuildEmpty(databaseUrl);
+      await waitUntil("to_regnamespace('derived_old') is not null");
+      await client.query("select pg_advisory_unlock(538)");
+
+      expect(ran(await running).result.columns).toEqual([
+        { name: "leak_p95", kind: "number", unit: { unit: "L/s", decimals: 2 } },
+      ]);
+      await rebuilding;
     });
   });
 

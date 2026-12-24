@@ -1,7 +1,9 @@
 import { agentResult } from "@airway/contract/api/agent";
 import { test, withClient } from "@airway/testing/postgres";
 import type { Client } from "@modelcontextprotocol/client";
+import { pino } from "pino";
 import { expect } from "vitest";
+import { prepareNext, swapNext } from "../../src/ingest/tables/meta.ts";
 import { alwaysReady, testApp, testCore } from "../support/core.ts";
 import { call, connect } from "../support/mcp.ts";
 import { notesDb } from "../support/notes.ts";
@@ -43,6 +45,27 @@ test("run_sql returns the rows with a short link and records the run as an agent
       row_count: 200,
       truncated: true,
     },
+  ]);
+});
+
+test("run_sql adds the stored unit to the column name of a metric selected unchanged", async ({
+  databaseUrl,
+}) => {
+  await withClient(databaseUrl, async (db) => {
+    await prepareNext(db);
+    await swapNext(db, pino({ level: "silent" }));
+  });
+  const client = await clientOn(databaseUrl);
+
+  const { text } = await call(client, "run_sql", {
+    sql: "select night, ahi, leak_p95, leak_p95 * 60 as per_minute from nights",
+  });
+
+  expect(agentResult.parse(JSON.parse(text)).columns).toEqual([
+    "night",
+    "ahi",
+    "leak_p95 (L/s)",
+    "per_minute",
   ]);
 });
 
