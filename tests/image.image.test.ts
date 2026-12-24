@@ -99,7 +99,7 @@ test("returns 200 from /readyz once it migrates the notes and loads its ingest w
 
   // The loaded nights are still there, which shows that startup skipped the rebuild.
   expect(counts?.nights).toBe(nights);
-  expect(counts?.migrations).toHaveLength(1);
+  expect(counts?.migrations).toHaveLength(2);
 }, 120_000);
 
 test("serves the page with its CSP and the script it loads", async ({ databaseUrl }) => {
