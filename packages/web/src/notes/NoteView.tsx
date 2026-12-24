@@ -1,8 +1,9 @@
 import type { Note } from "@airway/contract/api/procedures";
 import { formatAuthorLabel } from "@airway/contract/author";
 import { createLink } from "@tanstack/react-router";
+import { Button as PlainButton } from "react-aria-components/Button";
 import { useHomeZone } from "../lib/homeZone.tsx";
-import { formatTimeRange } from "../lib/format.ts";
+import { formatDateLabel, formatTimeRange } from "../lib/format.ts";
 import { Button } from "../ui/aria/Button.tsx";
 import { Dialog, DialogTrigger, Heading } from "../ui/aria/Dialog.tsx";
 import { Modal } from "../ui/aria/Modal.tsx";
@@ -21,6 +22,7 @@ const EditLink = createLink(LinkButton);
  *
  * - `onDelete` runs when the person confirms the delete.
  * - `onRestore` runs when the person presses Restore on a deleted note.
+ * - `onOpenHistory` runs when the person presses "edited by", which only an edited note has.
  * - `busy` is true while a delete or restore runs. While it's true, the buttons ignore presses.
  * - `actions` contains extra links and buttons for the row of buttons, or is null. `NoteView`
  *   renders them first in the row, for a deleted note too.
@@ -30,6 +32,7 @@ export type NoteViewProps = {
   note: Note;
   onDelete: () => void;
   onRestore: () => void;
+  onOpenHistory: () => void;
   busy: boolean;
   actions: React.ReactNode;
   children: React.ReactNode;
@@ -37,10 +40,7 @@ export type NoteViewProps = {
 
 /** Returns the date of `instant` in `zone`, such as `Nov 12, 2026`. */
 const dayIn = (instant: Temporal.Instant, zone: string): string =>
-  instant
-    .toZonedDateTimeISO(zone)
-    .toPlainDate()
-    .toLocaleString(navigator.language, { month: "short", day: "numeric", year: "numeric" });
+  formatDateLabel(instant.toZonedDateTimeISO(zone).toPlainDate(), true);
 
 /**
  * Renders one note: the dates and category, the time range in home time, who added and edited the
@@ -52,6 +52,7 @@ export function NoteView({
   note,
   onDelete,
   onRestore,
+  onOpenHistory,
   busy,
   actions,
   children,
@@ -79,9 +80,15 @@ export function NoteView({
         <p className={styles.times}>{formatTimeRange(note.startsAt, note.endsAt, zone)}</p>
       )}
       <p className={styles.byline}>
-        {[author, `added ${dayIn(note.createdAt, zone)}`, editor]
-          .filter((part) => part !== null)
-          .join(" · ")}
+        {author} · added {dayIn(note.createdAt, zone)}
+        {editor === null ? null : (
+          <>
+            {" · "}
+            <PlainButton className={styles.history} onPress={onOpenHistory}>
+              {editor}
+            </PlainButton>
+          </>
+        )}
       </p>
       {note.deletedAt === null ? null : (
         <p className={styles.deleted}>This note was deleted on {dayIn(note.deletedAt, zone)}.</p>

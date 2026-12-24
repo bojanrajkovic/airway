@@ -16,6 +16,21 @@
   }
 }
 
+/* Styles the changes that `markChanges` marks. The selectors require `data-operation-index` so that
+   they skip Markdown's own strikethrough, which is also a `<del>`. */
+.body ins[data-operation-index] {
+  background: var(--color-row-selected);
+  text-underline-offset: 3px;
+}
+
+.body del[data-operation-index] {
+  color: var(--color-text-muted);
+}
+
+.body del[data-operation-index] + ins[data-operation-index] {
+  margin-inline-start: var(--space-4);
+}
+
 /* An excerpt shows at most two lines. */
 .excerpt {
   display: -webkit-box;

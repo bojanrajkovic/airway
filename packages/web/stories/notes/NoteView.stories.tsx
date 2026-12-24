@@ -15,6 +15,7 @@ const meta = {
     busy: false,
     onDelete: fn(),
     onRestore: fn(),
+    onOpenHistory: fn(),
     actions: null,
     children: null,
   },

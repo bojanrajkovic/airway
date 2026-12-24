@@ -57,7 +57,8 @@ function renderServerMessage(
 }
 
 /**
- * Renders the form that edits a note, filled in from the note. Saving calls `notes.update` with
+ * Renders the form that edits a note, filled in from the current note or from the
+ * earlier version whose ID is in the `version` search param. Saving calls `notes.update` with
  * the fields that changed, or returns to the note without a call when none did. When the server
  * rejects a save with `BAD_REQUEST`, the form shows the server's message above the buttons. When
  * the note is deleted after the form opens, the form links to the note page, which has the
@@ -73,8 +74,13 @@ export function EditNotePage(): React.JSX.Element {
   // The query fetches the note again when the tab regains focus. The page compares the form's
   // values with the note that the form opened with, so a save sends only the fields that the person
   // changed.
-  const [notes, setNotes] = useState({ note: current, seen: current });
-  const { note, seen } = notes;
+  // The form starts with the values of `source`, which is the current note or an earlier version.
+  const [notes, setNotes] = useState({
+    source: route.useLoaderData(),
+    note: current,
+    seen: current,
+  });
+  const { source, note, seen } = notes;
   const update = useUpdateNote(api);
 
   const returnToNote = (): void => {
@@ -98,7 +104,11 @@ export function EditNotePage(): React.JSX.Element {
           onSuccess: returnToNote,
           onError: (error) => {
             if (getHttpStatus(error) === 409) {
-              setNotes({ note, seen: api.queryClient.getQueryData(noteQuery.queryKey) ?? seen });
+              setNotes({
+                source,
+                note,
+                seen: api.queryClient.getQueryData(noteQuery.queryKey) ?? seen,
+              });
             }
           },
         },
@@ -108,12 +118,12 @@ export function EditNotePage(): React.JSX.Element {
 
   const common = {
     title: "Edit note",
-    initial: toFormValues(note, zone),
+    initial: toFormValues(source, zone),
     notice: null,
     storedRange:
-      note.startsAt === null || note.endsAt === null
+      source.startsAt === null || source.endsAt === null
         ? null
-        : { startsAt: note.startsAt, endsAt: note.endsAt },
+        : { startsAt: source.startsAt, endsAt: source.endsAt },
     pending: update.isPending,
     serverMessage: renderServerMessage(update.error, note, seen),
     onSubmitStart: () => {

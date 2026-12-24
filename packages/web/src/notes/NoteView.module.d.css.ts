@@ -6,6 +6,7 @@ declare const styles: {
   readonly "deleted": string;
   readonly "dialogButtons": string;
   readonly "head": string;
+  readonly "history": string;
   readonly "markersError": string;
   readonly "note": string;
   readonly "snapshot": string;

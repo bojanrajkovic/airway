@@ -88,6 +88,13 @@ catalog:
   echarts-for-react: 3.1.0
   react-markdown: 10.1.0
   remark-gfm: 4.0.1
+  unified: 11.0.5
+  remark-parse: 11.0.0
+  remark-rehype: 11.1.2
+  rehype-stringify: 10.0.1
+  hast-util-from-html: 2.1.0
+  node-htmldiff: 0.9.4
+  "@types/hast": 3.0.5
   p-map: 7.1.2
   "@use-gesture/react": 10.3.1
   "@babel/plugin-proposal-decorators": 8.1.7
