@@ -1,5 +1,5 @@
 import type { SqlResult } from "@airway/contract/api/sql";
-import type { ColumnUnit } from "@airway/contract/registry/units";
+import { getStoredUnitLabel, type ColumnUnit } from "@airway/contract/registry/units";
 import { toNumberOrNull } from "../ui/lineSeries.ts";
 import type { TableColumn } from "../ui/ResultTable.tsx";
 
@@ -24,11 +24,18 @@ function decimalsOf(value: number): number {
 }
 
 /**
- * Returns the unit of the number column at `index`. A SQL result doesn't include units, so `unit`
- * is an empty string. `decimals` is the most that any of the column's finite values needs, up to
- * three.
+ * Returns the unit of the number column at `index`. For a metric that the statement selects
+ * unchanged, that's the stored unit from the server, with `cmH2O` written as `cmH₂O`. For any other
+ * column, `unit` is an empty string, and `decimals` is the largest number of decimals that a finite
+ * value in the column needs, up to three.
  */
-function getNumberUnit({ rows }: SqlResult, index: number): ColumnUnit {
+function getNumberUnit({ columns, rows }: SqlResult, index: number): ColumnUnit {
+  const stored = columns[index]?.unit;
+
+  if (stored !== undefined) {
+    return { ...stored, unit: getStoredUnitLabel(stored.unit) };
+  }
+
   const decimals = rows.map((row) => {
     const value = toNumberOrNull(row[index]);
 

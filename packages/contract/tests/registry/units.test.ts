@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   getDecimalsForStep,
   getDisplayUnit,
+  getStoredUnitLabel,
   toDisplay,
   toStored,
   type ColumnUnit,
@@ -41,6 +42,20 @@ describe("getDisplayUnit", () => {
     ],
   ])("shows %o as %o", (stored, display) => {
     expect(getDisplayUnit(stored)).toEqual(display);
+  });
+});
+
+describe("getStoredUnitLabel", () => {
+  it.each([
+    ["cmH2O", "cmH₂O"],
+    // The app converts values in these units for display, so the display unit would be wrong for a
+    // stored value.
+    ["L/s", "L/s"],
+    ["L", "L"],
+    ["furlongs", "furlongs"],
+    ["", ""],
+  ])("writes %o as %o", (stored, label) => {
+    expect(getStoredUnitLabel(stored)).toBe(label);
   });
 });
 

@@ -55,6 +55,16 @@ export function getDisplayUnit(stored: ColumnUnit): ColumnUnit {
   return { unit, decimals: getDecimalsForStep(factor / 10 ** stored.decimals) };
 }
 
+/**
+ * Returns the label for a value that the app shows in its stored unit. `cmH2O` becomes `cmH₂O`.
+ * Every other unit is returned as is, including one that the app converts elsewhere, such as `L/s`.
+ */
+export function getStoredUnitLabel(stored: string): string {
+  const { unit, factor } = conversionFor(stored);
+
+  return factor === 1 ? unit : stored;
+}
+
 /** Converts a stored value to its display unit. */
 export function toDisplay(value: number, stored: ColumnUnit): number {
   return round(value * conversionFor(stored.unit).factor, getDisplayUnit(stored).decimals);

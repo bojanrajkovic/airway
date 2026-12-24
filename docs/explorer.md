@@ -74,7 +74,7 @@ A [SQL result](query.md#raw-sql) has columns and rows, with no groups or steps, 
 - a number column;
 - at least two rows with a time, and no two rows with the same time.
 
-Each number column gets its own chart, because the columns can differ in scale, such as a count beside a leak rate. A SQL result doesn't include units, so its numbers are in [stored units](data-model.md#units) and show up to three decimals.
+Each number column gets its own chart, because the columns can differ in scale, such as a count beside a leak rate. A metric that the statement selects unchanged has a [unit](query.md#raw-sql). The table's header, the chart's heading, and the chart's tooltip show the unit, and each number has the number of decimals that the registry sets for the metric. For any other number column, the view omits the unit and shows up to three decimals. All the numbers are in [stored units](data-model.md#units), so `leak_p95` and an expression such as `leak_p95 * 2` are both in L/s.
 
 ### Selection
 

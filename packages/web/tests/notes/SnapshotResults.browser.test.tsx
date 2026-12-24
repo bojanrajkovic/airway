@@ -54,5 +54,7 @@ it("charts each calculation of a snapshot with one row per night", async () => {
   await expect
     .element(screen.getByRole("img", { name: "Line chart of AVG(duration)" }))
     .toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "COUNT", exact: true })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "AVG(duration) s" })).toBeVisible();
   await expect.element(screen.getByRole("rowheader", { name: "Nov 28" })).toBeVisible();
 });

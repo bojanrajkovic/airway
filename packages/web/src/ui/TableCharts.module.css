@@ -20,6 +20,11 @@
   font-size: var(--font-size-body);
 }
 
+.detail {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
 .legend {
   display: flex;
   flex-wrap: wrap;

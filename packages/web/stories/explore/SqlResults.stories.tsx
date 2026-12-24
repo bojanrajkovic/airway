@@ -23,8 +23,8 @@ const meta = {
     result: {
       columns: [
         { name: "night", kind: "date" },
-        { name: "ahi", kind: "number" },
-        { name: "leak_p95", kind: "number" },
+        { name: "ahi", kind: "number", unit: { unit: "", decimals: 1 } },
+        { name: "leak_p95", kind: "number", unit: { unit: "L/s", decimals: 2 } },
         { name: "mode", kind: "text" },
       ],
       rows: nights.map((night, index) => [
@@ -47,10 +47,11 @@ type Story = StoryObj<typeof meta>;
 export const NightColumn: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { name: "ahi" })).toBeVisible();
-    await expect(canvas.getByRole("heading", { name: "leak_p95" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "leak_p95 L/s" })).toBeVisible();
+    await expect(canvas.getByRole("columnheader", { name: "leak_p95 · L/s" })).toBeVisible();
     // The header row and 30 nights.
     await expect(canvas.getAllByRole("row")).toHaveLength(31);
-    // Every leak value has two decimals, because 0.22 needs two.
+    // Every leak value has two decimals, because the column's `unit.decimals` is 2.
     await expect(canvas.getAllByRole("gridcell", { name: "0.20" })).not.toHaveLength(0);
   },
 };

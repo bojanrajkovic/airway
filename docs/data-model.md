@@ -39,7 +39,7 @@ render(hour, { homeZone: 3 });
 
 ## Units
 
-A stored value keeps the machine's unit. The app converts some units for display: L/s becomes L/min, and L becomes mL. It writes cmH2O as cmH₂O and leaves the value unchanged.
+A stored value keeps the machine's unit. The app converts some units for display: L/s becomes L/min, and L becomes mL. It writes cmH2O as cmH₂O and leaves the value unchanged. The SQL view shows values in stored units, such as leak in L/s. It also writes cmH2O as cmH₂O.
 
 | Stored | Shown |
 |---|---|
