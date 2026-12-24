@@ -27,7 +27,7 @@ test("applies every migration to a fresh database and skips them all on the seco
 }) => {
   const migrator = await freshMigrator(databaseUrl);
 
-  expect(await migrator.migrate()).toEqual({ kind: "migrated", applied: 1 });
+  expect(await migrator.migrate()).toEqual({ kind: "migrated", applied: 2 });
   expect(await migrator.migrate()).toEqual({ kind: "migrated", applied: 0 });
 
   const tables = await withClient(

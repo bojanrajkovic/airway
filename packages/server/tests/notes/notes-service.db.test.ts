@@ -15,11 +15,12 @@ import {
   type NoteRefused,
   type NoteSaved,
 } from "../../src/notes/notes-service.ts";
-import { notes as notesTable } from "../../src/notes/schema.ts";
+import { notes as notesTable, noteVersions } from "../../src/notes/schema.ts";
 import { notesDb } from "../support/notes.ts";
 
 const SAM: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Web };
 const ALEX: Author = { email: "alex@example.test", name: "Alex Kim", channel: Channel.Web };
+const AGENT: Author = { ...SAM, channel: Channel.Mcp };
 const night = (date: string): Temporal.PlainDate => Temporal.PlainDate.from(date);
 
 const NOTE: AddNote = {
@@ -33,6 +34,9 @@ async function notesOn(databaseUrl: string): Promise<NotesService> {
 
   return notes;
 }
+
+/** Returns the note as `note_versions` stores it, with its dates and times as text. */
+const toJson = (note: Note): unknown => JSON.parse(JSON.stringify(note));
 
 /** Returns the outcome's note. An outcome without a note fails the test. */
 function noteOf(outcome: NoteSaved | NoteFound | NoteRefused | NoteMissing | NoteConflict): Note {
@@ -206,6 +210,7 @@ describe("NotesService.update", () => {
       authorEmail: SAM.email,
       updatedByEmail: ALEX.email,
       updatedByName: ALEX.name,
+      updatedByChannel: ALEX.channel,
     });
     expect(edited.updatedAt).toBeInstanceOf(Temporal.Instant);
     expect(noteOf(await notes.get(added.id))).toEqual(edited);
@@ -272,6 +277,28 @@ describe("NotesService.update", () => {
     expect(outcome).toMatchObject({ kind: "invalid", reason: "finding_read_only" });
     expect(redated).toMatchObject({ kind: "invalid", reason: "finding_read_only" });
     expect(edited).toMatchObject({ category: NoteCategory.Finding, body: "Leak rose." });
+  });
+
+  test("stores the version that each edit replaces", async ({ databaseUrl }) => {
+    const { notes, db } = await harness(databaseUrl);
+    const added = noteOf(await notes.add(NOTE, SAM));
+    const { id } = added;
+
+    const first = noteOf(await notes.update({ id, loadedUpdatedAt: null, body: "First." }, AGENT));
+    const second = noteOf(
+      await notes.update({ id, loadedUpdatedAt: first.updatedAt, body: "Second." }, SAM),
+    );
+    await notes.update({ id, loadedUpdatedAt: null, body: "Conflicting." }, ALEX);
+    await notes.update(
+      { id, loadedUpdatedAt: second.updatedAt, lastNight: night("2030-03-01") },
+      ALEX,
+    );
+
+    const versions = await db.select().from(noteVersions).orderBy(noteVersions.id);
+    expect(versions).toMatchObject([
+      { noteId: id, replacedAt: first.updatedAt, note: toJson(added) },
+      { noteId: id, replacedAt: second.updatedAt, note: toJson(first) },
+    ]);
   });
 
   test("returns conflict for an edit of a note that changed since it was loaded", async ({

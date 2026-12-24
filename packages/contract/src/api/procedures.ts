@@ -110,7 +110,7 @@ export type BucketRows = {
 /**
  * Describes a note as the server sends it. When `lastNight` is null, the note covers only
  * `firstNight`, or only the month or year that starts on `firstNight`. `updatedAt`,
- * `updatedByEmail`, and `updatedByName` are null until someone edits the note.
+ * `updatedByEmail`, `updatedByName`, and `updatedByChannel` are null until someone edits the note.
  */
 export type Note = {
   id: number;
@@ -128,6 +128,7 @@ export type Note = {
   updatedAt: Temporal.Instant | null;
   updatedByEmail: string | null;
   updatedByName: string | null;
+  updatedByChannel: Channel | null;
   deletedAt: Temporal.Instant | null;
 };
 

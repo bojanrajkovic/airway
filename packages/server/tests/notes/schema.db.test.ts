@@ -102,6 +102,7 @@ migrated("migrate() creates the notes tables", async ({ db }) => {
   expect(rows.map(({ name }) => name)).toEqual([
     "finding_snapshots",
     "findings",
+    "note_versions",
     "notes",
     "query_history",
     "short_links",

@@ -1,6 +1,7 @@
 import type { Note } from "@airway/contract/api/procedures";
 import { formatTimeRange } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
+import { formatEditorLabel } from "./formatEditorLabel.ts";
 import { formatNoteDate } from "./formatNoteDate.ts";
 import styles from "./NoteConflict.module.css";
 
@@ -26,8 +27,9 @@ export function NoteConflict({ loaded, stored }: NoteConflictProps): React.JSX.E
 
   return (
     <>
-      {stored.updatedByName ?? "Someone"} changed this note after you opened it. If you save again,
-      your changes replace theirs in any field that you both changed. Cancel discards your edit.
+      {formatEditorLabel(stored) ?? "Someone"} changed this note after you opened it. If you save
+      again, your changes replace theirs in any field that you both changed. Cancel discards your
+      edit.
       <dl className={styles.changes}>
         {changes.map(({ label, after }) => (
           <div key={label}>

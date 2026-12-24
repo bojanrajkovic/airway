@@ -1,3 +1,4 @@
+import { Channel } from "@airway/contract/author";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { AppShell } from "../../src/layout/AppShell.tsx";
@@ -54,7 +55,24 @@ export const Edited: Story = {
       updatedAt: Temporal.Instant.from("2026-11-13T15:00:00Z"),
       updatedByEmail: "sam@example.com",
       updatedByName: "Sam",
+      updatedByChannel: Channel.Web,
     },
+  },
+};
+
+/** Shows a note that an agent edited for Sam. */
+export const EditedByAgent: Story = {
+  args: {
+    note: {
+      ...ILLNESS,
+      updatedAt: Temporal.Instant.from("2026-11-13T15:00:00Z"),
+      updatedByEmail: "sam@example.com",
+      updatedByName: "Sam",
+      updatedByChannel: Channel.Mcp,
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/edited by Agent for Sam Nov 13, 2026/v)).toBeVisible();
   },
 };
 

@@ -23,6 +23,7 @@ function syntheticNote({ author, agent, ...fields }: NoteFields): Note {
     updatedAt: null,
     updatedByEmail: null,
     updatedByName: null,
+    updatedByChannel: null,
     deletedAt: null,
     ...fields,
   };

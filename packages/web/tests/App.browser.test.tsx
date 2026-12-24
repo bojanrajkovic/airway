@@ -1,3 +1,4 @@
+import { Channel } from "@airway/contract/author";
 import type { Note } from "@airway/contract/api/procedures";
 import type { AppStatus } from "@airway/contract/api/status";
 import { RuleSet } from "@airway/contract/profile";
@@ -459,6 +460,7 @@ const SAMS_EDIT: Note = {
   updatedAt: Temporal.Instant.from("2026-11-13T15:00:00.123456Z"),
   updatedByEmail: "sam@example.com",
   updatedByName: "Sam",
+  updatedByChannel: Channel.Web,
 };
 const CONFLICT = { procedure: "notes.update", code: "CONFLICT", httpStatus: 409 };
 

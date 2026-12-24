@@ -1,3 +1,4 @@
+import { Channel } from "@airway/contract/author";
 import { NoteCategory } from "@airway/contract/notes/values";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { AppShell } from "../../src/layout/AppShell.tsx";
@@ -11,6 +12,7 @@ const EDIT = {
   updatedAt: Temporal.Instant.from("2026-11-13T15:00:00Z"),
   updatedByEmail: "sam@example.com",
   updatedByName: "Sam",
+  updatedByChannel: Channel.Web,
 };
 
 const meta = {
