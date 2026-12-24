@@ -1,5 +1,5 @@
-import type { Note } from "@airway/contract/api/procedures";
-import { Channel } from "@airway/contract/author";
+import type { Note, NoteVersion, NoteVersions } from "@airway/contract/api/procedures";
+import { type Author, Channel } from "@airway/contract/author";
 import { DatePrecision, NoteCategory } from "@airway/contract/notes/values";
 import type { Api } from "../../src/api/trpc.ts";
 import { createNotesQueries } from "../../src/notes/queries.ts";
@@ -49,6 +49,54 @@ export const FINDING_NOTE = syntheticNote({
   author: "Sam",
   agent: true,
 });
+
+const SAM: Author = { email: "sam@example.com", name: "Sam", channel: Channel.Web };
+const ALEX: Author = { email: "alex@example.com", name: "Alex", channel: Channel.Web };
+
+/** Returns an edited version of `ILLNESS_NOTE`, saved by `savedBy` at `time`. */
+function editedVersion(
+  versionId: number | null,
+  savedBy: Author,
+  time: string,
+  fields: Partial<Note>,
+): NoteVersion {
+  const savedAt = Temporal.Instant.from(time);
+
+  return {
+    versionId,
+    savedBy,
+    savedAt,
+    note: {
+      ...ILLNESS_NOTE,
+      updatedAt: savedAt,
+      updatedByEmail: savedBy.email,
+      updatedByName: savedBy.name,
+      updatedByChannel: savedBy.channel,
+      ...fields,
+    },
+  };
+}
+
+/** Lists four versions of `ILLNESS_NOTE`, newest first, as `notes.versions` returns them. */
+export const ILLNESS_VERSIONS: NoteVersions = [
+  editedVersion(null, ALEX, "2026-11-16T13:42:00Z", {
+    lastNight: date("2026-11-15"),
+    body: "Congested, humidifier **at 5**.\n\n- Cold for about four nights\n- No fever",
+  }),
+  editedVersion(13, { ...SAM, channel: Channel.Mcp }, "2026-11-16T02:10:00Z", {
+    lastNight: date("2026-11-15"),
+    body: "Congested, humidifier **up a step**.\n\n- Cold for about four nights",
+  }),
+  editedVersion(12, SAM, "2026-11-14T00:05:00Z", {
+    body: "Congested, humidifier up a step.",
+  }),
+  {
+    versionId: 11,
+    savedBy: ALEX,
+    savedAt: ILLNESS_NOTE.createdAt,
+    note: { ...ILLNESS_NOTE, category: NoteCategory.Other, body: "Congested." },
+  },
+];
 
 /** Lists seven synthetic notes, one in each category, newest first, as `notes.list` returns them. */
 export const NOTES: Note[] = [

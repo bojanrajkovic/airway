@@ -20,7 +20,7 @@ import { parseSearch, readExploreQuery, stringifySearch } from "./explore/search
 import { AppShell } from "./layout/AppShell.tsx";
 import { RouteError } from "./layout/RouteError.tsx";
 import { RouteNotFound } from "./layout/RouteNotFound.tsx";
-import { NewNoteSearch, NotesSearch, parseNoteId } from "./notes/params.ts";
+import { EditNoteSearch, NewNoteSearch, NotesSearch, parseNoteId } from "./notes/params.ts";
 import { createNotesQueries } from "./notes/queries.ts";
 import { getDefaultRange, parseTrendsParams, TrendsSearch } from "./trends/params.ts";
 import { createTrendsQueries } from "./trends/queries.ts";
@@ -274,6 +274,8 @@ const noteRoute = createRoute({
   getParentRoute: () => notesRoute,
   path: "$id",
   beforeLoad: getNoteIdContext,
+  // Remounts the page when the note ID changes, which closes the previous note's history.
+  remountDeps: ({ params }) => params,
   loader: async ({ context: { api, noteId } }): Promise<void> => {
     const note = await loadNote(api, noteId);
 
@@ -284,19 +286,32 @@ const noteRoute = createRoute({
 }).lazy(async () => (await import("./routes/notes.lazy.tsx")).NoteRoute);
 
 // The edit route shows the not-found panel for a deleted note, because a note must be restored
-// before anyone edits it.
+// before anyone edits it. The loader returns the note that the form starts with.
+// That's the earlier version whose ID is `version`, or the current note when `version` is undefined.
 const editNoteRoute = createRoute({
   getParentRoute: () => notesRoute,
   path: "$id/edit",
+  validateSearch: EditNoteSearch,
+  loaderDeps: ({ search }) => ({ version: search.version }),
   beforeLoad: getNoteIdContext,
-  // Remounts the page when the note ID changes, because the page and the form store the note that
-  // they opened with in React state.
-  remountDeps: ({ params }) => params,
-  loader: async ({ context: { api, noteId } }): Promise<void> => {
-    if ((await loadNote(api, noteId)).deletedAt !== null) {
+  // Remounts the page when the note ID or the version changes, because the page and
+  // the form copy the note into React state when they open.
+  remountDeps: ({ params, search }) => ({ id: params.id, version: search.version }),
+  loader: async ({ context: { api, noteId }, deps: { version } }): Promise<Note> => {
+    const current = await loadNote(api, noteId);
+    const source =
+      version === undefined
+        ? current
+        : (await api.queryClient.query(createNotesQueries(api.trpc).versions(noteId))).find(
+            ({ versionId }) => versionId === version,
+          )?.note;
+
+    if (current.deletedAt !== null || source === undefined) {
       // oxlint-disable-next-line typescript/only-throw-error -- the router catches this object
       throw notFound();
     }
+
+    return source;
   },
 }).lazy(async () => (await import("./routes/notes.lazy.tsx")).EditNoteRoute);
 

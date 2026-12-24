@@ -33,6 +33,21 @@
   font-size: var(--font-size-caption);
 }
 
+.history {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+
+  &[data-focus-visible] {
+    outline: var(--focus-ring-width) solid var(--color-focus-ring);
+    outline-offset: 1px;
+  }
+}
+
 .deleted {
   font-weight: 700;
 }

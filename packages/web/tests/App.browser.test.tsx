@@ -16,7 +16,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { expect, it, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { type Api, createApi } from "../src/api/trpc.ts";
 import { RouteError } from "../src/layout/RouteError.tsx";
@@ -25,7 +25,7 @@ import { createAppRouter } from "../src/router.tsx";
 import "../src/styles/base.css";
 import { responseError } from "./support/errors.ts";
 import { heatmapResult } from "./support/heatmap.ts";
-import { ILLNESS_NOTE, NOTES, preloadNotes } from "./support/notes.ts";
+import { ILLNESS_NOTE, ILLNESS_VERSIONS, NOTES, preloadNotes } from "./support/notes.ts";
 import { preloadTrends } from "./support/trends.ts";
 
 const STATUS: AppStatus = {
@@ -533,6 +533,47 @@ it("sends only the typed body when the cached note changes while the form is ope
 
   await expect.poll(() => router.state.location.pathname).toBe("/notes/6");
   expect(listUpdates(fetch)).toEqual([batchOf({ id: 6, loadedUpdatedAt: null, body: "Edited." })]);
+});
+
+it("opens the history, and saves an earlier version's values as an edit of the current note", async () => {
+  const [latest, , second] = ILLNESS_VERSIONS;
+  const fetch = batchFetch({
+    "notes.versions": ILLNESS_VERSIONS,
+    "notes.update": latest.note,
+    "notes.list": NOTES,
+  });
+  const api = createApi(fetch);
+  api.queryClient.setQueryData(api.trpc.app.status.queryKey(), STATUS);
+  preloadNotes(api);
+  // The page cached the second version before two later edits.
+  api.queryClient.setQueryData(createNotesQueries(api.trpc).note(6).queryKey, second?.note);
+  await page.viewport(1280, 800);
+  const { screen, router } = await renderAt("/notes/6", api);
+
+  await screen.getByRole("button", { name: "edited by Sam Nov 13, 2026" }).click();
+  await expect.element(screen.getByText("latest", { exact: false })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Edit from this version" }).query()).toBeNull();
+
+  screen.getByRole("slider", { name: "Version" }).element().focus();
+  await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
+  await expect.element(screen.getByText("Category:", { exact: false })).toBeVisible();
+  await screen.getByRole("link", { name: "Edit from this version" }).click();
+
+  await expect
+    .element(screen.getByRole("textbox", { name: "Body" }))
+    .toHaveValue("Congested, humidifier up a step.");
+  await screen.getByRole("button", { name: "Save note" }).click();
+
+  await expect.poll(() => router.state.location.href).toBe("/notes/6");
+  expect(second?.note.lastNight).toBeNull();
+  expect(listUpdates(fetch)).toEqual([
+    batchOf({
+      id: 6,
+      loadedUpdatedAt: latest.savedAt,
+      lastNight: null,
+      body: "Congested, humidifier up a step.",
+    }),
+  ]);
 });
 
 it("links to the note when the server rejects a save with NOT_FOUND", async () => {

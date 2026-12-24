@@ -25,6 +25,14 @@ export const NotesSearch = z.object({
   category: z.enum(NoteCategory).optional().catch(undefined),
 });
 
+/**
+ * Parses the edit page's search params. `version` is the ID of an earlier version. When it's
+ * set, the form starts with that version's values.
+ */
+export const EditNoteSearch = z.object({
+  version: z.number().int().positive().optional().catch(undefined),
+});
+
 // Keeps a param as the text in the address. The router reads `night=5` as a number, so the parser
 // turns each value back into text.
 const Text = z.coerce.string().optional();

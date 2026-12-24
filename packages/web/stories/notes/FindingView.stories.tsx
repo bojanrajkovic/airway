@@ -20,6 +20,7 @@ const meta = {
     busy: false,
     onDelete: fn(),
     onRestore: fn(),
+    onOpenHistory: fn(),
   },
   render: (args) => (
     <AppShell

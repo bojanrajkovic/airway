@@ -33,6 +33,7 @@ async function renderFinding(note: Note): Promise<RenderResult> {
           busy={false}
           onDelete={vi.fn()}
           onRestore={vi.fn()}
+          onOpenHistory={vi.fn()}
         />
       </HomeZoneProvider>
     ),

@@ -54,6 +54,32 @@ test("adds a note, finds its trends marker, deletes it, and restores it with Und
   await deleteNote();
 });
 
+test("edits a note, opens its history, and puts the first text back", async ({ page }) => {
+  const from = night.toZonedDateTime({ timeZone: "America/Chicago", plainTime: "22:00" });
+  await page.goto(
+    `/notes/new?night=${night.toString()}&from=${from.toInstant().toString()}&to=${from.add({ hours: 1 }).toInstant().toString()}`,
+  );
+  await page.getByRole("button", { name: /Category/v }).click();
+  await page.getByRole("option", { name: "other" }).click();
+  const body = page.getByRole("textbox", { name: "Body" });
+  await body.fill("The first synthetic text.");
+  await page.getByRole("button", { name: "Save note" }).click();
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await body.fill("The second synthetic text.");
+  await page.getByRole("button", { name: "Save note" }).click();
+
+  await page.getByRole("button", { name: /^edited by/v }).click();
+  await expect(page.locator("article ins")).toHaveText("second");
+  await expect(page.locator("article del")).toHaveText("first");
+  await page.getByRole("slider", { name: "Version" }).press("ArrowLeft");
+  await page.getByRole("link", { name: "Edit from this version" }).click();
+  await expect(body).toHaveValue("The first synthetic text.");
+  await page.getByRole("button", { name: "Save note" }).click();
+
+  await expect(page).toHaveURL(/\/notes\/\d+$/v);
+  await expect(page.getByRole("article").getByText("The first synthetic text.")).toBeVisible();
+});
+
 test("a link with a night and a time range fills in the new note form", async ({ page }) => {
   const from = night.toZonedDateTime({ timeZone: "America/Chicago", plainTime: "22:10:05" });
   const range = `from=${from.toInstant().toString()}&to=${from.add({ seconds: 40 }).toInstant().toString()}`;

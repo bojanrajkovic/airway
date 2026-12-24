@@ -49,3 +49,60 @@ it("drops an emoji that the excerpt cuts in half", async () => {
 
   expect(screen.container.textContent).toBe("x".repeat(299));
 });
+
+/** Renders `body` with the changes since `before` marked. Returns the HTML without the attributes that node-htmldiff adds. */
+async function renderChanges(before: string, body: string): Promise<string> {
+  const { container } = await render(<NoteBody body={body} before={before} />);
+
+  return (container.firstElementChild?.innerHTML ?? "")
+    .replaceAll(/ data-(?:operation-index|diff-node)="\w+"/gv, "")
+    .replaceAll("\n", "");
+}
+
+it.each([
+  [
+    "changed words",
+    "Humidifier **up a step**.",
+    "Humidifier **at 5**. No fever.",
+    "<p>Humidifier <strong><del>up a step</del><ins>at 5</ins></strong>.<ins> No fever.</ins></p>",
+  ],
+  [
+    "an added list item",
+    "- saline",
+    "- saline\n- rest",
+    "<ul><li>saline</li><li><ins>rest</ins></li></ul>",
+  ],
+  [
+    "a paragraph that became a list",
+    "Saline and rest.",
+    "- Saline\n- Rest",
+    "<p></p><ul><li>Saline<del> and rest.</del><p></p></li><li><ins>Rest</ins></li></ul>",
+  ],
+  ["no change", "~~Old~~ mask.", "~~Old~~ mask.", "<p><del>Old</del> mask.</p>"],
+])("marks %s", async (_, before, body, expected) => {
+  expect(await renderChanges(before, body)).toBe(expected);
+});
+
+it("marks a table row that an edit added", async () => {
+  const table = "| Night | Mask |\n| --- | --- |\n| 12 | full |";
+  const screen = await render(<NoteBody body={`${table}\n| 14 | nasal |`} before={table} />);
+
+  expect(screen.container.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect([...screen.container.querySelectorAll("ins")].map((one) => one.textContent)).toEqual([
+    "14",
+    "nasal",
+  ]);
+});
+
+it("drops raw HTML and unsafe links from the earlier text too", async () => {
+  const screen = await render(
+    <NoteBody
+      body="Safe."
+      before='<img src="x" onerror="window.hostile = true"> [bad](javascript:alert(1)) Safe.'
+    />,
+  );
+
+  await expect.element(screen.getByText("Safe.", { exact: false })).toBeVisible();
+  expect(screen.container.querySelector("img")).toBeNull();
+  expect(screen.container.innerHTML).not.toMatch(/javascript/v);
+});

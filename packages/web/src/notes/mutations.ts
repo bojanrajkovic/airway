@@ -134,3 +134,28 @@ export function useRestoreNote(api: Api) {
     }),
   );
 }
+
+/**
+ * Returns a mutation that fetches a note's versions each time the person opens the history. It's a
+ * mutation rather than a query so that the open history doesn't change when the tab regains focus.
+ * It also stores the latest
+ * version as the note's `notes.get` result. `reset` closes the history. A failure shows an error toast.
+ */
+// oxlint-disable-next-line typescript/explicit-function-return-type -- tRPC infers the mutation's types
+export function useNoteHistory(api: Api, id: number) {
+  return useMutation({
+    mutationFn: async () =>
+      await api.queryClient.query({ ...createNotesQueries(api.trpc).versions(id), staleTime: 0 }),
+    onSuccess: ([latest]) => {
+      // "Edit from this version" compares the earlier version with the cached note, so a stale note
+      // could hide a difference.
+      api.queryClient.setQueryData(createNotesQueries(api.trpc).note(id).queryKey, latest.note);
+    },
+    onError: (error) => {
+      toastQueue.add(
+        { title: `Couldn't load the note's history. ${error.message}`, action: null },
+        { timeout: TOAST_MS },
+      );
+    },
+  });
+}

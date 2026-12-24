@@ -1,0 +1,64 @@
+.scrubber {
+  padding: var(--space-8) 0;
+  border-top: var(--rule-width) solid var(--color-rule);
+  border-bottom: var(--rule-width) solid var(--color-rule);
+}
+
+/* The track is taller than its line so that it's easy to tap. */
+.track {
+  position: relative;
+  height: 28px;
+  cursor: pointer;
+
+  &::before {
+    position: absolute;
+    top: 50%;
+    width: 100%;
+    border-top: var(--rule-width) solid var(--color-rule);
+    content: "";
+  }
+}
+
+.thumb {
+  top: 50%;
+  width: var(--space-16);
+  height: var(--space-16);
+  border-radius: var(--space-8);
+  background: var(--color-text);
+  cursor: grab;
+
+  &[data-dragging] {
+    cursor: grabbing;
+  }
+
+  &[data-focus-visible] {
+    outline: var(--focus-ring-width) solid var(--color-focus-ring);
+    outline-offset: 1px;
+  }
+}
+
+.stops {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stop {
+  flex: 1 1 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  text-align: center;
+}
+
+.selected {
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+.position {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  text-align: center;
+}

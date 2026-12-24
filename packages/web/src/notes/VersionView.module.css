@@ -1,0 +1,18 @@
+.version {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.change {
+  margin: 0;
+
+  del {
+    color: var(--color-text-muted);
+  }
+
+  ins {
+    background: var(--color-row-selected);
+    text-underline-offset: 3px;
+  }
+}
