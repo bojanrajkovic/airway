@@ -48,6 +48,10 @@ A note's time range must fall inside its nights. A night runs from noon to noon 
 
 A finding's nights and category come from its query, so an edit can change only its text.
 
+## Two edits of one note
+
+When two people edit the same note at once, the second save fails with `CONFLICT`, and the form shows what the first person changed. airway detects this by comparing the note's `updatedAt` with the one that the form loaded. `updatedAt` works as the note's version because only an edit changes it, so the table needs no version column.
+
 ## Findings
 
 An agent saves a finding with [`save_finding`](mcp.md#tools), and the web app shows it as a note with its results.

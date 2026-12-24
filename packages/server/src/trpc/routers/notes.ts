@@ -1,11 +1,17 @@
 import type { Note } from "@airway/contract/api/procedures";
 import { AddNote, ListNotes, NoteId, UpdateNote } from "@airway/contract/notes/inputs";
 import { TRPCError } from "@trpc/server";
-import type { NoteFound, NoteMissing, NoteRefused, NoteSaved } from "../../notes/notes-service.ts";
+import type {
+  NoteConflict,
+  NoteFound,
+  NoteMissing,
+  NoteRefused,
+  NoteSaved,
+} from "../../notes/notes-service.ts";
 import { procedure, router } from "../init.ts";
 
-/** Returns the outcome's note. Throws a `TRPCError` when the outcome is `invalid` or `not_found`. */
-function noteOf(outcome: NoteSaved | NoteFound | NoteRefused | NoteMissing): Note {
+/** Returns the outcome's note. Throws a `TRPCError` when the outcome has no note. */
+function noteOf(outcome: NoteSaved | NoteFound | NoteRefused | NoteMissing | NoteConflict): Note {
   switch (outcome.kind) {
     case "saved":
     case "found":
@@ -16,6 +22,9 @@ function noteOf(outcome: NoteSaved | NoteFound | NoteRefused | NoteMissing): Not
 
     case "not_found":
       throw new TRPCError({ code: "NOT_FOUND" });
+
+    case "conflict":
+      throw new TRPCError({ code: "CONFLICT" });
   }
 }
 

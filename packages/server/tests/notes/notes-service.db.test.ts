@@ -9,6 +9,7 @@ import { pino } from "pino";
 import { describe, expect } from "vitest";
 import {
   NotesService,
+  type NoteConflict,
   type NoteFound,
   type NoteMissing,
   type NoteRefused,
@@ -34,7 +35,7 @@ async function notesOn(databaseUrl: string): Promise<NotesService> {
 }
 
 /** Returns the outcome's note. An outcome without a note fails the test. */
-function noteOf(outcome: NoteSaved | NoteFound | NoteRefused | NoteMissing): Note {
+function noteOf(outcome: NoteSaved | NoteFound | NoteRefused | NoteMissing | NoteConflict): Note {
   if (!("note" in outcome)) {
     throw new Error(`expected a note, got ${outcome.kind}`);
   }
@@ -187,7 +188,12 @@ describe("NotesService.update", () => {
 
     const edited = noteOf(
       await notes.update(
-        { id: added.id, body: "Switched back.", lastNight: night("2030-03-16") },
+        {
+          id: added.id,
+          loadedUpdatedAt: null,
+          body: "Switched back.",
+          lastNight: night("2030-03-16"),
+        },
         ALEX,
       ),
     );
@@ -214,7 +220,10 @@ describe("NotesService.update", () => {
     };
     const added = noteOf(await notes.add(timed, SAM));
 
-    const outcome = await notes.update({ id: added.id, firstNight: night("2030-03-20") }, SAM);
+    const outcome = await notes.update(
+      { id: added.id, loadedUpdatedAt: null, firstNight: night("2030-03-20") },
+      SAM,
+    );
 
     expect(outcome).toMatchObject({ kind: "invalid", reason: "time_range_outside_nights" });
     expect(noteOf(await notes.get(added.id))).toEqual(added);
@@ -224,7 +233,10 @@ describe("NotesService.update", () => {
     const notes = await notesOn(databaseUrl);
     const added = noteOf(await notes.add(NOTE, SAM));
 
-    const outcome = await notes.update({ id: added.id, lastNight: night("2030-03-01") }, SAM);
+    const outcome = await notes.update(
+      { id: added.id, loadedUpdatedAt: null, lastNight: night("2030-03-01") },
+      SAM,
+    );
 
     expect(outcome).toMatchObject({ kind: "invalid", reason: "notes_last_night_order" });
   });
@@ -245,13 +257,64 @@ describe("NotesService.update", () => {
       .returning({ id: notesTable.id });
     const id = finding?.id ?? 0;
 
-    const outcome = await notes.update({ id, category: NoteCategory.Other }, SAM);
-    const redated = await notes.update({ id, lastNight: night("2030-03-15") }, SAM);
-    const edited = noteOf(await notes.update({ id, body: "Leak rose." }, SAM));
+    const outcome = await notes.update(
+      { id, loadedUpdatedAt: null, category: NoteCategory.Other },
+      SAM,
+    );
+    const redated = await notes.update(
+      { id, loadedUpdatedAt: null, lastNight: night("2030-03-15") },
+      SAM,
+    );
+    const edited = noteOf(
+      await notes.update({ id, loadedUpdatedAt: null, body: "Leak rose." }, SAM),
+    );
 
     expect(outcome).toMatchObject({ kind: "invalid", reason: "finding_read_only" });
     expect(redated).toMatchObject({ kind: "invalid", reason: "finding_read_only" });
     expect(edited).toMatchObject({ category: NoteCategory.Finding, body: "Leak rose." });
+  });
+
+  test("returns conflict for an edit of a note that changed since it was loaded", async ({
+    databaseUrl,
+  }) => {
+    const notes = await notesOn(databaseUrl);
+    const { id, updatedAt: loadedUpdatedAt } = noteOf(await notes.add(NOTE, SAM));
+
+    const first = noteOf(await notes.update({ id, loadedUpdatedAt, body: "First." }, ALEX));
+    const second = await notes.update({ id, loadedUpdatedAt, body: "Second." }, SAM);
+
+    expect(second).toEqual({ kind: "conflict" });
+    expect(noteOf(await notes.get(id))).toEqual(first);
+  });
+
+  test("saves one of two edits that run at the same time", async ({ databaseUrl }) => {
+    const notes = await notesOn(databaseUrl);
+    const { id } = noteOf(await notes.add(NOTE, SAM));
+
+    const outcomes = await Promise.all([
+      notes.update({ id, loadedUpdatedAt: null, body: "Sam's." }, SAM),
+      notes.update({ id, loadedUpdatedAt: null, body: "Alex's." }, ALEX),
+    ]);
+
+    expect(outcomes.filter(({ kind }) => kind === "saved")).toHaveLength(1);
+    expect(outcomes).toContainEqual({ kind: "conflict" });
+  });
+
+  test("saves an edit of the current note, even after a delete and restore", async ({
+    databaseUrl,
+  }) => {
+    const notes = await notesOn(databaseUrl);
+    const { id } = noteOf(await notes.add(NOTE, SAM));
+    const first = noteOf(await notes.update({ id, loadedUpdatedAt: null, body: "First." }, ALEX));
+    noteOf(await notes.remove(id));
+    noteOf(await notes.restore(id));
+
+    const second = noteOf(
+      await notes.update({ id, loadedUpdatedAt: first.updatedAt, body: "Second." }, SAM),
+    );
+
+    expect(second.body).toBe("Second.");
+    expect(second.updatedAt).not.toEqual(first.updatedAt);
   });
 
   test("returns not_found for a deleted note and for an unknown ID", async ({ databaseUrl }) => {
@@ -259,8 +322,14 @@ describe("NotesService.update", () => {
     const added = noteOf(await notes.add(NOTE, SAM));
     noteOf(await notes.remove(added.id));
 
-    const deleted = await notes.update({ id: added.id, body: "Edited." }, SAM);
-    const missing = await notes.update({ id: added.id + 1, body: "Edited." }, SAM);
+    const deleted = await notes.update(
+      { id: added.id, loadedUpdatedAt: null, body: "Edited." },
+      SAM,
+    );
+    const missing = await notes.update(
+      { id: added.id + 1, loadedUpdatedAt: null, body: "Edited." },
+      SAM,
+    );
 
     expect(deleted).toEqual({ kind: "not_found" });
     expect(missing).toEqual({ kind: "not_found" });

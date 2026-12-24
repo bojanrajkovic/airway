@@ -56,6 +56,11 @@
   color: var(--color-text-destructive);
 }
 
+/* The copied Form component caps an alert at 250px, which is too narrow for a note's body. */
+.form .serverMessage[role="alert"] {
+  max-width: none;
+}
+
 .buttons {
   display: flex;
   gap: var(--space-8);

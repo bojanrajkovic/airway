@@ -39,10 +39,13 @@ describe("AddNote", () => {
   });
 });
 
-test("UpdateNote takes an ID and only the fields that change", () => {
-  expect(UpdateNote.safeParse({ id: 3, body: "Edited." }).success).toBe(true);
-  expect(UpdateNote.safeParse({ body: "Edited." }).success).toBe(false);
-  expect(UpdateNote.safeParse({ id: 3, authorName: "Alex" }).success).toBe(false);
+test("UpdateNote requires an ID and loadedUpdatedAt, and rejects a field that can't change", () => {
+  const loaded = { id: 3, loadedUpdatedAt: null };
+
+  expect(UpdateNote.safeParse({ ...loaded, body: "Edited." }).success).toBe(true);
+  expect(UpdateNote.safeParse({ id: 3, body: "Edited." }).success).toBe(false);
+  expect(UpdateNote.safeParse({ loadedUpdatedAt: null, body: "Edited." }).success).toBe(false);
+  expect(UpdateNote.safeParse({ ...loaded, authorName: "Alex" }).success).toBe(false);
 });
 
 const CODE = "0123456789";
