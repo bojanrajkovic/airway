@@ -66,6 +66,7 @@ export const notes = notesSchema.table(
     updatedAt: instant("updated_at"),
     updatedByEmail: text("updated_by_email"),
     updatedByName: text("updated_by_name"),
+    updatedByChannel: text("updated_by_channel", { enum: valuesOf(Channel) }),
     deletedAt: instant("deleted_at"),
   },
   (table) => [
@@ -74,6 +75,7 @@ export const notes = notesSchema.table(
     unique("notes_id_category").on(table.id, table.category),
     check("notes_category", oneOf(table.category, valuesOf(NoteCategory))),
     check("notes_author_channel", oneOf(table.authorChannel, valuesOf(Channel))),
+    check("notes_updated_by_channel", oneOf(table.updatedByChannel, valuesOf(Channel))),
     check("notes_date_precision", oneOf(table.datePrecision, valuesOf(DatePrecision))),
     // Each night must be the first day of its period, such as the 1st for `month`, so that sorting
     // and range filters work.
@@ -101,10 +103,27 @@ export const notes = notesSchema.table(
     check(
       "notes_updated_together",
       sql`(${table.updatedAt} is null) = (${table.updatedByEmail} is null)
-        and (${table.updatedAt} is null) = (${table.updatedByName} is null)`,
+        and (${table.updatedAt} is null) = (${table.updatedByName} is null)
+        and (${table.updatedAt} is null) = (${table.updatedByChannel} is null)`,
     ),
   ],
 );
+
+/**
+ * Stores a copy of a note from before each edit. `note` contains the full `notes` row, including
+ * the author and the last editor of that version. `replacedAt` equals the `updatedAt` that the
+ * edit set.
+ */
+export const noteVersions = notesSchema.table("note_versions", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  noteId: bigint("note_id", { mode: "number" })
+    .notNull()
+    .references(() => notes.id),
+  replacedAt: instant("replaced_at")
+    .notNull()
+    .default(sql`now()`),
+  note: jsonb("note").notNull(),
+});
 
 /**
  * Stores every builder query and SQL statement that someone has linked to, keyed by short code. A

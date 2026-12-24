@@ -30,6 +30,7 @@ const NOTE: Note = {
   updatedAt: null,
   updatedByEmail: null,
   updatedByName: null,
+  updatedByChannel: null,
   deletedAt: null,
 };
 

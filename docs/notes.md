@@ -10,6 +10,7 @@ Notes live in the `notes` Postgres schema. A rebuild replaces the `derived` sche
 
 ```mermaid
 erDiagram
+  notes ||--o{ note_versions : "one per edit"
   notes ||--o| findings : "a finding note has"
   short_links ||--o{ findings : "queried by"
   findings ||--o{ finding_snapshots : "one per derived_version"
@@ -20,7 +21,9 @@ erDiagram
 
 Deleting a note only marks it as deleted. Its rows stay in the database, so the delete can be undone. airway never deletes query history.
 
-An author is an email, a name, and a channel, which is `web` or `mcp`. airway copies the email and name when it writes the row, so a note shows the name that its author had at that time. An edit overwrites the note and records who made the edit and when, so airway stores only the latest version.
+An author is an email, a name, and a channel, which is `web` or `mcp`. airway copies the email and name when it writes the row, so a note shows the name that its author had at that time. An edit overwrites the note and records who made the edit and when.
+
+Before an edit changes a note, airway copies the note's row into `note_versions`, so the earlier text can be recovered after a mistake. airway stores each version as JSON, because it never changes a version or queries versions by field. Typed columns would have to repeat every column in `notes`. The web app doesn't show the versions, so read them with SQL.
 
 Text columns with a fixed set of values use CHECK constraints rather than Postgres enums, so adding a value is a one-line migration.
 
@@ -81,6 +84,8 @@ When `derived_version` has changed since airway stored the snapshot, the page sh
 ```sh
 pnpm --filter @airway/server migrations:generate --name <what-changed>
 ```
+
+The generated file changes only the schema. When stored rows need new values, add an `UPDATE` statement to the file by hand.
 
 CI runs the same script in the step "Check the notes migrations are up to date". If the script creates a migration in CI, a schema change was committed without its migration, and the step fails.
 

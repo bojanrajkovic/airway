@@ -17,7 +17,7 @@ import {
 import { unwrapDriverError } from "../db/failure.ts";
 import type { Logger } from "../logger.ts";
 import { getCurrentSpan, Traced } from "../telemetry.ts";
-import { notes } from "./schema.ts";
+import { notes, noteVersions } from "./schema.ts";
 
 /** Holds the fields of a note that `validateNote` checks. */
 type CheckedNote = Pick<
@@ -251,7 +251,8 @@ export class NotesService {
   /**
    * Changes the fields that `patch` names and records `author` as the editor. It checks the note
    * as it will be after the change. It returns `not_found` for a deleted note until the note is
-   * restored, and `conflict` when the stored `updatedAt` isn't `loadedUpdatedAt`.
+   * restored, and `conflict` when the stored `updatedAt` isn't `loadedUpdatedAt`. Before it
+   * saves the change, it copies the stored row to `note_versions`.
    */
   @Traced()
   async update(
@@ -287,6 +288,8 @@ export class NotesService {
           return this.refuse(validity.reason);
         }
 
+        await tx.insert(noteVersions).values({ noteId: id, note: stored });
+
         const [note] = await tx
           .update(notes)
           .set({
@@ -294,6 +297,7 @@ export class NotesService {
             updatedAt: sql`now()`,
             updatedByEmail: author.email,
             updatedByName: author.name,
+            updatedByChannel: author.channel,
           })
           .where(eq(notes.id, id))
           .returning();

@@ -8,6 +8,13 @@
       "when": 1794458277328,
       "tag": "0000_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798074272041,
+      "tag": "0001_note-versions",
+      "breakpoints": true
     }
   ]
 }

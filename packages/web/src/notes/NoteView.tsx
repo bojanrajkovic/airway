@@ -1,5 +1,5 @@
 import type { Note } from "@airway/contract/api/procedures";
-import { formatAuthorLabel, Channel } from "@airway/contract/author";
+import { formatAuthorLabel } from "@airway/contract/author";
 import { createLink } from "@tanstack/react-router";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { formatTimeRange } from "../lib/format.ts";
@@ -8,6 +8,7 @@ import { Dialog, DialogTrigger, Heading } from "../ui/aria/Dialog.tsx";
 import { Modal } from "../ui/aria/Modal.tsx";
 import { LinkButton } from "../ui/LinkButton.tsx";
 import { BackLink } from "./BackLink.tsx";
+import { formatEditorLabel } from "./formatEditorLabel.ts";
 import { formatNoteDate } from "./formatNoteDate.ts";
 import { NoteBody } from "./NoteBody.tsx";
 import styles from "./NoteView.module.css";
@@ -61,11 +62,11 @@ export function NoteView({
     name: note.authorName,
     channel: note.authorChannel,
   });
-  // Only the web app edits notes, so the editor's channel is always the web.
+  const editorLabel = formatEditorLabel(note);
   const editor =
-    note.updatedAt === null || note.updatedByName === null || note.updatedByEmail === null
+    note.updatedAt === null || editorLabel === null
       ? null
-      : `edited by ${formatAuthorLabel({ email: note.updatedByEmail, name: note.updatedByName, channel: Channel.Web })} ${dayIn(note.updatedAt, zone)}`;
+      : `edited by ${editorLabel} ${dayIn(note.updatedAt, zone)}`;
 
   return (
     <article className={styles.note}>
