@@ -233,6 +233,29 @@ it("adds an order by a breakdown as descending, and the toggle changes its direc
   await expect.element(screen.getByRole("row", { name: "type, ascending" })).toBeVisible();
 });
 
+it("swaps two orders when the reader presses Move earlier in the second order's popover", async () => {
+  const start = querySpec({
+    v: 1,
+    dataset: "events",
+    nights: { last: 30 },
+    calculations: [{ op: "COUNT" }],
+    breakdowns: ["type"],
+    orders: [
+      { op: "COUNT", order: "descending" },
+      { column: "type", order: "ascending" },
+    ],
+  });
+  const screen = await render(<Harness start={start} />);
+  const chips = screen.getByRole("grid", { name: "Order" }).getByRole("row");
+
+  await screen.getByRole("row", { name: "type, ascending" }).click();
+  await screen.getByRole("button", { name: "Move earlier" }).click();
+  await userEvent.keyboard("{Escape}");
+
+  await expect.element(chips.nth(0)).toHaveTextContent("type, ascending");
+  await expect.element(chips.nth(1)).toHaveTextContent("COUNT, descending");
+});
+
 it("keeps the limit when the Limit field is emptied, and caps a larger number at 1,000", async () => {
   const screen = await render(<Harness start={events([{ op: "COUNT" }], ["type"])} />);
   const limit = screen.getByRole("textbox", { name: "Limit" });
