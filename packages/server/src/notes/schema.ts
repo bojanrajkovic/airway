@@ -1,5 +1,6 @@
-import type { SnapshotResult } from "@airway/contract/api/procedures";
+import type { Note, SnapshotResult } from "@airway/contract/api/procedures";
 import { Channel } from "@airway/contract/author";
+import { InstantString, PlainDateString } from "@airway/contract/dates";
 import { valuesOf } from "@airway/contract/enum";
 import {
   DatePrecision,
@@ -21,6 +22,7 @@ import {
   text,
   unique,
 } from "drizzle-orm/pg-core";
+import { z } from "zod";
 import { instant, plainDate } from "./columns.ts";
 
 // Callers pass only our own constants, so `oneOf` writes the values into the DDL as literals.
@@ -123,6 +125,30 @@ export const noteVersions = notesSchema.table("note_versions", {
     .notNull()
     .default(sql`now()`),
   note: jsonb("note").notNull(),
+});
+
+/**
+ * Parses the JSON in `note_versions.note`. When you add a column to `notes`, give the new
+ * field a default here, because older versions don't have that field.
+ */
+export const StoredNote: z.ZodType<Note> = z.object({
+  id: z.number(),
+  firstNight: PlainDateString,
+  lastNight: PlainDateString.nullable(),
+  datePrecision: z.enum(DatePrecision),
+  startsAt: InstantString.nullable(),
+  endsAt: InstantString.nullable(),
+  category: z.enum(NoteCategory),
+  body: z.string(),
+  authorEmail: z.string(),
+  authorName: z.string(),
+  authorChannel: z.enum(Channel),
+  createdAt: InstantString,
+  updatedAt: InstantString.nullable(),
+  updatedByEmail: z.string().nullable(),
+  updatedByName: z.string().nullable(),
+  updatedByChannel: z.enum(Channel).nullable(),
+  deletedAt: InstantString.nullable(),
 });
 
 /**

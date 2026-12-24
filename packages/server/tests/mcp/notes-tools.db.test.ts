@@ -14,6 +14,7 @@ import { call, connect } from "../support/mcp.ts";
 import { notesDb } from "../support/notes.ts";
 
 const edited = z.object({ updated_at: z.string() });
+const earlier = edited.extend({ body: z.string() });
 
 test("list_notes returns a note that add_note stored, with the agent as its author", async ({
   databaseUrl,
@@ -95,6 +96,48 @@ test("update_note edits the note that get_note returned, and rejects a second ed
     body: "A bad cold.",
   });
   expect(stored?.updatedByChannel).toBe(Channel.Mcp);
+});
+
+test("an agent puts an earlier version's text back, and the replaced text becomes a version", async ({
+  databaseUrl,
+}) => {
+  const db = await notesDb(databaseUrl);
+  const app = testApp(testCore(), db, { webRoot: undefined, checkReadiness: alwaysReady });
+  const client = await connect(async (request) => await app.request(request));
+  const added = await call(client, "add_note", {
+    first_night: "2030-01-15",
+    category: "illness",
+    body: "A cold.",
+  });
+  const { id } = NoteId.loose().parse(JSON.parse(added.text));
+  // Returns each version's ID, editor, and text.
+  const listVersions = async (): Promise<unknown[][]> => {
+    const { columns, rows } = agentResult.parse(
+      JSON.parse((await call(client, "list_note_versions", { id })).text),
+    );
+
+    return rows.map((row) =>
+      ["version_id", "saved_by", "body"].map((name) => row[columns.indexOf(name)]),
+    );
+  };
+
+  await call(client, "update_note", { id, loaded_updated_at: null, body: "Wrong." });
+  const [, original] = await listVersions();
+  const old = earlier.parse(
+    JSON.parse((await call(client, "get_note", { id, version_id: original?.[0] })).text),
+  );
+  const restored = await call(client, "update_note", {
+    id,
+    loaded_updated_at: old.updated_at,
+    body: old.body,
+  });
+
+  expect(restored.isError).toBe(false);
+  expect(await listVersions()).toEqual([
+    [null, "Agent for Sam", "A cold."],
+    [expect.any(Number), "Agent for Sam", "Wrong."],
+    [expect.any(Number), "Agent for Sam", "A cold."],
+  ]);
 });
 
 test(

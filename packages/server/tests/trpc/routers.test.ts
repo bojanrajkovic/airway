@@ -1,4 +1,10 @@
-import type { BucketRows, Finding, Note, Snapshot } from "@airway/contract/api/procedures";
+import type {
+  BucketRows,
+  Finding,
+  Note,
+  NoteVersion,
+  Snapshot,
+} from "@airway/contract/api/procedures";
 import type { QueryResult } from "@airway/contract/api/query";
 import type { SqlResult } from "@airway/contract/api/sql";
 import type { AppStatus } from "@airway/contract/api/status";
@@ -61,6 +67,12 @@ const NOTE: Note = {
   deletedAt: null,
 };
 
+const VERSION: NoteVersion = {
+  versionId: null,
+  savedBy: { email: NOTE.authorEmail, name: NOTE.authorName, channel: NOTE.authorChannel },
+  savedAt: NOTE.createdAt,
+  note: NOTE,
+};
 const SAVED: NoteSaved = { kind: "saved", note: NOTE };
 const SNAPSHOT: Snapshot = {
   derivedVersion: 1,
@@ -139,6 +151,9 @@ function harness(thrown?: Error): Harness {
   vi.spyOn(web.notes, "list").mockImplementation(async () => await outcome("notes.list", [NOTE]));
   vi.spyOn(web.notes, "get").mockImplementation(
     async () => await outcome("notes.get", { kind: "found", note: NOTE }),
+  );
+  vi.spyOn(web.notes, "listVersions").mockImplementation(
+    async () => await outcome("notes.listVersions", { kind: "found", versions: [VERSION] }),
   );
   vi.spyOn(web.notes, "add").mockImplementation(
     async (_input, author) => await outcome(`notes.add by ${author.name}`, SAVED),
@@ -294,6 +309,7 @@ describe("the notes router", () => {
 
     expect(await caller.notes.list({})).toEqual([NOTE]);
     expect(await caller.notes.get({ id: 7 })).toEqual(NOTE);
+    expect(await caller.notes.versions({ id: 7 })).toEqual([VERSION]);
     expect(await caller.notes.add(input)).toEqual(NOTE);
     expect(await caller.notes.update({ id: 7, loadedUpdatedAt: null, body: "Edited." })).toEqual(
       NOTE,
@@ -303,6 +319,7 @@ describe("the notes router", () => {
     expect(calls).toEqual([
       "notes.list",
       "notes.get",
+      "notes.listVersions",
       "notes.add by Sam",
       "notes.update by Sam",
       "notes.remove",
@@ -323,6 +340,16 @@ describe("the notes router", () => {
     expect(await failure(caller.notes.add(input))).toEqual({
       code: "BAD_REQUEST",
       message: INVALID.message,
+    });
+  });
+
+  it("maps not_found from notes.versions to NOT_FOUND", async () => {
+    const { caller, web } = harness();
+    vi.spyOn(web.notes, "listVersions").mockResolvedValue({ kind: "not_found" });
+
+    expect(await failure(caller.notes.versions({ id: 7 }))).toEqual({
+      code: "NOT_FOUND",
+      message: "NOT_FOUND",
     });
   });
 

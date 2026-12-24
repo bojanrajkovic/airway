@@ -6,7 +6,7 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { pino } from "pino";
 import { describe, expect, it, type Mock, vi } from "vitest";
 import { buildServer } from "../../src/mcp/server.ts";
-import type { NotesService } from "../../src/notes/notes-service.ts";
+import type { NotesService, NoteVersionsFound } from "../../src/notes/notes-service.ts";
 import { call, connect, mcpServices } from "../support/mcp.ts";
 
 const AGENT: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Mcp };
@@ -22,18 +22,23 @@ const NOTE = {
   deletedAt: null,
 } as Note;
 
+const versionsOf = (note: Note): NoteVersionsFound => ({
+  kind: "found",
+  versions: [{ versionId: null, savedBy: AGENT, savedAt: note.createdAt, note }],
+});
+
 type Connected = { client: Client; update: Mock<NotesService["update"]> };
 
 async function clientWith(
-  methods: Partial<Pick<NotesService, "get" | "update">>,
+  methods: Partial<Pick<NotesService, "listVersions" | "update">>,
 ): Promise<Connected> {
   const services = mcpServices();
   const update = vi.fn<NotesService["update"]>(
     methods.update ?? (async () => await Promise.resolve({ kind: "saved", note: NOTE })),
   );
   vi.spyOn(services.notes, "update").mockImplementation(update);
-  vi.spyOn(services.notes, "get").mockImplementation(
-    methods.get ?? (async () => await Promise.resolve({ kind: "found", note: NOTE })),
+  vi.spyOn(services.notes, "listVersions").mockImplementation(
+    methods.listVersions ?? (async () => await Promise.resolve(versionsOf(NOTE))),
   );
   const handler = createMcpHandler(() =>
     buildServer({ services, author: AGENT, logger: pino({ level: "silent" }) }, ""),
@@ -59,11 +64,22 @@ describe("get_note", () => {
   it("reports a deleted note as not found", async () => {
     const deleted = { ...NOTE, deletedAt: Temporal.Instant.from("2030-01-22T15:00:00Z") };
     const { client } = await clientWith({
-      get: async () => await Promise.resolve({ kind: "found", note: deleted }),
+      listVersions: async () => await Promise.resolve(versionsOf(deleted)),
     });
 
-    expect(await call(client, "get_note", { id: 12 })).toEqual({
-      text: "No note has that id. Call list_notes to find the note's id.",
+    for (const tool of ["get_note", "list_note_versions"]) {
+      expect(await call(client, tool, { id: 12 })).toEqual({
+        text: "No note has that id. Call list_notes to find the note's id.",
+        isError: true,
+      });
+    }
+  });
+
+  it("reports not found for a version_id that the note doesn't have", async () => {
+    const { client } = await clientWith({});
+
+    expect(await call(client, "get_note", { id: 12, version_id: 5 })).toEqual({
+      text: "This note has no version with that version_id. Call list_note_versions to find the version_id.",
       isError: true,
     });
   });

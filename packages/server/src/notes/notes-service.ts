@@ -1,6 +1,6 @@
 // Adds, reads, lists, edits, deletes, and restores notes. docs/notes.md (Checks) describes the
 // checks on a note.
-import type { Note } from "@airway/contract/api/procedures";
+import type { Note, NoteVersion, NoteVersions } from "@airway/contract/api/procedures";
 import type { Author } from "@airway/contract/author";
 import { getNightStart } from "@airway/contract/clock";
 import type { AddNote, ListNotes, UpdateNote } from "@airway/contract/notes/inputs";
@@ -13,11 +13,12 @@ import {
   ATTR_AIRWAY_NOTES_COUNT,
   ATTR_AIRWAY_NOTE_CATEGORY,
   ATTR_AIRWAY_NOTE_ID,
+  ATTR_AIRWAY_NOTE_VERSIONS_COUNT,
 } from "../attributes.ts";
 import { unwrapDriverError } from "../db/failure.ts";
 import type { Logger } from "../logger.ts";
 import { getCurrentSpan, Traced } from "../telemetry.ts";
-import { notes, noteVersions } from "./schema.ts";
+import { notes, noteVersions, StoredNote } from "./schema.ts";
 
 /** Holds the fields of a note that `validateNote` checks. */
 type CheckedNote = Pick<
@@ -97,6 +98,9 @@ export type NoteSaved = { kind: "saved"; note: Note };
 
 /** `get` returns this when a note has the ID. */
 export type NoteFound = { kind: "found"; note: Note };
+
+/** `listVersions` returns this when a note has the ID. */
+export type NoteVersionsFound = { kind: "found"; versions: NoteVersions };
 
 /** Reports that no note has the ID, or that the ID passed to `update` is a deleted note's. */
 export type NoteMissing = { kind: "not_found" };
@@ -223,6 +227,37 @@ export class NotesService {
     return note === undefined ? this.reportMissing() : { kind: "found", note };
   }
 
+  /** Returns every version of a note, newest first. It returns a deleted note's versions too. */
+  @Traced()
+  async listVersions(id: number): Promise<NoteVersionsFound | NoteMissing> {
+    const span = getCurrentSpan();
+    span.setAttribute(ATTR_AIRWAY_NOTE_ID, id);
+
+    // Reads the note and its versions in one statement. With two statements, an edit that commits
+    // between them could make the result omit or repeat a version.
+    const rows = await this.db
+      .select({ note: notes, versionId: noteVersions.id, stored: noteVersions.note })
+      .from(notes)
+      .leftJoin(noteVersions, eq(noteVersions.noteId, notes.id))
+      .where(eq(notes.id, id))
+      .orderBy(desc(noteVersions.id));
+    const [first] = rows;
+    if (first === undefined) {
+      return this.reportMissing();
+    }
+
+    const versions: NoteVersions = [
+      toVersion(null, first.note),
+      ...rows.flatMap(({ versionId, stored }) =>
+        versionId === null ? [] : [toVersion(versionId, StoredNote.parse(stored))],
+      ),
+    ];
+
+    span.setAttribute(ATTR_AIRWAY_NOTE_VERSIONS_COUNT, versions.length);
+
+    return { kind: "found", versions };
+  }
+
   /**
    * Returns the notes whose nights overlap `from` through `to`, ordered by first night, newest
    * first. It leaves out deleted notes. A note dated to a month or year overlaps every night in
@@ -339,6 +374,32 @@ export class NotesService {
 
     return note === undefined ? this.reportMissing() : { kind: "saved", note };
   }
+}
+
+/**
+ * Builds a version from `note`. `savedBy` is the note's last editor, or the note's author when nobody
+ * had edited the note.
+ */
+function toVersion(versionId: number | null, note: Note): NoteVersion {
+  const { updatedAt, updatedByEmail, updatedByName, updatedByChannel } = note;
+  if (
+    updatedAt === null ||
+    updatedByEmail === null ||
+    updatedByName === null ||
+    updatedByChannel === null
+  ) {
+    const savedBy = {
+      email: note.authorEmail,
+      name: note.authorName,
+      channel: note.authorChannel,
+    };
+
+    return { versionId, savedBy, savedAt: note.createdAt, note };
+  }
+
+  const savedBy = { email: updatedByEmail, name: updatedByName, channel: updatedByChannel };
+
+  return { versionId, savedBy, savedAt: updatedAt, note };
 }
 
 /**
