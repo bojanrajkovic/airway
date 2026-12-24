@@ -24,6 +24,7 @@ describe("/mcp", () => {
       "open_waveform",
       "list_notes",
       "get_note",
+      "list_note_versions",
       "add_note",
       "update_note",
       "save_finding",

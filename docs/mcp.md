@@ -36,7 +36,7 @@ A failed or slow database read doesn't stop a client from connecting. The instru
 
 An agent can call these tools:
 
-- **To read:** `describe_datasets`, `run_query`, `run_sql`, `summarize_nights`, `open_waveform`, `list_notes`, and `get_note`
+- **To read:** `describe_datasets`, `run_query`, `run_sql`, `summarize_nights`, `open_waveform`, `list_notes`, `get_note`, and `list_note_versions`
 - **To write:** `add_note`, `update_note`, and `save_finding`
 
 Each tool's own description tells the agent when to call it and what it returns.
@@ -60,6 +60,8 @@ The published input takes column names as plain strings. The full schema of a [q
 An agent can add and edit notes but can't delete them. The web app labels an agent's notes and edits with "Agent for" and the person's first name.
 
 `list_notes` cuts a long body, and `update_note` replaces the full body. If an agent edited the cut text and sent it back, the edit would delete the rest. The agent calls `get_note` first, which returns the full body even when the result is longer than the [character limit](#caps).
+
+An agent can undo an edit when the person asks. `list_note_versions` returns each [version](notes.md#tables) that an edit replaced, and `get_note` returns one of them in full. The agent then sends the old text to `update_note`, which saves it as a new edit.
 
 `update_note` is the only tool with `destructiveHint` set, because it can replace what a person wrote. A client can use the hint to ask the person before each edit. An edit fails with `conflict` when the note changed after the agent read it ([Notes](notes.md#two-edits-of-one-note)).
 

@@ -23,7 +23,7 @@ Deleting a note only marks it as deleted. Its rows stay in the database, so the 
 
 An author is an email, a name, and a channel, which is `web` or `mcp`. airway copies the email and name when it writes the row, so a note shows the name that its author had at that time. An edit overwrites the note and records who made the edit and when.
 
-Before an edit changes a note, airway copies the note's row into `note_versions`, so the earlier text can be recovered after a mistake. airway stores each version as JSON, because it never changes a version or queries versions by field. Typed columns would have to repeat every column in `notes`. The web app doesn't show the versions, so read them with SQL.
+Before an edit changes a note, airway copies the note's row into `note_versions`, so the earlier text can be recovered after a mistake. airway stores each version as JSON, because it never changes a version or queries versions by field. Typed columns would have to repeat every column in `notes`. An agent can read the versions, but the web app doesn't show them.
 
 Text columns with a fixed set of values use CHECK constraints rather than Postgres enums, so adding a value is a one-line migration.
 

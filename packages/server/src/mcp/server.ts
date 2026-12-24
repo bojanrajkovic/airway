@@ -4,6 +4,7 @@ import type { Tool, ToolDeps } from "./tool.ts";
 import { addNote } from "./tools/add-note.ts";
 import { describeDatasetsTool } from "./tools/describe-datasets.ts";
 import { getNote } from "./tools/get-note.ts";
+import { listNoteVersions } from "./tools/list-note-versions.ts";
 import { listNotes } from "./tools/list-notes.ts";
 import { openWaveform } from "./tools/open-waveform.ts";
 import { runQuery } from "./tools/run-query.ts";
@@ -21,6 +22,7 @@ const TOOLS: Tool[] = [
   openWaveform,
   listNotes,
   getNote,
+  listNoteVersions,
   addNote,
   updateNote,
   saveFinding,

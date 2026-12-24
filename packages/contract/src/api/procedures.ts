@@ -133,6 +133,21 @@ export type Note = {
 };
 
 /**
+ * Describes one version of a note. `note` is the full note as it was in that version. `savedBy` is
+ * the person or agent who wrote the version, and `savedAt` is when they saved it. `versionId` is null
+ * for the current version.
+ */
+export type NoteVersion = {
+  versionId: number | null;
+  savedBy: Author;
+  savedAt: Temporal.Instant;
+  note: Note;
+};
+
+/** `notes.versions` returns these, newest first. The first one is the current version. */
+export type NoteVersions = [NoteVersion, ...NoteVersion[]];
+
+/**
  * Resolves to the table that a snapshot stores. `columns` has the key, label, kind, and unit of
  * each column, the same fields as a column of a builder result, so a page can format a snapshot's
  * values the way it formats a builder result's values. For a query with a step, the first column

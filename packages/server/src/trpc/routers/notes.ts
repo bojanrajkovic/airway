@@ -1,4 +1,4 @@
-import type { Note } from "@airway/contract/api/procedures";
+import type { Note, NoteVersions } from "@airway/contract/api/procedures";
 import { AddNote, ListNotes, NoteId, UpdateNote } from "@airway/contract/notes/inputs";
 import { TRPCError } from "@trpc/server";
 import type {
@@ -37,6 +37,15 @@ export const notesRouter = router({
   get: procedure
     .input(NoteId)
     .query(async ({ ctx, input }) => noteOf(await ctx.services.notes.get(input.id))),
+  /** Returns every version of a note, newest first. */
+  versions: procedure.input(NoteId).query(async ({ ctx, input }): Promise<NoteVersions> => {
+    const outcome = await ctx.services.notes.listVersions(input.id);
+    if (outcome.kind === "not_found") {
+      throw new TRPCError({ code: "NOT_FOUND" });
+    }
+
+    return outcome.versions;
+  }),
   /** Stores a note with the caller as its author. */
   add: procedure
     .input(AddNote)

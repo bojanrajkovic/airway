@@ -301,6 +301,48 @@ describe("NotesService.update", () => {
     ]);
   });
 
+  test("lists a note's versions, newest first, and includes who saved each one", async ({
+    databaseUrl,
+  }) => {
+    const notes = await notesOn(databaseUrl);
+    const range = {
+      startsAt: Temporal.Instant.from("2030-03-15T03:00:00Z"),
+      endsAt: Temporal.Instant.from("2030-03-15T04:00:00Z"),
+    };
+    const added = noteOf(await notes.add({ ...NOTE, ...range }, SAM));
+    const { id } = added;
+    const other = noteOf(await notes.add(NOTE, ALEX));
+    await notes.update({ id: other.id, loadedUpdatedAt: null, body: "Another note." }, ALEX);
+
+    const first = noteOf(await notes.update({ id, loadedUpdatedAt: null, body: "First." }, AGENT));
+    const second = noteOf(
+      await notes.update({ id, loadedUpdatedAt: first.updatedAt, body: "Second." }, ALEX),
+    );
+
+    const versionId = expect.any(Number) as unknown;
+    expect(await notes.listVersions(id)).toEqual({
+      kind: "found",
+      versions: [
+        { versionId: null, savedBy: ALEX, savedAt: second.updatedAt, note: second },
+        { versionId, savedBy: AGENT, savedAt: first.updatedAt, note: first },
+        { versionId, savedBy: SAM, savedAt: added.createdAt, note: added },
+      ],
+    });
+  });
+
+  test("lists one version of a note that nobody edited, and returns not_found for an unknown ID", async ({
+    databaseUrl,
+  }) => {
+    const notes = await notesOn(databaseUrl);
+    const note = noteOf(await notes.add(NOTE, SAM));
+
+    expect(await notes.listVersions(note.id)).toEqual({
+      kind: "found",
+      versions: [{ versionId: null, savedBy: SAM, savedAt: note.createdAt, note }],
+    });
+    expect(await notes.listVersions(note.id + 1)).toEqual({ kind: "not_found" });
+  });
+
   test("returns conflict for an edit of a note that changed since it was loaded", async ({
     databaseUrl,
   }) => {

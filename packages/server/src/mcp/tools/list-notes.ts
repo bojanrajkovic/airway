@@ -12,7 +12,7 @@ import { formatToolResult } from "../result.ts";
 import { defineTool } from "../tool.ts";
 
 /** A longer body is cut to this many characters, so that one long note can't fill the result. */
-const BODY_LIMIT = 2000;
+export const BODY_LIMIT = 2000;
 
 const input = createAgentInput(ListNotes, {
   from: PlainDateString.optional().describe("Leaves out the notes that end before this night."),

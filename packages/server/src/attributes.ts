@@ -82,6 +82,7 @@ export const ATTR_AIRWAY_NIGHT = "airway.night";
 export const ATTR_AIRWAY_NIGHTS = "airway.nights";
 export const ATTR_AIRWAY_NOTE_CATEGORY = "airway.note.category";
 export const ATTR_AIRWAY_NOTE_ID = "airway.note.id";
+export const ATTR_AIRWAY_NOTE_VERSIONS_COUNT = "airway.note.versions_count";
 export const ATTR_AIRWAY_NOTES_COUNT = "airway.notes.count";
 export const ATTR_AIRWAY_NOTES_MIGRATIONS_APPLIED = "airway.notes.migrations_applied";
 export const ATTR_AIRWAY_PERCENTILES_SCOPE = "airway.percentiles.scope";
