@@ -36,8 +36,8 @@ A failed or slow database read doesn't stop a client from connecting. The instru
 
 An agent can call these tools:
 
-- **To read:** `describe_datasets`, `run_query`, `run_sql`, `summarize_nights`, `open_waveform`, and `list_notes`
-- **To write:** `add_note` and `save_finding`
+- **To read:** `describe_datasets`, `run_query`, `run_sql`, `summarize_nights`, `open_waveform`, `list_notes`, and `get_note`
+- **To write:** `add_note`, `update_note`, and `save_finding`
 
 Each tool's own description tells the agent when to call it and what it returns.
 
@@ -55,12 +55,16 @@ The published input takes column names as plain strings. The full schema of a [q
 
 `run_query` can't combine nights the way the trends page does. Its average of `ahi` counts a two-hour night the same as a nine-hour one. `summarize_nights` weights each night's AHI by its hours of use, and returns the figures of the trends page ([Trends](trends.md#how-nights-combine)).
 
-### add_note
+### Notes
 
-An agent can add a note, but it can't edit or delete one. The person can edit or delete the note in the web app, which shows its author as "Agent for" and the person's first name.
+An agent can add and edit notes but can't delete them. The web app labels an agent's notes and edits with "Agent for" and the person's first name.
+
+`list_notes` cuts a long body, and `update_note` replaces the full body. If an agent edited the cut text and sent it back, the edit would delete the rest. The agent calls `get_note` first, which returns the full body even when the result is longer than the [character limit](#caps).
+
+`update_note` is the only tool with `destructiveHint` set, because it can replace what a person wrote. A client can use the hint to ask the person before each edit. An edit fails with `conflict` when the note changed after the agent read it ([Notes](notes.md#two-edits-of-one-note)).
 
 ## Caps
 
-A result has at most 200 rows and 25,000 characters. Every character takes space in the agent's context, and an agent can't make good use of more than 200 rows.
+A result has at most 200 rows and 25,000 characters. Only `get_note` can go over the character limit, when a note's body is long. Every character takes space in the agent's context, and an agent can't make good use of more than 200 rows.
 
 airway drops whole rows from the end, so every row in the result is complete. A truncated result has `truncated: true` and a hint that tells the agent to aggregate, filter, or narrow the night range.

@@ -25,7 +25,7 @@ Without arguments, it returns every note. \`from\` and \`to\` limit the result t
 
 \`last_night\` is null for a note about one night, month, or year. \`starts_at\` and \`ends_at\` are set when the note records a time range within its nights. \`author\` is a person's first name, or "Agent for <name>" for a note that an agent added.
 
-\`body\` is Markdown cut to ${BODY_LIMIT.toLocaleString("en")} characters, and \`body_length\` is the body's full length. The tool returns at most ${String(AGENT_ROW_LIMIT)} notes and ${AGENT_CHARACTER_LIMIT.toLocaleString("en")} characters, and drops the oldest notes beyond either limit. When \`truncated\` is true, narrow the range or choose a category.
+\`body\` is Markdown cut to ${BODY_LIMIT.toLocaleString("en")} characters, and \`body_length\` is the body's full length. Call get_note for the full body. The tool returns at most ${String(AGENT_ROW_LIMIT)} notes and ${AGENT_CHARACTER_LIMIT.toLocaleString("en")} characters, and drops the oldest notes beyond either limit. When \`truncated\` is true, narrow the range or choose a category.
 
 Example for the notes of January: {"from":"2030-01-01","to":"2030-01-31"}`;
 
