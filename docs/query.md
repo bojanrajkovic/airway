@@ -132,6 +132,10 @@ The SQL view and the `run_sql` tool each run one statement. airway wraps the sta
 
 SQL reads the tables directly, so its results are in [stored units](data-model.md#units). Builder queries return display units. The web app gets up to 10,000 rows, and an agent gets up to 200 ([MCP](mcp.md#caps)).
 
+A result column has a unit when the statement selects a [registry](data-model.md#columns) metric unchanged, such as `leak_p95` in `select night, leak_p95 from nights`. The column still has a unit when the statement uses an alias, a join, or a common table expression (CTE). airway omits the unit for a cast, an expression, an aggregate, or a `union`, because Postgres doesn't report a source column for those.
+
+Postgres identifies the source table by its OID, an internal number that changes at every rebuild. airway therefore reads the names of the derived tables' columns in the same transaction as the statement, and doesn't cache them.
+
 ## Short links
 
 Every query that a person or an agent runs gets a short link, `/s/<code>`. It opens the query in the explorer, and running the same query again reuses its link.
