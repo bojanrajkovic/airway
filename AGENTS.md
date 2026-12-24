@@ -32,7 +32,7 @@ When a doc or issue states how the machine behaves, cite papers, clinical guides
 ## Pull requests
 
 - Each PR covers one concern.
-- Titles follow [Conventional Commits](https://www.conventionalcommits.org): `feat:`, `fix:`, `build:`, and so on. Add `!` when a change raises `derived_version` or migrates the notes schema. Data changes are always breaking.
+- Titles follow [Conventional Commits](https://www.conventionalcommits.org): `feat:`, `fix:`, `build:`, and so on. Add `!` when a change raises `derived_version` or breaks backward compatibility in the notes schema, the tRPC API, or the MCP tools. Other data changes, such as a migration that only adds a column, aren't breaking.
 - The maintainer writes release notes by hand in the Release Please PR. Split and title PRs by concern, even when the generated changelog reads worse.
 - PRs merge by squash, and the squash commit's body is the PR body, so write the body as a commit message. Test plans and screenshots go in a PR comment.
 - Tests go where logic can be wrong: parsing, scoring, time math, the SQL path, permissions, and data writes. Skip tests for trivial wiring.

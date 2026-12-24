@@ -84,7 +84,7 @@ pnpm --filter @airway/server migrations:generate --name <what-changed>
 
 CI runs the same script in the step "Check the notes migrations are up to date". If the script creates a migration in CI, a schema change was committed without its migration, and the step fails.
 
-A migration that changes stored notes is a breaking change, so mark its PR title with `!`.
+If a migration breaks backward compatibility, for example by removing or renaming a column, mark its PR title with `!`.
 
 The server's build copies the migrations to `dist/migrations/`. At startup, `NotesMigrator` applies them on the write pool while it holds airway's advisory lock. Polls and rebuilds take the same lock, so they can't run during a migration. The migrator waits up to 5 minutes for the lock. Drizzle records each applied migration's hash in `drizzle.__drizzle_migrations`.
 
