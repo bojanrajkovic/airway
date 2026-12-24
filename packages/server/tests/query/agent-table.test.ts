@@ -35,6 +35,17 @@ describe("toTable", () => {
     });
   });
 
+  it("returns only the label for a metric whose unit is empty, such as an hourly index", () => {
+    const table = toTable({
+      columns: [{ key: "c0", label: "AVG(ahi)", kind: "number", unit: { unit: "", decimals: 1 } }],
+      nights,
+      groups: [{ rank: 1, breakdowns: [], totals: [1.4] }],
+      truncated: false,
+    });
+
+    expect(table.columns).toEqual(["AVG(ahi)"]);
+  });
+
   it("returns one row per group and bucket for a series, with the group's breakdowns", () => {
     const table = toTable({
       columns,
