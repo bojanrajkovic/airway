@@ -47,6 +47,8 @@ export type ClauseRowProps = {
  *   top left and a Move later button at its top right. While either button has
  *   focus, the Left and Right arrow keys also move the clause. After a move, the popover stays
  *   open on the moved clause. When the popover closes, focus moves to that clause's chip.
+ * - After the popover's Remove button removes a clause, focus moves to the chip that is now at its
+ *   position, to the chip before it, or to the add button of an empty row.
  * - When the query has `max` clauses, the add button is disabled.
  * - When `canAdd` is false, the row hides the add button, except while a new clause's popover is
  *   open. The popover is anchored to the button.
@@ -270,6 +272,20 @@ export function ClauseRow({
                       <Button
                         onPress={() => {
                           remove(target);
+
+                          // The chip that opened the popover may be gone or may show another
+                          // clause. Focus moves to the chip now at the removed chip's position, or
+                          // to the chip before it if the removed chip was last. If the row is
+                          // empty, focus moves to the add button. The callback waits a frame,
+                          // because the popover holds focus until then.
+                          requestAnimationFrame(() => {
+                            const next =
+                              tags.current.get(target) ??
+                              tags.current.get(target - 1) ??
+                              add.current?.querySelector("button");
+
+                            next?.focus();
+                          });
                         }}
                         variant="secondary"
                       >

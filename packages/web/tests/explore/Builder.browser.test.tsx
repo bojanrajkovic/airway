@@ -233,6 +233,15 @@ it("adds an order by a breakdown as descending, and the toggle changes its direc
   await expect.element(screen.getByRole("row", { name: "type, ascending" })).toBeVisible();
 });
 
+it("focuses the COUNT chip that replaces the only calculation when its popover's Remove button is pressed", async () => {
+  const screen = await render(<Harness start={events([{ op: "P95", column: "duration" }])} />);
+
+  await screen.getByRole("row", { name: "P95(duration) · s" }).click();
+  await screen.getByRole("button", { name: "Remove calculation" }).click();
+
+  await expect.element(screen.getByRole("row", { name: "COUNT", exact: true })).toHaveFocus();
+});
+
 it("swaps two orders when the reader presses Move earlier in the second order's popover", async () => {
   const start = querySpec({
     v: 1,
