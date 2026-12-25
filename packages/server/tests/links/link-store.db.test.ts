@@ -15,7 +15,7 @@ async function linksOn(databaseUrl: string): Promise<LinkStore> {
 }
 
 const parsed = (clauses: Record<string, unknown>): QuerySpec =>
-  querySpec.parse({ v: 1, dataset: "events", nights: { last: 7 }, ...clauses });
+  querySpec.parse({ v: 2, dataset: "events", nights: { last: 7 }, ...clauses });
 
 type StoredLink = { code: string; kind: string; sql: string | null };
 
@@ -34,7 +34,7 @@ describe("LinkStore", () => {
   }) => {
     const links = await linksOn(databaseUrl);
     const one = querySpec.parse({
-      v: 1,
+      v: 2,
       dataset: "events",
       nights: { last: 7 },
       breakdowns: ["type"],
@@ -43,7 +43,7 @@ describe("LinkStore", () => {
       breakdowns: ["type"],
       nights: { last: 7 },
       dataset: "events",
-      v: 1,
+      v: 2,
     });
 
     const codes = [
@@ -84,6 +84,29 @@ describe("LinkStore", () => {
     });
   });
 
+  test("resolves a code whose stored spec is version 1", async ({ databaseUrl }) => {
+    const links = await linksOn(databaseUrl);
+    const filter = { column: "type", op: "exists" };
+    const stored = {
+      v: 1,
+      dataset: "events",
+      nights: { last: 7 },
+      filters: [filter, { ...filter, column: "duration" }],
+      filter_combination: "OR",
+    };
+    await withClient(databaseUrl, async (client) => {
+      await client.query(
+        "insert into notes.short_links (code, kind, spec) values ('0123456789', 'spec', $1)",
+        [stored],
+      );
+    });
+
+    expect(await links.resolve("0123456789")).toEqual({
+      kind: "spec",
+      spec: parsed({ where: { or: stored.filters } }),
+    });
+  });
+
   test("resolves an unknown code to not_found", async ({ databaseUrl }) => {
     const links = await linksOn(databaseUrl);
 
@@ -113,11 +136,13 @@ describe("LinkStore", () => {
     const links = await linksOn(databaseUrl);
     const short = parsed({});
     const long = parsed({
-      filters: Array.from({ length: 20 }, (_, filter) => ({
-        column: "session",
-        op: "in",
-        value: Array.from({ length: 50 }, (_unused, index) => 1_000_000 + filter * 100 + index),
-      })),
+      where: {
+        and: Array.from({ length: 20 }, (_, filter) => ({
+          column: "session",
+          op: "in",
+          value: Array.from({ length: 50 }, (_unused, index) => 1_000_000 + filter * 100 + index),
+        })),
+      },
     });
 
     const { link, shortLink } = links.buildSpecLinks(short, "0123456789");

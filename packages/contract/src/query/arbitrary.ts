@@ -12,13 +12,13 @@ import {
   type Column,
   type Dataset,
 } from "../registry/define.ts";
+import { buildGroup, type Condition } from "./condition.ts";
 import {
   breakdownsFor,
   getCalculationKind,
   formatCalculationLabel,
   CalculationOp,
   columnsFor,
-  FilterCombination,
   granularitiesFor,
   LIMITS,
   querySpec,
@@ -64,6 +64,29 @@ function filterOf(column: Column): fc.Arbitrary<Filter> {
           .map((value) => ({ column: name, op, value }))
       : valueOf(column).map((value) => ({ column: name, op, value }));
   });
+}
+
+/**
+ * Generates a flat group of up to `LIMITS.filters` filters, or groups nested up to `LIMITS.levels`
+ * deep. A nested condition has at most 4 × 2 × 2 filters, so it never
+ * exceeds `LIMITS.filters`.
+ */
+function conditionOf(filter: fc.Arbitrary<Filter>): fc.Arbitrary<Condition> {
+  const groupOf = (member: fc.Arbitrary<Condition>, maxLength: number): fc.Arbitrary<Condition> =>
+    fc
+      .record({
+        word: fc.constantFrom("and" as const, "or" as const),
+        members: fc.array(member, { minLength: 1, maxLength }),
+      })
+      .map(buildGroup);
+  const inner = groupOf(filter, 2);
+  const middle = groupOf(fc.oneof(filter, inner), 2);
+
+  return fc.oneof(
+    filter,
+    groupOf(filter, LIMITS.filters),
+    groupOf(fc.oneof(filter, inner, middle), 4),
+  );
 }
 
 function calculationOf(dataset: Dataset): fc.Arbitrary<Calculation> {
@@ -125,7 +148,7 @@ function specOf(dataset: Dataset): fc.Arbitrary<QuerySpecInput> {
   const filter = fc.constantFrom(...dataset.columns).chain(filterOf);
   const clauses = fc.record(
     {
-      v: fc.constant(1 as const),
+      v: fc.constant(2 as const),
       dataset: fc.constant(dataset.name),
       // Short ranges come up as often as long ones, so the tests also cover the fine granularities.
       nights: fc.oneof(
@@ -142,8 +165,7 @@ function specOf(dataset: Dataset): fc.Arbitrary<QuerySpecInput> {
         maxLength: LIMITS.calculations,
         selector: formatCalculationLabel,
       }),
-      filters: fc.array(filter, { maxLength: LIMITS.filters }),
-      filter_combination: fc.constantFrom(...valuesOf(FilterCombination)),
+      where: conditionOf(filter),
       breakdowns: fc.shuffledSubarray(breakdownsFor(dataset), { maxLength: LIMITS.breakdowns }),
       limit: fc.integer({ min: 1, max: LIMITS.limit }),
     },

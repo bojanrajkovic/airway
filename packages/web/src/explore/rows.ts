@@ -1,6 +1,7 @@
 import type { BucketRows, BucketSelection } from "@airway/contract/api/procedures";
 import type { Cell, QueryResult, ResultColumn } from "@airway/contract/api/query";
 import { buildWaveformLink } from "@airway/contract/api/waveform";
+import { listFilters } from "@airway/contract/query/condition";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import type { Selection } from "./selection.ts";
 
@@ -27,7 +28,7 @@ export function buildRowColumns(
     ...spec.calculations.flatMap((calculation) =>
       "column" in calculation ? [calculation.column] : [],
     ),
-    ...spec.filters.map(({ column }) => column),
+    ...listFilters(spec.where).map(({ column }) => column),
   ];
   const getRank = ({ column: { key } }: RowColumn): number => {
     const index = first.indexOf(key);

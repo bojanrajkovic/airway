@@ -73,7 +73,7 @@ async function totalsOf(
 type Clauses = { dataset: string; [clause: string]: unknown };
 
 const parsed = (clauses: Clauses): QuerySpec =>
-  querySpec.parse({ v: 1, nights: { last: 1 }, ...clauses });
+  querySpec.parse({ v: 2, nights: { last: 1 }, ...clauses });
 const compiled = (clauses: Clauses) => compile(parsed(clauses), OPTIONS);
 
 /** Runs a spec's totals statement and returns its groups in display units. */
@@ -176,7 +176,7 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
     expect(
       await totalsOf(
         runner,
-        compiled({ dataset: "samples", filters: [{ column: "leak", op: ">", value: 6 }] }),
+        compiled({ dataset: "samples", where: { column: "leak", op: ">", value: 6 } }),
       ),
     ).toEqual([[above.length]]);
   });
@@ -194,7 +194,7 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
     expect(
       await totalsOf(
         runner,
-        compiled({ dataset: "events", filters: [{ column: "duration", op: "!=", value: timed }] }),
+        compiled({ dataset: "events", where: { column: "duration", op: "!=", value: timed } }),
       ),
     ).toEqual([[others]]);
     expect(
@@ -202,10 +202,50 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
         runner,
         compiled({
           dataset: "events",
-          filters: [{ column: "session", op: "not-in", value: [session] }],
+          where: { column: "session", op: "not-in", value: [session] },
         }),
       ),
     ).toEqual([[rows.events.filter((event) => event.session !== session).length]]);
+  });
+
+  test("matches the rows that pass a condition with three levels", async ({ databaseUrl }) => {
+    const { runner } = await loaded(databaseUrl);
+    const [first, second] = [...new Set(rows.events.map(({ session }) => session))].filter(
+      (session) => session !== null,
+    );
+    const hourOf = ({ ts }: (typeof rows.events)[number]): number =>
+      ts.toZonedDateTimeISO(ZONE).hour;
+    const matching = rows.events.filter(
+      (event) =>
+        event.duration !== null &&
+        (event.session === first || (event.session === second && hourOf(event) !== 2)),
+    ).length;
+
+    expect(matching).toBeGreaterThan(0);
+    expect(
+      await totalsOf(
+        runner,
+        compiled({
+          dataset: "events",
+          where: {
+            and: [
+              { column: "duration", op: "exists" },
+              {
+                or: [
+                  { column: "session", op: "=", value: first },
+                  {
+                    and: [
+                      { column: "session", op: "=", value: second },
+                      { column: "hour_of_night", op: "!=", value: 2 },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      ),
+    ).toEqual([[matching]]);
   });
 
   test("filters by the hour in the home zone", async ({ databaseUrl }) => {
@@ -215,7 +255,7 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
     expect(
       await totalsOf(
         runner,
-        compiled({ dataset: "events", filters: [{ column: "hour_of_night", op: "=", value: 2 }] }),
+        compiled({ dataset: "events", where: { column: "hour_of_night", op: "=", value: 2 } }),
       ),
     ).toEqual([[atTwo]]);
   });

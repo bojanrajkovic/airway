@@ -1,19 +1,14 @@
 import type { AppStatus } from "@airway/contract/api/status";
 import { valuesOf } from "@airway/contract/enum";
+import { listFilters } from "@airway/contract/query/condition";
 import { DATASETS } from "@airway/contract/registry/datasets";
-import {
-  Granularity,
-  type Column,
-  type Dataset,
-  type FilterOperation,
-} from "@airway/contract/registry/define";
+import { Granularity, type Column, type Dataset } from "@airway/contract/registry/define";
 import {
   breakdownsFor,
   formatCalculationLabel,
   CalculationOp,
   columnsFor,
   DEFAULT_LIMIT,
-  FilterCombination,
   granularitiesFor,
   granularityOf,
   parseSpec,
@@ -27,16 +22,15 @@ import {
   type SpecParsed,
   type SpecRejected,
 } from "@airway/contract/query/spec";
+import { keepFilters } from "./where.ts";
 
 /** Returns the query that a page without `?q=` starts from, which counts nights over the last 30. */
 export function createQuery(): QuerySpec {
   return {
-    v: 1,
+    v: 2,
     dataset: "nights",
     nights: { last: 30 },
     calculations: [COUNT],
-    filters: [],
-    filter_combination: FilterCombination.And,
     breakdowns: [],
     orders: [],
     havings: [],
@@ -55,7 +49,7 @@ function fits(
   { dataset, nights }: Pick<QuerySpec, "dataset" | "nights">,
   clauses: Partial<QuerySpecInput>,
 ): boolean {
-  return parseSpec({ v: 1, dataset, nights, ...clauses }).kind === "parsed";
+  return parseSpec({ v: 2, dataset, nights, ...clauses }).kind === "parsed";
 }
 
 /**
@@ -99,7 +93,8 @@ export function switchDataset(spec: QuerySpec, dataset: string): Switched {
 
   const calculations = spec.calculations.filter((one) => fits(moved, { calculations: [one] }));
   const kept = calculations.length > 0 ? calculations : [COUNT];
-  const filters = spec.filters.filter((one) => fits(moved, { filters: [one] }));
+  const where = keepFilters(spec.where, (one) => fits(moved, { where: one }));
+  const filters = listFilters(where);
   const breakdowns = spec.breakdowns.filter((one) => fits(moved, { breakdowns: [one] }));
   const { orders, havings } = keepFitting(moved, kept, breakdowns);
   const step = spec.granularity;
@@ -110,7 +105,7 @@ export function switchDataset(spec: QuerySpec, dataset: string): Switched {
     ...spec.calculations
       .filter((one) => !calculations.includes(one))
       .map((calculation) => ({ kind: "calculation", calculation }) as const),
-    ...spec.filters
+    ...listFilters(spec.where)
       .filter((one) => !filters.includes(one))
       .map((filter) => ({ kind: "filter", filter }) as const),
     ...spec.breakdowns
@@ -129,7 +124,7 @@ export function switchDataset(spec: QuerySpec, dataset: string): Switched {
       ...spec,
       dataset,
       calculations: kept,
-      filters,
+      where,
       breakdowns,
       orders,
       havings,
@@ -211,39 +206,6 @@ export function setBreakdown(
     orders: spec.orders.map((one) =>
       one.op === undefined && one.column === old ? { ...one, column } : one,
     ),
-  });
-}
-
-/**
- * Resolves to a filter's fields before `parseSpec` checks them against the column. A null check
- * omits `value`, and a list operation takes a list.
- */
-export type FilterFields = {
-  column: string;
-  op: FilterOperation;
-  value?: string | number | boolean | (string | number | boolean)[];
-};
-
-/**
- * Returns `spec` with `next` as the filter at `index`, or the contract's issues when `parseSpec`
- * rejects the result. An index of `spec.filters.length` adds `next` after the last filter.
- *
- * When `setFilter` adds a query's second filter, it sets the combination to AND. A draft with
- * fewer than two filters can still have its combination set to OR, because a link can include OR
- * and removing a filter leaves the combination unchanged. The builder shows its "Match all" and
- * "Match any" toggle only for two or more filters, so the reader can't see or change that OR.
- */
-export function setFilter(
-  spec: QuerySpec,
-  index: number,
-  next: FilterFields,
-): SpecParsed | SpecRejected {
-  const addsSecond = index === 1 && spec.filters.length === 1;
-
-  return parseSpec({
-    ...spec,
-    filters: [...spec.filters.slice(0, index), next, ...spec.filters.slice(index + 1)],
-    ...(addsSecond ? { filter_combination: FilterCombination.And } : {}),
   });
 }
 

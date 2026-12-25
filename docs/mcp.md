@@ -49,6 +49,8 @@ A failed call returns a message that helps the agent correct the call and try ag
 
 The published input takes column names as plain strings. The full schema of a [query spec](query.md#the-query-spec) lists every dataset's columns in every field, which makes it about 20 times longer. Every connected agent would have to hold that in its context. The agent gets the names from `describe_datasets` instead. airway still checks each call against the full schema, and the error for a wrong name lists the valid names.
 
+The schema for `where` refers to itself, because a [filter group](query.md#filter-groups) can contain groups. A schema that spells out each level would be about nine times longer. The self-referencing schema can't limit how deep groups nest, so `parseSpec` checks the depth.
+
 `run_query` takes and returns display units, because its link opens the same query in the explorer, where a person reads display units. `run_sql` reads the tables directly, so its values are in stored units. When a statement selects a metric unchanged, `run_sql` adds the unit to the column's name, such as `leak_p95 (L/s)` ([Raw SQL](query.md#raw-sql)).
 
 ### summarize_nights

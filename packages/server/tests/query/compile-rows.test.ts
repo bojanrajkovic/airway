@@ -14,7 +14,7 @@ type Selection = { spec: Record<string, unknown>; bucket?: unknown; breakdowns: 
 
 const selection = ({ spec, ...rest }: Selection): BucketSelection =>
   BucketSelection.parse({
-    spec: { v: 1, nights: { from: "2030-01-01", to: "2030-01-31" }, ...spec },
+    spec: { v: 2, nights: { from: "2030-01-01", to: "2030-01-31" }, ...spec },
     ...rest,
   });
 
@@ -24,7 +24,7 @@ describe("compileRows", () => {
       selection({
         spec: {
           dataset: "events",
-          filters: [{ column: "duration", op: ">", value: 10 }],
+          where: { column: "duration", op: ">", value: 10 },
           breakdowns: ["type", "session"],
           granularity: "1h",
         },
@@ -102,7 +102,7 @@ describe("compileRows", () => {
 });
 
 describe("BucketSelection", () => {
-  const spec = { v: 1, dataset: "events", nights: { last: 7 }, breakdowns: ["type"] };
+  const spec = { v: 2, dataset: "events", nights: { last: 7 }, breakdowns: ["type"] };
 
   test("refuses a selection without a value for each breakdown", () => {
     expect(BucketSelection.safeParse({ spec, breakdowns: [] }).success).toBe(false);

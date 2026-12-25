@@ -80,7 +80,7 @@ export const KeyboardSelection: Story = {
 };
 
 const countAndLast = querySpec({
-  v: 1,
+  v: 2,
   dataset: "events",
   nights: { from: "2026-09-04", to: "2026-12-02" },
   calculations: [{ op: "COUNT" }, { op: "MAX", column: "ts" }],
@@ -109,7 +109,7 @@ export const CalculationThatGivesATime: Story = {
 };
 
 const oneNight = querySpec({
-  v: 1,
+  v: 2,
   dataset: "events",
   nights: { from: "2026-11-30", to: "2026-11-30" },
   calculations: [{ op: "COUNT" }],

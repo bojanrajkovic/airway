@@ -64,7 +64,7 @@ afterAll(async () => {
 });
 
 const parsed = (clauses: { dataset: string; [clause: string]: unknown }): QuerySpec =>
-  querySpec.parse({ v: 1, nights: { last: 3 }, ...clauses });
+  querySpec.parse({ v: 2, nights: { last: 3 }, ...clauses });
 const never = (): AbortSignal => new AbortController().signal;
 
 // Loading the nights can take longer than Vitest's default timeout.
@@ -153,7 +153,7 @@ describe("QueryService.run", { timeout: 30_000 }, () => {
     await queries.run(
       parsed({
         dataset: "samples",
-        filters: [{ column: "leak", op: ">", value: 987_654.321 }],
+        where: { column: "leak", op: ">", value: 987_654.321 },
         granularity: "1h",
       }),
       never(),

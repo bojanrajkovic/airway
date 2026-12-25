@@ -1,4 +1,5 @@
 import { spec as anySpec } from "@airway/contract/query/arbitrary";
+import { listFilters, mapFilters } from "@airway/contract/query/condition";
 import { querySpec, type Filter, type QuerySpec } from "@airway/contract/query/spec";
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
@@ -18,7 +19,7 @@ type Clauses = { dataset: string; [clause: string]: unknown };
 
 /** Compiles a spec that has only the clauses a test sets. */
 function compiled(clauses: Clauses) {
-  return compile(querySpec.parse({ v: 1, nights: { last: 1 }, ...clauses }), OPTIONS);
+  return compile(querySpec.parse({ v: 2, nights: { last: 1 }, ...clauses }), OPTIONS);
 }
 
 describe("compile", () => {
@@ -32,25 +33,25 @@ describe("compile", () => {
   test.for<[string, Clauses, string, unknown[]]>([
     [
       "= compares with the value",
-      { dataset: "events", filters: [{ column: "type", op: "=", value: "hypopnea" }] },
+      { dataset: "events", where: { column: "type", op: "=", value: "hypopnea" } },
       '"type" = $3::text',
       ["hypopnea"],
     ],
     [
       "!= also matches a row with no value",
-      { dataset: "events", filters: [{ column: "duration", op: "!=", value: 10 }] },
+      { dataset: "events", where: { column: "duration", op: "!=", value: 10 } },
       '"duration" is distinct from $3::float8',
       [10],
     ],
     [
       "> converts a display value to the stored unit",
-      { dataset: "samples", filters: [{ column: "leak", op: ">", value: 24 }] },
+      { dataset: "samples", where: { column: "leak", op: ">", value: 24 } },
       '"leak" > $3::float8',
       [0.4],
     ],
     [
       ">= converts millilitres to litres",
-      { dataset: "breaths", filters: [{ column: "inspiratory_volume", op: ">=", value: 500 }] },
+      { dataset: "breaths", where: { column: "inspiratory_volume", op: ">=", value: 500 } },
       '"inspiratory_volume" >= $3::float8',
       [0.5],
     ],
@@ -58,26 +59,26 @@ describe("compile", () => {
       "< compares a time as text with a cast",
       {
         dataset: "events",
-        filters: [{ column: "ts", op: "<", value: "2026-01-02T02:00:00-06:00" }],
+        where: { column: "ts", op: "<", value: "2026-01-02T02:00:00-06:00" },
       },
       '"ts" < $3::timestamptz',
       ["2026-01-02T02:00:00-06:00"],
     ],
     [
       "<= compares a date as text with a cast",
-      { dataset: "events", filters: [{ column: "night", op: "<=", value: "2026-01-15" }] },
+      { dataset: "events", where: { column: "night", op: "<=", value: "2026-01-15" } },
       '"night" <= $3::date',
       ["2026-01-15"],
     ],
     [
       "= compares a boolean",
-      { dataset: "events", filters: [{ column: "outside_mask_on", op: "=", value: true }] },
+      { dataset: "events", where: { column: "outside_mask_on", op: "=", value: true } },
       '"outside_mask_on" = $3::bool',
       [true],
     ],
     [
       "in binds its list as one array, with integers as int8",
-      { dataset: "events", filters: [{ column: "session", op: "in", value: [1, 3_000_000_000] }] },
+      { dataset: "events", where: { column: "session", op: "in", value: [1, 3_000_000_000] } },
       '"session" = any($3::int8[])',
       [[1, 3_000_000_000]],
     ],
@@ -85,26 +86,26 @@ describe("compile", () => {
       "not-in also matches a row with no value",
       {
         dataset: "events",
-        filters: [{ column: "type", op: "not-in", value: ["hypopnea", "arousal"] }],
+        where: { column: "type", op: "not-in", value: ["hypopnea", "arousal"] },
       },
       '("type" <> all($3::text[]) or "type" is null)',
       [["hypopnea", "arousal"]],
     ],
     [
       "exists keeps the rows with a value",
-      { dataset: "events", filters: [{ column: "duration", op: "exists" }] },
+      { dataset: "events", where: { column: "duration", op: "exists" } },
       '"duration" is not null',
       [],
     ],
     [
       "does-not-exist keeps the rows with no value",
-      { dataset: "events", filters: [{ column: "duration", op: "does-not-exist" }] },
+      { dataset: "events", where: { column: "duration", op: "does-not-exist" } },
       '"duration" is null',
       [],
     ],
     [
       "a computed column binds the home zone before its value",
-      { dataset: "events", filters: [{ column: "hour_of_night", op: "=", value: 2 }] },
+      { dataset: "events", where: { column: "hour_of_night", op: "=", value: 2 } },
       "(extract(hour from ts at time zone $3)::int) = $4::int8",
       ["America/Chicago", 2],
     ],
@@ -118,16 +119,17 @@ describe("compile", () => {
   });
 
   test.for<[string, string]>([
-    ["AND", " and "],
-    ["OR", " or "],
-  ])("joins filters with %s inside the night range", ([combination, joiner]) => {
+    ["and", " and "],
+    ["or", " or "],
+  ])("joins filters with %s inside the night range", ([word, joiner]) => {
     const { totals } = compiled({
       dataset: "events",
-      filters: [
-        { column: "type", op: "=", value: "hypopnea" },
-        { column: "session", op: ">", value: 1 },
-      ],
-      filter_combination: combination,
+      where: {
+        [word]: [
+          { column: "type", op: "=", value: "hypopnea" },
+          { column: "session", op: ">", value: 1 },
+        ],
+      },
     });
 
     expect(totals.text).toContain(
@@ -135,14 +137,29 @@ describe("compile", () => {
     );
   });
 
+  test("puts each nested group in its own parentheses", () => {
+    const session = (value: number): unknown => ({ column: "session", op: "=", value });
+    const { totals } = compiled({
+      dataset: "events",
+      where: { and: [session(1), { or: [session(2), { and: [session(3), session(4)] }] }] },
+    });
+
+    expect(totals.text).toContain(
+      '$2::date and ("session" = $3::int8 and ("session" = $4::int8 or ("session" = $5::int8 and "session" = $6::int8)))',
+    );
+    expect(totals.values).toEqual([...RANGE, 1, 2, 3, 4]);
+  });
+
   test("binds the home zone once for every column that reads it", () => {
     const { totals } = compiled({
       dataset: "events",
       calculations: [{ op: "COUNT_DISTINCT", column: "hour_of_night" }],
-      filters: [
-        { column: "hour_of_night", op: ">=", value: 1 },
-        { column: "hour_of_night", op: "<", value: 4 },
-      ],
+      where: {
+        and: [
+          { column: "hour_of_night", op: ">=", value: 1 },
+          { column: "hour_of_night", op: "<", value: 4 },
+        ],
+      },
     });
 
     expect(totals).toEqual({
@@ -466,14 +483,16 @@ describe("compile, for any spec", () => {
         // The parser rejects free text, so the test builds the hostile spec without calling the parser.
         const changed: QuerySpec = {
           ...spec,
-          filters: spec.filters.map((filter) => swapped(filter, hostile)),
+          ...(spec.where === undefined
+            ? {}
+            : { where: mapFilters(spec.where, (filter) => swapped(filter, hostile)) }),
           havings: spec.havings.map((having) => ({
             ...having,
             value: typeof having.value === "string" ? hostile : having.value + 1,
           })),
         };
         const texts = [
-          ...spec.filters.filter(
+          ...listFilters(spec.where).filter(
             (filter) =>
               "value" in filter && [filter.value].flat().some((v) => typeof v === "string"),
           ),

@@ -10,12 +10,7 @@ import {
   type Column,
   type Dataset,
 } from "../registry/define.ts";
-
-/** Lists the ways that a query can combine its filters. */
-export enum FilterCombination {
-  And = "AND",
-  Or = "OR",
-}
+import { buildGroup, listFilters, readGroup, type Condition, type GroupWord } from "./condition.ts";
 
 /** Lists the directions that a query can order its results in. */
 export enum SortOrder {
@@ -110,7 +105,10 @@ const EXTREMES = [CalculationOp.Min, CalculationOp.Max] as const;
 
 export const LIMITS = {
   calculations: 10,
+  /** Caps the total number of filters in a query, including the filters in nested groups. */
   filters: 20,
+  /** Caps how deep groups nest. `A and (B or (C and D))` has three levels. */
+  levels: 3,
   breakdowns: 3,
   havings: 10,
   /** Caps the values in one `in` or `not-in` list. */
@@ -230,6 +228,46 @@ function buildFilterSchema(column: Column) {
         ]
       : []),
   ]);
+}
+
+/**
+ * Builds the schema for a condition, which is a filter, `{"and": [...]}`, or `{"or": [...]}`.
+ *
+ * A plain `z.union` of the three reports only "Invalid input". This schema picks one of the three
+ * by its key instead, so an issue's path points to the field that has the
+ * mistake, such as `where.and[1].or[0].op`.
+ */
+function buildConditionSchema(dataset: Dataset): z.ZodType<Condition, Condition> {
+  const members = z.array(z.lazy(() => condition)).min(1);
+  const filter = z.discriminatedUnion("column", mapNonEmpty(dataset.columns, buildFilterSchema));
+  const and = z.strictObject({ and: members });
+  const or = z.strictObject({ or: members });
+
+  const pick = (input: unknown): z.ZodType<Condition> => {
+    if (typeof input !== "object" || input === null) {
+      return filter;
+    }
+
+    return "and" in input ? and : "or" in input ? or : filter;
+  };
+
+  const condition: z.ZodType<Condition, Condition> = z
+    .custom<Condition>()
+    .transform((input, context) => {
+      const parsed = pick(input).safeParse(input);
+
+      if (parsed.success) {
+        return parsed.data;
+      }
+
+      for (const { path, message } of parsed.error.issues) {
+        context.addIssue({ code: "custom", path, message });
+      }
+
+      return z.NEVER;
+    });
+
+  return condition;
 }
 
 const ORDERED_KINDS: readonly Column["kind"][] = ["number", "integer", "timestamp", "date"];
@@ -382,7 +420,7 @@ function buildFieldsSchema(dataset: Dataset) {
   const columns = z.enum(namesOf(dataset.columns));
 
   return z.strictObject({
-    v: z.literal(1),
+    v: z.literal(2),
     dataset: z.literal(dataset.name),
     nights,
     calculations: z
@@ -390,11 +428,7 @@ function buildFieldsSchema(dataset: Dataset) {
       .min(1)
       .max(LIMITS.calculations)
       .default([{ op: CalculationOp.Count }]),
-    filters: z
-      .array(z.discriminatedUnion("column", mapNonEmpty(dataset.columns, buildFilterSchema)))
-      .max(LIMITS.filters)
-      .default([]),
-    filter_combination: z.enum(FilterCombination).default(FilterCombination.And),
+    where: buildConditionSchema(dataset).optional(),
     breakdowns: z.array(buildBreakdownSchema(dataset)).max(LIMITS.breakdowns).default([]),
     // An order names a calculation by its op and column, or a breakdown by its column alone.
     orders: z
@@ -446,6 +480,49 @@ function findRangeProblems(dataset: Dataset, { nights, granularity }: Fields): P
       path: ["granularity"],
       message: `${granularity} covers at most ${formatNightCount(MAX_NIGHTS[granularity])}, and this range has ${count.toFixed(0)}. A range this long allows ${allowed}, or auto`,
     },
+  ];
+}
+
+/** Reports each group that is nested deeper than `LIMITS.levels`. */
+function findDeepGroups(
+  condition: Condition,
+  path: Problem["path"],
+  parents: readonly GroupWord[],
+): Problem[] {
+  const group = readGroup(condition);
+
+  if (group === undefined) {
+    return [];
+  }
+
+  const { word, members } = group;
+  // A group with its parent's word counts as part of the parent's level, because the condition
+  // matches the same rows without the group's brackets.
+  const words = parents.at(-1) === word ? parents : [...parents, word];
+
+  return words.length > LIMITS.levels
+    ? [{ path, message: `groups nest at most ${LIMITS.levels.toFixed(0)} levels deep` }]
+    : members.flatMap((member, index) => findDeepGroups(member, [...path, word, index], words));
+}
+
+/** Reports a condition with too many filters or with groups nested too deep. */
+function findConditionProblems({ where }: Fields): Problem[] {
+  if (where === undefined) {
+    return [];
+  }
+
+  const count = listFilters(where).length;
+
+  return [
+    ...(count > LIMITS.filters
+      ? [
+          {
+            path: ["where"],
+            message: `a query has at most ${LIMITS.filters.toFixed(0)} filters, and this one has ${count.toFixed(0)}`,
+          },
+        ]
+      : []),
+    ...findDeepGroups(where, ["where"], []),
   ];
 }
 
@@ -535,6 +612,7 @@ function buildSpecSchema(dataset: Dataset) {
   return buildFieldsSchema(dataset).superRefine((fields, context) => {
     const problems = [
       ...findRangeProblems(dataset, fields),
+      ...findConditionProblems(fields),
       ...findRepeatProblems(fields),
       ...findOrderProblems(fields),
       ...findHavingProblems(dataset, fields),
@@ -552,6 +630,8 @@ function buildSpecSchema(dataset: Dataset) {
  *
  * The schema nests unions on `dataset`, then on `column` for a filter, then on `op`. zod picks a
  * union's member by that one field, so it reports a wrong value at the field that holds it.
+ *
+ * The schema accepts only version 2. `parseSpec` also accepts version 1.
  */
 export const querySpec = z.discriminatedUnion("dataset", mapNonEmpty(DATASETS, buildSpecSchema));
 /** Describes a query as it's written. Only `v`, `dataset`, and `nights` are required. */
@@ -559,11 +639,11 @@ export type QuerySpecInput = z.input<typeof querySpec>;
 /** Describes a query after parsing, with every default filled in. */
 export type QuerySpec = z.output<typeof querySpec>;
 export type Calculation = QuerySpec["calculations"][number];
-export type Filter = QuerySpec["filters"][number];
+export type Filter = z.output<ReturnType<typeof buildFilterSchema>>;
 export type Order = QuerySpec["orders"][number];
 export type Having = QuerySpec["havings"][number];
 
-/** Describes where a spec is wrong, such as `filters[0].op`, and what's allowed there. */
+/** Describes where a spec is wrong, such as `where.and[0].op`, and what's allowed there. */
 export type SpecIssue = { path: string; message: string };
 
 const formatPath = (path: readonly PropertyKey[]): string =>
@@ -576,9 +656,41 @@ export type SpecParsed = { kind: "parsed"; spec: QuerySpec };
 
 export type SpecRejected = { kind: "rejected"; issues: SpecIssue[] };
 
-/** Checks a spec from a link, the builder, or an agent, and fills in its defaults. */
+/**
+ * Rewrites a version 1 spec as version 2. Version 1 had a flat list of `filters`, and
+ * `filter_combination` joined all of them with AND or OR.
+ */
+const specV1 = z
+  .looseObject({
+    v: z.literal(1),
+    filters: z.array(z.custom<Condition>()).default([]),
+    filter_combination: z.enum(["AND", "OR"]).default("AND"),
+  })
+  .transform(({ filters, filter_combination, ...rest }) => ({
+    ...rest,
+    v: 2,
+    ...(filters.length === 0
+      ? {}
+      : {
+          where: buildGroup({
+            word: filter_combination === "AND" ? "and" : "or",
+            members: filters,
+          }),
+        }),
+  }));
+
+const isV1 = (input: unknown): boolean =>
+  typeof input === "object" && input !== null && "v" in input && input.v === 1;
+
+/**
+ * Checks a spec from a link, the builder, or an agent, and fills in its defaults. It first
+ * converts a version 1 spec to version 2, because saved links, the query history, and findings can
+ * contain version 1 specs.
+ */
 export function parseSpec(input: unknown): SpecParsed | SpecRejected {
-  const parsed = querySpec.safeParse(input);
+  const upgraded = isV1(input) ? specV1.safeParse(input) : undefined;
+  const parsed =
+    upgraded?.success === false ? upgraded : querySpec.safeParse(upgraded?.data ?? input);
 
   if (!parsed.success) {
     const issues = parsed.error.issues.map(({ path, message }) => ({

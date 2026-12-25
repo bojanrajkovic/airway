@@ -7,33 +7,33 @@ const spec = (input: unknown): ShortLinkTarget => ({
   kind: ShortLinkKind.Spec,
   spec: querySpec.parse(input),
 });
-const events = { v: 1, dataset: "events", nights: { last: 7 } };
+const events = { v: 2, dataset: "events", nights: { last: 7 } };
 
 describe("computeShortCode", () => {
-  // A changed code would orphan every stored short link.
+  // If a code changes, airway creates a second short link for a query that already has one.
   it.for([
-    { target: spec(events), code: "kx57qy5k9n" },
+    { target: spec(events), code: "ewcvrbfxfn" },
     {
       target: spec({
-        v: 1,
+        v: 2,
         dataset: "samples",
         nights: { from: "2031-03-01", to: "2031-03-31" },
         calculations: [{ op: "P95", column: "leak" }],
         breakdowns: ["hour_of_night"],
         granularity: "night",
       }),
-      code: "vzz6qp9xm1",
+      code: "kjxajhdyx9",
     },
     {
       target: spec({
-        v: 1,
+        v: 2,
         dataset: "nights",
         nights: { last: 90 },
         calculations: [{ op: "AVG", column: "ahi" }],
-        filters: [{ column: "usage", op: ">", value: 240 }],
+        where: { column: "usage", op: ">", value: 240 },
         granularity: "week",
       }),
-      code: "2hrnw64mrp",
+      code: "qjqst9zn6v",
     },
     {
       target: {
@@ -47,7 +47,7 @@ describe("computeShortCode", () => {
   });
 
   it("gives one code to the same query written two ways", async () => {
-    const reordered = { nights: { last: 7 }, limit: 100, dataset: "events", v: 1 };
+    const reordered = { nights: { last: 7 }, limit: 100, dataset: "events", v: 2 };
 
     await expect(computeShortCode(spec(reordered))).resolves.toBe(
       await computeShortCode(spec(events)),
@@ -55,7 +55,7 @@ describe("computeShortCode", () => {
   });
 
   it("gives different codes to a spec and to SQL with the same text", async () => {
-    const text = '{"v":1,"dataset":"events","nights":{"last":7}}';
+    const text = '{"v":2,"dataset":"events","nights":{"last":7}}';
 
     await expect(computeShortCode({ kind: ShortLinkKind.Sql, text })).resolves.not.toBe(
       await computeShortCode(spec(events)),

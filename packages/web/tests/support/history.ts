@@ -16,10 +16,10 @@ export function historyEntries(): HistoryEntryView[] {
       target: {
         kind: ShortLinkKind.Spec,
         spec: querySpec({
-          v: 1,
+          v: 2,
           dataset: "events",
           nights: { last: 90 },
-          filters: [{ column: "duration", op: ">=", value: 10 }],
+          where: { column: "duration", op: ">=", value: 10 },
           calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
           breakdowns: ["type"],
           granularity: "week",
@@ -48,7 +48,7 @@ export function historyEntries(): HistoryEntryView[] {
       target: {
         kind: ShortLinkKind.Spec,
         spec: querySpec({
-          v: 1,
+          v: 2,
           dataset: "nights",
           nights: { from: "2026-11-01", to: "2026-11-30" },
           calculations: [{ op: "AVG", column: "leak_p95" }],
@@ -66,7 +66,7 @@ export function historyEntries(): HistoryEntryView[] {
       target: {
         kind: ShortLinkKind.Spec,
         spec: querySpec({
-          v: 1,
+          v: 2,
           dataset: "events",
           nights: { last: 7 },
           calculations: [{ op: "COUNT" }],

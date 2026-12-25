@@ -1,3 +1,4 @@
+import { listFilters } from "@airway/contract/query/condition";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { useState } from "react";
 import { I18nProvider } from "react-aria-components";
@@ -10,7 +11,12 @@ import "../../src/styles/base.css";
 import { querySpec } from "../support/results.ts";
 
 const spec = (dataset: string, filters: unknown[] = []): QuerySpec =>
-  querySpec({ v: 1, dataset, nights: { last: 7 }, filters });
+  querySpec({
+    v: 2,
+    dataset,
+    nights: { last: 7 },
+    ...(filters.length === 0 ? {} : { where: { and: filters } }),
+  });
 
 /**
  * Renders the editor for the first filter, keeps the draft in React state, and prints its filters.
@@ -28,8 +34,8 @@ function Harness({
   return (
     <I18nProvider locale={locale}>
       <HomeZoneProvider value="America/New_York">
-        <FilterEditor index={0} onChange={setDraft} spec={draft} />
-        <output>{JSON.stringify(draft.filters)}</output>
+        <FilterEditor path={[0]} onChange={setDraft} spec={draft} />
+        <output>{JSON.stringify(listFilters(draft.where))}</output>
       </HomeZoneProvider>
     </I18nProvider>
   );

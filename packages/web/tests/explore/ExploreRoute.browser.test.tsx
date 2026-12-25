@@ -20,7 +20,7 @@ const STATUS: AppStatus = {
   derivedVersion: 1,
 };
 
-const CANONICAL = '{"v":1,"dataset":"events","nights":{"last":7}}';
+const CANONICAL = '{"v":2,"dataset":"events","nights":{"last":7}}';
 
 /** Renders the app with `paths` as its history, at the last path. */
 async function renderAt(...paths: string[]) {
@@ -64,8 +64,8 @@ it("marks Builder as the current view on a link with a query", async () => {
 });
 
 it.for([
-  { what: "a version airway doesn't read", q: CANONICAL.replace('"v":1', '"v":2') },
-  { what: "text that isn't JSON", q: '{"v":1,"dataset":' },
+  { what: "a version airway doesn't read", q: CANONICAL.replace('"v":2', '"v":3') },
+  { what: "text that isn't JSON", q: '{"v":2,"dataset":' },
 ])("shows the raw text of $what", async ({ q }) => {
   const { screen, router } = await renderAt(link(q));
 

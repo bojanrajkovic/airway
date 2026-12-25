@@ -10,11 +10,11 @@ This spec counts the obstructive apneas of the last 30 nights. It returns one co
 
 ```json
 {
-  "v": 1,
+  "v": 2,
   "dataset": "events",
   "nights": { "last": 30 },
   "calculations": [{ "op": "COUNT" }],
-  "filters": [{ "column": "type", "op": "=", "value": "obstructive_apnea" }],
+  "where": { "column": "type", "op": "=", "value": "obstructive_apnea" },
   "breakdowns": ["hour_of_night"],
   "granularity": "night"
 }
@@ -22,7 +22,7 @@ This spec counts the obstructive apneas of the last 30 nights. It returns one co
 
 - `v`, `dataset`, and `nights` are required. `nights` is either the most recent n nights or a range of two dates.
 - `calculations` are the numbers to compute. Without any, the query counts rows.
-- `filters` select the rows to read, and `havings` select the groups whose totals meet a condition.
+- `where` selects the rows to read ([Filter groups](#filter-groups)), and `havings` select the groups whose totals meet a condition.
 - `breakdowns` are the columns to group by.
 - `granularity` is the time step to bucket by, such as `5m` or `week`. Without one, the query returns only totals.
 - `orders` and `limit` decide which groups come first and how many to return.
@@ -31,6 +31,30 @@ The fields and operations have Honeycomb's names, because agents already know ho
 
 The schema is generated from the [registry](data-model.md#columns). A new column works in every clause that its kind allows, without a change to the schema. Numbers in filters and havings are in display units, so a leak filter is in L/min ([Units](data-model.md#units)).
 
+### Filter groups
+
+`where` is one filter, or a group that joins its members with `and` or `or`. A member can be a filter or another group. This condition selects the obstructive apneas that last at least 20 s or start between midnight and 4 a.m.:
+
+```json
+{
+  "and": [
+    { "column": "type", "op": "=", "value": "obstructive_apnea" },
+    {
+      "or": [
+        { "column": "duration", "op": ">=", "value": 20 },
+        { "column": "hour_of_night", "op": "<", "value": 4 }
+      ]
+    }
+  ]
+}
+```
+
+A query has at most 20 filters, counted across its groups. Groups can nest up to three levels deep, as in `A and (B or (C and D))`. The limit is three because a deeper condition is hard to read in the builder. When a group has the same word as the group that contains it, the two count as one level.
+
+### Versions
+
+`v` is the version of the spec's format. airway writes version 2. It also reads version 1, because links, the query history, and findings can contain version 1 specs. A version 1 spec has a flat list of `filters` and one `filter_combination` that joins all of them. `parseSpec` converts a version 1 spec to version 2 each time it reads the spec. The stored copy remains version 1.
+
 ### Range limits
 
 Each time step has a longest range. airway rejects a fine step over a long range before it runs any SQL, because the result could have millions of buckets. With `auto`, airway picks the finest step that the dataset allows and that gives a group at most 300 buckets, which is about as many as a chart can show.
@@ -38,6 +62,8 @@ Each time step has a longest range. airway rejects a fine step over a long range
 ### Canonical form
 
 Two different specs can describe the same query. For example, one can list a filter's values in another order or write out a default. airway rewrites every spec into one canonical form, so equivalent queries share a link and a cached result.
+
+airway also removes brackets that don't change which rows match, so `A and (B and C)` becomes `A and B and C`.
 
 Calculations, filters, breakdowns, orders, and havings keep the order they were written in, because the builder's rows and the charts follow it. A canonical spec is itself a valid spec.
 

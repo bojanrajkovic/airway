@@ -3,7 +3,7 @@ import { Membership, type Column, type FilterOperation } from "@airway/contract/
 import { Select, SelectItem } from "../ui/aria/Select.tsx";
 import { Switch } from "../ui/aria/Switch.tsx";
 import { formatValueLabel } from "../lib/valueLabels.ts";
-import type { FilterFields } from "./draft.ts";
+import type { FilterFields } from "./where.ts";
 import { getColumnUnit } from "./labels.ts";
 import { NumberChips } from "./NumberChips.tsx";
 import { ValueField } from "./ValueField.tsx";

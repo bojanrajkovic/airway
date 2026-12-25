@@ -6,7 +6,9 @@ import { Granularity } from "../../src/registry/define.ts";
 import { nights as nightsDataset } from "../../src/registry/nights.ts";
 import { samples } from "../../src/registry/samples.ts";
 
-const events = { v: 1, dataset: "events", nights: { last: 7 } };
+const events = { v: 2, dataset: "events", nights: { last: 7 } };
+const A = { column: "duration", op: ">=", value: 10 };
+const B = { column: "hour_of_night", op: "<", value: 4 };
 
 /** Returns the issues that `parseSpec` finds in `input`, or an empty list for a valid spec. */
 function issuesOf(input: unknown): SpecIssue[] {
@@ -22,8 +24,6 @@ describe("parseSpec", () => {
       spec: {
         ...events,
         calculations: [{ op: "COUNT" }],
-        filters: [],
-        filter_combination: "AND",
         breakdowns: [],
         orders: [],
         havings: [],
@@ -41,13 +41,18 @@ describe("parseSpec", () => {
         { op: "MAX", column: "ts" },
         { op: "COUNT_DISTINCT", column: "night" },
       ],
-      filters: [
-        { column: "type", op: "in", value: ["hypopnea", "arousal"] },
-        { column: "ts", op: ">", value: "2031-03-02T02:00:00-04:00" },
-        { column: "duration", op: "exists" },
-        { column: "outside_mask_on", op: "=", value: false },
-      ],
-      filter_combination: "OR",
+      where: {
+        or: [
+          { column: "type", op: "in", value: ["hypopnea", "arousal"] },
+          {
+            and: [
+              { column: "ts", op: ">", value: "2031-03-02T02:00:00-04:00" },
+              { column: "duration", op: "exists" },
+            ],
+          },
+          { column: "outside_mask_on", op: "=", value: false },
+        ],
+      },
       breakdowns: ["hour_of_night", "type"],
       orders: [
         { op: "P95", column: "duration" },
@@ -120,57 +125,93 @@ describe("parseSpec", () => {
       says: '"ts"',
     },
     {
+      mistake: "a wrong operation inside a nested group",
+      input: {
+        ...events,
+        where: { and: [A, { or: [{ column: "type", op: ">", value: "hypopnea" }, B] }] },
+      },
+      path: "where.and[1].or[0].op",
+      says: "'not-in'",
+    },
+    {
+      mistake: "a group with no filters",
+      input: { ...events, where: { and: [A, { or: [] }] } },
+      path: "where.and[1].or",
+      says: ">=1",
+    },
+    {
+      mistake: "a group with both `and` and `or`",
+      input: { ...events, where: { and: [A], or: [B] } },
+      path: "where",
+      says: '"or"',
+    },
+    {
+      mistake: "groups nested four levels deep",
+      input: { ...events, where: { and: [A, { or: [B, { and: [A, { or: [A, B] }] }] }] } },
+      path: "where.and[1].or[1].and[1]",
+      says: "at most 3 levels",
+    },
+    {
+      mistake: "21 filters across two groups",
+      input: {
+        ...events,
+        where: { or: [{ and: Array.from({ length: 20 }, () => A) }, B] },
+      },
+      path: "where",
+      says: "at most 20 filters, and this one has 21",
+    },
+    {
       mistake: "> on an enum",
-      input: { ...events, filters: [{ column: "type", op: ">", value: "hypopnea" }] },
-      path: "filters[0].op",
+      input: { ...events, where: { column: "type", op: ">", value: "hypopnea" } },
+      path: "where.op",
       says: "'not-in'",
     },
     {
       mistake: "a value the enum doesn't have",
-      input: { ...events, filters: [{ column: "type", op: "=", value: "sneeze" }] },
-      path: "filters[0].value",
+      input: { ...events, where: { column: "type", op: "=", value: "sneeze" } },
+      path: "where.value",
       says: '"obstructive_apnea"',
     },
     {
       mistake: "a column the dataset doesn't have",
-      input: { ...events, filters: [{ column: "leak", op: ">", value: 1 }] },
-      path: "filters[0].column",
+      input: { ...events, where: { column: "leak", op: ">", value: 1 } },
+      path: "where.column",
       says: "'hour_of_night'",
     },
     {
       mistake: "a list on a metric",
-      input: { ...events, filters: [{ column: "duration", op: "in", value: [10] }] },
-      path: "filters[0].op",
+      input: { ...events, where: { column: "duration", op: "in", value: [10] } },
+      path: "where.op",
       says: "'>='",
     },
     {
       mistake: "a list of 51 values",
       input: {
         ...events,
-        filters: [{ column: "session", op: "in", value: Array.from({ length: 51 }, (_, n) => n) }],
+        where: { column: "session", op: "in", value: Array.from({ length: 51 }, (_, n) => n) },
       },
-      path: "filters[0].value",
+      path: "where.value",
       says: "<=50",
     },
     {
       mistake: "a value on a null check",
-      input: { ...events, filters: [{ column: "duration", op: "exists", value: 1 }] },
-      path: "filters[0]",
+      input: { ...events, where: { column: "duration", op: "exists", value: 1 } },
+      path: "where",
       says: '"value"',
     },
     {
       mistake: "a time with no offset",
-      input: { ...events, filters: [{ column: "ts", op: ">", value: "2031-03-02T02:00:00" }] },
-      path: "filters[0].value",
+      input: { ...events, where: { column: "ts", op: ">", value: "2031-03-02T02:00:00" } },
+      path: "where.value",
       says: "offset",
     },
     {
       mistake: "a time finer than a nanosecond",
       input: {
         ...events,
-        filters: [{ column: "ts", op: ">", value: "2031-03-02T02:00:00.1234567891Z" }],
+        where: { column: "ts", op: ">", value: "2031-03-02T02:00:00.1234567891Z" },
       },
-      path: "filters[0].value",
+      path: "where.value",
       says: "offset",
     },
     {
@@ -236,7 +277,7 @@ describe("parseSpec", () => {
     },
     {
       mistake: "2s buckets on nights",
-      input: { v: 1, dataset: "nights", nights: { last: 7 }, granularity: "2s" },
+      input: { v: 2, dataset: "nights", nights: { last: 7 }, granularity: "2s" },
       path: "granularity",
       says: '"night"|"week"|"month"|"auto"',
     },
@@ -274,7 +315,7 @@ describe("parseSpec", () => {
       path: "nights.to",
       says: "before from",
     },
-    { mistake: "version 2", input: { ...events, v: 2 }, path: "v", says: "expected 1" },
+    { mistake: "version 3", input: { ...events, v: 3 }, path: "v", says: "expected 2" },
     {
       mistake: "a dataset that doesn't exist",
       input: { ...events, dataset: "naps" },
@@ -314,6 +355,29 @@ describe("parseSpec", () => {
       expect(issue?.message).toContain("granularity");
     },
   );
+
+  it("counts a group with its parent's word as part of the parent's level", () => {
+    const where = { and: [A, { and: [A, { or: [B, { and: [A, B] }] }] }] };
+
+    expect(issuesOf({ ...events, where })).toEqual([]);
+  });
+
+  it.each([
+    { version1: {}, where: undefined },
+    { version1: { filters: [], filter_combination: "OR" }, where: undefined },
+    { version1: { filters: [A, B] }, where: { and: [A, B] } },
+    { version1: { filters: [A, B], filter_combination: "OR" }, where: { or: [A, B] } },
+  ])("reads the version 1 clauses $version1 as version 2", ({ version1, where }) => {
+    const version2 = { ...events, ...(where === undefined ? {} : { where }) };
+
+    expect(parseSpec({ ...events, v: 1, ...version1 })).toStrictEqual(parseSpec(version2));
+  });
+
+  it("rejects a version 1 spec with an unknown `filter_combination`", () => {
+    expect(issuesOf({ ...events, v: 1, filters: [A, B], filter_combination: "XOR" })).toMatchObject(
+      [{ path: "filter_combination" }],
+    );
+  });
 
   it("accepts a breakdown by the date column night", () => {
     expect(parseSpec({ ...events, breakdowns: ["night"] }).kind).toBe("parsed");

@@ -27,7 +27,7 @@ import type { WebChannel } from "../../src/runtime/channel.ts";
 import { appRouter } from "../../src/trpc/router.ts";
 import { testCore, testDb, testServices } from "../support/core.ts";
 
-const SPEC = { v: 1, dataset: "events", nights: { last: 7 } } as const;
+const SPEC = { v: 2, dataset: "events", nights: { last: 7 } } as const;
 const RESULT: QueryResult = {
   columns: [{ key: "c0", label: "COUNT", kind: "integer" }],
   nights: {

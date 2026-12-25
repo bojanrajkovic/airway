@@ -148,7 +148,7 @@ const wave = (base: number, index: number, phase: number): number =>
  */
 export function eventsByType(): SpecResult {
   const spec = querySpec({
-    v: 1,
+    v: 2,
     dataset: "events",
     nights: { from: "2026-09-04", to: "2026-12-02" },
     calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
@@ -186,7 +186,7 @@ export function eventsByType(): SpecResult {
  */
 export function eventsByHour(): SpecResult {
   const spec = querySpec({
-    v: 1,
+    v: 2,
     dataset: "events",
     nights: { from: "2026-09-04", to: "2026-12-02" },
     breakdowns: ["hour_of_night"],
@@ -214,7 +214,7 @@ export function eventsByHour(): SpecResult {
  * rows out.
  */
 export function eventRows(night: Temporal.PlainDate, count: number, truncated = false): BucketRows {
-  const dataset = datasetOf(querySpec({ v: 1, dataset: "events", nights: { last: 1 } }));
+  const dataset = datasetOf(querySpec({ v: 2, dataset: "events", nights: { last: 1 } }));
   const start = night.toZonedDateTime({ timeZone: "America/New_York", plainTime: "23:00" });
 
   return {

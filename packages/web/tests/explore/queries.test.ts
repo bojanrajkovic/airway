@@ -4,10 +4,10 @@ import { querySpec } from "../support/results.ts";
 
 describe("toAllGroupsSpec", () => {
   const spec = querySpec({
-    v: 1,
+    v: 2,
     dataset: "events",
     nights: { from: "2026-09-04", to: "2026-12-02" },
-    filters: [{ column: "duration", op: ">=", value: 10 }],
+    where: { column: "duration", op: ">=", value: 10 },
     calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
     breakdowns: ["type"],
     havings: [{ calculate_op: "COUNT", op: ">", value: 5 }],
@@ -24,11 +24,11 @@ describe("toAllGroupsSpec", () => {
   });
 
   it("keeps the nights, filters, calculations, and limit", () => {
-    const { nights, filters, calculations, limit } = toAllGroupsSpec(spec);
+    const { nights, where, calculations, limit } = toAllGroupsSpec(spec);
 
-    expect({ nights, filters, calculations, limit }).toEqual({
+    expect({ nights, where, calculations, limit }).toEqual({
       nights: spec.nights,
-      filters: spec.filters,
+      where: spec.where,
       calculations: spec.calculations,
       limit: spec.limit,
     });

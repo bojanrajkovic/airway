@@ -24,7 +24,6 @@ import {
   removeCalculation,
   setBreakdown,
   setCalculation,
-  setFilter,
   setHaving,
   setNights,
   setStep,
@@ -49,13 +48,30 @@ describe("createQuery", () => {
 });
 
 describe("switchDataset", () => {
+  it("removes a filter from a nested group, and replaces the group with its one remaining member", () => {
+    const night = { column: "night", op: "exists" };
+    const duration = { column: "duration", op: ">=", value: 10 };
+    const type = { column: "type", op: "=", value: "hypopnea" };
+    const events = querySpec({
+      v: 2,
+      dataset: "events",
+      nights: { last: 30 },
+      where: { and: [night, { or: [duration, type] }] },
+    });
+
+    const { spec, removed } = switchDataset(events, "sessions");
+
+    expect(spec.where).toStrictEqual({ and: [night, duration] });
+    expect(removed).toStrictEqual([{ kind: "filter", filter: type }]);
+  });
+
   it("removes the clauses that the new dataset can't use and returns them in the query's order", () => {
     const events = querySpec({
-      v: 1,
+      v: 2,
       dataset: "events",
       nights: { last: 30 },
       calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
-      filters: [{ column: "duration", op: ">=", value: 10 }],
+      where: { column: "duration", op: ">=", value: 10 },
       breakdowns: ["type"],
       orders: [{ op: "P95", column: "duration" }],
       havings: [{ calculate_op: "COUNT", op: ">", value: 2 }],
@@ -77,7 +93,7 @@ describe("switchDataset", () => {
 
   it("adds a COUNT when it removes every calculation, and removes the havings on removed calculations", () => {
     const sessions = querySpec({
-      v: 1,
+      v: 2,
       dataset: "sessions",
       nights: { last: 7 },
       calculations: [{ op: "P95", column: "duration" }],
@@ -93,7 +109,7 @@ describe("switchDataset", () => {
 
   it("sets the step to auto when the new dataset doesn't allow it, and returns the old step", () => {
     const sessions = querySpec({
-      v: 1,
+      v: 2,
       dataset: "sessions",
       nights: { last: 7 },
       granularity: "15m",
@@ -120,13 +136,13 @@ describe("switchDataset", () => {
 
 describe("listStepChoices and getAutoStep", () => {
   it("offers Night, Week, and Month for nights", () => {
-    const nights = querySpec({ v: 1, dataset: "nights", nights: { last: 30 } });
+    const nights = querySpec({ v: 2, dataset: "nights", nights: { last: 30 } });
 
     expect(listStepChoices(nights)).toStrictEqual(["night", "week", "month"]);
   });
 
   it("offers the steps that cover the range for a dataset with a 2 s grain", () => {
-    const week = querySpec({ v: 1, dataset: "sessions", nights: { last: 7 } });
+    const week = querySpec({ v: 2, dataset: "sessions", nights: { last: 7 } });
 
     expect(listStepChoices(week)).toStrictEqual([
       "30s",
@@ -143,9 +159,9 @@ describe("listStepChoices and getAutoStep", () => {
   it("returns the step that auto picks", () => {
     const range = { from: "2026-09-04", to: "2026-12-02" };
 
-    expect(getAutoStep(querySpec({ v: 1, dataset: "nights", nights: { last: 30 } }))).toBe("night");
-    expect(getAutoStep(querySpec({ v: 1, dataset: "events", nights: { last: 1 } }))).toBe("5m");
-    expect(getAutoStep(querySpec({ v: 1, dataset: "events", nights: range }))).toBe("night");
+    expect(getAutoStep(querySpec({ v: 2, dataset: "nights", nights: { last: 30 } }))).toBe("night");
+    expect(getAutoStep(querySpec({ v: 2, dataset: "events", nights: { last: 1 } }))).toBe("5m");
+    expect(getAutoStep(querySpec({ v: 2, dataset: "events", nights: range }))).toBe("night");
   });
 });
 
@@ -162,7 +178,7 @@ describe("setStep", () => {
 /** Returns a query on events with an order and a having on each calculation, and two breakdowns. */
 const eventsQuery = (): QuerySpec =>
   querySpec({
-    v: 1,
+    v: 2,
     dataset: "events",
     nights: { last: 30 },
     calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
@@ -215,7 +231,7 @@ describe("setCalculation", () => {
 
   it("removes a having whose value can't be compared with the new calculation", () => {
     const latest = querySpec({
-      v: 1,
+      v: 2,
       dataset: "events",
       nights: { last: 30 },
       calculations: [{ op: "MAX", column: "night" }],
@@ -288,7 +304,7 @@ describe("removeCalculation", () => {
 
   it("leaves a COUNT when it removes the only calculation", () => {
     const longest = querySpec({
-      v: 1,
+      v: 2,
       dataset: "events",
       nights: { last: 30 },
       calculations: [{ op: "MAX", column: "duration" }],
@@ -397,34 +413,6 @@ describe("setHaving", () => {
   });
 });
 
-describe("setFilter", () => {
-  const filtered = (filters: unknown[]): QuerySpec =>
-    querySpec({
-      v: 1,
-      dataset: "events",
-      nights: { last: 30 },
-      filters,
-      filter_combination: "OR",
-    });
-  const duration = { column: "duration", op: Comparison.GreaterOrEqual, value: 10 };
-  const type = { column: "type", op: Comparison.Equal, value: "hypopnea" };
-  const hour = { column: "hour_of_night", op: Comparison.LessThan, value: 4 };
-
-  it("sets AND when it adds a query's second filter, even when the draft was set to OR", () => {
-    const next = parsed(setFilter(filtered([duration]), 1, type)).spec;
-
-    expect(next.filters).toHaveLength(2);
-    expect(next.filter_combination).toBe("AND");
-  });
-
-  it("keeps OR when it adds a third filter or replaces one of two", () => {
-    const two = filtered([duration, type]);
-
-    expect(parsed(setFilter(two, 2, hour)).spec.filter_combination).toBe("OR");
-    expect(parsed(setFilter(two, 1, hour)).spec.filter_combination).toBe("OR");
-  });
-});
-
 describe("choice lists", () => {
   const names = (columns: readonly { name: string }[]): string[] => columns.map(({ name }) => name);
 
@@ -488,7 +476,7 @@ describe("toNightDates", () => {
 
 describe("setNights", () => {
   const samples = querySpec({
-    v: 1,
+    v: 2,
     dataset: "samples",
     nights: { last: 7 },
     granularity: "30s",
@@ -510,7 +498,7 @@ describe("setNights", () => {
   });
 
   it("keeps a query without a step as it is", () => {
-    const totals = querySpec({ v: 1, dataset: "samples", nights: { last: 7 } });
+    const totals = querySpec({ v: 2, dataset: "samples", nights: { last: 7 } });
     const ranged = parsed(setNights(totals, { last: 90 }));
 
     expect(ranged.spec.granularity).toBeUndefined();

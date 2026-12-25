@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EventSource, EventType } from "../../src/derived/values.ts";
+import { listFilters } from "../../src/query/condition.ts";
 import { AHI_EVENT_TYPES, buildHeatmapSpec, type HeatmapEvents } from "../../src/query/heatmap.ts";
 import { parseSpec } from "../../src/query/spec.ts";
 
@@ -11,7 +12,7 @@ const EVERY: HeatmapEvents[] = ["all", ...AHI_EVENT_TYPES];
 
 describe("buildHeatmapSpec", () => {
   it.for(EVERY)("counts only the machine's events for %s", (events) => {
-    expect(buildHeatmapSpec(events, RANGE).filters).toContainEqual({
+    expect(listFilters(buildHeatmapSpec(events, RANGE).where)).toContainEqual({
       column: "source",
       op: "=",
       value: EventSource.Resmed,
@@ -25,7 +26,7 @@ describe("buildHeatmapSpec", () => {
   });
 
   it('counts the four AHI event types for "all"', () => {
-    expect(buildHeatmapSpec("all", RANGE).filters).toContainEqual({
+    expect(listFilters(buildHeatmapSpec("all", RANGE).where)).toContainEqual({
       column: "type",
       op: "in",
       value: [
@@ -38,7 +39,7 @@ describe("buildHeatmapSpec", () => {
   });
 
   it("counts only the event type it's given", () => {
-    expect(buildHeatmapSpec(EventType.Hypopnea, RANGE).filters).toContainEqual({
+    expect(listFilters(buildHeatmapSpec(EventType.Hypopnea, RANGE).where)).toContainEqual({
       column: "type",
       op: "=",
       value: EventType.Hypopnea,

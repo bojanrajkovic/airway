@@ -37,7 +37,7 @@ const AGENT: Author = { email: "sam@example.test", name: "Sam Rivera", channel: 
 const BODY = "Most events fall in the first hours of the night.";
 const never = (): AbortSignal => new AbortController().signal;
 const parsed = (nightRange: QuerySpec["nights"]): QuerySpec =>
-  querySpec.parse({ v: 1, dataset: "events", nights: nightRange, breakdowns: ["type"] });
+  querySpec.parse({ v: 2, dataset: "events", nights: nightRange, breakdowns: ["type"] });
 const FIXED = parsed({ from: START.toString(), to: LAST.toString() });
 
 type Harness = { findings: FindingsService; links: LinkStore; db: NodePgDatabase };

@@ -5,11 +5,11 @@ import {
   type QueryResult,
   type ResultColumn,
 } from "@airway/contract/api/query";
+import type { Condition } from "@airway/contract/query/condition";
 import {
   getCalculationKind,
   formatCalculationLabel,
   CalculationOp,
-  FilterCombination,
   SortOrder,
   type Calculation,
   type CalculationReference,
@@ -34,6 +34,7 @@ import { formatValueLabel } from "../lib/valueLabels.ts";
 import { buildResultAxis } from "./chartSeries.ts";
 import { datasetOf, type OrderTarget, type RemovedClause } from "./draft.ts";
 import { toBucketX, type Bucket } from "./selection.ts";
+import { toOuterGroup } from "./where.ts";
 
 /** Returns a count of nights as text, such as `1 night` or `30 nights`. */
 export const formatNightCount = (count: number): string =>
@@ -212,6 +213,26 @@ export function formatFilterLabel(spec: QuerySpec, filter: Filter, zone: string)
   return unit === undefined ? `${lead} ${text}` : `${lead} ${text} ${unit}`;
 }
 
+/**
+ * Returns a filter's label, or the labels of a group's members joined with the group's word. It
+ * writes an inner group in brackets, as in `type = Hypopnea and (duration ≥ 10 s or hour_of_night < 4)`.
+ */
+export function formatConditionLabel(spec: QuerySpec, condition: Condition, zone: string): string {
+  if ("column" in condition) {
+    return formatFilterLabel(spec, condition, zone);
+  }
+
+  const { word, members } = toOuterGroup(condition);
+
+  return members
+    .map((member) => {
+      const label = formatConditionLabel(spec, member, zone);
+
+      return "column" in member ? label : `(${label})`;
+    })
+    .join(` ${word} `);
+}
+
 /** Returns the step as the summary writes it, such as `, by week`, or `, auto step` for `auto`. */
 function formatStep(step: QuerySpec["granularity"]): string {
   if (step === undefined) {
@@ -224,17 +245,13 @@ function formatStep(step: QuerySpec["granularity"]): string {
 /**
  * Returns a one-line summary of a builder query for the history and the phone layout, such as
  * `COUNT of events by type where duration ≥ 10 s having COUNT > 5, last 90 nights, by week`. The
- * filters join with `and`, or with `or` when the query combines them with OR. The havings join
- * with `and`. Without a step, the line ends with the nights.
+ * summary joins the havings with `and`. Without a step, the line ends with the nights.
  */
 export function summarizeSpec(spec: QuerySpec, zone: string): string {
   const calculations = spec.calculations.map(formatCalculationLabel).join(", ");
   const breakdowns = spec.breakdowns.length === 0 ? "" : ` by ${spec.breakdowns.join(", ")}`;
-  const joiner = spec.filter_combination === FilterCombination.Or ? " or " : " and ";
   const filters =
-    spec.filters.length === 0
-      ? ""
-      : ` where ${spec.filters.map((one) => formatFilterLabel(spec, one, zone)).join(joiner)}`;
+    spec.where === undefined ? "" : ` where ${formatConditionLabel(spec, spec.where, zone)}`;
   const havings =
     spec.havings.length === 0
       ? ""

@@ -79,7 +79,7 @@ describe("run_query", () => {
     expect(ran).toEqual([
       {
         spec: querySpec.parse({
-          v: 1,
+          v: 2,
           dataset: "events",
           nights: { last: 30 },
           breakdowns: ["type"],
@@ -112,12 +112,71 @@ describe("run_query", () => {
     const { text, isError } = await call(client, "run_query", {
       dataset: "events",
       nights: { last: 30 },
-      filters: [{ column: "kind", op: "=", value: "hypopnea" }],
+      where: { column: "kind", op: "=", value: "hypopnea" },
     });
 
     expect(isError).toBe(true);
-    expect(text).toMatch(/^filters\[0\]\.column: /v);
+    expect(text).toMatch(/^where\.column: /v);
     expect(text).toContain("'type'");
+  });
+
+  it("names a wrong operator inside a group and lists the valid ones", async () => {
+    const client = await clientWith([]);
+
+    const { text, isError } = await call(client, "run_query", {
+      dataset: "events",
+      nights: { last: 30 },
+      where: { and: [{ column: "type", op: "==", value: "hypopnea" }] },
+    });
+
+    expect(isError).toBe(true);
+    expect(text).toMatch(/^where\.and\[0\]\.op: /v);
+    expect(text).toContain("'not-in'");
+  });
+
+  it("runs a query with nested groups", async () => {
+    const ran: Ran[] = [];
+    const client = await clientWith(ran);
+    const where = {
+      and: [
+        { column: "type", op: "=", value: "obstructive_apnea" },
+        {
+          or: [
+            { column: "duration", op: ">=", value: 20 },
+            {
+              and: [
+                { column: "hour_of_night", op: "<", value: 4 },
+                { column: "session", op: "in", value: [1, 2] },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const { isError } = await call(client, "run_query", {
+      dataset: "events",
+      nights: { last: 30 },
+      where,
+    });
+
+    expect(isError).toBe(false);
+    expect(ran[0]?.spec.where).toEqual(where);
+  });
+
+  it("returns an error that includes `filters` when a call passes that argument", async () => {
+    const ran: Ran[] = [];
+    const client = await clientWith(ran);
+
+    const { text, isError } = await call(client, "run_query", {
+      dataset: "events",
+      nights: { last: 30 },
+      filters: [{ column: "type", op: "=", value: "hypopnea" }],
+    });
+
+    expect(isError).toBe(true);
+    expect(text).toContain("filters");
+    expect(ran).toEqual([]);
   });
 
   it("publishes an input schema of under 4,000 characters", async () => {
@@ -138,7 +197,7 @@ describe("run_query", () => {
     for (const example of examples) {
       const args = runQuery.spec.input.parse(JSON.parse(example));
 
-      expect(parseSpec({ v: 1, ...args }).kind).toBe("parsed");
+      expect(parseSpec({ v: 2, ...args }).kind).toBe("parsed");
     }
   });
 });

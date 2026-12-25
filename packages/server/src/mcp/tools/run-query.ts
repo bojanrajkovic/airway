@@ -1,10 +1,5 @@
 import { valuesOf } from "@airway/contract/enum";
-import {
-  CalculationOp,
-  FilterCombination,
-  parseSpec,
-  SortOrder,
-} from "@airway/contract/query/spec";
+import { CalculationOp, parseSpec, SortOrder } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
 import { Comparison, Granularity, Membership, NullCheck } from "@airway/contract/registry/define";
 import { z } from "zod";
@@ -15,6 +10,35 @@ import { toToolError } from "./run-sql.ts";
 
 const column = z.string().describe("A column name from describe_datasets.");
 const calculationOp = z.enum(CalculationOp);
+
+const OPERATORS = [...valuesOf(Comparison), ...valuesOf(Membership), ...valuesOf(NullCheck)];
+const filter = z.strictObject({
+  column,
+  // A wrong value in an enum here would fail the whole union without naming the field. As plain text,
+  // it reaches `parseSpec`, whose error names the field and lists the operators.
+  op: z.string().describe(`One of ${OPERATORS.join(", ")}.`),
+  value: z
+    .union([z.number(), z.string(), z.boolean(), z.array(z.union([z.number(), z.string()]))])
+    .optional()
+    .describe("In display units. Use a list for in and not-in, and leave it out for exists."),
+});
+// The getters let the schema refer to itself.
+const condition = z.union(
+  [
+    filter,
+    z.strictObject({
+      get and() {
+        return z.array(condition);
+      },
+    }),
+    z.strictObject({
+      get or() {
+        return z.array(condition);
+      },
+    }),
+  ],
+  { error: 'expected {"column", "op", "value"}, {"and": [...]}, or {"or": [...]}' },
+);
 
 /**
  * Describes a builder query to an agent with column names as plain strings. The full schema,
@@ -33,19 +57,9 @@ const input = z.strictObject({
     .array(z.strictObject({ op: calculationOp, column: column.optional() }))
     .optional()
     .describe("Defaults to COUNT, which takes no column."),
-  filters: z
-    .array(
-      z.strictObject({
-        column,
-        op: z.enum([...valuesOf(Comparison), ...valuesOf(Membership), ...valuesOf(NullCheck)]),
-        value: z
-          .union([z.number(), z.string(), z.boolean(), z.array(z.union([z.number(), z.string()]))])
-          .optional()
-          .describe("In display units. Use a list for in and not-in, and leave it out for exists."),
-      }),
-    )
-    .optional(),
-  filter_combination: z.enum(FilterCombination).optional(),
+  where: condition
+    .optional()
+    .describe('A filter or a group: {"and": [filter, {"or": [filter, filter]}]}.'),
   breakdowns: z.array(column).optional().describe("Groups the rows by these columns."),
   orders: z
     .array(
@@ -79,17 +93,17 @@ const DESCRIPTION = `Runs a builder query over one dataset and returns a table. 
 
 The query filters the rows of the chosen nights, groups them by the breakdowns, and runs each calculation in every group. Without a granularity, the result has one row per group. With a granularity, it has one row per group and time bucket, and "auto" picks a step that produces at most 300 buckets. SUM, AVG, and the percentiles (P50, P95, and so on) take a metric column.
 
-Filter values and results are in display units, such as L/min for flow. A result has at most 200 rows. Give the person \`short_link\` with your answer; it opens the query in airway.
+\`where\` can contain at most 20 filters, and groups can nest at most 3 levels deep. Filter values and results are in display units, such as L/min for flow. A result has at most 200 rows. Give the person \`short_link\` with your answer; it opens the query in airway.
 
 Examples:
 - Events of each type in the last 30 nights: {"dataset":"events","nights":{"last":30},"breakdowns":["type"]}
 - Median and 95th percentile leak per night for a month: {"dataset":"nights","nights":{"from":"2030-01-01","to":"2030-01-31"},"calculations":[{"op":"AVG","column":"leak_p50"},{"op":"AVG","column":"leak_p95"}],"granularity":"night"}
-- Long events by hour of the night: {"dataset":"events","nights":{"last":90},"filters":[{"column":"duration","op":">","value":20}],"breakdowns":["hour_of_night"],"orders":[{"column":"hour_of_night","order":"ascending"}]}`;
+- Obstructive apneas that last at least 20 s or start between midnight and 4 a.m., by hour of the night: {"dataset":"events","nights":{"last":90},"where":{"and":[{"column":"type","op":"=","value":"obstructive_apnea"},{"or":[{"column":"duration","op":">=","value":20},{"column":"hour_of_night","op":"<","value":4}]}]},"breakdowns":["hour_of_night"],"orders":[{"column":"hour_of_night","order":"ascending"}]}`;
 
 export const runQuery = defineTool(
   { name: "run_query", title: "Run a query", description: DESCRIPTION, input, access: "read" },
   async (args, { services, author, signal }) => {
-    const parsed = parseSpec({ v: 1, ...args });
+    const parsed = parseSpec({ v: 2, ...args });
     if (parsed.kind === "rejected") {
       return {
         kind: "invalid_input",
