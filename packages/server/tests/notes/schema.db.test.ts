@@ -220,7 +220,7 @@ describe("constraints", () => {
     ["a SQL link with no SQL", { ...link, sql: null }],
     [
       "a SQL link that also holds a spec",
-      { ...link, spec: { v: 1, dataset: "nights", nights: { last: 7 } } },
+      { ...link, spec: { v: 2, dataset: "nights", nights: { last: 7 } } },
     ],
   ] as const)("%s fails", async ([, row], { db }) => {
     await inRollback(db, async (db) => {

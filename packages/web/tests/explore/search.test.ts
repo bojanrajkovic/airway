@@ -6,7 +6,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { parseSearch, readExploreQuery, stringifySearch } from "../../src/explore/search.ts";
 
-const EVENTS = '{"v":1,"dataset":"events","nights":{"last":7}}';
+const EVENTS = '{"v":2,"dataset":"events","nights":{"last":7}}';
 
 describe("stringifySearch and parseSearch", () => {
   it("write the same search string as toExploreUrl and read back the same q", async () => {
@@ -39,7 +39,7 @@ describe("stringifySearch and parseSearch", () => {
   });
 
   it("keeps text that isn't JSON as written", () => {
-    expect(parseSearch(`?q=${encodeURIComponent('{"v":1,')}`)).toEqual({ q: '{"v":1,' });
+    expect(parseSearch(`?q=${encodeURIComponent('{"v":2,')}`)).toEqual({ q: '{"v":2,' });
   });
 });
 
@@ -56,7 +56,7 @@ describe("readExploreQuery", () => {
   });
 
   it("returns the raw text and the issues of a q it can't read", () => {
-    const q = EVENTS.replace('"v":1', '"v":2');
+    const q = EVENTS.replace('"v":2', '"v":3');
 
     const read = readExploreQuery(q);
 

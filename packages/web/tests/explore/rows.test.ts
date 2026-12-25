@@ -23,11 +23,11 @@ describe("buildRowColumns", () => {
       column("duration", "number"),
     ];
     const spec = querySpec({
-      v: 1,
+      v: 2,
       dataset: "events",
       nights: { last: 7 },
       calculations: [{ op: "P95", column: "duration" }],
-      filters: [{ column: "source", op: "=", value: "resmed" }],
+      where: { column: "source", op: "=", value: "resmed" },
       breakdowns: ["type"],
     });
 
@@ -46,11 +46,11 @@ describe("buildRowColumns", () => {
   it("lists a calculation's column once when a filter names it too", () => {
     const columns = [column("night", "date"), column("ts", "timestamp"), column("duration")];
     const spec = querySpec({
-      v: 1,
+      v: 2,
       dataset: "events",
       nights: { last: 7 },
       calculations: [{ op: "MAX", column: "duration" }],
-      filters: [{ column: "duration", op: ">", value: 10 }],
+      where: { column: "duration", op: ">", value: 10 },
     });
 
     expect(buildRowColumns(columns, spec, []).map(({ at }) => at)).toEqual([0, 1, 2]);
@@ -59,7 +59,7 @@ describe("buildRowColumns", () => {
   it("leaves out a breakdown column that has the same value in every row", () => {
     const columns = [column("night", "date"), column("type"), column("source")];
     const spec = querySpec({
-      v: 1,
+      v: 2,
       dataset: "events",
       nights: { last: 7 },
       calculations: [{ op: "COUNT" }],
@@ -127,7 +127,7 @@ describe("buildRowLink", () => {
 
 describe("buildRowsSelection", () => {
   const spec = querySpec({
-    v: 1,
+    v: 2,
     dataset: "events",
     nights: { last: 30 },
     breakdowns: ["type"],

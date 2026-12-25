@@ -1,5 +1,6 @@
 import type { QueryResult, ResultColumn } from "@airway/contract/api/query";
 import { Comparison } from "@airway/contract/registry/define";
+import { listFilters } from "@airway/contract/query/condition";
 import { CalculationOp, SortOrder, type Filter, type QuerySpec } from "@airway/contract/query/spec";
 import { describe, expect, it } from "vitest";
 import {
@@ -71,7 +72,7 @@ describe("formatBucketLabel", () => {
    * of `granularity`.
    */
   const result = (from: string, to: string, granularity?: string): QueryResult => {
-    const spec = querySpec({ v: 1, dataset: "events", nights: { from, to }, granularity });
+    const spec = querySpec({ v: 2, dataset: "events", nights: { from, to }, granularity });
 
     return queryResult(spec, { nights: { from: date(from), to: date(to) }, groups: [] });
   };
@@ -122,7 +123,7 @@ describe("formatTruncatedMessage", () => {
 
 describe("toShownColumns", () => {
   const spec = querySpec({
-    v: 1,
+    v: 2,
     dataset: "nights",
     nights: { last: 30 },
     calculations: [
@@ -150,11 +151,11 @@ describe("toShownColumns", () => {
 });
 
 describe("formatFilterLabel", () => {
-  const events = querySpec({ v: 1, dataset: "events", nights: { last: 30 } });
-  const nights = querySpec({ v: 1, dataset: "nights", nights: { last: 30 } });
-  const samples = querySpec({ v: 1, dataset: "samples", nights: { last: 1 } });
+  const events = querySpec({ v: 2, dataset: "events", nights: { last: 30 } });
+  const nights = querySpec({ v: 2, dataset: "nights", nights: { last: 30 } });
+  const samples = querySpec({ v: 2, dataset: "samples", nights: { last: 1 } });
   const filterOf = (spec: QuerySpec, filter: unknown): Filter => {
-    const [first] = querySpec({ ...spec, filters: [filter] }).filters;
+    const [first] = listFilters(querySpec({ ...spec, where: filter }).where);
 
     if (first === undefined) {
       throw new Error("the spec has no filter");
@@ -210,7 +211,7 @@ describe("formatFilterLabel", () => {
 describe("summarizeSpec", () => {
   it("writes the calculations, the dataset, the breakdowns, the last n nights, and the step", () => {
     const spec = querySpec({
-      v: 1,
+      v: 2,
       dataset: "events",
       nights: { last: 90 },
       calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
@@ -225,7 +226,7 @@ describe("summarizeSpec", () => {
 
   it("joins several breakdowns and writes one night as last night", () => {
     const spec = querySpec({
-      v: 1,
+      v: 2,
       dataset: "events",
       nights: { last: 1 },
       calculations: [{ op: "COUNT" }],
@@ -240,7 +241,7 @@ describe("summarizeSpec", () => {
 
   it("writes a fixed range as its dates, and omits the breakdowns, filters, and step when the query has none", () => {
     const spec = querySpec({
-      v: 1,
+      v: 2,
       dataset: "nights",
       nights: { from: "2026-12-20", to: "2027-01-02" },
       calculations: [{ op: "AVG", column: "ahi" }],
@@ -251,14 +252,13 @@ describe("summarizeSpec", () => {
     );
   });
 
+  const DURATION = { column: "duration", op: ">=", value: 10 };
+  const HYPOPNEA = { column: "type", op: "=", value: "hypopnea" };
   const filtered = {
-    v: 1,
+    v: 2,
     dataset: "events",
     nights: { last: 30 },
-    filters: [
-      { column: "duration", op: ">=", value: 10 },
-      { column: "type", op: "=", value: "hypopnea" },
-    ],
+    where: { and: [DURATION, HYPOPNEA] },
     granularity: "auto",
   };
 
@@ -268,19 +268,22 @@ describe("summarizeSpec", () => {
     );
   });
 
-  it("joins the filters with or when the query combines them with OR", () => {
-    expect(summarizeSpec(querySpec({ ...filtered, filter_combination: "OR" }), ZONE)).toBe(
-      "COUNT of events where duration ≥ 10 s or type = Hypopnea, last 30 nights, auto step",
+  it("writes each inner group in brackets", () => {
+    const hour = { column: "hour_of_night", op: "<", value: 4 };
+    const where = { and: [HYPOPNEA, { or: [DURATION, { and: [hour, DURATION] }] }] };
+
+    expect(summarizeSpec(querySpec({ ...filtered, where }), ZONE)).toBe(
+      "COUNT of events where type = Hypopnea and (duration ≥ 10 s or (hour_of_night < 4 and duration ≥ 10 s)), last 30 nights, auto step",
     );
   });
 
   it("writes the havings after the filters and joins them with and", () => {
     const spec = querySpec({
-      v: 1,
+      v: 2,
       dataset: "events",
       nights: { last: 90 },
       calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
-      filters: [{ column: "duration", op: ">=", value: 10 }],
+      where: { column: "duration", op: ">=", value: 10 },
       breakdowns: ["type"],
       havings: [
         { calculate_op: "COUNT", op: ">", value: 5 },
@@ -298,7 +301,7 @@ describe("summarizeSpec", () => {
 describe("formatHavingLabel", () => {
   const labelOf = (dataset: string, calculation: unknown, having: object): string => {
     const spec = querySpec({
-      v: 1,
+      v: 2,
       dataset,
       nights: { last: 1 },
       calculations: [calculation],
@@ -350,9 +353,9 @@ describe("formatHavingLabel", () => {
 });
 
 describe("formatCalculationChip", () => {
-  const events = querySpec({ v: 1, dataset: "events", nights: { last: 30 } });
-  const samples = querySpec({ v: 1, dataset: "samples", nights: { last: 1 } });
-  const nights = querySpec({ v: 1, dataset: "nights", nights: { last: 30 } });
+  const events = querySpec({ v: 2, dataset: "events", nights: { last: 30 } });
+  const samples = querySpec({ v: 2, dataset: "samples", nights: { last: 1 } });
+  const nights = querySpec({ v: 2, dataset: "nights", nights: { last: 30 } });
 
   it("adds the unit of a metric column's values", () => {
     expect(formatCalculationChip(events, { op: CalculationOp.P95, column: "duration" })).toBe(
@@ -393,7 +396,7 @@ describe("formatOrderLabel", () => {
 
 describe("formatRank", () => {
   const byType = {
-    v: 1,
+    v: 2,
     dataset: "events",
     nights: { last: 30 },
     calculations: [{ op: "P95", column: "duration" }, { op: "COUNT" }],

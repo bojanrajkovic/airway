@@ -11,9 +11,10 @@ import { useState } from "react";
 import { ComboBox } from "../ui/aria/ComboBox.tsx";
 import { Select, SelectItem } from "../ui/aria/Select.tsx";
 import { ColumnOption } from "./ColumnOption.tsx";
-import { datasetOf, setFilter } from "./draft.ts";
+import { datasetOf } from "./draft.ts";
 import { FilterValue, type EditedValue } from "./FilterValue.tsx";
 import { OPERATION_LABELS } from "./labels.ts";
+import { findMember, setFilter, type ConditionPath } from "./where.ts";
 
 const NULL_CHECKS: readonly FilterOperation[] = valuesOf(NullCheck);
 const LISTS: readonly FilterOperation[] = valuesOf(Membership);
@@ -35,12 +36,13 @@ function shapedFor(op: FilterOperation, value: EditedValue): EditedValue {
 }
 
 /**
- * Resolves to the draft, the index of the filter that the editor edits, and the function that
- * receives each edited draft. An `index` of `spec.filters.length` edits a new filter.
+ * Resolves to the draft, the path of the filter that the editor edits, and the function that
+ * receives each edited draft. When the last index of `path` equals the number of
+ * members in the group, the editor adds a new filter.
  */
 type FilterEditorProps = {
   spec: QuerySpec;
-  index: number;
+  path: ConditionPath;
   onChange: (spec: QuerySpec) => void;
 };
 
@@ -59,8 +61,9 @@ type FilterEditorProps = {
  * - The editor calls `onChange` when the fields form a filter that `setFilter` accepts. Until then,
  *   the draft stays as it was.
  */
-export function FilterEditor({ spec, index, onChange }: FilterEditorProps): React.JSX.Element {
-  const current = spec.filters[index];
+export function FilterEditor({ spec, path, onChange }: FilterEditorProps): React.JSX.Element {
+  const member = findMember(spec.where, path);
+  const current = member !== undefined && "column" in member ? member : undefined;
   const [name, setName] = useState<string | null>(current?.column ?? null);
   const [op, setOp] = useState<FilterOperation | null>(current?.op ?? null);
   const [value, setValue] = useState<EditedValue>(
@@ -82,9 +85,9 @@ export function FilterEditor({ spec, index, onChange }: FilterEditorProps): Reac
     setValue(nextValue);
 
     if (NULL_CHECKS.includes(nextOp)) {
-      save(setFilter(spec, index, { column: nextName, op: nextOp }));
+      save(setFilter(spec, path, { column: nextName, op: nextOp }));
     } else if (nextValue !== null) {
-      save(setFilter(spec, index, { column: nextName, op: nextOp, value: nextValue }));
+      save(setFilter(spec, path, { column: nextName, op: nextOp, value: nextValue }));
     }
   };
 

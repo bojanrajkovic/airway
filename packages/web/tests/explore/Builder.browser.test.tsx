@@ -9,7 +9,7 @@ import "../../src/styles/base.css";
 import { querySpec } from "../support/results.ts";
 
 const events = (calculations: unknown[], breakdowns: string[] = []): QuerySpec =>
-  querySpec({ v: 1, dataset: "events", nights: { last: 30 }, calculations, breakdowns });
+  querySpec({ v: 2, dataset: "events", nights: { last: 30 }, calculations, breakdowns });
 
 /**
  * Renders the builder with its draft in React state, as the explorer page holds it. When the
@@ -244,7 +244,7 @@ it("focuses the COUNT chip that replaces the only calculation when its popover's
 
 it("swaps two orders when the reader presses Move earlier in the second order's popover", async () => {
   const start = querySpec({
-    v: 1,
+    v: 2,
     dataset: "events",
     nights: { last: 30 },
     calculations: [{ op: "COUNT" }],
@@ -323,7 +323,7 @@ it("shows the Having row for a query with a having and no breakdowns, until the 
   const screen = await render(
     <Harness
       start={querySpec({
-        v: 1,
+        v: 2,
         dataset: "events",
         nights: { last: 30 },
         havings: [{ calculate_op: "COUNT", op: ">", value: 5 }],
@@ -336,20 +336,21 @@ it("shows the Having row for a query with a having and no breakdowns, until the 
   await expect.element(screen.getByRole("button", { name: "Add having" })).not.toBeInTheDocument();
 });
 
-const twoFilters = (combination: "AND" | "OR"): QuerySpec =>
+const twoFilters = (word: "and" | "or"): QuerySpec =>
   querySpec({
-    v: 1,
+    v: 2,
     dataset: "events",
     nights: { last: 30 },
-    filters: [
-      { column: "duration", op: ">=", value: 10 },
-      { column: "type", op: "=", value: "hypopnea" },
-    ],
-    filter_combination: combination,
+    where: {
+      [word]: [
+        { column: "duration", op: ">=", value: 10 },
+        { column: "type", op: "=", value: "hypopnea" },
+      ],
+    },
   });
 
 it("selects Match any for a query that combines its filters with OR, and sets AND when the reader chooses Match all", async () => {
-  const screen = await render(<Harness start={twoFilters("OR")} />);
+  const screen = await render(<Harness start={twoFilters("or")} />);
 
   await expect.element(screen.getByRole("radio", { name: "Match any" })).toBeChecked();
 
@@ -360,7 +361,7 @@ it("selects Match any for a query that combines its filters with OR, and sets AN
 });
 
 it("hides the Match all and Match any toggle while the query has fewer than two filters", async () => {
-  const screen = await render(<Harness start={twoFilters("AND")} />);
+  const screen = await render(<Harness start={twoFilters("and")} />);
 
   await expect.element(screen.getByRole("radio", { name: "Match all" })).toBeChecked();
 

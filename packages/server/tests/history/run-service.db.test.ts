@@ -17,7 +17,7 @@ import { ran } from "../support/run.ts";
 
 const SAM: Author = { email: "sam@example.test", name: "Sam Rivera", channel: Channel.Web };
 const AGENT: Author = { ...SAM, channel: Channel.Mcp };
-const SPEC = querySpec.parse({ v: 1, dataset: "events", nights: { last: 7 } });
+const SPEC = querySpec.parse({ v: 2, dataset: "events", nights: { last: 7 } });
 const RESULT: QueryResult = {
   columns: [{ key: "c0", label: "COUNT", kind: "integer" }],
   nights: {

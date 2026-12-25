@@ -5,7 +5,7 @@ import { canonicalize } from "../../src/query/canonical.ts";
 import { parseExploreQuery, toExploreUrl } from "../../src/query/link.ts";
 import { querySpec } from "../../src/query/spec.ts";
 
-const events = { v: 1, dataset: "events", nights: { last: 7 } };
+const events = { v: 2, dataset: "events", nights: { last: 7 } };
 /** Returns a link's `q`, decoded the way a router decodes it. */
 const queryOf = (url: string): string =>
   new URL(url, "http://airway.test").searchParams.get("q") ?? "";
@@ -14,17 +14,17 @@ describe("toExploreUrl", () => {
   it("puts the canonical JSON in q", () => {
     expect(toExploreUrl(querySpec.parse({ ...events, limit: 100 }))).toEqual({
       kind: "built",
-      url: `/explore?q=${encodeURIComponent('{"v":1,"dataset":"events","nights":{"last":7}}')}`,
+      url: `/explore?q=${encodeURIComponent('{"v":2,"dataset":"events","nights":{"last":7}}')}`,
     });
   });
 
   it("returns too_long for a spec whose link is longer than LINK_LIMIT", () => {
-    const filters = Array.from({ length: 20 }, (_, filter) => ({
+    const and = Array.from({ length: 20 }, (_, filter) => ({
       column: "session",
       op: "in",
       value: Array.from({ length: 50 }, (__, index) => 1_000_000 + filter * 50 + index),
     }));
-    const long = querySpec.parse({ ...events, filters });
+    const long = querySpec.parse({ ...events, where: { and } });
 
     expect(toExploreUrl(long)).toEqual({ kind: "too_long" });
   });
@@ -45,13 +45,19 @@ describe("parseExploreQuery", () => {
     );
   });
 
+  it("reads a version 1 link", () => {
+    expect(parseExploreQuery(JSON.stringify({ ...events, v: 1 }))).toEqual(
+      parseExploreQuery(JSON.stringify(events)),
+    );
+  });
+
   it.for([
-    { what: "text that isn't JSON", q: '{"v":1,', path: "", says: "JSON" },
+    { what: "text that isn't JSON", q: '{"v":2,', path: "", says: "JSON" },
     {
       what: "a version it doesn't know",
-      q: JSON.stringify({ ...events, v: 2 }),
+      q: JSON.stringify({ ...events, v: 3 }),
       path: "v",
-      says: "expected 1",
+      says: "expected 2",
     },
     {
       what: "a spec that breaks a rule",

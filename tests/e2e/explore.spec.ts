@@ -5,7 +5,7 @@ import { lastNight, syntheticOptions } from "./server.ts";
 const NIGHTS = { from: String(syntheticOptions().start), to: String(lastNight()) };
 
 const QUERY = {
-  v: 1,
+  v: 2,
   dataset: "events",
   nights: NIGHTS,
   breakdowns: ["type"],
@@ -23,7 +23,7 @@ test("a link to COUNT of events by type shows a chart and the results table", as
 test("a click on a chart bucket lists its rows in the side panel", async ({ page }) => {
   // The query counts events per night over the base nights, so the bucket under the pointer has
   // events.
-  const nightly = { v: 1, dataset: "events", nights: NIGHTS, granularity: "night" };
+  const nightly = { v: 2, dataset: "events", nights: NIGHTS, granularity: "night" };
   await page.goto(`/explore?q=${encodeURIComponent(JSON.stringify(nightly))}`);
   const chart = page.getByRole("application", { name: /^COUNT events per night/v });
   await expect(chart).toBeVisible();

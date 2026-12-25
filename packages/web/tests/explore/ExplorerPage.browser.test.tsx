@@ -363,7 +363,7 @@ it("runs an unchanged draft again on Run, and skips a run when the window regain
 
 it("runs an edited draft again when its result is already cached, and reuses it on Back", async () => {
   await page.viewport(1280, 800);
-  const weekly = querySpec({ v: 1, dataset: "events", nights: { last: 30 }, granularity: "week" });
+  const weekly = querySpec({ v: 2, dataset: "events", nights: { last: 30 }, granularity: "week" });
   const nightly = switchDataset(weekly, "nights").spec;
   const fetch = server(ok(RUN));
   const { screen, router } = await openWithRouter(fetch, nightly);
@@ -386,14 +386,16 @@ it("runs an edited draft again when its result is already cached, and reuses it 
 // Twenty filters, each listing 50 session numbers, put this query's link over the 4,000-character
 // limit.
 const LONG = querySpec({
-  v: 1,
+  v: 2,
   dataset: "events",
   nights: { last: 30 },
-  filters: Array.from({ length: 20 }, (_, filter) => ({
-    column: "session",
-    op: "in",
-    value: Array.from({ length: 50 }, (_, index) => 1000 + filter * 50 + index),
-  })),
+  where: {
+    and: Array.from({ length: 20 }, (_, filter) => ({
+      column: "session",
+      op: "in",
+      value: Array.from({ length: 50 }, (_, index) => 1000 + filter * 50 + index),
+    })),
+  },
 });
 const LONG_SESSIONS = switchDataset(LONG, "sessions").spec;
 

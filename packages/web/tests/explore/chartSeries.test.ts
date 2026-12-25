@@ -33,7 +33,7 @@ const pivot = (spec: QuerySpec, groups: GroupFill[]): ResultChart | null =>
   buildChartSeries(queryResult(spec, { nights, groups, buckets: threeNights }), spec, ZONE);
 
 const byNight = {
-  v: 1,
+  v: 2,
   dataset: "events",
   nights: { from: "2030-01-01", to: "2030-01-03" },
   calculations: [{ op: "COUNT" }, { op: "AVG", column: "duration" }],
@@ -43,7 +43,7 @@ const byNight = {
 
 describe("buildChartSeries", () => {
   it("returns null for a result without a step", () => {
-    const spec = querySpec({ v: 1, dataset: "events", nights: { last: 3 } });
+    const spec = querySpec({ v: 2, dataset: "events", nights: { last: 3 } });
 
     expect(pivot(spec, [{ breakdowns: [], totals: [4], values: () => null }])).toBeNull();
   });
@@ -132,7 +132,7 @@ describe("buildChartSeries", () => {
 
   it("runs a shorter step's time axis from noon to noon and breaks the line across empty buckets", () => {
     const spec = querySpec({
-      v: 1,
+      v: 2,
       dataset: "events",
       nights: { from: "2030-01-01", to: "2030-01-01" },
       calculations: [{ op: "COUNT" }],

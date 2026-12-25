@@ -1,7 +1,7 @@
+import { mapFilters, removeDuplicates, simplifyCondition } from "./condition.ts";
 import {
   CalculationOp,
   DEFAULT_LIMIT,
-  FilterCombination,
   instant,
   SortOrder,
   type Filter,
@@ -55,28 +55,20 @@ function canonicalizeFilter(filter: Filter): Filter {
 }
 
 /**
- * Drops each clause that's the same as an earlier one, keeping the first. Repeating a filter or
- * having doesn't change which rows match.
- */
-const removeDuplicates = <Clause>(clauses: readonly Clause[]): Clause[] => [
-  ...new Map(clauses.map((clause) => [JSON.stringify(clause), clause])).values(),
-];
-
-/**
  * Rewrites a spec so that equivalent specs produce the same JSON. `canonicalize`:
  *
  * - writes keys in a fixed order
  * - leaves out every field that equals its default
  * - sorts each `in` and `not-in` list and drops its repeats
  * - writes every timestamp in UTC
- * - drops a filter or having that repeats an earlier one
+ * - drops a having that repeats an earlier one
+ * - simplifies the groups in `where` with `simplifyCondition`
  *
  * Calculations, filters, breakdowns, orders, and havings keep the order they were written in,
  * because the builder's rows and the charts follow that order.
  */
 export function canonicalize(spec: QuerySpec): QuerySpecInput {
-  const { nights, calculations, breakdowns, orders, havings } = spec;
-  const filters = removeDuplicates(spec.filters.map(canonicalizeFilter));
+  const { nights, calculations, where, breakdowns, orders, havings } = spec;
 
   return {
     v: spec.v,
@@ -91,11 +83,9 @@ export function canonicalize(spec: QuerySpec): QuerySpecInput {
               : { op: calculation.op, column: calculation.column },
           ),
         }),
-    ...(filters.length === 0 ? {} : { filters }),
-    // With a single filter, OR matches the same rows as AND, so OR is left out too.
-    ...(spec.filter_combination === FilterCombination.And || filters.length < 2
+    ...(where === undefined
       ? {}
-      : { filter_combination: spec.filter_combination }),
+      : { where: simplifyCondition(mapFilters(where, canonicalizeFilter)) }),
     ...(breakdowns.length === 0 ? {} : { breakdowns: [...breakdowns] }),
     ...(orders.length === 0
       ? {}

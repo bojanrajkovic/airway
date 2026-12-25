@@ -67,11 +67,11 @@ export const NewQuery: Story = {};
 export const RemovedClauses: Story = {
   args: {
     draft: querySpec({
-      v: 1,
+      v: 2,
       dataset: "events",
       nights: { last: 90 },
       calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
-      filters: [{ column: "duration", op: ">=", value: 10 }],
+      where: { column: "duration", op: ">=", value: 10 },
       breakdowns: ["type"],
     }),
   },
@@ -90,7 +90,7 @@ export const RemovedClauses: Story = {
 /** A switch from sessions to nights, which can't use the 15m step. */
 export const StepReset: Story = {
   args: {
-    draft: querySpec({ v: 1, dataset: "sessions", nights: { last: 7 }, granularity: "15m" }),
+    draft: querySpec({ v: 2, dataset: "sessions", nights: { last: 7 }, granularity: "15m" }),
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "sessions Dataset" }));
@@ -132,7 +132,7 @@ export const StepNights: Story = {
 /** The Step select open for sessions over 7 nights, where 30s is the shortest step. */
 export const StepSessions: Story = {
   args: {
-    draft: querySpec({ v: 1, dataset: "sessions", nights: { last: 7 }, granularity: "auto" }),
+    draft: querySpec({ v: 2, dataset: "sessions", nights: { last: 7 }, granularity: "auto" }),
   },
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByText("Auto picks 1h for 7 nights")).toBeVisible();
@@ -146,7 +146,7 @@ export const StepSessions: Story = {
 };
 
 const eventsQuery = (calculations: unknown[], breakdowns: string[] = []): QuerySpec =>
-  querySpec({ v: 1, dataset: "events", nights: { last: 90 }, calculations, breakdowns });
+  querySpec({ v: 2, dataset: "events", nights: { last: 90 }, calculations, breakdowns });
 
 /** A calculation's editor, with the Column list open on the one metric that P95 can use. */
 export const CalculationEditor: Story = {
@@ -230,7 +230,7 @@ export const DefaultRank: Story = {
 export const OrderEditor: Story = {
   args: {
     draft: querySpec({
-      v: 1,
+      v: 2,
       dataset: "events",
       nights: { last: 90 },
       calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
@@ -256,7 +256,7 @@ export const OrderEditor: Story = {
 export const EveryOrder: Story = {
   args: {
     draft: querySpec({
-      v: 1,
+      v: 2,
       dataset: "events",
       nights: { last: 90 },
       calculations: [{ op: "COUNT" }],
@@ -282,7 +282,7 @@ export const EveryOrder: Story = {
 /** A change from 7 to 30 nights, which a 30s step can't cover. */
 export const NightsStepReset: Story = {
   args: {
-    draft: querySpec({ v: 1, dataset: "samples", nights: { last: 7 }, granularity: "30s" }),
+    draft: querySpec({ v: 2, dataset: "samples", nights: { last: 7 }, granularity: "30s" }),
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("radio", { name: "Last 30 nights" }));
@@ -293,14 +293,16 @@ export const NightsStepReset: Story = {
 };
 
 const filtered = querySpec({
-  v: 1,
+  v: 2,
   dataset: "events",
   nights: { last: 30 },
-  filters: [
-    { column: "duration", op: ">=", value: 10 },
-    { column: "type", op: "in", value: ["obstructive_apnea", "hypopnea"] },
-    { column: "hour_of_night", op: "exists" },
-  ],
+  where: {
+    and: [
+      { column: "duration", op: ">=", value: 10 },
+      { column: "type", op: "in", value: ["obstructive_apnea", "hypopnea"] },
+      { column: "hour_of_night", op: "exists" },
+    ],
+  },
 });
 
 /** Opens the editor of a filter on a number column. The Value field's label has the column's unit. */
@@ -330,13 +332,15 @@ export const FilterValues: Story = {
 };
 
 const timed = querySpec({
-  v: 1,
+  v: 2,
   dataset: "events",
   nights: { last: 30 },
-  filters: [
-    { column: "outside_mask_on", op: "=", value: true },
-    { column: "ts", op: "<", value: "2026-12-02T02:00:00-05:00" },
-  ],
+  where: {
+    and: [
+      { column: "outside_mask_on", op: "=", value: true },
+      { column: "ts", op: "<", value: "2026-12-02T02:00:00-05:00" },
+    ],
+  },
 });
 
 /** Opens the editor of a filter on a yes/no column. The editor shows a switch. */
@@ -369,10 +373,10 @@ export const FilterTime: Story = {
 export const FilterNumbers: Story = {
   args: {
     draft: querySpec({
-      v: 1,
+      v: 2,
       dataset: "events",
       nights: { last: 30 },
-      filters: [{ column: "hour_of_night", op: "in", value: [2, 3, 4] }],
+      where: { column: "hour_of_night", op: "in", value: [2, 3, 4] },
     }),
   },
   play: async ({ canvas, userEvent }) => {
@@ -386,15 +390,16 @@ export const FilterNumbers: Story = {
 };
 
 const grouped = querySpec({
-  v: 1,
+  v: 2,
   dataset: "events",
   nights: { last: 90 },
   calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
-  filters: [
-    { column: "duration", op: ">=", value: 10 },
-    { column: "type", op: "=", value: "hypopnea" },
-  ],
-  filter_combination: "OR",
+  where: {
+    or: [
+      { column: "duration", op: ">=", value: 10 },
+      { column: "type", op: "=", value: "hypopnea" },
+    ],
+  },
   breakdowns: ["type"],
   havings: [
     { calculate_op: "COUNT", op: ">", value: 5 },
@@ -425,11 +430,11 @@ export const HavingEditor: Story = {
 
 /** A range of 14 nights leaves every preset unselected. */
 export const OtherNightCount: Story = {
-  args: { draft: querySpec({ v: 1, dataset: "nights", nights: { last: 14 } }) },
+  args: { draft: querySpec({ v: 2, dataset: "nights", nights: { last: 14 } }) },
 };
 
 const fixed = querySpec({
-  v: 1,
+  v: 2,
   dataset: "nights",
   nights: { from: "2026-10-01", to: "2026-12-02" },
 });
@@ -446,7 +451,7 @@ export const NightsOutsideImports: Story = {
 export const NightsCalendar: Story = {
   args: {
     draft: querySpec({
-      v: 1,
+      v: 2,
       dataset: "nights",
       nights: { from: "2026-11-09", to: "2026-11-22" },
     }),
@@ -462,7 +467,7 @@ export const NightsCalendar: Story = {
 };
 
 const longQuery = querySpec({
-  v: 1,
+  v: 2,
   dataset: "events",
   nights: { last: 90 },
   calculations: [

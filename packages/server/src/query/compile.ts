@@ -1,11 +1,11 @@
 // Compiles a builder query's spec to SQL.
 import pg from "pg";
 import type { ResultColumn } from "@airway/contract/api/query";
+import type { Condition } from "@airway/contract/query/condition";
 import {
   getCalculationKind,
   formatCalculationLabel,
   CalculationOp,
-  FilterCombination,
   granularityOf,
   SortOrder,
   type Calculation,
@@ -274,13 +274,29 @@ export function datasetOf(spec: QuerySpec): Dataset {
   return dataset;
 }
 
+/** Returns the SQL for a condition, with each group in parentheses. */
+function buildConditionSql(dataset: Dataset, condition: Condition, binder: Binder): string {
+  if ("and" in condition) {
+    return `(${condition.and.map((member) => buildConditionSql(dataset, member, binder)).join(" and ")})`;
+  }
+
+  return "or" in condition
+    ? `(${condition.or.map((member) => buildConditionSql(dataset, member, binder)).join(" or ")})`
+    : buildPredicate(dataset, condition, binder);
+}
+
 /** Returns the condition that keeps the rows in the night range that pass the spec's filters. */
 export function buildRowCondition({ dataset, spec, nights }: Query, binder: Binder): string {
   const range = `night between ${binder.bind(nights.from.toString(), "date")} and ${binder.bind(nights.to.toString(), "date")}`;
-  const joiner = spec.filter_combination === FilterCombination.And ? " and " : " or ";
-  const filters = spec.filters.map((filter) => buildPredicate(dataset, filter, binder));
 
-  return filters.length === 0 ? range : `${range} and (${filters.join(joiner)})`;
+  if (spec.where === undefined) {
+    return range;
+  }
+
+  // A lone filter becomes a group of one, so the condition always has parentheses.
+  const where = "column" in spec.where ? { and: [spec.where] } : spec.where;
+
+  return `${range} and ${buildConditionSql(dataset, where, binder)}`;
 }
 
 /**

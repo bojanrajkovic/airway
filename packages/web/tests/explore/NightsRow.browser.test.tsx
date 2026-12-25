@@ -9,7 +9,7 @@ import "../../src/styles/base.css";
 import { querySpec } from "../support/results.ts";
 
 const samples = (nights: unknown, granularity = "auto"): QuerySpec =>
-  querySpec({ v: 1, dataset: "samples", nights, granularity });
+  querySpec({ v: 2, dataset: "samples", nights, granularity });
 
 /** Renders the row with its draft in React state and shows the draft's nights as JSON. */
 function Harness({ start }: { start: QuerySpec }): React.JSX.Element {

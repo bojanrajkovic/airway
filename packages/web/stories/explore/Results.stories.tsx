@@ -63,7 +63,7 @@ export const SelectedBucket: Story = {
 };
 
 const countByType = querySpec({
-  v: 1,
+  v: 2,
   dataset: "events",
   nights: { from: "2026-09-04", to: "2026-12-02" },
   breakdowns: ["type"],
@@ -91,7 +91,7 @@ export const OneCalculationWithBreakdown: Story = {
 export const MoreThanTenGroups: Story = { args: { ...byHour, allGroups: [846] } };
 
 const noStep = querySpec({
-  v: 1,
+  v: 2,
   dataset: "events",
   nights: { from: "2026-09-04", to: "2026-12-02" },
   calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
@@ -123,7 +123,7 @@ export const Truncated: Story = {
 };
 
 const sessions = querySpec({
-  v: 1,
+  v: 2,
   dataset: "events",
   nights: { from: "2026-09-04", to: "2026-12-02" },
   breakdowns: ["night", "session"],

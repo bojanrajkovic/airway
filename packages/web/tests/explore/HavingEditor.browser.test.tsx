@@ -9,7 +9,7 @@ import "../../src/styles/base.css";
 import { querySpec } from "../support/results.ts";
 
 const spec = (dataset: string, calculations: unknown[], havings: unknown[] = []): QuerySpec =>
-  querySpec({ v: 1, dataset, nights: { last: 7 }, calculations, havings });
+  querySpec({ v: 2, dataset, nights: { last: 7 }, calculations, havings });
 
 /** Renders the editor for the first having, keeps the draft in React state, and prints its havings. */
 function Harness({ start }: { start: QuerySpec }): React.JSX.Element {

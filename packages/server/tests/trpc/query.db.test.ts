@@ -41,7 +41,7 @@ test(
       headers: { "content-type": "application/json" },
       body: JSON.stringify(
         transformer.serialize({
-          v: 1,
+          v: 2,
           dataset: "events",
           nights: { from: "2030-01-31", to: "2030-01-31" },
         }),

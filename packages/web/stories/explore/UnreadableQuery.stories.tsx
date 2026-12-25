@@ -14,8 +14,8 @@ type Story = StoryObj<typeof meta>;
 
 export const UnknownVersion: Story = {
   args: {
-    raw: '{"v":2,"dataset":"events","nights":{"last":90},"calculations":[{"op":"COUNT"},{"op":"P95","column":"duration"}],"filters":[{"column":"duration","op":">=","value":10}],"breakdowns":["type"],"granularity":"week"}',
-    issues: [{ path: "v", message: "Invalid input: expected 1" }],
+    raw: '{"v":3,"dataset":"events","nights":{"last":90},"calculations":[{"op":"COUNT"},{"op":"P95","column":"duration"}],"where":{"column":"duration","op":">=","value":10},"breakdowns":["type"],"granularity":"week"}',
+    issues: [{ path: "v", message: "Invalid input: expected 2" }],
   },
   play: async ({ canvas }) => {
     await expect(
@@ -27,7 +27,7 @@ export const UnknownVersion: Story = {
 
 export const NotJson: Story = {
   args: {
-    raw: '{"v":1,"dataset":"events","nights":{"last":',
+    raw: '{"v":2,"dataset":"events","nights":{"last":',
     issues: [{ path: "", message: "the query isn't JSON" }],
   },
   play: async ({ canvas }) => {

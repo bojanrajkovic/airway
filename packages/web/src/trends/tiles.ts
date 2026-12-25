@@ -1,11 +1,6 @@
 import type { NightRange } from "@airway/contract/api/summary";
 import { PercentileSignal } from "@airway/contract/derived/values";
-import {
-  CalculationOp,
-  DEFAULT_LIMIT,
-  FilterCombination,
-  type QuerySpec,
-} from "@airway/contract/query/spec";
+import { CalculationOp, DEFAULT_LIMIT, type QuerySpec } from "@airway/contract/query/spec";
 import { Granularity, type NightsMetric } from "@airway/contract/registry/define";
 import { nights } from "@airway/contract/registry/nights";
 
@@ -76,12 +71,10 @@ export const THERAPY_TILES: TherapyTile[] = [
  */
 export function buildTileSpec(column: string, range: NightRange): QuerySpec {
   return {
-    v: 1,
+    v: 2,
     dataset: "nights",
     nights: { from: range.from.toString(), to: range.to.toString() },
     calculations: [{ op: CalculationOp.Avg, column }],
-    filters: [],
-    filter_combination: FilterCombination.And,
     breakdowns: [],
     orders: [],
     havings: [],

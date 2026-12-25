@@ -1,12 +1,6 @@
 import type { AppStatus } from "@airway/contract/api/status";
-import { valuesOf } from "@airway/contract/enum";
-import {
-  CalculationOp,
-  FilterCombination,
-  LIMITS,
-  countNights,
-  type QuerySpec,
-} from "@airway/contract/query/spec";
+import { buildGroup, listFilters, type GroupWord } from "@airway/contract/query/condition";
+import { CalculationOp, LIMITS, countNights, type QuerySpec } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
 import type { Granularity } from "@airway/contract/registry/define";
 import { useEffect, useEffectEvent, useId, useState } from "react";
@@ -37,7 +31,7 @@ import {
 } from "./draft.ts";
 import {
   formatCalculationChip,
-  formatFilterLabel,
+  formatConditionLabel,
   formatHavingLabel,
   formatNightCount,
   formatOrderLabel,
@@ -48,6 +42,7 @@ import {
 } from "./labels.ts";
 import { NightsRow } from "./NightsRow.tsx";
 import { OrderEditor } from "./OrderEditor.tsx";
+import { removeMember, toOuterGroup } from "./where.ts";
 
 const WHOLE_NUMBER: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 
@@ -84,6 +79,8 @@ type BuilderProps = {
  * - While the query has two or more filters, the Filters row ends with a toggle. "Match all"
  *   combines the filters with AND, and "Match any" combines them with OR. When the reader adds a
  *   second filter, the toggle starts on "Match all".
+ * - The Filters row shows a nested group as one chip. The reader can remove the group but can't edit
+ *   it.
  * - The Having row appears while the query has breakdowns or a having.
  * - The Order row appears only while the query has breakdowns, and it ends with the Limit field. While
  *   the query has no orders, the row shows how the server ranks the groups, such as "Groups rank
@@ -125,6 +122,7 @@ export function Builder({
   const onlyCount =
     draft.calculations.length === 1 && draft.calculations[0]?.op === CalculationOp.Count;
   const rank = formatRank(draft);
+  const outer = toOuterGroup(draft.where);
   const [runRequests, setRunRequests] = useState(0);
   const run = useEffectEvent(onRun);
   const phone = useMediaQuery("(width < 640px)");
@@ -229,32 +227,38 @@ export function Builder({
               })}
         />
         <ClauseRow
-          chips={draft.filters.map((one) => formatFilterLabel(draft, one, zone))}
+          chips={outer.members.map((one) => formatConditionLabel(draft, one, zone))}
           label="Filters"
-          max={LIMITS.filters}
+          // A group of several filters is one chip, and the limit counts every filter.
+          max={outer.members.length + LIMITS.filters - listFilters(draft.where).length}
           noun="filter"
           onRemove={(index) => {
-            edit({ ...draft, filters: draft.filters.toSpliced(index, 1) });
+            edit(removeMember(draft, [index]));
           }}
-          renderEditor={(index) => <FilterEditor index={index} onChange={edit} spec={draft} />}
+          renderEditor={(index) => {
+            const member = outer.members[index];
+
+            // A group's popover has only the Remove button.
+            return member === undefined || "column" in member ? (
+              <FilterEditor onChange={edit} path={[index]} spec={draft} />
+            ) : null;
+          }}
         >
           {/* The combination applies only to two or more filters. */}
-          {draft.filters.length < 2 ? null : (
+          {outer.members.length < 2 ? null : (
             <ToggleButtonGroup
               aria-label="Filter combination"
               disallowEmptySelection
               onSelectionChange={(keys) => {
-                const next = valuesOf(FilterCombination).find((one) => keys.has(one));
+                const word: GroupWord = keys.has("or") ? "or" : "and";
 
-                if (next !== undefined) {
-                  edit({ ...draft, filter_combination: next });
-                }
+                edit({ ...draft, where: buildGroup({ ...outer, word }) });
               }}
-              selectedKeys={[draft.filter_combination]}
+              selectedKeys={[outer.word]}
               selectionMode="single"
             >
-              <ToggleButton id={FilterCombination.And}>Match all</ToggleButton>
-              <ToggleButton id={FilterCombination.Or}>Match any</ToggleButton>
+              <ToggleButton id="and">Match all</ToggleButton>
+              <ToggleButton id="or">Match any</ToggleButton>
             </ToggleButtonGroup>
           )}
         </ClauseRow>

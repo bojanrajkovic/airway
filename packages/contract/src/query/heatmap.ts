@@ -1,7 +1,7 @@
 import type { NightRange } from "../api/summary.ts";
 import { EventSource, EventType } from "../derived/values.ts";
 import { Comparison, Granularity, Membership } from "../registry/define.ts";
-import { CalculationOp, DEFAULT_LIMIT, FilterCombination, type QuerySpec } from "./spec.ts";
+import { CalculationOp, DEFAULT_LIMIT, type QuerySpec } from "./spec.ts";
 
 /** Lists the four event types that count toward the AHI. */
 export const AHI_EVENT_TYPES = [
@@ -24,17 +24,18 @@ export type HeatmapEvents = "all" | AhiEventType;
  */
 export function buildHeatmapSpec(events: HeatmapEvents, range: NightRange): QuerySpec {
   return {
-    v: 1,
+    v: 2,
     dataset: "events",
     nights: { from: range.from.toString(), to: range.to.toString() },
     calculations: [{ op: CalculationOp.Count }],
-    filters: [
-      { column: "source", op: Comparison.Equal, value: EventSource.Resmed },
-      events === "all"
-        ? { column: "type", op: Membership.In, value: [...AHI_EVENT_TYPES] }
-        : { column: "type", op: Comparison.Equal, value: events },
-    ],
-    filter_combination: FilterCombination.And,
+    where: {
+      and: [
+        { column: "source", op: Comparison.Equal, value: EventSource.Resmed },
+        events === "all"
+          ? { column: "type", op: Membership.In, value: [...AHI_EVENT_TYPES] }
+          : { column: "type", op: Comparison.Equal, value: events },
+      ],
+    },
     breakdowns: ["hour_of_night"],
     orders: [],
     havings: [],
