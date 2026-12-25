@@ -1,8 +1,16 @@
+import { toCanonicalJson } from "@airway/contract/query/canonical";
 import { listFilters } from "@airway/contract/query/condition";
 import type { QuerySpec, SpecParsed, SpecRejected } from "@airway/contract/query/spec";
 import { Comparison } from "@airway/contract/registry/define";
 import { describe, expect, it } from "vitest";
-import { removeMember, setFilter, type FilterFields } from "../../src/explore/where.ts";
+import {
+  flipWord,
+  layOutFilters,
+  moveFilter,
+  removeMember,
+  setFilter,
+  type FilterFields,
+} from "../../src/explore/where.ts";
 import { querySpec } from "../support/results.ts";
 
 const draft = (where?: unknown): QuerySpec =>
@@ -91,5 +99,141 @@ describe("removeMember", () => {
     },
   ])("$edit", ({ where, path, next }) => {
     expect(removeMember(draft(where), path).where).toStrictEqual(next);
+  });
+});
+
+describe("layOutFilters", () => {
+  it("returns the filters in reading order with the words and brackets around them", () => {
+    const { where } = draft({ and: [a, { or: [b, { and: [c, d] }] }] });
+
+    expect(layOutFilters(where)).toStrictEqual([
+      { filter: a, path: [0], join: null, opens: 0, closes: [] },
+      { filter: b, path: [1, 0], join: { word: "and", group: [], index: 0 }, opens: 1, closes: [] },
+      {
+        filter: c,
+        path: [1, 1, 0],
+        join: { word: "or", group: [1], index: 0 },
+        opens: 1,
+        closes: [],
+      },
+      {
+        filter: d,
+        path: [1, 1, 1],
+        join: { word: "and", group: [1, 1], index: 0 },
+        opens: 0,
+        closes: [[1, 1], [1]],
+      },
+    ]);
+  });
+
+  it("returns no filters for a query without a condition", () => {
+    expect(layOutFilters(undefined)).toStrictEqual([]);
+  });
+});
+
+describe("flipWord", () => {
+  it.each([
+    {
+      edit: "changes the word of a group of two",
+      where: { and: [a, b] },
+      join: { word: "and", group: [], index: 0 },
+      next: { or: [a, b] },
+    },
+    {
+      edit: "groups the two filters beside a word in a group of three",
+      where: { and: [a, b, c] },
+      join: { word: "and", group: [], index: 1 },
+      next: { and: [a, { or: [b, c] }] },
+    },
+    {
+      edit: "groups two filters inside a nested group",
+      where: { and: [a, { or: [b, c, d] }] },
+      join: { word: "or", group: [1], index: 0 },
+      next: { and: [a, { or: [{ and: [b, c] }, d] }] },
+    },
+  ] as const)("$edit", ({ where, join, next }) => {
+    expect(whereOf(flipWord(draft(where), join))).toStrictEqual(next);
+  });
+
+  it("matches the original rows after two flips of the same word", () => {
+    const start = draft({ and: [a, b, c] });
+    const flipped = draft(whereOf(flipWord(start, { word: "and", group: [], index: 1 })));
+    const back = draft(whereOf(flipWord(flipped, { word: "or", group: [1], index: 0 })));
+
+    expect(back.where).toStrictEqual({ and: [a, { and: [b, c] }] });
+    expect(toCanonicalJson(back)).toBe(toCanonicalJson(start));
+  });
+
+  it("rejects a flip that would nest a fourth level", () => {
+    const deep = draft({ and: [a, { or: [b, { and: [a, c, d] }] }] });
+
+    expect(flipWord(deep, { word: "and", group: [1, 1], index: 0 })).toMatchObject({
+      kind: "rejected",
+    });
+  });
+});
+
+describe("moveFilter", () => {
+  it.each([
+    {
+      edit: "swaps a filter with the filter after it",
+      where: { and: [a, b] },
+      path: [0],
+      step: 1,
+      next: { and: [b, a] },
+      to: { path: [1], position: 1 },
+    },
+    {
+      edit: "moves a filter later into a group, as its first member",
+      where: { and: [a, d, { or: [b, c] }] },
+      path: [1],
+      step: 1,
+      next: { and: [a, { or: [d, b, c] }] },
+      to: { path: [1, 0], position: 1 },
+    },
+    {
+      edit: "moves a filter earlier into a group, as its last member",
+      where: { and: [{ or: [b, c] }, d, a] },
+      path: [1],
+      step: -1,
+      next: { and: [{ or: [b, c, d] }, a] },
+      to: { path: [0, 2], position: 2 },
+    },
+    {
+      edit: "moves the first filter of a group out and places it before the group",
+      where: { and: [a, { or: [b, c, d] }] },
+      path: [1, 0],
+      step: -1,
+      next: { and: [a, b, { or: [c, d] }] },
+      to: { path: [1], position: 1 },
+    },
+    {
+      edit: "replaces a group with its remaining filter when the other one moves out",
+      where: { and: [a, { or: [b, c] }] },
+      path: [1, 1],
+      step: 1,
+      next: { and: [a, b, c] },
+      to: { path: [2], position: 2 },
+    },
+    {
+      edit: "makes the group the whole condition when the only filter beside it moves in",
+      where: { and: [a, { or: [b, c] }] },
+      path: [0],
+      step: 1,
+      next: { or: [a, b, c] },
+      to: { path: [0], position: 0 },
+    },
+  ] as const)("$edit", ({ where, path, step, next, to }) => {
+    const moved = moveFilter(draft(where), path, step);
+
+    expect(moved?.spec.where).toStrictEqual(next);
+    expect(moved).toMatchObject(to);
+  });
+
+  it.each([
+    { end: "first", path: [0], step: -1 },
+    { end: "last", path: [1], step: 1 },
+  ] as const)("returns undefined for the $end filter of the query", ({ path, step }) => {
+    expect(moveFilter(draft({ and: [a, b] }), path, step)).toBeUndefined();
   });
 });

@@ -407,11 +407,47 @@ const grouped = querySpec({
   ],
 });
 
-/** A query that combines two filters with OR, so the Filters row's toggle is on Match any. */
-export const MatchAny: Story = {
-  args: { draft: grouped },
+const nested = querySpec({
+  v: 2,
+  dataset: "events",
+  nights: { last: 90 },
+  where: {
+    and: [
+      { column: "source", op: "=", value: "resmed" },
+      {
+        or: [
+          { column: "type", op: "=", value: "hypopnea" },
+          {
+            and: [
+              { column: "type", op: "=", value: "obstructive_apnea" },
+              { column: "duration", op: ">=", value: 10 },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  breakdowns: ["type"],
+});
+
+/** Filters with three levels of groups, the most that a query can have. */
+export const FilterGroups: Story = {
+  args: { draft: nested },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("radio", { name: "Match any" })).toBeChecked();
+    await expect(canvas.getByRole("button", { name: "or, change to and" })).toBeEnabled();
+    await expect(
+      canvas.getAllByRole("button", { name: "Add filter inside these brackets" }),
+    ).toHaveLength(2);
+  },
+};
+
+/** The filter groups at a phone's width, where the row wraps and brackets stay beside their filter. */
+export const PhoneFilterGroups: Story = {
+  globals: { viewport: { value: "mobile2" } },
+  args: { draft: nested },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Edit" }));
+    await expect(canvas.getByRole("button", { name: "or, change to and" })).toBeVisible();
   },
 };
 

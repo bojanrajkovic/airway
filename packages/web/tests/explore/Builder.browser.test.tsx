@@ -336,40 +336,6 @@ it("shows the Having row for a query with a having and no breakdowns, until the 
   await expect.element(screen.getByRole("button", { name: "Add having" })).not.toBeInTheDocument();
 });
 
-const twoFilters = (word: "and" | "or"): QuerySpec =>
-  querySpec({
-    v: 2,
-    dataset: "events",
-    nights: { last: 30 },
-    where: {
-      [word]: [
-        { column: "duration", op: ">=", value: 10 },
-        { column: "type", op: "=", value: "hypopnea" },
-      ],
-    },
-  });
-
-it("selects Match any for a query that combines its filters with OR, and sets AND when the reader chooses Match all", async () => {
-  const screen = await render(<Harness start={twoFilters("or")} />);
-
-  await expect.element(screen.getByRole("radio", { name: "Match any" })).toBeChecked();
-
-  await screen.getByRole("radio", { name: "Match all" }).click();
-
-  await expect.element(screen.getByRole("radio", { name: "Match all" })).toBeChecked();
-  await expect.element(screen.getByRole("radio", { name: "Match any" })).not.toBeChecked();
-});
-
-it("hides the Match all and Match any toggle while the query has fewer than two filters", async () => {
-  const screen = await render(<Harness start={twoFilters("and")} />);
-
-  await expect.element(screen.getByRole("radio", { name: "Match all" })).toBeChecked();
-
-  await screen.getByRole("button", { name: "Remove type = Hypopnea" }).click();
-
-  await expect.element(screen.getByRole("radio", { name: "Match all" })).not.toBeInTheDocument();
-});
-
 it("removes the add button when every calculation and breakdown has an order", async () => {
   const screen = await render(<Harness start={events([{ op: "COUNT" }], ["type"])} />);
 

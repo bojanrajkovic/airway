@@ -1,3 +1,4 @@
+import { simplifyCondition } from "@airway/contract/query/condition";
 import { getLastNightKey } from "@airway/contract/api/last-night";
 import { toCanonicalJson } from "@airway/contract/query/canonical";
 import { toExploreUrl } from "@airway/contract/query/link";
@@ -66,6 +67,13 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
 
     if (longRun.status.kind === "running") {
       return;
+    }
+
+    // Removes repeated filters and the brackets that don't change which rows match. The canonical query
+    // in the URL omits them too. When they're the only edit, Run doesn't change the URL. This page
+    // then stays mounted, so the draft has to be updated here.
+    if (draft.where !== undefined) {
+      setDraft({ ...draft, where: simplifyCondition(draft.where) });
     }
 
     if (spec !== null && !edited && (pathname === "/explore" || tooLong)) {
