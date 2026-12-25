@@ -27,7 +27,21 @@ A range such as the last 30 nights ends at last night. The builder shows the ran
 
 The first order in a query ranks the groups, and each later order breaks ties. An order's popover has a Move earlier button at the top left and a Move later button at the top right. Each button swaps the order with the one next to it. While either button has focus, the Left and Right arrow keys move the order too. The arrow keys move the order only from these buttons, because the Sort by select and the Direction toggle also respond to Left and Right.
 
-The builder uses buttons instead of dragging because they work the same way with a mouse, touch, and the keyboard. React Aria's `TagGroup`, which renders the chips, also doesn't support drag and drop.
+The Filters row reads as a sentence, with brackets around each [group](query.md#filter-groups):
+
+```text
+type = Hypopnea  and  ( duration ≥ 10 s  or  hour_of_night < 4 )
+```
+
+Each word between two filters is a button that changes `and` to `or`, or `or` to `and`. In a group of two, the button changes the group's word. In a larger group, the button puts brackets around the two filters beside it and joins them with the other word. A word is disabled when the change would nest groups deeper than the query spec allows.
+
+A press can leave brackets that don't change which rows match, as in `A or (B or C)`. The draft keeps them, because they determine what the next press changes. Pressing the first `or` restores `A and (B or C)`. Without the brackets, the same press would produce `(A and B) or C`. Run removes these brackets and any repeated filters.
+
+Only filters beside each other can form a group, so a filter's popover has the same move buttons as an order's popover. A filter moves past the filter next to it, into the group next to it, or out of its own group.
+
+Each filter's chip has its own `TagGroup`, because Tab moves focus out of a `TagGroup`. If all the chips shared one, Tab would skip the words between them.
+
+The builder uses move buttons instead of dragging because they work the same way with a mouse, touch, and the keyboard. React Aria's `TagGroup`, which renders the chips, also doesn't support drag and drop.
 
 ## Results
 

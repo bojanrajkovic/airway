@@ -494,3 +494,39 @@ it("keeps the URL and shows the error beside Run when `query.run` fails for a dr
   await expect.element(screen.getByText("The database is down.", { exact: true })).toBeVisible();
   expect(router.state.location.href).toBe(before);
 });
+
+it("removes the brackets that don't change which rows match when the reader presses Run", async () => {
+  await page.viewport(1280, 800);
+  const at = querySpec({
+    ...spec,
+    where: { and: [1, 2, 3].map((value) => ({ column: "session", op: "=", value })) },
+  });
+  const { screen } = await openWithRouter(server(ok({ ...RUN, spec: at })), at);
+  const inside = screen.getByRole("button", { name: "Add filter inside these brackets" });
+
+  await screen.getByRole("button", { name: "and, change to or" }).nth(1).click();
+  await screen.getByRole("button", { name: "or, change to and" }).click();
+  await expect.element(inside).toBeVisible();
+
+  await screen.getByRole("button", { name: "Run", exact: true }).click();
+
+  await expect.element(inside).not.toBeInTheDocument();
+});
+
+it("closes a filter's popover on Shift+Enter, because Run can change the filter's place in the query", async () => {
+  await page.viewport(1280, 800);
+  const at = querySpec({
+    ...spec,
+    where: { and: [1, 2, 3].map((value) => ({ column: "session", op: "=", value })) },
+  });
+  const { screen } = await openWithRouter(server(ok({ ...RUN, spec: at })), at);
+
+  await screen.getByRole("button", { name: "and, change to or" }).nth(1).click();
+  await screen.getByRole("button", { name: "or, change to and" }).click();
+  await screen.getByRole("row", { name: "session = 3" }).click();
+  await expect.element(screen.getByRole("dialog", { name: "Edit session = 3" })).toBeVisible();
+  await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+
+  await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("row", { name: "session = 3" })).toHaveFocus();
+});

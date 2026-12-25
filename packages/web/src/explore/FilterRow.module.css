@@ -1,0 +1,37 @@
+.sentence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-4);
+  min-width: 0;
+}
+
+/* A bracket stays on the same line as the filter beside it. */
+.place {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.bracket {
+  font-size: var(--font-size-title);
+  line-height: 1;
+}
+
+/* A dotted underline shows that the word is a button. */
+.word :global(.button-base) {
+  min-width: var(--control-height);
+  padding: 0 var(--space-4);
+  font-weight: 700;
+  text-decoration: underline dotted;
+  text-underline-offset: var(--space-4);
+
+  &[data-disabled] {
+    text-decoration: none;
+  }
+}
+
+.inside :global(.button-base) {
+  min-width: var(--control-height);
+  padding: 0;
+}

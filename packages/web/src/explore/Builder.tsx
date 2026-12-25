@@ -1,5 +1,4 @@
 import type { AppStatus } from "@airway/contract/api/status";
-import { buildGroup, listFilters, type GroupWord } from "@airway/contract/query/condition";
 import { CalculationOp, LIMITS, countNights, type QuerySpec } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
 import type { Granularity } from "@airway/contract/registry/define";
@@ -9,13 +8,11 @@ import { useMediaQuery } from "../lib/useMediaQuery.ts";
 import { Button } from "../ui/aria/Button.tsx";
 import { NumberField } from "../ui/aria/NumberField.tsx";
 import { Select, SelectItem } from "../ui/aria/Select.tsx";
-import { ToggleButton } from "../ui/aria/ToggleButton.tsx";
-import { ToggleButtonGroup } from "../ui/aria/ToggleButtonGroup.tsx";
 import { BreakdownEditor } from "./BreakdownEditor.tsx";
 import styles from "./Builder.module.css";
 import { BuilderRow } from "./BuilderRow.tsx";
 import { CalculationEditor } from "./CalculationEditor.tsx";
-import { FilterEditor } from "./FilterEditor.tsx";
+import { FilterRow } from "./FilterRow.tsx";
 import { ClauseRow } from "./ClauseRow.tsx";
 import { HavingEditor } from "./HavingEditor.tsx";
 import {
@@ -31,7 +28,6 @@ import {
 } from "./draft.ts";
 import {
   formatCalculationChip,
-  formatConditionLabel,
   formatHavingLabel,
   formatNightCount,
   formatOrderLabel,
@@ -42,7 +38,6 @@ import {
 } from "./labels.ts";
 import { NightsRow } from "./NightsRow.tsx";
 import { OrderEditor } from "./OrderEditor.tsx";
-import { removeMember, toOuterGroup } from "./where.ts";
 
 const WHOLE_NUMBER: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 
@@ -73,14 +68,9 @@ type BuilderProps = {
  *
  * - After a dataset switch removes clauses or resets the step, a line under the Dataset row lists
  *   the changes until the next edit.
- * - The Calculations, Filters, Breakdowns, Having, and Order rows show a chip for each clause. A
- *   chip opens a `CalculationEditor`, a `FilterEditor`, a `BreakdownEditor`, a `HavingEditor`, or
- *   an `OrderEditor`.
- * - While the query has two or more filters, the Filters row ends with a toggle. "Match all"
- *   combines the filters with AND, and "Match any" combines them with OR. When the reader adds a
- *   second filter, the toggle starts on "Match all".
- * - The Filters row shows a nested group as one chip. The reader can remove the group but can't edit
- *   it.
+ * - The Calculations, Breakdowns, Having, and Order rows show a chip for each clause. A chip opens a
+ *   `CalculationEditor`, a `BreakdownEditor`, a `HavingEditor`, or an `OrderEditor`.
+ * - The Filters row is a `FilterRow`.
  * - The Having row appears while the query has breakdowns or a having.
  * - The Order row appears only while the query has breakdowns, and it ends with the Limit field. While
  *   the query has no orders, the row shows how the server ranks the groups, such as "Groups rank
@@ -122,7 +112,6 @@ export function Builder({
   const onlyCount =
     draft.calculations.length === 1 && draft.calculations[0]?.op === CalculationOp.Count;
   const rank = formatRank(draft);
-  const outer = toOuterGroup(draft.where);
   const [runRequests, setRunRequests] = useState(0);
   const run = useEffectEvent(onRun);
   const phone = useMediaQuery("(width < 640px)");
@@ -226,42 +215,7 @@ export function Builder({
                 },
               })}
         />
-        <ClauseRow
-          chips={outer.members.map((one) => formatConditionLabel(draft, one, zone))}
-          label="Filters"
-          // A group of several filters is one chip, and the limit counts every filter.
-          max={outer.members.length + LIMITS.filters - listFilters(draft.where).length}
-          noun="filter"
-          onRemove={(index) => {
-            edit(removeMember(draft, [index]));
-          }}
-          renderEditor={(index) => {
-            const member = outer.members[index];
-
-            // A group's popover has only the Remove button.
-            return member === undefined || "column" in member ? (
-              <FilterEditor onChange={edit} path={[index]} spec={draft} />
-            ) : null;
-          }}
-        >
-          {/* The combination applies only to two or more filters. */}
-          {outer.members.length < 2 ? null : (
-            <ToggleButtonGroup
-              aria-label="Filter combination"
-              disallowEmptySelection
-              onSelectionChange={(keys) => {
-                const word: GroupWord = keys.has("or") ? "or" : "and";
-
-                edit({ ...draft, where: buildGroup({ ...outer, word }) });
-              }}
-              selectedKeys={[outer.word]}
-              selectionMode="single"
-            >
-              <ToggleButton id="and">Match all</ToggleButton>
-              <ToggleButton id="or">Match any</ToggleButton>
-            </ToggleButtonGroup>
-          )}
-        </ClauseRow>
+        <FilterRow draft={draft} onChange={edit} runRequests={runRequests} />
         <ClauseRow
           chips={draft.breakdowns}
           label="Breakdowns"

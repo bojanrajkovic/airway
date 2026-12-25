@@ -49,6 +49,9 @@ type ClausePopoverOptions<Target> = {
  * - `setChip` stores the element of the chip at a position. When the element is null, `setChip`
  *   deletes the stored element.
  * - `openChip` opens the popover that edits a clause, and places it under the chip at a position.
+ * - `openNew` opens the popover for a new clause, under the button that adds it. The row's own add
+ *   button calls it with `newTarget`.
+ * - `close` closes the popover.
  * - `remove` closes the popover and removes a clause. It's undefined when the row has no `onRemove`.
  * - `addButton` is the add button, or null while the row hides it.
  * - `popover` is the popover with the clause's editor.
@@ -56,6 +59,8 @@ type ClausePopoverOptions<Target> = {
 type ClausePopover<Target> = {
   setChip: (position: number, element: HTMLElement | null) => void;
   openChip: (target: Target, position: number) => void;
+  openNew: (target: Target, button: Element) => void;
+  close: () => void;
   remove: ((target: Target) => void) | undefined;
   addButton: React.JSX.Element | null;
   popover: React.JSX.Element;
@@ -97,7 +102,7 @@ export function useClausePopover<Target>({
   // The chip or add button that the popover opens under. It's state instead of a ref, so `Popover`
   // receives a new `triggerRef` after a move. React Aria then watches the size of the new chip and
   // repositions the popover after the browser lays out the moved chips.
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [anchor, setAnchor] = useState<Element | null>(null);
   const tags = useRef(new Map<number, HTMLElement>());
   const add = useRef<HTMLSpanElement>(null);
   const full = chips.length >= max;
@@ -105,7 +110,7 @@ export function useClausePopover<Target>({
   const position = target === null ? undefined : findPosition(target.clause);
   const chip = position === undefined ? undefined : chips[position];
 
-  const open = (clause: Target, element: HTMLElement | null, isNew: boolean): void => {
+  const open = (clause: Target, element: Element | null, isNew: boolean): void => {
     setAnchor(element);
     setAdding(isNew);
     setMoved(false);
@@ -129,6 +134,26 @@ export function useClausePopover<Target>({
       ? requestAnimationFrame(() => tags.current.get(position)?.focus())
       : undefined,
   );
+
+  // When the row adds the clause, React can unmount the button that opened the popover. For example,
+  // the + button in a filter group is rendered again beside the group's new last chip. This effect
+  // then moves the popover under the new clause's chip, and `focusChip` focuses that chip when the
+  // popover closes. The effect waits a frame, because React Aria renders the new chip after the
+  // effect runs.
+  useEffect(() => {
+    if (!isOpen || position === undefined || anchor?.isConnected !== false) {
+      return undefined;
+    }
+
+    const frame = requestAnimationFrame(() => {
+      setAnchor(tags.current.get(position) ?? null);
+      setMoved(true);
+    });
+
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [anchor, isOpen, position]);
 
   // This effect runs only when the popover opens or closes, so an edit in another row leaves focus
   // where it is.
@@ -187,6 +212,10 @@ export function useClausePopover<Target>({
     openChip: (clause, at) => {
       open(clause, tags.current.get(at) ?? null, false);
     },
+    openNew: (clause, button) => {
+      open(clause, button, true);
+    },
+    close,
     remove,
     addButton: showAdd ? (
       <span className={styles.add} ref={add}>
