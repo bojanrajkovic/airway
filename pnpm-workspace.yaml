@@ -53,8 +53,8 @@ catalog:
   libpg-query: 18.3.0
   lucide-react: 1.94.0
   oxfmt: 0.83.0
-  oxlint: 1.98.0
-  oxlint-plugin-eslint: 1.98.0
+  oxlint: 1.99.0
+  oxlint-plugin-eslint: 1.99.0
   oxlint-tsgolint: 7.1.2000
   pg: 8.23.1
   pg-copy-streams: 7.0.0
