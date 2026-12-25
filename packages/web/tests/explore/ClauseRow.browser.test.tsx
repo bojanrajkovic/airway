@@ -108,15 +108,20 @@ it("disables the add button at the limit", async () => {
   await expect.element(add).toBeDisabled();
 });
 
-/** Renders a row of three order chips with an `onMove` that reorders them. */
-function MovingRow(): React.JSX.Element {
-  const [chips, setChips] = useState(["COUNT", "P95(duration)", "type"]);
+const ORDERS = ["COUNT", "P95(duration)", "type"];
+
+/** Renders a row of order chips. Moving or removing a chip updates React state. */
+function MovingRow({ start = ORDERS }: { start?: string[] }): React.JSX.Element {
+  const [chips, setChips] = useState(start);
 
   return row({
     chips,
     noun: "order",
     onMove: (from, to) => {
       setChips(chips.toSpliced(from, 1).toSpliced(to, 0, ...chips.slice(from, from + 1)));
+    },
+    onRemove: (index) => {
+      setChips(chips.toSpliced(index, 1));
     },
   });
 }
@@ -198,4 +203,33 @@ it("hides the move buttons when the row has one chip", async () => {
 
   await expect.element(screen.getByRole("dialog", { name: "Edit COUNT" })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Move later" })).not.toBeInTheDocument();
+});
+
+it("focuses the previous chip when the popover's Remove button removes the last chip", async () => {
+  const screen = await render(<MovingRow />);
+
+  await screen.getByRole("row", { name: "type" }).click();
+  await screen.getByRole("button", { name: "Remove order" }).click();
+
+  await expect.element(screen.getByRole("row", { name: "P95(duration)" })).toHaveFocus();
+});
+
+it("focuses the next chip when the popover's Remove button removes a chip that the reader just moved", async () => {
+  const screen = await render(<MovingRow />);
+
+  await screen.getByRole("row", { name: "COUNT" }).click();
+  await screen.getByRole("button", { name: "Move later" }).click();
+  await screen.getByRole("button", { name: "Remove order" }).click();
+
+  await expect.element(screen.getByRole("row", { name: "type" })).toHaveFocus();
+});
+
+it("focuses the add button when the popover's Remove button removes the only chip", async () => {
+  const screen = await render(<MovingRow start={["COUNT"]} />);
+
+  await screen.getByRole("row", { name: "COUNT" }).click();
+  await screen.getByRole("button", { name: "Remove order" }).click();
+
+  await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "Add order" })).toHaveFocus();
 });
