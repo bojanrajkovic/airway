@@ -249,7 +249,10 @@ export const OrderEditor: Story = {
   },
 };
 
-/** A query with an order on its calculation and on its breakdown. The Order row hides the add button. */
+/**
+ * A query with an order on its calculation and on its breakdown. The Order row hides the add button.
+ * In the second order's popover, Move earlier is enabled and Move later is disabled.
+ */
 export const EveryOrder: Story = {
   args: {
     draft: querySpec({
@@ -264,9 +267,15 @@ export const EveryOrder: Story = {
       ],
     }),
   },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByRole("row", { name: "type, ascending" })).toBeVisible();
+  play: async ({ canvas, userEvent }) => {
     await expect(canvas.queryByRole("button", { name: "Add order" })).toBeNull();
+    await userEvent.click(canvas.getByRole("row", { name: "type, ascending" }));
+    const earlier = await screen.findByRole("button", { name: "Move earlier" });
+    // The popover fades in, so the button becomes visible a moment after the popover opens.
+    await waitFor(async () => {
+      await expect(earlier).toBeVisible();
+    });
+    await expect(screen.getByRole("button", { name: "Move later" })).toBeDisabled();
   },
 };
 

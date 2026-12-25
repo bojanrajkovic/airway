@@ -87,7 +87,8 @@ type BuilderProps = {
  * - The Having row appears while the query has breakdowns or a having.
  * - The Order row appears only while the query has breakdowns, and it ends with the Limit field. While
  *   the query has no orders, the row shows how the server ranks the groups, such as "Groups rank
- *   by COUNT, descending".
+ *   by COUNT, descending". While the query has two or
+ *   more orders, each order's popover has Move earlier and Move later buttons.
  * - Havings, orders, and the limit act on groups. A query without breakdowns has one group, so it
  *   doesn't need the Having and Order rows.
  * - The Nights row is a `NightsRow`. After a change of range replaces the step with Auto, a line
@@ -299,6 +300,14 @@ export function Builder({
             label="Order"
             max={LIMITS.calculations + LIMITS.breakdowns}
             noun="order"
+            onMove={(from, to) => {
+              edit({
+                ...draft,
+                orders: draft.orders
+                  .toSpliced(from, 1)
+                  .toSpliced(to, 0, ...draft.orders.slice(from, from + 1)),
+              });
+            }}
             onRemove={(index) => {
               edit({ ...draft, orders: draft.orders.toSpliced(index, 1) });
             }}

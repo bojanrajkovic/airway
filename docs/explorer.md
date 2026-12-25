@@ -25,6 +25,10 @@ A draft's link can be longer than the [4,000-character cap](#links). For such a 
 
 A range such as the last 30 nights ends at last night. The builder shows the range's dates, and the server computes them again when the query runs. Both get last night from the contract's `getLastNightKey`, so they agree.
 
+The first order in a query ranks the groups, and each later order breaks ties. An order's popover has a Move earlier button at the top left and a Move later button at the top right. Each button swaps the order with the one next to it. While either button has focus, the Left and Right arrow keys move the order too. The arrow keys move the order only from these buttons, because the Sort by select and the Direction toggle also respond to Left and Right.
+
+The builder uses buttons instead of dragging because they work the same way with a mouse, touch, and the keyboard. React Aria's `TagGroup`, which renders the chips, also doesn't support drag and drop.
+
 ## Results
 
 ### Running the query

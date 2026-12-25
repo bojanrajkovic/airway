@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { ClauseRow, type ClauseRowProps } from "../../src/explore/ClauseRow.tsx";
 import "../../src/styles/base.css";
@@ -106,4 +106,96 @@ it("disables the add button at the limit", async () => {
   const add = screen.getByRole("button", { name: "Add calculation" });
 
   await expect.element(add).toBeDisabled();
+});
+
+/** Renders a row of three order chips with an `onMove` that reorders them. */
+function MovingRow(): React.JSX.Element {
+  const [chips, setChips] = useState(["COUNT", "P95(duration)", "type"]);
+
+  return row({
+    chips,
+    noun: "order",
+    onMove: (from, to) => {
+      setChips(chips.toSpliced(from, 1).toSpliced(to, 0, ...chips.slice(from, from + 1)));
+    },
+  });
+}
+
+it("keeps the popover open on a chip that the keyboard moves to the end, and focuses the chip when the popover closes", async () => {
+  const screen = await render(<MovingRow />);
+
+  await userEvent.tab();
+  await userEvent.keyboard("{Enter}");
+  const later = screen.getByRole("button", { name: "Move later" });
+  const earlier = screen.getByRole("button", { name: "Move earlier" });
+
+  await expect.element(earlier).toBeDisabled();
+  await userEvent.tab();
+  await expect.element(later).toHaveFocus();
+
+  await userEvent.keyboard("{Enter}");
+  await expect.element(screen.getByText("Fields for 1")).toBeVisible();
+  await expect.element(later).toHaveFocus();
+
+  await userEvent.keyboard("{Enter}");
+  await expect.element(screen.getByText("Fields for 2")).toBeVisible();
+  await expect.element(screen.getByRole("dialog", { name: "Edit COUNT" })).toBeVisible();
+  await expect.element(later).toBeDisabled();
+  await expect.element(earlier).toHaveFocus();
+
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByRole("row", { name: "COUNT" })).toHaveFocus();
+});
+
+it("moves a chip with the Left and Right arrow keys while a move button has focus", async () => {
+  const screen = await render(<MovingRow />);
+  const later = screen.getByRole("button", { name: "Move later" });
+  const earlier = screen.getByRole("button", { name: "Move earlier" });
+
+  await userEvent.tab();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(earlier).toBeDisabled();
+  await userEvent.tab();
+  await expect.element(later).toHaveFocus();
+
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.element(screen.getByText("Fields for 1")).toBeVisible();
+
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.element(screen.getByText("Fields for 2")).toBeVisible();
+  await expect.element(earlier).toHaveFocus();
+
+  // The chip is already last, so pressing Right again doesn't move it.
+  await userEvent.keyboard("{ArrowRight}{ArrowLeft}");
+  await expect.element(screen.getByText("Fields for 1")).toBeVisible();
+  await expect.element(screen.getByRole("dialog", { name: "Edit COUNT" })).toBeVisible();
+});
+
+it("keeps the popover under a chip that moves past a wider chip", async () => {
+  // Below 640 px, the popover is as wide as the page.
+  await page.viewport(1280, 800);
+  const screen = await render(<MovingRow />);
+  const getLeft = (element: Element | null): number =>
+    Math.round(element?.getBoundingClientRect().left ?? Number.NaN);
+
+  await screen.getByRole("row", { name: "COUNT" }).click();
+  await screen.getByRole("button", { name: "Move later" }).click();
+  await screen.getByRole("button", { name: "Move later" }).click();
+
+  // While the popover is open, the chips are hidden from role locators.
+  const chip = [...document.querySelectorAll(".react-aria-Tag")].at(-1) ?? null;
+
+  expect(chip?.textContent).toBe("COUNT");
+  await expect
+    .poll(() => getLeft(document.querySelector(".react-aria-Popover")))
+    .toBe(getLeft(chip));
+});
+
+it("hides the move buttons when the row has one chip", async () => {
+  const screen = await render(row({ chips: ["COUNT"], onMove: () => undefined }));
+
+  await screen.getByRole("row", { name: "COUNT" }).click();
+
+  await expect.element(screen.getByRole("dialog", { name: "Edit COUNT" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Move later" })).not.toBeInTheDocument();
 });

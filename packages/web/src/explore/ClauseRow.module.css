@@ -15,6 +15,12 @@
   width: 100%;
 }
 
+.move {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
 .footer {
   display: flex;
   justify-content: space-between;
