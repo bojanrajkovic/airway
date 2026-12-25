@@ -42,15 +42,6 @@ it("opens a chip's editor on Enter, and the popover's Remove button removes the 
   await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
 });
 
-it("moves focus to the add button when Delete removes the only chip", async () => {
-  const screen = await render(row({ chips: ["COUNT"], onRemove: () => undefined }));
-
-  await userEvent.tab();
-  await userEvent.keyboard("{Delete}");
-
-  await expect.element(screen.getByRole("button", { name: "Add calculation" })).toHaveFocus();
-});
-
 it("opens the editor for a new clause from the add button", async () => {
   const screen = await render(row());
 
@@ -231,5 +222,14 @@ it("focuses the add button when the popover's Remove button removes the only chi
   await screen.getByRole("button", { name: "Remove order" }).click();
 
   await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "Add order" })).toHaveFocus();
+});
+
+it("moves focus to the add button when Delete removes the only chip", async () => {
+  const screen = await render(<MovingRow start={["COUNT"]} />);
+
+  await userEvent.tab();
+  await userEvent.keyboard("{Delete}");
+
   await expect.element(screen.getByRole("button", { name: "Add order" })).toHaveFocus();
 });
