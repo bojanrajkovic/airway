@@ -336,6 +336,31 @@ it("shows the Having row for a query with a having and no breakdowns, until the 
   await expect.element(screen.getByRole("button", { name: "Add having" })).not.toBeInTheDocument();
 });
 
+it.each(["the chip", "the popover"])(
+  "moves focus to Add breakdown when the reader uses %s to remove the only having from a query without breakdowns",
+  async (from) => {
+    const screen = await render(
+      <Harness
+        start={querySpec({
+          v: 2,
+          dataset: "events",
+          nights: { last: 30 },
+          havings: [{ calculate_op: "COUNT", op: ">", value: 5 }],
+        })}
+      />,
+    );
+
+    if (from === "the chip") {
+      await screen.getByRole("button", { name: "Remove COUNT > 5" }).click();
+    } else {
+      await screen.getByRole("row", { name: "COUNT > 5" }).click();
+      await screen.getByRole("button", { name: "Remove having" }).click();
+    }
+
+    await expect.element(screen.getByRole("button", { name: "Add breakdown" })).toHaveFocus();
+  },
+);
+
 it("removes the add button when every calculation and breakdown has an order", async () => {
   const screen = await render(<Harness start={events([{ op: "COUNT" }], ["type"])} />);
 

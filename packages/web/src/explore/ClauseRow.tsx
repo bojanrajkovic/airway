@@ -19,6 +19,7 @@ import { useClausePopover } from "./useClausePopover.tsx";
  *   `index` of `chips.length` is a new clause. After the editor adds that clause, `index` is the
  *   new chip's index, so the popover stays open on the new chip.
  * - `children` is the content after the add button, such as the Order row's Limit field.
+ * - `ref` receives the row's element.
  */
 export type ClauseRowProps = {
   label: string;
@@ -30,6 +31,7 @@ export type ClauseRowProps = {
   onMove?: (from: number, to: number) => void;
   renderEditor: (index: number, close: () => void) => React.ReactNode;
   children?: React.ReactNode;
+  ref?: React.Ref<HTMLDivElement>;
 };
 
 /**
@@ -52,6 +54,7 @@ export function ClauseRow({
   onMove,
   renderEditor,
   children,
+  ref,
 }: ClauseRowProps): React.JSX.Element {
   const { setChip, openChip, remove, addButton, popover } = useClausePopover<number>({
     noun,
@@ -81,7 +84,7 @@ export function ClauseRow({
   });
 
   return (
-    <BuilderRow label={label}>
+    <BuilderRow label={label} ref={ref}>
       {(labelId) => (
         <>
           {chips.length === 0 ? null : (
