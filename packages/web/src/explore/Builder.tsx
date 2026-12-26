@@ -2,7 +2,7 @@ import type { AppStatus } from "@airway/contract/api/status";
 import { CalculationOp, LIMITS, countNights, type QuerySpec } from "@airway/contract/query/spec";
 import { DATASETS } from "@airway/contract/registry/datasets";
 import type { Granularity } from "@airway/contract/registry/define";
-import { useEffect, useEffectEvent, useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { useMediaQuery } from "../lib/useMediaQuery.ts";
 import { Button } from "../ui/aria/Button.tsx";
@@ -113,6 +113,7 @@ export function Builder({
     draft.calculations.length === 1 && draft.calculations[0]?.op === CalculationOp.Count;
   const rank = formatRank(draft);
   const [runRequests, setRunRequests] = useState(0);
+  const breakdownsRow = useRef<HTMLDivElement>(null);
   const run = useEffectEvent(onRun);
   const phone = useMediaQuery("(width < 640px)");
   // The rows stay shown below 640 px when the builder first rendered at 640 px or wider, so an open
@@ -221,6 +222,7 @@ export function Builder({
           label="Breakdowns"
           max={LIMITS.breakdowns}
           noun="breakdown"
+          ref={breakdownsRow}
           onRemove={(index) => {
             edit(removeBreakdown(draft, index));
           }}
@@ -245,6 +247,15 @@ export function Builder({
             noun="having"
             onRemove={(index) => {
               edit({ ...draft, havings: draft.havings.toSpliced(index, 1) });
+
+              // Without breakdowns, removing the last having hides this row, so focus would fall back
+              // to the page. The callback focuses the Breakdowns row's only button, Add breakdown.
+              // The callback runs in the next frame, after the popover closes.
+              if (draft.breakdowns.length === 0 && draft.havings.length === 1) {
+                requestAnimationFrame(() =>
+                  breakdownsRow.current?.querySelector("button")?.focus(),
+                );
+              }
             }}
             renderEditor={(index) => <HavingEditor index={index} onChange={edit} spec={draft} />}
           />
