@@ -37,7 +37,7 @@ Each word between two filters is a button that changes `and` to `or`, or `or` to
 
 A press can leave brackets that don't change which rows match, as in `A or (B or C)`. The draft keeps them, because they determine what the next press changes. Pressing the first `or` restores `A and (B or C)`. Without the brackets, the same press would produce `(A and B) or C`. Run removes these brackets and any repeated filters.
 
-Only filters beside each other can form a group, so a filter's popover has the same move buttons as an order's popover. A filter moves past the filter next to it, into the group next to it, or out of its own group.
+Only filters beside each other can form a group, so a filter's popover has the same move buttons as an order's popover. A filter moves past the filter next to it, into the group next to it, or out of its own group. In `A and (B or C)`, the Move later button on A is disabled. Moving A into the brackets would change the query to `A or B or C`, and the opposite move couldn't restore the brackets.
 
 Each filter's chip has its own `TagGroup`, because Tab moves focus out of a `TagGroup`. If all the chips shared one, Tab would skip the words between them.
 
