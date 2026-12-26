@@ -215,14 +215,6 @@ describe("moveFilter", () => {
       next: { and: [a, b, c] },
       to: { path: [2], position: 2 },
     },
-    {
-      edit: "makes the group the whole condition when the only filter beside it moves in",
-      where: { and: [a, { or: [b, c] }] },
-      path: [0],
-      step: 1,
-      next: { or: [a, b, c] },
-      to: { path: [0], position: 0 },
-    },
   ] as const)("$edit", ({ where, path, step, next, to }) => {
     const moved = moveFilter(draft(where), path, step);
 
@@ -236,4 +228,20 @@ describe("moveFilter", () => {
   ] as const)("returns undefined for the $end filter of the query", ({ path, step }) => {
     expect(moveFilter(draft({ and: [a, b] }), path, step)).toBeUndefined();
   });
+
+  it.each([
+    { group: "the outer group", where: { and: [a, { or: [b, c] }] }, path: [0], step: 1 },
+    { group: "the outer group", where: { and: [{ or: [b, c] }, a] }, path: [1], step: -1 },
+    {
+      group: "a nested group",
+      where: { and: [a, { or: [b, { and: [c, d] }] }] },
+      path: [1, 0],
+      step: 1,
+    },
+  ] as const)(
+    "returns undefined for a move of $step when the filter and the group beside it are the only members of $group",
+    ({ where, path, step }) => {
+      expect(moveFilter(draft(where), path, step)).toBeUndefined();
+    },
+  );
 });

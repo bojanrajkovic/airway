@@ -212,8 +212,12 @@ type MovedFilter = { spec: QuerySpec; path: ConditionPath; position: number };
 /**
  * Moves the filter at `path` one step earlier (-1) or later (1). The filter steps past a filter
  * beside it, into a group beside it, or out of its own group. A group left with one member becomes
- * that member. Returns undefined when the filter is already first (for -1) or last (for 1) in the
- * query.
+ * that member.
+ *
+ * Returns undefined when the filter is already first (for -1) or last (for 1) in the query. Also
+ * returns undefined when the filter and the group beside it are the only members of their group. Moving
+ * the filter into that group would remove the group's brackets, and the opposite move couldn't
+ * restore them.
  */
 export function moveFilter(
   spec: QuerySpec,
@@ -236,6 +240,11 @@ export function moveFilter(
 
   if (beside !== undefined) {
     const inner = readGroup(beside);
+
+    if (inner !== undefined && toOuterGroup(findMember(spec.where, parent)).members.length === 2) {
+      return undefined;
+    }
+
     // Moving earlier puts the filter last in the group before it. Moving later puts it first in the
     // group after it.
     const replacement =
