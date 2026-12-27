@@ -83,10 +83,10 @@ type HeatmapGrid = {
 
 /**
  * Builds the heatmap's grid from the result of the `buildHeatmapSpec` query and the nights that
- * airway imported. The result leaves out nights with no events, so an imported night that's missing
- * from the result has a count of 0 in every hour. A night that wasn't imported has no cells, and
- * the chart leaves its row blank. The columns run from 21:00 to 08:00 and widen to include every
- * hour that has events.
+ * have detail files. The result leaves out nights with no events, so a night that has detail files
+ * but isn't in the result has a count of 0 in every hour. A night without detail files has no
+ * cells, and the chart leaves its row blank. The columns run from 21:00 to 08:00 and widen to
+ * include every hour that has events.
  */
 export function buildHeatmapCells(
   result: QueryResult,
@@ -153,12 +153,12 @@ export function buildHeatmapCells(
 
 /**
  * Returns the sentence that screen readers read for the heatmap, such as "All AHI events per hour
- * of night, one row per night, Sep 7 to Dec 1. The peak hour is 03:00. Nights with no data are
- * blank." The sentence includes the events, the range, and the peak hour.
+ * of night, one row per night, Sep 7 to Dec 1. The peak hour is 03:00. Nights without detail
+ * files are blank." The sentence includes the events, the range, and the peak hour.
  */
 export function describeHeatmap(label: string, { range, peak }: HeatmapGrid): string {
   const nights = `${formatShortNightLabel(range.from)} to ${formatShortNightLabel(range.to)}`;
   const peakText = peak === null ? "No events." : `The peak hour is ${formatHourLabel(peak)}.`;
 
-  return `${label} per hour of night, one row per night, ${nights}. ${peakText} Nights with no data are blank.`;
+  return `${label} per hour of night, one row per night, ${nights}. ${peakText} Nights without detail files are blank.`;
 }

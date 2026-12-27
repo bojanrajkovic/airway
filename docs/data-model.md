@@ -75,6 +75,7 @@ erDiagram
 
 These columns need care in SQL:
 
+- **`nights.has_details`** is false when airway has the machine's daily summary for the night but not its detail files. For those nights, `sessions`, `segments`, `events`, `samples`, and `breaths` have no rows, and the event counts, `ahi_check`, `possibly_corrupted`, and `arrived_at` are null. [Nights without detail files](ingest.md#nights-without-detail-files) explains when ingest writes these rows.
 - **`events.ts`** is the event's start. When the machine doesn't time an event, `duration` is null and `ts` is the event's end.
 - **`events.session`** is null when the night has no sessions.
 - **`files.night`** is null for STR.edf, Identification.tgt, and Identification.crc.
@@ -85,7 +86,7 @@ These columns need care in SQL:
 
 | Table | One row per |
 |---|---|
-| `nights` | Night with a folder on the card |
+| `nights` | Night that has imported detail files or usage in STR.edf |
 | `sessions` | Mask-on period |
 | `segments` | BRP file with data |
 | `events` | Event that the machine scored |
@@ -104,7 +105,11 @@ Deleting a `nights` row deletes that night's rows from `files`, `sessions`, `seg
 
 A sample or breath references its segment together with the segment's session, so its `session` can't disagree with the segment's.
 
-`settings_changes`, `daily_usage`, and `period_percentiles` don't reference `nights`, because they cover days and periods that have no `nights` row.
+`settings_changes`, `daily_usage`, and `period_percentiles` don't reference `nights`, because their rows can cover days or periods that have no `nights` row:
+
+- `daily_usage` includes unused days.
+- `settings_changes` includes days with settings and no usage.
+- `period_percentiles` has a row per week or month.
 
 ### Values
 

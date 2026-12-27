@@ -165,5 +165,10 @@ export const nights: Omit<Dataset, "columns"> & {
       "True when one of the night's files doesn't match its checksum, has a bad record, or is incomplete.",
     ),
     time("arrived_at", "timestamp", "When the night's files finished arriving."),
+    dimension(
+      "has_details",
+      "boolean",
+      "True when the night's detail files were imported. False when the night has only the machine's daily summary.",
+    ),
   ],
 };

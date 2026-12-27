@@ -28,13 +28,21 @@ export type SettingsChangeRow = {
   new_value: number | null;
 };
 
-/** `signals` contains the machine's STR.edf columns. airway computes the other columns. */
-export type NightRow = {
+/**
+ * Lists the columns that `DetailedNightRow` and `SummaryNightRow` share. `signals` contains the
+ * machine's STR.edf columns. airway computes the other columns.
+ */
+type NightBase = {
   night: Temporal.PlainDate;
   signals: SignalValues;
-  sessions: number;
   expected_sessions: number;
   session_count_approximate: boolean;
+  rule_set: RuleSet;
+};
+
+/** Describes a night whose detail files were imported. */
+export type DetailedNightRow = NightBase & {
+  sessions: number;
   longest_stretch: number;
   obstructive_apneas: number;
   central_apneas: number;
@@ -43,10 +51,20 @@ export type NightRow = {
   arousals: number;
   events_outside_mask_on: number;
   ahi_check: AhiOutcome;
-  rule_set: RuleSet;
   possibly_corrupted: boolean;
   arrived_at: Temporal.Instant;
 };
+
+/**
+ * Describes a night that has only the machine's daily summary from STR.edf. `sessions` and
+ * `longest_stretch` are null when STR.edf doesn't list every mask-on period.
+ */
+export type SummaryNightRow = NightBase & {
+  sessions: number | null;
+  longest_stretch: number | null;
+} & Record<Exclude<keyof DetailedNightRow, keyof NightBase | "sessions" | "longest_stretch">, null>;
+
+export type NightRow = DetailedNightRow | SummaryNightRow;
 
 export type FileRow = {
   path: string;

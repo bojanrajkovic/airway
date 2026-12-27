@@ -16,10 +16,13 @@ test("the Last night card shows the figures of the night that arrived", async ({
 test("a night-step range shows six tiles, and the AHI tile says the latest night has no data", async ({
   page,
 }) => {
-  // The folderless-day case has no segments, so the folder has no files for its night.
-  const folderless = nights.find((night) => night.segments.length === 0)?.night;
-  expect(folderless).toBeDefined();
-  await page.goto(`/trends/night/${String(options.start)}/${String(folderless)}`);
+  // The unused-days case skips some days, and STR.edf records those days as unused.
+  const used = new Set(nights.map(({ night }) => night.toString()));
+  const unused = nights
+    .map(({ night }) => night.add({ days: 1 }))
+    .find((day) => !used.has(day.toString()));
+  expect(unused).toBeDefined();
+  await page.goto(`/trends/night/${String(options.start)}/${String(unused)}`);
 
   const tiles = page.getByRole("link", { name: /by night/v });
   await expect(tiles).toHaveCount(6);

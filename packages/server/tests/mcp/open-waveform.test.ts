@@ -78,13 +78,13 @@ describe("open_waveform", () => {
     expect(opened).toEqual([]);
   });
 
-  it("returns not_found for a night with no data", async () => {
+  it("returns not_found for a night with no detail files", async () => {
     const client = await clientWith([], { kind: "not_found" });
 
     const { text, isError } = await call(client, "open_waveform", ARGS);
 
     expect(isError).toBe(true);
-    expect(text).toContain("airway has no data for the night 2030-01-12");
+    expect(text).toContain("airway has no detail files for the night 2030-01-12");
   });
 
   it("returns the times that the night's recordings cover when the stretch has no recording", async () => {

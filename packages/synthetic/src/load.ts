@@ -106,6 +106,8 @@ async function copy(client: pg.Client, { schema, table, rows }: Target): Promise
     return;
   }
 
+  // Reads the columns from the first row, because all of a table's rows have the same columns in
+  // the same order.
   const columns = listCells(first).map(([column]) => column);
   const places = columns.map((column) => DECIMALS.get(`${table}.${column}`));
   // Rows go out in batches, because a stream chunk per row costs more than the row itself.

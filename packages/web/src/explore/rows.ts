@@ -57,12 +57,18 @@ const NOON = Temporal.PlainTime.from("12:00");
 
 /**
  * Returns the waveform viewer's link for a row. The link covers 5 minutes centered on the row's
- * `ts`. When `ts` is null, it covers the night from noon to noon in `zone`.
+ * `ts`. When `ts` is null, it covers the night from noon to noon in `zone`. Returns undefined for a
+ * `nights` row without details, because the viewer needs the night's detail files.
  */
 export function buildRowLink(
-  { night, ts }: Pick<BucketRows["rows"][number], "night" | "ts">,
+  { night, ts, values }: BucketRows["rows"][number],
+  columns: readonly ResultColumn[],
   zone: string,
-): string {
+): string | undefined {
+  if (values[columns.findIndex(({ key }) => key === "has_details")] === false) {
+    return undefined;
+  }
+
   const toNoon = (date: Temporal.PlainDate): Temporal.Instant =>
     date.toZonedDateTime({ timeZone: zone, plainTime: NOON }).toInstant();
 

@@ -24,8 +24,9 @@ type RowsProps = {
 
 /**
  * Renders the rows behind a selected group, or behind one bucket of it, under a heading with the
- * bucket, the group, and the row count. Each row opens the waveform viewer around its time. The
- * table lists the first 20 rows, and a button shows the rest.
+ * bucket, the group, and the row count. Each row links to the waveform viewer around the row's
+ * time, except the row of a night without detail files. The table lists the first 20 rows, and a
+ * button shows the rest.
  */
 export function Rows({ spec, result, selection, rows }: RowsProps): React.JSX.Element {
   const zone = useHomeZone();
@@ -61,21 +62,27 @@ export function Rows({ spec, result, selection, rows }: RowsProps): React.JSX.El
           columns={columns.map(({ column }) => column)}
           footer={null}
           id={id}
-          rows={shown.map((row, index) => ({
-            id: String(index),
-            cells: columns.map(({ column, at }) => {
-              const value = row.values[at] ?? null;
+          rows={shown.map((row, index) => {
+            const href = buildRowLink(row, rows.columns, zone);
 
-              // The Night column has the date, so the Time column shows the time alone.
-              if (column.key === "ts" && value instanceof Temporal.Instant) {
-                return formatSeconds(value, zone, false);
-              }
+            return {
+              id: String(index),
+              cells: columns.map(({ column, at }) => {
+                const value = row.values[at] ?? null;
 
-              return typeof value === "string" ? formatBreakdownLabel(value, column, zone) : value;
-            }),
-            lead: null,
-            href: buildRowLink(row, zone),
-          }))}
+                // The Night column has the date, so the Time column shows the time alone.
+                if (column.key === "ts" && value instanceof Temporal.Instant) {
+                  return formatSeconds(value, zone, false);
+                }
+
+                return typeof value === "string"
+                  ? formatBreakdownLabel(value, column, zone)
+                  : value;
+              }),
+              lead: null,
+              ...(href === undefined ? {} : { href }),
+            };
+          })}
         />
       )}
       {showAll || count <= FIRST_ROWS ? null : (

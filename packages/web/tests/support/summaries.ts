@@ -29,8 +29,8 @@ const earlier = (a: Temporal.PlainDate, b: Temporal.PlainDate): Temporal.PlainDa
 /**
  * Returns a synthetic `RangeSummary` with a bucket for every step in `range`, in the shape that
  * `summary.range` returns. `rangeSummary` calls `fill` with each bucket's start date and index, and
- * `fill` returns that bucket's values. When `fill` returns null, the bucket's `usedNights` and
- * `summarizedNights` are 0.
+ * `fill` returns that bucket's values. When `fill` returns null, the bucket's `usedNights`,
+ * `summarizedNights`, and `detailedNights` are 0.
  */
 export function rangeSummary(
   range: SummaryRange,
@@ -54,6 +54,7 @@ export function rangeSummary(
       nights,
       usedNights: filled === null ? 0 : nights,
       summarizedNights: filled === null ? 0 : nights,
+      detailedNights: filled === null ? 0 : nights,
       values: filled?.values ?? {},
       samplePercentiles: filled?.samplePercentiles ?? null,
     });

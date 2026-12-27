@@ -113,7 +113,7 @@ test("writes the rows that synthesize expects for each night", async ({ database
       await writeNight(client, "derived", night);
     }
 
-    expect(sorted(await tableRows(client, "nights", ["arrived_at"]))).toEqual(
+    expect(sorted(await tableRows(client, "nights", ["arrived_at", "has_details"]))).toEqual(
       sorted(expected(ofNights(synthetic.rows.nights), ["arrived_at"])),
     );
 

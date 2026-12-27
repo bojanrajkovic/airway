@@ -46,7 +46,7 @@ export class IngestModule implements AsyncDisposable {
       versions: new FileVersions(this.workers, logger),
       identification: new Identification(folder),
       history: new StrHistory(),
-      str: new StrWriter(logger),
+      str: new StrWriter(logger, config),
     });
     this.rebuilder = new Rebuilder(logger, clock, write, this.importer);
     this.rebuildCommand = new RebuildCommand(logger, write, this.rebuilder);

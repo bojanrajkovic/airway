@@ -7,9 +7,11 @@ import type { Queryable } from "../../db/query.ts";
 
 const Counts = z.object({
   nights: z.number(),
+  /** Counts the nights whose detail files were imported. */
+  detailedNights: z.number(),
   segments: z.number(),
   sessions: z.number(),
-  /** Counts the nights whose session count equals half of STR.edf's `MaskEvents`. */
+  /** Counts the detailed nights whose session count equals half of STR.edf's `MaskEvents`. */
   nightsMatchingExpectedSessions: z.number(),
   /** Sums `events_outside_mask_on` over every night. */
   eventsOutsideMaskOn: z.number(),
@@ -37,9 +39,10 @@ export async function countDerived(
   const { rows } = await client.query(
     `select
        (select count(*)::int from ${schema}.nights) as "nights",
+       (select count(*)::int from ${schema}.nights where has_details) as "detailedNights",
        (select count(*)::int from ${schema}.segments) as "segments",
        (select count(*)::int from ${schema}.sessions) as "sessions",
-       (select count(*)::int from ${schema}.nights where sessions = expected_sessions)
+       (select count(*)::int from ${schema}.nights where has_details and sessions = expected_sessions)
          as "nightsMatchingExpectedSessions",
        (select coalesce(sum(events_outside_mask_on), 0)::int from ${schema}.nights)
          as "eventsOutsideMaskOn",

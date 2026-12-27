@@ -101,15 +101,19 @@ export type SummaryBucket = {
   /** `usedNights` counts the nights in the range that have any use recorded in STR.edf. */
   usedNights: number;
   /**
-   * `summarizedNights` counts the nights in the range whose detail files were imported. The
-   * metrics in `values` come from these nights. A night with STR.edf use and no imported files
-   * adds to `usedNights` and leaves `summarizedNights` unchanged.
+   * `summarizedNights` counts the nights in the range that have a `nights` row. The metrics in
+   * `values` come from these nights.
    */
   summarizedNights: number;
+  /**
+   * `detailedNights` counts the summarized nights whose detail files were imported. Event counts
+   * and sample percentiles come only from these nights.
+   */
+  detailedNights: number;
   /** `values` are in display units. */
   values: MetricValues;
   /**
-   * `samplePercentiles` has the P50 and P95 of the samples from the bucket's summarized nights, in
+   * `samplePercentiles` has the P50 and P95 of the samples from the bucket's detailed nights, in
    * display units. It's null on a `night` bucket, whose `values` contain the machine's percentiles.
    */
   samplePercentiles: SamplePercentiles | null;

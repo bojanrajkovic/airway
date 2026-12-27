@@ -87,13 +87,13 @@ describe("describeHeatmap", () => {
     const grid = buildHeatmapCells(result([["2030-01-01", 3, 2]]), NIGHTS);
 
     expect(describeHeatmap("All AHI events", grid)).toBe(
-      "All AHI events per hour of night, one row per night, Jan 1 to Jan 3. The peak hour is 3:00 AM. Nights with no data are blank.",
+      "All AHI events per hour of night, one row per night, Jan 1 to Jan 3. The peak hour is 3:00 AM. Nights without detail files are blank.",
     );
   });
 
   it("says when the range has no events", () => {
     expect(describeHeatmap("Hypopnea", buildHeatmapCells(result([]), NIGHTS))).toBe(
-      "Hypopnea per hour of night, one row per night, Jan 1 to Jan 3. No events. Nights with no data are blank.",
+      "Hypopnea per hour of night, one row per night, Jan 1 to Jan 3. No events. Nights without detail files are blank.",
     );
   });
 });

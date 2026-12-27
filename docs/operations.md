@@ -50,7 +50,7 @@ When the command fails with `lock_unavailable`, another import held the advisory
 
 When it fails with `str_not_ready`, STR.edf changed in the last 2 minutes, so it might be half-written. The machine rewrites it around noon, for example. Wait 2 minutes, then run the command again.
 
-When it fails with `nights_dropped`, `derived` holds nights that a rebuild can't import again, so the rebuild would delete them. The log line includes the count. Each of those nights is missing at least one of these:
+When it fails with `nights_dropped`, `derived` holds nights that a rebuild can't import again, so the rebuild would delete their detailed data. The log line includes the count. Each of those nights is missing at least one of these:
 
 - **A complete file in its DATALOG folder.** Put the folder or its files back in the CPAP data folder.
 - **A used STR.edf day.** STR.edf restarted its history, and airway hadn't [saved the earlier days](ingest.md#saved-days). Restore the `card` schema from a backup. If you have the old STR.edf, you can instead put it in the CPAP data folder until one import finishes, and then put the current file back.

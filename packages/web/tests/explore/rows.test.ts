@@ -85,7 +85,9 @@ describe("buildRowLink", () => {
       {
         night: Temporal.PlainDate.from("2026-11-24"),
         ts: Temporal.Instant.from("2026-11-25T04:00Z"),
+        values: [],
       },
+      [],
       ZONE,
     );
 
@@ -107,7 +109,8 @@ describe("buildRowLink", () => {
     },
   ])("centers the window on $hour in the fall-back night", ({ ts, from, to }) => {
     const link = buildRowLink(
-      { night: Temporal.PlainDate.from("2026-10-31"), ts: Temporal.Instant.from(ts) },
+      { night: Temporal.PlainDate.from("2026-10-31"), ts: Temporal.Instant.from(ts), values: [] },
+      [],
       ZONE,
     );
 
@@ -115,13 +118,31 @@ describe("buildRowLink", () => {
   });
 
   it("opens a row without a time from noon to noon in the home zone", () => {
-    expect(buildRowLink({ night: Temporal.PlainDate.from("2026-11-24"), ts: null }, ZONE)).toBe(
-      "/waveform/2026-11-24/2026-11-24T17:00:00Z/2026-11-25T17:00:00Z",
-    );
+    expect(
+      buildRowLink(
+        { night: Temporal.PlainDate.from("2026-11-24"), ts: null, values: [] },
+        [],
+        ZONE,
+      ),
+    ).toBe("/waveform/2026-11-24/2026-11-24T17:00:00Z/2026-11-25T17:00:00Z");
     // The fall-back night runs 25 hours.
-    expect(buildRowLink({ night: Temporal.PlainDate.from("2026-10-31"), ts: null }, ZONE)).toBe(
-      "/waveform/2026-10-31/2026-10-31T16:00:00Z/2026-11-01T17:00:00Z",
-    );
+    expect(
+      buildRowLink(
+        { night: Temporal.PlainDate.from("2026-10-31"), ts: null, values: [] },
+        [],
+        ZONE,
+      ),
+    ).toBe("/waveform/2026-10-31/2026-10-31T16:00:00Z/2026-11-01T17:00:00Z");
+  });
+
+  it("returns undefined for a night without details", () => {
+    const night = Temporal.PlainDate.from("2026-11-24");
+    const columns = [column("night", "date"), column("has_details", "boolean")];
+
+    expect(
+      buildRowLink({ night, ts: null, values: [night, false] }, columns, ZONE),
+    ).toBeUndefined();
+    expect(buildRowLink({ night, ts: null, values: [night, true] }, columns, ZONE)).toBeDefined();
   });
 });
 

@@ -16,7 +16,7 @@ const columnsOf = (row: object): string[] =>
   );
 
 // COPY sets a column that rows.ts leaves out to null without an error, so this test compares
-// rows.ts's columns with ddl.ts's.
+// rows.ts's columns with ddl.ts's. Postgres computes the generated columns, so rows.ts omits them.
 test("builds rows with exactly the columns of each derived table", async ({ databaseUrl }) => {
   const [first, second] = generateSyntheticNights({ seed: 7, nights: 2 }).nights;
 
@@ -39,7 +39,7 @@ test("builds rows with exactly the columns of each derived table", async ({ data
       await client.query(buildDerivedTables("derived"));
       const result = await client.query(
         `select table_name as table, column_name as column from information_schema.columns
-         where table_schema = 'derived'`,
+         where table_schema = 'derived' and is_generated = 'NEVER'`,
       );
 
       return Columns.parse(result.rows);

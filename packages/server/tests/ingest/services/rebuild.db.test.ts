@@ -1,4 +1,4 @@
-import { readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { readdir, readFile, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import pg from "pg";
 import { expect, onTestFinished, vi } from "vitest";
@@ -247,7 +247,7 @@ test("swaps in the new tables when one night fails", async ({ databaseUrl }) => 
 
   expect(summary).toMatchObject({ planned: 9, committed: 8 });
   expect(summary.failed).toHaveLength(1);
-  expect(await count(pool, "derived.nights")).toBe(8);
+  expect(await count(pool, "derived.nights where has_details")).toBe(8);
   expect(await schemas(pool)).toEqual(["derived"]);
 });
 
@@ -335,6 +335,30 @@ test("fails with nights_dropped when a night's folder is gone, and swaps when al
   );
   await run(folder, pool, true);
 
+  // The rebuild writes the dropped night's summary row from STR.edf.
+  expect(await count(pool, "derived.nights where has_details")).toBe(2);
+  expect(await count(pool, "derived.nights")).toBe(3);
+
+  // The next rebuild succeeds, because the `nights_dropped` check skips nights without details.
+  await run(folder, pool);
+  expect(await count(pool, "derived.nights")).toBe(3);
+});
+
+test("replaces a night's summary row when a rebuild finds the night's detail files", async ({
+  databaseUrl,
+}) => {
+  const pool = await cleanPool(databaseUrl);
+  const folder = await folderImport(syntheticFolder(2));
+  const datalog = join(folder.core.config.cpapDataPath, "DATALOG");
+  const [night = ""] = await readdir(datalog);
+  await rename(join(datalog, night), join(folder.core.config.cpapDataPath, "later"));
+  await run(folder, pool);
+  expect(await count(pool, "derived.nights where not has_details")).toBe(1);
+
+  await rename(join(folder.core.config.cpapDataPath, "later"), join(datalog, night));
+  await run(folder, pool);
+
+  expect(await count(pool, "derived.nights where has_details")).toBe(2);
   expect(await count(pool, "derived.nights")).toBe(2);
 });
 

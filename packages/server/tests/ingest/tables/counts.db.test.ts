@@ -8,19 +8,21 @@ import { countDerived } from "../../../src/ingest/tables/counts.ts";
 import { IngestModule } from "../../../src/ingest/module.ts";
 import { folderImport, synthesizedNights } from "../../support/cpap-folder.ts";
 
-const tally = <T>(items: readonly T[], pick: (item: T) => string, value: string): number =>
+const tally = <T>(items: readonly T[], pick: (item: T) => string | null, value: string): number =>
   items.filter((item) => pick(item) === value).length;
 
 /** Computes the counts that `countDerived` should return for tables holding `rows`. */
 const expectedCounts = (rows: DerivedRows) => ({
   nights: rows.nights.length,
+  detailedNights: rows.nights.filter(({ arrived_at }) => arrived_at !== null).length,
   segments: rows.segments.length,
   sessions: rows.sessions.length,
   nightsMatchingExpectedSessions: rows.nights.filter(
-    ({ sessions, expected_sessions }) => sessions === expected_sessions,
+    ({ sessions, expected_sessions, arrived_at }) =>
+      arrived_at !== null && sessions === expected_sessions,
   ).length,
   eventsOutsideMaskOn: rows.nights.reduce(
-    (sum, { events_outside_mask_on }) => sum + events_outside_mask_on,
+    (sum, { events_outside_mask_on }) => sum + (events_outside_mask_on ?? 0),
     0,
   ),
   nightsByAhiCheck: {

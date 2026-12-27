@@ -29,7 +29,7 @@ function toOpenToolError(
   if (error.kind === "not_found") {
     return {
       kind: "not_found",
-      message: `airway has no data for the night ${night.toString()}. describe_datasets lists the nights that have data.`,
+      message: `airway has no detail files for the night ${night.toString()}. In the nights dataset, \`has_details\` is true for the nights that the viewer can show.`,
     };
   }
 

@@ -1,6 +1,8 @@
 import { SummaryStep, type SummaryBucket } from "@airway/contract/api/summary";
 import { loadDerived } from "@airway/synthetic/load";
 import type { SettingsChangeRow } from "@airway/derived/rows";
+import { buildSummaryRows } from "@airway/derived/nights";
+import { RuleSet } from "@airway/contract/profile";
 import { generateSyntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
 import { synthesize } from "@airway/synthetic/synthesize";
@@ -27,8 +29,24 @@ const { rows } = synthesize(nights, ZONE, {
   patient: Patient.Child,
   arrivedAt: Temporal.Instant.from("2030-03-01T12:00:00Z"),
 });
-// STR.edf records use for this day. Its detail files were never imported.
+// STR.edf records use for this day. The day's detail files were never imported, so its `nights` row
+// has no details.
 const USED_ONLY = date("2030-01-16");
+const summaryRows = buildSummaryRows(
+  [
+    {
+      day: USED_ONLY,
+      serial: "A",
+      used: true,
+      maskOn: [540],
+      maskOff: [840],
+      maskEvents: 2,
+      signals: { ...rows.nights[0]?.signals, usage: 300, ahi: 9 },
+      settings: {},
+    },
+  ],
+  { zone: ZONE, ruleSetOf: () => RuleSet.Pediatric },
+);
 const change = (night: string, setting: string): SettingsChangeRow => ({
   night: date(night),
   setting,
@@ -37,6 +55,7 @@ const change = (night: string, setting: string): SettingsChangeRow => ({
 });
 const loaded = {
   ...rows,
+  nights: [...rows.nights, ...summaryRows],
   daily_usage: [...rows.daily_usage, { day: USED_ONLY, usage: 300 }],
   settings_changes: [
     change("2030-01-08", "min_pressure"),
@@ -137,17 +156,33 @@ describe("SummaryService.summarizeRange", { timeout: 30_000 }, () => {
     expect(cut?.nights).toBe(2);
   });
 
-  test("a used night with no imported files counts as used and isn't summarized", async ({
+  test("a night with only the daily summary counts toward the AHI and not toward the event counts", async ({
     databaseUrl,
   }) => {
     const [, second] = await weeks(databaseUrl, date("2030-01-20"));
-    const summarized = rows.nights.length - inFirstWeek.length;
+    const detailed = rows.nights.filter(
+      ({ night }) => Temporal.PlainDate.compare(night, NEXT_MONDAY) >= 0,
+    );
+    const hypopneas = detailed.reduce((sum, night) => sum + (night.hypopneas ?? 0), 0);
+    const all = [...detailed, ...summaryRows].map(({ signals }) => ({
+      ahi: signals["ahi"] ?? 0,
+      usage: signals["usage"] ?? 0,
+    }));
+    const events = all.reduce((sum, { ahi, usage }) => sum + ahi * usage, 0);
+    const time = all.reduce((sum, { usage }) => sum + usage, 0);
     const used = loaded.daily_usage.filter(
       ({ day, usage }) => usage > 0 && Temporal.PlainDate.compare(day, NEXT_MONDAY) >= 0,
     ).length;
 
-    expect(second).toMatchObject({ nights: 7, usedNights: used, summarizedNights: summarized });
-    expect(used).toBe(summarized + 1);
+    expect(second).toMatchObject({
+      nights: 7,
+      usedNights: used,
+      summarizedNights: used,
+      detailedNights: detailed.length,
+    });
+    expect(used).toBe(detailed.length + 1);
+    expect(second?.values["ahi"]).toBeCloseTo(events / time);
+    expect(second?.values["hypopneas"]).toBeCloseTo(hypopneas / detailed.length);
   });
 
   test("returns an absolute link to the trends page", async ({ databaseUrl }) => {
@@ -181,7 +216,7 @@ describe("SummaryService.getLastNight", { timeout: 30_000 }, () => {
     );
   });
 
-  test("returns a missing status for a used night with no files after the cutoff", async ({
+  test("returns a missing status after the cutoff for a night with only the daily summary", async ({
     databaseUrl,
   }) => {
     const summary = await service(databaseUrl, "2030-01-17T21:00:00Z");

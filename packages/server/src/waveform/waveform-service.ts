@@ -26,7 +26,7 @@ import type { Logger } from "../logger.ts";
 import { settleAll } from "../promises.ts";
 import { getCurrentSpan, Traced } from "../telemetry.ts";
 
-const NIGHT = `select 1 from derived.nights where night = $1::date`;
+const NIGHT = `select 1 from derived.nights where night = $1::date and has_details`;
 
 const SESSIONS = `
 select ts, ended_at from derived.sessions
@@ -54,7 +54,7 @@ order by path`;
 
 const EVENT_TYPES = valuesOf(EventType);
 
-/** Reports why a night's overview couldn't be read. `not_found` means airway has no data for the night. */
+/** Reports why a night's overview couldn't be read. `not_found` means airway has no detail files for the night. */
 export type NightError = RunRefused | { kind: "not_found" };
 
 /** Marks a stretch of time between two instants. */
