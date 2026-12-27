@@ -41,31 +41,6 @@ const getFirstUsedDay = (str: StrFile): Temporal.PlainDate | undefined =>
 
 const getUsage = (day: UsedStrDay): number | null => day.signals["usage"] ?? null;
 
-/**
- * Deletes the `nights` rows without detail files, then inserts each of `rows` whose night isn't
- * in `nights`. Returns the number of rows inserted.
- */
-async function replaceSummaryRows(
-  client: pg.ClientBase,
-  rows: readonly Readonly<Record<string, unknown>>[],
-): Promise<number> {
-  await client.query("delete from nights where not has_details");
-  const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))].join(", ");
-
-  if (columns === "") {
-    return 0;
-  }
-
-  const { rowCount } = await client.query(
-    `insert into nights (${columns})
-     select ${columns} from jsonb_populate_recordset(null::nights, $1)
-     on conflict (night) do nothing`,
-    [JSON.stringify(rows)],
-  );
-
-  return rowCount ?? 0;
-}
-
 /** Writes the tables that come from STR.edf and Identification.tgt. */
 export class StrWriter {
   private readonly log: Logger;
@@ -161,7 +136,7 @@ export class StrWriter {
         ],
       );
 
-      return await replaceSummaryRows(client, summaryRows);
+      return await this.replaceSummaryRows(client, summaryRows);
     });
 
     const counts: StrCounts = {
@@ -220,5 +195,30 @@ export class StrWriter {
     }
 
     return count;
+  }
+
+  /**
+   * Deletes the `nights` rows without detail files, then inserts each of `rows` whose night isn't
+   * in `nights`. Returns the number of rows inserted.
+   */
+  private async replaceSummaryRows(
+    client: pg.ClientBase,
+    rows: readonly Readonly<Record<string, unknown>>[],
+  ): Promise<number> {
+    await client.query("delete from nights where not has_details");
+    const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))].join(", ");
+
+    if (columns === "") {
+      return 0;
+    }
+
+    const { rowCount } = await client.query(
+      `insert into nights (${columns})
+       select ${columns} from jsonb_populate_recordset(null::nights, $1)
+       on conflict (night) do nothing`,
+      [JSON.stringify(rows)],
+    );
+
+    return rowCount ?? 0;
   }
 }

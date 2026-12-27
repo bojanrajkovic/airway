@@ -1,6 +1,12 @@
 import { AhiOutcome, EventType, FileChecksum } from "@airway/contract/derived/values";
 import type { RuleSet } from "@airway/contract/profile";
-import type { DetailedNightRow, EventRow, FileRow, SummaryNightRow } from "./rows.ts";
+import type {
+  DetailedNightRow,
+  EventRow,
+  FileRow,
+  SessionTotals,
+  SummaryNightRow,
+} from "./rows.ts";
 import { buildSessions, type Session, type Sessions } from "./sessions.ts";
 import type { StrDay, UsedStrDay } from "./str.ts";
 
@@ -86,9 +92,7 @@ export function isPossiblyCorrupted(
 }
 
 // `sessions` and `longest_stretch` are both 0 on a night with no sessions.
-const summarizeSessions = (
-  sessions: readonly Session[],
-): Pick<DetailedNightRow, "sessions" | "longest_stretch"> => ({
+const summarizeSessions = (sessions: readonly Session[]): SessionTotals => ({
   sessions: sessions.length,
   longest_stretch: Math.max(
     0,

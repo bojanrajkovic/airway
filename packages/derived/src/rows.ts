@@ -40,10 +40,11 @@ type NightBase = {
   rule_set: RuleSet;
 };
 
-/** Describes a night whose detail files were imported. */
-export type DetailedNightRow = NightBase & {
-  sessions: number;
-  longest_stretch: number;
+/** Lists the columns that come from the night's sessions. */
+export type SessionTotals = { sessions: number; longest_stretch: number };
+
+/** Lists the columns that come only from detail files. */
+type DetailColumns = {
   obstructive_apneas: number;
   central_apneas: number;
   unclassified_apneas: number;
@@ -55,14 +56,19 @@ export type DetailedNightRow = NightBase & {
   arrived_at: Temporal.Instant;
 };
 
+/** Maps each column in `Columns` to null. */
+type AllNull<Columns> = { [Name in keyof Columns]: null };
+
+/** Describes a night whose detail files were imported. */
+export type DetailedNightRow = NightBase & SessionTotals & DetailColumns;
+
 /**
- * Describes a night that has only the machine's daily summary from STR.edf. `sessions` and
- * `longest_stretch` are null when STR.edf doesn't list every mask-on period.
+ * Describes a night that has only the machine's daily summary from STR.edf. The session totals are
+ * null when STR.edf doesn't list every mask-on period.
  */
-export type SummaryNightRow = NightBase & {
-  sessions: number | null;
-  longest_stretch: number | null;
-} & Record<Exclude<keyof DetailedNightRow, keyof NightBase | "sessions" | "longest_stretch">, null>;
+export type SummaryNightRow = NightBase &
+  (SessionTotals | AllNull<SessionTotals>) &
+  AllNull<DetailColumns>;
 
 export type NightRow = DetailedNightRow | SummaryNightRow;
 
