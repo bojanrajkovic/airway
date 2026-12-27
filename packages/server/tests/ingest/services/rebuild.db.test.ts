@@ -339,7 +339,7 @@ test("fails with nights_dropped when a night's folder is gone, and swaps when al
   expect(await count(pool, "derived.nights where has_details")).toBe(2);
   expect(await count(pool, "derived.nights")).toBe(3);
 
-  // The next rebuild succeeds, because the `nights_dropped` check skips nights without details.
+  // The next rebuild succeeds, because the `nights_dropped` check skips nights without detail files.
   await run(folder, pool);
   expect(await count(pool, "derived.nights")).toBe(3);
 });

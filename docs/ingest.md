@@ -312,7 +312,7 @@ sequenceDiagram
 ```
 
 - **The lock.** The rebuild holds the advisory lock for its whole run, so polls skip and notes migrations wait.
-- **Dropped nights.** A rebuild can import a night only if the night has a complete file in DATALOG and a used [saved day](#saved-days). When a night in `derived` has details but is missing the file or the used day, the rebuild fails with `nights_dropped` before it loads any night. `--allow-dropped-nights` turns the check off.
+- **Dropped nights.** A rebuild can import a night only if the night has a complete file in DATALOG and a used [saved day](#saved-days). When a night in `derived` has imported detail files but is now missing the file or the used day, the rebuild fails with `nights_dropped` before it loads any night. `--allow-dropped-nights` turns the check off.
 - **Indexes and keys.** The rebuild creates the indexes and foreign keys after the load. Building an index over loaded rows costs less than updating it on every insert.
 - **Imports that would empty the tables.** The rebuild fails with `str_not_ready` when STR.edf isn't ready, and with `nothing_imported` when it planned nights but none committed. The machine rewrites STR.edf around noon, so a rebuild that starts within 2 minutes of the rewrite fails, and a later one succeeds.
 - **Failed nights.** A night that fails to import doesn't stop the rebuild. The next poll imports it.

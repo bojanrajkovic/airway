@@ -47,11 +47,11 @@ A week or month combines its nights: a per-hour index such as ahi is averaged wi
 Each row has four counts:
 
 - \`nights\` is how many of the row's nights are in the range.
-- \`used_nights\` is how many of those nights the machine was used.
-- \`summarized_nights\` is how many have a row in derived.nights. The values come from these nights.
+- \`used_nights\` is how many of those nights have any use.
+- \`summarized_nights\` is how many of those nights have a row in derived.nights. The values come from these nights.
 - \`detailed_nights\` is how many of the summarized nights have detail files.
 
-Event counts such as hypopneas and the sample percentiles come only from the detailed nights. The other nights have only the machine's daily summary, so a value such as ahi can cover more nights than an event count in the same row. A value is null when no night in the row has a value for that metric.
+The sample percentiles and the event counts, such as hypopneas, come only from the detailed nights. The other nights have only the machine's daily summary, so a value such as ahi can cover more nights than an event count in the same row. A value is null when no night in the row has a value for that metric.
 
 ${SAMPLE_NAMES.join(", ")} are percentiles of every 2-second sample in the week or month, and need step week or month. Use leak_p95 for the typical night and a sample percentile for the whole week or month. Values are in display units. A range covers at most ${String(LIMITS.nights)} nights. A result has at most ${String(AGENT_ROW_LIMIT)} rows and drops the latest ones past that, so use week for a range over ${String(AGENT_ROW_LIMIT)} nights and month for one over ${String(AGENT_ROW_LIMIT * 7)}. Give the person \`link\` with your answer; it opens the same range in airway.
 

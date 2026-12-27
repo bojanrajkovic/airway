@@ -135,7 +135,7 @@ describe("buildRowLink", () => {
     ).toBe("/waveform/2026-10-31/2026-10-31T16:00:00Z/2026-11-01T17:00:00Z");
   });
 
-  it("returns undefined for a night without details", () => {
+  it("returns undefined for a night without detail files", () => {
     const night = Temporal.PlainDate.from("2026-11-24");
     const columns = [column("night", "date"), column("has_details", "boolean")];
 

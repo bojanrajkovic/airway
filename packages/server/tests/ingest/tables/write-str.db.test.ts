@@ -129,7 +129,7 @@ test("counts the nights older than the first used day", async ({ databaseUrl }) 
   expect([before, after]).toEqual([0, 1]);
 });
 
-test("writes a summary row for each night without details, and doesn't change a detailed night's row", async ({
+test("writes a summary row for each night without detail files, and doesn't change a detailed night's row", async ({
   databaseUrl,
 }) => {
   const used = input.str.days.filter((day) => day.used).map(({ day }) => day.toString());

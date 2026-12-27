@@ -1,5 +1,5 @@
-// Writes the tables that come from STR.edf and Identification.tgt: daily_usage, settings_changes,
-// device, those files' `files` rows, and the `nights` rows of nights without detail files.
+// Writes daily_usage, settings_changes, and device from STR.edf and Identification.tgt. Also writes
+// the root files' `files` rows, and the `nights` rows of nights without detail files.
 import type pg from "pg";
 import type { DerivedSchema } from "@airway/derived/ddl";
 import { buildSummaryRows } from "@airway/derived/nights";
@@ -42,8 +42,8 @@ const getFirstUsedDay = (str: StrFile): Temporal.PlainDate | undefined =>
 const getUsage = (day: UsedStrDay): number | null => day.signals["usage"] ?? null;
 
 /**
- * Deletes the `nights` rows without details, then inserts each of `rows` whose night isn't in
- * `nights`. Returns the number of rows inserted.
+ * Deletes the `nights` rows without detail files, then inserts each of `rows` whose night isn't
+ * in `nights`. Returns the number of rows inserted.
  */
 async function replaceSummaryRows(
   client: pg.ClientBase,
@@ -78,9 +78,8 @@ export class StrWriter {
   }
 
   /**
-   * In one transaction, replaces daily_usage, settings_changes, and device. The same transaction
-   * replaces the `files` rows of STR.edf, Identification.tgt, and Identification.crc, and the
-   * `nights` rows without details.
+   * Runs one transaction that replaces daily_usage, settings_changes, device, the root files' `files`
+   * rows, and the `nights` rows without detail files.
    *
    * - `daily_usage` has a row for every day in `str.days` from the first used day on. An unused day has
    *   0 hours.

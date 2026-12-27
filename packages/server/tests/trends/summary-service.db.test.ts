@@ -29,8 +29,7 @@ const { rows } = synthesize(nights, ZONE, {
   patient: Patient.Child,
   arrivedAt: Temporal.Instant.from("2030-03-01T12:00:00Z"),
 });
-// STR.edf records use for this day. The day's detail files were never imported, so its `nights` row
-// has no details.
+// STR.edf has usage for this day, but the day's detail files were never imported.
 const USED_ONLY = date("2030-01-16");
 const summaryRows = buildSummaryRows(
   [

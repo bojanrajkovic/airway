@@ -16,7 +16,7 @@ flowchart LR
   loader --> tile["query.tile"] -->|events per hour| heatmap
 ```
 
-The heatmap needs the list of nights with detail files because its query returns only nights that have events. Otherwise, a night without events and a night without detail files would look the same.
+The heatmap needs the list of nights with detail files because its query returns only nights that have events. Without the list, a night without events and a night without detail files would look the same.
 
 ## How nights combine
 
@@ -35,7 +35,7 @@ A week's median leak P95 answers "how high did leak get on a typical night?" The
 
 A column's figure leaves out nights with no value for that column.
 
-A week or month combines only the nights that have a row in the `nights` table, including nights [without detail files](ingest.md#nights-without-detail-files). Each bucket reports four counts, so a reader can spot a half-empty week:
+A week or month combines every night that has a row in the `nights` table, including nights [without detail files](ingest.md#nights-without-detail-files). Each bucket has four counts, so a reader can spot a half-empty week:
 
 | Count | Number of the bucket's nights that |
 |---|---|

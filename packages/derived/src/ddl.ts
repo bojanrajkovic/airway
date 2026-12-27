@@ -89,8 +89,8 @@ create table ${schema}.nights (
   night date primary key,
   -- The machine's own numbers, null when STR.edf has no usage for the night.
   ${buildDoubleColumns(listSignals(nights))},
-  -- The numbers that airway computes. A night with only the machine's daily summary has null in the
-  -- columns that need its detail files.
+  -- The numbers that airway computes. On a night with only the machine's daily summary, the columns
+  -- that come from detail files are null.
   sessions integer,
   expected_sessions integer not null,
   session_count_approximate boolean not null,

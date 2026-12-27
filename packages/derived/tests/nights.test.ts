@@ -145,7 +145,7 @@ describe("buildSummaryRows", () => {
   // The mask was on from 21:00 to 23:00 and from 23:30 to 05:00.
   const slots = { maskOn: [540, 690], maskOff: [660, 1020] };
 
-  it("fills the sessions and the longest stretch when STR.edf lists every mask-on period", () => {
+  it("returns the session count and the longest stretch when STR.edf lists every mask-on period", () => {
     const [row] = buildSummaryRows([{ ...day({ usage: 450, ahi: 1.2 }, 4), ...slots }], options);
 
     expect(row).toMatchObject({
@@ -162,7 +162,7 @@ describe("buildSummaryRows", () => {
     });
   });
 
-  it("leaves the sessions and the longest stretch null when STR.edf lists fewer periods than it counts", () => {
+  it("returns null for the session count and the longest stretch when STR.edf's list of periods is incomplete", () => {
     const [row] = buildSummaryRows([{ ...day({ usage: 450 }, 6), ...slots }], options);
 
     expect(row).toMatchObject({
@@ -173,7 +173,7 @@ describe("buildSummaryRows", () => {
     });
   });
 
-  it("leaves the sessions and the longest stretch null when STR.edf lists no periods for a used day", () => {
+  it("returns null for the session count and the longest stretch when a used day's list of periods is empty", () => {
     const [row] = buildSummaryRows([day({ usage: 300 }, 0)], options);
 
     expect(row).toMatchObject({ sessions: null, longest_stretch: null });

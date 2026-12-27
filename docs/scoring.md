@@ -45,4 +45,4 @@ Every change to how airway derives its tables raises `derived_version`. The tabl
 | Version | What changed |
 |---|---|
 | 1 | The first tables: the machine's `STR.edf` statistics and events, sessions and segments, 2 s samples, and breaths. [Data model](data-model.md#derived-tables) lists them |
-| 2 | `nights` includes days that have usage in STR.edf and no detail files. Weekly and monthly values that include those days change |
+| 2 | `nights` includes days that have usage in STR.edf and no detail files. This changes the weekly and monthly values that include those days |

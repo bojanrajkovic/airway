@@ -24,7 +24,7 @@ type RowsProps = {
 
 /**
  * Renders the rows behind a selected group, or behind one bucket of it, under a heading with the
- * bucket, the group, and the row count. Each row links to the waveform viewer around the row's
+ * bucket, the group, and the row count. Each row links to the waveform at the row's
  * time, except the row of a night without detail files. The table lists the first 20 rows, and a
  * button shows the rest.
  */

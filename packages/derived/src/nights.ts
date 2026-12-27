@@ -104,8 +104,8 @@ type SummaryOptions = {
 
 /**
  * Builds a `nights` row for each day with usage. Ingest uses the row until it imports the day's
- * detail files. The row contains the machine's statistics, and every column that needs the detail
- * files is null. `sessions` and `longest_stretch` are also null when STR.edf's list of mask-on
+ * detail files. The row contains the machine's statistics, and every column that comes only from
+ * detail files is null. `sessions` and `longest_stretch` are also null when STR.edf's list of mask-on
  * periods is empty or incomplete. The list has at most 10 periods.
  */
 export function buildSummaryRows(

@@ -57,8 +57,8 @@ const NOON = Temporal.PlainTime.from("12:00");
 
 /**
  * Returns the waveform viewer's link for a row. The link covers 5 minutes centered on the row's
- * `ts`. When `ts` is null, it covers the night from noon to noon in `zone`. Returns undefined for a
- * `nights` row without details, because the viewer needs the night's detail files.
+ * `ts`. When `ts` is null, it covers the night from noon to noon in `zone`. Returns undefined for the
+ * `nights` row of a night without detail files, because the viewer reads those files.
  */
 export function buildRowLink(
   { night, ts, values }: BucketRows["rows"][number],

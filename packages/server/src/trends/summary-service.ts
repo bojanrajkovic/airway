@@ -218,9 +218,9 @@ type LastNightRows = {
 
 /**
  * Builds last night's summary. `arrived` is the night's `nights` row, or undefined until the
- * night's detail files are imported. When `arrived` is undefined, `getDataStatus` decides the
- * status from `strDay`, the night's `daily_usage` row. A `pending` or `missing` night includes the
- * deadline.
+ * night's detail files are imported. When `arrived` is undefined, `getDataStatus` computes
+ * the status from `strDay`, the night's `daily_usage` row. A `pending` or `missing` summary includes
+ * the deadline.
  */
 export function toLastNight(
   { night, arrived, strDay }: LastNightRows,
