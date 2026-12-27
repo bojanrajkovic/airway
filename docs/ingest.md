@@ -169,7 +169,7 @@ A new SD card or a machine reset restarts STR.edf's history, so the new file lac
 
 A newer record replaces the saved one for the same machine and day, unless the saved day is used and the newer record is unused or fails its Crc16 check. `daily_usage` has no row for a day that no STR.edf covered, because airway can't tell whether the machine was used.
 
-airway combines the days from every machine into one history, because it stores one patient's data. When several machines have a record for the same day, airway uses the record with the most usage, because it can't merge two machines' nightly statistics.
+airway stores one patient's data, so it combines the days from every machine into one history. When a new machine's STR.edf marks a day unused but the old machine was used that day, airway uses the old machine's record.
 
 After you switch to another machine, keep the old machine's DATALOG folders in the CPAP data folder. A [rebuild](#rebuild) needs them to import the old machine's nights.
 

@@ -44,6 +44,6 @@ ECharts sets a tooltip's text with `innerHTML`, so a series name or a note that 
 
 ## Markers
 
-A diamond marker shows a settings change or a machine change, and a triangle marker shows a note. Each marker appears on the night that the change or note belongs to. Every axis except an `hour` axis can have markers. The chart's tooltip lists the markers at the hovered point.
+A marker shows a settings change (a diamond) or a note (a triangle) on the night that it belongs to. Every axis except an `hour` axis can have markers. The chart's tooltip lists the markers at the hovered point.
 
 On a `night` axis, the chart draws a marker at the point for the marker's night, or for the week or month that contains that night. On the other axes, the chart draws the marker at the first point with data in that night, and omits the marker if the night has no data. If a `date` axis has one point per week or month, the chart draws the marker at the point for the week or month that contains the night.
