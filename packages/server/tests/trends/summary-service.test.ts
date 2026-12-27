@@ -16,6 +16,7 @@ test("a bucket with no rows has zero counts, null values, and null percentiles",
     nights: 7,
     usedNights: 0,
     summarizedNights: 0,
+    detailedNights: 0,
     samplePercentiles: { leak: { p50: null, p95: null }, mask_pressure: { p50: null, p95: null } },
   });
   expect(week?.values["ahi"]).toBeNull();

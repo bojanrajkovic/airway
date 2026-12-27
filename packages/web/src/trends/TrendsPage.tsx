@@ -32,7 +32,7 @@ export function TrendsPage(): React.JSX.Element {
       notes={notes}
       heatmap={heatmap}
       importedNights={nights.buckets
-        .filter((bucket) => bucket.summarizedNights > 0)
+        .filter((bucket) => bucket.detailedNights > 0)
         .map((bucket) => bucket.start)}
       events={events}
       onEventsChange={(next) => {

@@ -380,12 +380,12 @@ test("imports a night that failed during a rebuild between two polls", async ({ 
   await rebuild();
   failing = null;
 
-  expect(await count(databaseUrl, "nights")).toBe(1);
+  expect(await count(databaseUrl, "nights where has_details")).toBe(1);
 
   await poller.poll();
 
   expect(lastOutcome()).toBe("ok");
-  expect(await count(databaseUrl, "nights")).toBe(2);
+  expect(await count(databaseUrl, "nights where has_details")).toBe(2);
 });
 
 test("recomputes every period's percentiles on a poller's first poll, and skips the recompute on an idle second poll", async ({

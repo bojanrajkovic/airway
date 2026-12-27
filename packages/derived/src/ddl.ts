@@ -18,7 +18,7 @@ import { samples } from "@airway/contract/registry/samples";
  * Goes up when a derived table's shape or a scoring rule changes. Tables built under another
  * version are out of date. docs/scoring.md records what each version changed.
  */
-export const DERIVED_VERSION = 1;
+export const DERIVED_VERSION = 2;
 
 /** Queries read the `derived` schema. A replacement is built in `derived_next`. */
 export type DerivedSchema = "derived" | "derived_next";
@@ -89,21 +89,23 @@ create table ${schema}.nights (
   night date primary key,
   -- The machine's own numbers, null when STR.edf has no usage for the night.
   ${buildDoubleColumns(listSignals(nights))},
-  -- The numbers that airway computes.
-  sessions integer not null,
+  -- The numbers that airway computes. On a night with only the machine's daily summary, the columns
+  -- that come from detail files are null.
+  sessions integer,
   expected_sessions integer not null,
   session_count_approximate boolean not null,
-  longest_stretch double precision not null,
-  obstructive_apneas integer not null,
-  central_apneas integer not null,
-  unclassified_apneas integer not null,
-  hypopneas integer not null,
-  arousals integer not null,
-  events_outside_mask_on integer not null,
-  ahi_check text not null ${oneOf("ahi_check", valuesOf(AhiOutcome))},
+  longest_stretch double precision,
+  obstructive_apneas integer,
+  central_apneas integer,
+  unclassified_apneas integer,
+  hypopneas integer,
+  arousals integer,
+  events_outside_mask_on integer,
+  ahi_check text ${oneOf("ahi_check", valuesOf(AhiOutcome))},
   rule_set text not null ${oneOf("rule_set", valuesOf(RuleSet))},
-  possibly_corrupted boolean not null,
-  arrived_at timestamptz not null
+  possibly_corrupted boolean,
+  arrived_at timestamptz,
+  has_details boolean not null generated always as (arrived_at is not null) stored
 );
 
 -- night is null for STR.edf and Identification.tgt.

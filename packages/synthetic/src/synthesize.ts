@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { EVENT_LABELS, EventSource, FileChecksum, FileKind } from "@airway/contract/derived/values";
-import { buildNightRow, isPossiblyCorrupted } from "@airway/derived/nights";
+import { buildNightRow, buildSummaryRows, isPossiblyCorrupted } from "@airway/derived/nights";
 import type {
   BreathRow,
   DerivedRows,
@@ -65,8 +65,9 @@ const hashSha256 = (bytes: Uint8Array): string => createHash("sha256").update(by
 /**
  * Returns the CPAP data folder for `nights` and the rows that ingest should derive from it.
  *
- * For a night without segments, `synthesize` returns only a `daily_usage` row, because that night
- * has no files for ingest to read. `loadDerived` writes the `meta` and `period_percentiles` rows.
+ * A night without segments has no files for ingest to read, so `synthesize` returns only its
+ * `daily_usage` row and the `nights` row that `buildSummaryRows` builds. `loadDerived` writes the
+ * `meta` and `period_percentiles` rows.
  *
  * Throws an error for an empty list of nights.
  */
@@ -112,7 +113,14 @@ export function synthesize(
     const nightFiles = datalog[i] ?? [];
     const day = used[i];
 
-    if (nightFiles.length === 0 || day === undefined) {
+    if (day === undefined) {
+      return;
+    }
+
+    if (nightFiles.length === 0) {
+      const ruleSetOf = (): RuleSet => RULE_SETS[options.patient];
+      rows.nights.push(...buildSummaryRows([day], { zone, ruleSetOf }));
+
       return;
     }
 

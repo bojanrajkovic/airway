@@ -135,7 +135,7 @@ describe("synthesize", () => {
       [FileKind.Brp, FileKind.Pld, FileKind.Eve].includes(kind),
     );
 
-    expect(rows.nights.every(({ possibly_corrupted }) => !possibly_corrupted)).toBe(true);
+    expect(rows.nights.every(({ possibly_corrupted }) => possibly_corrupted === false)).toBe(true);
     expect(nightFiles.length).toBeGreaterThan(0);
 
     for (const file of nightFiles) {
@@ -143,7 +143,7 @@ describe("synthesize", () => {
     }
   });
 
-  test("writes only a daily usage row for a night with no segments", () => {
+  test("writes only a daily usage row and a summary row for a night with no segments", () => {
     const [first, second, ...rest] = nights;
 
     if (first === undefined || second === undefined) {
@@ -157,7 +157,6 @@ describe("synthesize", () => {
     );
 
     const nightRows: readonly { night: Temporal.PlainDate | null }[] = [
-      ...edited.nights,
       ...edited.files,
       ...edited.sessions,
       ...edited.segments,
@@ -167,6 +166,7 @@ describe("synthesize", () => {
     ];
 
     expect(ofNight(nightRows, second)).toEqual([]);
+    expect(ofNight(edited.nights, second)).toMatchObject([{ hypopneas: null, arrived_at: null }]);
   });
 
   test("writes zero usage for a day with no night", () => {
@@ -213,7 +213,11 @@ describe("synthesize", () => {
     const folderless = { ...raise(second), segments: [], eventFiles: [], events: [] };
     const { rows } = run([first, folderless, raise(third)]);
 
-    expect(rows.nights.map((row) => row.night)).toEqual([first.night, third.night]);
+    expect(rows.nights.map((row) => [row.night, row.arrived_at !== null])).toEqual([
+      [first.night, true],
+      [second.night, false],
+      [third.night, true],
+    ]);
     expect(rows.settings_changes).toEqual([
       {
         night: second.night,

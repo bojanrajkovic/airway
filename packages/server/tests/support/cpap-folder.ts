@@ -170,7 +170,7 @@ export function caseNight(name: EdgeCaseName) {
     arrivedAt: CTIME,
   });
   const day = usedDays(files).find((used) =>
-    rows.nights.some(({ night: n }) => n.equals(used.day)),
+    rows.nights.some(({ night: n, arrived_at }) => arrived_at !== null && n.equals(used.day)),
   );
 
   if (day === undefined) {
@@ -386,7 +386,7 @@ export function synthesizedNights(cases: readonly EdgeCaseName[], nights = 0): S
     arrivedAt: CTIME,
   });
   const planned = usedDays(files).flatMap((day): PlannedNight[] =>
-    rows.nights.some(({ night }) => night.equals(day.day))
+    rows.nights.some(({ night, arrived_at }) => arrived_at !== null && night.equals(day.day))
       ? [
           {
             night: day.day,

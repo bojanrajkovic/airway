@@ -53,6 +53,7 @@ export const describeDatasetsTool = defineTool(
       "`filter_operations` lists the filter operations for each kind of column.",
       "`grain` is the smallest `granularity` that run_query accepts for the dataset.",
       "`nights` is the first and last night that has data, and is null before the first import.",
+      "The events, samples, and breaths datasets have rows only for nights whose `has_details` is true in the nights dataset. Every other night has only the machine's daily summary.",
       "Each dataset is a table of the same name in the `derived` schema.",
     ].join(" "),
     access: "read",

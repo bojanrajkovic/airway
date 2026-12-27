@@ -38,7 +38,7 @@ import { groupNights, startOf, type NightBucket } from "./buckets.ts";
 import { combine, NIGHTS_METRICS } from "./combine.ts";
 
 const NIGHTS = `
-select night, ${NIGHTS_METRICS.map(({ name }) => name).join(", ")}
+select night, has_details, ${NIGHTS_METRICS.map(({ name }) => name).join(", ")}
 from derived.nights
 where night between $1::date and $2::date`;
 
@@ -77,7 +77,7 @@ where night between $1::date and $2::date
 order by night, setting`;
 
 /** Holds one night's metrics in stored units. */
-type NightValues = { night: Temporal.PlainDate; values: MetricValues };
+type NightValues = { night: Temporal.PlainDate; hasDetails: boolean; values: MetricValues };
 
 /** Holds one signal's sample percentiles for the bucket that starts on `start`, in stored units. */
 type PercentileRow = {
@@ -105,11 +105,12 @@ const toMetricValues = (cells: readonly Cell[]): MetricValues =>
   Object.fromEntries(NIGHTS_METRICS.map(({ name }, index) => [name, toNumber(cells[index])]));
 
 const toNightValues = (rows: readonly Cell[][]): NightValues[] =>
-  rows.flatMap(([night, ...cells]) =>
+  rows.flatMap(([night, hasDetails, ...cells]) =>
     night instanceof Temporal.PlainDate
       ? [
           {
             night,
+            hasDetails: hasDetails === true,
             values: toMetricValues(cells),
           },
         ]
@@ -195,6 +196,7 @@ export function toBuckets(
       nights: bucket.from.until(bucket.to).days + 1,
       usedNights: usedOf.get(key)?.length ?? 0,
       summarizedNights: rows.length,
+      detailedNights: rows.filter(({ hasDetails }) => hasDetails).length,
       values: toDisplayValues(combine(rows.map(({ values }) => values))),
       samplePercentiles:
         step === SummaryStep.Night
@@ -204,7 +206,7 @@ export function toBuckets(
   });
 }
 
-/** Holds last night's `nights` row, with its metrics in stored units. */
+/** Holds the `nights` row of a night whose detail files were imported, with its metrics in stored units. */
 type ArrivedNight = { arrivedAt: Temporal.Instant; values: MetricValues };
 
 /** Holds the rows that `toLastNight` reads. A missing row is undefined. */
@@ -215,10 +217,10 @@ type LastNightRows = {
 };
 
 /**
- * Builds last night's summary. `arrived` is the night's `nights` row, which exists once the
- * night's DATALOG folder is imported. When `arrived` is undefined, `getDataStatus` decides the
- * status from `strDay`, the night's `daily_usage` row. A `pending` or `missing` night includes the
- * deadline.
+ * Builds last night's summary. `arrived` is the night's `nights` row, or undefined until the
+ * night's detail files are imported. When `arrived` is undefined, `getDataStatus` computes
+ * the status from `strDay`, the night's `daily_usage` row. A `pending` or `missing` summary includes
+ * the deadline.
  */
 export function toLastNight(
   { night, arrived, strDay }: LastNightRows,

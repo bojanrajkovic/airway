@@ -68,8 +68,9 @@ export async function prepareNext(client: Queryable): Promise<void> {
 }
 
 /**
- * Counts the nights in derived whose dates aren't in `importable`. Returns 0 when derived.nights
- * doesn't exist yet.
+ * Counts the nights in derived that have detail files and whose dates aren't in `importable`. Leaves
+ * out the nights that have only the machine's daily summary, because every rebuild writes them from
+ * the saved STR.edf days. Returns 0 when derived.nights doesn't exist yet.
  */
 export async function countDroppedNights(
   client: Queryable,
@@ -83,8 +84,9 @@ export async function countDroppedNights(
     return 0;
   }
 
+  // Reads arrived_at, because tables built under derived_version 1 have no has_details column.
   const counted = await client.query<{ n: number }>(
-    "select count(*)::int as n from derived.nights where not (night = any($1::date[]))",
+    "select count(*)::int as n from derived.nights where arrived_at is not null and not (night = any($1::date[]))",
     [importable],
   );
 

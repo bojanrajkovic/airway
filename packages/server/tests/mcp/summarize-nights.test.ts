@@ -27,6 +27,7 @@ const summaryOf = (range: SummaryRange): RangeSummary => ({
       nights: 7,
       usedNights: 4,
       summarizedNights: 4,
+      detailedNights: 4,
       values: {
         usage: 420,
         ahi: 1.4,
@@ -84,6 +85,7 @@ describe("summarize_nights", () => {
         "nights",
         "used_nights",
         "summarized_nights",
+        "detailed_nights",
         "usage (min.)",
         "ahi",
         "oai",
@@ -93,7 +95,7 @@ describe("summarize_nights", () => {
         "leak_p95 (L/min)",
         "mask_pressure_p95 (cmH₂O)",
       ],
-      rows: [["2030-01-07", 7, 4, 4, 420, 1.4, 0.5, 0.2, null, 0.7, 12, 9]],
+      rows: [["2030-01-07", 7, 4, 4, 4, 420, 1.4, 0.5, 0.2, null, 0.7, 12, 9]],
       link: LINK,
       truncated: false,
     });
@@ -116,10 +118,11 @@ describe("summarize_nights", () => {
         "nights",
         "used_nights",
         "summarized_nights",
+        "detailed_nights",
         "leak_max (L/min)",
         "leak_samples_p95 (L/min)",
       ],
-      rows: [["2030-01-07", 7, 4, 4, 30, 18]],
+      rows: [["2030-01-07", 7, 4, 4, 4, 30, 18]],
     });
   });
 

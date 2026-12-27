@@ -25,7 +25,16 @@ const input = {
   },
   files: fileStates(files).ready.filter(({ night }) => night === null),
 };
-const writer = new StrWriter(pino({ level: "silent" }));
+// The patient turns 18 long after the synthetic nights.
+const CONFIG = {
+  timeZone: "America/New_York",
+  patient: {
+    name: "Test",
+    birthDate: Temporal.PlainDate.from("2025-01-01"),
+    adultRulesFrom13: false,
+  },
+};
+const writer = new StrWriter(pino({ level: "silent" }), CONFIG);
 
 // The tests in this file share one database, so each test drops and recreates the `derived` schema.
 const FRESH = `drop schema if exists derived cascade; ${buildDerivedTables("derived")} ${buildDerivedIndexes("derived")} ${buildDerivedKeys("derived")}`;
@@ -118,4 +127,55 @@ test("counts the nights older than the first used day", async ({ databaseUrl }) 
   });
 
   expect([before, after]).toEqual([0, 1]);
+});
+
+test("writes a summary row for each night without detail files, and doesn't change a detailed night's row", async ({
+  databaseUrl,
+}) => {
+  const used = input.str.days.filter((day) => day.used).map(({ day }) => day.toString());
+  const [detailed] = used;
+  const Nights = z.array(
+    z.object({
+      night: z.string(),
+      sessions: z.number().nullable(),
+      usage: z.number().nullable(),
+      hypopneas: z.number().nullable(),
+      rule_set: z.string(),
+      has_details: z.boolean(),
+    }),
+  );
+
+  const [first, second] = await withClient(databaseUrl, async (client) => {
+    await client.query(FRESH);
+    const write = async (): Promise<z.infer<typeof Nights>> => {
+      await writer.write(client, "derived", input);
+
+      return Nights.parse(
+        (
+          await client.query(
+            "select night::text as night, sessions, usage, hypopneas, rule_set, has_details from derived.nights order by night",
+          )
+        ).rows,
+      );
+    };
+
+    const before = await write();
+
+    await client.query(
+      "update derived.nights set hypopneas = 7, usage = 1, arrived_at = now() where night = $1",
+      [detailed],
+    );
+
+    return [before, await write()];
+  });
+
+  expect(first.map(({ night }) => night)).toEqual(used);
+  expect(
+    first.every(
+      ({ usage, hypopneas, rule_set, has_details }) =>
+        (usage ?? 0) > 0 && hypopneas === null && rule_set === "pediatric" && !has_details,
+    ),
+  ).toBe(true);
+  expect(second[0]).toMatchObject({ night: detailed, usage: 1, hypopneas: 7, has_details: true });
+  expect(second.slice(1)).toEqual(first.slice(1));
 });

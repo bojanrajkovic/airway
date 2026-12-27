@@ -146,7 +146,7 @@ test("fails only the night whose connection drops", async ({ databaseUrl }) => {
       create function derived.drop_connection() returns trigger language plpgsql as
         'begin perform pg_terminate_backend(pg_backend_pid()); return new; end';
       create trigger drop_connection before insert on derived.nights
-        for each row when (new.night = '${String(night)}')
+        for each row when (new.night = '${String(night)}' and new.arrived_at is not null)
         execute function derived.drop_connection()`);
 
     return await importFolder(folder, { client, pool: db.write.pool });

@@ -19,7 +19,7 @@ function edgeCase(name: EdgeCaseName) {
     arrivedAt,
   });
   const inputs = usedDays(files).flatMap((day) =>
-    rows.nights.some(({ night }) => night.equals(day.day))
+    rows.nights.some(({ night, arrived_at }) => arrived_at !== null && night.equals(day.day))
       ? [{ night: day.day, zone, day, files: segmentFiles(files, day.day) }]
       : [],
   );

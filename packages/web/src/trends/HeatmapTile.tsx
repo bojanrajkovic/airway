@@ -38,7 +38,7 @@ const COUNT = { unit: "", decimals: 0 };
  *
  * - `range` is the page's range.
  * - `result` is what `query.tile` returns for `buildHeatmapSpec(events, getHeatmapRange(range))`.
- * - `importedNights` lists the nights that airway imported in the range.
+ * - `importedNights` lists the nights in the range whose detail files airway imported.
  * - `events` is the picked event type, and `onEventsChange` reports a new pick.
  */
 type HeatmapTileProps = {

@@ -12,11 +12,11 @@ flowchart LR
   loader --> last["summary.lastNight"] --> card["Last night card"]
   loader --> range["summary.range at the page's step"] --> tiles["therapy tiles"]
   loader --> marks["summary.settingsChanges and notes.list"] -->|markers| tiles
-  loader --> nights["summary.range at the night step"] -->|imported nights| heatmap["event heatmap"]
+  loader --> nights["summary.range at the night step"] -->|nights with detail files| heatmap["event heatmap"]
   loader --> tile["query.tile"] -->|events per hour| heatmap
 ```
 
-The heatmap needs the list of imported nights because its query returns only nights that have events. Without the list, a night without events and a night that airway never imported would look the same.
+The heatmap needs the list of nights with detail files because its query returns only nights that have events. Without the list, a night without events and a night without detail files would look the same.
 
 ## How nights combine
 
@@ -35,15 +35,16 @@ A week's median leak P95 answers "how high did leak get on a typical night?" The
 
 A column's figure leaves out nights with no value for that column.
 
-A week or month combines only the nights that have a row in the `nights` table. A night gets that row once its detail files are imported. Each bucket reports three counts, so a reader can spot a half-empty week:
+A week or month combines every night that has a row in the `nights` table, including nights [without detail files](ingest.md#nights-without-detail-files). Each bucket has four counts, so a reader can spot a half-empty week:
 
 | Count | Number of the bucket's nights that |
 |---|---|
 | `nights` | fall in the range |
 | `usedNights` | have STR.edf usage above zero |
 | `summarizedNights` | have a row in the `nights` table, and so contribute to the bucket's values |
+| `detailedNights` | are summarized and have imported detail files |
 
-STR.edf records usage for nights whose detail files were never imported, so `usedNights` can be higher than `summarizedNights`. Every metric in a bucket with no summarized nights is null.
+When `detailedNights` is lower than `summarizedNights`, a bucket's AHI covers more nights than its event counts and sample percentiles do. Every metric in a bucket with no summarized nights is null.
 
 Week and month buckets also include leak and mask-pressure percentiles that airway recomputes from the 2 s samples. The trends page draws them as a dashed line beside the machine's percentiles.
 
@@ -54,7 +55,7 @@ Week and month buckets also include leak and mask-pressure percentiles that airw
 The heatmap has a row per night and a column per hour in the home time zone. It counts the events that the machine scored and leaves out the candidates that airway scores.
 
 - **Rows.** Each row is one night, even when the tiles show weeks or months. The web app gets at most 10,000 series rows from a query, and a night can have 24 of them. The heatmap therefore covers at most the latest 365 nights of the range.
-- **Empty cells.** An imported night without events counts as 0 in every hour. A night that wasn't imported stays blank.
+- **Empty cells.** A night with detail files and no events counts as 0 in every hour. A night without detail files stays blank.
 - **Columns.** A night runs from noon to noon, so the hours run across midnight. The columns cover the usual hours of sleep and widen when an event falls outside them.
 - **Colors.** Each event type has its own color ramp. "All AHI events" has a separate ramp, so it doesn't look like one of the types.
 

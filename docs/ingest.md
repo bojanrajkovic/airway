@@ -160,7 +160,7 @@ STR.edf is the machine's daily summary, with one 86,400 s record per day:
 - A day's date is the header's start date plus the record's index.
 - On an unused day, the machine writes -1 for every value except the date. airway checks `OnDuration` to tell whether a day was used.
 - `MaskOn` and `MaskOff` each have 10 slots, in minutes since noon on the device clock.
-- The file covers months before the first DATALOG folder. Ingest writes those days to `daily_usage` and `settings_changes`, but not to `nights`.
+- The file can cover months before the first DATALOG folder.
 - A bad record in STR.edf doesn't mark a night as possibly corrupted, because the one file covers every night. The `files` table counts the bad records.
 
 ### Saved days
@@ -172,6 +172,12 @@ A newer record replaces the saved one for the same machine and day, unless the s
 airway stores one patient's data, so it combines the days from every machine into one history. When a new machine's STR.edf marks a day unused but the old machine was used that day, airway uses the old machine's record.
 
 After you switch to another machine, keep the old machine's DATALOG folders in the CPAP data folder. A [rebuild](#rebuild) needs them to import the old machine's nights.
+
+### Nights without detail files
+
+When a used day has no DATALOG folder, airway still adds a `nights` row, because STR.edf has the machine's own usage, AHI, leak, and pressure for that day.
+
+STR.edf lists at most 10 mask-on periods a day, but `MaskEvents` counts all the periods. When the list is incomplete, the night's session count and longest stretch are null, because the longest period might be missing.
 
 ## Events
 
@@ -306,7 +312,7 @@ sequenceDiagram
 ```
 
 - **The lock.** The rebuild holds the advisory lock for its whole run, so polls skip and notes migrations wait.
-- **Dropped nights.** A rebuild can import a night only if the night has a complete file in DATALOG and a used [saved day](#saved-days). When `derived` has a night that's missing the file or the used day, the rebuild fails with `nights_dropped` before it loads any night. `--allow-dropped-nights` turns the check off.
+- **Dropped nights.** A rebuild can import a night only if the night has a complete file in DATALOG and a used [saved day](#saved-days). When a night in `derived` has imported detail files but is now missing the file or the used day, the rebuild fails with `nights_dropped` before it loads any night. `--allow-dropped-nights` turns the check off.
 - **Indexes and keys.** The rebuild creates the indexes and foreign keys after the load. Building an index over loaded rows costs less than updating it on every insert.
 - **Imports that would empty the tables.** The rebuild fails with `str_not_ready` when STR.edf isn't ready, and with `nothing_imported` when it planned nights but none committed. The machine rewrites STR.edf around noon, so a rebuild that starts within 2 minutes of the rewrite fails, and a later one succeeds.
 - **Failed nights.** A night that fails to import doesn't stop the rebuild. The next poll imports it.

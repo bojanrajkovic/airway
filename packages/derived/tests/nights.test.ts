@@ -1,7 +1,13 @@
 import { EventType, FileChecksum, SessionSource } from "@airway/contract/derived/values";
 import { RuleSet } from "@airway/contract/profile";
 import { describe, expect, it } from "vitest";
-import { checkAhi, buildNightRow, isPossiblyCorrupted, type NightEvent } from "../src/nights.ts";
+import {
+  checkAhi,
+  buildNightRow,
+  buildSummaryRows,
+  isPossiblyCorrupted,
+  type NightEvent,
+} from "../src/nights.ts";
 import type { Session } from "../src/sessions.ts";
 import type { UsedStrDay } from "../src/str.ts";
 
@@ -131,6 +137,54 @@ describe("buildNightRow", () => {
     });
 
     expect(empty.row.longest_stretch).toBe(0);
+  });
+});
+
+describe("buildSummaryRows", () => {
+  const options = { zone: "America/New_York", ruleSetOf: () => RuleSet.Pediatric };
+  // The mask was on from 21:00 to 23:00 and from 23:30 to 05:00.
+  const slots = { maskOn: [540, 690], maskOff: [660, 1020] };
+
+  it("returns the session count and the longest stretch when STR.edf lists every mask-on period", () => {
+    const [row] = buildSummaryRows([{ ...day({ usage: 450, ahi: 1.2 }, 4), ...slots }], options);
+
+    expect(row).toMatchObject({
+      night,
+      signals: { usage: 450, ahi: 1.2 },
+      sessions: 2,
+      expected_sessions: 2,
+      session_count_approximate: false,
+      longest_stretch: 330,
+      hypopneas: null,
+      ahi_check: null,
+      rule_set: "pediatric",
+      arrived_at: null,
+    });
+  });
+
+  it("returns null for the session count and the longest stretch when STR.edf's list of periods is incomplete", () => {
+    const [row] = buildSummaryRows([{ ...day({ usage: 450 }, 6), ...slots }], options);
+
+    expect(row).toMatchObject({
+      sessions: null,
+      longest_stretch: null,
+      expected_sessions: 3,
+      session_count_approximate: true,
+    });
+  });
+
+  it("returns null for the session count and the longest stretch when a used day's list of periods is empty", () => {
+    const [row] = buildSummaryRows([day({ usage: 300 }, 0)], options);
+
+    expect(row).toMatchObject({ sessions: null, longest_stretch: null });
+  });
+
+  it("skips unused days and days with no usage", () => {
+    const unused = { day: night, serial: "A", used: false } as const;
+
+    expect(buildSummaryRows([unused, day({ usage: 0 }), day({ usage: null })], options)).toEqual(
+      [],
+    );
   });
 });
 

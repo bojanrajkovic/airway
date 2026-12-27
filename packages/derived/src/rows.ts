@@ -28,14 +28,23 @@ export type SettingsChangeRow = {
   new_value: number | null;
 };
 
-/** `signals` contains the machine's STR.edf columns. airway computes the other columns. */
-export type NightRow = {
+/**
+ * Lists the columns that `DetailedNightRow` and `SummaryNightRow` share. `signals` contains the
+ * machine's STR.edf columns. airway computes the other columns.
+ */
+type NightBase = {
   night: Temporal.PlainDate;
   signals: SignalValues;
-  sessions: number;
   expected_sessions: number;
   session_count_approximate: boolean;
-  longest_stretch: number;
+  rule_set: RuleSet;
+};
+
+/** Lists the columns that come from the night's sessions. */
+export type SessionTotals = { sessions: number; longest_stretch: number };
+
+/** Lists the columns that come only from detail files. */
+type DetailColumns = {
   obstructive_apneas: number;
   central_apneas: number;
   unclassified_apneas: number;
@@ -43,10 +52,25 @@ export type NightRow = {
   arousals: number;
   events_outside_mask_on: number;
   ahi_check: AhiOutcome;
-  rule_set: RuleSet;
   possibly_corrupted: boolean;
   arrived_at: Temporal.Instant;
 };
+
+/** Maps each column in `Columns` to null. */
+type AllNull<Columns> = { [Name in keyof Columns]: null };
+
+/** Describes a night whose detail files were imported. */
+export type DetailedNightRow = NightBase & SessionTotals & DetailColumns;
+
+/**
+ * Describes a night that has only the machine's daily summary from STR.edf. The session totals are
+ * null when STR.edf doesn't list every mask-on period.
+ */
+export type SummaryNightRow = NightBase &
+  (SessionTotals | AllNull<SessionTotals>) &
+  AllNull<DetailColumns>;
+
+export type NightRow = DetailedNightRow | SummaryNightRow;
 
 export type FileRow = {
   path: string;

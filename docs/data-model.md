@@ -75,6 +75,7 @@ erDiagram
 
 These columns need care in SQL:
 
+- **`nights.has_details`** is false when airway has only the machine's [daily summary](ingest.md#nights-without-detail-files) for the night. Every column that airway computes from detail files is then null.
 - **`events.ts`** is the event's start. When the machine doesn't time an event, `duration` is null and `ts` is the event's end.
 - **`events.session`** is null when the night has no sessions.
 - **`files.night`** is null for STR.edf, Identification.tgt, and Identification.crc.
@@ -85,7 +86,7 @@ These columns need care in SQL:
 
 | Table | One row per |
 |---|---|
-| `nights` | Night with a folder on the card |
+| `nights` | Night that has imported detail files or usage in STR.edf |
 | `sessions` | Mask-on period |
 | `segments` | BRP file with data |
 | `events` | Event that the machine scored |

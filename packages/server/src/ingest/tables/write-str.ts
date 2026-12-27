@@ -1,15 +1,18 @@
-// Writes the tables that come from STR.edf and Identification.tgt: daily_usage, settings_changes,
-// device, and those files' `files` rows.
+// Writes daily_usage, settings_changes, and device from STR.edf and Identification.tgt. Also writes
+// the root files' `files` rows, and the `nights` rows of nights without detail files.
 import type pg from "pg";
 import type { DerivedSchema } from "@airway/derived/ddl";
+import { buildSummaryRows } from "@airway/derived/nights";
 import { findSettingsChanges } from "@airway/derived/settings";
 import type { UsedStrDay } from "@airway/derived/str";
 import { FileChecksum, FileKind } from "@airway/contract/derived/values";
+import { ruleSetFor } from "@airway/contract/profile";
 import {
   ATTR_AIRWAY_DEVICE_MODEL,
   ATTR_AIRWAY_DEVICE_SERIAL,
   ATTR_AIRWAY_ROWS,
 } from "../../attributes.ts";
+import type { Config } from "../../config.ts";
 import { inTransaction } from "../../db/transaction.ts";
 import type { Logger } from "../../logger.ts";
 import { getCurrentSpan, Traced } from "../../telemetry.ts";
@@ -30,7 +33,7 @@ type StrInput = {
 };
 
 /** Counts the rows that `StrWriter.write` inserted into each table. */
-type StrCounts = { daily_usage: number; settings_changes: number; files: number };
+type StrCounts = { daily_usage: number; settings_changes: number; files: number; nights: number };
 
 /** Returns the first used day, or undefined when the machine was never used. */
 const getFirstUsedDay = (str: StrFile): Temporal.PlainDate | undefined =>
@@ -42,13 +45,16 @@ const getUsage = (day: UsedStrDay): number | null => day.signals["usage"] ?? nul
 export class StrWriter {
   private readonly log: Logger;
 
-  constructor(logger: Logger) {
+  constructor(
+    logger: Logger,
+    private readonly config: Pick<Config, "patient" | "timeZone">,
+  ) {
     this.log = logger.child({ module: "StrWriter" });
   }
 
   /**
-   * Replaces daily_usage, settings_changes, device, and the `files` rows of STR.edf,
-   * Identification.tgt, and Identification.crc, in one transaction.
+   * Runs one transaction that replaces daily_usage, settings_changes, device, the root files' `files`
+   * rows, and the `nights` rows without detail files.
    *
    * - `daily_usage` has a row for every day in `str.days` from the first used day on. An unused day has
    *   0 hours.
@@ -58,6 +64,8 @@ export class StrWriter {
    * - STR.edf's row is `unchecked`, with `bad_records` set to the number of records whose Crc16
    *   doesn't match. Identification.tgt's row records the result of the Identification.crc check. Identification.crc's row is
    *   `unchecked`.
+   * - `nights` has a row from `buildSummaryRows` for each day that has usage and no imported detail
+   *   files. `writeNight` replaces that row when ingest imports the detail files.
    *
    * Logs STR.edf's bad records and `date_mismatch` warnings at `warn`. On a failure, the previous
    * rows stay in place.
@@ -81,13 +89,12 @@ export class StrWriter {
     const countBadRecords = ({ kind }: ReadyFile): number | null =>
       kind === FileKind.Str ? str.badRecords.length : null;
 
-    const counts: StrCounts = {
-      daily_usage: days.length,
-      settings_changes: changes.length,
-      files: rootFiles.length,
-    };
+    const summaryRows = buildSummaryRows(str.days, {
+      zone: this.config.timeZone,
+      ruleSetOf: (night) => ruleSetFor(night, this.config.patient),
+    }).map(({ signals, ...computed }) => ({ ...computed, ...signals }));
 
-    await inTransaction(client, schema, async () => {
+    const nights = await inTransaction(client, schema, async () => {
       await client.query("delete from daily_usage");
       await client.query("delete from settings_changes");
       await client.query("delete from device");
@@ -128,12 +135,22 @@ export class StrWriter {
           rootFiles.map(countBadRecords),
         ],
       );
+
+      return await this.replaceSummaryRows(client, summaryRows);
     });
+
+    const counts: StrCounts = {
+      daily_usage: days.length,
+      settings_changes: changes.length,
+      files: rootFiles.length,
+      nights,
+    };
 
     span.setAttributes({
       [ATTR_AIRWAY_ROWS("daily_usage")]: counts.daily_usage,
       [ATTR_AIRWAY_ROWS("settings_changes")]: counts.settings_changes,
       [ATTR_AIRWAY_ROWS("files")]: counts.files,
+      [ATTR_AIRWAY_ROWS("nights")]: counts.nights,
       [ATTR_AIRWAY_DEVICE_SERIAL]: identification.device.serial,
       [ATTR_AIRWAY_DEVICE_MODEL]: identification.device.model,
     });
@@ -178,5 +195,30 @@ export class StrWriter {
     }
 
     return count;
+  }
+
+  /**
+   * Deletes the `nights` rows without detail files, then inserts each of `rows` whose night isn't
+   * in `nights`. Returns the number of rows inserted.
+   */
+  private async replaceSummaryRows(
+    client: pg.ClientBase,
+    rows: readonly Readonly<Record<string, unknown>>[],
+  ): Promise<number> {
+    await client.query("delete from nights where not has_details");
+    const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))].join(", ");
+
+    if (columns === "") {
+      return 0;
+    }
+
+    const { rowCount } = await client.query(
+      `insert into nights (${columns})
+       select ${columns} from jsonb_populate_recordset(null::nights, $1)
+       on conflict (night) do nothing`,
+      [JSON.stringify(rows)],
+    );
+
+    return rowCount ?? 0;
   }
 }

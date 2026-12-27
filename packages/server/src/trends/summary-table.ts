@@ -3,10 +3,10 @@ import { getDisplayUnit } from "@airway/contract/registry/units";
 import { formatColumnName, type AgentTable } from "../query/agent-table.ts";
 import { storedUnitOf } from "./summary-service.ts";
 
-const COUNTS = ["start", "nights", "used_nights", "summarized_nights"];
+const COUNTS = ["start", "nights", "used_nights", "summarized_nights", "detailed_nights"];
 
 /**
- * Flattens a summary into one table with a row per bucket: the bucket's start, its three night
+ * Flattens a summary into one table with a row per bucket: the bucket's start, its four night
  * counts, and then each of `metrics`. A metric is a nights metric or one of `SAMPLE_METRICS`, and
  * its column name ends with its display unit, such as `leak_p95 (L/min)`.
  */
@@ -28,6 +28,7 @@ export function toSummaryTable({ buckets }: RangeSummary, metrics: readonly stri
       bucket.nights,
       bucket.usedNights,
       bucket.summarizedNights,
+      bucket.detailedNights,
       ...columns.map(({ name, sample }) =>
         sample === undefined
           ? (bucket.values[name] ?? null)

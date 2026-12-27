@@ -11,7 +11,7 @@ const arrivedAt = Temporal.Instant.from("2030-03-01T12:00:00Z");
 const Count = z.array(z.object({ count: z.coerce.number() }));
 
 test(
-  "loads every edge case that 'all' builds, writing one row for each night that has a folder",
+  "loads every edge case, and writes one `nights` row for each night",
   // Building and loading every case takes a few seconds, and Vitest's default timeout is 5 s.
   { timeout: 30_000 },
   async ({ databaseUrl }) => {

@@ -1,8 +1,14 @@
 import { AhiOutcome, EventType, FileChecksum } from "@airway/contract/derived/values";
 import type { RuleSet } from "@airway/contract/profile";
-import type { EventRow, FileRow, NightRow } from "./rows.ts";
-import type { Sessions } from "./sessions.ts";
-import type { UsedStrDay } from "./str.ts";
+import type {
+  DetailedNightRow,
+  EventRow,
+  FileRow,
+  SessionTotals,
+  SummaryNightRow,
+} from "./rows.ts";
+import { buildSessions, type Session, type Sessions } from "./sessions.ts";
+import type { StrDay, UsedStrDay } from "./str.ts";
 
 /** Picks the event-row fields that `buildNightRow` and `checkAhi` read. */
 export type NightEvent = Pick<EventRow, "type" | "outside_mask_on">;
@@ -58,7 +64,7 @@ type NightInputs = {
  * `buildNightRow` returns the night's row and the full AHI check, which ingest logs on a mismatch.
  */
 export type ScoredNight = {
-  row: Omit<NightRow, "arrived_at" | "possibly_corrupted">;
+  row: Omit<DetailedNightRow, "arrived_at" | "possibly_corrupted">;
   ahi: AhiCheck;
 };
 
@@ -85,6 +91,69 @@ export function isPossiblyCorrupted(
   );
 }
 
+// `sessions` and `longest_stretch` are both 0 on a night with no sessions.
+const summarizeSessions = (sessions: readonly Session[]): SessionTotals => ({
+  sessions: sessions.length,
+  longest_stretch: Math.max(
+    0,
+    ...sessions.map(({ start, end }) => start.until(end).total("minutes")),
+  ),
+});
+
+/** `zone` is the home time zone, and `ruleSetOf` returns a night's rule set. */
+type SummaryOptions = {
+  zone: string;
+  ruleSetOf: (night: Temporal.PlainDate) => RuleSet;
+};
+
+/**
+ * Builds a `nights` row for each day with usage. Ingest uses the row until it imports the day's
+ * detail files. The row contains the machine's statistics, and every column that comes only from
+ * detail files is null. `sessions` and `longest_stretch` are also null when STR.edf's list of mask-on
+ * periods is empty or incomplete. The list has at most 10 periods.
+ */
+export function buildSummaryRows(
+  days: readonly StrDay[],
+  { zone, ruleSetOf }: SummaryOptions,
+): SummaryNightRow[] {
+  return days.flatMap((day): SummaryNightRow[] => {
+    if (!day.used || (day.signals["usage"] ?? 0) <= 0) {
+      return [];
+    }
+
+    const { sessions, approximate } = buildSessions({
+      night: day.day,
+      zone,
+      maskOn: day.maskOn,
+      maskOff: day.maskOff,
+      maskEvents: day.maskEvents,
+      segments: [],
+    });
+
+    return [
+      {
+        night: day.day,
+        signals: day.signals,
+        ...(approximate || sessions.length === 0
+          ? { sessions: null, longest_stretch: null }
+          : summarizeSessions(sessions)),
+        expected_sessions: Math.floor(day.maskEvents / 2),
+        session_count_approximate: approximate,
+        obstructive_apneas: null,
+        central_apneas: null,
+        unclassified_apneas: null,
+        hypopneas: null,
+        arousals: null,
+        events_outside_mask_on: null,
+        ahi_check: null,
+        rule_set: ruleSetOf(day.day),
+        possibly_corrupted: null,
+        arrived_at: null,
+      },
+    ];
+  });
+}
+
 /**
  * Builds a night's row from the night's STR.edf day, sessions, event rows, and rule set.
  * `longest_stretch` is the length of the longest session in minutes, or 0 on a night with no
@@ -98,13 +167,9 @@ export function buildNightRow({ day, sessions, events, ruleSet }: NightInputs): 
     row: {
       night: day.day,
       signals: day.signals,
-      sessions: sessions.sessions.length,
+      ...summarizeSessions(sessions.sessions),
       expected_sessions: Math.floor(day.maskEvents / 2),
       session_count_approximate: sessions.approximate,
-      longest_stretch: Math.max(
-        0,
-        ...sessions.sessions.map(({ start, end }) => start.until(end).total("minutes")),
-      ),
       obstructive_apneas: count(EventType.ObstructiveApnea),
       central_apneas: count(EventType.CentralApnea),
       unclassified_apneas: count(EventType.UnclassifiedApnea),

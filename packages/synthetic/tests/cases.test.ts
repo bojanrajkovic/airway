@@ -118,7 +118,15 @@ describe("edge cases", () => {
 
     it("records the day's usage in STR.edf, with no DATALOG folder", () => {
       expect(files.some((file) => file.path.startsWith("DATALOG/"))).toBe(false);
-      expect(rows.nights).toHaveLength(0);
+      expect(rows.nights).toMatchObject([
+        {
+          night: night.night,
+          sessions: 1,
+          longest_stretch: 360,
+          hypopneas: null,
+          arrived_at: null,
+        },
+      ]);
       expect(rows.daily_usage).toEqual([{ day: night.night, usage: 360 }]);
     });
   });
