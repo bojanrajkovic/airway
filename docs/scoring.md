@@ -20,8 +20,6 @@ A night's row in `nights` holds STR.edf's values for the day unchanged, beside t
 - `longest_stretch` is the longest session in minutes, or 0 on a night with no sessions.
 - `events_outside_mask_on` counts the events that fall more than 60 s outside every session.
 
-On a night [without detail files](ingest.md#nights-without-detail-files), every column that airway computes from those files is null.
-
 ## The AHI check
 
 The AHI (apnea-hypopnea index) is the number of apneas and hypopneas per hour of mask-on time. STR.edf stores the machine's AHI for each night to one decimal place. airway computes its own AHI from the night's events, compares it with the machine's, and stores the outcome in `nights.ahi_check`:
@@ -47,4 +45,4 @@ Every change to how airway derives its tables raises `derived_version`. The tabl
 | Version | What changed |
 |---|---|
 | 1 | The first tables: the machine's `STR.edf` statistics and events, sessions and segments, 2 s samples, and breaths. [Data model](data-model.md#derived-tables) lists them |
-| 2 | `nights` includes days that have usage in STR.edf and no detail files. The new `has_details` column is false for those days. Weekly and monthly values that include them change |
+| 2 | `nights` includes days that have usage in STR.edf and no detail files. Weekly and monthly values that include those days change |

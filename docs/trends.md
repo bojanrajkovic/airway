@@ -16,7 +16,7 @@ flowchart LR
   loader --> tile["query.tile"] -->|events per hour| heatmap
 ```
 
-The heatmap needs the list of nights with detail files because its query returns only nights that have events. Without the list, a night without events and a night without detail files would look the same.
+The heatmap needs the list of nights with detail files because its query returns only nights that have events. Otherwise, a night without events and a night without detail files would look the same.
 
 ## How nights combine
 
@@ -35,7 +35,7 @@ A week's median leak P95 answers "how high did leak get on a typical night?" The
 
 A column's figure leaves out nights with no value for that column.
 
-A week or month combines only the nights that have a row in the `nights` table. Ingest writes that row for every night with usage, even a night [without detail files](ingest.md#nights-without-detail-files). Each bucket reports four counts, so a reader can spot a half-empty week:
+A week or month combines only the nights that have a row in the `nights` table, including nights [without detail files](ingest.md#nights-without-detail-files). Each bucket reports four counts, so a reader can spot a half-empty week:
 
 | Count | Number of the bucket's nights that |
 |---|---|
@@ -44,7 +44,7 @@ A week or month combines only the nights that have a row in the `nights` table. 
 | `summarizedNights` | have a row in the `nights` table, and so contribute to the bucket's values |
 | `detailedNights` | are summarized and have imported detail files |
 
-Event counts and sample percentiles come only from the detailed nights. When `detailedNights` is lower than `summarizedNights`, a bucket's AHI covers more nights than its event counts do. Every metric in a bucket with no summarized nights is null.
+When `detailedNights` is lower than `summarizedNights`, a bucket's AHI covers more nights than its event counts and sample percentiles do. Every metric in a bucket with no summarized nights is null.
 
 Week and month buckets also include leak and mask-pressure percentiles that airway recomputes from the 2 s samples. The trends page draws them as a dashed line beside the machine's percentiles.
 
