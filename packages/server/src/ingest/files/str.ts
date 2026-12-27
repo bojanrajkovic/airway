@@ -25,9 +25,13 @@ type StrLabel = DataLabel<typeof AIRSENSE.str>;
 
 /** Returns the machine's serial number from the recording field, which contains `SRN=<serial>`. */
 function parseSerial(recording: string): string {
-  const serial = /\bSRN=(?<serial>\S+)/v.exec(recording)?.groups?.["serial"];
+  const prefix = "SRN=";
+  const serial = recording
+    .split(" ")
+    .find((field) => field.startsWith(prefix))
+    ?.slice(prefix.length);
 
-  if (serial === undefined) {
+  if (serial === undefined || serial === "") {
     throw new EdfFormatError({ kind: "bad_field", field: "recording", value: recording });
   }
 
