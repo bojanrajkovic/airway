@@ -13,11 +13,11 @@ catalogs:
       specifier: 8.1.7
       version: 8.1.7
     '@hono/node-server':
-      specifier: 2.1.13
-      version: 2.1.13
+      specifier: 2.2.0
+      version: 2.2.0
     '@hono/trpc-server':
-      specifier: 0.4.2
-      version: 0.4.2
+      specifier: 0.4.3
+      version: 0.4.3
     '@internationalized/date':
       specifier: 3.12.4
       version: 3.12.4
@@ -447,10 +447,10 @@ importers:
         version: link:../edf
       '@hono/node-server':
         specifier: 'catalog:'
-        version: 2.1.13(hono@5.0.5)
+        version: 2.2.0(hono@5.0.5)
       '@hono/trpc-server':
         specifier: 'catalog:'
-        version: 0.4.2(@trpc/server@11.37.2(typescript@7.1.2))(hono@5.0.5)
+        version: 0.4.3(@trpc/server@11.37.2(typescript@7.1.2))(hono@5.0.5)
       '@modelcontextprotocol/server':
         specifier: 'catalog:'
         version: 2.6.0
@@ -1461,14 +1461,14 @@ packages:
     engines: {node: '>=6'}
     hasBin: true
 
-  '@hono/node-server@2.1.13':
-    resolution: {integrity: sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw==}
-    engines: {node: '>=20'}
+  '@hono/node-server@2.2.0':
+    resolution: {integrity: sha512-eRiJ2DMgLE5RPSUmU/MApJpXf5TqK3RnGdqXldPExzX/90FdXN4o92r4TDSXowMSEJ6HSNJB6XfBiuiGsqdP4g==}
+    engines: {node: '>=22.12.0'}
     peerDependencies:
       hono: ^4 || ^5.0.0-0
 
-  '@hono/trpc-server@0.4.2':
-    resolution: {integrity: sha512-3TDrc42CZLgcTFkXQba+y7JlRWRiyw1AqhLqztWyNS2IFT+3bHld0lxKdGBttCtGKHYx0505dM67RMazjhdZqw==}
+  '@hono/trpc-server@0.4.3':
+    resolution: {integrity: sha512-JTHW8+h4OE50pDnEjx/LOQiNpoIiPyySrZv5vOMvH6Ea91lUo4sEDPHAgVJbJMxUy+bcFDk3nuEPIc+3H2BERw==}
     engines: {node: '>=16.0.0'}
     peerDependencies:
       '@trpc/server': ^10.10.0 || >11.0.0-rc
@@ -5622,11 +5622,11 @@ snapshots:
       protobufjs: 7.6.6
       yargs: 17.7.3
 
-  '@hono/node-server@2.1.13(hono@5.0.5)':
+  '@hono/node-server@2.2.0(hono@5.0.5)':
     dependencies:
       hono: 5.0.5
 
-  '@hono/trpc-server@0.4.2(@trpc/server@11.37.2(typescript@7.1.2))(hono@5.0.5)':
+  '@hono/trpc-server@0.4.3(@trpc/server@11.37.2(typescript@7.1.2))(hono@5.0.5)':
     dependencies:
       '@trpc/server': 11.37.2(typescript@7.1.2)
       hono: 5.0.5
