@@ -292,8 +292,8 @@ export class SummaryService {
   }
 
   /**
-   * Lists the machine settings that changed on the nights of the range, in the device's units, and any
-   * machine changes.
+   * Lists the settings changes and machine changes in the range. Setting values are in the device's
+   * units.
    */
   @Traced()
   async listSettingsChanges(

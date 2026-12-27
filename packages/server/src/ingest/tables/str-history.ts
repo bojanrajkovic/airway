@@ -39,10 +39,10 @@ export class StrHistory {
   /**
    * Saves each of STR.edf's days, and creates the `card` tables when they don't exist. `bytes` is the
    * whole file, and `str` is what `readStr` returns for it. The file's record replaces the saved
-   * record for the same machine and day, except that these never replace a used day's record:
+   * record for the same machine and day. Two kinds of record never replace a used day's record:
    *
-   * - An unused day. After a card swap, the new file's first record can be unused on a day that the
-   *   old file recorded as used.
+   * - An unused day's record. After a card swap, the new file's first record can be unused on a day
+   *   that the old file recorded as used.
    * - A record whose Crc16 doesn't match.
    */
   @Traced()

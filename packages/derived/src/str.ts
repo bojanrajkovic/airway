@@ -12,7 +12,7 @@ type UnusedStrDay = { day: Temporal.PlainDate; serial: string; used: false };
  */
 export type UsedStrDay = {
   day: Temporal.PlainDate;
-  /** The serial of the machine that wrote the day's record. */
+  /** The serial number of the machine that wrote the day's record. */
   serial: string;
   used: true;
   /**

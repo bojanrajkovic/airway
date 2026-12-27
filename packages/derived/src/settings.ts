@@ -5,9 +5,8 @@ import type { StrDay, UsedStrDay } from "./str.ts";
 /**
  * Compares each used day's settings with the previous used day's, and returns a row for each
  * setting that changed. When the two days come from different machines, the function also returns a
- * `MACHINE_SETTING` row, even if every setting is the same. It skips unused days, and returns rows
- * only for days on or after `from`, but the previous used day can be earlier. Days with no DATALOG
- * folder are included.
+ * `MACHINE_SETTING` row, even if every setting is the same. It skips unused days and includes days
+ * with no DATALOG folder. Rows start at `from`, but the previous used day can be earlier.
  */
 export function findSettingsChanges(
   days: readonly StrDay[],

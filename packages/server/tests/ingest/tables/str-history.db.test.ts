@@ -40,7 +40,7 @@ function withOtherLayout(bytes: Uint8Array): Uint8Array {
   return changed;
 }
 
-/** Returns `bytes` with `serial` as the machine's serial in the header's recording field. */
+/** Returns `bytes` with the serial number in its header changed to `serial`. */
 function withSerial(bytes: Uint8Array, serial: string): Uint8Array {
   const changed = bytes.slice();
 

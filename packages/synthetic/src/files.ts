@@ -42,9 +42,9 @@ export const DEVICE = { serial: "SYNTHETIC-0001", model: "AirSense_10_AutoSet" }
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
-// The EDF+ recording field is "Startdate", the date written as 07-JAN-2030, then the hospital
-// code, the technician, and the equipment. An X stands for an unknown value. After these, the
-// AirSense 10 writes its serial (SRN), model ID (MID), and variant ID (VID).
+// The EDF+ recording field contains the word "Startdate", a date such as 07-JAN-2030, the hospital
+// code, the technician, and the equipment. An X stands for an unknown value. After the equipment, the
+// AirSense 10 writes its serial number (SRN), model ID (MID), and variant ID (VID).
 const buildHeader = (start: Temporal.PlainDateTime): PerFileHeader => ({
   start,
   patient: EDF_PATIENT_FIELD,

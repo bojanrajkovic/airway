@@ -23,7 +23,7 @@ export type StrFile = { days: StrDay[]; warnings: StrWarning[]; badRecords: numb
 
 type StrLabel = DataLabel<typeof AIRSENSE.str>;
 
-/** Returns the machine's serial from the header's recording field, which contains `SRN=<serial>`. */
+/** Returns the machine's serial number from the recording field, which contains `SRN=<serial>`. */
 function parseSerial(recording: string): string {
   const serial = /\bSRN=(?<serial>\S+)/v.exec(recording)?.groups?.["serial"];
 
@@ -44,7 +44,7 @@ const EPOCH = Temporal.PlainDate.from("1970-01-01");
  * Unused MaskOn and MaskOff slots stay NaN because `buildSessions` expects NaN there.
  *
  * Throws an `EdfFormatError` with the path `STR.edf` when `bytes` isn't a valid STR.edf, or when its
- * header has no serial.
+ * header has no serial number.
  */
 export function readStr(bytes: Uint8Array): StrFile {
   const file = parseFile("STR.edf", () => readEdf(bytes, AIRSENSE.str));
@@ -149,8 +149,8 @@ export function splitStr(bytes: Uint8Array): SplitStr {
 export function decodeRecords(header: Uint8Array, records: readonly SavedRecord[]): StrDay[] {
   const { days } = readStr(Buffer.concat([header, ...records.map(({ record }) => record)]));
 
-  // `readStr` computes each record's date from its position and reads the serial from `header`. A saved
-  // record can have a different date and serial.
+  // `readStr` computes each record's date from its position and reads the serial number from
+  // `header`. A saved record can have a different date and serial number.
   return records.flatMap(({ day, serial }, i): StrDay[] => {
     const decoded = days[i];
 
