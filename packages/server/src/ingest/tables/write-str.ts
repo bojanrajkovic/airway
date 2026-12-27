@@ -53,7 +53,8 @@ export class StrWriter {
    * - `daily_usage` has a row for every day in `str.days` from the first used day on. An unused day has
    *   0 hours.
    * - `settings_changes` has a row for each setting that changed between a used day and the used
-   *   day before it, from the first used day on.
+   *   day before it, from the first used day on. The first used day on another machine also has a
+   *   `machine` row with null values.
    * - STR.edf's row is `unchecked`, with `bad_records` set to the number of records whose Crc16
    *   doesn't match. Identification.tgt's row records the result of the Identification.crc check. Identification.crc's row is
    *   `unchecked`.

@@ -93,7 +93,7 @@ These columns need care in SQL:
 | `breaths` | Breath that airway detects in the flow signal |
 | `files` | Imported file |
 | `device` | Machine |
-| `settings_changes` | Setting that changed on a used day, compared with the previous used day |
+| `settings_changes` | Setting that changed on a used day, compared with the previous used day. The first used day on another machine also has a `machine` row with null values |
 | `daily_usage` | [Saved STR.edf day](#saved-stredf-days), used or not, starting at the first used day |
 | `period_percentiles` | Signal, for each week and each month |
 | `meta` | The schema: one row with its `derived_version`, the hash of the SQL that built it, and when it was built |
@@ -120,6 +120,6 @@ Text columns with a fixed set of values, such as an event's `type`, have a CHECK
 
 The `card` schema keeps every day that STR.edf has covered, because STR.edf [loses its earlier days](ingest.md#saved-days) when its history restarts. A rebuild doesn't drop it.
 
-`str_days` has one row per day, with the day's raw data record. The record includes the signals that airway doesn't read, so a later version can read them for old days too. `str_layouts` has the STR.edf headers that decode the records.
+`str_days` has one row per machine and day, with the day's raw data record. The record includes the signals that airway doesn't read, so a later version can read them for old days too. `str_layouts` has the STR.edf headers that decode the records.
 
 Ingest creates these tables itself, so imports don't have to wait for the notes migrations.

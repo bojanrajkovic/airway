@@ -147,7 +147,10 @@ export type LastNightSummary =
  */
 export type SettingChange = {
   night: Temporal.PlainDate;
-  /** `setting` is the setting's name as ingest spells it. */
+  /**
+   * The setting's name in the `settings_changes` table, such as `max_pressure`, or `MACHINE_SETTING`
+   * when the night is the first on another machine.
+   */
   setting: string;
   oldValue: number | null;
   newValue: number | null;

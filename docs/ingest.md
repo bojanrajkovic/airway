@@ -167,7 +167,11 @@ STR.edf is the machine's daily summary, with one 86,400 s record per day:
 
 A new SD card or a machine reset restarts STR.edf's history, so the new file lacks every earlier day. A night's mask-on times and machine statistics come only from STR.edf, so every import saves STR.edf's days in the [`card` schema](data-model.md#saved-stredf-days) and then works from all the saved days.
 
-A newer record replaces the saved one for the same day, unless the saved day is used and the newer record is unused or fails its Crc16 check. `daily_usage` has no row for a day that no STR.edf covered, because airway can't tell whether the machine was used.
+A newer record replaces the saved one for the same machine and day, unless the saved day is used and the newer record is unused or fails its Crc16 check. `daily_usage` has no row for a day that no STR.edf covered, because airway can't tell whether the machine was used.
+
+airway stores one patient's data, so it combines the days from every machine into one history. When a new machine's STR.edf marks a day unused but the old machine was used that day, airway uses the old machine's record.
+
+After you switch to another machine, keep the old machine's DATALOG folders in the CPAP data folder. A [rebuild](#rebuild) needs them to import the old machine's nights.
 
 ## Events
 

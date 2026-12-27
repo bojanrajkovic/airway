@@ -40,6 +40,15 @@ function withOtherLayout(bytes: Uint8Array): Uint8Array {
   return changed;
 }
 
+/** Returns `bytes` with the serial number in its header changed to `serial`. */
+function withSerial(bytes: Uint8Array, serial: string): Uint8Array {
+  const changed = bytes.slice();
+
+  changed.set(new TextEncoder().encode(`X X X X SRN=${serial}`.padEnd(80)), 88);
+
+  return changed;
+}
+
 /** Returns `bytes` with every value in the first record set to -1, as on an unused day. */
 function withFirstDayUnused(bytes: Uint8Array): Uint8Array {
   const { header, records } = splitStr(bytes);
@@ -73,6 +82,36 @@ test("replaces a used day's record with a newer used record, and keeps the used 
   expect((await saveAll(databaseUrl, [whole, newer]))[0]).toEqual(newDay);
   expect((await saveAll(databaseUrl, [whole, withFirstDayUnused(whole)]))[0]).toEqual(oldDay);
   expect((await saveAll(databaseUrl, [withFirstDayUnused(whole), whole]))[0]).toEqual(oldDay);
+});
+
+test("saves both machines' records for a day, and returns the record with more usage", async ({
+  databaseUrl,
+}) => {
+  const other = generateSyntheticNights({ seed: 5, nights: 4, cases: [] });
+  const second = withSerial(buildStrFile(other.nights, other.zone), "SECOND");
+  const [a, b] = [readStr(whole).days[0], readStr(second).days[0]];
+
+  if (a?.used !== true || b?.used !== true) {
+    throw new Error("expected both files to start with a used day");
+  }
+
+  const [usageA, usageB] = [a.signals["usage"] ?? 0, b.signals["usage"] ?? 0];
+
+  expect(b.day).toEqual(a.day);
+  expect(usageA).not.toBe(usageB);
+
+  const longest = usageA > usageB ? a : b;
+
+  expect((await saveAll(databaseUrl, [whole, second]))[0]).toEqual(longest);
+  expect((await saveAll(databaseUrl, [second, whole]))[0]).toEqual(longest);
+});
+
+test("returns a machine's used day when another machine's record for the day is unused", async ({
+  databaseUrl,
+}) => {
+  const second = withSerial(withFirstDayUnused(whole), "SECOND");
+
+  expect((await saveAll(databaseUrl, [whole, second]))[0]).toEqual(readStr(whole).days[0]);
 });
 
 test("keeps an intact used day when the newer record's Crc16 doesn't match", async ({

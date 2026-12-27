@@ -61,7 +61,7 @@ When the command fails with `rebuild_stopped`, the rebuild couldn't get a databa
 
 ## Delete saved STR.edf days
 
-If another machine's STR.edf was in the CPAP data folder, its days stay saved after you remove the file. Put the correct STR.edf back, delete the wrong days from `card.str_days`, and [rebuild](#rebuild-by-hand).
+If another machine's STR.edf was in the CPAP data folder, its days stay saved after you remove the file. Put the correct STR.edf back, delete the other machine's rows from `card.str_days`, and [rebuild](#rebuild-by-hand).
 
 ## Fix unreadable derived tables
 
