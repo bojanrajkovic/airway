@@ -59,6 +59,12 @@ export enum FileChecksum {
   Unchecked = "unchecked",
 }
 
+/**
+ * The `setting` of the `settings_changes` row that marks the first used day on another machine. The
+ * row's `old_value` and `new_value` are null.
+ */
+export const MACHINE_SETTING = "machine";
+
 export enum Period {
   Week = "week",
   Month = "month",

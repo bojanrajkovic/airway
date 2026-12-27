@@ -4,7 +4,7 @@ import type { SignalValues } from "./rows.ts";
  * Describes a day when the machine wasn't used. The machine writes -1 for every STR.edf value
  * except Date.
  */
-type UnusedStrDay = { day: Temporal.PlainDate; used: false };
+type UnusedStrDay = { day: Temporal.PlainDate; serial: string; used: false };
 
 /**
  * Describes a day when the machine was used, with its statistics, settings, and mask-on
@@ -12,6 +12,8 @@ type UnusedStrDay = { day: Temporal.PlainDate; used: false };
  */
 export type UsedStrDay = {
   day: Temporal.PlainDate;
+  /** The serial of the machine that wrote the day's record. */
+  serial: string;
   used: true;
   /**
    * `maskOn` contains one time per slot, in minutes since noon on the machine's clock. An unused

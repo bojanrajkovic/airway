@@ -141,6 +141,7 @@ export function synthesize(
 function buildUsedDay(night: SyntheticNight, zone: string): UsedStrDay {
   return {
     day: night.night,
+    serial: DEVICE.serial,
     used: true,
     ...getMaskSlots(night, zone),
     maskEvents: night.str.MaskEvents,
@@ -170,7 +171,7 @@ function buildStrDays(used: readonly UsedStrDay[]): StrDay[] {
   return Array.from({ length: first.day.until(last.day).days + 1 }, (_, i): StrDay => {
     const day = first.day.add({ days: i });
 
-    return byDate.get(day.toString()) ?? { day, used: false };
+    return byDate.get(day.toString()) ?? { day, serial: DEVICE.serial, used: false };
   });
 }
 

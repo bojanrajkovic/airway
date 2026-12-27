@@ -8,6 +8,7 @@ const BASE = { min_pressure: 6, max_pressure: 12, epr_level: 2, ramp_time: 20 };
 
 const used = (day: number, settings: Partial<typeof BASE> = {}): StrDay => ({
   day: date(day),
+  serial: "A",
   used: true,
   maskOn: [],
   maskOff: [],
@@ -15,7 +16,7 @@ const used = (day: number, settings: Partial<typeof BASE> = {}): StrDay => ({
   signals: {},
   settings: { ...BASE, ...settings },
 });
-const unused = (day: number): StrDay => ({ day: date(day), used: false });
+const unused = (day: number): StrDay => ({ day: date(day), serial: "A", used: false });
 
 describe("findSettingsChanges", () => {
   it("returns one row for each setting that changed", () => {
@@ -55,6 +56,23 @@ describe("findSettingsChanges", () => {
 
   it("returns an empty list when only one day is used", () => {
     expect(findSettingsChanges([unused(0), used(1, { max_pressure: 20 })], date(0))).toEqual([]);
+  });
+
+  it("reports a machine change, even when every setting is the same", () => {
+    const days = [used(0), { ...used(1), serial: "B" }, { ...used(2), serial: "B" }];
+
+    expect(findSettingsChanges(days, date(0))).toEqual([
+      { night: date(1), setting: "machine", old_value: null, new_value: null },
+    ]);
+  });
+
+  it("reports a machine change and each setting that changed", () => {
+    const days = [used(0), { ...used(1, { max_pressure: 14 }), serial: "B" }];
+
+    expect(findSettingsChanges(days, date(0))).toEqual([
+      { night: date(1), setting: "machine", old_value: null, new_value: null },
+      { night: date(1), setting: "max_pressure", old_value: 12, new_value: 14 },
+    ]);
   });
 
   it("reports a setting that became null as a change", () => {

@@ -179,7 +179,7 @@ describe("planTasks", () => {
     const { tasks, unused } = planTasks(
       nights,
       states,
-      [{ day: first.day, used: false }, ...rest],
+      [{ day: first.day, serial: first.serial, used: false }, ...rest],
       zone,
     );
 

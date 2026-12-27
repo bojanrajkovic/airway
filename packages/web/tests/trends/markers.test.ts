@@ -29,6 +29,12 @@ describe("buildTrendMarkers", () => {
     expect(buildTrendMarkers([change({ oldValue: null })], [])[0]?.label).toBe("EPR – → 2");
   });
 
+  it('labels a machine change "Machine changed"', () => {
+    const machine = change({ setting: "machine", oldValue: null, newValue: null });
+
+    expect(buildTrendMarkers([machine], [])[0]?.label).toBe("Machine changed");
+  });
+
   it("draws a note as a triangle on the night the note starts", () => {
     expect(buildTrendMarkers([], [note({})])).toEqual([
       {

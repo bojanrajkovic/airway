@@ -10,7 +10,16 @@ const at = (minutes: number): Temporal.Instant =>
   Temporal.Instant.from("2030-01-08T02:00:00Z").add({ minutes });
 
 function day(signals: Record<string, number | null>, maskEvents = 2): UsedStrDay {
-  return { day: night, used: true, maskOn: [], maskOff: [], maskEvents, signals, settings: {} };
+  return {
+    day: night,
+    serial: "A",
+    used: true,
+    maskOn: [],
+    maskOff: [],
+    maskEvents,
+    signals,
+    settings: {},
+  };
 }
 
 const events = (count: number, event: Partial<NightEvent> = {}): NightEvent[] =>

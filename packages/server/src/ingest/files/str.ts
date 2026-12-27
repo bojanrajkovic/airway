@@ -3,7 +3,7 @@ import { getDecimalsForStep, round } from "@airway/contract/registry/units";
 import type { StrDay } from "@airway/derived/str";
 import { AIRSENSE, getStep, type DataLabel } from "@airway/edf/airsense";
 import { readEdf } from "@airway/edf/file";
-import { getRecordBytes, readHeader } from "@airway/edf/header";
+import { EdfFormatError, getRecordBytes, readHeader } from "@airway/edf/header";
 import { parseFile } from "./edf.ts";
 
 /** Reports a record whose Date signal differs from the header's start date plus the record index. `date` is null when the machine wrote -1 as the Date. */
@@ -23,6 +23,17 @@ export type StrFile = { days: StrDay[]; warnings: StrWarning[]; badRecords: numb
 
 type StrLabel = DataLabel<typeof AIRSENSE.str>;
 
+/** Returns the machine's serial from the header's recording field, which contains `SRN=<serial>`. */
+function parseSerial(recording: string): string {
+  const serial = /\bSRN=(?<serial>\S+)/v.exec(recording)?.groups?.["serial"];
+
+  if (serial === undefined) {
+    throw new EdfFormatError({ kind: "bad_field", field: "recording", value: recording });
+  }
+
+  return serial;
+}
+
 const EPOCH = Temporal.PlainDate.from("1970-01-01");
 
 /**
@@ -32,10 +43,12 @@ const EPOCH = Temporal.PlainDate.from("1970-01-01");
  * Values are physical, rounded to their signal's step, and null where the machine wrote -1.
  * Unused MaskOn and MaskOff slots stay NaN because `buildSessions` expects NaN there.
  *
- * Throws an `EdfFormatError` with the path `STR.edf` when `bytes` isn't a valid STR.edf.
+ * Throws an `EdfFormatError` with the path `STR.edf` when `bytes` isn't a valid STR.edf, or when its
+ * header has no serial.
  */
 export function readStr(bytes: Uint8Array): StrFile {
   const file = parseFile("STR.edf", () => readEdf(bytes, AIRSENSE.str));
+  const serial = parseFile("STR.edf", () => parseSerial(file.header.recording));
   const start = file.header.start.toPlainDate();
   const headers = new Map(file.signals.map((signal) => [signal.label, signal]));
   const values = file.samples;
@@ -62,11 +75,12 @@ export function readStr(bytes: Uint8Array): StrFile {
     const day = start.add({ days: record });
 
     if (readValue("OnDuration", record) === null) {
-      return { day, used: false };
+      return { day, serial, used: false };
     }
 
     return {
       day,
+      serial,
       used: true,
       maskOn: readSlots("MaskOn", record),
       maskOff: readSlots("MaskOff", record),
@@ -100,8 +114,11 @@ const UNKNOWN_RECORD_COUNT = new TextEncoder().encode("-1".padEnd(8));
 /** Holds STR.edf's header bytes, and the bytes of each data record in file order. */
 type SplitStr = { header: Uint8Array; records: Uint8Array[] };
 
-/** Pairs a data record's bytes with the day that it covers. */
-type DatedRecord = { day: Temporal.PlainDate; record: Uint8Array };
+/**
+ * Describes a saved data record. `day` is the day that the record covers, and `serial` identifies the
+ * machine that wrote the record.
+ */
+type SavedRecord = { day: Temporal.PlainDate; serial: string; record: Uint8Array };
 
 /**
  * Splits a valid STR.edf into its header and its data records, one per day. In the returned header,
@@ -126,16 +143,30 @@ export function splitStr(bytes: Uint8Array): SplitStr {
 
 /**
  * Decodes records that `splitStr` returned. `header` must have the same signal headers as the file
- * that the records came from. The records can be for nonconsecutive days, so the caller passes the
- * `day` of each record.
+ * that the records came from. The records can be for nonconsecutive days and from several machines,
+ * so the caller passes the `day` and `serial` of each record.
  */
-export function decodeRecords(header: Uint8Array, records: readonly DatedRecord[]): StrDay[] {
+export function decodeRecords(header: Uint8Array, records: readonly SavedRecord[]): StrDay[] {
   const { days } = readStr(Buffer.concat([header, ...records.map(({ record }) => record)]));
 
-  // `readStr` dates each record by its position, which is wrong for nonconsecutive days.
-  return records.flatMap(({ day }, i): StrDay[] => {
+  // `readStr` computes each record's date from its position and reads the serial from `header`. A saved
+  // record can have a different date and serial.
+  return records.flatMap(({ day, serial }, i): StrDay[] => {
     const decoded = days[i];
 
-    return decoded === undefined ? [] : [{ ...decoded, day }];
+    return decoded === undefined ? [] : [{ ...decoded, day, serial }];
   });
+}
+
+// Ranks an unused day below every used day.
+const rankUsage = (day: StrDay): number => (day.used ? (day.signals["usage"] ?? 0) : -1);
+
+/**
+ * Returns one record for each day, oldest first. When several machines have a record for the same
+ * day, the function returns the record with the most usage.
+ */
+export function pickDays(days: readonly StrDay[]): StrDay[] {
+  return [...Map.groupBy(days, ({ day }) => day.toString()).values()]
+    .flatMap((records) => records.toSorted((a, b) => rankUsage(b) - rankUsage(a)).slice(0, 1))
+    .toSorted((a, b) => Temporal.PlainDate.compare(a.day, b.day));
 }

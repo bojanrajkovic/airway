@@ -1,5 +1,6 @@
 import type { Note } from "@airway/contract/api/procedures";
 import type { SettingChange } from "@airway/contract/api/summary";
+import { MACHINE_SETTING } from "@airway/contract/derived/values";
 import type { Marker } from "../charts/markers.ts";
 
 /** Resolves to the fields of a note that its marker reads. */
@@ -19,15 +20,19 @@ function formatNoteLabel(body: string): string {
 
 /**
  * Returns the chart markers for settings changes and notes. A settings change becomes a diamond
- * labeled with the setting and its old and new values, such as "EPR 3 → 2". A note becomes a
- * triangle on the night it starts, labeled with its first line.
+ * labeled with the setting and its old and new values, such as "EPR 3 → 2". A machine change becomes a
+ * diamond labeled "Machine changed". A note becomes a triangle on the night it starts, labeled with
+ * its first line.
  */
 export function buildTrendMarkers(changes: SettingChange[], notes: MarkedNote[]): Marker[] {
   return [
     ...changes.map(({ night, setting, oldValue, newValue }): Marker => ({
       kind: "settings",
       night,
-      label: `${setting} ${formatSettingValue(oldValue)} → ${formatSettingValue(newValue)}`,
+      label:
+        setting === MACHINE_SETTING
+          ? "Machine changed"
+          : `${setting} ${formatSettingValue(oldValue)} → ${formatSettingValue(newValue)}`,
     })),
     ...notes.map(({ firstNight, body }): Marker => ({
       kind: "note",

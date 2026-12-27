@@ -291,7 +291,10 @@ export class SummaryService {
     return { kind: "ran", result: summary };
   }
 
-  /** Lists the machine settings that changed on the nights of the range, in the device's units. */
+  /**
+   * Lists the machine settings that changed on the nights of the range, in the device's units, and any
+   * machine changes.
+   */
   @Traced()
   async listSettingsChanges(
     { from, to }: NightRange,
