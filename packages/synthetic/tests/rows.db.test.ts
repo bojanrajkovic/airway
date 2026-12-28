@@ -3,6 +3,7 @@ import { expect } from "vitest";
 import { z } from "zod";
 import { buildDerivedTables } from "@airway/derived/ddl";
 import { test } from "@airway/testing/postgres";
+import { EdgeCaseName } from "../src/cases.ts";
 import { generateSyntheticNights } from "../src/model.ts";
 import { Patient } from "../src/patients.ts";
 import { synthesize } from "../src/synthesize.ts";
@@ -18,15 +19,19 @@ const columnsOf = (row: object): string[] =>
 // COPY sets a missing column to null without an error, so this test compares the columns in rows.ts
 // and ddl.ts. Postgres computes the generated columns, so they aren't in rows.ts.
 test("builds rows with exactly the columns of each derived table", async ({ databaseUrl }) => {
-  const [first, second] = generateSyntheticNights({ seed: 7, nights: 2 }).nights;
+  const [first, second, disconnected] = generateSyntheticNights({
+    seed: 7,
+    nights: 2,
+    cases: [EdgeCaseName.DisconnectedHose],
+  }).nights;
 
-  if (first === undefined || second === undefined) {
-    throw new Error("expected two nights");
+  if (first === undefined || second === undefined || disconnected === undefined) {
+    throw new Error("expected three nights");
   }
 
   // Changes a setting on the second night so that synthesize builds a settings_changes row.
   const raised = { ...second, str: { ...second.str, "S.AS.MaxPress": 14 } };
-  const { rows } = synthesize([first, raised], zone, {
+  const { rows } = synthesize([first, raised, disconnected], zone, {
     patient: Patient.Child,
     arrivedAt: Temporal.Instant.from("2030-03-01T12:00:00Z"),
   });

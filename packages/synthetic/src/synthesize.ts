@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
 import { EVENT_LABELS, EventSource, FileChecksum, FileKind } from "@airway/contract/derived/values";
+import {
+  adjustNight,
+  findDisconnections,
+  type SampleColumns,
+} from "@airway/derived/disconnections";
 import { buildNightRow, buildSummaryRows, isPossiblyCorrupted } from "@airway/derived/nights";
 import type {
   BreathRow,
@@ -196,6 +201,8 @@ function createEmptyRows(days: readonly StrDay[]): DerivedRows {
     sessions: [],
     segments: [],
     events: [],
+    disconnections: [],
+    adjustments: [],
     samples: [],
     breaths: [],
   };
@@ -326,6 +333,8 @@ function addNight(
     })),
   );
 
+  const samples: SampleColumns[] = [];
+
   segments.forEach(({ segment, plds }, i) => {
     const session = built.sessionOfSegment[i] ?? 0;
     const index = i + 1;
@@ -342,6 +351,17 @@ function addNight(
       ts: segment.start,
       ended_at: segment.end,
     } satisfies SegmentRow);
+
+    if (count > 0) {
+      samples.push({
+        session,
+        ts: Float64Array.from(
+          { length: count },
+          (_, s) => pldStart.epochMilliseconds + s * PLD_SAMPLE_SECONDS * 1000,
+        ),
+        signals: { leak: pldSeries["Leak.2s"], mask_pressure: pldSeries["MaskPress.2s"] },
+      });
+    }
 
     for (let s = 0; s < count; s += 1) {
       const signals: SignalValues = Object.fromEntries(
@@ -380,10 +400,37 @@ function addNight(
   });
 
   const events = buildEventRows(night, built.sessions);
+  const scored = buildNightRow({
+    day,
+    sessions: built,
+    events,
+    ruleSet: RULE_SETS[options.patient],
+  });
+  const disconnections = findDisconnections(samples);
+  const { adjusted, excludedBy, adjustments } = adjustNight({
+    usage: day.signals["usage"] ?? 0,
+    ahiCheck: scored.ahi.outcome,
+    events,
+    sessions: built.sessions,
+    samples,
+    disconnections,
+  });
 
-  rows.events.push(...events);
+  rows.events.push(
+    ...events.map((event, i): EventRow => ({ ...event, excluded_by: excludedBy[i] ?? null })),
+  );
+  rows.disconnections.push(
+    ...disconnections.map(({ session, start, end }) => ({
+      night: date,
+      session,
+      ts: start,
+      ended_at: end,
+    })),
+  );
+  rows.adjustments.push(...adjustments.map((adjustment) => ({ night: date, ...adjustment })));
   rows.nights.push({
-    ...buildNightRow({ day, sessions: built, events, ruleSet: RULE_SETS[options.patient] }).row,
+    ...scored.row,
+    ...adjusted,
     possibly_corrupted: isPossiblyCorrupted(nightRows, rejected),
     arrived_at: options.arrivedAt,
   });
@@ -395,7 +442,7 @@ function addNight(
 function buildEventRows(
   night: SyntheticNight,
   sessions: Parameters<typeof assignEvents>[1],
-): EventRow[] {
+): Omit<EventRow, "excluded_by">[] {
   const starts = night.events.map((event) => {
     const file = eventFileFor(night, event.at);
 

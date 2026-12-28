@@ -146,7 +146,7 @@ If the queue wait grows during a rebuild, raise `AIRWAY_INGEST_WORKERS`.
 
 | Metric | Type | Attributes | What it measures |
 |---|---|---|---|
-| `airway.ingest.rows` | counter, `{row}` | `airway.table`: `segments`, `sessions`, `events`, `samples`, `breaths` | Rows computed |
+| `airway.ingest.rows` | counter, `{row}` | `airway.table`: `segments`, `sessions`, `events`, `disconnections`, `adjustments`, `samples`, `breaths` | Rows computed |
 | `airway.ingest.files_read` | counter, `{file}` | `airway.file.kind` (`brp`, `pld`, `eve`), `outcome` (`ok`, `error`), and `airway.file.checksum` (`match`, `mismatch`, `unchecked`) when `outcome` is `ok` | BRP, PLD, and EVE files read |
 | `airway.ingest.step.duration` | histogram, `s` | `airway.ingest.step`: `segments`, `events`, `samples`, `breaths` | Time each step of a night took |
 | `airway.ingest.import.duration` | histogram, `s` | `outcome` | Time one import pass took |

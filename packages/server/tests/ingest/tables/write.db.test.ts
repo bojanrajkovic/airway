@@ -18,7 +18,12 @@ import {
 const FRESH = `drop schema if exists derived cascade; ${buildDerivedTables("derived")} ${buildDerivedIndexes("derived")} ${buildDerivedKeys("derived")}`;
 
 const synthetic = synthesizedNights(
-  [EdgeCaseName.DamagedFiles, EdgeCaseName.SplitFiles, EdgeCaseName.ManyPeriods],
+  [
+    EdgeCaseName.DamagedFiles,
+    EdgeCaseName.SplitFiles,
+    EdgeCaseName.DisconnectedHose,
+    EdgeCaseName.ManyPeriods,
+  ],
   1,
 );
 
@@ -125,6 +130,12 @@ test("writes the rows that synthesize expects for each night", async ({ database
     );
     expect(sorted(await tableRows(client, "events"))).toEqual(
       sorted(expected(ofNights(synthetic.rows.events))),
+    );
+    expect(sorted(await tableRows(client, "disconnections"))).toEqual(
+      sorted(expected(ofNights(synthetic.rows.disconnections))),
+    );
+    expect(sorted(await tableRows(client, "adjustments"))).toEqual(
+      sorted(expected(ofNights(synthetic.rows.adjustments))),
     );
     expect(sorted(await tableRows(client, "files", ["ctime"]))).toEqual(
       sorted(expected(ofNights(synthetic.rows.files), ["ctime"])),

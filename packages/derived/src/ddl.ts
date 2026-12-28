@@ -1,4 +1,5 @@
 import {
+  Adjustment,
   AhiOutcome,
   EventSource,
   EventType,
@@ -18,7 +19,7 @@ import { samples } from "@airway/contract/registry/samples";
  * Goes up when a derived table's shape or a scoring rule changes. Tables built under another
  * version are out of date. docs/scoring.md records what each version changed.
  */
-export const DERIVED_VERSION = 2;
+export const DERIVED_VERSION = 3;
 
 /** Queries read the `derived` schema. A replacement is built in `derived_next`. */
 export type DerivedSchema = "derived" | "derived_next";
@@ -101,6 +102,8 @@ create table ${schema}.nights (
   hypopneas integer,
   arousals integer,
   events_outside_mask_on integer,
+  adjusted_ahi double precision,
+  adjusted_usage double precision,
   ahi_check text ${oneOf("ahi_check", valuesOf(AhiOutcome))},
   rule_set text not null ${oneOf("rule_set", valuesOf(RuleSet))},
   possibly_corrupted boolean,
@@ -154,7 +157,26 @@ create table ${schema}.events (
   label text,
   source text not null ${oneOf("source", valuesOf(EventSource))},
   outside_mask_on boolean not null,
+  -- The adjustment that excluded the event from the night's adjusted AHI, or null when the event
+  -- counts.
+  excluded_by text ${oneOf("excluded_by", valuesOf(Adjustment))},
   foreign key (night, session) references ${schema}.sessions on delete cascade
+);
+
+create table ${schema}.disconnections (
+  night date not null references ${schema}.nights on delete cascade,
+  session smallint not null,
+  ts timestamptz not null,
+  ended_at timestamptz not null,
+  foreign key (night, session) references ${schema}.sessions on delete cascade
+);
+
+create table ${schema}.adjustments (
+  night date not null references ${schema}.nights on delete cascade,
+  adjustment text not null ${oneOf("adjustment", valuesOf(Adjustment))},
+  events integer not null,
+  minutes double precision not null,
+  primary key (night, adjustment)
 );
 
 create table ${schema}.samples (
@@ -178,7 +200,10 @@ create table ${schema}.breaths (
 }
 
 /** Pairs one DDL statement with the table that it locks while it runs. */
-export type TableStatement = { table: "events" | "files" | "samples" | "breaths"; sql: string };
+export type TableStatement = {
+  table: "events" | "disconnections" | "files" | "samples" | "breaths";
+  sql: string;
+};
 
 /**
  * Lists the statements that add the foreign keys from `files`, `samples`, and `breaths` to their
@@ -223,6 +248,10 @@ export function buildDerivedIndexStatements(schema: DerivedSchema): TableStateme
 
   return [
     { table: "events", sql: `create index events_night_ts on ${schema}.events (night, ts)` },
+    {
+      table: "disconnections",
+      sql: `create index disconnections_night_ts on ${schema}.disconnections (night, ts)`,
+    },
     { table: "samples", sql: `create index samples_night_ts on ${schema}.samples (night, ts)` },
     {
       table: "samples",

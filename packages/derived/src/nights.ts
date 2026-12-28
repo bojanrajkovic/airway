@@ -1,6 +1,7 @@
 import { AhiOutcome, EventType, FileChecksum } from "@airway/contract/derived/values";
 import type { RuleSet } from "@airway/contract/profile";
 import type {
+  AdjustedColumns,
   DetailedNightRow,
   EventRow,
   FileRow,
@@ -65,7 +66,7 @@ type NightInputs = {
  * `buildNightRow` returns the night's row and the full AHI check, which ingest logs on a mismatch.
  */
 export type ScoredNight = {
-  row: Omit<DetailedNightRow, "arrived_at" | "possibly_corrupted">;
+  row: Omit<DetailedNightRow, "arrived_at" | "possibly_corrupted" | keyof AdjustedColumns>;
   ahi: AhiCheck;
 };
 
@@ -148,6 +149,8 @@ export function buildSummaryRows(
         events_outside_mask_on: null,
         ahi_check: null,
         rule_set: ruleSetOf(day.day),
+        adjusted_ahi: null,
+        adjusted_usage: null,
         possibly_corrupted: null,
         arrived_at: null,
       },

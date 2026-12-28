@@ -95,6 +95,8 @@ test(
       "sessions",
       "segments",
       "events",
+      "disconnections",
+      "adjustments",
       "samples",
       "breaths",
     ] as const) {

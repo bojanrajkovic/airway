@@ -64,7 +64,10 @@ type DetailColumns = {
 export type AllNull<Columns> = { [Name in keyof Columns]: null };
 
 /** Describes a night whose detail files were imported. */
-export type DetailedNightRow = NightBase & SessionTotals & DetailColumns;
+export type DetailedNightRow = NightBase &
+  SessionTotals &
+  DetailColumns &
+  (AdjustedColumns | AllNull<AdjustedColumns>);
 
 /**
  * Describes a night that has only the machine's daily summary from STR.edf. The session totals are
@@ -72,7 +75,7 @@ export type DetailedNightRow = NightBase & SessionTotals & DetailColumns;
  */
 export type SummaryNightRow = NightBase &
   (SessionTotals | AllNull<SessionTotals>) &
-  AllNull<DetailColumns>;
+  AllNull<DetailColumns & AdjustedColumns>;
 
 export type NightRow = DetailedNightRow | SummaryNightRow;
 
@@ -123,6 +126,16 @@ export type EventRow = {
   label: string | null;
   source: EventSource;
   outside_mask_on: boolean;
+  /** The adjustment that excluded the event from the adjusted AHI, or null when the event counts. */
+  excluded_by: Adjustment | null;
+};
+
+/** Describes a stretch of time when the hose was off. */
+export type DisconnectionRow = {
+  night: Temporal.PlainDate;
+  session: number;
+  ts: Temporal.Instant;
+  ended_at: Temporal.Instant;
 };
 
 /** `signals` has each PLD signal's value at `ts`. */
@@ -158,6 +171,8 @@ export type DerivedRows = {
   sessions: SessionRow[];
   segments: SegmentRow[];
   events: EventRow[];
+  disconnections: DisconnectionRow[];
+  adjustments: AdjustmentRow[];
   samples: SampleRow[];
   breaths: BreathRow[];
 };

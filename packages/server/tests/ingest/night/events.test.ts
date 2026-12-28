@@ -112,12 +112,9 @@ describe("EventScorer.score", () => {
     const scored = await eventScorer(core).score(input);
     const expected = rows.nights.find(({ night: n }) => n.equals(input.night));
 
-    expect(scored.events).toEqual(rows.events.filter((row) => row.night.equals(input.night)));
-    expect({
-      ...scored.row,
-      possibly_corrupted: expected?.possibly_corrupted,
-      arrived_at: expected?.arrived_at,
-    }).toEqual(expected);
+    // The expected rows also have the columns that ingest computes after it scores the events.
+    expect(rows.events.filter((row) => row.night.equals(input.night))).toMatchObject(scored.events);
+    expect(expected).toMatchObject(scored.row);
     expect(scored.ahi.outcome).toBe("match");
   });
 

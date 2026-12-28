@@ -15,7 +15,7 @@ Each dataset has a grain, the shortest time step its rows can be bucketed into. 
 Three columns mean the same thing in every dataset that has them:
 
 - `night` is the sleep day. It runs from noon to noon and is named for the date it starts on.
-- `session` is the mask-on period's number within the night. `events`, `samples`, and `breaths` each have it, so a query can break any of them down by session without a join.
+- `session` is the mask-on period's number within the night. `events`, `disconnections`, `samples`, and `breaths` each have it, so a query can break any of them down by session without a join.
 - `hour_of_night` is the wall-clock hour in the home time zone.
 
 ## Columns
@@ -68,6 +68,8 @@ erDiagram
   nights ||--o{ events : has
   sessions ||--o{ segments : has
   sessions ||--o{ events : contains
+  sessions ||--o{ disconnections : contains
+  nights ||--o{ adjustments : has
   segments ||--o{ files : "BRP and PLD"
   segments ||--o{ samples : has
   segments ||--o{ breaths : has
@@ -78,6 +80,7 @@ These columns need care in SQL:
 - **`nights.has_details`** is false when airway has only the machine's [daily summary](ingest.md#nights-without-detail-files) for the night. Every column that airway computes from detail files is then null.
 - **`events.ts`** is the event's start. When the machine doesn't time an event, `duration` is null and `ts` is the event's end.
 - **`events.session`** is null when the night has no sessions.
+- **`events.excluded_by`** is null when the event counts toward the [adjusted AHI](scoring.md#the-adjusted-ahi). On a night without an adjusted AHI, it can be null for an apnea during a disconnection.
 - **`files.night`** is null for STR.edf, Identification.tgt, and Identification.crc.
 - **`files.segment`** is the number of the segment that a BRP or PLD file's data belongs to. Both halves of a split PLD have the same number. It's null for every other file, for a BRP or PLD file with only a header, and for a PLD file that doesn't overlap any segment.
 - **`files.checksum`** is `unchecked` for a file that ingest doesn't compare with a `.crc`.
@@ -90,6 +93,8 @@ These columns need care in SQL:
 | `sessions` | Mask-on period |
 | `segments` | BRP file with data |
 | `events` | Event that the machine scored |
+| `disconnections` | Stretch of time when the [hose was off](scoring.md#disconnections) |
+| `adjustments` | Adjustment that changed a night's AHI or usage |
 | `samples` | 2 seconds of therapy |
 | `breaths` | Breath that airway detects in the flow signal |
 | `files` | Imported file |
@@ -101,7 +106,7 @@ These columns need care in SQL:
 
 ### Keys
 
-Deleting a `nights` row deletes that night's rows from `files`, `sessions`, `segments`, `events`, `samples`, and `breaths`, through `ON DELETE CASCADE` foreign keys. To import a night again, ingest deletes the night's `nights` row and then inserts the new rows, parent tables first. A segment can't be deleted while a `files` row references it.
+Deleting a `nights` row deletes that night's rows from `files`, `sessions`, `segments`, `events`, `disconnections`, `adjustments`, `samples`, and `breaths`, through `ON DELETE CASCADE` foreign keys. To import a night again, ingest deletes the night's `nights` row and then inserts the new rows, parent tables first. A segment can't be deleted while a `files` row references it.
 
 A sample or breath references its segment together with the segment's session, so its `session` can't disagree with the segment's.
 

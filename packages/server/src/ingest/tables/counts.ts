@@ -15,6 +15,9 @@ const Counts = z.object({
   nightsMatchingExpectedSessions: z.number(),
   /** Sums `events_outside_mask_on` over every night. */
   eventsOutsideMaskOn: z.number(),
+  disconnections: z.number(),
+  /** Counts the events that an adjustment excluded from the adjusted AHI. */
+  eventsExcluded: z.number(),
   nightsByAhiCheck: z.record(z.enum(AhiOutcome), z.number()),
   filesByChecksum: z.record(z.enum(FileChecksum), z.number()),
   /** Counts the files with at least one record whose Crc16 doesn't match. */
@@ -46,6 +49,8 @@ export async function countDerived(
          as "nightsMatchingExpectedSessions",
        (select coalesce(sum(events_outside_mask_on), 0)::int from ${schema}.nights)
          as "eventsOutsideMaskOn",
+       (select count(*)::int from ${schema}.disconnections) as "disconnections",
+       (select count(excluded_by)::int from ${schema}.events) as "eventsExcluded",
        (select ${buildCountsSql("ahi_check", valuesOf(AhiOutcome))} from ${schema}.nights)
          as "nightsByAhiCheck",
        (select ${buildCountsSql("checksum", valuesOf(FileChecksum))} from ${schema}.files)

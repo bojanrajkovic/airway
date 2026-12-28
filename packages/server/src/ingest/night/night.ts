@@ -1,13 +1,27 @@
 // Computes everything ingest writes for one night. A worker thread calls
 // `NightComputation.compute`, and the main thread writes the result to the database.
 import { FileChecksum } from "@airway/contract/derived/values";
+import {
+  adjustNight,
+  findDisconnections,
+  type AdjustedNight,
+  type Disconnection,
+} from "@airway/derived/disconnections";
+import type { ScoredNight } from "@airway/derived/nights";
+import type { EventRow } from "@airway/derived/rows";
+import {
+  ATTR_AIRWAY_ADJUSTED_AHI,
+  ATTR_AIRWAY_DISCONNECTIONS,
+  ATTR_AIRWAY_EVENTS_EXCLUDED,
+} from "../../attributes.ts";
 import type { Config } from "../../config.ts";
 import type { CpapFolder } from "../../cpap-folder.ts";
 import { getErrorKind } from "../../db/query.ts";
 import type { Logger } from "../../logger.ts";
+import { getCurrentSpan } from "../../telemetry.ts";
 import { BreathReader, type BreathBlock } from "./breaths.ts";
 import { EdfFiles, getFailedPath, type FileCheck } from "../files/edf.ts";
-import { EventScorer, type ScoredEvents } from "./events.ts";
+import { EventScorer } from "./events.ts";
 import { SampleReader, type SampleBlock } from "./samples.ts";
 import { Segmenter, type NightFiles, type NightSegments } from "./segments.ts";
 
@@ -23,7 +37,13 @@ export enum NightStep {
 export type NightResult = {
   night: Temporal.PlainDate;
   segments: NightSegments;
-  scored: Omit<ScoredEvents, "checks">;
+  scored: {
+    row: ScoredNight["row"] & AdjustedNight["adjusted"];
+    ahi: ScoredNight["ahi"];
+    events: EventRow[];
+  };
+  disconnections: Disconnection[];
+  adjustments: AdjustedNight["adjustments"];
   samples: SampleBlock[];
   breaths: BreathBlock[];
   /** Lists the checksum checks of every BRP, PLD, and EVE file in the night's task. */
@@ -82,9 +102,16 @@ export class NightComputation {
   ) {}
 
   /**
-   * Builds a night's segments and sessions, scores its events, and reads its samples and breaths,
-   * in that order. Times each step with `performance.now()`. Reads only the night's files, so a
-   * worker thread without database pools can run it. When a step fails, throws that step's error.
+   * Computes a night's rows in this order:
+   *
+   * 1. Builds the segments and sessions.
+   * 2. Scores the events.
+   * 3. Reads the samples.
+   * 4. Finds the disconnections and computes the adjusted AHI.
+   * 5. Reads the breaths.
+   *
+   * Times the steps with `performance.now()`. Reads only the night's files, so a worker thread
+   * without database pools can run it. When a step fails, throws that step's error.
    */
   async compute(task: NightFiles): Promise<NightResult> {
     let mark = performance.now();
@@ -100,7 +127,7 @@ export class NightComputation {
     const segmentsSeconds = lap();
     const planned = { night: task.night, zone: task.zone, segments: segments.segments };
 
-    const { checks, ...scored } = await this.scorer.score({
+    const { checks, row, ahi, events } = await this.scorer.score({
       ...task,
       files: task.eveFiles,
       sessions: segments,
@@ -108,7 +135,24 @@ export class NightComputation {
     const eventsSeconds = lap();
 
     const samples = await this.samples.read(planned);
+    const disconnections = findDisconnections(samples.blocks);
+    const { adjusted, excludedBy, adjustments } = adjustNight({
+      usage: task.day.signals["usage"] ?? 0,
+      ahiCheck: ahi.outcome,
+      events,
+      sessions: segments.sessions,
+      samples: samples.blocks,
+      disconnections,
+    });
     const samplesSeconds = lap();
+
+    getCurrentSpan().setAttributes({
+      [ATTR_AIRWAY_DISCONNECTIONS]: disconnections.length,
+      [ATTR_AIRWAY_EVENTS_EXCLUDED]: excludedBy.filter((by) => by !== null).length,
+      ...(adjusted.adjusted_ahi === null
+        ? {}
+        : { [ATTR_AIRWAY_ADJUSTED_AHI]: adjusted.adjusted_ahi }),
+    });
 
     const breaths = await this.breaths.read(planned);
     const breathsSeconds = lap();
@@ -116,7 +160,13 @@ export class NightComputation {
     return {
       night: task.night,
       segments,
-      scored,
+      scored: {
+        row: { ...row, ...adjusted },
+        ahi,
+        events: events.map((event, i) => ({ ...event, excluded_by: excludedBy[i] ?? null })),
+      },
+      disconnections,
+      adjustments,
       samples: samples.blocks,
       breaths: breaths.blocks,
       checks: collectNightChecks(task, [...checks, ...samples.checks, ...breaths.checks]),

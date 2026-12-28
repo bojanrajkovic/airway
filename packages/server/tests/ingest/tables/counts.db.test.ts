@@ -25,6 +25,8 @@ const expectedCounts = (rows: DerivedRows) => ({
     (sum, { events_outside_mask_on }) => sum + (events_outside_mask_on ?? 0),
     0,
   ),
+  disconnections: rows.disconnections.length,
+  eventsExcluded: rows.events.filter(({ excluded_by }) => excluded_by !== null).length,
   nightsByAhiCheck: {
     [AhiOutcome.Match]: tally(rows.nights, (n) => n.ahi_check, AhiOutcome.Match),
     [AhiOutcome.Mismatch]: tally(rows.nights, (n) => n.ahi_check, AhiOutcome.Mismatch),

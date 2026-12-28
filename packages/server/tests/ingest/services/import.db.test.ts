@@ -342,7 +342,15 @@ test("records the row counts, files read, and step durations of the computed nig
   databaseUrl,
 }) => {
   const folder = await folderImport(syntheticFolder(2));
-  const tables = ["segments", "sessions", "events", "samples", "breaths"];
+  const tables = [
+    "segments",
+    "sessions",
+    "events",
+    "disconnections",
+    "adjustments",
+    "samples",
+    "breaths",
+  ];
   await collectPoints();
 
   const { rows, files } = await withClient(databaseUrl, async (client) => {
