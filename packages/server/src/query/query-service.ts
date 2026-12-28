@@ -32,7 +32,7 @@ const VERSION: Statement = { text: "select derived_version from derived.meta" };
 /** Holds a builder result with the `derived_version` of the tables that it was read from. */
 type VersionedResult = Ran<QueryResult> & { derivedVersion: number };
 
-// Runs in the place of a statement that the query doesn't need. Its result is empty.
+// Runs in place of a statement that the query doesn't need. Its result is empty.
 const SKIPPED: Statement = { text: "select 1 where false" };
 
 // The values are in display units, so the stored unit stays on the server.

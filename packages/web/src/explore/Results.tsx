@@ -44,9 +44,8 @@ type ResultsProps = {
  *
  * The table lists every group, and each charted group's row starts with a swatch of its line's
  * color. While the pointer is over a group's row or the row has focus, the charts emphasize the
- * group's line. If the group isn't charted, each chart adds the group's line as a dashed line. A
- * query with breakdowns also has an "All groups" row under the table, which shows the result's
- * totals.
+ * group's line. If the group isn't charted, each chart adds the group's line as a dashed line. For a
+ * query with breakdowns, an "All groups" row under the table shows the result's totals.
  */
 export function Results({
   spec,

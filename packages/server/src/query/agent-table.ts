@@ -43,8 +43,8 @@ export function toTable({ columns, groups, series }: QueryResult): AgentTable {
 }
 
 /**
- * Returns the result's totals across all groups by the column name that an agent reads, such as
- * `{"COUNT": 12}`.
+ * Returns the result's totals as a record whose keys are the column names that an agent reads,
+ * such as `{"COUNT": 12}`.
  */
 export const toNamedTotals = ({ columns, totals }: QueryResult): Record<string, Cell> =>
   Object.fromEntries(

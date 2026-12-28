@@ -47,7 +47,7 @@ The builder uses move buttons instead of dragging because they work the same way
 
 `query.run` adds a history row on each call. The page therefore turns off TanStack Query's automatic refetches and retries, and a query runs again only when the reader asks.
 
-When a query has breakdowns, the table also has an "All groups" row, which shows the result's [totals](query.md#running-a-query). It includes the rows of groups that a having or the limit leaves out.
+When a query has breakdowns, the table also has an "All groups" row, which shows the result's [totals](query.md#running-a-query). The totals include the rows of groups that a having or the limit leaves out.
 
 ```mermaid
 sequenceDiagram
@@ -59,7 +59,7 @@ sequenceDiagram
   Server-->>Page: settings changes and notes
 ```
 
-The settings changes and notes become [markers](charts.md#markers) on the charts. The page asks for them last because it needs the result's nights. When either fails to load, the results stay on screen and a line under them shows the error.
+The settings changes and notes become [markers](charts.md#markers) on the charts. The page asks for them last because it needs the result's nights. When the settings changes or the notes fail to load, the results stay on screen and a line under them shows the error.
 
 ### Chart lines
 
