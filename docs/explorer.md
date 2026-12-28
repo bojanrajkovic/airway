@@ -47,21 +47,19 @@ The builder uses move buttons instead of dragging because they work the same way
 
 `query.run` adds a history row on each call. The page therefore turns off TanStack Query's automatic refetches and retries, and a query runs again only when the reader asks.
 
-When a query has breakdowns, the table also has an "All groups" row. It covers every row that the filters match, including the rows of groups that a having or the limit leaves out. The browser can't compute that row from the groups, because it can't combine their percentiles or distinct counts. Instead, the page sends a second query without the breakdowns through `query.tile`, which skips the query history.
+When a query has breakdowns, the table also has an "All groups" row, which shows the result's [totals](query.md#running-a-query). It includes the rows of groups that a having or the limit leaves out.
 
 ```mermaid
 sequenceDiagram
   participant Page as Explorer page
   participant Server
   Page->>Server: query.run
-  Page->>Server: query.tile without the breakdowns, when the query has breakdowns
-  Server-->>Page: groups and series
-  Server-->>Page: one group with the totals across all groups
+  Server-->>Page: groups, totals, and series
   Page->>Server: summary.settingsChanges and notes.list for the result's nights
   Server-->>Page: settings changes and notes
 ```
 
-The settings changes and notes become [markers](charts.md#markers) on the charts. The page asks for them last because it needs the result's nights. When the "All groups" row, the settings changes, or the notes fail to load, the results stay on screen and a line under them shows the error.
+The settings changes and notes become [markers](charts.md#markers) on the charts. The page asks for them last because it needs the result's nights. When either fails to load, the results stay on screen and a line under them shows the error.
 
 ### Chart lines
 

@@ -19,6 +19,7 @@ export function heatmapResult(range: NightRange, counts: HourCount[]): QueryResu
     ],
     nights: range,
     groups: hours.map((hour, index) => ({ rank: index + 1, breakdowns: [hour], totals: [0] })),
+    totals: [counts.reduce((sum, [, , count]) => sum + count, 0)],
     series: {
       granularity: Granularity.Night,
       rows: counts.map(([night, hour, count]) => ({

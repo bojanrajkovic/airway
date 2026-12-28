@@ -18,6 +18,8 @@ const table = {
    * 40% shorter than repeating the names in every row.
    */
   rows: z.array(z.array(cell)),
+  /** Holds each calculation over every matched row, by column name. Only `run_query` sets it. */
+  totals: z.record(z.string(), cell).optional(),
   /** Opens the query in the explorer, or the summary on the trends page. */
   link: z.string().optional(),
   /** Opens a recorded query. Only the result of a recorded query includes it. */

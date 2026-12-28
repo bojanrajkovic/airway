@@ -1,4 +1,4 @@
-import type { Cell, QueryResult } from "@airway/contract/api/query";
+import type { QueryResult } from "@airway/contract/api/query";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { useId, useState } from "react";
 import type { Marker } from "../charts/markers.ts";
@@ -19,13 +19,8 @@ import { ResultsSection } from "../components/ResultsSection.tsx";
 import { Swatch } from "./Swatch.tsx";
 
 /**
- * Resolves to what the results area shows: the spec, its result, when the query ran, the totals
- * across all groups, and the settings changes and notes that the charts mark. `allGroups` is null
- * when:
- *
- * - the query has no breakdowns, so its one group is already the total;
- * - the totals are loading;
- * - the totals failed to load.
+ * Resolves to what the results area shows: the spec, its result, when the query ran, and the
+ * settings changes and notes that the charts mark.
  *
  * `selection` is the selected group and bucket. `onSelect` receives the group of a clicked table
  * row, or the group and bucket of a clicked chart point.
@@ -34,7 +29,6 @@ type ResultsProps = {
   spec: QuerySpec;
   result: QueryResult;
   ranAt: Temporal.Instant;
-  allGroups: Cell[] | null;
   markers: Marker[];
   selection: Selection | null;
   onSelect: (selection: Selection) => void;
@@ -50,14 +44,14 @@ type ResultsProps = {
  *
  * The table lists every group, and each charted group's row starts with a swatch of its line's
  * color. While the pointer is over a group's row or the row has focus, the charts emphasize the
- * group's line. If the group isn't charted, each chart adds the group's line as a dashed line. An
- * "All groups" row under the table shows `allGroups`.
+ * group's line. If the group isn't charted, each chart adds the group's line as a dashed line. A
+ * query with breakdowns also has an "All groups" row under the table, which shows the result's
+ * totals.
  */
 export function Results({
   spec,
   result: loaded,
   ranAt,
-  allGroups,
   markers,
   selection,
   onSelect,
@@ -84,7 +78,9 @@ export function Results({
       ) : null,
   }));
   const footer =
-    allGroups === null ? null : ["All groups", ...breakdowns.slice(1).map(() => ""), ...allGroups];
+    breakdowns.length === 0
+      ? null
+      : ["All groups", ...breakdowns.slice(1).map(() => ""), ...result.totals];
 
   return (
     <ResultsSection

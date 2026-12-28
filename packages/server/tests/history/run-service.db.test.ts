@@ -32,6 +32,7 @@ const RESULT: QueryResult = {
       { group: 1, bucket: Temporal.PlainDate.from("2030-02-01"), values: [7] },
     ],
   },
+  totals: [],
   truncated: true,
 };
 const TABLE: SqlResult = {

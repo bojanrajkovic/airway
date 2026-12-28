@@ -60,12 +60,12 @@ afterAll(async () => {
   await db?.[Symbol.asyncDispose]();
 });
 
-/** Runs a compiled query's totals statement and returns its rows in display units. */
+/** Runs a compiled query's groups statement and returns its rows in display units. */
 async function totalsOf(
   runner: QueryRunner,
-  { totals, columns }: ReturnType<typeof compile>,
+  { groups, columns }: ReturnType<typeof compile>,
 ): Promise<Cell[][]> {
-  const outcome = await runner.run([totals], new AbortController().signal);
+  const outcome = await runner.run([groups], new AbortController().signal);
 
   return toDisplayRows(ran(outcome).results[0].rows, columns);
 }
@@ -76,7 +76,7 @@ const parsed = (clauses: Clauses): QuerySpec =>
   querySpec.parse({ v: 2, nights: { last: 1 }, ...clauses });
 const compiled = (clauses: Clauses) => compile(parsed(clauses), OPTIONS);
 
-/** Runs a spec's totals statement and returns its groups in display units. */
+/** Runs a spec's groups statement and returns its groups in display units. */
 async function groupsOf(runner: QueryRunner, clauses: Clauses) {
   const spec = parsed(clauses);
 
@@ -92,9 +92,9 @@ async function groupsOf(runner: QueryRunner, clauses: Clauses) {
  */
 async function resultOf(runner: QueryRunner, clauses: Clauses, range = OPTIONS.nights) {
   const spec = parsed(clauses);
-  const { totals, series } = compile(spec, { zone: ZONE, nights: range });
+  const { groups: statement, series } = compile(spec, { zone: ZONE, nights: range });
   const outcome = await runner.run(
-    [totals, series?.statement ?? { text: "select 1 where false" }],
+    [statement, series?.statement ?? { text: "select 1 where false" }],
     new AbortController().signal,
   );
   const [groups, buckets] = ran(outcome).results;
@@ -382,9 +382,9 @@ describe("compile, on synthetic nights", { timeout: 30_000 }, () => {
     const { runner } = await loaded(databaseUrl);
 
     for (const spec of await fc.sample(anySpec, { seed: 23, numRuns: 60 })) {
-      const { totals, series } = compile(spec, OPTIONS);
+      const { groups, series } = compile(spec, OPTIONS);
       const result = await runner.run(
-        series === undefined ? [totals] : [totals, series.statement],
+        series === undefined ? [groups] : [groups, series.statement],
         new AbortController().signal,
       );
 

@@ -46,14 +46,19 @@ type Compiled = {
    * Returns one row per group, in rank order, with each calculation computed over the whole night
    * range. With breakdowns or havings, it returns up to one group more than the spec's limit.
    */
-  totals: Statement;
+  groups: Statement;
+  /**
+   * Returns one row with each calculation over every matched row. Only a spec with breakdowns or
+   * havings has it, because any other spec's `groups` statement returns that row.
+   */
+  totals?: Statement;
   /**
    * Holds the series statement and its step. Each row of the statement has a group's rank, a
    * bucket's start, then each calculation. The rows cover the groups within the spec's limit, in
    * rank order and then time order. Only a spec with a granularity has a series.
    */
   series?: { statement: Statement; granularity: Granularity };
-  /** Lists the columns of a totals row, in order. */
+  /** Lists the columns of a `groups` row, in order. */
   columns: OutputColumn[];
 };
 
@@ -497,11 +502,11 @@ export function compile(spec: QuerySpec, { zone, nights }: CompileOptions): Comp
   const query = { dataset, spec, nights };
   const binder = createBinder(zone);
   // One row past the limit shows that the query had more groups.
-  const text =
-    spec.breakdowns.length === 0 && spec.havings.length === 0
-      ? buildGroupedSql(query, binder)
-      : buildRankedSql(query, binder, spec.limit + 1);
-  const totals = { text, values: binder.values };
+  const whole = spec.breakdowns.length === 0 && spec.havings.length === 0;
+  const text = whole
+    ? buildGroupedSql(query, binder)
+    : buildRankedSql(query, binder, spec.limit + 1);
+  const groups = { text, values: binder.values };
   const columns = [
     ...spec.breakdowns.map((name, index) => buildBreakdownColumn(dataset, name, index)),
     ...spec.calculations.map((calculation, index) =>
@@ -515,16 +520,26 @@ export function compile(spec: QuerySpec, { zone, nights }: CompileOptions): Comp
     granularity: spec.granularity,
   });
 
+  // Each statement numbers its own parameters.
+  const totalsBinder = createBinder(zone);
+  const totals = whole
+    ? {}
+    : {
+        totals: {
+          text: buildGroupedSql({ ...query, spec: { ...spec, breakdowns: [] } }, totalsBinder),
+          values: totalsBinder.values,
+        },
+      };
+
   if (granularity === undefined) {
-    return { totals, columns };
+    return { groups, ...totals, columns };
   }
 
-  // Each statement numbers its own parameters.
   const seriesBinder = createBinder(zone);
   const statement = {
     text: buildSeriesSql(query, seriesBinder, granularity),
     values: seriesBinder.values,
   };
 
-  return { totals, series: { statement, granularity }, columns };
+  return { groups, ...totals, series: { statement, granularity }, columns };
 }

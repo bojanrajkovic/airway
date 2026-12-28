@@ -24,7 +24,7 @@ function compiled(clauses: Clauses) {
 
 describe("compile", () => {
   test("counts a dataset's rows in the night range", () => {
-    expect(compiled({ dataset: "events" }).totals).toEqual({
+    expect(compiled({ dataset: "events" }).groups).toEqual({
       text: 'select count(*) as c0\nfrom "events"\nwhere night between $1::date and $2::date',
       values: RANGE,
     });
@@ -110,19 +110,19 @@ describe("compile", () => {
       ["America/Chicago", 2],
     ],
   ])("filter: %s", ([, clauses, predicate, values]) => {
-    const { totals } = compiled(clauses);
+    const { groups } = compiled(clauses);
 
-    expect(totals.text).toBe(
+    expect(groups.text).toBe(
       `select count(*) as c0\nfrom "${clauses.dataset}"\nwhere night between $1::date and $2::date and (${predicate})`,
     );
-    expect(totals.values).toEqual([...RANGE, ...values]);
+    expect(groups.values).toEqual([...RANGE, ...values]);
   });
 
   test.for<[string, string]>([
     ["and", " and "],
     ["or", " or "],
   ])("joins filters with %s inside the night range", ([word, joiner]) => {
-    const { totals } = compiled({
+    const { groups } = compiled({
       dataset: "events",
       where: {
         [word]: [
@@ -132,26 +132,26 @@ describe("compile", () => {
       },
     });
 
-    expect(totals.text).toContain(
+    expect(groups.text).toContain(
       `where night between $1::date and $2::date and ("type" = $3::text${joiner}"session" > $4::int8)`,
     );
   });
 
   test("puts each nested group in its own parentheses", () => {
     const session = (value: number): unknown => ({ column: "session", op: "=", value });
-    const { totals } = compiled({
+    const { groups } = compiled({
       dataset: "events",
       where: { and: [session(1), { or: [session(2), { and: [session(3), session(4)] }] }] },
     });
 
-    expect(totals.text).toContain(
+    expect(groups.text).toContain(
       '$2::date and ("session" = $3::int8 and ("session" = $4::int8 or ("session" = $5::int8 and "session" = $6::int8)))',
     );
-    expect(totals.values).toEqual([...RANGE, 1, 2, 3, 4]);
+    expect(groups.values).toEqual([...RANGE, 1, 2, 3, 4]);
   });
 
   test("binds the home zone once for every column that reads it", () => {
-    const { totals } = compiled({
+    const { groups } = compiled({
       dataset: "events",
       calculations: [{ op: "COUNT_DISTINCT", column: "hour_of_night" }],
       where: {
@@ -162,7 +162,7 @@ describe("compile", () => {
       },
     });
 
-    expect(totals).toEqual({
+    expect(groups).toEqual({
       text: [
         "select count(distinct (extract(hour from ts at time zone $3)::int)) as c0",
         'from "events"',
@@ -195,13 +195,13 @@ describe("compile", () => {
       "avg(((extract(epoch from ended_at - ts) / 60)::double precision))",
     ],
   ])("calculation: $0.calculations.0.op compiles to %s", ([clauses, aggregate]) => {
-    expect(compiled(clauses).totals.text).toBe(
+    expect(compiled(clauses).groups.text).toBe(
       `select ${aggregate} as c0\nfrom "${clauses.dataset}"\nwhere night between $1::date and $2::date`,
     );
   });
 
   test("computes several percentiles of one column with one array aggregate", () => {
-    const { totals } = compiled({
+    const { groups } = compiled({
       dataset: "samples",
       calculations: [
         { op: "P95", column: "leak" },
@@ -210,13 +210,13 @@ describe("compile", () => {
       ],
     });
 
-    expect(totals.text.split("\n")[0]).toBe(
+    expect(groups.text.split("\n")[0]).toBe(
       'select (percentile_cont(array[0.95, 0.5]) within group (order by "leak"))[1] as c0, percentile_cont(0.5) within group (order by "pressure") as c1, (percentile_cont(array[0.95, 0.5]) within group (order by "leak"))[2] as c2',
     );
   });
 
   test("describes each calculation's values, with units for a metric", () => {
-    const { totals, columns } = compiled({
+    const { groups, columns } = compiled({
       dataset: "samples",
       calculations: [
         { op: "P95", column: "leak" },
@@ -227,7 +227,7 @@ describe("compile", () => {
       ],
     });
 
-    expect(totals.text).toContain(" as c0, count(*) as c1, ");
+    expect(groups.text).toContain(" as c0, count(*) as c1, ");
     expect(columns).toEqual([
       {
         key: "c0",
@@ -250,7 +250,7 @@ describe("compile", () => {
   });
 
   test("groups by breakdowns, keeps the groups that pass the havings, and ranks them", () => {
-    const { totals, columns } = compiled({
+    const { groups, columns } = compiled({
       dataset: "events",
       calculations: [{ op: "COUNT" }, { op: "P95", column: "duration" }],
       breakdowns: ["type", "hour_of_night"],
@@ -258,7 +258,7 @@ describe("compile", () => {
       limit: 5,
     });
 
-    expect(totals).toEqual({
+    expect(groups).toEqual({
       text: [
         "select * from (",
         'select "type" as b0, (extract(hour from ts at time zone $3)::int) as b1, count(*) as c0, percentile_cont(0.95) within group (order by "duration") as c1',
@@ -306,7 +306,7 @@ describe("compile", () => {
       "b1 desc nulls last, c0 desc nulls last, b0 asc nulls last",
     ],
   ])("orders groups by %s", ([, clauses, keys]) => {
-    const { text } = compiled(clauses).totals;
+    const { text } = compiled(clauses).groups;
 
     expect(text).toContain(`\norder by ${keys}\nlimit `);
   });
@@ -349,7 +349,7 @@ describe("compile", () => {
       "2026-01-02",
     ],
   ])("a having compares %s", ([, clauses, predicate, value]) => {
-    const { text, values } = compiled(clauses).totals;
+    const { text, values } = compiled(clauses).groups;
 
     expect(text).toContain(`\n) g\nwhere ${predicate}\norder by `);
     expect(values).toEqual([...RANGE, value, 101]);
@@ -499,8 +499,8 @@ describe("compile, for any spec", () => {
           ...spec.havings.filter(({ value }) => typeof value === "string"),
         ];
 
-        const original = compile(spec, OPTIONS).totals;
-        const { text, values = [] } = compile(changed, OPTIONS).totals;
+        const original = compile(spec, OPTIONS).groups;
+        const { text, values = [] } = compile(changed, OPTIONS).groups;
 
         expect(text).toBe(original.text);
         expect(values.flat().filter((value) => value === hostile).length).toBeGreaterThanOrEqual(

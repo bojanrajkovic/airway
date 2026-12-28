@@ -11,15 +11,9 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createApi } from "../../src/api/trpc.ts";
 import { switchDataset } from "../../src/explore/draft.ts";
-import { toAllGroupsSpec, buildRunOptions } from "../../src/explore/queries.ts";
+import { buildRunOptions } from "../../src/explore/queries.ts";
 import { createAppRouter } from "../../src/router.tsx";
-import {
-  eventRows,
-  eventsByType,
-  queryResult,
-  querySpec,
-  STORY_NIGHTS,
-} from "../support/results.ts";
+import { eventRows, eventsByType, querySpec, STORY_NIGHTS } from "../support/results.ts";
 import "../../src/styles/base.css";
 
 const STATUS: AppStatus = {
@@ -34,10 +28,6 @@ const STATUS: AppStatus = {
 
 const { spec, result } = eventsByType();
 const RUN = { ...result, link: null, shortLink: "https://airway.example/s/abcdefghjk" };
-const ALL_GROUPS = queryResult(toAllGroupsSpec(spec), {
-  nights: STORY_NIGHTS,
-  groups: [{ breakdowns: [], totals: [427, 19.8], values: () => null }],
-});
 
 /** Resolves to the response that the mocked server sends for `query.run`. */
 type Reply = (signal: AbortSignal | null) => Promise<Response>;
@@ -55,7 +45,6 @@ const failing: Reply = async () => await Promise.resolve(Response.json(ERROR, { 
 
 // What the mocked server returns for each batched procedure.
 const BATCHED: Record<string, unknown> = {
-  "query.tile": ALL_GROUPS,
   "summary.settingsChanges": [],
   "notes.list": [],
   "query.rows": eventRows(Temporal.PlainDate.from("2026-11-23"), 3),
@@ -184,8 +173,6 @@ it("keeps the results and shows the error above them when running the query agai
     .mockImplementationOnce(failing)
     .mockImplementation(ok(RUN));
   const fetch = server(run);
-  const allGroupsLoads = (): number =>
-    fetch.mock.calls.filter(([input]) => urlOf(input).includes("query.tile")).length;
   const screen = await open(fetch);
   await expect.element(screen.getByRole("rowheader", { name: "All groups" })).toBeVisible();
 
@@ -201,23 +188,12 @@ it("keeps the results and shows the error above them when running the query agai
   await screen.getByRole("rowheader", { name: "Central apnea" }).click();
   await expect.element(screen.getByText("Central apnea · 3 rows")).toBeVisible();
   expect(run).toHaveBeenCalledTimes(2);
-  expect(allGroupsLoads()).toBe(2);
 
   await screen.getByRole("button", { name: "Try again" }).click();
 
   await expect.element(alert).not.toBeInTheDocument();
   await expect.element(screen.getByRole("cell", { name: "427" })).toBeVisible();
   expect(run).toHaveBeenCalledTimes(3);
-  expect(allGroupsLoads()).toBe(3);
-});
-
-it("keeps the group rows when the All groups row fails to load", async () => {
-  const screen = await open(server(ok(RUN), ["query.tile"]));
-
-  await expect
-    .element(screen.getByText("Couldn’t load the “All groups” row", { exact: false }))
-    .toBeVisible();
-  await expect.element(screen.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
 });
 
 it("draws the charts without markers when the notes fail to load", async () => {

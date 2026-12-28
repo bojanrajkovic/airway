@@ -3,7 +3,7 @@ import { CalculationOp, parseSpec, SortOrder } from "@airway/contract/query/spec
 import { DATASETS } from "@airway/contract/registry/datasets";
 import { Comparison, Granularity, Membership, NullCheck } from "@airway/contract/registry/define";
 import { z } from "zod";
-import { toTable } from "../../query/agent-table.ts";
+import { toNamedTotals, toTable } from "../../query/agent-table.ts";
 import { formatToolResult } from "../result.ts";
 import { defineTool } from "../tool.ts";
 import { toToolError } from "./run-sql.ts";
@@ -91,7 +91,7 @@ const input = z.strictObject({
 
 const DESCRIPTION = `Runs a builder query over one dataset and returns a table. Call describe_datasets first for the column names.
 
-The query filters the rows of the chosen nights, groups them by the breakdowns, and runs each calculation in every group. Without a granularity, the result has one row per group. With a granularity, it has one row per group and time bucket, and "auto" picks a step that produces at most 300 buckets. SUM, AVG, and the percentiles (P50, P95, and so on) take a metric column.
+The query filters the rows of the chosen nights, groups them by the breakdowns, and runs each calculation in every group. Without a granularity, the result has one row per group. With a granularity, it has one row per group and time bucket, and "auto" picks a step that produces at most 300 buckets. \`totals\` has each calculation over every row that the nights and filters match, whatever the groups, havings, and limit leave out. SUM, AVG, and the percentiles (P50, P95, and so on) take a metric column.
 
 \`where\` can contain at most 20 filters, and groups can nest at most 3 levels deep. Filter values and results are in display units, such as L/min for flow. A result has at most 200 rows. Give the person \`short_link\` with your answer; it opens the query in airway.
 
@@ -120,6 +120,7 @@ export const runQuery = defineTool(
 
     return formatToolResult({
       ...toTable({ ...result, truncated }),
+      totals: toNamedTotals({ ...result, truncated }),
       truncated,
       ...(link === null ? {} : { link }),
       shortLink,

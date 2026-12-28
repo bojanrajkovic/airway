@@ -73,6 +73,8 @@ type ResultFill = {
   nights: QueryResult["nights"];
   groups: GroupFill[];
   buckets?: (Temporal.Instant | Temporal.PlainDate)[];
+  /** `totals` defaults to the first group's totals, which is right for a query with one group. */
+  totals?: Cell[];
   truncated?: boolean;
 };
 
@@ -83,7 +85,7 @@ type ResultFill = {
  */
 export function queryResult(
   spec: QuerySpec,
-  { nights, groups, buckets = [], truncated = false }: ResultFill,
+  { nights, groups, buckets = [], totals, truncated = false }: ResultFill,
 ): QueryResult {
   const granularity = granularityOf(datasetOf(spec), spec);
   const rows = groups.flatMap(({ values }, index) =>
@@ -102,6 +104,7 @@ export function queryResult(
       breakdowns,
       totals,
     })),
+    totals: totals ?? groups[0]?.totals ?? [],
     ...(granularity === undefined ? {} : { series: { granularity, rows } }),
     truncated,
   };
@@ -167,6 +170,7 @@ export function eventsByType(): SpecResult {
     result: queryResult(spec, {
       nights: STORY_NIGHTS,
       buckets: weeks(STORY_NIGHTS.from, STORY_NIGHTS.to),
+      totals: [427, 19.8],
       groups: types.map(({ type, count, p95 }, rank) => ({
         breakdowns: [type],
         totals: [count, p95],
@@ -198,6 +202,7 @@ export function eventsByHour(): SpecResult {
     spec,
     result: queryResult(spec, {
       nights: STORY_NIGHTS,
+      totals: [846],
       buckets: weeks(STORY_NIGHTS.from, STORY_NIGHTS.to),
       groups: hours.map((hour, rank) => ({
         breakdowns: [hour],
