@@ -32,6 +32,7 @@ export function TrendsPage(): React.JSX.Element {
 
   return (
     <TrendsView
+      api={api}
       state={state}
       imported={status.nights ?? { first: night.night, last: night.night }}
       night={night}

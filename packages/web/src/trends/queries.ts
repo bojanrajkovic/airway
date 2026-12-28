@@ -29,3 +29,16 @@ export function createTrendsQueries(trpc: Api["trpc"], { range, events, night }:
     heatmap: trpc.query.tile.queryOptions(buildHeatmapSpec(events, heatmapNights), STALE),
   };
 }
+
+/** Returns the options for a `summary.range` query that fetches each night in the month of `day`. */
+// oxlint-disable-next-line typescript/explicit-function-return-type -- tRPC infers the query's options type
+export function buildMonthQuery(trpc: Api["trpc"], day: Temporal.PlainDate) {
+  return trpc.summary.range.queryOptions(
+    {
+      step: SummaryStep.Night,
+      from: day.with({ day: 1 }),
+      to: day.with({ day: day.daysInMonth }),
+    },
+    STALE,
+  );
+}

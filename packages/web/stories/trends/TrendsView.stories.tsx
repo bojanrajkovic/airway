@@ -5,9 +5,11 @@ import {
   type SummaryRange,
 } from "@airway/contract/api/summary";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn } from "storybook/test";
+import { expect, fn, screen } from "storybook/test";
+import { createApi, type Api } from "../../src/api/trpc.ts";
 import { AppShell } from "../../src/layout/AppShell.tsx";
 import type { MarkedNote } from "../../src/trends/markers.ts";
+import { buildMonthQuery } from "../../src/trends/queries.ts";
 import { TrendsView, type TrendsViewProps } from "../../src/trends/TrendsView.tsx";
 import { heatmapResult, type HourCount } from "../../tests/support/heatmap.ts";
 import { rangeSummary, therapyFill } from "../../tests/support/summaries.ts";
@@ -48,6 +50,24 @@ const WEIGHTS = [0.2, 0.4, 0.7, 1, 1.4, 1.8, 1.9, 1.6, 1.1, 0.7, 0.4, 0.2];
 const nightsOf = ({ from, to }: NightRange): Temporal.PlainDate[] =>
   Array.from({ length: from.until(to).days + 1 }, (_, index) => from.add({ days: index }));
 
+/** Returns a client whose cache has figures for every other night in the month of `to`. */
+function apiWithDots({ to }: NightRange): Api {
+  const api = createApi(async () => await Promise.reject(new TypeError("Failed to fetch")));
+  const query = buildMonthQuery(api.trpc, to);
+  const month = {
+    step: SummaryStep.Night,
+    from: to.with({ day: 1 }),
+    to: to.with({ day: to.daysInMonth }),
+  };
+  const fill = therapyFill(SummaryStep.Night);
+  api.queryClient.setQueryData(
+    query.queryKey,
+    rangeSummary(month, (start, index) => (index % 2 === 0 ? fill(start, index) : null)),
+  );
+
+  return api;
+}
+
 /**
  * Returns the page's props for `range`. The buckets at the indexes in `gaps` have no summarized
  * nights. The nights at the indexes in `missing` weren't imported, so the heatmap leaves those
@@ -79,6 +99,7 @@ function props(
   );
 
   return {
+    api: apiWithDots(range),
     night: {
       night: range.to,
       lastNight: range.to,
@@ -169,5 +190,17 @@ export const EarlierNight: Story = {
       night: NIGHTS.to.subtract({ days: 9 }),
     },
     state: { range: NIGHTS, events: "all", night: NIGHTS.to.subtract({ days: 9 }) },
+  },
+};
+
+/** Shows an earlier night with the calendar open. */
+export const CalendarOpen: Story = {
+  args: {
+    ...EarlierNight.args,
+    api: apiWithDots({ from: NIGHTS.from, to: NIGHTS.to.subtract({ days: 9 }) }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Sun, Nov 22 → Mon, Nov 23" }));
+    await expect(await screen.findByRole("grid", { name: "November 2026" })).toBeVisible();
   },
 };
