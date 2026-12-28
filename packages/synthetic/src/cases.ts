@@ -284,13 +284,15 @@ function buildSplitFiles(context: EdgeCaseContext): EdgeCaseNights {
   });
 }
 
-// Builds two mask-on periods, the first with two files 30 s apart, and four disconnections:
+// Builds a night with two mask-on periods and four disconnections. The first period has two files
+// 30 s apart. The disconnections are:
 // - Disconnection 1 lasts 60 s and contains a whole apnea.
 // - Disconnection 2 covers the first 10 s of a 30 s apnea.
-// - Disconnection 3 runs through the gap between the first period's files, and so does an apnea.
+// - Disconnection 3 runs through the gap between the first period's files, and contains an apnea that
+//   also spans the gap.
 // - Disconnection 4 runs from the end of the first period to the start of the second.
-// A two-minute apnea with the hose on and 8 hypopneas make 12 events in 360 minutes, so the
-// machine's AHI is exactly 2.0.
+// The night also has a two-minute apnea with the hose on and 8 hypopneas. The 4 apneas and 8
+// hypopneas are 12 events in 360 minutes, so the machine's AHI is exactly 2.0.
 function buildDisconnectedHose({
   random,
   breathing,

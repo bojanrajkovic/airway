@@ -1,6 +1,11 @@
 import { EventType } from "@airway/contract/derived/values";
 import { PLD_SAMPLE_SECONDS } from "@airway/edf/airsense";
-import { createRandom, type Segment, type SyntheticNight } from "./model.ts";
+import {
+  createRandom,
+  DISCONNECTED_MASK_PRESSURE,
+  type Segment,
+  type SyntheticNight,
+} from "./model.ts";
 
 /** Describes one breath, with times in seconds from the segment's start and volume in litres. */
 type Breath = { start: number; inhale: number; exhale: number; volume: number };
@@ -125,7 +130,7 @@ export const getBreathPeaks = ({ inhale, exhale, volume }: Breath): BreathPeaks 
 /**
  * Renders a segment's 25 Hz flow and pressure. Each breath is a half sine wave in and a half
  * sine wave out, sized so the inhale moves the breath's volume. Pressure follows the 2 s
- * pressure, dropping to the EPR pressure while breathing out. The segment's seed makes the noise
+ * pressure, dropping to the EPR pressure while breathing out and to near 0 while the hose is off. The segment's seed makes the noise
  * the same every time. One hour of flow and pressure is about 1.4 MB, so the model doesn't
  * include them. The generator calls this function when it writes a file.
  */
@@ -163,6 +168,19 @@ export function renderBrp(
       if (!breathingIn) {
         pressure[i] = exhalePressure[Math.floor(i / HZ / PLD_SAMPLE_SECONDS)] ?? pressure[i] ?? 0;
       }
+    }
+  }
+
+  for (const { at, duration, kind } of night.pauses) {
+    if (kind === "disconnection") {
+      const from = getSecondsInto(segment, at);
+
+      // `fill` counts a negative index from the end of the array.
+      pressure.fill(
+        DISCONNECTED_MASK_PRESSURE,
+        Math.max(0, from * HZ),
+        Math.max(0, (from + duration) * HZ),
+      );
     }
   }
 

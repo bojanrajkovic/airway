@@ -42,7 +42,7 @@ Each night has mask-on periods, recording segments, the events that the machine 
 | `pediatric` | 2 breaths to 10 s | no | only airway's pediatric step |
 | `dip` | under 2 breaths | no | nothing |
 
-The `disconnected-hose` edge case adds a fourth kind, `disconnection`. The flow stops, `Leak.2s` is at its 2.00 L/s limit, and `MaskPress.2s` is near 0.
+The `disconnected-hose` edge case adds a two-minute `machine_apnea` and a fourth kind, `disconnection`. During a disconnection, the flow stops, `Leak.2s` is at its 2.00 L/s limit, and the mask pressure is near 0.
 
 `patient` is `child` (the default) or `adult`. It selects the breathing rate, event rates, leak, settings, and the layout of the night:
 
@@ -76,7 +76,7 @@ const { nights, zone } = generateSyntheticNights({
 | `ahi-rounding` | An AHI that floating-point division gets wrong |
 | `damaged-files` | Header-only, truncated, and miscounted files beside whole ones |
 | `split-files` | A BRP file without a PLD, a PLD split in two, and several EVE files |
-| `disconnected-hose` | Disconnections around whole and partial apneas, across a gap between files, and across a break between sessions |
+| `disconnected-hose` | Disconnections that cover all of an apnea, part of an apnea, a gap between files, and a break between sessions |
 | `fall-back` | A night when the clocks go back, so 01:00 happens twice |
 | `spring-forward` | A night when the clocks go forward, so there's no 02:00 |
 

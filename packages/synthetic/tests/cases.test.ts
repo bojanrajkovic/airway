@@ -285,22 +285,26 @@ describe("edge cases", () => {
     const isDisconnected = ({ signals }: (typeof rows.samples)[number]): boolean =>
       signals["leak"] === 2 && (signals["mask_pressure"] ?? 2) < 2;
 
-    it("has a machine's AHI of 2.0 that airway's count matches", () => {
+    it("sets the machine's AHI to 2.0, which matches airway's count", () => {
       expect(rows.nights).toMatchObject([
         { signals: { ahi: 2, usage: 360 }, ahi_check: "match", sessions: 2 },
       ]);
     });
 
     it("sets leak to its limit and mask pressure to near 0 only while the hose is off", () => {
-      // 60 s, 10 s, 20 s on each side of the gap between files, 20 s before the first mask-off, and
-      // 20 s after the second mask-on, at one sample per 2 s.
+      // There's one sample every 2 s, and the hose is off for:
+      // - 60 s in disconnection 1
+      // - 10 s in disconnection 2
+      // - 20 s on each side of the gap between files
+      // - 20 s before the first mask-off
+      // - 20 s after the second mask-on
       expect(rows.samples.filter(isDisconnected)).toHaveLength((60 + 10 + 20 + 20 + 20 + 20) / 2);
       expect(
         rows.samples.every((row) => isDisconnected(row) || (row.signals["leak"] ?? 2) < 2),
       ).toBe(true);
     });
 
-    it("keeps the hose off on both sides of the gap between two files and of the break between two sessions", () => {
+    it("disconnects the hose on both sides of a gap between files and a break between sessions", () => {
       const samplesOf = (segment: number) => rows.samples.filter((row) => row.segment === segment);
       const edges = [samplesOf(1).at(-1), samplesOf(2)[0], samplesOf(2).at(-1), samplesOf(3)[0]];
 
@@ -313,17 +317,24 @@ describe("edge cases", () => {
       expect(edges.map((row) => row?.session)).toEqual([1, 1, 1, 2]);
     });
 
-    it("stops the flow during a disconnection and during an apnea with the hose on", () => {
-      const [first, second] = night.segments;
-      const flowOf = (segment: typeof first, from: number, seconds: number): Float64Array =>
-        renderBrp(segment ?? expect.fail("expected a segment"), night).flow.subarray(
-          from * 25,
-          (from + seconds) * 25,
-        );
+    it("stops the flow in the BRP file during a disconnection and during an apnea with the hose on, and drops the pressure only during the disconnection", () => {
+      const readBrp = (segment: number, from: number, seconds: number) => {
+        const brp = renderBrp(night.segments[segment] ?? expect.fail("expected a segment"), night);
+        const cut = (values: Float64Array): Float64Array =>
+          values.subarray(from * 25, (from + seconds) * 25);
 
-      expect(flowOf(first, 30 * 60, 60).every((value) => Math.abs(value) < 0.01)).toBe(true);
-      // The second file starts 90 minutes and 30 s into the night, and the apnea at 120 minutes.
-      expect(flowOf(second, 30 * 60 - 30, 120).every((value) => Math.abs(value) < 0.01)).toBe(true);
+        return { flow: cut(brp.flow), pressure: cut(brp.pressure) };
+      };
+      const disconnected = readBrp(0, 30 * 60, 60);
+      // The second file starts 90 minutes and 30 s into the night, and the apnea starts at 120
+      // minutes.
+      const apnea = readBrp(1, 30 * 60 - 30, 120);
+      const isStill = (value: number): boolean => Math.abs(value) < 0.01;
+
+      expect(disconnected.flow.every(isStill)).toBe(true);
+      expect(disconnected.pressure.every((value) => value < 2)).toBe(true);
+      expect(apnea.flow.every(isStill)).toBe(true);
+      expect(apnea.pressure.every((value) => value >= 4)).toBe(true);
     });
   });
 

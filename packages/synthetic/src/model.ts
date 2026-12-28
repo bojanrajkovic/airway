@@ -150,10 +150,9 @@ const LAST_OFF = Temporal.PlainTime.from("11:00");
 const LEAD_SECONDS = 10;
 // Keeps episodes apart, so a pause never runs into the next event.
 const EPISODE_SPACING_SECONDS = 30;
-// With the hose off, leak reaches the highest value that `Leak.2s` can store, in L/s, and the blower
-// leaves almost no pressure at the mask, in cmH2O.
+// While the hose is off, `Leak.2s` is at its limit (in L/s) and `MaskPress.2s` is near 0 (in cmH2O).
 const DISCONNECTED_LEAK = 2;
-const DISCONNECTED_MASK_PRESSURE = 0.2;
+export const DISCONNECTED_MASK_PRESSURE = 0.2;
 
 export type Random = {
   uniform: (min: number, max: number) => number;
@@ -295,7 +294,8 @@ export function generateRandomNight(
 /**
  * Sets a night's mask-on periods and BRP file times by hand. `randomEvents` adds the model's own
  * events and pauses, which fall inside segments; `extraEvents` are added at their own `at` times.
- * The hose is off during each of `disconnections`, which can run from one segment into the next.
+ * The hose is off during each interval in `disconnections`. An event or a disconnection can run from
+ * one segment into the next.
  */
 type NightLayout = {
   periods: readonly MaskPeriod[];
@@ -336,12 +336,19 @@ function finishNight(
   const events = [...placed.events, ...extraEvents].sort((a, b) =>
     Temporal.Instant.compare(a.at, b.at),
   );
-  const pauses = [
-    ...placed.pauses,
+  const extraPauses = [
     ...extraEvents
       .filter(({ type }) => APNEAS.has(type))
       .map(({ at, duration }): Pause => ({ at, duration, kind: "machine_apnea" })),
-    ...splitDisconnections(disconnections, segmentTimes),
+    ...disconnections.map(({ start, end }): Pause => ({
+      at: start,
+      duration: getSeconds(start, end),
+      kind: "disconnection",
+    })),
+  ];
+  const pauses = [
+    ...placed.pauses,
+    ...extraPauses.flatMap((pause) => splitPause(pause, segmentTimes)),
   ];
   const segments = segmentTimes.map(({ start, end }): Segment => ({
     start,
@@ -362,21 +369,18 @@ function finishNight(
   };
 }
 
-// Returns a pause for the part of each disconnection inside each segment, because a segment's flow
-// stops only for pauses that fit inside it.
-const splitDisconnections = (
-  disconnections: readonly Interval[],
-  segmentTimes: readonly Interval[],
-): Pause[] =>
-  disconnections.flatMap(({ start, end }) =>
-    segmentTimes.flatMap((segment): Pause[] => {
-      const at = Temporal.Instant.compare(start, segment.start) > 0 ? start : segment.start;
-      const until = Temporal.Instant.compare(end, segment.end) < 0 ? end : segment.end;
-      const duration = getSeconds(at, until);
+// Splits a pause into one pause for every segment that it overlaps. A segment's flow stops only for
+// pauses that fit inside the segment.
+function splitPause(pause: Pause, segmentTimes: readonly Interval[]): Pause[] {
+  const pauseEnd = pause.at.add({ milliseconds: Math.round(pause.duration * 1000) });
 
-      return duration > 0 ? [{ at, duration, kind: "disconnection" }] : [];
-    }),
-  );
+  return segmentTimes.flatMap(({ start, end }) => {
+    const at = Temporal.Instant.compare(pause.at, start) > 0 ? pause.at : start;
+    const duration = getSeconds(at, Temporal.Instant.compare(pauseEnd, end) < 0 ? pauseEnd : end);
+
+    return duration > 0 ? [{ ...pause, at, duration }] : [];
+  });
+}
 
 // Returns one EVE and CSL pair that starts 3 to 35 s before the first segment, as on a real card.
 // The offset uses a generator seeded from the segment's seed, so `r`'s sequence is unchanged.
@@ -673,7 +677,7 @@ const getSeconds = (from: Temporal.Instant, to: Temporal.Instant): number =>
 // Generates random values for the segment's nine PLD signals, one every 2 s:
 // - The breathing rate drifts slowly around the night's rate.
 // - Flow stops during apneas, pediatric pauses, and disconnections.
-// - Leak and mask pressure take their disconnected values while the hose is off.
+// - While the hose is off, leak is at its limit and mask pressure is near 0.
 // - The AutoSet pressure rises after each apnea or hypopnea, then decreases toward the minimum.
 function generatePldSeries(r: Random, inputs: SeriesInputs): PldSeries {
   const { breathing, start, end, rate, events, pauses } = inputs;
