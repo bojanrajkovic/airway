@@ -1,4 +1,5 @@
 import type { WaveformEvent } from "@airway/contract/api/waveform";
+import { formatValueLabel } from "../lib/valueLabels.ts";
 import type { TimeRange } from "./extent.ts";
 
 /**
@@ -22,3 +23,16 @@ export function eventsIn(events: readonly WaveformEvent[], range: TimeRange): Wa
       getEventEnd(event) >= range.from.epochMilliseconds,
   );
 }
+
+/**
+ * Returns the notes that the viewer shows after an event's name: `mask off` for an event outside
+ * every mask-on period, and the reason that the adjusted AHI excludes the event, such as
+ * `hose disconnected`.
+ */
+export const listEventNotes = ({
+  outsideMaskOn,
+  excludedBy,
+}: Pick<WaveformEvent, "outsideMaskOn" | "excludedBy">): string[] => [
+  ...(outsideMaskOn ? ["mask off"] : []),
+  ...(excludedBy === null ? [] : [formatValueLabel(excludedBy).toLowerCase()]),
+];

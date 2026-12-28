@@ -12,7 +12,7 @@ import type { TimeRange } from "../../src/waveform/extent.ts";
 import { WaveformView, type WaveformViewProps } from "../../src/waveform/WaveformView.tsx";
 import "../../src/styles/base.css";
 import { HttpError } from "../../src/api/errors.ts";
-import { OVERVIEW, stretch, windowData } from "../support/waveform.ts";
+import { DISCONNECTED, OVERVIEW, stretch, windowData } from "../support/waveform.ts";
 
 const RANGE = stretch("03:12:00", "03:17:00");
 // Matches the chart for any stretch.
@@ -93,6 +93,14 @@ it("lists the part of the stretch that no recording covers", async () => {
   const screen = await renderView({ range: stretch("03:40:00", "04:10:00") });
 
   await expect.element(screen.getByText("No recording 3:50:00 AM – 3:58:00 AM EST")).toBeVisible();
+});
+
+it("lists the disconnections that overlap the stretch", async () => {
+  const screen = await renderView({ overview: DISCONNECTED });
+
+  await expect
+    .element(screen.getByText("Hose disconnected 3:13:00 AM – 3:13:40 AM EST"))
+    .toBeVisible();
 });
 
 it("draws the window's lanes for the stretch", async () => {

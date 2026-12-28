@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TimeRange } from "../../src/waveform/extent.ts";
-import { toDragSelection, getSelectionBox } from "../../src/waveform/selection.ts";
+import { toDragSelection, getRangeBox } from "../../src/waveform/selection.ts";
 
 // Times are on the morning of 2030-01-08, in UTC.
 const at = (time: string): Temporal.Instant => Temporal.Instant.from(`2030-01-08T${time}Z`);
@@ -27,27 +27,27 @@ describe("toDragSelection", () => {
   });
 });
 
-describe("getSelectionBox", () => {
+describe("getRangeBox", () => {
   const WINDOW = range("03:10:00", "03:20:00");
 
-  it("returns the selection's left edge and width as shares of the window's length", () => {
-    expect(getSelectionBox(range("03:12:00", "03:15:00"), WINDOW)).toEqual({
+  it("returns the range's left edge and width as shares of the window's length", () => {
+    expect(getRangeBox(range("03:12:00", "03:15:00"), WINDOW)).toEqual({
       left: 0.2,
       width: 0.3,
     });
   });
 
   it("cuts the box off at the window's edges", () => {
-    expect(getSelectionBox(range("03:05:00", "03:15:00"), WINDOW)).toEqual({ left: 0, width: 0.5 });
-    expect(getSelectionBox(range("03:15:00", "03:25:00"), WINDOW)).toEqual({
+    expect(getRangeBox(range("03:05:00", "03:15:00"), WINDOW)).toEqual({ left: 0, width: 0.5 });
+    expect(getRangeBox(range("03:15:00", "03:25:00"), WINDOW)).toEqual({
       left: 0.5,
       width: 0.5,
     });
-    expect(getSelectionBox(range("03:00:00", "04:00:00"), WINDOW)).toEqual({ left: 0, width: 1 });
+    expect(getRangeBox(range("03:00:00", "04:00:00"), WINDOW)).toEqual({ left: 0, width: 1 });
   });
 
-  it("returns null for a selection outside the window", () => {
-    expect(getSelectionBox(range("03:00:00", "03:05:00"), WINDOW)).toBeNull();
-    expect(getSelectionBox(range("03:20:00", "03:25:00"), WINDOW)).toBeNull();
+  it("returns null for a range outside the window", () => {
+    expect(getRangeBox(range("03:00:00", "03:05:00"), WINDOW)).toBeNull();
+    expect(getRangeBox(range("03:20:00", "03:25:00"), WINDOW)).toBeNull();
   });
 });

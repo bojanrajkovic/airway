@@ -7,7 +7,7 @@ import type { TimeRange } from "../../src/waveform/extent.ts";
 import type { WaveformData } from "../../src/waveform/model.ts";
 import { WaveformChart } from "../../src/waveform/WaveformChart.tsx";
 import "../../src/styles/base.css";
-import { at, stretch, windowData } from "../support/waveform.ts";
+import { at, DISCONNECTED, stretch, windowData } from "../support/waveform.ts";
 
 type Axis = { min: number; max: number; name?: string; axisLabel: { show: boolean } };
 type Drawn = { grid: unknown[]; xAxis: Axis[]; yAxis: Axis[]; series: { data: unknown[] }[] };
@@ -37,6 +37,7 @@ async function renderChart(): Promise<Rendered> {
     <HomeZoneProvider value="America/New_York">
       <WaveformChart
         data={data}
+        disconnections={DISCONNECTED.disconnections}
         extent={EXTENT}
         onMove={onMove}
         onSelect={onSelect}
@@ -110,7 +111,7 @@ function bandRects(chart: EChartsType): BandRect[] {
     .getZr()
     .storage.getDisplayList()
     .flatMap((element) => (element instanceof echarts.graphic.Rect ? [element] : []))
-    .filter(({ shape }) => shape.y === 0 && shape.height === 14);
+    .filter(({ shape }) => shape.y < 1 && [7, 13, 14].includes(shape.height));
 }
 
 it("draws a rectangle in the band for each event, in the event type's color", async () => {
@@ -132,6 +133,40 @@ it("draws a rectangle in the band for each event, in the event type's color", as
   expect(hypopnea?.shape.x).toBeCloseTo((210 / 300) * width, 0);
   expect(hypopnea?.shape.width).toBe(2);
   expect(hypopnea?.style.fill).toBe(token("--color-event-hypopnea"));
+});
+
+it("outlines an excluded event in the band, and marks the disconnection behind the lanes", async () => {
+  const { container, chart, show } = await renderChart();
+  const token = getComputedStyle(document.documentElement)
+    .getPropertyValue("--color-event-obstructive")
+    .trim();
+
+  await show(RANGE, windowData(RANGE, 1200, DISCONNECTED));
+
+  const [apnea, hypopnea] = bandRects(chart);
+  expect(apnea?.style).toMatchObject({ fill: "none", stroke: token });
+  expect(hypopnea?.style.fill).not.toBe("none");
+
+  // The window is 300 s long. The disconnection starts 60 s into it and lasts 40 s.
+  const chartBox = container.getBoundingClientRect();
+  const boxes = [...(container.parentElement?.children ?? [])]
+    .filter((element) => element !== container)
+    .map((element) => element.getBoundingClientRect());
+  expect(boxes).toHaveLength(1);
+  expect(boxes[0]?.left).toBeCloseTo(chartBox.left + (60 / 300) * chartBox.width, 0);
+  expect(boxes[0]?.width).toBeCloseTo((40 / 300) * chartBox.width, 0);
+});
+
+it("draws an excluded event as a half-height tick when an outline doesn't fit", async () => {
+  const { chart, show } = await renderChart();
+
+  await show(EXTENT, windowData(EXTENT, 1200, DISCONNECTED));
+
+  // On the whole night, both events are 2 pixels wide.
+  expect(bandRects(chart).map(({ shape }) => [shape.width, shape.height])).toStrictEqual([
+    [2, 7],
+    [2, 14],
+  ]);
 });
 
 it("labels an event's rectangle with the type's name or abbreviation, whichever fits", async () => {

@@ -1,5 +1,5 @@
 import type { WaveformOverview } from "@airway/contract/api/waveform";
-import { EventType } from "@airway/contract/derived/values";
+import { Adjustment, EventType } from "@airway/contract/derived/values";
 import type { TimeRange } from "../../src/waveform/extent.ts";
 import type { WaveformData, WaveformPiece } from "../../src/waveform/model.ts";
 
@@ -22,15 +22,35 @@ export const OVERVIEW: WaveformOverview = {
     stretch("02:45:00", "03:50:00"),
     stretch("03:58:00", "06:50:00"),
   ],
+  disconnections: [],
   events: [
     {
       ts: at("03:13:10"),
       type: EventType.ObstructiveApnea,
       duration: Temporal.Duration.from({ seconds: 14 }),
       outsideMaskOn: false,
+      excludedBy: null,
     },
-    { ts: at("03:15:30"), type: EventType.Hypopnea, duration: null, outsideMaskOn: false },
+    {
+      ts: at("03:15:30"),
+      type: EventType.Hypopnea,
+      duration: null,
+      outsideMaskOn: false,
+      excludedBy: null,
+    },
   ],
+};
+
+/**
+ * Describes the night in `OVERVIEW` with the hose disconnected from 03:13:00 to 03:13:40. The
+ * adjusted AHI excludes the apnea inside that time.
+ */
+export const DISCONNECTED: WaveformOverview = {
+  ...OVERVIEW,
+  disconnections: [stretch("03:13:00", "03:13:40")],
+  events: OVERVIEW.events.map((event) =>
+    event.duration === null ? event : { ...event, excludedBy: Adjustment.HoseDisconnected },
+  ),
 };
 
 const BREATH_MS = 4000;
@@ -124,19 +144,34 @@ function pieces(
 }
 
 /**
- * Returns synthetic signals for `range`, a stretch of the night in `OVERVIEW`, as the server
+ * Returns synthetic signals for `range`, a stretch of the night in `overview`, as the server
  * returns them for `buckets` buckets. Flow and pressure have a sample every 40 ms, and leak and
- * flow limitation every 2 s.
+ * flow limitation every 2 s. During a disconnection, leak is 120 L/min and pressure is 0.
  */
-export function windowData(range: TimeRange, buckets = 1200): WaveformData {
+export function windowData(
+  range: TimeRange,
+  buckets = 1200,
+  overview: WaveformOverview = OVERVIEW,
+): WaveformData {
+  const isOff = (ms: number): boolean =>
+    overview.disconnections.some(
+      ({ from, to }) => ms >= from.epochMilliseconds && ms < to.epochMilliseconds,
+    );
+
   return {
     signals: {
       flow: { unit: "L/min", pieces: pieces(range, buckets, FLOW_STEP_MS, flow) },
-      pressure: { unit: "cmH2O", pieces: pieces(range, buckets, FLOW_STEP_MS, pressure) },
-      leak: { unit: "L/min", pieces: pieces(range, buckets, SLOW_STEP_MS, leak) },
+      pressure: {
+        unit: "cmH2O",
+        pieces: pieces(range, buckets, FLOW_STEP_MS, (ms) => (isOff(ms) ? 0 : pressure(ms))),
+      },
+      leak: {
+        unit: "L/min",
+        pieces: pieces(range, buckets, SLOW_STEP_MS, (ms) => (isOff(ms) ? 120 : leak(ms))),
+      },
       flow_limitation: { unit: "", pieces: pieces(range, buckets, SLOW_STEP_MS, flowLimitation) },
     },
-    events: OVERVIEW.events.filter(
+    events: overview.events.filter(
       ({ ts }) =>
         Temporal.Instant.compare(ts, range.from) >= 0 && Temporal.Instant.compare(ts, range.to) < 0,
     ),

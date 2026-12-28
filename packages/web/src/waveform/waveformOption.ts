@@ -14,6 +14,8 @@ const MAX_TICKS = 6;
 // and the time labels are below the last plot.
 const BAND_HEIGHT = 14;
 const BAND_GAP = 6;
+// A narrower outline has no visible gap between its two sides.
+const MIN_OUTLINE = 4;
 const LABEL_HEIGHT = 24;
 const LABEL_GAP = 6;
 const TIME_LABELS_HEIGHT = 24;
@@ -130,6 +132,30 @@ export function buildLanesOption(color: string, rowHeight: number): ChartOption 
   };
 }
 
+/** Resolves to a rectangle's position and size in the event band, in pixels. */
+type BandShape = { x: number; y: number; width: number; height: number };
+
+/**
+ * Returns the shape of an excluded event, whose rectangle starts at `x` and is `width` pixels wide.
+ * The shape is the rectangle's outline, or the rectangle's top half when the rectangle is narrower
+ * than `MIN_OUTLINE`. The canvas draws a 1 px line centered on a shape's edge, so the outline's
+ * edges are half a pixel inside whole pixels.
+ */
+function getExcludedShape(x: number, width: number): BandShape {
+  if (width < MIN_OUTLINE) {
+    return { x, y: 0, width, height: BAND_HEIGHT / 2 };
+  }
+
+  const left = Math.round(x);
+
+  return {
+    x: left + 0.5,
+    y: 0.5,
+    width: Math.round(x + width) - left - 1,
+    height: BAND_HEIGHT - 1,
+  };
+}
+
 /** Resolves to the colors that the event band reads from the chart's theme. */
 type BandTheme = Pick<ChartTheme, "text" | "page" | "events">;
 
@@ -137,9 +163,11 @@ type BandTheme = Pick<ChartTheme, "text" | "page" | "events">;
  * Returns the event band's series, which draws a rectangle for each event in `events`:
  *
  * - The rectangle is in the event type's color from `theme.events`, or in `theme.text` for a type
- *   without a color.
+ *   without a color. `getExcludedShape` returns the shape of an event that the adjusted AHI
+ *   excludes.
  * - `getBandSpan` returns the rectangle's left edge and width.
- * - `fitBandLabel` returns the label inside the rectangle. The label is in `theme.page`.
+ * - `fitBandLabel` returns the label inside the rectangle. The label is in `theme.page`, or in
+ *   `theme.text` inside an outline.
  *
  * The band is a series in the lanes' chart, so the tooltip's line crosses it and the reader can
  * zoom and pan over it.
@@ -157,23 +185,25 @@ function buildBandSeries(events: WaveformData["events"], theme: BandTheme): Cust
     tooltip: { show: false },
     data: events.map((event) => [event.ts.epochMilliseconds, getEventEnd(event)]),
     renderItem: ({ dataIndex }, api) => {
-      const type = events[dataIndex]?.type ?? "";
+      const { type = "", excludedBy = null } = events[dataIndex] ?? {};
+      const outlined = excludedBy !== null;
       const [start = 0] = api.coord([api.value(0), 0]);
       const [end = 0] = api.coord([api.value(1), 0]);
       // Every grid is as wide as the chart.
       const { x, width } = getBandSpan(start, end, api.getWidth());
-      const color = EVENT_COLORS[type];
+      const name = EVENT_COLORS[type];
+      const color = name === undefined ? theme.text : theme.events[name];
       const font = api.font({});
 
       return {
         type: "rect",
-        shape: { x, y: 0, width, height: BAND_HEIGHT },
-        style: { fill: color === undefined ? theme.text : theme.events[color] },
+        shape: outlined ? getExcludedShape(x, width) : { x, y: 0, width, height: BAND_HEIGHT },
+        style: outlined && width >= MIN_OUTLINE ? { fill: "none", stroke: color } : { fill: color },
         textContent: {
           type: "text",
           style: {
             text: fitBandLabel(type, width, (text) => echarts.format.getTextRect(text, font).width),
-            fill: theme.page,
+            fill: outlined ? theme.text : theme.page,
             font,
           },
         },

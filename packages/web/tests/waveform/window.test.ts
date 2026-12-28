@@ -11,15 +11,18 @@ import { RECORDING_FILES, ROWS, RUNS, ZONE } from "../support/recordings.ts";
 // The first recording of the night that is at least 20 minutes long.
 const SEGMENT = ROWS.segments.find(({ ts, ended_at }) => ts.until(ended_at).total("minutes") >= 20);
 const START = SEGMENT?.ts ?? Temporal.Instant.from("2030-01-08T03:00:00Z");
-const EVENTS: WaveformEvent[] = ROWS.events.map(({ ts, type, duration, outside_mask_on }) => ({
-  ts,
-  type,
-  duration:
-    duration === null
-      ? null
-      : Temporal.Duration.from({ milliseconds: Math.round(duration * 1000) }),
-  outsideMaskOn: outside_mask_on,
-}));
+const EVENTS: WaveformEvent[] = ROWS.events.map(
+  ({ ts, type, duration, outside_mask_on, excluded_by }) => ({
+    ts,
+    type,
+    duration:
+      duration === null
+        ? null
+        : Temporal.Duration.from({ milliseconds: Math.round(duration * 1000) }),
+    outsideMaskOn: outside_mask_on,
+    excludedBy: excluded_by,
+  }),
+);
 
 const window = (
   from: Temporal.Instant,

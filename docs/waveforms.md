@@ -30,7 +30,7 @@ The viewer sends two requests for a night, and it draws every zoom and pan from 
 
 | Request | Returns |
 |---|---|
-| `waveform.night` with `{night}` | The night's sessions, the time ranges that have recordings, and the events |
+| `waveform.night` with `{night}` | The night's sessions, the time ranges that have recordings, the disconnections, and the events |
 | `GET /recordings/<night>` | The night's [recording files](#recording-files), which the browser decodes and [downsamples](#downsampling) |
 
 ## Loading a night
@@ -95,6 +95,12 @@ The viewer handles a move without a request, because the night is already in the
 The viewer draws one lane per signal over a shared time axis. A lane's y axis has the same range in every window, so a line's height always means the same value.
 
 A value outside the range widens the axis on that value's side by whole steps. The flow lane widens both sides by the same amount, so zero stays in the middle.
+
+## Disconnections
+
+The viewer draws diagonal lines behind the signals wherever the hose was [disconnected](scoring.md#the-adjusted-ahi), and it lists those times under the lanes. The signals stay visible, so a reader can check the leak and pressure values that airway used to detect the disconnection.
+
+In the event band, an event that the adjusted AHI excludes is an outline, and every other event is a filled rectangle. When an excluded event is too narrow for an outline, as it is on a whole night, it's a tick half as tall as the others. The tooltip and the "Events in view" table add "hose disconnected" to an excluded event.
 
 ## Downsampling
 

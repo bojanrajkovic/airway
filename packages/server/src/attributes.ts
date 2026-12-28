@@ -119,6 +119,7 @@ export const ATTR_AIRWAY_SUMMARY_STATUS = "airway.summary.status";
 export const ATTR_AIRWAY_SUMMARY_STEP = "airway.summary.step";
 export const ATTR_AIRWAY_TABLE = "airway.table";
 export const ATTR_AIRWAY_WAVEFORM_BYTES_READ = "airway.waveform.bytes_read";
+export const ATTR_AIRWAY_WAVEFORM_DISCONNECTIONS = "airway.waveform.disconnections";
 export const ATTR_AIRWAY_WAVEFORM_EVENTS = "airway.waveform.events";
 export const ATTR_AIRWAY_WAVEFORM_FILES = "airway.waveform.files";
 export const ATTR_AIRWAY_WAVEFORM_NIGHT = "airway.waveform.night";

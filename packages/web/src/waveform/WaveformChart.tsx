@@ -7,7 +7,7 @@ import { useHomeZone } from "../lib/homeZone.tsx";
 import type { TimeRange } from "./extent.ts";
 import type { WaveformData } from "./model.ts";
 import { instantAt } from "./moveWindow.ts";
-import { toDragSelection, getSelectionBox } from "./selection.ts";
+import { toDragSelection, getRangeBox } from "./selection.ts";
 import { useWindowGestures } from "./useWindowGestures.ts";
 import styles from "./WaveformChart.module.css";
 import {
@@ -23,6 +23,7 @@ import {
  * - `data`: a window's signals
  * - `range`: the stretch of time that the chart's time axis covers
  * - `extent`: the night's extent, which limits how far a zoom or a pan moves the window
+ * - `disconnections`: the time ranges in which the hose was disconnected
  * - `selection`: the selected time range, or null
  * - `onMove`: the function that receives the next stretch for each zoom or pan event
  * - `onSelect`: the function that receives the selection for each event of a mouse drag, or null
@@ -32,6 +33,7 @@ type WaveformChartProps = {
   data: WaveformData;
   range: TimeRange;
   extent: TimeRange;
+  disconnections: readonly TimeRange[];
   selection: TimeRange | null;
   onMove: (range: TimeRange) => void;
   onSelect: (selection: TimeRange | null) => void;
@@ -56,12 +58,15 @@ const DRAG_THRESHOLD_PX = 3;
  * A drag with the mouse's main button selects the time range between the drag's start and the
  * pointer. For each event of the drag, the chart calls `onSelect` with the result of
  * `toDragSelection`. When the mouse moves less than 3 pixels during a press, the press is a click,
- * and the chart calls `onSelect` with null. The chart draws `selection` as a box over the band and the lanes.
+ * and the chart calls `onSelect` with null. The chart draws `selection` as a box
+ * over the band and the lanes, and it draws diagonal lines behind the
+ * lanes for each disconnection.
  */
 export function WaveformChart({
   data,
   range,
   extent,
+  disconnections,
   selection,
   onMove,
   onSelect,
@@ -74,7 +79,7 @@ export function WaveformChart({
   // in progress.
   const anchor = useRef<{ instant: Temporal.Instant; x: number } | null>(null);
   const times = formatTimeRange(range.from, range.to, zone);
-  const box = selection === null ? null : getSelectionBox(selection, range);
+  const box = selection === null ? null : getRangeBox(selection, range);
   // `EChart` sets `option` or merges an option in `merge` again whenever a render passes a new
   // object, so each `useMemo` returns the same object until its inputs change.
   const lanes = useMemo(() => buildLanesOption(theme.text, rowHeight), [theme.text, rowHeight]);
@@ -137,6 +142,21 @@ export function WaveformChart({
           }}
         />
       )}
+      {disconnections.map((disconnection) => {
+        const shade = getRangeBox(disconnection, range);
+
+        return shade === null ? null : (
+          <div
+            className={styles.disconnection}
+            key={disconnection.from.toString()}
+            style={{
+              // The box is at least 2 pixels wide, and it stays inside the chart.
+              left: `min(${(shade.left * 100).toString()}%, 100% - 2px)`,
+              width: `${(shade.width * 100).toString()}%`,
+            }}
+          />
+        );
+      })}
     </div>
   );
 }

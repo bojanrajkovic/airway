@@ -47,12 +47,14 @@ describe("eventsAt", () => {
     type: EventType.ObstructiveApnea,
     duration: Temporal.Duration.from({ seconds: 14 }),
     outsideMaskOn: false,
+    excludedBy: null,
   };
   const hypopnea: WaveformEvent = {
     ts: at("03:15:30"),
     type: EventType.Hypopnea,
     duration: null,
     outsideMaskOn: false,
+    excludedBy: null,
   };
 
   it("returns an event with a duration for a time from its start to its end", () => {
