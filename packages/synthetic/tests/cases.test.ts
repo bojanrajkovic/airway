@@ -317,7 +317,7 @@ describe("edge cases", () => {
       expect(edges.map((row) => row?.session)).toEqual([1, 1, 1, 2]);
     });
 
-    it("excludes the two apneas that the hose was off for, and counts the other two", () => {
+    it("excludes the two apneas with the hose off for at least half of their duration, and counts the other two", () => {
       const apneas = rows.events.filter(({ duration }) => duration !== null);
 
       expect(apneas.map(({ duration, excluded_by }) => [duration, excluded_by])).toEqual([
@@ -344,9 +344,10 @@ describe("edge cases", () => {
     });
 
     it("adjusts the AHI from 2.0 to 1.6", () => {
-      // STR.edf rounds the first mask-off down to 180 minutes, so the 20 s before the real mask-off
-      // fall outside the session. The other 160 s come off the usage. 10 events in 357.33 minutes is
-      // 1.68 events per hour.
+      // The disconnections total 180 s. The machine rounds the first mask-off in STR.edf down to 180
+      // minutes, so the last 20 s before the real mask-off are outside the session. airway subtracts
+      // the other 160 s from the usage. The 10 events that still count, in 357.33 minutes of
+      // adjusted usage, are 1.68 events per hour.
       const minutes = 160 / 60;
 
       expect(rows.nights).toMatchObject([{ adjusted_ahi: 1.6, adjusted_usage: 360 - minutes }]);

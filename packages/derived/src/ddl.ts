@@ -157,7 +157,7 @@ create table ${schema}.events (
   label text,
   source text not null ${oneOf("source", valuesOf(EventSource))},
   outside_mask_on boolean not null,
-  -- The adjustment that excluded the event from the night's adjusted AHI. Is null when the event
+  -- The adjustment that excluded the event from the night's adjusted AHI, or null when the event
   -- counts.
   excluded_by text ${oneOf("excluded_by", valuesOf(Adjustment))},
   foreign key (night, session) references ${schema}.sessions on delete cascade
@@ -168,7 +168,6 @@ create table ${schema}.disconnections (
   session smallint not null,
   ts timestamptz not null,
   ended_at timestamptz not null,
-  primary key (night, ts),
   foreign key (night, session) references ${schema}.sessions on delete cascade
 );
 
@@ -201,7 +200,10 @@ create table ${schema}.breaths (
 }
 
 /** Pairs one DDL statement with the table that it locks while it runs. */
-export type TableStatement = { table: "events" | "files" | "samples" | "breaths"; sql: string };
+export type TableStatement = {
+  table: "events" | "disconnections" | "files" | "samples" | "breaths";
+  sql: string;
+};
 
 /**
  * Lists the statements that add the foreign keys from `files`, `samples`, and `breaths` to their
@@ -246,6 +248,10 @@ export function buildDerivedIndexStatements(schema: DerivedSchema): TableStateme
 
   return [
     { table: "events", sql: `create index events_night_ts on ${schema}.events (night, ts)` },
+    {
+      table: "disconnections",
+      sql: `create index disconnections_night_ts on ${schema}.disconnections (night, ts)`,
+    },
     { table: "samples", sql: `create index samples_night_ts on ${schema}.samples (night, ts)` },
     {
       table: "samples",

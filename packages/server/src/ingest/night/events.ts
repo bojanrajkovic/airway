@@ -52,7 +52,7 @@ type NightEvents = {
   sessions: Pick<Sessions, "sessions" | "approximate">;
 };
 
-/** Describes an event before `NightComputation.compute` adjusts the night. */
+/** Describes an event row without `excluded_by`, which `NightComputation.compute` adds later. */
 type PlacedEvent = Omit<EventRow, "excluded_by">;
 
 /**

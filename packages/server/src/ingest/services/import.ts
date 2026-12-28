@@ -595,6 +595,8 @@ export class Importer {
       segments: night.segments.segments.length,
       sessions: night.segments.sessions.length,
       events: night.scored.events.length,
+      disconnections: night.disconnections.length,
+      adjustments: night.adjustments.length,
       samples: night.samples.reduce((sum, { ts }) => sum + ts.length, 0),
       breaths: night.breaths.reduce((sum, { ts }) => sum + ts.length, 0),
     };

@@ -126,7 +126,7 @@ export type EventRow = {
   label: string | null;
   source: EventSource;
   outside_mask_on: boolean;
-  /** Names the adjustment that excluded the event from the adjusted AHI, or null when it counts. */
+  /** The adjustment that excluded the event from the adjusted AHI, or null when the event counts. */
   excluded_by: Adjustment | null;
 };
 

@@ -15,7 +15,7 @@ Each dataset has a grain, the shortest time step its rows can be bucketed into. 
 Three columns mean the same thing in every dataset that has them:
 
 - `night` is the sleep day. It runs from noon to noon and is named for the date it starts on.
-- `session` is the mask-on period's number within the night. `events`, `samples`, and `breaths` each have it, so a query can break any of them down by session without a join.
+- `session` is the mask-on period's number within the night. `events`, `disconnections`, `samples`, and `breaths` each have it, so a query can break any of them down by session without a join.
 - `hour_of_night` is the wall-clock hour in the home time zone.
 
 ## Columns

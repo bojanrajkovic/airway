@@ -102,9 +102,16 @@ export class NightComputation {
   ) {}
 
   /**
-   * Builds a night's segments and sessions, scores its events, reads its samples, adjusts its AHI,
-   * and reads its breaths, in that order. Times each step with `performance.now()`. Reads only the night's files, so a
-   * worker thread without database pools can run it. When a step fails, throws that step's error.
+   * Computes a night's rows in this order:
+   *
+   * 1. Builds the segments and sessions.
+   * 2. Scores the events.
+   * 3. Reads the samples.
+   * 4. Finds the disconnections and computes the adjusted AHI.
+   * 5. Reads the breaths.
+   *
+   * Times the steps with `performance.now()`. Reads only the night's files, so a worker thread
+   * without database pools can run it. When a step fails, throws that step's error.
    */
   async compute(task: NightFiles): Promise<NightResult> {
     let mark = performance.now();
@@ -139,9 +146,6 @@ export class NightComputation {
     });
     const samplesSeconds = lap();
 
-    const breaths = await this.breaths.read(planned);
-    const breathsSeconds = lap();
-
     getCurrentSpan().setAttributes({
       [ATTR_AIRWAY_DISCONNECTIONS]: disconnections.length,
       [ATTR_AIRWAY_EVENTS_EXCLUDED]: excludedBy.filter((by) => by !== null).length,
@@ -149,6 +153,9 @@ export class NightComputation {
         ? {}
         : { [ATTR_AIRWAY_ADJUSTED_AHI]: adjusted.adjusted_ahi }),
     });
+
+    const breaths = await this.breaths.read(planned);
+    const breathsSeconds = lap();
 
     return {
       night: task.night,

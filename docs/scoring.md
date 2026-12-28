@@ -65,9 +65,9 @@ These events also count:
 
 `nights.adjusted_usage` is the machine's usage minus the disconnected time inside sessions. `nights.adjusted_ahi` is the number of apneas and hypopneas that still count, divided by the hours of adjusted usage. airway rounds it down to tenths, like the machine's AHI. On a night without disconnections, both equal the machine's numbers.
 
-`events.excluded_by` names the adjustment that excluded an event. The `adjustments` table has one row for each adjustment on a night, with the number of events it excluded and the minutes it subtracted.
+`events.excluded_by` is the adjustment that excluded the event. The `adjustments` table has one row for each adjustment on a night, with the number of events it excluded and the minutes it subtracted.
 
-Both are null on a night when:
+`adjusted_ahi` and `adjusted_usage` are null on a night when:
 
 - `ahi_check` isn't `match`, because airway's events don't explain the machine's AHI.
 - The disconnected time leaves less than a minute of usage.
@@ -87,4 +87,4 @@ Every change to how airway derives its tables raises `derived_version`. The tabl
 |---|---|
 | 1 | The first tables: the machine's `STR.edf` statistics and events, sessions and segments, 2 s samples, and breaths. [Data model](data-model.md#derived-tables) lists them |
 | 2 | `nights` includes days that have usage in STR.edf and no detail files. This changes the weekly and monthly values that include those days |
-| 3 | `nights` has the adjusted AHI and usage, `events` has `excluded_by`, and there are `disconnections` and `adjustments` tables. The machine's numbers don't change |
+| 3 | `nights` has the adjusted AHI and usage, and `events` has `excluded_by`. The `disconnections` and `adjustments` tables are new. The machine's numbers don't change |
