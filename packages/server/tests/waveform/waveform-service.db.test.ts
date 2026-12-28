@@ -1,3 +1,4 @@
+import { Adjustment } from "@airway/contract/derived/values";
 import { loadDerived } from "@airway/synthetic/load";
 import { generateSyntheticNights } from "@airway/synthetic/model";
 import { Patient } from "@airway/synthetic/patients";
@@ -28,8 +29,16 @@ const FLAGGED = eventsOf(NIGHT)[1];
 const loaded = {
   ...rows,
   events: rows.events.map((event) =>
-    event === FLAGGED ? { ...event, outside_mask_on: true } : event,
+    event === FLAGGED
+      ? { ...event, outside_mask_on: true, excluded_by: Adjustment.HoseDisconnected }
+      : event,
   ),
+  disconnections: rows.sessions.map(({ night, session, ts }) => ({
+    night,
+    session,
+    ts,
+    ended_at: ts.add({ seconds: 10 }),
+  })),
 };
 
 function eventsOf(night: Temporal.PlainDate | undefined): typeof rows.events {
@@ -64,7 +73,7 @@ afterAll(async () => {
 
 // Loading the nights can take longer than Vitest's default timeout.
 describe("WaveformService.getNight", { timeout: 30_000 }, () => {
-  test("returns the night's sessions, segments, and events in time order", async ({
+  test("returns the night's sessions, segments, disconnections, and events in time order", async ({
     databaseUrl,
   }) => {
     const waveform = await service(databaseUrl);
@@ -74,7 +83,7 @@ describe("WaveformService.getNight", { timeout: 30_000 }, () => {
     const range = ({
       ts,
       ended_at,
-    }: (typeof rows.sessions)[number] | (typeof rows.segments)[number]): object => ({
+    }: Pick<(typeof rows.sessions)[number], "ts" | "ended_at">): object => ({
       from: ts,
       to: ended_at,
     });
@@ -82,6 +91,7 @@ describe("WaveformService.getNight", { timeout: 30_000 }, () => {
     expect(overview.night).toEqual(night);
     expect(overview.sessions).toEqual(ofNight(rows.sessions).map(range));
     expect(overview.segments).toEqual(ofNight(rows.segments).map(range));
+    expect(overview.disconnections).toEqual(ofNight(loaded.disconnections).map(range));
     expect(overview.sessions.length).toBeGreaterThan(0);
     expect(overview.events.length).toBeGreaterThan(2);
     expect(
@@ -90,11 +100,12 @@ describe("WaveformService.getNight", { timeout: 30_000 }, () => {
         duration: event.duration?.total("seconds") ?? null,
       })),
     ).toEqual(
-      ofNight(loaded.events).map(({ ts, type, duration, outside_mask_on }) => ({
+      ofNight(loaded.events).map(({ ts, type, duration, outside_mask_on, excluded_by }) => ({
         ts,
         type,
         duration,
         outsideMaskOn: outside_mask_on,
+        excludedBy: excluded_by,
       })),
     );
     expect(overview.events.filter(({ outsideMaskOn }) => outsideMaskOn)).toHaveLength(1);

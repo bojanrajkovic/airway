@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { AppShell } from "../../src/layout/AppShell.tsx";
 import { WaveformView } from "../../src/waveform/WaveformView.tsx";
 import { HttpError } from "../../src/api/errors.ts";
-import { OVERVIEW, stretch, windowData } from "../../tests/support/waveform.ts";
+import { DISCONNECTED, OVERVIEW, stretch, windowData } from "../../tests/support/waveform.ts";
 import { withRouter } from "../support/router.tsx";
 
 const RANGE = stretch("03:12:00", "03:17:00");
@@ -42,6 +42,14 @@ export const AcrossGap: Story = {
     range: GAP_RANGE,
     settled: GAP_RANGE,
     signals: { data: windowData(GAP_RANGE), error: null, isFetching: false },
+  },
+};
+
+/** Shows a stretch with a disconnection and the apnea that it excludes. */
+export const Disconnected: Story = {
+  args: {
+    overview: DISCONNECTED,
+    signals: { data: windowData(RANGE, 1200, DISCONNECTED), error: null, isFetching: false },
   },
 };
 

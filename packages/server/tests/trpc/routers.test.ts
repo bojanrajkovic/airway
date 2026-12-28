@@ -180,7 +180,7 @@ function harness(thrown?: Error): Harness {
     async ({ night }) =>
       await outcome("waveform.night", {
         kind: "ran",
-        result: { night, sessions: [], segments: [], events: [] },
+        result: { night, sessions: [], segments: [], disconnections: [], events: [] },
       }),
   );
 
@@ -419,6 +419,7 @@ describe("the waveform router", () => {
       night,
       sessions: [],
       segments: [],
+      disconnections: [],
       events: [],
     });
     expect(calls).toEqual(["waveform.night"]);

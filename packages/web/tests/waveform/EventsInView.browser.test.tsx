@@ -1,4 +1,4 @@
-import { EventType } from "@airway/contract/derived/values";
+import { Adjustment, EventType } from "@airway/contract/derived/values";
 import { expect, it } from "vitest";
 import { render, type RenderResult } from "vitest-browser-react";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
@@ -38,7 +38,7 @@ it("lists only the events that overlap the range", async () => {
   expect(rowTexts(screen)).toStrictEqual([["3:13:10 AM EST", "Obstructive apnea", "14 s"]]);
 });
 
-it('adds "mask off" to an event outside every mask-on period', async () => {
+it("adds the reasons that an event was outside the therapy or doesn't count", async () => {
   const screen = await renderEvents({
     events: [
       {
@@ -46,12 +46,15 @@ it('adds "mask off" to an event outside every mask-on period', async () => {
         type: EventType.CentralApnea,
         duration: Temporal.Duration.from({ seconds: 11 }),
         outsideMaskOn: true,
+        excludedBy: Adjustment.HoseDisconnected,
       },
     ],
   });
 
   await expect.element(screen.getByRole("grid")).toBeVisible();
-  expect(rowTexts(screen)).toStrictEqual([["3:14:00 AM EST", "Central apnea · mask off", "11 s"]]);
+  expect(rowTexts(screen)).toStrictEqual([
+    ["3:14:00 AM EST", "Central apnea · mask off · hose disconnected", "11 s"],
+  ]);
 });
 
 it('shows "No events in view." when no event overlaps the range', async () => {

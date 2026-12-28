@@ -12,6 +12,7 @@ const event = (time: string, seconds: number | null): WaveformEvent => ({
   type: EventType.ObstructiveApnea,
   duration: seconds === null ? null : Temporal.Duration.from({ seconds }),
   outsideMaskOn: false,
+  excludedBy: null,
 });
 
 const EXTENT = range("03:00:00", "09:00:00");

@@ -1,7 +1,7 @@
 import type { WaveformEvent } from "@airway/contract/api/waveform";
-import { EventType } from "@airway/contract/derived/values";
+import { Adjustment, EventType } from "@airway/contract/derived/values";
 import { describe, expect, it } from "vitest";
-import { getEventEnd, eventsIn } from "../../src/waveform/events.ts";
+import { getEventEnd, eventsIn, listEventNotes } from "../../src/waveform/events.ts";
 import { at, stretch } from "../support/waveform.ts";
 
 const event = (time: string, seconds: number | null): WaveformEvent => ({
@@ -9,6 +9,7 @@ const event = (time: string, seconds: number | null): WaveformEvent => ({
   type: EventType.ObstructiveApnea,
   duration: seconds === null ? null : Temporal.Duration.from({ seconds }),
   outsideMaskOn: false,
+  excludedBy: null,
 });
 
 describe("getEventEnd", () => {
@@ -42,5 +43,17 @@ describe("eventsIn", () => {
 
   it("drops an event that starts at or after the range's end", () => {
     expect(eventsIn([event("03:17:00", 10), event("03:18:00", null)], range)).toStrictEqual([]);
+  });
+});
+
+describe("listEventNotes", () => {
+  it("is empty for an event that counts", () => {
+    expect(listEventNotes({ outsideMaskOn: false, excludedBy: null })).toStrictEqual([]);
+  });
+
+  it("lists `mask off` before the reason that the adjusted AHI excludes the event", () => {
+    expect(
+      listEventNotes({ outsideMaskOn: true, excludedBy: Adjustment.HoseDisconnected }),
+    ).toStrictEqual(["mask off", "hose disconnected"]);
   });
 });

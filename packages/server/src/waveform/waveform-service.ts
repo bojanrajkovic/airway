@@ -7,12 +7,13 @@ import {
   type WaveformOverview,
   type WaveformRange,
 } from "@airway/contract/api/waveform";
-import { EventType, FileKind } from "@airway/contract/derived/values";
+import { Adjustment, EventType, FileKind } from "@airway/contract/derived/values";
 import { isOneOf, valuesOf } from "@airway/contract/enum";
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
 import {
   ATTR_AIRWAY_WAVEFORM_BYTES_READ,
+  ATTR_AIRWAY_WAVEFORM_DISCONNECTIONS,
   ATTR_AIRWAY_WAVEFORM_EVENTS,
   ATTR_AIRWAY_WAVEFORM_FILES,
   ATTR_AIRWAY_WAVEFORM_NIGHT,
@@ -38,8 +39,13 @@ select ts, ended_at from derived.segments
 where night = $1::date
 order by ts`;
 
+const DISCONNECTIONS = `
+select ts, ended_at from derived.disconnections
+where night = $1::date
+order by ts`;
+
 const EVENTS = `
-select ts, type, duration, outside_mask_on from derived.events
+select ts, type, duration, outside_mask_on, excluded_by from derived.events
 where night = $1::date
 order by ts`;
 
@@ -53,6 +59,7 @@ where night = $1::date
 order by path`;
 
 const EVENT_TYPES = valuesOf(EventType);
+const ADJUSTMENTS = valuesOf(Adjustment);
 
 /** Reports why a night's overview couldn't be read. `not_found` means airway has no detail files for the night. */
 export type NightError = RunRefused | { kind: "not_found" };
@@ -100,7 +107,7 @@ const toRanges = (rows: readonly Cell[][]): TimeRange[] =>
   );
 
 const toEvents = (rows: readonly Cell[][]): WaveformEvent[] =>
-  rows.flatMap(([ts, type, duration, outsideMaskOn]) =>
+  rows.flatMap(([ts, type, duration, outsideMaskOn, excludedBy]) =>
     ts instanceof Temporal.Instant && typeof type === "string" && isOneOf(EVENT_TYPES, type)
       ? [
           {
@@ -113,6 +120,10 @@ const toEvents = (rows: readonly Cell[][]): WaveformEvent[] =>
                 ? Temporal.Duration.from({ milliseconds: Math.round(duration * 1000) })
                 : null,
             outsideMaskOn: outsideMaskOn === true,
+            excludedBy:
+              typeof excludedBy === "string" && isOneOf(ADJUSTMENTS, excludedBy)
+                ? excludedBy
+                : null,
           },
         ]
       : [],
@@ -295,8 +306,8 @@ export class WaveformService {
   }
 
   /**
-   * Returns a night's sessions, the time ranges that its BRP files cover, and its events, each in
-   * time order. The statements run in one transaction, so they all read the same snapshot even if
+   * Returns a night's sessions, the time ranges that its BRP files cover, its disconnections, and
+   * its events, each in time order. The statements run in one transaction, so they all read the same snapshot even if
    * an import finishes during the call.
    */
   @Traced()
@@ -314,6 +325,7 @@ export class WaveformService {
         { text: NIGHT, values },
         { text: SESSIONS, values },
         { text: SEGMENTS, values },
+        { text: DISCONNECTIONS, values },
         { text: EVENTS, values },
       ],
       signal,
@@ -322,7 +334,7 @@ export class WaveformService {
       return outcome;
     }
 
-    const [nights, sessions, segments, events] = outcome.results;
+    const [nights, sessions, segments, disconnections, events] = outcome.results;
     if (nights.rows.length === 0) {
       return { kind: "not_found" };
     }
@@ -331,11 +343,13 @@ export class WaveformService {
       night,
       sessions: toRanges(sessions.rows),
       segments: toRanges(segments.rows),
+      disconnections: toRanges(disconnections.rows),
       events: toEvents(events.rows),
     };
 
     span.setAttributes({
       [ATTR_AIRWAY_WAVEFORM_SESSIONS]: overview.sessions.length,
+      [ATTR_AIRWAY_WAVEFORM_DISCONNECTIONS]: overview.disconnections.length,
       [ATTR_AIRWAY_WAVEFORM_EVENTS]: overview.events.length,
     });
 

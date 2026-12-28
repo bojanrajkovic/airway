@@ -19,3 +19,18 @@
   border-inline: var(--rule-width) solid var(--color-focus-ring);
   background: var(--color-row-selected);
 }
+
+/* The diagonal lines behind a stretch in which the hose was disconnected. They're above the
+   selection's box, and at least 2 pixels wide, so a short stretch shows on a whole night. */
+.disconnection {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: -1;
+  min-width: calc(2 * var(--rule-width));
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--color-grid) 0 calc(2 * var(--rule-width)),
+    transparent calc(2 * var(--rule-width)) var(--space-8)
+  );
+}

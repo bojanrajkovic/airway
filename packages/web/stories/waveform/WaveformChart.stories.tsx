@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import { WaveformChart } from "../../src/waveform/WaveformChart.tsx";
-import { stretch, windowData } from "../../tests/support/waveform.ts";
+import { DISCONNECTED, stretch, windowData } from "../../tests/support/waveform.ts";
 
 const FIVE_MINUTES = stretch("03:12:00", "03:17:00");
 const ACROSS_GAP = stretch("03:40:00", "04:10:00");
@@ -20,6 +20,7 @@ const meta = {
     data: windowData(FIVE_MINUTES),
     range: FIVE_MINUTES,
     extent: WHOLE_NIGHT,
+    disconnections: [],
     selection: null,
     onMove: () => undefined,
     onSelect: () => undefined,
@@ -35,6 +36,14 @@ export const Window: Story = {};
 
 /** Shows a stretch across the gap between two recordings, where every line breaks. */
 export const AcrossGap: Story = { args: { data: windowData(ACROSS_GAP), range: ACROSS_GAP } };
+
+/** Shows diagonal lines behind the disconnection, and an outline for the apnea that it excludes. */
+export const Disconnected: Story = {
+  args: {
+    data: windowData(FIVE_MINUTES, 1200, DISCONNECTED),
+    disconnections: DISCONNECTED.disconnections,
+  },
+};
 
 /** Shows a box over the selected 40 seconds. */
 export const Selection: Story = { args: { selection: stretch("03:13:30", "03:14:10") } };

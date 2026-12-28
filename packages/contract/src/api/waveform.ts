@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Instant, PlainDate } from "../dates.ts";
-import type { EventType } from "../derived/values.ts";
+import type { Adjustment, EventType } from "../derived/values.ts";
 
 /**
  * A stretch of one night for the waveform viewer to show, with `from` before `to`. The viewer's
@@ -30,17 +30,20 @@ export type WaveformNight = z.infer<typeof WaveformNight>;
  * Describes an event that the machine flagged. `duration` is null for an event that the machine
  * doesn't time. `ts` is the event's start, or the event's end when `duration` is null.
  * `outsideMaskOn` is true for an event that fell outside every mask-on period of its night.
+ * `excludedBy` is the adjustment that excluded the event from the adjusted AHI, or null for an event
+ * that counts.
  */
 export type WaveformEvent = {
   ts: Temporal.Instant;
   type: EventType;
   duration: Temporal.Duration | null;
   outsideMaskOn: boolean;
+  excludedBy: Adjustment | null;
 };
 
 /**
- * `waveform.night` returns a whole night's sessions, recorded time ranges, and events. The viewer
- * shows them in a strip under the signal plots.
+ * `waveform.night` returns a whole night's sessions, recorded time ranges, disconnections, and
+ * events. The viewer shows the sessions and events in a strip under the signal plots.
  */
 export type WaveformOverview = {
   night: Temporal.PlainDate;
@@ -50,5 +53,7 @@ export type WaveformOverview = {
    * viewer can show waveforms only inside these ranges.
    */
   segments: { from: Temporal.Instant; to: Temporal.Instant }[];
+  /** The hose was disconnected during these time ranges. */
+  disconnections: { from: Temporal.Instant; to: Temporal.Instant }[];
   events: WaveformEvent[];
 };

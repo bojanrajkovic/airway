@@ -6,7 +6,7 @@ import { formatMeasure, formatSeconds } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { formatValueLabel } from "../lib/valueLabels.ts";
 import { Cell, Column, Row, Table, TableBody, TableHeader } from "../ui/aria/Table.tsx";
-import { eventsIn } from "./events.ts";
+import { eventsIn, listEventNotes } from "./events.ts";
 import styles from "./EventsInView.module.css";
 import type { TimeRange } from "./extent.ts";
 
@@ -19,8 +19,8 @@ export type EventsInViewProps = { events: readonly WaveformEvent[]; range: TimeR
  *
  * - the event's `ts` in the home zone, with seconds. `ts` is the event's start, or the end of an
  *   event without a duration.
- * - a square in the event type's color and the type's name, followed by "mask off" for an event
- *   outside every mask-on period
+ * - a square in the event type's color and the type's name, followed by the notes from
+ *   `listEventNotes`, such as "hose disconnected"
  * - the event's duration in seconds, or an en dash for an event without a duration
  *
  * When no event overlaps the range, the section shows "No events in view." in place of the table.
@@ -47,7 +47,7 @@ export function EventsInView({ events, range }: EventsInViewProps): React.JSX.El
             </Column>
           </TableHeader>
           <TableBody items={rows}>
-            {({ id, ts, type, duration, outsideMaskOn }) => (
+            {({ id, ts, type, duration, ...event }) => (
               <Row id={id}>
                 <Cell className={clsx("react-aria-Cell", styles.time)}>
                   {formatSeconds(ts, zone, false)}
@@ -55,8 +55,7 @@ export function EventsInView({ events, range }: EventsInViewProps): React.JSX.El
                 <Cell>
                   <span className={styles.event}>
                     <span className={styles.swatch} data-color={EVENT_COLORS[type]} />
-                    {formatValueLabel(type)}
-                    {outsideMaskOn ? " · mask off" : null}
+                    {[formatValueLabel(type), ...listEventNotes(event)].join(" · ")}
                   </span>
                 </Cell>
                 <Cell className={clsx("react-aria-Cell", styles.length)}>

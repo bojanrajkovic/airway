@@ -1,6 +1,7 @@
 import { generateSyntheticNights } from "@airway/synthetic/model";
+import { withClient } from "@airway/testing/database";
 import { expect, test } from "./fixtures.ts";
-import { syntheticOptions } from "./server.ts";
+import { DATABASE_URL_VARIABLE, syntheticOptions } from "./server.ts";
 
 const { nights } = generateSyntheticNights(syntheticOptions());
 const seconds = (from: Temporal.Instant, to: Temporal.Instant): number =>
@@ -236,4 +237,31 @@ test("a night that airway hasn't imported shows the not-found panel", async ({ p
   await page.goto(noonToNoon(Temporal.PlainDate.from("2019-01-01")));
 
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+});
+
+test("the viewer lists a disconnection and the event that it excludes", async ({ page }) => {
+  const [excluded] = await withClient(
+    process.env[DATABASE_URL_VARIABLE] ?? "",
+    async (client) =>
+      (
+        await client.query<{ night: string; from: string; to: string }>(
+          `select night::text,
+             to_char((e.ts - interval '1 minute') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as from,
+             to_char((e.ts + interval '1 minute') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as to
+           from derived.events e
+           join derived.disconnections d using (night)
+           where e.excluded_by is not null and e.ts between d.ts and d.ended_at
+           order by e.ts limit 1`,
+        )
+      ).rows,
+  );
+  expect(excluded).toBeDefined();
+  await page.goto(
+    `/waveform/${String(excluded?.night)}/${String(excluded?.from)}/${String(excluded?.to)}`,
+  );
+
+  await expect(page.getByRole("region", { name: "Signals" })).toContainText("Hose disconnected");
+  await expect(page.getByRole("region", { name: "Events in view" })).toContainText(
+    "hose disconnected",
+  );
 });

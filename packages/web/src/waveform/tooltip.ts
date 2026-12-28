@@ -3,7 +3,7 @@ import { EVENT_COLORS } from "../charts/theme.ts";
 import { getHoveredX, renderTooltipHtml, type Row } from "../charts/tooltip.ts";
 import { formatNumber, formatSeconds } from "../lib/format.ts";
 import { formatValueLabel } from "../lib/valueLabels.ts";
-import { getEventEnd } from "./events.ts";
+import { getEventEnd, listEventNotes } from "./events.ts";
 import type { TimeRange } from "./extent.ts";
 import { LANES, type Lane } from "./lanes.ts";
 import { WaveformSignal, type WaveformData, type WaveformPiece } from "./model.ts";
@@ -64,15 +64,16 @@ export function eventsAt(
 }
 
 /**
- * Returns an event's tooltip row, which shows a square in the type's color, the type's name, and
- * the event's duration.
+ * Returns an event's tooltip row, which shows a square in the type's color, the type's name,
+ * the event's duration, and the notes from `listEventNotes`.
  */
-function buildEventRow({ type, duration, outsideMaskOn }: WaveformEvent): Row {
+function buildEventRow(event: WaveformEvent): Row {
+  const { type, duration } = event;
   const seconds = duration === null ? [] : [`${formatNumber(duration.total("seconds"), 0)} s`];
 
   return {
     label: formatValueLabel(type),
-    value: [...seconds, ...(outsideMaskOn ? ["mask off"] : [])].join(" · "),
+    value: [...seconds, ...listEventNotes(event)].join(" · "),
     marker: null,
     swatch: EVENT_COLORS[type] ?? "plain",
   };

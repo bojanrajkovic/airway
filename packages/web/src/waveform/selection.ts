@@ -1,5 +1,5 @@
-// Works out the time range that a mouse drag across the lanes selects, and where to draw the
-// selection's box.
+// Works out the time range that a mouse drag across the lanes selects, and where to draw a time
+// range's box.
 import type { TimeRange } from "./extent.ts";
 
 /**
@@ -23,23 +23,20 @@ export function toDragSelection(
   return order < 0 ? { from, to } : { from: to, to: from };
 }
 
-/**
- * Resolves to the left edge and the width of a selection's box, as shares of the lanes' width from
- * 0 to 1.
- */
-type SelectionBox = { left: number; width: number };
+/** Resolves to the left edge and the width of a box, as shares of the lanes' width from 0 to 1. */
+type RangeBox = { left: number; width: number };
 
 /**
- * Returns where to draw `selection` over lanes that show `window`. The box stops at the window's
- * edges. Returns null when the selection is outside the window.
+ * Returns where to draw `range`, such as the selection, over lanes that show `window`. The box stops
+ * at the window's edges. Returns null when `range` is outside the window.
  */
-export function getSelectionBox(selection: TimeRange, window: TimeRange): SelectionBox | null {
+export function getRangeBox(range: TimeRange, window: TimeRange): RangeBox | null {
   const start = window.from.epochMilliseconds;
   const length = window.to.epochMilliseconds - start;
   const getShare = (instant: Temporal.Instant): number =>
     Math.min(Math.max((instant.epochMilliseconds - start) / length, 0), 1);
-  const left = getShare(selection.from);
-  const width = getShare(selection.to) - left;
+  const left = getShare(range.from);
+  const width = getShare(range.to) - left;
 
   return width > 0 ? { left, width } : null;
 }

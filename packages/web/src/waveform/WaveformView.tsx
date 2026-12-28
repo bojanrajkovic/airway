@@ -12,6 +12,7 @@ import { EventNav } from "./EventNav.tsx";
 import { EventsInView } from "./EventsInView.tsx";
 import { gapsIn, getNightExtent, type TimeRange } from "./extent.ts";
 import { OverviewStrip } from "./OverviewStrip.tsx";
+import { getRangeBox } from "./selection.ts";
 import { formatSessionLabel } from "./sessions.ts";
 import { WaveformLanes, type WaveformLanesProps } from "./WaveformLanes.tsx";
 import styles from "./WaveformView.module.css";
@@ -25,7 +26,7 @@ import { WindowPresets } from "./WindowPresets.tsx";
  */
 export type WaveformViewProps = { overview: WaveformOverview; settled: TimeRange } & Omit<
   WaveformLanesProps,
-  "extent" | "selection" | "onSelect"
+  "extent" | "disconnections" | "selection" | "onSelect"
 >;
 
 /**
@@ -36,7 +37,8 @@ export type WaveformViewProps = { overview: WaveformOverview; settled: TimeRange
  * - "Copy link" copies the address of this night and stretch.
  * - `WindowPresets` has a button for each preset stretch, and pressing a button calls `onMove`.
  * - `EventNav` has the "Previous event" and "Next event" buttons, and pressing one calls `onMove`.
- * - One line lists each part of the stretch that no recording covers.
+ * - One line lists each part of the stretch that no recording covers, and another lists each
+ *   disconnection that overlaps the stretch.
  * - `WaveformLanes` draws the stretch's signals. A zoom or a pan on the lanes calls `onMove`.
  * - `OverviewStrip` shows where the stretch is in the whole night, and moving its box calls
  *   `onMove`.
@@ -69,11 +71,12 @@ export function WaveformView({
   // selection.
   const [selection, setSelection] = useState<TimeRange | null>(null);
   const selected = selection !== null;
-  const { night, sessions, segments } = overview;
+  const { night, sessions, segments, disconnections } = overview;
   const extent = getNightExtent(overview);
   const session = formatSessionLabel(sessions, range);
   const times = formatTimeRange(range.from, range.to, zone);
   const gaps = gapsIn(range, segments);
+  const shown = disconnections.filter((one) => getRangeBox(one, range) !== null);
   const noteRange = selection ?? settled;
   const addNote =
     extent === null ? null : <AddNoteLink night={night} range={noteRange} selected={selected} />;
@@ -140,6 +143,7 @@ export function WaveformView({
               <EventNav events={overview.events} extent={extent} onMove={onMove} range={range} />
             </div>
             <WaveformLanes
+              disconnections={disconnections}
               extent={extent}
               onMove={onMove}
               onRetry={onRetry}
@@ -152,6 +156,12 @@ export function WaveformView({
               <p className={styles.gaps}>
                 No recording{" "}
                 {gaps.map(({ from, to }) => formatTimeRange(from, to, zone)).join(", ")}
+              </p>
+            )}
+            {shown.length > 0 && (
+              <p className={styles.gaps}>
+                Hose disconnected{" "}
+                {shown.map(({ from, to }) => formatTimeRange(from, to, zone)).join(", ")}
               </p>
             )}
           </section>
