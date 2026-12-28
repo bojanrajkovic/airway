@@ -1,5 +1,6 @@
 import type { Cell as Value, ResultColumn } from "@airway/contract/api/query";
 import type { SqlKind } from "@airway/contract/api/sql";
+import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -117,9 +118,9 @@ export function ResultTable({
   const renderName = (text: string, id: string, href: string | undefined): React.ReactNode => {
     if (href !== undefined) {
       return (
-        <a className={cn(cover, "underline-offset-4 hover:underline")} href={href}>
+        <Link className={cn(cover, "underline-offset-4 hover:underline")} to={href}>
           {text}
-        </a>
+        </Link>
       );
     }
 

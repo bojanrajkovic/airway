@@ -11,6 +11,13 @@ const TIME = /\d+:\d\d:\d\d [AP]M C[DS]T$/v;
 test("a person follows the links from the AHI tile to an event's waveform and saves a note, which the tile then counts", async ({
   page,
 }) => {
+  let documents = 0;
+  page.on("request", (request) => {
+    if (request.resourceType() === "document") {
+      documents += 1;
+    }
+  });
+
   await test.step("the AHI tile opens its query in the explorer", async () => {
     await page.goto(trends);
     await page.getByRole("link", { name: /AHI by night/v }).click();
@@ -69,6 +76,8 @@ test("a person follows the links from the AHI tile to an event's waveform and sa
           .getByRole("row")
           .filter({ hasText: time }),
       ).toContainText(type);
+      // The row's link navigates inside the app, so the browser has loaded only the first page.
+      expect(documents).toBe(1);
 
       const address = new URL(page.url()).pathname.split("/").slice(-3);
       const [bucket, from = "", to = ""] = address;

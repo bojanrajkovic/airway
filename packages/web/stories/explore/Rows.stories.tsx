@@ -3,6 +3,7 @@ import { expect } from "storybook/test";
 import { Rows } from "../../src/explore/Rows.tsx";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import { eventRows, eventsByType } from "../../tests/support/results.ts";
+import { withRouterAt } from "../support/router.tsx";
 
 const byType = eventsByType();
 const [obstructive] = byType.result.groups;
@@ -21,6 +22,7 @@ const meta = {
         <Story />
       </HomeZoneProvider>
     ),
+    withRouterAt("/explore"),
   ],
   args: {
     ...byType,
