@@ -89,8 +89,6 @@ export function WaveformLanes({
   }
 
   return (
-    // The page's CSP blocks inline style attributes in HTML but allows styles that React sets
-    // through the DOM.
     <div style={{ minHeight: getWaveformHeight(rowHeight) }}>
       <Pending />
     </div>

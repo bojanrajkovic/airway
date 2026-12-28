@@ -38,7 +38,7 @@ A time alone is ambiguous on an axis that covers more than one night, so that ax
 
 ## Tooltip
 
-ECharts sets a tooltip's text with `innerHTML`, so a series name or a note that contains HTML would add elements to the page. Escape every string with `echarts.format.encodeHTML`. The [Content-Security-Policy](web.md#content-security-policy) (CSP) blocks `style` attributes in HTML, so give the markup classes from `Chart.module.css`.
+ECharts sets a tooltip's text with `innerHTML`, so a series name or a note that contains HTML would add elements to the page. Escape every string with `echarts.format.encodeHTML`. Style the markup with classes from `Chart.module.css`.
 
 `renderTooltipHtml` escapes the strings and adds the classes. Call it from a chart that builds its own tooltip.
 

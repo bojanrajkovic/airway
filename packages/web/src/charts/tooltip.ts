@@ -88,8 +88,7 @@ type AxisPoint = Pick<
  * whose index is in the series' `filled` set, because the series has no data at that point. After the series, the
  * tooltip lists the night, shape, and label of each marker in the hovered bucket. The formatter
  * escapes every interpolated string with ECharts' `encodeHTML`, so a series name such as
- * `<img src=x>` shows as text. The markup uses classes, because the page's CSP blocks inline
- * styles.
+ * `<img src=x>` shows as text.
  */
 export function createAxisTooltip(
   axis: TimeAxis,

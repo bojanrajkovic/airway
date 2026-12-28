@@ -40,8 +40,6 @@ export function WhenVisible({ height, children }: WhenVisibleProps): React.JSX.E
   }, [visible]);
 
   return (
-    // The page's CSP blocks inline style attributes in HTML but allows styles that React sets
-    // through the DOM.
     <div ref={box} style={{ minHeight: height }}>
       {visible ? children : null}
     </div>
