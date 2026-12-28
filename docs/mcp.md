@@ -53,6 +53,12 @@ The schema for `where` refers to itself, because a [filter group](query.md#filte
 
 `run_query` takes and returns display units, because its link opens the same query in the explorer, where a person reads display units. `run_sql` reads the tables directly, so its values are in stored units. When a statement selects a metric unchanged, `run_sql` adds the unit to the column's name, such as `leak_p95 (L/s)` ([Raw SQL](query.md#raw-sql)).
 
+### run_sql
+
+Agents often group samples into a short list, such as the stretches of high leak, and then check each event against that list. When the list is a common table expression (CTE), Postgres can merge the CTE into the query that uses it and recompute the list for every event. The statement can then reach the [time limit](server.md#database-pools). The description of `run_sql` tells agents to declare such a CTE `AS MATERIALIZED`, so Postgres computes it once.
+
+The advice covers only short lists. A materialized CTE has no indexes, so a CTE that returns most of `samples` is slower when it's materialized.
+
 ### summarize_nights
 
 `run_query` can't combine nights the way the trends page does. Its average of `ahi` counts a two-hour night the same as a nine-hour one. `summarize_nights` weights each night's AHI by its hours of use, and returns the figures of the trends page ([Trends](trends.md#how-nights-combine)).

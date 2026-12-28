@@ -29,6 +29,7 @@ export const runSql = defineTool(
       "Runs one read-only PostgreSQL SELECT statement against the CPAP data and returns its rows.",
       "The tables are in the `derived` schema, and numbers are in the units the device stored.",
       "When you select a metric unchanged, its column name in the result includes the unit, such as `leak_p95 (L/s)`. In SQL, write the name without the unit.",
+      "When a CTE groups `samples` or `breaths` into a short list and you check each event against that list, declare the CTE `AS MATERIALIZED`. Otherwise PostgreSQL can recompute it for every event.",
       `A result has at most ${String(AGENT_ROW_LIMIT)} rows. When \`truncated\` is true, aggregate or filter to get the rest.`,
       "`short_link` opens the statement in airway. Give it to the person with your answer.",
     ].join(" "),
