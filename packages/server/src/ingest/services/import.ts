@@ -421,8 +421,8 @@ export class Importer {
    *
    * - `samples`: builds its indexes at the same time, and then adds its key while the percentile
    *   statements run.
-   * - The other tables: adds the `files` key and the `breaths` key, and then builds the `breaths` and
-   *   `events` indexes.
+   * - The other tables: adds the `files` key and the `breaths` key, and then builds the `breaths`,
+   *   `events`, and `disconnections` indexes.
    *
    * Postgres's locks set the order within a sequence. An index build and a foreign key on one table
    * can't run at the same time, and neither can two foreign keys that reference `segments`. The
