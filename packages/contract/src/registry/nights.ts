@@ -26,7 +26,7 @@ const STATISTICS = {
 } as const;
 type Statistic = keyof typeof STATISTICS;
 
-const combined = (column: MetricColumn, combine: Combine): NightsMetric => ({
+const combined = (column: MetricColumn, combine: Exclude<Combine, Combine.Rate>): NightsMetric => ({
   ...column,
   combine,
 });
@@ -75,11 +75,11 @@ const machineStatistics = (
   machineStatistic(`${prefix}.Max`, name, "max", what),
 ];
 
-const perHour = (label: StrLabel, name: string, what: string): NightsMetric =>
-  combined(
-    signal("str", label, name, `${what} per hour of use, as the machine scored them.`),
-    Combine.Rate,
-  );
+const perHour = (label: StrLabel, name: string, what: string): NightsMetric => ({
+  ...signal("str", label, name, `${what} per hour of use, as the machine scored them.`),
+  combine: Combine.Rate,
+  weight: "usage",
+});
 // airway averages durations and counts over a week's nights, so the week's value is on the same
 // scale as one night's value.
 const perNight = (column: MetricColumn): NightsMetric => combined(column, Combine.Mean);
@@ -129,6 +129,22 @@ export const nights: Omit<Dataset, "columns"> & {
     machineStatistic("HTubePow.50", "tube_power", "p50", "heated tube power"),
 
     // airway derives these columns.
+    {
+      ...metric(
+        "adjusted_ahi",
+        { unit: "", decimals: 1 },
+        "The machine's AHI without the events that airway excluded, such as apneas scored while the hose was off. The adjustments dataset lists what each adjustment removed. It's empty when airway can't reproduce the machine's AHI from the events, when less than a minute of usage is left, or when the night has only the machine's daily summary.",
+      ),
+      combine: Combine.Rate,
+      weight: "adjusted_usage",
+    },
+    perNight(
+      metric(
+        "adjusted_usage",
+        minutes,
+        "The usage without the time that airway subtracted, such as the time when the hose was off. It's empty when adjusted_ahi is.",
+      ),
+    ),
     perNight(metric("sessions", count("sessions"), "Mask-on periods.")),
     perNight(
       metric(

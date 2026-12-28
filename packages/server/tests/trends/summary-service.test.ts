@@ -22,6 +22,21 @@ test("a bucket with no rows has zero counts, null values, and null percentiles",
   expect(week?.values["ahi"]).toBeNull();
 });
 
+test("a night without an adjusted AHI counts with the machine's AHI in a week, and has none by itself", () => {
+  const range = { from: date("2030-01-07"), to: date("2030-01-08") };
+  const nights = [
+    { ahi: 4, usage: 300, adjusted_ahi: 2, adjusted_usage: 300 },
+    { ahi: 6, usage: 300, adjusted_ahi: null, adjusted_usage: null },
+  ].map((values, i) => ({ night: range.from.add({ days: i }), hasDetails: true, values }));
+  const read = (step: SummaryStep): unknown[] =>
+    toBuckets(groupNights({ ...range, step }), step, { ...NONE, nights }).map(
+      ({ values }) => values["adjusted_ahi"],
+    );
+
+  expect(read(SummaryStep.Week)).toEqual([4]);
+  expect(read(SummaryStep.Night)).toEqual([2, null]);
+});
+
 test("a cut bucket ignores the stored percentiles of its whole week", () => {
   const range = { from: date("2030-01-08"), to: date("2030-01-09"), step: SummaryStep.Week };
   const row = { start: date("2030-01-07"), signal: PercentileSignal.Leak, p50: 0.1 };

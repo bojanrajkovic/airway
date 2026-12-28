@@ -24,16 +24,19 @@ Each point on the trends page covers a night, a week, or a month, and `summarize
 
 | Columns | `combine` | A week's value |
 |---|---|---|
-| Per-hour indexes: `ahi`, `hi`, `ai`, `oai`, `cai`, `uai`, `rin` | `rate` | The nightly values averaged with each night weighted by its usage hours |
+| The machine's per-hour indexes: `ahi`, `hi`, `ai`, `oai`, `cai`, `uai`, `rin` | `rate` | The nightly values averaged with each night weighted by its usage hours |
+| `adjusted_ahi` | `rate` | The nightly values averaged with each night weighted by its adjusted usage |
 | The machine's percentiles, such as `leak_p95` | `median` | The median of the nightly values, which is the value on a typical night. With an even number of nights, it's the mean of the two middle values |
 | The machine's maxima, such as `leak_max` | `max` | The highest nightly value |
 | Durations and counts, such as `usage` and `obstructive_apneas` | `mean` | The mean per used night, on the same scale as one night |
 
 Weighting an index by usage gives the week's total events over its total hours. A plain average would count a two-hour night the same as a nine-hour one. The weighting uses the machine's own nightly scores, so a week with one used night shows exactly that night's index.
 
+Some nights have no [adjusted AHI](scoring.md#adjusted-usage-and-ahi), such as a night with only the machine's daily summary. In a week or month, airway counts those nights with the machine's AHI and usage. Both AHIs then cover the same nights, and they differ only by what airway removed. At the night step, those nights have no adjusted AHI.
+
 A week's median leak P95 answers "how high did leak get on a typical night?" The P95 of every sample in the week is a separate figure, and airway computes it only for leak and mask pressure.
 
-A column's figure leaves out nights with no value for that column.
+Every other column's figure leaves out nights with no value for that column.
 
 A week or month combines every night that has a row in the `nights` table, including nights [without detail files](ingest.md#nights-without-detail-files). Each bucket has four counts, so a reader can spot a half-empty week:
 

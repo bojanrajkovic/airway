@@ -8,7 +8,7 @@ import { formatToolResult } from "../result.ts";
 import { defineTool } from "../tool.ts";
 import { toToolError } from "./run-sql.ts";
 
-const column = z.string().describe("A column name from describe_datasets.");
+const column = z.string().describe("A column in describe_datasets.");
 const calculationOp = z.enum(CalculationOp);
 
 const OPERATORS = [...valuesOf(Comparison), ...valuesOf(Membership), ...valuesOf(NullCheck)];

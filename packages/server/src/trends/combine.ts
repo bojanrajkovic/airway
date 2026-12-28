@@ -18,11 +18,12 @@ function computeMedian(values: readonly number[]): number | null {
   return upper === undefined || lower === undefined ? null : (lower + upper) / 2;
 }
 
-// Averages each night's index weighted by usage. That equals total events divided by total hours.
-function computeRate(rows: readonly MetricValues[], name: string): number | null {
+// Averages each night's index weighted by its usage in the `weight` column. That equals total events
+// divided by total hours.
+function computeRate(rows: readonly MetricValues[], name: string, weight: string): number | null {
   const weighted = rows.flatMap((row) => {
     const value = row[name] ?? null;
-    const usage = row["usage"] ?? null;
+    const usage = row[weight] ?? null;
 
     return value === null || usage === null ? [] : [{ value, usage }];
   });
@@ -32,18 +33,33 @@ function computeRate(rows: readonly MetricValues[], name: string): number | null
 }
 
 /**
+ * Returns a night's values with the machine's AHI and usage in place of a missing adjusted AHI and
+ * usage. A week's or month's two AHIs then cover the same nights, so they differ only by what
+ * airway removed.
+ */
+export const fillAdjusted = (values: MetricValues): MetricValues =>
+  (values["adjusted_ahi"] ?? null) === null
+    ? {
+        ...values,
+        adjusted_ahi: values["ahi"] ?? null,
+        adjusted_usage: values["usage"] ?? null,
+      }
+    : values;
+
+/**
  * Combines `rows`, one per night, into one value for each nights metric, using the metric's
  * `combine` method. Values stay in stored units. Each metric skips nights whose value is null, and
  * it's null when no night has a value.
  */
 export function combine(rows: readonly MetricValues[]): MetricValues {
   return Object.fromEntries(
-    NIGHTS_METRICS.map(({ name, combine: how }): [string, number | null] => {
+    NIGHTS_METRICS.map((metric): [string, number | null] => {
+      const { name } = metric;
       const values = rows.flatMap((row) => row[name] ?? []);
 
-      switch (how) {
+      switch (metric.combine) {
         case Combine.Rate: {
-          return [name, computeRate(rows, name)];
+          return [name, computeRate(rows, name, metric.weight)];
         }
 
         case Combine.Median: {

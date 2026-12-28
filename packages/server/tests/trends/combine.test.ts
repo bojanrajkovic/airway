@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { combine } from "../../src/trends/combine.ts";
+import { combine, fillAdjusted } from "../../src/trends/combine.ts";
 
 test("weights a per-hour index by each night's usage", () => {
   // 6 events in 2 h and 8 events in 8 h are 14 events in 10 h.
@@ -9,6 +9,28 @@ test("weights a per-hour index by each night's usage", () => {
   ]);
 
   expect(ahi).toBeCloseTo(1.4);
+});
+
+test("weights the adjusted AHI by the adjusted usage", () => {
+  // 6 events in 1 h and 8 events in 8 h are 14 events in 9 h.
+  const { adjusted_ahi } = combine([
+    { adjusted_ahi: 6, adjusted_usage: 60, usage: 480 },
+    { adjusted_ahi: 1, adjusted_usage: 480, usage: 480 },
+  ]);
+
+  expect(adjusted_ahi).toBeCloseTo(14 / 9);
+});
+
+test("fills in the machine's AHI and usage only on a night without an adjusted AHI", () => {
+  const adjusted = { ahi: 3, usage: 400, adjusted_ahi: 0, adjusted_usage: 390 };
+
+  expect(fillAdjusted(adjusted)).toEqual(adjusted);
+  expect(fillAdjusted({ ahi: 3, usage: 400, adjusted_ahi: null, adjusted_usage: null })).toEqual({
+    ahi: 3,
+    usage: 400,
+    adjusted_ahi: 3,
+    adjusted_usage: 400,
+  });
 });
 
 test("returns one night's own values", () => {

@@ -4,13 +4,13 @@ This page describes the datasets, their units, and the derived tables behind the
 
 ## Datasets
 
-A dataset is the form of a derived table that queries use. It has the same name as the table. There's one for nights, sessions, events, 2 s samples, and breaths.
+A dataset is the form of a derived table that queries use. It has the same name as the table. There's one for nights, sessions, events, disconnections, adjustments, 2 s samples, and breaths.
 
 `nights` keeps the machine's numbers apart from airway's. The machine's numbers are the primary ones. `ahi` is the AHI (apnea-hypopnea index) that the machine scored, and airway's event counts have their own column names.
 
 airway stores an event's type as a spelled-out name, such as `obstructive_apnea`, instead of the machine's label, "Obstructive Apnea".
 
-Each dataset has a grain, the shortest time step its rows can be bucketed into. The grain of `nights` is `night`, because a night's row covers the whole night. The grain of the other four is `2s`. A [query](query.md#the-query-spec) can't bucket finer than the grain.
+Each dataset has a grain, the shortest time step its rows can be bucketed into. The grain of `nights` and `adjustments` is `night`, because their rows cover a whole night. The grain of the others is `2s`. A [query](query.md#the-query-spec) can't bucket finer than the grain.
 
 Three columns mean the same thing in every dataset that has them:
 

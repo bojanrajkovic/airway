@@ -6,6 +6,8 @@ import { nights } from "../../src/registry/nights.ts";
 test.for([
   ["ahi", "rate"],
   ["rin", "rate"],
+  ["adjusted_ahi", "rate"],
+  ["adjusted_usage", "mean"],
   ["leak_p95", "median"],
   ["mask_pressure_p50", "median"],
   ["leak_max", "max"],
