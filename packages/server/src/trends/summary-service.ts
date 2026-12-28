@@ -173,10 +173,10 @@ function toSamplePercentiles(rows: readonly PercentileRow[]): SamplePercentiles 
 
 /**
  * Builds one `SummaryBucket` per entry of `buckets` from the rows of its nights. It combines a
- * bucket's `nights` rows with `combine` and converts the result to display units. In a week or month,
- * a night without an adjusted AHI counts with the machine's AHI and usage. A whole week or
- * month uses ingest's sample percentiles, and a cut one uses the percentiles computed for its
- * nights in the range. A `night` bucket sets `samplePercentiles` to null.
+ * bucket's `nights` rows with `combine` and converts the result to display units. For a week or
+ * month, it first calls `fillAdjusted` on each night. A whole week or month uses ingest's sample
+ * percentiles, and a cut one uses the percentiles computed for its nights in the range. A `night`
+ * bucket sets `samplePercentiles` to null.
  */
 export function toBuckets(
   buckets: readonly NightBucket[],

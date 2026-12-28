@@ -109,8 +109,8 @@ type SignalColumn<K extends SignalFile, N extends string> = Omit<
 
 /**
  * Adds `combine` to a metric of the `nights` dataset. Only nights are combined into weeks and
- * months, so only a nights metric sets `combine`. A per-hour index also sets `weight`, the column
- * with the usage that the index was divided by.
+ * months, so only a nights metric sets `combine`. A per-hour index also sets `weight` to the usage
+ * column that its nightly values are weighted by.
  */
 export type NightsMetric = MetricColumn &
   (

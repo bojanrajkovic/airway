@@ -9,7 +9,9 @@ export const events: Dataset = {
   grain: Granularity.TwoSeconds,
   columns: [
     night,
-    ts("When the event started."),
+    ts(
+      "When the event started. For an event with an empty duration, such as a hypopnea, it's when the event ended.",
+    ),
     session,
     hourOfNight,
     enumeration("type", valuesOf(EventType), "What kind of event it is."),
@@ -26,7 +28,7 @@ export const events: Dataset = {
     enumeration(
       "excluded_by",
       valuesOf(Adjustment),
-      "The adjustment that excluded the event from the night's adjusted AHI. It's empty when the event counts.",
+      "The adjustment that excluded the event from the night's adjusted AHI. The column is empty when no adjustment excluded the event.",
     ),
     metric(
       "duration",

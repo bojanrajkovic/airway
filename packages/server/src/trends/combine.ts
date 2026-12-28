@@ -18,8 +18,8 @@ function computeMedian(values: readonly number[]): number | null {
   return upper === undefined || lower === undefined ? null : (lower + upper) / 2;
 }
 
-// Averages each night's index weighted by its usage in the `weight` column. That equals total events
-// divided by total hours.
+// Averages an index's nightly values, weighting each night by the usage in the `weight` column. The
+// result equals total events divided by total hours.
 function computeRate(rows: readonly MetricValues[], name: string, weight: string): number | null {
   const weighted = rows.flatMap((row) => {
     const value = row[name] ?? null;
@@ -33,9 +33,8 @@ function computeRate(rows: readonly MetricValues[], name: string, weight: string
 }
 
 /**
- * Returns a night's values with the machine's AHI and usage in place of a missing adjusted AHI and
- * usage. A week's or month's two AHIs then cover the same nights, so they differ only by what
- * airway removed.
+ * Replaces a night's missing adjusted AHI and adjusted usage with the machine's AHI and usage. The
+ * two AHIs of a week or month then cover the same nights and differ only by what airway removed.
  */
 export const fillAdjusted = (values: MetricValues): MetricValues =>
   (values["adjusted_ahi"] ?? null) === null

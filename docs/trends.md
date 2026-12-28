@@ -32,11 +32,11 @@ Each point on the trends page covers a night, a week, or a month, and `summarize
 
 Weighting an index by usage gives the week's total events over its total hours. A plain average would count a two-hour night the same as a nine-hour one. The weighting uses the machine's own nightly scores, so a week with one used night shows exactly that night's index.
 
-Some nights have no [adjusted AHI](scoring.md#adjusted-usage-and-ahi), such as a night with only the machine's daily summary. In a week or month, airway counts those nights with the machine's AHI and usage. Both AHIs then cover the same nights, and they differ only by what airway removed. At the night step, those nights have no adjusted AHI.
+Some nights, such as those with only the machine's daily summary, have no [adjusted AHI](scoring.md#adjusted-usage-and-ahi). For a week or month, airway uses the machine's AHI and usage for those nights. Both AHIs then cover the same nights, and they differ only by what airway removed. At the night step, airway leaves the adjusted AHI and adjusted usage of those nights empty.
 
 A week's median leak P95 answers "how high did leak get on a typical night?" The P95 of every sample in the week is a separate figure, and airway computes it only for leak and mask pressure.
 
-Every other column's figure leaves out nights with no value for that column.
+For every column except `adjusted_ahi` and `adjusted_usage`, airway leaves out the nights with no value for that column.
 
 A week or month combines every night that has a row in the `nights` table, including nights [without detail files](ingest.md#nights-without-detail-files). Each bucket has four counts, so a reader can spot a half-empty week:
 

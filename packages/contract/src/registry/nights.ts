@@ -133,7 +133,7 @@ export const nights: Omit<Dataset, "columns"> & {
       ...metric(
         "adjusted_ahi",
         { unit: "", decimals: 1 },
-        "The machine's AHI without the events that airway excluded, such as apneas scored while the hose was off. The adjustments dataset lists what each adjustment removed. It's empty when airway can't reproduce the machine's AHI from the events, when less than a minute of usage is left, or when the night has only the machine's daily summary.",
+        "The machine's AHI without the events that airway excluded, such as apneas scored while the hose was off. The adjustments dataset lists what each adjustment removed. adjusted_ahi is empty when airway can't reproduce the machine's AHI from the events, when less than a minute of usage is left, or when the night has only the machine's daily summary.",
       ),
       combine: Combine.Rate,
       weight: "adjusted_usage",
@@ -142,7 +142,7 @@ export const nights: Omit<Dataset, "columns"> & {
       metric(
         "adjusted_usage",
         minutes,
-        "The usage without the time that airway subtracted, such as the time when the hose was off. It's empty when adjusted_ahi is.",
+        "The usage without the time that airway subtracted, such as the time when the hose was off. It's empty whenever adjusted_ahi is empty.",
       ),
     ),
     perNight(metric("sessions", count("sessions"), "Mask-on periods.")),

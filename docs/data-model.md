@@ -10,7 +10,7 @@ A dataset is the form of a derived table that queries use. It has the same name 
 
 airway stores an event's type as a spelled-out name, such as `obstructive_apnea`, instead of the machine's label, "Obstructive Apnea".
 
-Each dataset has a grain, the shortest time step its rows can be bucketed into. The grain of `nights` and `adjustments` is `night`, because their rows cover a whole night. The grain of the others is `2s`. A [query](query.md#the-query-spec) can't bucket finer than the grain.
+Each dataset has a grain, the shortest time step its rows can be bucketed into. The grain of `nights` and `adjustments` is `night`, because each of their rows covers a whole night. The grain of the others is `2s`. A [query](query.md#the-query-spec) can't bucket finer than the grain.
 
 Three columns mean the same thing in every dataset that has them:
 

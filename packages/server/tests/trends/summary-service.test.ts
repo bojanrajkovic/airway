@@ -22,7 +22,7 @@ test("a bucket with no rows has zero counts, null values, and null percentiles",
   expect(week?.values["ahi"]).toBeNull();
 });
 
-test("a night without an adjusted AHI counts with the machine's AHI in a week, and has none by itself", () => {
+test("replaces a missing adjusted AHI with the machine's AHI in a week, and returns null at the night step", () => {
   const range = { from: date("2030-01-07"), to: date("2030-01-08") };
   const nights = [
     { ahi: 4, usage: 300, adjusted_ahi: 2, adjusted_usage: 300 },

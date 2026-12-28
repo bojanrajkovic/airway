@@ -4,7 +4,7 @@ import { Granularity, metric, sql, time, type Dataset } from "./define.ts";
 export const disconnections: Dataset = {
   name: "disconnections",
   description:
-    "Each row is one stretch of time when the hose was off: the leak was at its highest value, 120 L/min, and the mask had almost no pressure.",
+    "Each row is one stretch of time when the hose was off. airway treats the hose as off when the leak is at its highest value, 120 L/min, and the mask has almost no pressure.",
   grain: Granularity.TwoSeconds,
   columns: [
     night,
