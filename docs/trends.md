@@ -4,12 +4,12 @@ This page covers how airway summarizes nights for the trends page and for agents
 
 ## Loading
 
-The trends page is at `/trends/$step/$from/$to`, so each range and step has its own URL. The page's figures come from two sources. Last night's cards and the line tiles read summaries of the `nights` table, and the event heatmap runs a [builder query](query.md) over the machine's events.
+The trends page is at `/trends/$step/$from/$to`, so each range and step has its own URL. The page's figures come from two sources. The night cards and the line tiles read summaries of the `nights` table, and the event heatmap runs a [builder query](query.md) over the machine's events.
 
 ```mermaid
 flowchart LR
-  url["/trends/$step/$from/$to?events="] --> loader["route loader: one batched request"]
-  loader --> last["summary.night"] --> card["last night's cards"]
+  url["/trends/$step/$from/$to?events=&night="] --> loader["route loader: one batched request"]
+  loader --> last["summary.night"] --> card["the night cards"]
   loader --> range["summary.range at the page's step"] --> tiles["therapy tiles"]
   loader --> marks["summary.settingsChanges and notes.list"] -->|markers| tiles
   loader --> nights["summary.range at the night step"] -->|nights with detail files| heatmap["event heatmap"]
@@ -107,6 +107,14 @@ If STR.edf has no record for last night, airway treats the night as used. STR.ed
 An earlier night with only the [daily summary](ingest.md#nights-without-detail-files) is `recorded`, because airway waits for detail files only for last night. Its session count and longest stretch can be empty.
 
 The cutoff is a time of day in the home time zone, set by [`AIRWAY_DATA_MISSING_CUTOFF`](configuration.md). Set it later than the time when a normal night's files arrive. Otherwise the page shows the night as missing every day until the files arrive.
+
+### Paging through nights
+
+The page opens on last night. The arrows above the cards move one calendar night at a time. They also stop on nights without data, so a gap in the data stays visible. While the page shows an earlier night, the address bar shows `/night/<date>`.
+
+- **Charts.** The charts stay the same when they already include the night. Otherwise, they switch to the seven nights around the night, by day.
+- **Copied links.** A `/night/<date>` link has no range, so the charts show the seven nights around the night.
+- **Last night before its files arrive.** The charts end on the last imported night, so they can't include last night yet. When the reader goes back to last night, the charts stay the same.
 
 ### The comparison with previous nights
 

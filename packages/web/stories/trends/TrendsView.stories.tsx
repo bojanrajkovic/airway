@@ -79,7 +79,7 @@ function props(
   );
 
   return {
-    lastNight: {
+    night: {
       night: range.to,
       lastNight: range.to,
       previous: {
@@ -108,7 +108,8 @@ function props(
     notes: NOTES,
     heatmap: heatmapResult(range, counts),
     importedNights: nights.filter((_, index) => !missing.includes(index)),
-    events: "all",
+    state: { range, events: "all", night: null },
+    imported: { first: range.from, last: range.to },
   };
 }
 
@@ -150,11 +151,23 @@ export const ByNight: Story = { args: props(NIGHTS, [12, 13], [12, 13]) };
 /** Shows the page when last night's data hasn't arrived and the cutoff hasn't passed. */
 export const LastNightPending: Story = {
   args: {
-    lastNight: {
+    night: {
       night: WEEKS.to,
       lastNight: WEEKS.to,
       previous: { nights: 30, values: {} },
       status: "pending",
     },
+  },
+};
+
+/** Shows an earlier night, with the link back to last night. */
+export const EarlierNight: Story = {
+  args: {
+    ...props(NIGHTS, [12, 13], [12, 13]),
+    night: {
+      ...props(NIGHTS, [], []).night,
+      night: NIGHTS.to.subtract({ days: 9 }),
+    },
+    state: { range: NIGHTS, events: "all", night: NIGHTS.to.subtract({ days: 9 }) },
   },
 };

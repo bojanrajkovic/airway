@@ -11,6 +11,7 @@ flowchart LR
   root["root: AppShell"] --> index["/ (redirects to /trends)"]
   root --> trends["/trends (redirects to a range)"]
   root --> range["/trends/$step/$from/$to"]
+  root --> night["/night/$night (redirects to a range)"]
   root --> explore["/explore (lazy)"]
   root --> sql["/explore/sql (lazy)"]
   root --> share["/s/$code (lazy)"]
@@ -22,6 +23,8 @@ flowchart LR
 ```
 
 The explorer and notes routes load their components lazily, so the other pages don't download the query builder or the Markdown renderer. A lazy route file exports only the component. The route's loader and its search params stay in `src/router.tsx`.
+
+While the trends page shows a picked night, the router [masks](https://tanstack.com/router/latest/docs/framework/react/guide/route-masking) the page's address. The address bar shows `/night/<date>`, but the browser's history entry stores the full address, with the range, the step, and the event type. That's why Back and a reload restore the whole page. A copied `/night/<date>` link contains only the night, so the `/night/$night` route sets the range.
 
 The router's `search.strict` option is on. A link that keeps the current search params keeps only the ones that the next page's routes read.
 

@@ -148,6 +148,102 @@ it("fetches only the heatmap when the reader picks another event type", async ()
   );
 });
 
+const WEEK_AROUND: SummaryRange = {
+  step: SummaryStep.Night,
+  from: Temporal.PlainDate.from("2030-01-09"),
+  to: Temporal.PlainDate.from("2030-01-15"),
+};
+const LAST_NIGHT = Temporal.PlainDate.from("2030-03-01");
+type PickedNight = { night: Temporal.PlainDate; lastNight: Temporal.PlainDate };
+const night = (iso: string): PickedNight => ({
+  night: Temporal.PlainDate.from(iso),
+  lastNight: LAST_NIGHT,
+});
+
+it("opens /night/$night with the seven nights around it, and keeps the charts when the reader goes to the previous night", async () => {
+  const api = apiWith(STATUS);
+  preloadTrends(api, WEEK_AROUND, night("2030-01-12"));
+  preloadTrends(api, WEEK_AROUND, night("2030-01-11"));
+  const { screen, router } = await renderAt("/night/2030-01-12", api);
+
+  await expect.element(screen.getByText("Sat, Jan 12 → Sun, Jan 13")).toBeVisible();
+  expect(router.state.location.pathname).toBe("/trends/night/2030-01-09/2030-01-15");
+  expect(router.state.location.maskedLocation?.href).toBe("/night/2030-01-12");
+  await expect
+    .element(screen.getByRole("link", { name: "Previous night" }))
+    .toHaveAttribute("href", "/night/2030-01-11");
+
+  await screen.getByRole("link", { name: "Previous night" }).click();
+
+  await expect.element(screen.getByText("Fri, Jan 11 → Sat, Jan 12")).toBeVisible();
+  expect(router.state.location.pathname).toBe("/trends/night/2030-01-09/2030-01-15");
+  expect(router.history.location.pathname).toBe("/night/2030-01-11");
+
+  router.history.back();
+
+  await expect.element(screen.getByText("Sat, Jan 12 → Sun, Jan 13")).toBeVisible();
+});
+
+it("changes the range when the picked night is outside it, and restores the range on Back", async () => {
+  const api = apiWith(STATUS);
+  const before = { ...WEEK_AROUND, from: WEEK_AROUND.from.subtract({ days: 4 }) };
+  preloadTrends(api, WEEK_AROUND, night("2030-01-09"));
+  preloadTrends(api, { ...before, to: Temporal.PlainDate.from("2030-01-11") }, night("2030-01-08"));
+  const { screen, router } = await renderAt(
+    "/trends/night/2030-01-09/2030-01-15?night=2030-01-09",
+    api,
+  );
+
+  await screen.getByRole("link", { name: "Previous night" }).click();
+
+  await expect
+    .poll(() => router.state.location.pathname)
+    .toBe("/trends/night/2030-01-05/2030-01-11");
+
+  router.history.back();
+
+  await expect
+    .poll(() => router.state.location.pathname)
+    .toBe("/trends/night/2030-01-09/2030-01-15");
+});
+
+it("keeps the picked night when the reader changes the step or the event type", async () => {
+  const api = apiWith(STATUS);
+  const byWeek = { ...WEEK_AROUND, step: SummaryStep.Week };
+  preloadTrends(api, WEEK_AROUND, night("2030-01-12"));
+  preloadTrends(api, byWeek, night("2030-01-12"));
+  preloadTrends(api, byWeek, { ...night("2030-01-12"), events: EventType.Hypopnea });
+  const { screen, router } = await renderAt("/night/2030-01-12", api);
+
+  await screen.getByRole("link", { name: "Week", exact: true }).click();
+  await expect
+    .poll(() => router.state.location.pathname)
+    .toBe("/trends/week/2030-01-09/2030-01-15");
+  await screen.getByRole("combobox", { name: "Event type" }).click();
+  await screen.getByRole("option", { name: "Hypopnea" }).click();
+
+  await expect
+    .poll(() => router.state.location.search)
+    .toEqual({ events: EventType.Hypopnea, night: "2030-01-12" });
+  expect(router.history.location.pathname).toBe("/night/2030-01-12");
+});
+
+it("goes back to last night on the default range", async () => {
+  const api = apiWith(STATUS);
+  preloadTrends(api, WEEK_AROUND, night("2030-01-12"));
+  preloadTrends(
+    api,
+    { step: SummaryStep.Week, from: Temporal.PlainDate.from("2029-12-02"), to: LAST_NIGHT },
+    { lastNight: LAST_NIGHT },
+  );
+  const { screen, router } = await renderAt("/night/2030-01-12", api);
+
+  await screen.getByRole("link", { name: "Back to last night" }).click();
+
+  await expect.element(screen.getByText("Last night · Fri, Mar 1 → Sat, Mar 2")).toBeVisible();
+  expect(router.history.location.pathname).toBe("/trends/week/2029-12-02/2030-03-01");
+});
+
 it('shows "No nights yet" on /trends before the first import', async () => {
   const { screen } = await renderAt("/trends", apiWith({ ...STATUS, nights: null }));
 
@@ -161,6 +257,8 @@ it.each([
   "/trends/day/2030-01-01/2030-01-31",
   "/trends/week/2030-01-31/2030-01-01",
   "/trends/week/2030-01-01/2030-02-30",
+  "/night/foo",
+  "/night/2030-02-30",
 ])("shows the not-found panel for %s", async (path) => {
   const { screen } = await renderAt(path);
 

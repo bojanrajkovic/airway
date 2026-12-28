@@ -9,7 +9,7 @@ const { nights } = generateSyntheticNights(options);
 test("last night's cards show the figures of the night that arrived", async ({ page }) => {
   await page.goto("/");
 
-  const cards = page.getByRole("region", { name: "Last night" });
+  const cards = page.getByRole("region", { name: "Night figures" });
   await expect(cards).toContainText(/AHI.*\d\.\d/v);
   // Last night is the last of the 10 base nights, so the nine nights before it have data.
   await expect(cards).toContainText("Compared with the 9 nights with data in the previous 30");
@@ -97,4 +97,41 @@ test("picking an event type sets ?events= and labels the heatmap with that type"
 
   await expect(page).toHaveURL(/\?events=hypopnea$/v);
   await expect(page.getByRole("link", { name: /^Hypopnea per hour of night/v })).toBeVisible();
+});
+
+test("the arrows page through nights, and a reload and Back keep the picked night", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const cards = page.getByRole("region", { name: "Night figures" });
+  const before = lastNight().subtract({ days: 1 });
+
+  await page.getByRole("link", { name: "Previous night" }).click();
+  await expect(page).toHaveURL(new RegExp(`/night/${String(before)}$`, "v"));
+  await expect(cards).toContainText("Compared with the 8 nights with data");
+  await page.getByRole("link", { name: "Previous night" }).click();
+  await expect(cards).toContainText("Compared with the 7 nights with data");
+  await expect(page.getByRole("link", { name: "AHI by week" })).toBeVisible();
+
+  await page.reload();
+  await expect(cards).toContainText("Compared with the 7 nights with data");
+  await expect(page.getByRole("link", { name: "AHI by week" })).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/night/${String(before)}$`, "v"));
+  await expect(cards).toContainText("Compared with the 8 nights with data");
+});
+
+test("a copied link opens the night, and the charts show the seven nights around it", async ({
+  page,
+}) => {
+  const night = lastNight().subtract({ days: 5 });
+  await page.goto(`/night/${String(night)}`);
+
+  await expect(page.getByRole("region", { name: "Night figures" })).toContainText(
+    "Compared with the 4 nights with data",
+  );
+  await expect(page.getByRole("link", { name: "AHI by night" })).toBeVisible();
+  await expect(page.getByText("· 7 nights")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/night/${String(night)}$`, "v"));
 });

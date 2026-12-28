@@ -53,8 +53,6 @@ describe("NightCards", () => {
   it("shows a recorded night's figures and how far each is from the previous nights", async () => {
     const screen = await renderCards(recorded(VALUES));
 
-    await expect.element(screen.getByText("Tue, Jan 1 → Wed, Jan 2")).toBeVisible();
-
     for (const text of [
       "2.4",
       "−0.5",
