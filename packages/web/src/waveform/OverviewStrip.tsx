@@ -127,8 +127,6 @@ export function OverviewStrip({
               />
             ))}
           </svg>
-          {/* The page's CSP blocks inline style attributes in HTML but allows styles that React
-              sets through the DOM. */}
           <SliderThumb
             className={styles.window}
             style={{ width: formatPercent((length / night) * 100) }}

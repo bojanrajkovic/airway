@@ -158,18 +158,10 @@ The build runs the React Compiler. The compiler adds `useMemo` and `useCallback`
 
 ## Content-Security-Policy
 
-The server's Content-Security-Policy (CSP) lets the page load resources only from airway itself. It blocks inline scripts, inline styles, plugins, and framing.
+The server's Content-Security-Policy (CSP) lets the page load scripts, styles, images, and fonts only from airway itself. It blocks inline scripts, plugins, and framing.
 
-React Aria adds two `<style>` elements at runtime, one for touch gestures and one that stops the page from scrolling behind a modal on iOS. The policy allows them through a nonce, a random value that the server creates for each page load. The browser applies a `<style>` element only when its `nonce` attribute matches the one in the policy. The build writes a placeholder into `index.html`, and the server replaces the placeholder in each response.
+The policy allows inline styles. Component libraries add `<style>` elements at runtime. If the policy blocked inline styles, the browser would apply a `<style>` element only when its `nonce` attribute matched a nonce in the policy. Some libraries can't set that attribute, so airway would need a workaround for each of them.
 
-```mermaid
-sequenceDiagram
-  participant B as Browser
-  participant S as Server
-  B->>S: GET /explore
-  S->>S: nonce = 16 random bytes, base64
-  S-->>B: index.html with nonce in the meta tag<br/>CSP style-src 'self' 'nonce-…'
-  B->>B: React Aria adds <style nonce="…">, and the browser applies it
-```
+If a bug makes the page render a note or a series name as markup, that markup can restyle the page. It can't run a script or load anything from another origin, because the policy's other directives still apply.
 
-Vite's dev server sends no policy, because hot reload needs inline scripts. `vite preview` sends the page's policy with the build, so test there.
+Vite's dev server omits the policy, because hot reload needs inline scripts. `vite preview` sends the policy with the build, so test there.

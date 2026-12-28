@@ -1,7 +1,6 @@
-import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { CSP, CSP_NONCE, buildPageCsp } from "@airway/contract/csp";
+import { CSP } from "@airway/contract/csp";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { trpcServer } from "@hono/trpc-server";
 import { Hono, type Context } from "hono";
@@ -53,15 +52,11 @@ export function createApp(
   const log = logger.child({ module: "http" });
 
   app.use(recordHttpRoute);
-  // Sets the header after the handler runs, so 404 and error responses include the policy too. The
-  // page handler sets its own policy with a nonce, so this middleware leaves an existing header in
-  // place.
+  // Sets the header after the handler runs, so 404 and error responses include the policy too.
   app.use(async (c, next) => {
     await next();
 
-    if (!c.res.headers.has("Content-Security-Policy")) {
-      c.header("Content-Security-Policy", CSP);
-    }
+    c.header("Content-Security-Policy", CSP);
   });
   app.onError((error, c) => {
     log.error({ err: error, method: c.req.method }, "request failed");
@@ -115,12 +110,10 @@ export function createApp(
     // revalidate index.html, because a stale copy links to assets that a new build removed.
     app.get("*", async (c) => {
       const html = await readFile(path.join(webRoot, "index.html"), "utf8");
-      const nonce = randomBytes(16).toString("base64");
 
       c.header("Cache-Control", "no-cache");
-      c.header("Content-Security-Policy", buildPageCsp(nonce));
 
-      return c.html(html.replaceAll(CSP_NONCE, nonce));
+      return c.html(html);
     });
   }
 
