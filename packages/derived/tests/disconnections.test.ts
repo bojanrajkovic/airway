@@ -61,7 +61,7 @@ describe("findDisconnections", () => {
   });
 
   it.each(["leakOnly", "lowPressureOnly", "missing"] as const)(
-    "finds nothing in a run of %s samples",
+    "ignores a run of %s samples",
     (state) => {
       expect(
         findDisconnections([
@@ -75,7 +75,7 @@ describe("findDisconnections", () => {
     },
   );
 
-  it("runs through the gap between two files in a session when the hose is off on both sides", () => {
+  it("includes the gap between two files in a session when the hose is off on both sides", () => {
     const samples = [
       file(0, [
         [80, "on"],
@@ -90,13 +90,13 @@ describe("findDisconnections", () => {
     expect(findDisconnections(samples)).toEqual([disconnection(80, 140)]);
   });
 
-  it("runs through every file whose samples are all disconnected", () => {
+  it("joins consecutive files whose samples are all disconnected", () => {
     const samples = [file(0, [[60, "off"]]), file(90, [[60, "off"]]), file(180, [[60, "off"]])];
 
     expect(findDisconnections(samples)).toEqual([disconnection(0, 240)]);
   });
 
-  it("adds up the recorded time on both sides of a gap, and leaves out the gap, to reach 6 s", () => {
+  it("counts only the recorded time on both sides of a gap toward the 6 s minimum", () => {
     const around = (before: number, after: number): SampleColumns[] => [
       file(0, [
         [60, "on"],
@@ -112,7 +112,7 @@ describe("findDisconnections", () => {
     expect(findDisconnections(around(4, 2))).toEqual([disconnection(60, 102)]);
   });
 
-  it("stays split at a gap when the hose is off on only one side", () => {
+  it("returns two disconnections when the hose is off on only one side of a gap", () => {
     const samples = [
       file(0, [
         [40, "on"],
@@ -127,7 +127,7 @@ describe("findDisconnections", () => {
     expect(findDisconnections(samples)).toEqual([disconnection(40, 60), disconnection(92, 112)]);
   });
 
-  it("stays split between two sessions", () => {
+  it("returns separate disconnections for two sessions", () => {
     const samples = [file(0, [[60, "off"]], 1), file(90, [[60, "off"]], 2)];
 
     expect(findDisconnections(samples)).toEqual([
@@ -136,7 +136,7 @@ describe("findDisconnections", () => {
     ]);
   });
 
-  it("runs through a gap of 5 minutes and stays split at a longer gap", () => {
+  it("joins disconnections across a gap of 5 minutes and separates them at a longer gap", () => {
     const gap = (seconds: number): SampleColumns[] => [
       file(0, [[60, "off"]]),
       file(60 + seconds, [[60, "off"]]),
@@ -191,7 +191,7 @@ const hour = (...runs: Run[]): SampleColumns =>
   file(0, [...runs, [3600 - runs.reduce((sum, [seconds]) => sum + seconds, 0), "on"]]);
 
 describe("adjustNight", () => {
-  it("equals the machine's AHI and usage on a night without disconnections", () => {
+  it("returns the machine's AHI and usage on a night without disconnections", () => {
     expect(adjust([hour()], [apnea(100, 20), apnea(200, 120), apnea(400, null)])).toEqual({
       adjusted: { adjusted_ahi: 3, adjusted_usage: 60 },
       excludedBy: [null, null, null],
@@ -238,7 +238,7 @@ describe("adjustNight", () => {
     expect(adjust(samples, [apnea(110, 30), apnea(170, 30)]).excludedBy).toEqual([null, null]);
   });
 
-  it("measures coverage over the recorded part of an apnea that runs into a gap between files", () => {
+  it("compares the disconnected time with only the recorded part of an apnea that extends into a gap between files", () => {
     // Both apneas have 10 s of samples and 20 s in the gap, and the hose is on after the gap.
     const cover = (off: number): SampleColumns[] => [
       file(0, [
@@ -276,7 +276,7 @@ describe("adjustNight", () => {
     expect(adjust([], [apnea(100, 20)]).excludedBy).toEqual([null]);
   });
 
-  it("counts a hypopnea, an arousal, and an airway candidate during a disconnection", () => {
+  it("doesn't exclude a hypopnea, an arousal, or an airway candidate during a disconnection", () => {
     const events = [
       apnea(110, null, { type: EventType.Hypopnea }),
       apnea(112, null, { type: EventType.Arousal }),
@@ -295,16 +295,17 @@ describe("adjustNight", () => {
     expect(adjust(samples, []).adjusted).toEqual({ adjusted_ahi: 0, adjusted_usage: 59 });
   });
 
-  it("returns nulls when no usage is left, and still lists the adjustment", () => {
-    expect(adjust([file(0, [[3600, "off"]])], [apnea(100, 20)])).toEqual({
+  it("returns null columns when less than a minute of usage is left, and still lists the adjustment", () => {
+    // The PLD file starts 30 s after the session, so 30 s of usage is left.
+    expect(adjust([file(30, [[3570, "off"]])], [apnea(100, 20)])).toEqual({
       adjusted: { adjusted_ahi: null, adjusted_usage: null },
       excludedBy: ["hose_disconnected"],
-      adjustments: [{ adjustment: "hose_disconnected", events: 1, minutes: 60 }],
+      adjustments: [{ adjustment: "hose_disconnected", events: 1, minutes: 59.5 }],
     });
   });
 
   it.each([AhiOutcome.Mismatch, AhiOutcome.NoUsage])(
-    "adjusts nothing on a night whose AHI check is %s",
+    "returns null columns and excludes no events on a night whose AHI check is %s",
     (outcome) => {
       const samples = [hour([100, "on"], [600, "off"])];
 

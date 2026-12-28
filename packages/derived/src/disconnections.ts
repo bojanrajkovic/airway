@@ -1,6 +1,6 @@
 import { Adjustment, AhiOutcome, EventSource } from "@airway/contract/derived/values";
 import { PLD_SAMPLE_SECONDS } from "@airway/edf/airsense";
-import { AHI_EVENTS } from "./nights.ts";
+import { AHI_EVENTS, APNEAS } from "./nights.ts";
 import type { AdjustedColumns, AdjustmentRow, AllNull, EventRow } from "./rows.ts";
 import type { Session, Span } from "./sessions.ts";
 
@@ -20,17 +20,24 @@ export type Disconnection = Span & { session: number };
 
 // `Leak.2s` stores at most 2.00 L/s.
 const LEAK_LIMIT = 2;
-// The machine's minimum pressure is 4 cmH2O, so the mask gets no therapy below 2 cmH2O.
+// The machine's minimum pressure is 4 cmH2O, so a mask pressure below 2 cmH2O means that the machine
+// isn't treating the patient.
 const PRESSURE_LIMIT = 2;
 const MIN_SECONDS = 6;
-// The machine leaves gaps of up to about 3 minutes between a session's files. A longer gap can come
-// from a file that ingest couldn't read.
+// The gap between two of a session's files is usually shorter than 2 minutes. A gap longer than 5
+// minutes can come from a file that ingest couldn't read.
 const MAX_GAP_SECONDS = 300;
+// STR.edf's session times are whole minutes and samples start a second or so after a session does, so
+// a few seconds of usage can remain on a night when the hose was always off.
+const MIN_USAGE_MINUTES = 1;
 
 /** Describes a time range in milliseconds since the Unix epoch. */
 type Range = { from: number; to: number };
 
-/** Describes a run of disconnected samples. `recorded` leaves out the gaps between files. */
+/**
+ * Describes a run of disconnected samples. `recorded` is the length of the run's samples in
+ * milliseconds, without the gaps between files.
+ */
 type OffRun = Range & { session: number; recorded: number };
 
 const SAMPLE_MS = PLD_SAMPLE_SECONDS * 1000;
@@ -53,8 +60,8 @@ const measureInside = (span: Range, ranges: readonly Range[]): number =>
     return total + Math.max(0, to - from);
   }, 0);
 
-// Returns the time from a file's first sample to the end of its last, or an empty range for a file
-// without samples.
+// Returns the range from the start of a file's first sample to the end of its last sample, or an
+// empty range for a file without samples.
 function getRecordedRange({ ts }: SampleColumns): Range {
   const last = ts.at(-1);
 
@@ -129,7 +136,7 @@ export function findDisconnections(files: readonly SampleColumns[]): Disconnecti
 export type ScoredEvent = Pick<EventRow, "ts" | "duration" | "type" | "source">;
 
 type NightInputs = {
-  /** Sets the machine's usage in minutes. */
+  /** `usage` is the machine's usage in minutes. */
   usage: number;
   ahiCheck: AhiOutcome;
   events: readonly ScoredEvent[];
@@ -138,10 +145,15 @@ type NightInputs = {
   disconnections: readonly Disconnection[];
 };
 
-/** Contains a night's adjusted AHI and what airway left out of it. */
+/**
+ * Contains a night's adjusted AHI and usage, and the events and time that airway excluded from them.
+ */
 export type AdjustedNight = {
   adjusted: AdjustedColumns | AllNull<AdjustedColumns>;
-  /** Lists the adjustment that excluded each event, in the order of the events, or null. */
+  /**
+   * Contains one value per event, in the order of the events. The value is the adjustment that
+   * excluded the event, or null when the event counts.
+   */
   excludedBy: (Adjustment | null)[];
   adjustments: Omit<AdjustmentRow, "night">[];
 };
@@ -167,12 +179,12 @@ function isDisconnected(
 
 /**
  * Excludes the machine's apneas that happened while the hose was off, and computes the night's
- * adjusted AHI, as docs/scoring.md describes. The adjusted index in tenths is 600 × events ÷
- * adjusted usage in minutes, rounded down. The division uses milliseconds, so both operands are
- * integers.
+ * adjusted AHI, as docs/scoring.md describes. The adjusted AHI in tenths is 600 × events ÷ adjusted
+ * usage in minutes, rounded down. The division uses milliseconds, so both operands are integers.
  *
- * Changes nothing on a night whose AHI check isn't `match`, because airway's events don't explain
- * the machine's AHI. The adjusted columns are null on that night, and when no usage is left.
+ * When the AHI check isn't `match`, airway's events don't explain the machine's AHI, so the function
+ * excludes no events and returns null for the adjusted columns. The adjusted columns are also null
+ * when less than a minute of usage is left.
  */
 export function adjustNight(inputs: NightInputs): AdjustedNight {
   const { usage, ahiCheck, events, sessions } = inputs;
@@ -187,7 +199,7 @@ export function adjustNight(inputs: NightInputs): AdjustedNight {
     const from = ts.epochMilliseconds;
 
     return source === EventSource.Resmed &&
-      AHI_EVENTS.has(type) &&
+      APNEAS.has(type) &&
       duration !== null &&
       isDisconnected({ from, to: from + duration * 1000 }, recorded, disconnections)
       ? Adjustment.HoseDisconnected
@@ -208,7 +220,7 @@ export function adjustNight(inputs: NightInputs): AdjustedNight {
 
   return {
     adjusted:
-      usageMs > 0
+      usageMs >= MIN_USAGE_MINUTES * 60_000
         ? {
             adjusted_ahi: Math.floor((600 * 60_000 * counted) / usageMs) / 10,
             adjusted_usage: usageMs / 60_000,

@@ -13,13 +13,14 @@ import type { StrDay, UsedStrDay } from "./str.ts";
 /** Picks the event-row fields that `buildNightRow` and `checkAhi` read. */
 export type NightEvent = Pick<EventRow, "type" | "outside_mask_on">;
 
-/** Lists the event types that count toward the AHI. */
-export const AHI_EVENTS: ReadonlySet<EventType> = new Set([
+export const APNEAS: ReadonlySet<EventType> = new Set([
   EventType.ObstructiveApnea,
   EventType.CentralApnea,
   EventType.UnclassifiedApnea,
-  EventType.Hypopnea,
 ]);
+
+/** Lists the event types that count toward the AHI. */
+export const AHI_EVENTS: ReadonlySet<EventType> = new Set([...APNEAS, EventType.Hypopnea]);
 
 /**
  * Describes the result of comparing the AHI that airway computes from the night's events with the

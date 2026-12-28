@@ -44,10 +44,7 @@ type NightBase = {
 /** Lists the columns that come from the night's sessions. */
 export type SessionTotals = { sessions: number; longest_stretch: number };
 
-/**
- * Lists the columns that leave out what airway's adjustments removed. `adjusted_usage` is in
- * minutes.
- */
+/** Lists the columns for the night's AHI and usage after airway's adjustments. */
 export type AdjustedColumns = { adjusted_ahi: number; adjusted_usage: number };
 
 /** Lists the columns that come only from detail files. */
