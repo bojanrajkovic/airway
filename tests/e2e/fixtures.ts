@@ -1,5 +1,5 @@
 import { truncateNotes } from "@airway/testing/database";
-import { expect, test as base } from "@playwright/test";
+import { expect, test as base, type Page } from "@playwright/test";
 import { DATABASE_URL_VARIABLE } from "./server.ts";
 
 // This script runs in each page before the page's own scripts. It's a string because this file
@@ -43,3 +43,20 @@ export const test = base.extend<{ cspViolations: undefined; emptyNotes: undefine
 });
 
 export { expect } from "@playwright/test";
+
+/** Clicks `date` in the open calendar. Goes back one month first when the calendar doesn't show `date`. */
+export async function pickDay(page: Page, date: Temporal.PlainDate): Promise<void> {
+  const label = date.toLocaleString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+  const day = page.getByRole("button", { name: label });
+
+  if ((await day.count()) === 0) {
+    await page.getByRole("button", { name: "Go to the Previous Month" }).click();
+  }
+
+  await day.click();
+}

@@ -76,8 +76,8 @@ it("shows each error after an invalid submit and focuses the first invalid field
   await expect.element(screen.getByText("Choose a category.")).toBeVisible();
   await expect.element(screen.getByText("Enter both times, or leave both empty.")).toBeVisible();
   await expect.element(screen.getByText("Write the note's body.")).toBeVisible();
-  expect(document.activeElement?.closest(".react-aria-DatePicker")?.textContent).toContain(
-    "Last night",
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "Last night (optional)" }).element(),
   );
   expect(onSubmit).not.toHaveBeenCalled();
 });

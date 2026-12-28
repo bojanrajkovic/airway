@@ -1,12 +1,11 @@
+import { Button } from "@/components/ui/button";
 import { useChartHeight } from "../charts/useChartHeight.ts";
-import { Button } from "../ui/aria/Button.tsx";
-import { Pending } from "../ui/Pending.tsx";
+import { Pending } from "../components/Pending.tsx";
 import type { TimeRange } from "./extent.ts";
 import type { WaveformData } from "./model.ts";
 import { formatSignalsErrorText } from "./queries.ts";
 import { WaveformChart } from "./WaveformChart.tsx";
 import { getWaveformHeight } from "./waveformOption.ts";
-import styles from "./WaveformLanes.module.css";
 
 /**
  * Describes the signals of the stretch that the lanes show:
@@ -78,10 +77,11 @@ export function WaveformLanes({
 
   if (error !== null) {
     return (
-      <div className={styles.error} role="alert">
-        <h2 className={styles.title}>Couldn’t load the signals</h2>
-        <p className={styles.message}>{formatSignalsErrorText(error)}</p>
-        <Button isDisabled={isFetching} onPress={onRetry} variant="secondary">
+      <div className="flex max-w-3xl flex-col items-start gap-2 py-3" role="alert">
+        <h2 className="font-medium">Couldn’t load the signals</h2>
+        {/* Keeps the line breaks of an error that the server writes on several lines. */}
+        <p className="wrap-anywhere whitespace-pre-wrap">{formatSignalsErrorText(error)}</p>
+        <Button disabled={isFetching} onClick={onRetry} variant="outline">
           Retry
         </Button>
       </div>

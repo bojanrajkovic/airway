@@ -1,13 +1,13 @@
 import { toCanonicalJson } from "@airway/contract/query/canonical";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { Link } from "@tanstack/react-router";
-import { VisuallyHidden } from "react-aria-components/VisuallyHidden";
+import { cn } from "cn";
+import { Card, CardContent } from "@/components/ui/card";
 import type { TimeAxis } from "../charts/axes.ts";
 import { Chart, type Series } from "../charts/Chart.tsx";
 import { useChartHeight } from "../charts/useChartHeight.ts";
-import { WhenVisible } from "../ui/WhenVisible.tsx";
+import { WhenVisible } from "../components/WhenVisible.tsx";
 import type { MeasureParts } from "./series.ts";
-import styles from "./Tile.module.css";
 import { TileHead } from "./TileHead.tsx";
 
 /**
@@ -42,8 +42,8 @@ type TileProps = {
 };
 
 /**
- * Renders one trends tile as a single link that contains the title, the combining-rule label, the
- * latest value with its unit, the chart, and the legend. The link's accessible name is its visible text
+ * Renders one trends tile as a card inside a single link. The card contains the title, the
+ * combining-rule label, the latest value with its unit, the chart, and the legend. The link's accessible name is its visible text
  * followed by `description`, which screen readers read in place of the chart and the legend. The
  * chart renders once the tile nears the viewport.
  */
@@ -62,38 +62,55 @@ export function Tile({
   const height = useChartHeight();
 
   return (
-    <Link className={styles.tile} search={{ q: toCanonicalJson(spec) }} to="/explore">
-      <TileHead rule={rule} title={title}>
-        <span className={styles.latest}>
-          <span className={styles.value}>{latest.value}</span>
-          {sample === null ? null : <span className={styles.sample}> {sample}</span>}
-          {latest.unit === "" ? null : <span className={styles.muted}> {latest.unit}</span>}
-        </span>
-      </TileHead>
-      <VisuallyHidden elementType="span">{description}</VisuallyHidden>
-      <div aria-hidden="true">
-        <WhenVisible height={height}>
-          <Chart
-            aria-label={description}
-            height={height}
-            option={{ yAxis: { type: "value", splitNumber: 2, scale: fitAxis } }}
-            series={series}
-            x={x}
-          />
-        </WhenVisible>
-      </div>
-      {legend.length === 0 ? null : (
-        <span aria-hidden="true" className={styles.legend}>
-          {legend.map(({ label: key, dashed }) => (
-            <span className={styles.key} key={key}>
-              <svg aria-hidden="true" className={styles.swatch} viewBox="0 0 16 6">
-                <line className={dashed ? styles.dashed : undefined} x1="0" x2="16" y1="3" y2="3" />
-              </svg>
-              {key}
+    <Link
+      className="group/tile block rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      search={{ q: toCanonicalJson(spec) }}
+      to="/explore"
+    >
+      <Card
+        className="h-full gap-2 transition-shadow group-hover/tile:ring-foreground/25"
+        size="sm"
+      >
+        <TileHead rule={rule} title={title}>
+          <span className="whitespace-nowrap tabular-nums">
+            <span className="font-medium">{latest.value}</span>
+            {sample === null ? null : <span className="text-series-2"> {sample}</span>}
+            {latest.unit === "" ? null : (
+              <span className="text-muted-foreground"> {latest.unit}</span>
+            )}
+          </span>
+        </TileHead>
+        <span className="sr-only">{description}</span>
+        <CardContent aria-hidden="true" className="flex flex-col gap-2">
+          <WhenVisible height={height}>
+            <Chart
+              aria-label={description}
+              height={height}
+              option={{ yAxis: { type: "value", splitNumber: 2, scale: fitAxis } }}
+              series={series}
+              x={x}
+            />
+          </WhenVisible>
+          {legend.length === 0 ? null : (
+            <span className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+              {legend.map(({ label: key, dashed }) => (
+                <span className="flex items-center gap-1" key={key}>
+                  <svg
+                    className={cn(
+                      "h-2 w-4 stroke-[1.4]",
+                      dashed ? "stroke-series-2 [stroke-dasharray:4_3]" : "stroke-series-1",
+                    )}
+                    viewBox="0 0 16 6"
+                  >
+                    <line x1="0" x2="16" y1="3" y2="3" />
+                  </svg>
+                  {key}
+                </span>
+              ))}
             </span>
-          ))}
-        </span>
-      )}
+          )}
+        </CardContent>
+      </Card>
     </Link>
   );
 }

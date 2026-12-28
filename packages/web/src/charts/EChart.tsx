@@ -64,7 +64,7 @@ type Held = {
 };
 
 /**
- * Draws an ECharts option in the theme from tokens.css. The chart redraws when the color scheme
+ * Draws an ECharts option in the chart theme. The chart redraws when the color scheme
  * changes, and it resizes with its container.
  */
 export function EChart({

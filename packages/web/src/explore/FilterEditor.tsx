@@ -8,12 +8,11 @@ import {
   type FilterOperation,
 } from "@airway/contract/registry/define";
 import { useState } from "react";
-import { ComboBox } from "../ui/aria/ComboBox.tsx";
-import { Select, SelectItem } from "../ui/aria/Select.tsx";
-import { ColumnOption } from "./ColumnOption.tsx";
+import { ColumnCombobox } from "./ColumnCombobox.tsx";
 import { datasetOf } from "./draft.ts";
 import { FilterValue, type EditedValue } from "./FilterValue.tsx";
 import { OPERATION_LABELS } from "./labels.ts";
+import { SelectField } from "./SelectField.tsx";
 import { findMember, setFilter, type ConditionPath } from "./where.ts";
 
 const NULL_CHECKS: readonly FilterOperation[] = valuesOf(NullCheck);
@@ -93,11 +92,10 @@ export function FilterEditor({ spec, path, onChange }: FilterEditorProps): React
 
   return (
     <>
-      <ComboBox
-        label="Column"
-        menuTrigger="focus"
-        onChange={(key) => {
-          const next = dataset.columns.find((one) => one.name === key);
+      <ColumnCombobox
+        columns={dataset.columns}
+        onChange={(chosen) => {
+          const next = dataset.columns.find((one) => one.name === chosen);
 
           if (next !== undefined) {
             const kept = op !== null && operationsFor(next).includes(op);
@@ -107,30 +105,17 @@ export function FilterEditor({ spec, path, onChange }: FilterEditorProps): React
           }
         }}
         value={name}
-      >
-        {dataset.columns.map((one) => (
-          <ColumnOption column={one} key={one.name} />
-        ))}
-      </ComboBox>
+      />
       {column === undefined || op === null ? null : (
         <>
-          <Select
+          <SelectField
+            items={operations.map((one) => ({ value: one, label: OPERATION_LABELS[one] }))}
             label="Operator"
-            onChange={(key) => {
-              const next = operations.find((one) => one === key);
-
-              if (next !== undefined) {
-                edit(column.name, next, shapedFor(next, value));
-              }
+            onChange={(next) => {
+              edit(column.name, next, shapedFor(next, value));
             }}
             value={op}
-          >
-            {operations.map((one) => (
-              <SelectItem id={one} key={one}>
-                {OPERATION_LABELS[one]}
-              </SelectItem>
-            ))}
-          </Select>
+          />
           {NULL_CHECKS.includes(op) ? null : (
             <FilterValue
               column={column}

@@ -1,8 +1,8 @@
 import { LIMITS } from "@airway/contract/query/spec";
-import { NumberField } from "../ui/aria/NumberField.tsx";
-import { Tag, TagGroup } from "../ui/aria/TagGroup.tsx";
-
-const WHOLE_NUMBER: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
+import { useId, useState } from "react";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Chip } from "../components/Chip.tsx";
 
 /** Resolves to the whole numbers of a list filter and the function that receives each new list. */
 type NumberChipsProps = {
@@ -11,44 +11,63 @@ type NumberChipsProps = {
 };
 
 /**
- * Renders a list of whole numbers as chips, with a number field that adds to the list.
+ * Renders a list of whole numbers as chips, with a field that adds to the list.
  *
  * - Enter in the field adds the typed number, and so does moving focus out of the field. The field
- *   then empties. It ignores a number that's already in the list.
- * - A chip's × button removes its number, and so does Delete or Backspace on a focused chip.
+ *   then empties. It ignores text that isn't a whole number and a number that's already in the
+ *   list.
+ * - A chip's remove button removes its number.
  * - A list filter takes at most 50 values. At 50, the field is disabled.
  */
 export function NumberChips({ values, onChange }: NumberChipsProps): React.JSX.Element {
+  const [text, setText] = useState("");
+  const id = useId();
   const full = values.length >= LIMITS.list;
+
+  const add = (): void => {
+    const next = Number(text);
+
+    setText("");
+
+    if (text.trim() !== "" && Number.isInteger(next) && !values.includes(next)) {
+      onChange([...values, next]);
+    }
+  };
 
   return (
     <>
       {values.length === 0 ? null : (
-        <TagGroup
-          aria-label="Values"
-          onRemove={(keys) => {
-            onChange(values.filter((one) => !keys.has(one)));
-          }}
-        >
+        <fieldset aria-label="Values" className="flex min-w-0 flex-wrap gap-1">
           {values.map((one) => (
-            <Tag id={one} key={one}>
-              {String(one)}
-            </Tag>
+            <Chip
+              key={one}
+              label={String(one)}
+              onRemove={() => {
+                onChange(values.filter((other) => other !== one));
+              }}
+            />
           ))}
-        </TagGroup>
+        </fieldset>
       )}
-      <NumberField
-        formatOptions={WHOLE_NUMBER}
-        isDisabled={full}
-        label="Add a value"
-        onChange={(next) => {
-          if (!Number.isNaN(next) && !values.includes(next)) {
-            onChange([...values, next]);
-          }
-        }}
-        // The value stays empty, so the field clears its text after it reports a number.
-        value={Number.NaN}
-      />
+      <Field>
+        <FieldLabel htmlFor={id}>Add a value</FieldLabel>
+        <Input
+          disabled={full}
+          id={id}
+          inputMode="numeric"
+          onBlur={add}
+          onChange={(event) => {
+            setText(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            // Shift+Enter runs the query, and the builder then blurs the field, which adds the number.
+            if (event.key === "Enter" && !event.shiftKey) {
+              add();
+            }
+          }}
+          value={text}
+        />
+      </Field>
     </>
   );
 }

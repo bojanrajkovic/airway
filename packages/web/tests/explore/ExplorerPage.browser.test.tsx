@@ -134,7 +134,7 @@ it("runs the link's query once and shows its results with the All groups row", a
   const screen = await open(fetch);
 
   await expect.element(screen.getByRole("rowheader", { name: "All groups" })).toBeVisible();
-  await expect.element(screen.getByRole("gridcell", { name: "427" })).toBeVisible();
+  await expect.element(screen.getByRole("cell", { name: "427" })).toBeVisible();
   expect(runs(fetch)).toBe(1);
 });
 
@@ -194,11 +194,11 @@ it("keeps the results and shows the error above them when running the query agai
   const alert = screen.getByRole("alert");
   await expect.element(alert.getByText("Couldn’t run the query again.")).toBeVisible();
   await expect.element(alert.getByText("The database is down.", { exact: true })).toBeVisible();
-  await expect.element(screen.getByRole("gridcell", { name: "427" })).toBeVisible();
+  await expect.element(screen.getByRole("cell", { name: "427" })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Link" })).toBeEnabled();
 
   // Selecting a table row lists that group's rows from the result on screen, without another run.
-  await screen.getByRole("row", { name: "Central apnea" }).click();
+  await screen.getByRole("rowheader", { name: "Central apnea" }).click();
   await expect.element(screen.getByText("Central apnea · 3 rows")).toBeVisible();
   expect(run).toHaveBeenCalledTimes(2);
   expect(allGroupsLoads()).toBe(2);
@@ -206,7 +206,7 @@ it("keeps the results and shows the error above them when running the query agai
   await screen.getByRole("button", { name: "Try again" }).click();
 
   await expect.element(alert).not.toBeInTheDocument();
-  await expect.element(screen.getByRole("gridcell", { name: "427" })).toBeVisible();
+  await expect.element(screen.getByRole("cell", { name: "427" })).toBeVisible();
   expect(run).toHaveBeenCalledTimes(3);
   expect(allGroupsLoads()).toBe(3);
 });
@@ -239,7 +239,7 @@ it("opens the Rows tab in the side panel when a table row is selected below 1024
   await page.viewport(800, 800);
   const fetch = server(ok(RUN));
   const screen = await open(fetch);
-  const row = screen.getByRole("row", { name: "Central apnea" });
+  const row = screen.getByRole("rowheader", { name: "Central apnea" });
 
   await row.click();
 
@@ -247,7 +247,6 @@ it("opens the Rows tab in the side panel when a table row is selected below 1024
   await expect
     .element(dialog.getByRole("tab", { name: "Rows" }))
     .toHaveAttribute("aria-selected", "true");
-  await expect.element(row).toHaveAttribute("aria-selected", "true");
   await expect
     .element(dialog.getByRole("heading", { name: "Sep 4 – Dec 2, 2026 · 90 nights" }))
     .toBeVisible();
@@ -263,6 +262,10 @@ it("opens the Rows tab in the side panel when a table row is selected below 1024
   expect(inputs[0]).toContain('"breakdowns":["central_apnea"]');
   expect(inputs[0]).toContain('"nights":{"from":"2026-09-04","to":"2026-12-02"}');
   expect(inputs[0]).not.toContain('"bucket"');
+
+  // The open dialog hides the page behind it, so the row is checked after the dialog closes.
+  await userEvent.keyboard("{Escape}");
+  await expect.element(row.getByRole("button")).toHaveAttribute("aria-pressed", "true");
 });
 
 it("moves the selection with the arrow keys and lists the selected bucket's rows on Enter", async () => {
@@ -297,7 +300,7 @@ it("keeps a dataset switch in the draft until Run and lists the clauses that the
   await expect.element(screen.getByRole("button", { name: "Link" })).toBeEnabled();
   const before = router.state.location.href;
 
-  await screen.getByRole("button", { name: "events Dataset" }).click();
+  await screen.getByRole("combobox", { name: "Dataset" }).click();
   await screen.getByRole("option", { name: "nights" }).click();
 
   await expect
@@ -328,11 +331,14 @@ it("keeps a dataset switch in the draft until Run and lists the clauses that the
 it("runs the draft on Shift+Enter in the builder", async () => {
   await page.viewport(1280, 800);
   const { screen, router } = await openWithRouter(server(ok(RUN)));
-  await screen.getByRole("button", { name: "events Dataset" }).click();
+  await screen.getByRole("combobox", { name: "Dataset" }).click();
   await screen.getByRole("option", { name: "sessions" }).click();
 
-  // The list closes with a transition, and focus returns to the Dataset button when the transition ends.
-  await expect.element(screen.getByRole("button", { name: "sessions Dataset" })).toHaveFocus();
+  // The list closes with a transition, and focus returns to the Dataset select when the transition ends.
+  await expect
+    .element(screen.getByRole("combobox", { name: "Dataset" }).getByText("sessions"))
+    .toBeVisible();
+  await expect.element(screen.getByRole("combobox", { name: "Dataset" })).toHaveFocus();
 
   await userEvent.keyboard("{Enter}{Escape}");
   expect(router.state.location.search.q).toBe(toCanonicalJson(spec));
@@ -373,13 +379,15 @@ it("runs an edited draft again when its result is already cached, and reuses it 
   await expect.poll(() => runs(fetch)).toBe(2);
 
   // Switching back to nights makes the draft the first query, whose result is cached.
-  await screen.getByRole("button", { name: "events Dataset" }).click();
+  await screen.getByRole("combobox", { name: "Dataset" }).click();
   await screen.getByRole("option", { name: "nights" }).click();
   await screen.getByRole("button", { name: "Run" }).click();
 
   await expect.poll(() => runs(fetch)).toBe(3);
   router.history.back();
-  await expect.element(screen.getByRole("button", { name: "events Dataset" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("combobox", { name: "Dataset" }).getByText("events"))
+    .toBeVisible();
   expect(runs(fetch)).toBe(3);
 });
 
@@ -407,12 +415,14 @@ it("runs a draft over the link limit once and opens its short link", async () =>
   const { screen, router } = await openWithRouter(fetch, LONG);
   await expect.poll(() => runs(fetch)).toBe(1);
 
-  await screen.getByRole("button", { name: "events Dataset" }).click();
+  await screen.getByRole("combobox", { name: "Dataset" }).click();
   await screen.getByRole("option", { name: "sessions" }).click();
   await screen.getByRole("button", { name: "Run" }).click();
 
   await expect.poll(() => router.state.location.pathname).toBe("/s/abcdefghjk");
-  await expect.element(screen.getByRole("button", { name: "sessions Dataset" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("combobox", { name: "Dataset" }).getByText("sessions"))
+    .toBeVisible();
   await expect.element(screen.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
   expect(runs(fetch)).toBe(2);
 });
@@ -435,7 +445,7 @@ it("keeps Run disabled for a draft over the link limit until its short link open
   const { screen, router, api } = await openWithRouter(fetch, LONG);
   await expect.element(screen.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
 
-  await screen.getByRole("button", { name: "events Dataset" }).click();
+  await screen.getByRole("combobox", { name: "Dataset" }).click();
   await screen.getByRole("option", { name: "sessions" }).click();
   await screen.getByRole("button", { name: "Run" }).click();
   await expect
@@ -466,7 +476,7 @@ it("stays on the page that the user opens while a draft over the link limit runs
   const { screen, router, api } = await openWithRouter(server(run), LONG);
   await expect.element(screen.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
 
-  await screen.getByRole("button", { name: "events Dataset" }).click();
+  await screen.getByRole("combobox", { name: "Dataset" }).click();
   await screen.getByRole("option", { name: "sessions" }).click();
   await screen.getByRole("button", { name: "Run" }).click();
   await expect.element(screen.getByRole("button", { name: "Running…" })).toBeVisible();
@@ -487,7 +497,7 @@ it("keeps the URL and shows the error beside Run when `query.run` fails for a dr
   await expect.element(screen.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
   const before = router.state.location.href;
 
-  await screen.getByRole("button", { name: "events Dataset" }).click();
+  await screen.getByRole("combobox", { name: "Dataset" }).click();
   await screen.getByRole("option", { name: "sessions" }).click();
   await screen.getByRole("button", { name: "Run" }).click();
 
@@ -523,10 +533,12 @@ it("closes a filter's popover on Shift+Enter, because Run can change the filter'
 
   await screen.getByRole("button", { name: "and, change to or" }).nth(1).click();
   await screen.getByRole("button", { name: "or, change to and" }).click();
-  await screen.getByRole("row", { name: "session = 3" }).click();
+  await screen.getByRole("button", { name: "session = 3", exact: true }).click();
   await expect.element(screen.getByRole("dialog", { name: "Edit session = 3" })).toBeVisible();
   await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
 
   await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
-  await expect.element(screen.getByRole("row", { name: "session = 3" })).toHaveFocus();
+  await expect
+    .element(screen.getByRole("button", { name: "session = 3", exact: true }))
+    .toHaveFocus();
 });

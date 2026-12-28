@@ -1,9 +1,14 @@
 import type { RunLinks } from "@airway/contract/api/procedures";
 import { ChevronDown } from "lucide-react";
-import { Button } from "../ui/aria/Button.tsx";
-import { Menu, MenuItem, MenuTrigger } from "../ui/aria/Menu.tsx";
-import { useCopyLink } from "../ui/useCopyLink.ts";
-import { CopyMessage } from "../ui/CopyMessage.tsx";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useCopyLink } from "../components/useCopyLink.ts";
+import { CopyMessage } from "../components/CopyMessage.tsx";
 
 /**
  * Resolves to the links of the query that ran, as `query.run` returned them. Null disables the
@@ -22,23 +27,33 @@ export function LinkMenu({ links }: LinkMenuProps): React.JSX.Element {
 
   return (
     <CopyMessage message={message}>
-      <MenuTrigger>
-        <Button isDisabled={links === null} variant="secondary">
-          {/* `Button` treats a lone svg child as an icon button, so the text is wrapped in a span. */}
-          <span>Link</span>
-          <ChevronDown aria-hidden />
-        </Button>
-        <Menu
-          onAction={(key) => {
-            if (links !== null) {
-              copy(key === "link" && links.link !== null ? links.link : links.shortLink);
-            }
-          }}
-        >
-          {links === null || links.link === null ? null : <MenuItem id="link">Copy link</MenuItem>}
-          <MenuItem id="short">Copy short link</MenuItem>
-        </Menu>
-      </MenuTrigger>
+      <DropdownMenu>
+        <DropdownMenuTrigger disabled={links === null} render={<Button variant="outline" />}>
+          Link
+          <ChevronDown />
+        </DropdownMenuTrigger>
+        {links === null ? null : (
+          // The menu is as wide as its items, not as narrow as the button.
+          <DropdownMenuContent className="w-auto">
+            {links.link === null ? null : (
+              <DropdownMenuItem
+                onClick={() => {
+                  copy(links.link ?? links.shortLink);
+                }}
+              >
+                Copy link
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem
+              onClick={() => {
+                copy(links.shortLink);
+              }}
+            >
+              Copy short link
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        )}
+      </DropdownMenu>
     </CopyMessage>
   );
 }

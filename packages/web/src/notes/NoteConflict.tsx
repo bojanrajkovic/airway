@@ -2,7 +2,6 @@ import type { Note } from "@airway/contract/api/procedures";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { formatEditorLabel } from "./formatEditorLabel.ts";
 import { listFieldChanges } from "./listFieldChanges.ts";
-import styles from "./NoteConflict.module.css";
 
 /** Resolves to the note as the form loaded it, and the note as someone else later saved it. */
 type NoteConflictProps = { loaded: Note; stored: Note };
@@ -24,11 +23,11 @@ export function NoteConflict({ loaded, stored }: NoteConflictProps): React.JSX.E
       {formatEditorLabel(stored) ?? "Someone"} changed this note after you opened it. If you save
       again, your changes replace theirs in any field that you both changed. Cancel discards your
       edit.
-      <dl className={styles.changes}>
+      <dl className="mt-2 flex flex-col gap-2 text-foreground">
         {changes.map(({ label, after }) => (
           <div key={label}>
-            <dt className={styles.label}>{label}</dt>
-            <dd className={styles.value}>{after}</dd>
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="wrap-anywhere whitespace-pre-wrap">{after}</dd>
           </div>
         ))}
       </dl>

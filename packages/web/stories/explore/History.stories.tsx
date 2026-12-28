@@ -31,7 +31,7 @@ type Story = StoryObj<typeof meta>;
 export const Runs: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(
-      canvas.getByRole("row", { name: /COUNT, P95\(duration\) of events by type/v }),
+      canvas.getByRole("button", { name: /COUNT, P95\(duration\) of events by type/v }),
     );
     await expect(args.onOpen).toHaveBeenCalledWith("k3m9x2pq7a");
   },

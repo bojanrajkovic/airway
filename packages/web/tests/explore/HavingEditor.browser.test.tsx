@@ -26,7 +26,7 @@ function Harness({ start }: { start: QuerySpec }): React.JSX.Element {
 type Screen = Awaited<ReturnType<typeof render>>;
 
 async function choose(screen: Screen, field: string, option: string): Promise<void> {
-  await screen.getByRole("button", { name: new RegExp(`${field}$`, "v") }).click();
+  await screen.getByRole("combobox", { name: field }).click();
   await screen.getByRole("option", { name: option, exact: true }).click();
 }
 
@@ -35,8 +35,12 @@ it("starts a new having on the first calculation and >, and puts the typed numbe
     <Harness start={spec("samples", [{ op: "AVG", column: "leak" }, { op: "COUNT" }])} />,
   );
 
-  await expect.element(screen.getByRole("button", { name: "AVG(leak) Calculation" })).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "> Operator" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("combobox", { name: "Calculation" }))
+    .toMatchTextContent("AVG(leak)");
+  await expect
+    .element(screen.getByRole("combobox", { name: "Operator" }))
+    .toMatchTextContent(/^>/v);
   await expect.element(screen.getByRole("status")).toHaveTextContent("[]");
 
   await screen.getByRole("textbox", { name: "Value (L/min)" }).fill("24");
@@ -68,8 +72,7 @@ it("for MAX of a time column, puts the typed time in the draft as text with the 
 
   await choose(screen, "Calculation", "MAX(ts)");
   await choose(screen, "Operator", "<");
-  await screen.getByRole("spinbutton", { name: /^month/v }).click();
-  await userEvent.keyboard("12022026020000a");
+  await screen.getByLabelText("Value").fill("2026-12-02T02:00:00");
 
   await expect
     .element(screen.getByRole("status"))
@@ -94,8 +97,10 @@ it("clears the value and leaves the draft as it was when the new calculation ret
   await choose(screen, "Calculation", "MAX(night)");
 
   await expect.element(screen.getByRole("textbox", { name: "Value" })).not.toBeInTheDocument();
-  // An empty date field shows a placeholder in each segment.
-  await expect.element(screen.getByText("mm", { exact: true })).toBeVisible();
+  // An empty date picker shows a placeholder.
+  await expect
+    .element(screen.getByRole("button", { name: "Value" }))
+    .toMatchTextContent("Pick a date");
   await expect
     .element(screen.getByRole("status"))
     .toHaveTextContent('[{"calculate_op":"COUNT","op":">","value":5}]');

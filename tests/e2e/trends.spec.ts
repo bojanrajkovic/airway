@@ -90,7 +90,7 @@ test("picking an event type sets ?events= and labels the heatmap with that type"
 }) => {
   await page.goto(`/trends/night/${String(options.start)}/${String(lastNight())}`);
 
-  await page.getByRole("button", { name: /Event type/v }).click();
+  await page.getByRole("combobox", { name: "Event type" }).click();
   await page.getByRole("option", { name: "Hypopnea" }).click();
 
   await expect(page).toHaveURL(/\?events=hypopnea$/v);

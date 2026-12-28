@@ -1,7 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { Button } from "../ui/aria/Button.tsx";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { formatErrorText } from "./queries.ts";
-import styles from "./RunState.module.css";
 
 /**
  * Resolves to the `useQuery` result of a run, whether the messages say "query" or "statement", the
@@ -32,21 +32,23 @@ export function RunState<Data>({
   children,
 }: RunStateProps<Data>): React.ReactNode {
   const again = (
-    <Button isDisabled={run.isFetching} onPress={onRetry} variant="secondary">
+    <Button disabled={run.isFetching} onClick={onRetry} variant="outline">
       Try again
     </Button>
   );
 
   if (run.data === undefined) {
     return run.error === null ? (
-      <p aria-busy="true" aria-live="polite" className={styles.running}>
+      <p aria-busy="true" aria-live="polite" className="py-6 text-muted-foreground">
         Running the {noun}…
       </p>
     ) : (
-      <div className={styles.error} role="alert">
-        <h2 className={styles.title}>Couldn’t run the {noun}</h2>
-        <p className={styles.message}>The server sent this error:</p>
-        <pre className={styles.detail}>{formatErrorText(run.error)}</pre>
+      <div className="flex max-w-3xl flex-col items-start gap-2" role="alert">
+        <h2 className="font-medium">Couldn’t run the {noun}</h2>
+        <p>The server sent this error:</p>
+        <pre className="w-full rounded-lg bg-muted p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
+          {formatErrorText(run.error)}
+        </pre>
         {again}
       </div>
     );
@@ -55,13 +57,18 @@ export function RunState<Data>({
   return (
     <>
       {run.error === null ? null : (
-        <div className={styles.again} role="alert">
-          <p className={styles.message}>
-            <strong>Couldn’t run the {noun} again.</strong>{" "}
-            <span className={styles.reason}>{formatErrorText(run.error)}</span>
-          </p>
-          {again}
-        </div>
+        <Alert
+          // Full-strength text, because the stock 90% tint is below the contrast minimum.
+          className="mb-3 has-data-[slot=alert-action]:pr-28 *:data-[slot=alert-description]:text-destructive"
+          variant="destructive"
+        >
+          <AlertTitle>Couldn’t run the {noun} again.</AlertTitle>
+          {/* Keeps the line breaks of an error that Postgres writes on several lines. */}
+          <AlertDescription className="wrap-anywhere whitespace-pre-wrap">
+            {formatErrorText(run.error)}
+          </AlertDescription>
+          <AlertAction>{again}</AlertAction>
+        </Alert>
       )}
       {children(run.data)}
     </>

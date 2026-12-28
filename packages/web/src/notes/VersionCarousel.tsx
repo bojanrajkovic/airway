@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { Button } from "../ui/aria/Button.tsx";
-import styles from "./VersionCarousel.module.css";
+import { Button } from "@/components/ui/button";
 import type { VersionPickerProps } from "./VersionSlider.tsx";
 import { VersionView } from "./VersionView.tsx";
 
@@ -27,23 +26,23 @@ export function VersionCarousel({
 
   return (
     <>
-      <div className={styles.pager}>
+      <div className="flex items-center justify-between">
         <Button
-          variant="secondary"
-          isDisabled={index === 0}
-          onPress={() => {
+          variant="outline"
+          disabled={index === 0}
+          onClick={() => {
             scrollTo(index - 1);
           }}
         >
           Older
         </Button>
-        <span className={styles.position}>
+        <span className="text-xs text-muted-foreground">
           {index + 1} of {versions.length}
         </span>
         <Button
-          variant="secondary"
-          isDisabled={index === versions.length - 1}
-          onPress={() => {
+          variant="outline"
+          disabled={index === versions.length - 1}
+          onClick={() => {
             scrollTo(index + 1);
           }}
         >
@@ -52,7 +51,8 @@ export function VersionCarousel({
       </div>
       <div
         ref={track}
-        className={styles.slides}
+        // Each version is one slide as wide as the track, and a swipe stops at the next slide.
+        className="flex snap-x snap-mandatory [scrollbar-width:none] items-start overflow-x-auto scroll-smooth *:min-w-0 *:shrink-0 *:grow-0 *:basis-full *:snap-start *:snap-always motion-reduce:scroll-auto"
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- lets the arrow keys scroll the slides
         tabIndex={0}
         onScroll={({ currentTarget }) => {

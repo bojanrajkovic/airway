@@ -4,7 +4,7 @@ import { CalculationOp, STEP_SECONDS, type QuerySpec } from "@airway/contract/qu
 import { Granularity } from "@airway/contract/registry/define";
 import type { TimeAxis } from "../charts/axes.ts";
 import { getBucketStart } from "../charts/markers.ts";
-import { toNumberOrNull } from "../ui/lineSeries.ts";
+import { toNumberOrNull } from "../components/lineSeries.ts";
 
 /** Caps the groups that each chart draws. The table lists every group. */
 const CHARTED_GROUPS = 10;

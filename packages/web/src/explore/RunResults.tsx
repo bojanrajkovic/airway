@@ -4,7 +4,6 @@ import { useRouteContext } from "@tanstack/react-router";
 import { buildTrendMarkers } from "../trends/markers.ts";
 import { buildAllGroupsOptions, formatErrorText, rerun, buildRunOptions } from "./queries.ts";
 import { Results } from "./Results.tsx";
-import styles from "./RunResults.module.css";
 import { RunState } from "./RunState.tsx";
 import type { Selection } from "./selection.ts";
 
@@ -53,12 +52,10 @@ export function RunResults({ spec, selection, onSelect }: RunResultsProps): Reac
             spec={spec}
           />
           {allGroups.isError ? (
-            <p className={styles.message}>
-              Couldn’t load the “All groups” row: {formatErrorText(allGroups.error)}
-            </p>
+            <p>Couldn’t load the “All groups” row: {formatErrorText(allGroups.error)}</p>
           ) : null}
           {markersError === null ? null : (
-            <p className={styles.message}>
+            <p>
               Couldn’t load the settings changes and notes for the charts:{" "}
               {formatErrorText(markersError)}
             </p>

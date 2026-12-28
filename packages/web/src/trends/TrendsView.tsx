@@ -6,21 +6,17 @@ import {
   type SettingChange,
 } from "@airway/contract/api/summary";
 import type { HeatmapEvents } from "@airway/contract/query/heatmap";
-import { createLink } from "@tanstack/react-router";
-import { VisuallyHidden } from "react-aria-components/VisuallyHidden";
+import { Link } from "@tanstack/react-router";
 import { MARKER_KINDS, MARKER_LABELS } from "../charts/markers.ts";
 import { MarkerShape } from "../charts/MarkerShape.tsx";
+import { TAB_LINK } from "../components/tabLink.ts";
 import { formatRangeLabel } from "../lib/format.ts";
-import { Link } from "../ui/aria/Link.tsx";
 import { HeatmapTile } from "./HeatmapTile.tsx";
 import { LastNightCard } from "./LastNightCard.tsx";
 import { LineTile } from "./LineTile.tsx";
 import { buildTrendMarkers, type MarkedNote } from "./markers.ts";
 import { PercentileTile } from "./PercentileTile.tsx";
 import { THERAPY_TILES, buildTileSpec } from "./tiles.ts";
-import styles from "./TrendsView.module.css";
-
-const StepLink = createLink(Link);
 
 /** Maps each step to its label in the step toggle. The rest of the app calls this step "night". */
 const STEP_LABELS: Record<SummaryStep, string> = {
@@ -72,29 +68,29 @@ export function TrendsView({
   const to = summary.to.toString();
 
   return (
-    <>
-      <VisuallyHidden elementType="h1">Trends</VisuallyHidden>
+    <div className="flex flex-col gap-4">
+      <h1 className="sr-only">Trends</h1>
       <LastNightCard lastNight={lastNight} />
-      <div className={styles.toolbar}>
-        <nav aria-label="Step" className={styles.steps}>
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+        <nav aria-label="Step" className="flex flex-wrap gap-1">
           {Object.values(SummaryStep).map((step) => (
-            <StepLink
+            <Link
               aria-current={step === summary.step ? "page" : false}
-              className={styles.step}
+              className={TAB_LINK}
               key={step}
               params={{ step, from, to }}
               search={{ events }}
               to="/trends/$step/$from/$to"
             >
               {STEP_LABELS[step]}
-            </StepLink>
+            </Link>
           ))}
         </nav>
-        <div className={styles.meta}>
+        <div className="flex justify-between gap-2 text-xs text-muted-foreground tabular-nums sm:gap-4">
           <span>{formatRangeLabel(summary, summary.buckets.length)}</span>
-          <span className={styles.legend}>
+          <span className="flex gap-3">
             {MARKER_KINDS.map((kind) => (
-              <span className={styles.key} key={kind}>
+              <span className="inline-flex items-center gap-1" key={kind}>
                 <MarkerShape kind={kind} />
                 {MARKER_LABELS[kind]}
               </span>
@@ -102,7 +98,7 @@ export function TrendsView({
           </span>
         </div>
       </div>
-      <div className={styles.grid}>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {THERAPY_TILES.map((tile) => {
           const spec = buildTileSpec(tile.metric.name, summary);
 
@@ -137,6 +133,6 @@ export function TrendsView({
         range={summary}
         result={heatmap}
       />
-    </>
+    </div>
   );
 }

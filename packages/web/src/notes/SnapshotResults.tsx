@@ -2,9 +2,9 @@ import type { Snapshot } from "@airway/contract/api/procedures";
 import type { Marker } from "../charts/markers.ts";
 import { useId } from "react";
 import { formatNumber } from "../lib/format.ts";
-import { ResultsSection } from "../ui/ResultsSection.tsx";
-import { ResultTable } from "../ui/ResultTable.tsx";
-import { TableCharts } from "../ui/TableCharts.tsx";
+import { ResultsSection } from "../components/ResultsSection.tsx";
+import { ResultTable } from "../components/ResultTable.tsx";
+import { TableCharts } from "../components/TableCharts.tsx";
 import { buildSnapshotTable } from "./snapshot.ts";
 
 /**

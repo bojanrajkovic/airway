@@ -6,10 +6,9 @@ import {
   type SpecRejected,
 } from "@airway/contract/query/spec";
 import { useState } from "react";
-import { ComboBox } from "../ui/aria/ComboBox.tsx";
-import { Select, SelectItem } from "../ui/aria/Select.tsx";
-import { ColumnOption } from "./ColumnOption.tsx";
+import { ColumnCombobox } from "./ColumnCombobox.tsx";
 import { listColumnChoices, listOperationChoices, setCalculation } from "./draft.ts";
+import { SelectField } from "./SelectField.tsx";
 
 const OPERATIONS = valuesOf(CalculationOp);
 
@@ -65,42 +64,31 @@ export function CalculationEditor({
 
   return (
     <>
-      <Select
-        disabledKeys={OPERATIONS.filter((one) => !operations.includes(one))}
+      <SelectField
+        items={OPERATIONS.map((one) => ({
+          value: one,
+          label: one,
+          disabled: !operations.includes(one),
+        }))}
         label="Operation"
-        onChange={(key) => {
-          const next = OPERATIONS.find((one) => one === key);
+        onChange={(next) => {
+          const kept = listColumnChoices(spec, index, next).some(({ name }) => name === column);
 
-          if (next !== undefined) {
-            const kept = listColumnChoices(spec, index, next).some(({ name }) => name === column);
-
-            edit(next, kept ? column : null);
-          }
+          edit(next, kept ? column : null);
         }}
         placeholder="Choose an operation"
         value={op}
-      >
-        {OPERATIONS.map((one) => (
-          <SelectItem id={one} key={one}>
-            {one}
-          </SelectItem>
-        ))}
-      </Select>
+      />
       {op === null || op === CalculationOp.Count ? null : (
-        <ComboBox
+        <ColumnCombobox
+          columns={listColumnChoices(spec, index, op)}
           // A new operation remounts the combo box, which clears the text typed for the previous operation.
           key={op}
-          label="Column"
-          menuTrigger="focus"
-          onChange={(key) => {
-            edit(op, key === null ? null : String(key));
+          onChange={(name) => {
+            edit(op, name);
           }}
           value={column}
-        >
-          {listColumnChoices(spec, index, op).map((one) => (
-            <ColumnOption column={one} key={one.name} />
-          ))}
-        </ComboBox>
+        />
       )}
     </>
   );

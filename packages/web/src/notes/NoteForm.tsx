@@ -1,18 +1,32 @@
 import { isOneOf, valuesOf } from "@airway/contract/enum";
 import { AddNote } from "@airway/contract/notes/inputs";
 import { DatePrecision, NoteCategory } from "@airway/contract/notes/values";
-import { useEffect, useRef, useState } from "react";
-import { fromCalendarDate, fromTime, toCalendarDate, toTime } from "../lib/dates.ts";
+import { useEffect, useId, useRef, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
+import { DatePicker } from "../components/DatePicker.tsx";
 import { formatDayTime, formatNightLabel } from "../lib/format.ts";
-import type { InstantRange } from "./toInstantRange.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
-import { Button } from "../ui/aria/Button.tsx";
-import { DatePicker } from "../ui/aria/DatePicker.tsx";
-import { Form } from "react-aria-components/Form";
-import { Radio, RadioGroup } from "../ui/aria/RadioGroup.tsx";
-import { Select, SelectItem } from "../ui/aria/Select.tsx";
-import { TextArea } from "../ui/aria/TextField.tsx";
-import { TimeField } from "../ui/aria/TimeField.tsx";
 import { BackLink } from "./BackLink.tsx";
 import {
   type FieldErrors,
@@ -24,7 +38,7 @@ import {
   toBodyInput,
   toNoteInput,
 } from "./noteInput.ts";
-import styles from "./NoteForm.module.css";
+import type { InstantRange } from "./toInstantRange.ts";
 
 const PRECISIONS: [DatePrecision, string][] = [
   [DatePrecision.Day, "Day"],
@@ -32,16 +46,14 @@ const PRECISIONS: [DatePrecision, string][] = [
   [DatePrecision.Year, "Year"],
 ];
 
-// React Aria sets data-invalid on the wrapper of a field with an error. The selector skips hidden
-// inputs.
-const FIRST_INVALID =
-  '[data-invalid] :is(input, textarea, button, [role="spinbutton"]):not([tabindex="-1"], [type="hidden"])';
+// The form sets aria-invalid on the control of each field with an error.
+const FIRST_INVALID = '[aria-invalid="true"]';
 
 /**
  * Resolves to the form's page title, its starting values, and its state.
  *
  * - `notice` is a line that the form shows under its title, or null.
- * - `pending` is true while the save runs. Save shows a spinner and ignores presses.
+ * - `pending` is true while the save runs. Save shows a spinner and is disabled.
  * - `serverMessage` says why the last save failed, or is null.
  * - `storedRange` is the time range that the form starts with, or null. The range is an edited
  *   note's stored range or the range in a link from the waveform viewer. The form shows and sends
@@ -96,6 +108,7 @@ export function NoteForm(props: NoteFormProps): React.JSX.Element {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submits, setSubmits] = useState(0);
   const form = useRef<HTMLFormElement>(null);
+  const id = useId();
   const { firstNight, datePrecision } = values;
   const set = (changed: Partial<NoteFormValues>): void => {
     setValues((current) => ({ ...current, ...changed }));
@@ -125,21 +138,20 @@ export function NoteForm(props: NoteFormProps): React.JSX.Element {
   }, [submits]);
 
   return (
-    <div className={styles.page}>
+    <div className="flex max-w-150 flex-col">
       <BackLink />
-      <h1 className={styles.title}>{title}</h1>
-      {notice === null ? null : <p className={styles.hint}>{notice}</p>}
+      <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+      {notice === null ? null : <p className="mt-2 text-muted-foreground">{notice}</p>}
       {bodyOnly ? (
-        <p className={styles.hint}>
+        <p className="mt-2 text-muted-foreground">
           A finding&apos;s nights and category come from its query, so only the body can change.
         </p>
       ) : null}
-      <Form
+      <form
         ref={form}
         aria-label="Note"
-        className={`react-aria-Form ${styles.form}`}
-        validationBehavior="aria"
-        validationErrors={errors}
+        className="flex flex-col gap-4 pt-4"
+        noValidate
         onSubmit={(event) => {
           event.preventDefault();
           onSubmitStart();
@@ -151,129 +163,175 @@ export function NoteForm(props: NoteFormProps): React.JSX.Element {
           }
         }}
       >
-        <div className={styles.pair}>
-          <DatePicker
-            name="firstNight"
-            isDisabled={bodyOnly}
-            label="First night"
-            value={firstNight === null ? null : toCalendarDate(firstNight)}
-            onChange={(date) => {
-              set({ firstNight: date === null ? null : fromCalendarDate(date) });
-            }}
-            {...(firstNight === null
-              ? {}
-              : { description: snapToPrecision(firstNight, datePrecision) })}
-          />
-          <DatePicker
-            name="lastNight"
-            isDisabled={bodyOnly}
-            label="Last night (optional)"
-            value={values.lastNight === null ? null : toCalendarDate(values.lastNight)}
-            onChange={(date) => {
-              set({ lastNight: date === null ? null : fromCalendarDate(date) });
-            }}
-          />
-        </div>
-        <div className={styles.pair}>
-          <RadioGroup
-            name="datePrecision"
-            isDisabled={bodyOnly}
-            label="Date precision"
-            orientation="horizontal"
-            value={datePrecision}
-            onChange={(picked) => {
-              const precision = isOneOf(valuesOf(DatePrecision), picked)
-                ? picked
-                : DatePrecision.Day;
-
-              // Only a note dated to the day can have a time range.
-              set(
-                precision === DatePrecision.Day
-                  ? { datePrecision: precision }
-                  : { datePrecision: precision, from: null, to: null },
-              );
-            }}
-          >
-            {PRECISIONS.map(([precision, label]) => (
-              <Radio key={precision} value={precision}>
-                {label}
-              </Radio>
-            ))}
-          </RadioGroup>
-          <Select
-            name="category"
-            isDisabled={bodyOnly}
-            label="Category"
-            placeholder="Choose a category"
-            value={values.category}
-            onChange={(key) => {
-              const { options } = AddNote.shape.category;
-
-              set({ category: typeof key === "string" && isOneOf(options, key) ? key : null });
-            }}
-          >
-            {(bodyOnly ? valuesOf(NoteCategory) : AddNote.shape.category.options).map(
-              (category) => (
-                <SelectItem key={category} id={category}>
-                  {category}
-                </SelectItem>
-              ),
-            )}
-          </Select>
-        </div>
-        {datePrecision === DatePrecision.Day ? (
-          <fieldset className={styles.times}>
-            <legend className={styles.legend}>Time range (optional)</legend>
-            <div className={styles.timePair}>
-              {(["from", "to"] as const).map((field) => {
-                const time = values[field];
-                const at = placed[field];
-
-                return (
-                  <TimeField
-                    key={field}
-                    name={field === "from" ? "startsAt" : "endsAt"}
-                    isDisabled={bodyOnly}
-                    label={field === "from" ? "From" : "To"}
-                    granularity="second"
-                    value={time === null ? null : toTime(time)}
-                    onChange={(picked) => {
-                      const changed = picked === null ? null : fromTime(picked);
-
-                      set(field === "from" ? { from: changed } : { to: changed });
-                    }}
-                    {...(at === null ? {} : { description: formatDayTime(at, zone) })}
-                  />
-                );
-              })}
-            </div>
-          </fieldset>
-        ) : null}
-        <TextArea
-          name="body"
-          label="Body"
-          description="Markdown"
-          placeholder="What happened on this night?"
-          rows={8}
-          value={values.body}
-          onChange={(body) => {
-            set({ body });
-          }}
-        />
-        {serverMessage === null ? null : (
-          <div className={styles.serverMessage} role="alert">
-            {serverMessage}
+        {/* A disabled fieldset disables every button and input in it. */}
+        <fieldset className="flex min-w-0 flex-col gap-4" disabled={bodyOnly}>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field data-invalid={errors.firstNight !== undefined}>
+              <FieldLabel htmlFor={`${id}-first`}>First night</FieldLabel>
+              <DatePicker
+                aria-invalid={errors.firstNight !== undefined}
+                id={`${id}-first`}
+                onChange={(date) => {
+                  set({ firstNight: date });
+                }}
+                value={firstNight}
+              />
+              {firstNight === null ? null : (
+                <FieldDescription>{snapToPrecision(firstNight, datePrecision)}</FieldDescription>
+              )}
+              <FieldError>{errors.firstNight}</FieldError>
+            </Field>
+            <Field data-invalid={errors.lastNight !== undefined}>
+              <FieldLabel htmlFor={`${id}-last`}>Last night (optional)</FieldLabel>
+              <DatePicker
+                aria-invalid={errors.lastNight !== undefined}
+                id={`${id}-last`}
+                onChange={(date) => {
+                  set({ lastNight: date });
+                }}
+                value={values.lastNight}
+              />
+              <FieldError>{errors.lastNight}</FieldError>
+            </Field>
           </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FieldSet>
+              <FieldLegend id={`${id}-precision`} variant="label">
+                Date precision
+              </FieldLegend>
+              <RadioGroup
+                aria-labelledby={`${id}-precision`}
+                className="flex gap-4"
+                disabled={bodyOnly}
+                onValueChange={(picked: unknown) => {
+                  const precision =
+                    typeof picked === "string" && isOneOf(valuesOf(DatePrecision), picked)
+                      ? picked
+                      : DatePrecision.Day;
+
+                  // Only a note dated to the day can have a time range.
+                  set(
+                    precision === DatePrecision.Day
+                      ? { datePrecision: precision }
+                      : { datePrecision: precision, from: null, to: null },
+                  );
+                }}
+                value={datePrecision}
+              >
+                {PRECISIONS.map(([precision, label]) => (
+                  <label key={precision} className="flex items-center gap-2">
+                    <RadioGroupItem value={precision} />
+                    {label}
+                  </label>
+                ))}
+              </RadioGroup>
+            </FieldSet>
+            <Field data-invalid={errors.category !== undefined}>
+              <FieldLabel htmlFor={`${id}-category`}>Category</FieldLabel>
+              <Select
+                disabled={bodyOnly}
+                onValueChange={(picked) => {
+                  const { options } = AddNote.shape.category;
+
+                  set({ category: picked !== null && isOneOf(options, picked) ? picked : null });
+                }}
+                value={values.category}
+              >
+                <SelectTrigger
+                  aria-invalid={errors.category !== undefined}
+                  className="w-full"
+                  id={`${id}-category`}
+                >
+                  <SelectValue placeholder="Choose a category" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {(bodyOnly ? valuesOf(NoteCategory) : AddNote.shape.category.options).map(
+                      (category) => (
+                        <SelectItem key={category} value={category}>
+                          {category}
+                        </SelectItem>
+                      ),
+                    )}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <FieldError>{errors.category}</FieldError>
+            </Field>
+          </div>
+          {datePrecision === DatePrecision.Day ? (
+            <FieldSet>
+              <FieldLegend variant="label">Time range (optional)</FieldLegend>
+              {/* The two short time fields stay side by side on a phone. */}
+              <div className="grid grid-cols-2 gap-4">
+                {(["from", "to"] as const).map((field) => {
+                  const time = values[field];
+                  const at = placed[field];
+                  const error = errors[field === "from" ? "startsAt" : "endsAt"];
+
+                  return (
+                    <Field key={field} data-invalid={error !== undefined}>
+                      <FieldLabel htmlFor={`${id}-${field}`}>
+                        {field === "from" ? "From" : "To"}
+                      </FieldLabel>
+                      <Input
+                        aria-invalid={error !== undefined}
+                        id={`${id}-${field}`}
+                        onChange={({ target }) => {
+                          // The input's value is empty until every part of the time is set.
+                          const changed =
+                            target.value === "" ? null : Temporal.PlainTime.from(target.value);
+
+                          set(field === "from" ? { from: changed } : { to: changed });
+                        }}
+                        // A step of one second makes the input show seconds.
+                        step={1}
+                        type="time"
+                        value={time?.toString({ smallestUnit: "second" }) ?? ""}
+                      />
+                      {at === null ? null : (
+                        <FieldDescription>{formatDayTime(at, zone)}</FieldDescription>
+                      )}
+                      <FieldError>{error}</FieldError>
+                    </Field>
+                  );
+                })}
+              </div>
+            </FieldSet>
+          ) : null}
+        </fieldset>
+        <Field data-invalid={errors.body !== undefined}>
+          <FieldLabel htmlFor={`${id}-body`}>Body</FieldLabel>
+          <Textarea
+            aria-invalid={errors.body !== undefined}
+            // shadcn's Textarea grows with its text, so this is the height of an empty body.
+            className="min-h-40"
+            id={`${id}-body`}
+            onChange={({ target }) => {
+              set({ body: target.value });
+            }}
+            placeholder="What happened on this night?"
+            value={values.body}
+          />
+          <FieldDescription>Markdown</FieldDescription>
+          <FieldError>{errors.body}</FieldError>
+        </Field>
+        {serverMessage === null ? null : (
+          <Alert variant="destructive">
+            {/* The alert's own description color is too faint on the page background. */}
+            <AlertDescription className="text-destructive!">{serverMessage}</AlertDescription>
+          </Alert>
         )}
-        <div className={styles.buttons}>
-          <Button type="submit" isPending={pending}>
+        <div className="flex gap-2 border-t pt-4">
+          <Button disabled={pending} type="submit">
+            {pending ? <Spinner /> : null}
             Save note
           </Button>
-          <Button variant="secondary" onPress={onCancel}>
+          <Button onClick={onCancel} type="button" variant="outline">
             Cancel
           </Button>
         </div>
-      </Form>
+      </form>
     </div>
   );
 }

@@ -2,9 +2,9 @@ import type { Snapshot } from "@airway/contract/api/procedures";
 import type { Cell, ResultColumn } from "@airway/contract/api/query";
 import { BUCKET_LABELS, SummaryStep } from "@airway/contract/api/summary";
 import { valuesOf } from "@airway/contract/enum";
-import { toNumberOrNull } from "../ui/lineSeries.ts";
-import type { TableColumn } from "../ui/ResultTable.tsx";
-import { buildTableChart, type TableChart } from "../ui/tableChart.ts";
+import { toNumberOrNull } from "../components/lineSeries.ts";
+import type { TableColumn } from "../components/ResultTable.tsx";
+import { buildTableChart, type TableChart } from "../components/tableChart.ts";
 
 type Stored = Snapshot["result"];
 type Kind = ResultColumn["kind"];

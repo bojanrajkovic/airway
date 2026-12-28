@@ -7,9 +7,9 @@ import {
 } from "@airway/contract/query/spec";
 import { Comparison } from "@airway/contract/registry/define";
 import { useState } from "react";
-import { Select, SelectItem } from "../ui/aria/Select.tsx";
 import { datasetOf, setHaving } from "./draft.ts";
 import { getCalculationUnit, OPERATION_LABELS } from "./labels.ts";
+import { SelectField } from "./SelectField.tsx";
 import { ValueField, type ValueFieldProps } from "./ValueField.tsx";
 
 /**
@@ -92,10 +92,13 @@ export function HavingEditor({
 
   return (
     <>
-      <Select
+      <SelectField
+        items={spec.calculations
+          .map(formatCalculationLabel)
+          .map((one) => ({ value: one, label: one }))}
         label="Calculation"
-        onChange={(key) => {
-          const next = spec.calculations.find((one) => formatCalculationLabel(one) === key);
+        onChange={(chosen) => {
+          const next = spec.calculations.find((one) => formatCalculationLabel(one) === chosen);
 
           if (next !== undefined) {
             const { kind, unit } = fieldOf(next);
@@ -104,30 +107,15 @@ export function HavingEditor({
           }
         }}
         value={formatCalculationLabel(calculation)}
-      >
-        {spec.calculations.map(formatCalculationLabel).map((one) => (
-          <SelectItem id={one} key={one}>
-            {one}
-          </SelectItem>
-        ))}
-      </Select>
-      <Select
+      />
+      <SelectField
+        items={valuesOf(Comparison).map((one) => ({ value: one, label: OPERATION_LABELS[one] }))}
         label="Operator"
-        onChange={(key) => {
-          const next = valuesOf(Comparison).find((one) => one === key);
-
-          if (next !== undefined) {
-            edit(calculation, next, value);
-          }
+        onChange={(next) => {
+          edit(calculation, next, value);
         }}
         value={op}
-      >
-        {valuesOf(Comparison).map((one) => (
-          <SelectItem id={one} key={one}>
-            {OPERATION_LABELS[one]}
-          </SelectItem>
-        ))}
-      </Select>
+      />
       <ValueField
         // React remounts the field when the kind of value changes, and the remount clears the typed text.
         key={field.kind}

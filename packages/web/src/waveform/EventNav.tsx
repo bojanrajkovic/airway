@@ -1,7 +1,6 @@
 import type { WaveformEvent } from "@airway/contract/api/waveform";
-import { Button } from "../ui/aria/Button.tsx";
+import { Button } from "@/components/ui/button";
 import { getAdjacentEventWindow, Direction } from "./adjacentEvent.ts";
-import styles from "./EventNav.module.css";
 import type { TimeRange } from "./extent.ts";
 
 /**
@@ -31,20 +30,21 @@ const BUTTONS = [
  */
 export function EventNav({ events, range, extent, onMove }: EventNavProps): React.JSX.Element {
   return (
-    <div className={styles.nav}>
+    // On a narrow page, the two buttons share a row of their own under the presets.
+    <div className="flex gap-2 max-sm:basis-full max-sm:*:flex-1">
       {BUTTONS.map(({ direction, label }) => {
         const target = getAdjacentEventWindow(events, range, extent, direction);
 
         return (
           <Button
-            isDisabled={target === null}
+            disabled={target === null}
             key={direction}
-            onPress={() => {
+            onClick={() => {
               if (target !== null) {
                 onMove(target);
               }
             }}
-            variant="secondary"
+            variant="outline"
           >
             {label}
           </Button>

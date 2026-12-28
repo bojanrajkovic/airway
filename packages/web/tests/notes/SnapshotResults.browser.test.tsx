@@ -19,7 +19,7 @@ it("shows the snapshot's run time, row count, and table, and the message for a c
   await expect.element(screen.getByRole("heading", { name: "Results" })).toBeVisible();
   await expect.element(screen.getByText("Ran Dec 2 at 9:14 AM EST · 4 rows")).toBeVisible();
   expect(screen.getByText("Outdated.").query()).toBeNull();
-  await expect.element(screen.getByRole("gridcell", { name: "1,204" })).toBeVisible();
+  await expect.element(screen.getByRole("cell", { name: "1,204" })).toBeVisible();
   await expect
     .element(screen.getByText("so the table shows only the first 4", { exact: false }))
     .toBeVisible();

@@ -3,13 +3,12 @@ import { CalculationOp, LIMITS, countNights, type QuerySpec } from "@airway/cont
 import { DATASETS } from "@airway/contract/registry/datasets";
 import type { Granularity } from "@airway/contract/registry/define";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { NumberField, NumberFieldGroup, NumberFieldInput } from "@/components/ui/number-field";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { useMediaQuery } from "../lib/useMediaQuery.ts";
-import { Button } from "../ui/aria/Button.tsx";
-import { NumberField } from "../ui/aria/NumberField.tsx";
-import { Select, SelectItem } from "../ui/aria/Select.tsx";
 import { BreakdownEditor } from "./BreakdownEditor.tsx";
-import styles from "./Builder.module.css";
 import { BuilderRow } from "./BuilderRow.tsx";
 import { CalculationEditor } from "./CalculationEditor.tsx";
 import { FilterRow } from "./FilterRow.tsx";
@@ -38,6 +37,7 @@ import {
 } from "./labels.ts";
 import { NightsRow } from "./NightsRow.tsx";
 import { OrderEditor } from "./OrderEditor.tsx";
+import { SelectField } from "./SelectField.tsx";
 
 const WHOLE_NUMBER: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 
@@ -83,7 +83,7 @@ type BuilderProps = {
  * - While the step is Auto, a hint beside the Step select shows the step that Auto picks, such as
  *   "Auto picks Night for 30 nights".
  * - Shift+Enter anywhere in the builder calls `onRun`. By then, the draft includes a number typed
- *   in the Limit field or a date typed in the Nights row.
+ *   in the Limit field or in a clause's editor.
  * - Below 640 px, the builder hides its rows and shows a one-line summary of the draft and an Edit
  *   button. The button shows and hides the rows.
  */
@@ -120,6 +120,7 @@ export function Builder({
   // editor stays anchored to its chip when the page narrows.
   const [editing, setEditing] = useState(!phone);
   const rowsId = useId();
+  const limitId = useId();
 
   // Shift+Enter calls `onRun` after the next render, so the draft includes the edit that the
   // focused field saved on blur.
@@ -140,17 +141,14 @@ export function Builder({
     // This handler runs in the capture phase, so it handles Shift+Enter before a control inside the
     // builder can stop the event.
     <div
-      className={styles.builder}
+      className="flex flex-col"
       onKeyDownCapture={(event) => {
         if (event.key === "Enter" && event.shiftKey) {
           event.preventDefault();
           event.stopPropagation();
 
-          // The Limit field and the Nights row's dates save on blur. A date segment is a spin button.
-          if (
-            event.target instanceof HTMLElement &&
-            event.target.matches("input, [role=spinbutton]")
-          ) {
+          // The Limit field and an editor's number field save on blur.
+          if (event.target instanceof HTMLInputElement) {
             event.target.blur();
             event.target.focus();
           }
@@ -160,15 +158,16 @@ export function Builder({
       }}
     >
       {phone ? (
-        <div className={styles.summary}>
-          <p className={styles.summaryText}>{summarizeSpec(draft, zone)}</p>
+        // A long summary wraps beside the Edit button, and the button stays level with the first line.
+        <div className="flex items-start justify-between gap-3 py-2">
+          <p className="m-0 min-w-0 wrap-anywhere">{summarizeSpec(draft, zone)}</p>
           <Button
             aria-controls={rowsId}
             aria-expanded={editing}
-            onPress={() => {
+            onClick={() => {
               setEditing(!editing);
             }}
-            variant="secondary"
+            variant="outline"
           >
             {editing ? "Done" : "Edit"}
           </Button>
@@ -178,26 +177,21 @@ export function Builder({
         <BuilderRow label="Dataset">
           {(labelId) => (
             <>
-              <Select
-                aria-labelledby={labelId}
-                // A custom className replaces React Aria's default class, so the function adds the default class back.
-                className={({ defaultClassName }) => `${defaultClassName ?? ""} ${styles.select}`}
-                onChange={(key) => {
-                  const next = switchDataset(draft, String(key));
+              <SelectField
+                items={DATASETS.map(({ name }) => ({ value: name, label: name }))}
+                labelledBy={labelId}
+                onChange={(name) => {
+                  const next = switchDataset(draft, name);
 
                   setSwitched(next);
                   setRangeReset(null);
                   onChange(next.spec);
                 }}
                 value={draft.dataset}
-              >
-                {DATASETS.map(({ name }) => (
-                  <SelectItem id={name} key={name}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </Select>
-              {notice === "" ? null : <p className={styles.notice}>{notice}</p>}
+              />
+              {notice === "" ? null : (
+                <p className="m-0 basis-full text-xs text-muted-foreground">{notice}</p>
+              )}
             </>
           )}
         </BuilderRow>
@@ -282,22 +276,31 @@ export function Builder({
             }}
             renderEditor={(index) => <OrderEditor index={index} onChange={edit} spec={draft} />}
           >
-            {rank === null ? null : <span className={styles.hint}>{rank}</span>}
-            <NumberField
-              className={({ defaultClassName }) => `${defaultClassName ?? ""} ${styles.limit}`}
-              formatOptions={WHOLE_NUMBER}
-              label="Limit"
-              maxValue={LIMITS.limit}
-              minValue={1}
-              // An emptied field reports NaN, and the draft's limit stays as it was.
-              onChange={(limit) => {
-                if (!Number.isNaN(limit)) {
-                  edit({ ...draft, limit });
-                }
-              }}
-              step={1}
-              value={draft.limit}
-            />
+            {rank === null ? null : <span className="text-xs text-muted-foreground">{rank}</span>}
+            {/* The Limit field is at the end of the row. Below 640 px, it's on its own line. */}
+            <div className="flex flex-1 items-center justify-end gap-2 max-sm:basis-full max-sm:justify-start">
+              <Label className="font-normal text-muted-foreground" htmlFor={limitId}>
+                Limit
+              </Label>
+              <NumberField
+                className="w-24"
+                format={WHOLE_NUMBER}
+                id={limitId}
+                max={LIMITS.limit}
+                min={1}
+                // An emptied field reports null, and the draft's limit stays as it was.
+                onValueCommitted={(limit) => {
+                  if (limit !== null) {
+                    edit({ ...draft, limit });
+                  }
+                }}
+                value={draft.limit}
+              >
+                <NumberFieldGroup>
+                  <NumberFieldInput className="text-left" />
+                </NumberFieldGroup>
+              </NumberField>
+            </div>
           </ClauseRow>
         )}
         <NightsRow
@@ -313,27 +316,19 @@ export function Builder({
         <BuilderRow label="Step">
           {(labelId) => (
             <>
-              <Select
-                aria-labelledby={labelId}
-                // A custom className replaces React Aria's default class, so the function adds the default class back.
-                className={({ defaultClassName }) => `${defaultClassName ?? ""} ${styles.select}`}
-                onChange={(key) => {
-                  const step = choices.find((choice) => choice === key);
-
-                  if (step !== undefined) {
-                    edit(setStep(draft, step));
-                  }
+              <SelectField
+                items={choices.map((choice) => ({
+                  value: choice,
+                  label: formatChoiceLabel(choice),
+                }))}
+                labelledBy={labelId}
+                onChange={(step) => {
+                  edit(setStep(draft, step));
                 }}
                 value={draft.granularity ?? "none"}
-              >
-                {choices.map((choice) => (
-                  <SelectItem id={choice} key={choice}>
-                    {formatChoiceLabel(choice)}
-                  </SelectItem>
-                ))}
-              </Select>
+              />
               {draft.granularity === "auto" ? (
-                <span className={styles.hint}>
+                <span className="text-xs text-muted-foreground">
                   Auto picks {STEP_LABELS[getAutoStep(draft)]} for{" "}
                   {formatNightCount(countNights(draft.nights))}
                 </span>

@@ -1,5 +1,5 @@
 import { useLocation } from "@tanstack/react-router";
-import { ErrorPanel } from "../ui/ErrorPanel.tsx";
+import { ErrorPanel } from "../components/ErrorPanel.tsx";
 
 /** Renders the not-found panel for a path that matches no route. */
 export function RouteNotFound(): React.JSX.Element {

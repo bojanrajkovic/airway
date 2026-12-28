@@ -65,17 +65,17 @@ Every page has three layouts:
 | 640 to 1023 px | Tablets in portrait | 24 px |
 | 1024 px and up | Laptops, and tablets in landscape | 24 px |
 
-Media queries can't read custom properties, so every stylesheet uses the literal breakpoints `@media (width >= 640px)` and `@media (width >= 1024px)`.
+Tailwind's `sm:` variant applies from 640 px and `lg:` from 1024 px.
 
 A page's heading row has 16 px above and below it. `AppShell` adds the space above, so leave the top margin off a page's first element.
 
-A page shows `Pending` while it loads, `EmptyState` when it has no data, and `ErrorPanel` when it fails. All three are in `src/ui/`. The router renders `ErrorPanel` for an error that a route throws.
+A page shows `Pending` while it loads, `EmptyState` when it has no data, and `ErrorPanel` when it fails. All three are in `src/components/`. The router renders `ErrorPanel` for an error that a route throws.
 
 ## Times and units
 
 The server reads the home time zone from `AIRWAY_TIME_ZONE`, and the app shows every time in it, whatever the device's zone is. Components get the zone from `useHomeZone()` and format values with the functions in `src/lib/format.ts`.
 
-Formats follow the browser's locale, `navigator.language`. React Aria's date and time fields read the same value, so text and fields match. A US English browser shows `7:42 AM`, and a British English browser shows `07:42`. A browser doesn't report the operating system's 24-hour setting, so a reader who wants the 24-hour clock sets the browser to a language that uses it. Labels and messages are in English in every locale.
+Formats follow the browser's locale, `navigator.language`. A US English browser shows `7:42 AM`, and a British English browser shows `07:42`. A browser doesn't report the operating system's 24-hour setting, so a reader who wants the 24-hour clock sets the browser to a language that uses it. Labels, messages, and the calendar's month and weekday names are in English in every locale.
 
 When clocks fall back, an hour repeats, so times in it show the zone's abbreviation: `1:30 AM EDT`, then `1:30 AM EST`. The app looks up an abbreviation in US English and then in British English, whatever the browser's locale is. US English has abbreviations only for American zones, and British English adds European ones such as `BST` and `CET`. Any other zone shows its offset, such as `GMT+9`.
 
@@ -87,70 +87,62 @@ A maskable icon fills its whole square, and the home screen crops it to a shape 
 
 The PNGs in `public/` are renders of `icon.svg`. After you change the SVG, render each PNG again at its size and commit it.
 
-## Design tokens
+## Styling
 
-`src/styles/tokens.css` defines every color, font size, spacing step, radius, and duration as a CSS custom property. Every other stylesheet reads them with `var()`. Fonts come from the device, because the [Content-Security-Policy](#content-security-policy) blocks fonts from other hosts.
+The web app's design system is [shadcn/ui](https://ui.shadcn.com), styled with [Tailwind CSS](https://tailwindcss.com). shadcn isn't a package. Its CLI copies each component's source into the repo, and every component reads its colors, corner radius, and fonts from CSS variables in one stylesheet.
 
-Sections use the page background, without cards, shadows, or fills behind them. A solid rule separates sections, and a dotted rule separates rows. Color appears only on the event types, the heatmap, chart series after the first, the focus ring, and destructive actions.
+`src/styles/base.css` is that stylesheet, as `shadcn init` writes it for the nova preset with neutral colors. It differs from the stock file in one way: the dark values and Tailwind's `dark:` variant follow the device's color scheme, because airway has no theme switch. Keep the rest stock, so that components from shadcn and its community registries look right without edits.
 
-### Using and adding tokens
+`src/styles/tokens.css` has the colors that shadcn's theme lacks: event types, chart series, heatmap ramps, and chart markers. Each color in its `@theme` block has Tailwind utilities, such as `bg-series-1` and `text-event-central`. `tests/styles/tokens.test.ts` checks those colors against the WCAG AA contrast ratio for graphics, on the page and card backgrounds, in light and dark. When you add a color to the `@theme` block, add it to the test.
 
-`pnpm lint` runs stylelint, which requires `var()` for colors, font sizes, spacing, corners, and transition durations outside `tokens.css`. A size can use `calc()` over tokens, such as `calc(-1 * var(--space-8))`. `stylelint.config.js` lists the literals that it allows. Use a system color such as `Highlight` only inside `@media (forced-colors: active)`.
+Style an element with Tailwind classes in its `className`. Use the theme's colors, such as `text-muted-foreground` and `bg-card`, and not literal colors, so the element follows light and dark mode. Oxfmt sorts the classes. No tool reports a misspelled class, which has no effect, so look at the rendered story.
 
-When no token fits, add one to `tokens.css`, with a dark value if it's a color.
+Charts sit in cards, except the waveform viewer's lanes, which share one time axis across the page's full width.
 
-`tests/styles/tokens.test.ts` checks pairs of tokens against the WCAG AA contrast ratios in the light and dark schemes. Every color is a token, so checking the tokens covers the rendered pages too. When you add a color token for text, an icon, a border, or a focus ring, add it to that test.
+The app ships the Geist font from `@fontsource-variable/geist`, because the [Content-Security-Policy](#content-security-policy) blocks fonts from other hosts.
+
+`src/styles/typeset.css` is [shadcn's Typeset](https://ui.shadcn.com/docs/typeset). It styles the Markdown that a note renders inside an element with the `typeset` class.
 
 ## Components
 
-Our own components live in `src/ui/`, each with a CSS Module beside it. Components copied from the React Aria registry live in `src/ui/aria/` and keep their plain CSS files.
+shadcn's components live in `src/components/ui/`, on the [Base UI](https://base-ui.com) primitives. Our own shared components live in `src/components/`. `components.json` configures the shadcn CLI: the `base-nova` style, the folders, and the [coss](https://coss.com/ui) registry, which has the number field.
 
-- For text that only screen readers should read, such as a chart's description, use `VisuallyHidden` from `react-aria-components/VisuallyHidden`.
-- For a link in a row of buttons, such as Edit on a note, use `LinkButton`. To link to a route, wrap it with the router's `createLink`.
-- For a row of tabs made of links, compose `tab` and `tabs` from `src/ui/Tab.module.css`. `ToggleButton` and `ToggleButtonGroup` in `src/ui/aria/` already use them.
+- A Base UI component renders as another element through its `render` prop, such as `<PopoverTrigger render={<Button variant="outline" />}>`.
+- For a link that looks like a button, such as Edit on a note, set `className={buttonVariants({ variant })}` on the link. Don't pass a link to `Button`'s `render` prop, because Base UI gives the link `role="button"`.
+- For a link in a row of tabs, use the `TAB_LINK` classes from `src/components/tabLink.ts`.
+- For a button that deletes or removes something, use `variant="outline"` with the `text-destructive` class. The `destructive` variant's red text on its red tint fails axe's contrast check.
+- A removable tag, such as a filter in the explorer, is a `Chip` from `src/components/`.
+- For text that only screen readers should read, such as a chart's description, use Tailwind's `sr-only` class.
+- The calendar takes JavaScript `Date` values, and the rest of the app uses Temporal. Convert between the two with the functions in `src/lib/dates.ts`. `DatePicker` in `src/components/` picks one day and does the conversion itself.
 
-TypeScript reads a CSS Module's class names from `Name.module.d.css.ts`. After you add, rename, or remove a class, run `pnpm --filter @airway/web css-types` and commit the changed file. `pnpm typecheck` fails when a committed file doesn't match its CSS Module.
+### Adding a shadcn component
 
-### React Aria registry components
-
-[React Aria](https://react-aria.adobe.com) publishes its components as a [shadcn](https://ui.shadcn.com/docs/cli) registry. The shadcn CLI copies a component's code and CSS into the repo, along with the components that it uses, and installs the component's dependencies. `components.json` sets the registry's URL and configures the CLI to write every copied file to `src/ui/aria/`. The copied files import each other as `@/ui/aria/<Name>`, which `tsconfig.json`, Vite, and the browser tests resolve to `src/ui/aria/<Name>`.
-
-The copied CSS reads the registry's theme variables, such as `--text-color` and `--spacing-3`. `src/ui/aria/theme.css` sets each theme variable to a token, and `src/ui/aria/utilities.css` styles the shared button, indicator, and field classes with tokens.
-
-Oxlint and Oxfmt skip `src/ui/aria/`, so the copied code stays in the registry's formatting, and a diff against a newer copy shows no formatting changes. TypeScript and stylelint still check it.
-
-The registry names its plain-CSS components `css-<name>`, such as `css-button`, `css-togglebuttongroup`, and `css-gridlist`. To add a component, run this in `packages/web`, with a shadcn version at least a day old. Leave off `--overwrite`, and answer no if the CLI asks to overwrite `theme.css` or `utilities.css`, because the registry's versions would replace the ones that use our tokens.
+Run this in `packages/web`, with a shadcn version at least a day old. A community registry's component takes the registry's prefix, such as `@coss/number-field`.
 
 ```sh
-pnpm dlx shadcn@4.24.0 add @react-aria/css-<name>
+pnpm dlx shadcn@4.24.1 add <name>
 ```
 
-Then:
+When the CLI asks to overwrite a file that's already in `src/components/ui/`, answer no. A newer copy would replace [our changes](#our-changes-to-the-copied-components).
 
-1. Run `git diff` on the new files. The shadcn CLI drops repeated words from string attributes, so `viewBox="0 0 12 12"` comes out as `viewBox="0 12"`. Restore those strings from the registry's JSON at `https://react-aria.adobe.com/registry/css-<name>.json`.
-2. Run `pnpm typecheck`. Our tsconfig turns on `exactOptionalPropertyTypes`, so the typecheck fails on `prop={value}` when `value` can be `undefined`. Pass the prop as `{...(value === undefined ? {} : {prop: value})}`.
-3. Run `pnpm lint`. For each literal that stylelint reports, substitute a token: a color token for a color, `var(--space-*)` for spacing, `var(--duration)` for a transition, `var(--radius)` for a corner, and `calc(-1 * var(--rule-width))` for a 1 px overlap. When the component reads a registry variable that `theme.css` doesn't set yet, set the variable to a token in `theme.css`.
-4. If you added a color token for the component, add it to the contrast test.
+Then run `pnpm typecheck`. Our tsconfig turns on `exactOptionalPropertyTypes` and `noPropertyAccessFromIndexSignature`, and shadcn's code isn't written for them. Fix each error in the copied file with the smallest change. Oxlint and Oxfmt skip `src/components/ui/`, so the copied code stays as the CLI wrote it, and a diff against a newer copy shows only real changes.
 
 ### Our changes to the copied components
 
 A newer copy of a component replaces our changes to it, so make them again:
 
-- `DatePicker` and `DateRangePicker` wrap the calendar in a `Dialog`, so that the popover has an accessible name. The [axe](https://github.com/dequelabs/axe-core) accessibility checker reports an error without it.
-- Each calendar's `<header>` has `role="presentation"`. Without the role, axe reports it as a second banner landmark.
-- `Table`, `Tabs`, `GridList`, and `Tag` have our styles: rules between rows, bold and underlined tabs, and rectangular tags. They replace the registry's borders, stripes, cards, and pills.
-- `Tag` also takes a `ref`, so that a popover can open under a tag.
-- `ToggleButton` and `ToggleButtonGroup` render as tabs.
-
-The date and time components take [`@internationalized/date`](https://react-aria.adobe.com/internationalized/date/) values, and the rest of the app uses Temporal. Convert between the two with the functions in `src/lib/dates.ts`.
+- `sonner.tsx` passes `theme="system"` and doesn't import `next-themes`, because airway follows the device's color scheme.
+- `calendar.tsx` reads each modifier with bracket access, and its `locale` prop accepts `undefined`, so that it passes the typecheck.
+- `calendar.tsx` labels each day's button with the full date, such as `Tue, Nov 24, 2026`. react-day-picker's own label writes the day as `24th`, which leaves out the `24` that the button shows, and axe reports that as a mismatch.
+- `number-field.tsx` imports `cn` and `Label` from our paths, not from coss's.
 
 ## Component gallery
 
 The gallery is a [Storybook](https://storybook.js.org) of every component and page state, built from the stories in `packages/web/stories/`. Run `pnpm storybook` and open http://localhost:6006. The gallery follows the device's light or dark setting.
 
-A story file renders one component in its main states, one story per state. Story files mirror `src/`: the stories for `src/ui/aria/Button.tsx` go in `stories/ui/aria/Button.stories.tsx`. When you add a component or a page state, add a story for it. Each overlay, such as Select or Dialog, has a story that renders it open. For a component that renders router links, use the `withRouter` decorator from `stories/support/router.tsx`.
+A story file renders one component in its main states, one story per state. Story files mirror `src/`: the stories for `src/components/ResultTable.tsx` go in `stories/components/ResultTable.stories.tsx`. When you add a component or a page state, add a story for it. shadcn's components have no stories of their own, because the stories of the features that use them render them. When a feature opens an overlay, such as a popover with a form, give it a story that renders the overlay open. For a component that renders router links, use the `withRouter` decorator from `stories/support/router.tsx`.
 
-`pnpm test:browser` runs each story as a test in Chromium. A story fails when it throws, when its `play` function fails, or when axe finds an accessibility violation. Each story also saves screenshots to `tests/__screenshots__/` at desktop and phone widths, in light and dark. Each file is named `<story id>-<viewport>-<scheme>.png`, such as `ui-aria-button--primary-phone-dark.png`. CI uploads that folder, so a PR's screenshots come from its stories.
+`pnpm test:browser` runs each story as a test in Chromium. A story fails when it throws, when its `play` function fails, or when axe finds an accessibility violation. Each story also saves screenshots to `tests/__screenshots__/` at desktop and phone widths, in light and dark. Each file is named `<story id>-<viewport>-<scheme>.png`, such as `components-resulttable--bars-phone-dark.png`. CI uploads that folder, so a PR's screenshots come from its stories.
 
 ## The React Compiler
 

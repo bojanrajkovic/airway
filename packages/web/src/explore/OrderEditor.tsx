@@ -1,11 +1,10 @@
 import { valuesOf } from "@airway/contract/enum";
 import { SortOrder, type Order, type QuerySpec } from "@airway/contract/query/spec";
 import { useState } from "react";
-import { Select, SelectItem } from "../ui/aria/Select.tsx";
-import { ToggleButton } from "../ui/aria/ToggleButton.tsx";
-import { ToggleButtonGroup } from "../ui/aria/ToggleButtonGroup.tsx";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { listOrderChoices } from "./draft.ts";
 import { formatTargetLabel } from "./labels.ts";
+import { SelectField } from "./SelectField.tsx";
 
 /**
  * Resolves to the draft, the index of the order that the editor edits, and the function that
@@ -38,10 +37,11 @@ export function OrderEditor({ spec, index, onChange }: OrderEditorProps): React.
 
   return (
     <>
-      <Select
+      <SelectField
+        items={choices.map(formatTargetLabel).map((label) => ({ value: label, label }))}
         label="Sort by"
-        onChange={(key) => {
-          const target = choices.find((one) => formatTargetLabel(one) === key);
+        onChange={(label) => {
+          const target = choices.find((one) => formatTargetLabel(one) === label);
 
           if (target !== undefined) {
             set({ ...target, order: direction });
@@ -49,19 +49,14 @@ export function OrderEditor({ spec, index, onChange }: OrderEditorProps): React.
         }}
         placeholder="Choose a calculation or a breakdown"
         value={current === undefined ? null : formatTargetLabel(current)}
-      >
-        {choices.map(formatTargetLabel).map((label) => (
-          <SelectItem id={label} key={label}>
-            {label}
-          </SelectItem>
-        ))}
-      </Select>
-      <ToggleButtonGroup
+      />
+      <ToggleGroup
         aria-label="Direction"
-        disallowEmptySelection
-        onSelectionChange={(keys) => {
-          const next = valuesOf(SortOrder).find((one) => keys.has(one));
+        onValueChange={(values: string[]) => {
+          const next = valuesOf(SortOrder).find((one) => values.includes(one));
 
+          // When the reader presses the selected direction, the group reports an empty selection,
+          // and the direction stays as it is.
           if (next !== undefined) {
             setPending(next);
 
@@ -70,12 +65,13 @@ export function OrderEditor({ spec, index, onChange }: OrderEditorProps): React.
             }
           }
         }}
-        selectedKeys={[direction]}
-        selectionMode="single"
+        spacing={0}
+        value={[direction]}
+        variant="outline"
       >
-        <ToggleButton id={SortOrder.Ascending}>Ascending</ToggleButton>
-        <ToggleButton id={SortOrder.Descending}>Descending</ToggleButton>
-      </ToggleButtonGroup>
+        <ToggleGroupItem value={SortOrder.Ascending}>Ascending</ToggleGroupItem>
+        <ToggleGroupItem value={SortOrder.Descending}>Descending</ToggleGroupItem>
+      </ToggleGroup>
     </>
   );
 }

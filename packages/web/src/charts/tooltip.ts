@@ -2,7 +2,6 @@ import { SummaryStep } from "@airway/contract/api/summary";
 import type { ColumnUnit } from "@airway/contract/registry/units";
 import { formatMeasure, formatShortNightLabel } from "../lib/format.ts";
 import { formatAxisTitle, type TimeAxis } from "./axes.ts";
-import styles from "./Chart.module.css";
 import type { Series } from "./Chart.tsx";
 import { echarts, type TooltipParams } from "./echarts.ts";
 import { MARKER_PATHS, type Marker, type MarkerBucket } from "./markers.ts";
@@ -22,19 +21,20 @@ type Swatch = EventColor | "plain";
  */
 export type Row = { label: string; value: string; marker: Marker["kind"] | null; swatch?: Swatch };
 
+const SWATCH = "mr-1 inline-block size-[0.75em]";
 const SWATCH_CLASSES: Record<Swatch, string> = {
-  plain: styles.swatch,
-  obstructive: `${styles.swatch} ${styles.obstructive}`,
-  central: `${styles.swatch} ${styles.central}`,
-  hypopnea: `${styles.swatch} ${styles.hypopnea}`,
-  unclassified: `${styles.swatch} ${styles.unclassified}`,
+  plain: `${SWATCH} bg-foreground`,
+  obstructive: `${SWATCH} bg-event-obstructive`,
+  central: `${SWATCH} bg-event-central`,
+  hypopnea: `${SWATCH} bg-event-hypopnea`,
+  unclassified: `${SWATCH} bg-event-unclassified`,
 };
 
 /** Returns the inline SVG of a marker's shape. */
 function renderMarkerSvg(kind: Marker["kind"]): string {
   const path = `<path d="${MARKER_PATHS[kind]}"/>`;
 
-  return `<svg class="${styles.marker}" viewBox="0 0 10 10" aria-hidden="true">${path}</svg>`;
+  return `<svg class="mr-1 inline-block size-[0.75em] fill-marker-glyph" viewBox="0 0 10 10" aria-hidden="true">${path}</svg>`;
 }
 
 /**
@@ -44,15 +44,15 @@ function renderMarkerSvg(kind: Marker["kind"]): string {
 export function renderTooltipHtml(title: string, rows: Row[]): string {
   const lines = rows.map(({ label, value, marker, swatch }) => {
     const square = swatch === undefined ? "" : `<span class="${SWATCH_CLASSES[swatch]}"></span>`;
-    const labelHtml = `<span class="${styles.label}">${square}${encodeHTML(label)}</span>`;
+    const labelHtml = `<span class="text-muted-foreground">${square}${encodeHTML(label)}</span>`;
     const shape = marker === null ? "" : renderMarkerSvg(marker);
 
-    return `<div class="${styles.row}">${labelHtml}<span>${shape}${encodeHTML(value)}</span></div>`;
+    return `<div class="flex justify-between gap-3">${labelHtml}<span>${shape}${encodeHTML(value)}</span></div>`;
   });
 
-  const titleHtml = `<div class="${styles.title}">${encodeHTML(title)}</div>`;
+  const titleHtml = `<div class="border-b pb-1 font-medium">${encodeHTML(title)}</div>`;
 
-  return `<div class="${styles.tooltip}">${titleHtml}${lines.join("")}</div>`;
+  return `<div class="flex min-w-36 flex-col gap-1 text-xs tabular-nums">${titleHtml}${lines.join("")}</div>`;
 }
 
 /**

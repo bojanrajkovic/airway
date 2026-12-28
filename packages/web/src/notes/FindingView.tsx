@@ -1,15 +1,11 @@
 import type { Snapshot } from "@airway/contract/api/procedures";
-import { createLink } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
+import { Button, buttonVariants } from "@/components/ui/button";
 import type { Marker } from "../charts/markers.ts";
-import { Button } from "../ui/aria/Button.tsx";
-import { CopyMessage } from "../ui/CopyMessage.tsx";
-import { LinkButton } from "../ui/LinkButton.tsx";
-import { useCopyLink } from "../ui/useCopyLink.ts";
+import { CopyMessage } from "../components/CopyMessage.tsx";
+import { useCopyLink } from "../components/useCopyLink.ts";
 import { NoteView, type NoteViewProps } from "./NoteView.tsx";
-import styles from "./NoteView.module.css";
 import { SnapshotResults } from "./SnapshotResults.tsx";
-
-const ExplorerLink = createLink(LinkButton);
 
 /**
  * Resolves to a finding's note with `NoteView`'s callbacks, the short code of the finding's query,
@@ -50,13 +46,17 @@ export function FindingView({
       {...noteView}
       actions={
         <>
-          <ExplorerLink variant="secondary" to="/s/$code" params={{ code: shortCode }}>
+          <Link
+            className={buttonVariants({ variant: "outline" })}
+            to="/s/$code"
+            params={{ code: shortCode }}
+          >
             Open in explorer
-          </ExplorerLink>
+          </Link>
           <CopyMessage message={message}>
             <Button
-              variant="secondary"
-              onPress={() => {
+              variant="outline"
+              onClick={() => {
                 copy(`${window.location.origin}/notes/${String(noteView.note.id)}`);
               }}
             >
@@ -66,10 +66,11 @@ export function FindingView({
         </>
       }
     >
-      <div className={styles.snapshot}>
+      {/* The rule separates the row of buttons from the snapshot. */}
+      <div className="mt-3 border-t pt-2">
         <SnapshotResults markers={markers} outdated={outdated} snapshot={snapshot} />
         {markersError === null ? null : (
-          <p className={styles.markersError}>
+          <p className="mt-2">
             Couldn’t load the settings changes and notes for the charts: {markersError}
           </p>
         )}

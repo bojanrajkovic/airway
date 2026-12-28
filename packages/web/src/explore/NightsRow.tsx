@@ -1,21 +1,20 @@
 import type { AppStatus } from "@airway/contract/api/status";
 import { MAX_NIGHTS, type Nights, type QuerySpec } from "@airway/contract/query/spec";
 import type { Granularity } from "@airway/contract/registry/define";
-import type { CalendarDate } from "@internationalized/date";
+import { CalendarIcon } from "lucide-react";
 import { useState } from "react";
-import { fromCalendarDate, toCalendarDate } from "../lib/dates.ts";
-import { DateRangePicker } from "../ui/aria/DateRangePicker.tsx";
-import { ToggleButton } from "../ui/aria/ToggleButton.tsx";
-import { ToggleButtonGroup } from "../ui/aria/ToggleButtonGroup.tsx";
-import styles from "./Builder.module.css";
+import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { fromDate, toDate } from "../lib/dates.ts";
 import { BuilderRow } from "./BuilderRow.tsx";
 import { toFixedRange, toNightDates, setNights, type Ranged } from "./draft.ts";
 import { formatDatesLabel, formatNightCount, STEP_LABELS } from "./labels.ts";
 
 const PRESETS = [7, 30, 90] as const;
 const CUSTOM = "custom";
-
-type DateRange = { start: CalendarDate; end: CalendarDate };
+const NOTICE = "m-0 basis-full text-xs text-muted-foreground";
 
 /**
  * Resolves to the Nights row's props.
@@ -35,19 +34,20 @@ type NightsRowProps = {
 };
 
 /**
- * Renders the builder's Nights row, which has the presets 7, 30, 90, and Custom, and a date range
- * picker.
+ * Renders the builder's Nights row, which has the presets 7, 30, 90, and Custom, and a button that
+ * shows the range's dates and opens a calendar.
  *
  * - A numbered preset sets the range to the most recent 7, 30, or 90 nights. The selected preset
  *   comes from the draft. Two dates select Custom, and a range of another length leaves every
  *   preset unselected.
- * - The picker shows the range's dates. A range of recent nights ends at `lastNight`.
+ * - The button shows the range's dates. A range of recent nights ends at `lastNight`.
  * - Custom sets the range to the shown dates, each moved inside the imported nights.
- * - A range picked in the calendar goes to the draft at once. A typed range goes to the draft when
- *   focus leaves the picker. Each keystroke reports a whole range, so sending each one could
- *   replace the step while the reader types a month.
- * - The calendar disables the days outside the imported nights. For two dates outside them, the
- *   picker shows "The imported nights are Oct 24 – Dec 2, 2026." The range still goes to the draft.
+ * - In the calendar, the first click picks one end of a new range and the second click picks the
+ *   other end. The range then goes to the draft, and the calendar closes. A range equal to the shown
+ *   dates leaves the preset selected.
+ * - The calendar disables the days outside the imported nights. For two dates that reach outside
+ *   them, such as a link's dates, a line under the row reads "The imported nights are Oct 24 –
+ *   Dec 2, 2026."
  * - While `resetStep` is set, a line under the row says which step the range replaced, such as
  *   "Step changed to Auto because a 30s step covers at most 7 nights."
  */
@@ -60,38 +60,17 @@ export function NightsRow({
 }: NightsRowProps): React.JSX.Element {
   const { nights } = draft;
   const dates = toNightDates(nights, lastNight);
-  const shown: DateRange = { start: toCalendarDate(dates.from), end: toCalendarDate(dates.to) };
-  // Holds the range that the reader typed until `save` sends it to the draft.
-  const [typed, setTyped] = useState<DateRange | null>(null);
+  const label = formatDatesLabel(dates);
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const custom = typed !== null || !("last" in nights);
-
-  const save = (range: DateRange | null): void => {
-    if (range === null) {
-      return;
-    }
-
-    // A range equal to the shown dates leaves a preset selected.
-    if (range.start.compare(shown.start) === 0 && range.end.compare(shown.end) === 0) {
-      setTyped(null);
-
-      return;
-    }
-
-    const ranged = setNights(draft, {
-      from: fromCalendarDate(range.start).toString(),
-      to: fromCalendarDate(range.end).toString(),
-    });
-
-    if (ranged.kind === "rejected") {
-      setTyped(range);
-
-      return;
-    }
-
-    setTyped(null);
-    onChange(ranged);
-  };
+  // Holds the first day picked in the calendar until the second pick completes the range.
+  const [start, setStart] = useState<Temporal.PlainDate | null>(null);
+  const custom = !("last" in nights);
+  // A preset's dates can reach outside the imported nights, and the row shows them without the line.
+  const outside =
+    custom &&
+    imported !== null &&
+    (Temporal.PlainDate.compare(dates.from, imported.first) < 0 ||
+      Temporal.PlainDate.compare(dates.to, imported.last) > 0);
 
   const choose = (next: Nights): void => {
     const ranged = setNights(draft, next);
@@ -101,63 +80,100 @@ export function NightsRow({
     }
   };
 
+  const pick = (day: Temporal.PlainDate): void => {
+    if (start === null) {
+      setStart(day);
+
+      return;
+    }
+
+    const [from, to] = Temporal.PlainDate.compare(start, day) <= 0 ? [start, day] : [day, start];
+
+    setStart(null);
+    setCalendarOpen(false);
+
+    // A range equal to the shown dates leaves a preset selected.
+    if (!from.equals(dates.from) || !to.equals(dates.to)) {
+      choose({ from: from.toString(), to: to.toString() });
+    }
+  };
+
   return (
     <BuilderRow label="Nights">
       {(labelId) => (
         <>
-          <ToggleButtonGroup
+          <ToggleGroup
             aria-labelledby={labelId}
-            onSelectionChange={(keys) => {
-              const last = PRESETS.find((one) => keys.has(one));
+            onValueChange={(values: string[]) => {
+              const last = PRESETS.find((one) => values.includes(String(one)));
 
               if (last !== undefined) {
-                setTyped(null);
                 choose({ last });
-              } else if (keys.has(CUSTOM)) {
+              } else if (values.includes(CUSTOM)) {
                 choose(toFixedRange(dates, imported));
               }
 
               // Pressing the selected preset reports an empty selection, so the range stays.
             }}
-            selectedKeys={[custom ? CUSTOM : nights.last]}
-            selectionMode="single"
+            spacing={0}
+            value={[custom ? CUSTOM : String(nights.last)]}
+            variant="outline"
           >
             {PRESETS.map((count) => (
-              <ToggleButton aria-label={`Last ${String(count)} nights`} id={count} key={count}>
+              <ToggleGroupItem
+                aria-label={`Last ${String(count)} nights`}
+                key={count}
+                value={String(count)}
+              >
                 {count}
-              </ToggleButton>
+              </ToggleGroupItem>
             ))}
-            <ToggleButton id={CUSTOM}>Custom</ToggleButton>
-          </ToggleButtonGroup>
-          <DateRangePicker
-            aria-label="Dates"
-            errorMessage={({ validationDetails, validationErrors }) =>
-              imported !== null &&
-              (validationDetails.rangeUnderflow || validationDetails.rangeOverflow)
-                ? `The imported nights are ${formatDatesLabel({ from: imported.first, to: imported.last })}.`
-                : validationErrors.join(" ")
-            }
-            onBlur={() => {
-              save(typed);
+            <ToggleGroupItem value={CUSTOM}>Custom</ToggleGroupItem>
+          </ToggleGroup>
+          <Popover
+            onOpenChange={(open) => {
+              setCalendarOpen(open);
+              setStart(null);
             }}
-            // The calendar reports a picked range while it is open, and then it closes.
-            onChange={calendarOpen ? save : setTyped}
-            onOpenChange={setCalendarOpen}
-            // Aria validation shows the error for a link's dates, which the reader never typed.
-            validationBehavior="aria"
-            value={typed ?? shown}
-            {...(imported === null
-              ? {}
-              : {
-                  minValue: toCalendarDate(imported.first),
-                  maxValue: toCalendarDate(imported.last),
-                })}
-            // A preset's dates can reach outside the imported nights, and the picker shows them
-            // without an error.
-            {...(custom ? {} : { isInvalid: false })}
-          />
+            open={calendarOpen}
+          >
+            <PopoverTrigger
+              render={
+                <Button aria-label={`Dates: ${label}`} className="font-normal" variant="outline" />
+              }
+            >
+              <CalendarIcon />
+              {label}
+            </PopoverTrigger>
+            <PopoverContent align="start" aria-label="Dates" className="w-auto p-0">
+              <Calendar
+                defaultMonth={toDate(dates.to)}
+                disabled={
+                  imported === null
+                    ? []
+                    : [{ before: toDate(imported.first) }, { after: toDate(imported.last) }]
+                }
+                mode="range"
+                // The row keeps the picked days itself, so it reads only the clicked day.
+                onSelect={(_, day) => {
+                  pick(fromDate(day));
+                }}
+                selected={
+                  start === null
+                    ? { from: toDate(dates.from), to: toDate(dates.to) }
+                    : { from: toDate(start), to: undefined }
+                }
+              />
+            </PopoverContent>
+          </Popover>
+          {outside ? (
+            <p className={NOTICE}>
+              The imported nights are{" "}
+              {formatDatesLabel({ from: imported.first, to: imported.last })}.
+            </p>
+          ) : null}
           {resetStep === null ? null : (
-            <p className={styles.notice}>
+            <p className={NOTICE}>
               Step changed to Auto because a {STEP_LABELS[resetStep]} step covers at most{" "}
               {formatNightCount(MAX_NIGHTS[resetStep])}.
             </p>

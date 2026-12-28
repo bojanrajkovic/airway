@@ -64,7 +64,7 @@ test("the short link from run_query opens the explorer with the rows that the ag
 
   await page.goto(shortLink);
 
-  const results = page.getByRole("grid", { name: "Results" });
+  const results = page.getByRole("table", { name: "Results" });
   await expect(results.getByRole("rowheader")).toHaveText([
     ...rows.map(([type]) => typeLabel(type)),
     "All groups",
@@ -75,7 +75,7 @@ test("the short link from run_query opens the explorer with the rows that the ag
       results
         .getByRole("row")
         .filter({ has: page.getByRole("rowheader", { name: typeLabel(type), exact: true }) })
-        .getByRole("gridcell"),
+        .getByRole("cell"),
     ).toHaveText(String(count));
   }
 });
@@ -124,7 +124,7 @@ test("the link from save_finding opens the finding with the rows that run_query 
   await expect(finding.getByText(`${AGENT} · added`)).toBeVisible();
   // The finding shows the stored rows, so the snapshot lists each type as the agent received it,
   // such as "central_apnea".
-  const snapshot = finding.getByRole("grid", { name: "Snapshot" });
+  const snapshot = finding.getByRole("table", { name: "Snapshot" });
   await expect(snapshot.getByRole("rowheader")).toHaveText(rows.map(([type]) => String(type)));
-  await expect(snapshot.getByRole("gridcell")).toHaveText(rows.map(([, count]) => String(count)));
+  await expect(snapshot.getByRole("cell")).toHaveText(rows.map(([, count]) => String(count)));
 });

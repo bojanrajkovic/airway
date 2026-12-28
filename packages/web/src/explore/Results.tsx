@@ -3,7 +3,7 @@ import type { QuerySpec } from "@airway/contract/query/spec";
 import { useId, useState } from "react";
 import type { Marker } from "../charts/markers.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
-import { ResultTable, type ResultRow } from "../ui/ResultTable.tsx";
+import { ResultTable, type ResultRow } from "../components/ResultTable.tsx";
 import { ChartPanel } from "./ChartPanel.tsx";
 import { buildChartSeries } from "./chartSeries.ts";
 import { getLineColor } from "./colors.ts";
@@ -15,7 +15,7 @@ import {
   STEP_LABELS,
   formatTruncatedMessage,
 } from "./labels.ts";
-import { ResultsSection } from "../ui/ResultsSection.tsx";
+import { ResultsSection } from "../components/ResultsSection.tsx";
 import { Swatch } from "./Swatch.tsx";
 
 /**

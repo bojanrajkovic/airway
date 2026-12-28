@@ -1,7 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useNavigate, useRouteContext } from "@tanstack/react-router";
 import { History } from "./History.tsx";
-import styles from "./History.module.css";
 import { formatErrorText, buildHistoryOptions } from "./queries.ts";
 
 /**
@@ -15,11 +14,11 @@ export function HistoryPanel(): React.JSX.Element {
 
   if (history.data === undefined) {
     return history.isError ? (
-      <p className={styles.intro} role="alert">
+      <p className="text-xs text-muted-foreground" role="alert">
         Couldn’t load the history: {formatErrorText(history.error)}
       </p>
     ) : (
-      <p aria-busy="true" aria-live="polite" className={styles.intro}>
+      <p aria-busy="true" aria-live="polite" className="text-xs text-muted-foreground">
         Loading history…
       </p>
     );
@@ -42,7 +41,7 @@ export function HistoryPanel(): React.JSX.Element {
         }}
       />
       {history.isFetchNextPageError ? (
-        <p className={styles.intro} role="alert">
+        <p className="text-xs text-muted-foreground" role="alert">
           Couldn’t load older runs: {formatErrorText(history.error)}
         </p>
       ) : null}

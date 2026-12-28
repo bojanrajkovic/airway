@@ -1,8 +1,8 @@
 import type { Note } from "@airway/contract/api/procedures";
 import { useMutation } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { getHttpStatus } from "../api/errors.ts";
 import type { Api } from "../api/trpc.ts";
-import { toastQueue } from "../ui/aria/Toast.tsx";
 import { createNotesQueries } from "./queries.ts";
 
 /**
@@ -40,10 +40,7 @@ const TOAST_MS = 8000;
 
 /** Shows an error toast with the failed action and the server's message. */
 function toastError(action: string, error: { message: string }): void {
-  toastQueue.add(
-    { title: `Couldn't ${action} the note. ${error.message}`, action: null },
-    { timeout: TOAST_MS },
-  );
+  toast.error(`Couldn't ${action} the note. ${error.message}`, { duration: TOAST_MS });
 }
 
 /**
@@ -100,18 +97,15 @@ export function useDeleteNote(api: Api, { onDeleted, onUndo }: DeleteCallbacks) 
         // shows the toast.
         await onDeleted().catch(() => undefined);
         api.queryClient.setQueryData(createNotesQueries(api.trpc).note(note.id).queryKey, note);
-        toastQueue.add(
-          {
-            title: "Note deleted",
-            action: {
-              label: "Undo",
-              onAction: () => {
-                onUndo(note);
-              },
+        toast("Note deleted", {
+          duration: TOAST_MS,
+          action: {
+            label: "Undo",
+            onClick: () => {
+              onUndo(note);
             },
           },
-          { timeout: TOAST_MS },
-        );
+        });
       },
       onError: (error) => {
         toastError("delete", error);
@@ -152,10 +146,7 @@ export function useNoteHistory(api: Api, id: number) {
       api.queryClient.setQueryData(createNotesQueries(api.trpc).note(id).queryKey, latest.note);
     },
     onError: (error) => {
-      toastQueue.add(
-        { title: `Couldn't load the note's history. ${error.message}`, action: null },
-        { timeout: TOAST_MS },
-      );
+      toast.error(`Couldn't load the note's history. ${error.message}`, { duration: TOAST_MS });
     },
   });
 }

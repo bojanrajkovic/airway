@@ -1,11 +1,9 @@
 import { LIMITS, type QuerySpec } from "@airway/contract/query/spec";
 import { Fragment, useEffect, useEffectEvent } from "react";
+import { Button } from "@/components/ui/button";
 import { useHomeZone } from "../lib/homeZone.tsx";
-import { Button } from "../ui/aria/Button.tsx";
-import { Tag, TagGroup } from "../ui/aria/TagGroup.tsx";
 import { BuilderRow } from "./BuilderRow.tsx";
 import { FilterEditor } from "./FilterEditor.tsx";
-import styles from "./FilterRow.module.css";
 import { formatFilterLabel } from "./labels.ts";
 import { useClausePopover } from "./useClausePopover.tsx";
 import {
@@ -36,52 +34,48 @@ type FilterRowProps = {
  * Renders the builder's Filters row, which reads as a sentence, such as
  * `type = Hypopnea and (duration ≥ 10 s or hour_of_night < 4)`.
  *
- * - Each filter is a chip. A click or Enter opens its editor. Delete, Backspace, or the chip's ×
- *   button removes it.
+ * - Each filter is a chip. A click or Enter opens its editor. Delete, Backspace, or the chip's
+ *   remove button removes it.
  * - Each word between two filters is a button that changes `and` to `or`, or `or` to `and`
  *   (`flipWord`). The button is disabled when the change would nest groups too deep.
  * - The + button before a closing bracket adds a filter inside the brackets. The add button at the
  *   end of the row adds a filter outside all the brackets.
  * - The popover's Move earlier and Move later buttons move a filter past its neighbor, into a group,
  *   or out of its group.
- * - Tab moves through the chips, their × buttons, and the other buttons in reading order. Each chip
- *   has its own `TagGroup`, so Tab also reaches the word buttons.
+ * - Tab moves through the chips, their remove buttons, and the other buttons in reading order.
  */
 export function FilterRow({ draft, runRequests, onChange }: FilterRowProps): React.JSX.Element {
   const zone = useHomeZone();
   const places = layOutFilters(draft.where);
   const chips = places.map(({ filter }) => formatFilterLabel(draft, filter, zone));
-  const full = chips.length >= LIMITS.filters;
-  const { setChip, openChip, openNew, close, remove, addButton, popover } =
-    useClausePopover<ConditionPath>({
-      noun: "filter",
-      chips,
-      max: LIMITS.filters,
-      canAdd: true,
-      newTarget: [toOuterGroup(draft.where).members.length],
-      findPosition: (path) => {
-        const position = places.findIndex((one) => one.path.join() === path.join());
+  const { renderChip, renderAdd, close, addButton, popover } = useClausePopover<ConditionPath>({
+    noun: "filter",
+    chips,
+    max: LIMITS.filters,
+    canAdd: true,
+    newTarget: [toOuterGroup(draft.where).members.length],
+    findPosition: (path) => {
+      const position = places.findIndex((one) => one.path.join() === path.join());
 
-        return position === -1 ? undefined : position;
-      },
-      findMove: (path, step) => {
-        const moved = moveFilter(draft, path, step);
+      return position === -1 ? undefined : position;
+    },
+    findMove: (path, step) => {
+      const moved = moveFilter(draft, path, step);
 
-        return moved === undefined
-          ? undefined
-          : {
-              target: moved.path,
-              position: moved.position,
-              apply: () => {
-                onChange(moved.spec);
-              },
-            };
-      },
-      onRemove: (path) => {
-        onChange(removeMember(draft, path));
-      },
-      renderEditor: (path) => <FilterEditor onChange={onChange} path={path} spec={draft} />,
-    });
+      return moved === undefined
+        ? undefined
+        : {
+            target: moved.path,
+            apply: () => {
+              onChange(moved.spec);
+            },
+          };
+    },
+    onRemove: (path) => {
+      onChange(removeMember(draft, path));
+    },
+    renderEditor: (path) => <FilterEditor onChange={onChange} path={path} spec={draft} />,
+  });
 
   const closePopover = useEffectEvent(close);
 
@@ -97,20 +91,21 @@ export function FilterRow({ draft, runRequests, onChange }: FilterRowProps): Rea
     const flipped = flipWord(draft, join);
 
     return (
-      <span className={styles.word}>
-        <Button
-          aria-label={`${join.word}, change to ${join.word === "and" ? "or" : "and"}`}
-          isDisabled={flipped.kind === "rejected"}
-          onPress={() => {
-            if (flipped.kind === "parsed") {
-              onChange(flipped.spec);
-            }
-          }}
-          variant="quiet"
-        >
-          {join.word}
-        </Button>
-      </span>
+      // A dotted underline shows that the word is a button.
+      <Button
+        aria-label={`${join.word}, change to ${join.word === "and" ? "or" : "and"}`}
+        className="px-1 font-bold underline decoration-dotted underline-offset-4 disabled:no-underline"
+        disabled={flipped.kind === "rejected"}
+        onClick={() => {
+          if (flipped.kind === "parsed") {
+            onChange(flipped.spec);
+          }
+        }}
+        size="sm"
+        variant="ghost"
+      >
+        {join.word}
+      </Button>
     );
   };
 
@@ -119,59 +114,36 @@ export function FilterRow({ draft, runRequests, onChange }: FilterRowProps): Rea
       {(labelId) => (
         <>
           {places.length === 0 ? null : (
-            <div className={styles.sentence}>
+            <fieldset
+              aria-labelledby={labelId}
+              className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-2"
+            >
               {places.map(({ path, join, opens, closes }, position) => (
                 // Keys are positions, so after a move the chip at the new position already exists and
                 // the popover can move under it.
                 // oxlint-disable-next-line react/no-array-index-key -- a filter has no identity besides its place in the query
                 <Fragment key={position}>
                   {join === null ? null : renderWord(join)}
-                  <span className={styles.place}>
+                  {/* A bracket stays on the same line as the filter beside it. */}
+                  <span className="flex items-center gap-1">
                     {opens === 0 ? null : (
-                      <span className={styles.bracket}>{"(".repeat(opens)}</span>
+                      <span className="text-base leading-none">{"(".repeat(opens)}</span>
                     )}
-                    <TagGroup
-                      aria-labelledby={labelId}
-                      onRemove={() => {
-                        remove?.(path);
-                      }}
-                    >
-                      <Tag
-                        id="filter"
-                        onAction={() => {
-                          openChip(path, position);
-                        }}
-                        ref={(element) => {
-                          setChip(position, element);
-                        }}
-                        textValue={chips[position] ?? ""}
-                      >
-                        {chips[position]}
-                      </Tag>
-                    </TagGroup>
+                    {renderChip(path, position)}
                     {closes.map((group) => (
                       <Fragment key={group.join()}>
-                        <span className={styles.inside}>
-                          <Button
-                            aria-label="Add filter inside these brackets"
-                            isDisabled={full}
-                            onPress={({ target }) => {
-                              const { members } = toOuterGroup(findMember(draft.where, group));
-
-                              openNew([...group, members.length], target);
-                            }}
-                            variant="quiet"
-                          >
-                            +
-                          </Button>
-                        </span>
-                        <span className={styles.bracket}>)</span>
+                        {renderAdd(
+                          group.join(),
+                          [...group, toOuterGroup(findMember(draft.where, group)).members.length],
+                          "Add filter inside these brackets",
+                        )}
+                        <span className="text-base leading-none">)</span>
                       </Fragment>
                     ))}
                   </span>
                 </Fragment>
               ))}
-            </div>
+            </fieldset>
           )}
           {addButton}
           {popover}

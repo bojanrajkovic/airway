@@ -12,7 +12,7 @@ export const ExploreRoute = createLazyRoute("/explore")({
 
     return query.kind === "unreadable" ? (
       <>
-        <h1>Explore</h1>
+        <h1 className="pb-4 text-xl font-semibold tracking-tight">Explore</h1>
         <UnreadableQuery issues={query.issues} raw={query.raw} />
       </>
     ) : (

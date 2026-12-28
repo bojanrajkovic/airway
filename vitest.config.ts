@@ -80,6 +80,7 @@ export default defineConfig({
           name: "browser",
           include: ["tests/**/*.browser.test.{ts,tsx}"],
           browser: browser(),
+          setupFiles: ["tests/support/fonts.setup.ts"],
         },
       },
       // Renders each story in packages/web/stories/ as a test and saves its screenshots.
@@ -100,7 +101,7 @@ export default defineConfig({
           // localhost.
           api: { allowWrite: true },
           browser: browser(),
-          setupFiles: ["stories/support/screenshots.setup.ts"],
+          setupFiles: ["tests/support/fonts.setup.ts", "stories/support/screenshots.setup.ts"],
         },
       },
     ],

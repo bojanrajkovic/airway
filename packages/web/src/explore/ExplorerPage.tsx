@@ -7,10 +7,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useState } from "react";
 import { useHomeZone } from "../lib/homeZone.tsx";
-import { EmptyState } from "../ui/EmptyState.tsx";
+import { EmptyState } from "../components/EmptyState.tsx";
 import { Builder } from "./Builder.tsx";
 import { createQuery } from "./draft.ts";
-import styles from "./ExplorerPage.module.css";
 import { ExplorerLayout } from "./ExplorerLayout.tsx";
 import { HistoryPanel } from "./HistoryPanel.tsx";
 import { LinkMenu } from "./LinkMenu.tsx";
@@ -147,7 +146,9 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
             calculation and the results table appear here.
           </EmptyState>
         ) : (
-          <div className={edited ? styles.edited : undefined}>
+          // The results of the query that ran fade while the draft differs from it. They stay
+          // clickable.
+          <div className={edited ? "opacity-50" : undefined}>
             <RunResults
               onSelect={(next) => {
                 setSelection(next);

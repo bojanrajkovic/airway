@@ -1,12 +1,8 @@
 import type { BadExploreQuery } from "@airway/contract/query/link";
-import { createLink } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useId } from "react";
-import { Button } from "../ui/aria/Button.tsx";
-import { LinkButton } from "../ui/LinkButton.tsx";
-import { useCopyLink } from "../ui/useCopyLink.ts";
-import styles from "./UnreadableQuery.module.css";
-
-const RouterLink = createLink(LinkButton);
+import { Button, buttonVariants } from "@/components/ui/button";
+import { useCopyLink } from "../components/useCopyLink.ts";
 
 /**
  * Renders the panel for a link whose query airway can't read. The panel lists each issue, shows
@@ -23,40 +19,44 @@ export function UnreadableQuery({
   });
 
   return (
-    <section aria-labelledby={titleId} className={styles.panel} role="alert">
-      <h2 className={styles.title} id={titleId}>
+    <section
+      aria-labelledby={titleId}
+      className="flex max-w-3xl flex-col gap-2 border-t pt-4"
+      role="alert"
+    >
+      <h2 className="font-medium text-destructive" id={titleId}>
         Couldn’t read this link
       </h2>
-      <p className={styles.message}>
-        The query in this link has problems, so airway didn’t run it.
-      </p>
-      <div className={styles.problems}>
-        <h3 className={styles.label}>Problems</h3>
-        <ul className={styles.issues}>
+      <p>The query in this link has problems, so airway didn’t run it.</p>
+      <div className="flex flex-col gap-1">
+        <h3 className="text-xs text-muted-foreground">Problems</h3>
+        <ul className="divide-y border-y">
           {issues.map(({ path, message }) => (
-            <li className={styles.issue} key={`${path}:${message}`}>
-              {path === "" ? null : <code>{path}</code>} {message}
+            <li className="py-2" key={`${path}:${message}`}>
+              {path === "" ? null : <code className="font-mono">{path}</code>} {message}
             </li>
           ))}
         </ul>
       </div>
-      <figure className={styles.written}>
-        <figcaption className={styles.label}>Query text</figcaption>
-        <pre className={styles.raw}>{raw}</pre>
+      <figure className="flex flex-col gap-1">
+        <figcaption className="text-xs text-muted-foreground">Query text</figcaption>
+        <pre className="rounded-lg bg-muted p-3 font-mono text-xs break-all whitespace-pre-wrap">
+          {raw}
+        </pre>
       </figure>
-      <div className={styles.actions}>
-        <RouterLink to="/explore" variant="primary">
+      <div className="flex flex-wrap items-center gap-2 pt-2">
+        <Link className={buttonVariants()} to="/explore">
           Start a new query
-        </RouterLink>
+        </Link>
         <Button
-          onPress={() => {
+          onClick={() => {
             copy(raw);
           }}
-          variant="secondary"
+          variant="outline"
         >
           Copy query text
         </Button>
-        {message === null ? null : <span className={styles.copied}>{message}</span>}
+        {message === null ? null : <span className="text-xs text-muted-foreground">{message}</span>}
       </div>
     </section>
   );

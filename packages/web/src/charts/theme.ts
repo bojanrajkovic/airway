@@ -3,13 +3,16 @@ import { useSyncExternalStore } from "react";
 
 const SERIES_COUNT = 10;
 const HEATMAP_STEPS = 5;
-// The mockups draw grid lines with 1 px dashes and 3 px gaps.
+// Grid lines have 1 px dashes and 3 px gaps.
 const DOTTED = [1, 3];
+const AXIS_FONT_SIZE = 10;
+const TOOLTIP_FONT_SIZE = 12;
+const LINE_WIDTH = 1.4;
 
-/** Resolves to an event type that has its own color token. */
+/** Resolves to an event type that has its own color in tokens.css. */
 export type EventColor = "obstructive" | "central" | "hypopnea" | "unclassified";
 
-/** Maps each event type that has its own color token to the color's name. */
+/** Maps each event type that has its own color in tokens.css to the color's name. */
 export const EVENT_COLORS: Partial<Record<string, EventColor>> = {
   [EventType.ObstructiveApnea]: "obstructive",
   [EventType.CentralApnea]: "central",
@@ -21,17 +24,23 @@ export const EVENT_COLORS: Partial<Record<string, EventColor>> = {
 export type HeatmapRamp = "all" | EventColor;
 
 /**
- * Resolves to the chart colors and sizes from tokens.css. `echarts` is the theme that `Chart`
- * passes to ECharts. `series` lists the ten series colors, from `--color-series-1` to
- * `--color-series-10`. `events` and `heatmap` are the colors that a chart sets on its own series
- * and visual map. Each heatmap ramp lists the colors for 0, 1, 2, 3, and 4 or more events per
- * hour. `marker` contains the colors of a marker's line and shape. `text` is `--color-text`,
- * `page` is `--color-page`, and `selected` is `--color-row-selected`.
+ * Resolves to the chart colors. Text, grid, and surface colors come from shadcn's theme in
+ * base.css, and the others from tokens.css.
+ *
+ * - `echarts` is the theme that `EChart` passes to ECharts.
+ * - `text` is `--foreground`, and `selected` is `--muted`.
+ * - `background` and `card` are the two surfaces that a chart can sit on. A chart fills a hollow
+ *   shape with its surface's color.
+ * - `series` lists the ten series colors, from `--color-series-1` to `--color-series-10`.
+ * - `events` and `heatmap` are the colors that a chart sets on its own series and visual map.
+ *   Each heatmap ramp lists the colors for 0, 1, 2, 3, and 4 or more events per hour.
+ * - `marker` contains the colors of a marker's line and shape.
  */
 export type ChartTheme = {
   echarts: Record<string, unknown>;
   text: string;
-  page: string;
+  background: string;
+  card: string;
   selected: string;
   series: string[];
   events: Record<EventColor, string>;
@@ -39,19 +48,38 @@ export type ChartTheme = {
   marker: { line: string; glyph: string };
 };
 
+let pixel: CanvasRenderingContext2D | null = null;
+
 /**
- * Reads each chart token from the page's computed style and builds a `ChartTheme` from the values.
+ * Converts a CSS color to `rgba()` by painting it on a canvas. shadcn's theme writes colors as
+ * `oklch()`, which ECharts can't parse when it computes a hover color.
  */
+function toRgba(color: string): string {
+  pixel ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+
+  if (pixel === null) {
+    return color;
+  }
+
+  pixel.clearRect(0, 0, 1, 1);
+  pixel.fillStyle = color;
+  pixel.fillRect(0, 0, 1, 1);
+
+  const [red = 0, green = 0, blue = 0, alpha = 255] = pixel.getImageData(0, 0, 1, 1).data;
+
+  return `rgba(${String(red)},${String(green)},${String(blue)},${String(alpha / 255)})`;
+}
+
+/** Reads each chart color from the page's computed style and builds a `ChartTheme`. */
 function readTheme(): ChartTheme {
   const style = getComputedStyle(document.documentElement);
   const readToken = (name: string): string => style.getPropertyValue(`--${name}`).trim();
-  const readPixels = (name: string): number => Number.parseFloat(readToken(name));
+  const readColor = (name: string): string => toRgba(readToken(name));
 
-  const text = readToken("color-text");
-  const muted = readToken("color-text-muted");
-  const page = readToken("color-page");
+  const text = readColor("foreground");
+  const muted = readColor("muted-foreground");
+  const border = readColor("border");
   const fontFamily = readToken("font-sans");
-  const fontSize = readPixels("font-size-axis");
   const series = Array.from({ length: SERIES_COUNT }, (_, index) =>
     readToken(`color-series-${String(index + 1)}`),
   );
@@ -69,9 +97,9 @@ function readTheme(): ChartTheme {
   const axis = {
     axisLine: { show: false },
     axisTick: { show: false },
-    axisLabel: { color: muted, fontSize, fontFamily },
-    nameTextStyle: { color: muted, fontSize, fontFamily },
-    splitLine: { lineStyle: { color: readToken("color-grid"), width: 1, type: DOTTED } },
+    axisLabel: { color: muted, fontSize: AXIS_FONT_SIZE, fontFamily },
+    nameTextStyle: { color: muted, fontSize: AXIS_FONT_SIZE, fontFamily },
+    splitLine: { lineStyle: { color: border, width: 1, type: DOTTED } },
   };
 
   return {
@@ -79,28 +107,37 @@ function readTheme(): ChartTheme {
       color: series,
       backgroundColor: "transparent",
       animation: false,
-      textStyle: { color: text, fontFamily, fontSize },
+      textStyle: { color: text, fontFamily, fontSize: AXIS_FONT_SIZE },
       grid: { left: 0, right: 0, top: 8, bottom: 0 },
-      line: { lineStyle: { width: readPixels("chart-line-width") }, showSymbol: false },
+      line: { lineStyle: { width: LINE_WIDTH }, showSymbol: false },
       categoryAxis: axis,
       valueAxis: axis,
       timeAxis: axis,
       visualMap: { inRange: { color: heatmap.all } },
+      // The tooltip looks like shadcn's Popover. It stays inside the chart's box, because a Card
+      // clips what overflows it.
       tooltip: {
-        backgroundColor: page,
-        borderColor: text,
-        borderWidth: readPixels("rule-width"),
-        borderRadius: readPixels("radius"),
-        padding: [readPixels("space-4"), readPixels("space-8")],
-        shadowBlur: 0,
-        shadowColor: "transparent",
-        textStyle: { color: text, fontFamily, fontSize: readPixels("font-size-caption") },
+        confine: true,
+        backgroundColor: readColor("popover"),
+        borderColor: border,
+        borderWidth: 1,
+        borderRadius: 8,
+        padding: [6, 10],
+        shadowBlur: 6,
+        shadowOffsetY: 4,
+        shadowColor: "rgb(0 0 0 / 0.1)",
+        textStyle: {
+          color: readColor("popover-foreground"),
+          fontFamily,
+          fontSize: TOOLTIP_FONT_SIZE,
+        },
         axisPointer: { lineStyle: { color: muted, width: 1, type: "solid" } },
       },
     },
     text,
-    page,
-    selected: readToken("color-row-selected"),
+    background: readColor("background"),
+    card: readColor("card"),
+    selected: readColor("muted"),
     series,
     events: {
       obstructive: readToken("color-event-obstructive"),
@@ -114,16 +151,32 @@ function readTheme(): ChartTheme {
 }
 
 const DARK = "(prefers-color-scheme: dark)";
-// Holds the theme for the scheme it was read in. A scheme change while no chart is mounted leaves
-// it stale, so `getSnapshot` compares the scheme before using it.
-let cached: { dark: boolean; theme: ChartTheme } | null = null;
+// Holds the theme for the color scheme that it was read in, and for whether the chart font had
+// loaded. Either can change while no chart is mounted, so `getSnapshot` compares both before using
+// it.
+let cached: { key: string; theme: ChartTheme } | null = null;
+// True once the chart font has loaded. It stays true after that.
+let fontLoaded = false;
 
-/** Returns the theme for the current color scheme, and reads the tokens when the scheme changed. */
+/** Returns true when the browser can draw text in the page's `--font-sans` without a fallback. */
+function checkFontLoaded(): boolean {
+  const family = getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim();
+
+  return family === "" || document.fonts.check(`${String(AXIS_FONT_SIZE)}px ${family}`);
+}
+
+/**
+ * Returns the theme for the current color scheme. Builds a new theme when the scheme changed, and
+ * once more when the chart font finishes loading. A canvas doesn't redraw its text when a web font
+ * loads, and a new theme makes each chart draw again.
+ */
 function getSnapshot(): ChartTheme {
-  const { matches } = matchMedia(DARK);
+  fontLoaded ||= checkFontLoaded();
 
-  if (cached?.dark !== matches) {
-    cached = { dark: matches, theme: readTheme() };
+  const key = `${String(matchMedia(DARK).matches)} ${String(fontLoaded)}`;
+
+  if (cached?.key !== key) {
+    cached = { key, theme: readTheme() };
   }
 
   return cached.theme;
@@ -133,15 +186,17 @@ function subscribe(onChange: () => void): () => void {
   const query = matchMedia(DARK);
 
   query.addEventListener("change", onChange);
+  document.fonts.addEventListener("loadingdone", onChange);
 
   return () => {
     query.removeEventListener("change", onChange);
+    document.fonts.removeEventListener("loadingdone", onChange);
   };
 }
 
 /**
  * Returns the chart theme for the current color scheme and re-renders the caller when the scheme
- * changes.
+ * changes or a font finishes loading.
  */
 export function useChartTheme(): ChartTheme {
   return useSyncExternalStore(subscribe, getSnapshot);

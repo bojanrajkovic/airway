@@ -1,11 +1,10 @@
 import type { AppStatus } from "@airway/contract/api/status";
-import { createLink } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
+import { cn } from "cn";
+import { buttonVariants } from "@/components/ui/button";
+import { Toaster } from "@/components/ui/sonner";
+import { TAB_LINK } from "../components/tabLink.ts";
 import { HomeZoneProvider } from "../lib/homeZone.tsx";
-import { Link } from "../ui/aria/Link.tsx";
-import { AppToastRegion } from "../ui/aria/Toast.tsx";
-import styles from "./AppShell.module.css";
-
-const NavLink = createLink(Link);
 
 /**
  * Resolves to the page to render in `<main>` and the status that the header and the page use.
@@ -23,43 +22,50 @@ type AppShellProps = {
  * header shows the app name and the links. The link to the current page has
  * `aria-current="page"`. A skip link appears when it has keyboard focus and moves focus to
  * `<main>`. `AppShell` wraps the page in `HomeZoneProvider`, so the page can read the home time
- * zone with `useHomeZone`. The zone is null when `status` is null. `AppShell` renders the toast
- * region after `<main>`, so every page can show a toast.
+ * zone with `useHomeZone`. The zone is null when `status` is null. `AppShell` renders the toasts
+ * after `<main>`, so every page can show a toast.
  */
 export function AppShell({ status, children }: AppShellProps): React.JSX.Element {
   return (
-    <div className={styles.shell}>
-      <a className={styles.skipLink} href="#content">
+    <div className="relative px-4 pb-6 text-sm sm:px-6">
+      <a
+        className={cn(
+          buttonVariants({ variant: "outline" }),
+          "absolute top-1 left-4 z-10 not-focus:sr-only sm:left-6",
+        )}
+        href="#content"
+      >
         Skip to content
       </a>
-      <header className={styles.header}>
-        <div className={styles.identity}>
-          <span className={styles.appName}>airway</span>
+      <header className="flex h-12 items-center justify-between gap-2 border-b">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span className="text-base font-semibold tracking-tight">airway</span>
           {status === null ? null : (
-            <span className={styles.device}>
+            <span className="truncate text-xs text-muted-foreground">
               {status.deviceModel === null
                 ? status.displayName
                 : `${status.displayName} · ${status.deviceModel}`}
             </span>
           )}
         </div>
-        <nav aria-label="Main" className={styles.nav}>
-          <NavLink className={styles.navLink} to="/trends">
+        <nav aria-label="Main" className="flex shrink-0 gap-1">
+          <Link className={TAB_LINK} to="/trends">
             Trends
-          </NavLink>
-          <NavLink className={styles.navLink} to="/explore">
+          </Link>
+          <Link className={TAB_LINK} to="/explore">
             Explore
-          </NavLink>
-          <NavLink className={styles.navLink} to="/notes">
+          </Link>
+          <Link className={TAB_LINK} to="/notes">
             Notes
-          </NavLink>
+          </Link>
         </nav>
       </header>
-      {/* tabIndex lets the skip link move focus here. */}
-      <main className={styles.main} id="content" tabIndex={-1}>
+      {/* tabIndex lets the skip link move focus here. The skip link focuses <main> only to move
+          the reading position, so <main> hides the focus ring. */}
+      <main className="pt-4 outline-none" id="content" tabIndex={-1}>
         <HomeZoneProvider value={status?.timeZone ?? null}>{children}</HomeZoneProvider>
       </main>
-      <AppToastRegion />
+      <Toaster />
     </div>
   );
 }

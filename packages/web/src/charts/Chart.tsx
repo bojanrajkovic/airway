@@ -135,7 +135,7 @@ function buildSelectedSeries(
               symbol: "circle",
               symbolSize: SELECTED_SIZE,
               label: { show: false },
-              itemStyle: { color: theme.page, borderColor: color, borderWidth: 2 },
+              itemStyle: { color: theme.card, borderColor: color, borderWidth: 2 },
               data: [{ name: "selected", coord: [pick.x, value] }],
             },
           },
@@ -205,9 +205,9 @@ type ChartProps = {
 };
 
 /**
- * Draws a chart with ECharts, in the colors and sizes from tokens.css. When the second series is a
- * line, it's dashed, so readers can tell the two series apart without color. The chart redraws
- * when the color scheme changes. A click in the plot picks the bucket under the pointer and the
+ * Draws a chart with ECharts, in the chart theme's colors. Put the chart in a `Card`, because a
+ * hollow shape takes the card's color. When the second series is a line, it's dashed, so readers
+ * can tell the two series apart without color. The chart redraws when the color scheme changes. A click in the plot picks the bucket under the pointer and the
  * series nearest to it with `pickPoint`.
  */
 export function Chart({

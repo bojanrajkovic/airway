@@ -1,14 +1,27 @@
 import type { WaveformEvent } from "@airway/contract/api/waveform";
-import clsx from "clsx";
+import { cn } from "cn";
 import { useId } from "react";
-import { EVENT_COLORS } from "../charts/theme.ts";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { EVENT_COLORS, type EventColor } from "../charts/theme.ts";
 import { formatMeasure, formatSeconds } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { formatValueLabel } from "../lib/valueLabels.ts";
-import { Cell, Column, Row, Table, TableBody, TableHeader } from "../ui/aria/Table.tsx";
 import { eventsIn, listEventNotes } from "./events.ts";
-import styles from "./EventsInView.module.css";
 import type { TimeRange } from "./extent.ts";
+
+const SWATCHES: Record<EventColor, string> = {
+  obstructive: "bg-event-obstructive",
+  central: "bg-event-central",
+  hypopnea: "bg-event-hypopnea",
+  unclassified: "bg-event-unclassified",
+};
 
 /** Resolves to the night's events and the stretch that the table lists events for. */
 export type EventsInViewProps = { events: readonly WaveformEvent[]; range: TimeRange };
@@ -19,7 +32,8 @@ export type EventsInViewProps = { events: readonly WaveformEvent[]; range: TimeR
  *
  * - the event's `ts` in the home zone, with seconds. `ts` is the event's start, or the end of an
  *   event without a duration.
- * - a square in the event type's color and the type's name, followed by the notes from
+ * - a square in the event type's color, or in the text color for a type without its own color,
+ *   and the type's name, followed by the notes from
  *   `listEventNotes`, such as "hose disconnected"
  * - the event's duration in seconds, or an en dash for an event without a duration
  *
@@ -31,38 +45,52 @@ export function EventsInView({ events, range }: EventsInViewProps): React.JSX.El
   const rows = eventsIn(events, range).map((event, id) => ({ ...event, id }));
 
   return (
-    <section aria-labelledby={titleId} className={styles.events}>
-      <h2 className={styles.title} id={titleId}>
+    // The width limit keeps the three columns close together on a wide page.
+    <section aria-labelledby={titleId} className="mt-3 flex max-w-xl flex-col gap-1 border-t pt-2">
+      <h2 className="font-medium" id={titleId}>
         Events in view
       </h2>
       {rows.length === 0 ? (
-        <p className={styles.none}>No events in view.</p>
+        <p className="text-muted-foreground">No events in view.</p>
       ) : (
         <Table aria-labelledby={titleId}>
           <TableHeader>
-            <Column isRowHeader>Time</Column>
-            <Column>Event</Column>
-            <Column>
-              <span className={styles.lengthHead}>Length</span>
-            </Column>
+            <TableRow>
+              <TableHead>Time</TableHead>
+              <TableHead>Event</TableHead>
+              <TableHead className="text-right">Length</TableHead>
+            </TableRow>
           </TableHeader>
-          <TableBody items={rows}>
-            {({ id, ts, type, duration, ...event }) => (
-              <Row id={id}>
-                <Cell className={clsx("react-aria-Cell", styles.time)}>
-                  {formatSeconds(ts, zone, false)}
-                </Cell>
-                <Cell>
-                  <span className={styles.event}>
-                    <span className={styles.swatch} data-color={EVENT_COLORS[type]} />
-                    {[formatValueLabel(type), ...listEventNotes(event)].join(" · ")}
-                  </span>
-                </Cell>
-                <Cell className={clsx("react-aria-Cell", styles.length)}>
-                  {formatMeasure(duration?.total("seconds") ?? null, { unit: "s", decimals: 0 })}
-                </Cell>
-              </Row>
-            )}
+          <TableBody>
+            {rows.map(({ id, ts, type, duration, ...event }) => {
+              const color = EVENT_COLORS[type];
+
+              return (
+                <TableRow key={id}>
+                  {/* The time names its row, so it's a row header with a body cell's look. */}
+                  <th
+                    className="p-2 text-left align-middle font-normal whitespace-nowrap tabular-nums"
+                    scope="row"
+                  >
+                    {formatSeconds(ts, zone, false)}
+                  </th>
+                  <TableCell>
+                    <span className="inline-flex items-center gap-2">
+                      <span
+                        className={cn(
+                          "size-2 flex-none",
+                          color === undefined ? "bg-foreground" : SWATCHES[color],
+                        )}
+                      />
+                      {[formatValueLabel(type), ...listEventNotes(event)].join(" · ")}
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatMeasure(duration?.total("seconds") ?? null, { unit: "s", decimals: 0 })}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       )}

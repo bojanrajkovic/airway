@@ -1,7 +1,6 @@
 import { listFilters } from "@airway/contract/query/condition";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { useState } from "react";
-import { I18nProvider } from "react-aria-components";
 import { expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -18,26 +17,15 @@ const spec = (dataset: string, filters: unknown[] = []): QuerySpec =>
     ...(filters.length === 0 ? {} : { where: { and: filters } }),
   });
 
-/**
- * Renders the editor for the first filter, keeps the draft in React state, and prints its filters.
- * The editor's fields use `locale`.
- */
-function Harness({
-  start,
-  locale = "en-US",
-}: {
-  start: QuerySpec;
-  locale?: string;
-}): React.JSX.Element {
+/** Renders the editor for the first filter, keeps the draft in React state, and prints its filters. */
+function Harness({ start }: { start: QuerySpec }): React.JSX.Element {
   const [draft, setDraft] = useState(start);
 
   return (
-    <I18nProvider locale={locale}>
-      <HomeZoneProvider value="America/New_York">
-        <FilterEditor path={[0]} onChange={setDraft} spec={draft} />
-        <output>{JSON.stringify(listFilters(draft.where))}</output>
-      </HomeZoneProvider>
-    </I18nProvider>
+    <HomeZoneProvider value="America/New_York">
+      <FilterEditor path={[0]} onChange={setDraft} spec={draft} />
+      <output>{JSON.stringify(listFilters(draft.where))}</output>
+    </HomeZoneProvider>
   );
 }
 
@@ -49,7 +37,7 @@ async function chooseColumn(screen: Screen, name: string): Promise<void> {
 }
 
 async function chooseOperator(screen: Screen, label: string): Promise<void> {
-  await screen.getByRole("button", { name: /Operator$/v }).click();
+  await screen.getByRole("combobox", { name: "Operator" }).click();
   await screen.getByRole("option", { name: label, exact: true }).click();
 }
 
@@ -70,9 +58,11 @@ it("selects = for a chosen column and puts a fixed value's registry spelling in 
   const screen = await render(<Harness start={spec("events")} />);
 
   await chooseColumn(screen, "type");
-  await expect.element(screen.getByRole("button", { name: "= Operator" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("combobox", { name: "Operator" }))
+    .toMatchTextContent(/^=/v);
 
-  await screen.getByRole("button", { name: /Value$/v }).click();
+  await screen.getByRole("combobox", { name: "Value", exact: true }).click();
   await screen.getByRole("option", { name: "Obstructive apnea" }).click();
 
   await expect
@@ -90,7 +80,7 @@ it("keeps the value as a list of one when the operator changes to in, and adds a
     .element(screen.getByRole("status"))
     .toHaveTextContent('[{"column":"type","op":"in","value":["hypopnea"]}]');
 
-  await screen.getByRole("button", { name: /Values$/v }).click();
+  await screen.getByRole("combobox", { name: "Values" }).click();
   await screen.getByRole("option", { name: "Central apnea" }).click();
 
   await expect
@@ -132,7 +122,9 @@ it("clears the value and leaves the draft as it was when another column is chose
 
   await chooseColumn(screen, "type");
 
-  await expect.element(screen.getByRole("button", { name: "Choose a value Value" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("combobox", { name: "Value", exact: true }))
+    .toMatchTextContent("Choose a value");
   await expect
     .element(screen.getByRole("status"))
     .toHaveTextContent('[{"column":"duration","op":">=","value":10}]');
@@ -146,7 +138,6 @@ it("sets a new yes/no filter to true, and the switch changes it to false", async
     .element(screen.getByRole("status"))
     .toHaveTextContent('[{"column":"outside_mask_on","op":"=","value":true}]');
 
-  // The switch's input is under its track, so the test clicks the label.
   await screen.getByText("True").click();
 
   await expect.element(screen.getByRole("switch", { name: "False" })).toBeVisible();
@@ -155,57 +146,38 @@ it("sets a new yes/no filter to true, and the switch changes it to false", async
     .toHaveTextContent('[{"column":"outside_mask_on","op":"=","value":false}]');
 });
 
-it("puts a typed date in the draft", async () => {
-  const screen = await render(<Harness start={spec("nights")} />);
+it("puts a date picked in the calendar in the draft", async () => {
+  const screen = await render(
+    <Harness start={spec("nights", [{ column: "night", op: "<=", value: "2026-12-01" }])} />,
+  );
 
-  await chooseColumn(screen, "night");
-  await chooseOperator(screen, "≤");
-  await screen.getByRole("spinbutton", { name: /^month/v }).click();
-  await userEvent.keyboard("12012026");
+  await screen.getByRole("button", { name: "Value" }).click();
+  await screen.getByRole("button", { name: /Dec 2, 2026/v }).click();
 
   await expect
     .element(screen.getByRole("status"))
-    .toHaveTextContent('[{"column":"night","op":"<=","value":"2026-12-01"}]');
+    .toHaveTextContent('[{"column":"night","op":"<=","value":"2026-12-02"}]');
 });
 
-it.each([
-  { locale: "en-US", first: /^month/v, keys: "12022026020000a" },
-  { locale: "en-GB", first: /^day/v, keys: "02122026020000" },
-])(
-  "in $locale, puts a typed time in the draft with the home zone's offset",
-  async ({ locale, first, keys }) => {
-    const screen = await render(<Harness locale={locale} start={spec("events")} />);
+it("puts a typed time in the draft with the home zone's offset", async () => {
+  const screen = await render(<Harness start={spec("events")} />);
 
-    await chooseColumn(screen, "ts");
-    await chooseOperator(screen, "<");
-    await screen.getByRole("spinbutton", { name: first }).click();
-    await userEvent.keyboard(keys);
+  await chooseColumn(screen, "ts");
+  await chooseOperator(screen, "<");
+  await screen.getByLabelText("Value").fill("2026-12-02T02:00:00");
 
-    await expect
-      .element(screen.getByRole("status"))
-      .toHaveTextContent('[{"column":"ts","op":"<","value":"2026-12-02T02:00:00-05:00"}]');
-  },
-);
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent('[{"column":"ts","op":"<","value":"2026-12-02T02:00:00-05:00"}]');
+});
 
-it.each([
-  { locale: "en-US", clock: "PM", zone: "EST" },
-  { locale: "en-GB", clock: "14", zone: "GMT-5" },
-])(
-  "shows a link's time in the home zone, formatted for $locale",
-  async ({ locale, clock, zone }) => {
-    const screen = await render(
-      <Harness
-        locale={locale}
-        start={spec("events", [{ column: "ts", op: "<", value: "2026-12-02T19:30:15Z" }])}
-      />,
-    );
+it("shows a link's time in the home zone", async () => {
+  const screen = await render(
+    <Harness start={spec("events", [{ column: "ts", op: "<", value: "2026-12-02T19:30:15Z" }])} />,
+  );
 
-    await expect.element(screen.getByText(clock, { exact: true })).toBeVisible();
-    await expect.element(screen.getByText("30", { exact: true })).toBeVisible();
-    await expect.element(screen.getByText("15", { exact: true })).toBeVisible();
-    await expect.element(screen.getByText(zone, { exact: true })).toBeVisible();
-  },
-);
+  await expect.element(screen.getByLabelText("Value")).toHaveValue("2026-12-02T14:30:15");
+});
 
 it("adds a whole number to a list on Enter and when focus leaves the field, and ignores a repeat", async () => {
   const screen = await render(<Harness start={spec("events")} />);
@@ -223,14 +195,12 @@ it("adds a whole number to a list on Enter and when focus leaves the field, and 
     .toHaveTextContent('[{"column":"hour_of_night","op":"in","value":[2,3]}]');
 });
 
-it("removes a number from a list when Backspace is pressed on its chip", async () => {
+it("removes a number from a list when its chip's remove button is pressed", async () => {
   const screen = await render(
     <Harness start={spec("events", [{ column: "hour_of_night", op: "in", value: [2, 3, 4] }])} />,
   );
 
-  // A click at the chip's center lands on its × button, so the test clicks the chip's left edge.
-  await screen.getByRole("row", { name: "3" }).click({ position: { x: 4, y: 4 } });
-  await userEvent.keyboard("{Backspace}");
+  await screen.getByRole("button", { name: "Remove 3" }).click();
 
   await expect
     .element(screen.getByRole("status"))

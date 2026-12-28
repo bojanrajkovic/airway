@@ -1,18 +1,18 @@
 import type { Note } from "@airway/contract/api/procedures";
 import { formatAuthorLabel } from "@airway/contract/author";
-import { valuesOf } from "@airway/contract/enum";
+import { isOneOf, valuesOf } from "@airway/contract/enum";
 import { NoteCategory } from "@airway/contract/notes/values";
-import { createLink, Link } from "@tanstack/react-router";
-import { EmptyState } from "../ui/EmptyState.tsx";
-import { LinkButton } from "../ui/LinkButton.tsx";
-import { ToggleButton } from "../ui/aria/ToggleButton.tsx";
-import { ToggleButtonGroup } from "../ui/aria/ToggleButtonGroup.tsx";
+import { Link } from "@tanstack/react-router";
+import { cn } from "cn";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { EmptyState } from "../components/EmptyState.tsx";
 import { formatNoteDate } from "./formatNoteDate.ts";
 import { NoteBody } from "./NoteBody.tsx";
-import styles from "./NotesView.module.css";
 
 const ALL = "all";
-const AddLink = createLink(LinkButton);
+const TITLE = "text-xl font-semibold tracking-tight";
 
 /** Resolves to the note fields that a row in the notes list shows. */
 type ListedNote = Pick<
@@ -58,14 +58,20 @@ export function NotesView({
 }: NotesViewProps): React.JSX.Element {
   const list =
     notes.length > 0 ? (
-      <ul className={styles.rows}>
+      <ul className="mt-1 border-t">
         {notes.map((note) => (
           <li key={note.id}>
-            <Link className={styles.row} to="/notes/$id" params={{ id: String(note.id) }} search>
-              <span className={styles.meta}>
-                <span className={styles.date}>{formatNoteDate(note)}</span>
-                <span className={styles.tag}>{note.category}</span>
-                <span className={styles.author}>
+            {/* At 1024 px and up, the open note's background extends past the text on both sides. */}
+            <Link
+              className="flex flex-col gap-1 border-b py-2 hover:bg-muted/50 aria-[current=page]:bg-muted lg:-mx-2 lg:px-2"
+              to="/notes/$id"
+              params={{ id: String(note.id) }}
+              search
+            >
+              <span className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-sm font-medium">{formatNoteDate(note)}</span>
+                <Badge variant="outline">{note.category}</Badge>
+                <span className="grow text-end text-muted-foreground">
                   {formatAuthorLabel({
                     email: note.authorEmail,
                     name: note.authorName,
@@ -79,25 +85,27 @@ export function NotesView({
         ))}
       </ul>
     ) : category === undefined ? null : (
-      <p className={styles.none}>No {category} notes.</p>
+      <p className="mt-1 border-t py-3 text-muted-foreground">No {category} notes.</p>
     );
 
   return (
-    <div className={detail === null ? styles.page : `${styles.page} ${styles.detailOpen}`}>
-      <div className={styles.list}>
-        <div className={styles.head}>
+    <div className="flex flex-col lg:flex-row lg:items-start">
+      {/* Below 1024 px, an open note or form takes the whole width. */}
+      <div
+        className={cn(
+          "flex-col lg:flex lg:w-100 lg:shrink-0 lg:pr-4",
+          detail === null ? "flex" : "hidden",
+        )}
+      >
+        <div className="flex items-center justify-between gap-3 pb-4">
           {/* An open child page renders the page's only <h1>. */}
-          {detail === null ? (
-            <h1 className={styles.title}>Notes</h1>
-          ) : (
-            <h2 className={styles.title}>Notes</h2>
-          )}
-          <AddLink search to="/notes/new" variant="primary">
+          {detail === null ? <h1 className={TITLE}>Notes</h1> : <h2 className={TITLE}>Notes</h2>}
+          <Link className={buttonVariants()} search to="/notes/new">
             Add note
-          </AddLink>
+          </Link>
         </div>
         {list === null ? (
-          <div className={styles.empty}>
+          <div className="border-t">
             <EmptyState title="No notes yet">
               Notes record what happened on a night, such as a new mask or a cold. Add one here or
               from the waveform viewer.
@@ -105,30 +113,37 @@ export function NotesView({
           </div>
         ) : (
           <>
-            <ToggleButtonGroup
+            <ToggleGroup
               aria-label="Category"
-              selectionMode="single"
-              disallowEmptySelection
-              selectedKeys={[category ?? ALL]}
-              onSelectionChange={(keys) => {
-                onCategoryChange(valuesOf(NoteCategory).find((one) => keys.has(one)));
+              className="flex-wrap"
+              onValueChange={([picked]) => {
+                // A press on the pressed toggle empties the value, and the filter always has one
+                // category picked.
+                if (picked !== undefined) {
+                  onCategoryChange(isOneOf(valuesOf(NoteCategory), picked) ? picked : undefined);
+                }
               }}
+              size="sm"
+              value={[category ?? ALL]}
+              variant="outline"
             >
-              <ToggleButton id={ALL}>All</ToggleButton>
+              <ToggleGroupItem value={ALL}>All</ToggleGroupItem>
               {valuesOf(NoteCategory).map((one) => (
-                <ToggleButton key={one} id={one}>
+                <ToggleGroupItem key={one} value={one}>
                   {one}
-                </ToggleButton>
+                </ToggleGroupItem>
               ))}
-            </ToggleButtonGroup>
+            </ToggleGroup>
             {list}
           </>
         )}
       </div>
-      <div className={styles.detail}>
+      <div className="min-w-0 lg:flex-1 lg:self-stretch lg:border-l lg:pl-6">
         {detail ??
           (notes.length > 0 ? (
-            <p className={styles.hint}>Choose a note from the list, or add one.</p>
+            <p className="hidden text-muted-foreground lg:block">
+              Choose a note from the list, or add one.
+            </p>
           ) : null)}
       </div>
     </div>

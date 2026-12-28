@@ -1,13 +1,8 @@
-import { createLink } from "@tanstack/react-router";
-import { X } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { TAB_LINK } from "../components/tabLink.ts";
 import { useMediaQuery } from "../lib/useMediaQuery.ts";
-import { Button } from "../ui/aria/Button.tsx";
-import { Dialog, DialogTrigger } from "../ui/aria/Dialog.tsx";
-import { Link } from "../ui/aria/Link.tsx";
-import { Modal } from "../ui/aria/Modal.tsx";
-import styles from "./ExplorerLayout.module.css";
-
-const EditorLink = createLink(Link);
 
 /**
  * Resolves to the content of the explorer's areas: the query editor, the row of actions under it,
@@ -31,8 +26,8 @@ type ExplorerLayoutProps = {
  * Renders the explorer page: a title row with the Builder and SQL links, then the editor, the
  * actions, and the results. At 1024 px and wider, the side panel is a column on the right. Below
  * 1024 px, a button at the end of the action row opens the panel in a modal dialog. `panelLabel`
- * is the button's text and the accessible name of the dialog and the column. CSS places the dialog
- * as a drawer on the right, or as a sheet at the bottom below 640 px.
+ * is the button's text and the accessible name of the dialog and the column. The dialog is a
+ * drawer on the right, or a sheet at the bottom below 640 px.
  */
 export function ExplorerLayout({
   current,
@@ -44,64 +39,59 @@ export function ExplorerLayout({
   panelOpen,
   onPanelOpenChange,
 }: ExplorerLayoutProps): React.JSX.Element {
-  // CSS can't turn focus trapping on or off, so React picks between the modal and the docked column.
+  // CSS can't turn focus trapping on or off, so React picks between the dialog and the docked
+  // column.
   const docked = useMediaQuery("(width >= 1024px)");
+  const drawer = useMediaQuery("(width >= 640px)");
 
   return (
-    <div className={styles.layout}>
-      <div className={styles.page}>
-        <div className={styles.titleRow}>
-          <h1 className={styles.title}>Explore</h1>
-          <nav aria-label="Editor" className={styles.editors}>
+    <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-x-6">
+      <div className="flex min-w-0 flex-col">
+        <div className="flex items-center justify-between gap-2 pb-4">
+          <h1 className="text-xl font-semibold tracking-tight">Explore</h1>
+          <nav aria-label="Editor" className="flex gap-1">
             {/* The page sets the current link, because a short link's URL contains neither editor's
                 path. */}
-            <EditorLink
+            <Link
               // Ignores `?q=`, so the router doesn't also mark Builder on the SQL page.
               activeOptions={{ exact: true, includeSearch: false }}
               {...(current === "builder" && { "aria-current": "page" as const })}
-              className={styles.editor}
+              className={TAB_LINK}
               to="/explore"
             >
               Builder
-            </EditorLink>
-            <EditorLink
+            </Link>
+            <Link
               {...(current === "sql" && { "aria-current": "page" as const })}
-              className={styles.editor}
+              className={TAB_LINK}
               to="/explore/sql"
             >
               SQL
-            </EditorLink>
+            </Link>
           </nav>
         </div>
-        <div className={styles.editorArea}>{editor}</div>
-        <div className={styles.actions}>
+        <div className="border-t">{editor}</div>
+        <div className="flex flex-wrap items-center gap-2 border-t py-2">
           {actions}
           {docked ? null : (
-            <span className={styles.panelButton}>
-              <DialogTrigger isOpen={panelOpen} onOpenChange={onPanelOpenChange}>
-                <Button variant="secondary">{panelLabel}</Button>
-                <Modal className={styles.modal} isDismissable>
-                  <Dialog aria-label={panelLabel} className={styles.dialog}>
-                    {({ close }) => (
-                      <>
-                        <span className={styles.close}>
-                          <Button aria-label="Close panel" onPress={close} variant="quiet">
-                            <X aria-hidden />
-                          </Button>
-                        </span>
-                        {panel}
-                      </>
-                    )}
-                  </Dialog>
-                </Modal>
-              </DialogTrigger>
+            <span className="flex flex-1 justify-end">
+              <Sheet onOpenChange={onPanelOpenChange} open={panelOpen}>
+                <SheetTrigger render={<Button variant="outline" />}>{panelLabel}</SheetTrigger>
+                <SheetContent
+                  aria-label={panelLabel}
+                  className="overflow-auto p-4 data-[side=bottom]:h-[75dvh] sm:p-6"
+                  side={drawer ? "right" : "bottom"}
+                >
+                  {panel}
+                </SheetContent>
+              </Sheet>
             </span>
           )}
         </div>
-        <div className={styles.results}>{results}</div>
+        <div className="border-t pt-3">{results}</div>
       </div>
       {docked ? (
-        <aside aria-label={panelLabel} className={styles.panel}>
+        <aside aria-label={panelLabel} className="border-l pt-2 pl-4">
           {panel}
         </aside>
       ) : null}

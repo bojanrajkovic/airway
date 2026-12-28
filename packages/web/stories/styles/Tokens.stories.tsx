@@ -1,89 +1,71 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
+const MARKERS = ["line", "glyph"] as const;
 const EVENTS = ["obstructive", "central", "hypopnea", "unclassified"] as const;
 const RAMPS = ["all", ...EVENTS] as const;
 const STEPS = [0, 1, 2, 3, 4] as const;
 const SERIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
-const swatch = (token: string): React.CSSProperties => ({
-  display: "inline-block",
-  width: 28,
-  height: 16,
-  background: `var(${token})`,
-});
-const muted: React.CSSProperties = {
-  color: "var(--color-text-muted)",
-  fontSize: "var(--font-size-caption)",
-};
-const solidRule: React.CSSProperties = {
-  borderTop: "var(--rule-width) solid var(--color-rule)",
-  margin: "var(--space-12) 0",
-};
-const row: React.CSSProperties = {
-  display: "flex",
-  gap: "var(--space-8)",
-  padding: "var(--space-8) 0",
-  borderBottom: "var(--rule-width) dotted var(--color-rule-dotted)",
-};
-const ramp: React.CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  gap: "var(--space-4)",
-  alignItems: "center",
-  margin: "var(--space-4) 0",
-};
-const rampLabel: React.CSSProperties = { ...muted, width: 130 };
+/** Returns a swatch in the color of a variable from tokens.css. */
+const renderSwatch = (token: string): React.JSX.Element => (
+  <span className="inline-block h-4 w-7" key={token} style={{ background: `var(${token})` }} />
+);
 
-/** Renders text, rules, and every color token in the current color scheme. */
+/** Returns one row of swatches after a label. */
+const renderRow = (label: string, children: React.ReactNode): React.JSX.Element => (
+  <div className="flex flex-wrap items-center gap-1" key={label}>
+    <span className="w-36 text-xs text-muted-foreground">{label}</span>
+    {children}
+  </div>
+);
+
+/**
+ * Renders every color in tokens.css on the page and in a card, in the current color scheme. The
+ * other colors are shadcn's stock theme.
+ */
 function Tokens(): React.JSX.Element {
-  return (
-    <>
-      <h1>Tokens</h1>
-      <p>
-        Body text for Robin on the AirSense 10. <span style={muted}>Muted caption text.</span>
-      </p>
-      <p>
-        <a href="#tokens">Trends for this week</a>{" "}
-        <span style={{ color: "var(--color-text-destructive)" }}>Delete note</span>{" "}
-        <code>select ahi from nights</code>
-      </p>
-      <div style={solidRule} />
-      <div style={row}>
-        <span>Row one</span>
-        <span style={muted}>Dotted rule below</span>
-      </div>
-      <div style={{ ...row, background: "var(--color-row-selected)" }}>
-        <span>Selected row</span>
-        <span style={muted}>Dotted rule below</span>
-      </div>
-      <div style={row}>
-        <span>Row three</span>
-      </div>
-      <div style={solidRule} />
-      <div style={ramp}>
-        <span style={rampLabel}>Events</span>
-        {EVENTS.map((event) => (
-          <span key={event} style={{ ...ramp, textTransform: "capitalize" }}>
-            <span style={swatch(`--color-event-${event}`)} />
+  const rows = (
+    <div className="flex flex-col gap-2">
+      {renderRow(
+        "Markers",
+        MARKERS.map((part) => renderSwatch(`--color-marker-${part}`)),
+      )}
+      {renderRow(
+        "Events",
+        EVENTS.map((event) => (
+          <span className="flex items-center gap-1 capitalize" key={event}>
+            {renderSwatch(`--color-event-${event}`)}
             {event}
           </span>
-        ))}
-      </div>
-      {RAMPS.map((name) => (
-        <div key={name} style={ramp}>
-          <span style={rampLabel}>Heatmap {name}</span>
-          {STEPS.map((step) => (
-            <span key={step} style={swatch(`--heatmap-${name}-${String(step)}`)} />
-          ))}
-        </div>
-      ))}
-      <div style={ramp}>
-        <span style={rampLabel}>Series</span>
-        {SERIES.map((n) => (
-          <span key={n} style={swatch(`--color-series-${String(n)}`)} />
-        ))}
-      </div>
-    </>
+        )),
+      )}
+      {RAMPS.map((name) =>
+        renderRow(
+          `Heatmap ${name}`,
+          STEPS.map((step) => renderSwatch(`--heatmap-${name}-${String(step)}`)),
+        ),
+      )}
+      {renderRow(
+        "Series",
+        SERIES.map((n) => renderSwatch(`--color-series-${String(n)}`)),
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-xl font-semibold tracking-tight">Tokens</h1>
+      {rows}
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>In a card</h2>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>{rows}</CardContent>
+      </Card>
+    </div>
   );
 }
 

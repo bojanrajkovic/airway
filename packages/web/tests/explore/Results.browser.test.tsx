@@ -58,12 +58,11 @@ it("draws an uncharted group's line while its row has keyboard focus", async () 
   const screen = await renderResults();
 
   await expect.poll(async () => await lineCount(screen)).toBe(10);
-  // The first Tab focuses the chart, and the second focuses the table's first row. The twelfth row
-  // is eleven rows down, and the tenth is the last charted.
+  // The first Tab focuses the chart, and each Tab after it focuses the next row's button. The
+  // twelfth row is twelve more Tabs away, and the tenth is the last charted.
   await userEvent.tab();
-  await userEvent.tab();
-  await userEvent.keyboard("{ArrowDown>11/}");
+  await userEvent.keyboard("{Tab>12/}");
   await expect.poll(async () => await lineCount(screen)).toBe(11);
-  await userEvent.keyboard("{ArrowUp>2/}");
+  await userEvent.keyboard("{Shift>}{Tab>2/}{/Shift}");
   await expect.poll(async () => await lineCount(screen)).toBe(10);
 });

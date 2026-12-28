@@ -1,12 +1,12 @@
 import { buildWaveformLink, type WaveformOverview } from "@airway/contract/api/waveform";
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { formatNumber, formatTimeRange, formatNightLabel } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { useMediaQuery } from "../lib/useMediaQuery.ts";
-import { Button } from "../ui/aria/Button.tsx";
-import { CopyMessage } from "../ui/CopyMessage.tsx";
-import { EmptyState } from "../ui/EmptyState.tsx";
-import { useCopyLink } from "../ui/useCopyLink.ts";
+import { CopyMessage } from "../components/CopyMessage.tsx";
+import { EmptyState } from "../components/EmptyState.tsx";
+import { useCopyLink } from "../components/useCopyLink.ts";
 import { AddNoteLink } from "./AddNoteLink.tsx";
 import { EventNav } from "./EventNav.tsx";
 import { EventsInView } from "./EventsInView.tsx";
@@ -15,8 +15,9 @@ import { OverviewStrip } from "./OverviewStrip.tsx";
 import { getRangeBox } from "./selection.ts";
 import { formatSessionLabel } from "./sessions.ts";
 import { WaveformLanes, type WaveformLanesProps } from "./WaveformLanes.tsx";
-import styles from "./WaveformView.module.css";
 import { WindowPresets } from "./WindowPresets.tsx";
+
+const HINT = "grow shrink basis-60 text-xs text-muted-foreground";
 
 /**
  * Resolves to a night's overview, the props that `WaveformLanes` takes, and `settled`. `range` is
@@ -101,16 +102,20 @@ export function WaveformView({
 
   return (
     <>
-      <div className={styles.head}>
-        <div className={styles.heading}>
-          <h1>{formatNightLabel(night)}</h1>
-          <p className={styles.range}>{session === null ? times : `${session} · ${times}`}</p>
+      {/* The buttons stay beside the heading at every width, and the heading wraps inside its own
+          box. */}
+      <div className="flex items-start justify-between gap-4 pb-4">
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="text-xl font-semibold tracking-tight">{formatNightLabel(night)}</h1>
+          <p className="text-xs text-muted-foreground">
+            {session === null ? times : `${session} · ${times}`}
+          </p>
         </div>
-        <div className={styles.actions}>
+        <div className="flex shrink-0 items-center gap-2">
           <CopyMessage message={message}>
             <Button
-              variant="secondary"
-              onPress={() => {
+              variant="outline"
+              onClick={() => {
                 copy(`${window.location.origin}${buildWaveformLink({ night, ...range })}`);
               }}
             >
@@ -126,15 +131,16 @@ export function WaveformView({
         </EmptyState>
       ) : (
         <>
-          <section aria-label="Signals" className={styles.signals}>
-            <div className={styles.controls}>
+          <section aria-label="Signals" className="flex flex-col gap-2 border-t pt-2">
+            {/* The presets are at the row's left end, and the event buttons are at its right end.
+                The text about the selection fills the space between them. On a phone, the text is
+                too wide to fit beside the presets, so it wraps to its own line. */}
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b pb-2">
               <WindowPresets extent={extent} onMove={onMove} range={range} sessions={sessions} />
               {selection === null ? (
-                mouse && (
-                  <p className={styles.hint}>Drag across the signals to select a time range</p>
-                )
+                mouse && <p className={HINT}>Drag across the signals to select a time range</p>
               ) : (
-                <p className={styles.hint}>
+                <p className={HINT}>
                   Selected {formatTimeRange(selection.from, selection.to, zone)} ·{" "}
                   {formatNumber(selection.to.since(selection.from).total("seconds"), 0)} s · Esc
                   clears the selection
@@ -153,13 +159,13 @@ export function WaveformView({
               signals={signals}
             />
             {gaps.length > 0 && (
-              <p className={styles.gaps}>
+              <p className="text-xs text-muted-foreground">
                 No recording{" "}
                 {gaps.map(({ from, to }) => formatTimeRange(from, to, zone)).join(", ")}
               </p>
             )}
             {shown.length > 0 && (
-              <p className={styles.gaps}>
+              <p className="text-xs text-muted-foreground">
                 Hose disconnected{" "}
                 {shown.map(({ from, to }) => formatTimeRange(from, to, zone)).join(", ")}
               </p>
@@ -167,11 +173,12 @@ export function WaveformView({
           </section>
           <OverviewStrip extent={extent} onMove={onMove} overview={overview} range={range} />
           {/* The link is above the events table, so the number of events doesn't change its distance
-              from the signals. */}
+              from the signals. On a phone, the link is as wide as the page. On a tablet, the link
+              is as wide as its text, and the caption is beside it. */}
           {wide ? null : (
-            <div className={styles.addNote}>
+            <div className="flex flex-col gap-2 pt-4 sm:flex-row sm:items-center sm:gap-3">
               {addNote}
-              <p className={styles.caption}>
+              <p className="text-xs text-muted-foreground">
                 Opens a note for {formatTimeRange(noteRange.from, noteRange.to, zone)}
               </p>
             </div>

@@ -1,6 +1,7 @@
 import { SummaryStep } from "@airway/contract/api/summary";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor } from "storybook/test";
+import { Card, CardContent } from "@/components/ui/card";
 import { Chart } from "../../src/charts/Chart.tsx";
 import { echarts } from "../../src/charts/echarts.ts";
 import type { Marker } from "../../src/charts/markers.ts";
@@ -48,7 +49,11 @@ const meta = {
   decorators: [
     (Story) => (
       <HomeZoneProvider value="America/New_York">
-        <Story />
+        <Card>
+          <CardContent>
+            <Story />
+          </CardContent>
+        </Card>
       </HomeZoneProvider>
     ),
   ],
