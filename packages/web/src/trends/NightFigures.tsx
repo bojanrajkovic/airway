@@ -2,8 +2,9 @@ import {
   PREVIOUS_NIGHTS,
   SummaryStep,
   type MetricValues,
-  type NightSummary,
+  type RecordedNight,
 } from "@airway/contract/api/summary";
+import type { ColumnUnit } from "@airway/contract/registry/units";
 import { AdjustmentsPopover } from "./AdjustmentsPopover.tsx";
 import { FigureCard } from "./FigureCard.tsx";
 import {
@@ -15,10 +16,7 @@ import {
 } from "./series.ts";
 import { getNightsMetric } from "./tiles.ts";
 
-/** Resolves to the summary of a night with figures. */
-export type RecordedNight = Extract<NightSummary, { status: "recorded" }>;
-
-const getUnit = (name: string): ReturnType<typeof getNightsUnit> =>
+const getUnit = (name: string): ColumnUnit =>
   getNightsUnit(getNightsMetric(name), SummaryStep.Night);
 const getParts = (values: MetricValues, name: string): MeasureParts =>
   formatMeasureParts(values[name] ?? null, getUnit(name));

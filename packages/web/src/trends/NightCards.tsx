@@ -1,12 +1,12 @@
-import type { NightSummary } from "@airway/contract/api/summary";
+import type { EmptyNight, MissingNight, NightSummary } from "@airway/contract/api/summary";
 import { useId } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatInstant, formatNightLabel } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
-import { NightFigures, type RecordedNight } from "./NightFigures.tsx";
+import { NightFigures } from "./NightFigures.tsx";
 
 /** Returns the message for a night without figures. `zone` is the home time zone. */
-function getMessage(summary: Exclude<NightSummary, RecordedNight>, zone: string): string {
+function getMessage(summary: MissingNight | EmptyNight, zone: string): string {
   switch (summary.status) {
     case "pending": {
       return "Last night’s data hasn’t arrived yet.";
