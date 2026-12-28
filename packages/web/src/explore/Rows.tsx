@@ -2,13 +2,12 @@ import type { BucketRows } from "@airway/contract/api/procedures";
 import type { QueryResult } from "@airway/contract/api/query";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { useId, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { formatSeconds } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
-import { Button } from "../ui/aria/Button.tsx";
-import { ResultTable } from "../ui/ResultTable.tsx";
+import { ResultTable } from "../components/ResultTable.tsx";
 import { formatBreakdownLabel, formatBucketLabel, formatGroupLabel } from "./labels.ts";
 import { buildRowColumns, buildRowLink } from "./rows.ts";
-import styles from "./Rows.module.css";
 import type { Selection } from "./selection.ts";
 
 /** The panel lists this many rows until "Show all" is pressed. */
@@ -42,12 +41,15 @@ export function Rows({ spec, result, selection, rows }: RowsProps): React.JSX.El
   const shown = showAll ? rows.rows : rows.rows.slice(0, FIRST_ROWS);
 
   return (
-    <section aria-labelledby={`${id}-title`} className={styles.rows}>
+    <section
+      aria-labelledby={`${id}-title`}
+      className="flex min-w-0 flex-col items-start gap-3 *:max-w-full"
+    >
       <div>
-        <h2 className={styles.title} id={`${id}-title`}>
+        <h2 className="font-medium" id={`${id}-title`}>
           {formatBucketLabel(selection.bucket, result, zone)}
         </h2>
-        <p className={styles.summary}>
+        <p className="text-xs text-muted-foreground">
           {formatGroupLabel(selection.group, breakdowns, zone)} ·{" "}
           {rows.truncated
             ? `first ${String(count)} rows`
@@ -55,7 +57,7 @@ export function Rows({ spec, result, selection, rows }: RowsProps): React.JSX.El
         </p>
       </div>
       {count === 0 ? (
-        <p className={styles.summary}>No rows match this selection.</p>
+        <p className="text-xs text-muted-foreground">No rows match this selection.</p>
       ) : (
         <ResultTable
           aria-label="Rows"
@@ -87,16 +89,16 @@ export function Rows({ spec, result, selection, rows }: RowsProps): React.JSX.El
       )}
       {showAll || count <= FIRST_ROWS ? null : (
         <Button
-          onPress={() => {
+          onClick={() => {
             setShowAll(true);
           }}
-          variant="secondary"
+          variant="outline"
         >
           Show all {count} rows
         </Button>
       )}
       {rows.truncated ? (
-        <p className={styles.summary}>
+        <p className="text-xs text-muted-foreground">
           This selection has more than {count} rows. Narrow the filters or choose fewer nights to
           see the rest.
         </p>

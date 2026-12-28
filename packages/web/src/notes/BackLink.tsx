@@ -1,13 +1,18 @@
 import { Link } from "@tanstack/react-router";
-import styles from "./BackLink.module.css";
+import { cn } from "cn";
+import { buttonVariants } from "@/components/ui/button";
 
 /**
- * Renders the "← Notes" link, which opens the list with the current `?category=`. CSS shows the
- * link only below 1024 px, where the list is hidden while a child page is open.
+ * Renders the "← Notes" link, which opens the list with the current `?category=`. The link shows
+ * only below 1024 px, where the list is hidden while a child page is open.
  */
 export function BackLink(): React.JSX.Element {
   return (
-    <Link className={styles.back} to="/notes" search>
+    <Link
+      className={cn(buttonVariants({ variant: "link", size: "sm" }), "self-start px-0 lg:hidden")}
+      to="/notes"
+      search
+    >
       ← Notes
     </Link>
   );

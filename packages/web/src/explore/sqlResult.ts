@@ -1,7 +1,7 @@
 import type { SqlResult } from "@airway/contract/api/sql";
 import { getStoredUnitLabel, type ColumnUnit } from "@airway/contract/registry/units";
-import { toNumberOrNull } from "../ui/lineSeries.ts";
-import type { TableColumn } from "../ui/ResultTable.tsx";
+import { toNumberOrNull } from "../components/lineSeries.ts";
+import type { TableColumn } from "../components/ResultTable.tsx";
 
 const MAX_DECIMALS = 3;
 

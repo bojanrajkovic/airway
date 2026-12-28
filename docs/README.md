@@ -28,7 +28,7 @@ The docs have one page per area, and each page describes how that area works now
 
 ## The web app
 
-- [Web](web.md): routes, the API client, layout, time display, tokens, and components
+- [Web](web.md): routes, the API client, layout, time display, styling, and components
 - [Charts](charts.md): the shared chart component
 - [Trends](trends.md): the trends page and how nights combine
 - [Explorer](explorer.md): the explorer, its results, and its links

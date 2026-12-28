@@ -24,7 +24,7 @@ it("lists each event in the range with its time, type, and length", async () => 
   const screen = await renderEvents();
 
   await expect.element(screen.getByRole("heading", { name: "Events in view" })).toBeVisible();
-  await expect.element(screen.getByRole("grid", { name: "Events in view" })).toBeVisible();
+  await expect.element(screen.getByRole("table", { name: "Events in view" })).toBeVisible();
   expect(rowTexts(screen)).toStrictEqual([
     ["3:13:10 AM EST", "Obstructive apnea", "14 s"],
     ["3:15:30 AM EST", "Hypopnea", "–"],
@@ -34,7 +34,7 @@ it("lists each event in the range with its time, type, and length", async () => 
 it("lists only the events that overlap the range", async () => {
   const screen = await renderEvents({ range: stretch("03:13:20", "03:14:00") });
 
-  await expect.element(screen.getByRole("grid")).toBeVisible();
+  await expect.element(screen.getByRole("table")).toBeVisible();
   expect(rowTexts(screen)).toStrictEqual([["3:13:10 AM EST", "Obstructive apnea", "14 s"]]);
 });
 
@@ -51,7 +51,7 @@ it('adds "mask off" and "hose disconnected" after the event\'s name', async () =
     ],
   });
 
-  await expect.element(screen.getByRole("grid")).toBeVisible();
+  await expect.element(screen.getByRole("table")).toBeVisible();
   expect(rowTexts(screen)).toStrictEqual([
     ["3:14:00 AM EST", "Central apnea · mask off · hose disconnected", "11 s"],
   ]);
@@ -61,5 +61,5 @@ it('shows "No events in view." when no event overlaps the range', async () => {
   const screen = await renderEvents({ range: stretch("03:20:00", "03:25:00") });
 
   await expect.element(screen.getByText("No events in view.")).toBeVisible();
-  await expect.element(screen.getByRole("grid")).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("table")).not.toBeInTheDocument();
 });

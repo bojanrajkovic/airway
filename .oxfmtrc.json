@@ -8,7 +8,11 @@
     "dist/",
     "docs/",
     "*.md",
-    "packages/web/src/ui/aria/",
-    "*.module.d.css.ts"
-  ]
+    "packages/web/src/components/ui/",
+    "packages/web/src/styles/typeset.css"
+  ],
+  "sortTailwindcss": {
+    "stylesheet": "packages/web/src/styles/base.css",
+    "functions": ["cn", "cva"]
+  }
 }

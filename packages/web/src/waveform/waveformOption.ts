@@ -157,7 +157,7 @@ function getExcludedShape(x: number, width: number): BandShape {
 }
 
 /** Resolves to the colors that the event band reads from the chart's theme. */
-type BandTheme = Pick<ChartTheme, "text" | "page" | "events">;
+type BandTheme = Pick<ChartTheme, "text" | "background" | "events">;
 
 /**
  * Returns the event band's series, which draws a rectangle for each event in `events`:
@@ -166,7 +166,7 @@ type BandTheme = Pick<ChartTheme, "text" | "page" | "events">;
  *   without a color. `getExcludedShape` returns the shape of an event that the adjusted AHI
  *   excludes.
  * - `getBandSpan` returns the rectangle's left edge and width.
- * - `fitBandLabel` returns the label inside the rectangle. The label is in `theme.page`, or in
+ * - `fitBandLabel` returns the label inside the rectangle. The label is in `theme.background`, or in
  *   `theme.text` inside an outline.
  *
  * The band is a series in the lanes' chart, so the tooltip's line crosses it and the reader can
@@ -203,7 +203,7 @@ function buildBandSeries(events: WaveformData["events"], theme: BandTheme): Cust
           type: "text",
           style: {
             text: fitBandLabel(type, width, (text) => echarts.format.getTextRect(text, font).width),
-            fill: outlined ? theme.text : theme.page,
+            fill: outlined ? theme.text : theme.background,
             font,
           },
         },

@@ -13,7 +13,7 @@ You need [mise](https://mise.jdx.dev) and a container runtime, [Podman](https://
 | `pnpm build` | Runs each package's `build`, which builds the web app into the server's `dist/public/` and bundles the server |
 | `pnpm check` | Runs `typecheck`, `lint`, `format:check`, and `test`, reporting every failure instead of stopping at the first |
 | `pnpm typecheck` | Runs `tsc` on the root project, then each package's own `typecheck` script |
-| `pnpm lint` | Runs Oxlint with type-aware rules, then stylelint on the web app's CSS ([Web](web.md#design-tokens)) |
+| `pnpm lint` | Runs Oxlint with type-aware rules |
 | `pnpm format` / `format:check` | `format` rewrites files with Oxfmt, and `format:check` only reports the files it would change |
 | `pnpm test` | The unit tests |
 | `pnpm test:db` | The database tests; start Postgres first |
@@ -66,7 +66,7 @@ airway's own rules include:
 
 Oxlint runs some rules through JavaScript plugins it marks as alpha. `tests/fixtures/lint/violations.ts` breaks a set of rules on purpose, including every rule that runs as an alpha plugin. `tests/lint.test.ts` lints that file and checks the exact count of violations per rule.
 
-Oxfmt formats TypeScript, JSON, and YAML at a width of 100. It skips Markdown.
+Oxfmt formats TypeScript, JSON, and YAML at a width of 100, and sorts the Tailwind classes in `className` and in calls to `cn` and `cva`. It skips Markdown.
 
 ## Pull requests
 

@@ -1,9 +1,10 @@
 import { SummaryStep, type LastNightSummary } from "@airway/contract/api/summary";
-import { useId, useRef } from "react";
+import { cn } from "cn";
+import { useId } from "react";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatInstant, formatNightLabel } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { AdjustmentsPopover } from "./AdjustmentsPopover.tsx";
-import styles from "./LastNightCard.module.css";
 import { formatMeasureParts, getNightsUnit } from "./series.ts";
 import { getNightsMetric } from "./tiles.ts";
 
@@ -36,17 +37,28 @@ function buildFigure(values: Record<string, number | null>, name: string): Figur
   };
 }
 
+const VALUE = "text-3xl leading-none font-semibold tracking-tight";
+const CAPTION = "text-xs text-muted-foreground";
+const CELL = "flex items-start gap-2 tabular-nums";
+
 /** Renders a figure's number and unit above its caption. */
 function renderFigure({ value, unit, empty }: Figure, caption: string): React.JSX.Element {
-  const classes = [styles.value, empty ? styles.empty : ""];
-
   return (
-    <span className={styles.figure}>
-      <span className={classes.join(" ")}>
+    <span className="flex flex-col gap-1">
+      {/* A unit that doesn't fit beside the number wraps under it. */}
+      <span
+        className={cn(
+          VALUE,
+          "flex flex-wrap items-baseline gap-x-1 lg:flex-nowrap lg:whitespace-nowrap",
+          empty && "text-muted-foreground",
+        )}
+      >
         {value}
-        {unit === "" ? null : <span className={styles.unit}> {unit}</span>}
+        {unit === "" ? null : (
+          <span className="text-sm font-normal tracking-normal text-muted-foreground"> {unit}</span>
+        )}
       </span>
-      <span className={styles.caption}>{caption}</span>
+      <span className={CAPTION}>{caption}</span>
     </span>
   );
 }
@@ -69,7 +81,6 @@ function renderFigure({ value, unit, empty }: Figure, caption: string): React.JS
 export function LastNightCard({ lastNight }: { lastNight: LastNightSummary }): React.JSX.Element {
   const zone = useHomeZone();
   const titleId = useId();
-  const ahiFigure = useRef<HTMLSpanElement>(null);
   const values: Record<string, number | null> =
     lastNight.status === "arrived"
       ? lastNight.values
@@ -84,81 +95,96 @@ export function LastNightCard({ lastNight }: { lastNight: LastNightSummary }): R
   const parts = [...AHI_PARTS, ...((values["uai"] ?? 0) > 0 ? [UNCLASSIFIED] : [])];
 
   return (
-    <section aria-labelledby={titleId} className={styles.card}>
-      <div className={styles.head}>
-        <h2 className={styles.title} id={titleId}>
-          Last night <span className={styles.night}>{formatNightLabel(lastNight.night)}</span>
-        </h2>
-        <span className={styles.status}>{STATUS_LABELS[lastNight.status]}</span>
-      </div>
-      {lastNight.status === "pending" ? (
-        <p className={styles.message}>
-          Last night’s data hasn’t arrived yet. After {formatInstant(lastNight.deadline, zone)} the
-          card shows it as missing.
-        </p>
-      ) : null}
-      {lastNight.status === "missing" ? (
-        <p className={styles.message}>
-          Last night’s data didn’t arrive by {formatInstant(lastNight.deadline, zone)}.
-        </p>
-      ) : null}
-      {lastNight.status === "unused" ? (
-        <p className={styles.message}>The machine recorded no use last night.</p>
-      ) : null}
-      <div className={styles.grid}>
-        <div className={`${styles.cell} ${styles.wide}`}>
-          {renderFigure(read("usage"), "Usage")}
-        </div>
-        <div className={`${styles.cell} ${styles.ahi}`}>
-          {adjustments.length === 0 ? (
-            renderFigure(ahi, "AHI")
-          ) : (
-            <span className={styles.figure} ref={ahiFigure}>
-              <span className={styles.split}>
-                <strong>{ahi.value}</strong>
-                <span className={styles.empty}>/</span>
-                <span className={adjusted.empty ? styles.empty : undefined}>{adjusted.value}</span>
-              </span>
-              <span className={`${styles.caption} ${styles.adjusted}`}>
-                AHI / adjusted
-                <AdjustmentsPopover
-                  adjusted={adjusted.empty ? null : adjusted.value}
-                  adjustments={adjustments}
-                  anchor={ahiFigure}
-                  machine={ahi.value}
-                  night={lastNight.night}
-                />
-              </span>
-            </span>
-          )}
-          <span className={styles.parts}>
-            {parts.map(([name, caption]) => {
-              const { value, empty } = read(name);
-
-              return (
-                <span className={styles.part} key={name}>
-                  <span className={empty ? styles.empty : undefined}>{value}</span>{" "}
-                  <span className={styles.caption}>{caption}</span>
+    <section aria-labelledby={titleId}>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2 id={titleId}>
+              Last night <span className="font-normal">{formatNightLabel(lastNight.night)}</span>
+            </h2>
+          </CardTitle>
+          <CardAction className="text-xs whitespace-nowrap text-muted-foreground">
+            {STATUS_LABELS[lastNight.status]}
+          </CardAction>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {lastNight.status === "pending" ? (
+            <p>
+              Last night’s data hasn’t arrived yet. After {formatInstant(lastNight.deadline, zone)}{" "}
+              the card shows it as missing.
+            </p>
+          ) : null}
+          {lastNight.status === "missing" ? (
+            <p>Last night’s data didn’t arrive by {formatInstant(lastNight.deadline, zone)}.</p>
+          ) : null}
+          {lastNight.status === "unused" ? <p>The machine recorded no use last night.</p> : null}
+          {/* From 1024 px, each column is as wide as its figure, plus an equal share of the
+              leftover width. */}
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-[repeat(6,auto)]">
+            <div className={cn(CELL, "col-span-2 sm:col-span-1")}>
+              {renderFigure(read("usage"), "Usage")}
+            </div>
+            {/* On a phone, the indexes wrap under the AHI when one line is too narrow for the AHI
+                and the indexes. */}
+            <div
+              className={cn(
+                CELL,
+                "col-span-2 flex-wrap gap-x-6 sm:col-span-3 sm:flex-nowrap lg:col-span-1",
+              )}
+            >
+              {adjustments.length === 0 ? (
+                renderFigure(ahi, "AHI")
+              ) : (
+                <span className="flex flex-col gap-1">
+                  <span
+                    className={cn(VALUE, "flex items-baseline gap-2 font-normal whitespace-nowrap")}
+                  >
+                    <strong className="font-semibold">{ahi.value}</strong>
+                    <span className="text-muted-foreground">/</span>
+                    <span className={adjusted.empty ? "text-muted-foreground" : undefined}>
+                      {adjusted.value}
+                    </span>
+                  </span>
+                  <span className={cn(CAPTION, "flex items-center gap-1")}>
+                    AHI / adjusted
+                    <AdjustmentsPopover
+                      adjusted={adjusted.empty ? null : adjusted.value}
+                      adjustments={adjustments}
+                      machine={ahi.value}
+                      night={lastNight.night}
+                    />
+                  </span>
                 </span>
-              );
-            })}
-          </span>
-        </div>
-        <div className={styles.rule} />
-        <div className={`${styles.cell} ${styles.joined}`}>
-          {renderFigure(read("leak_p95"), "Leak P95")}
-        </div>
-        <div className={`${styles.cell} ${styles.joined}`}>
-          {renderFigure(
-            read("mask_pressure_p95"),
-            `Pressure P95 · median ${read("mask_pressure_p50").value}`,
-          )}
-        </div>
-        <div className={styles.cell}>{renderFigure(read("sessions"), "Sessions")}</div>
-        <div className={styles.cell}>
-          {renderFigure(read("longest_stretch"), "Longest unbroken stretch")}
-        </div>
-      </div>
+              )}
+              {/* Shows the indexes in two columns. Two rows are about as tall as the AHI and its
+                  caption. */}
+              <span className="grid grid-cols-[repeat(2,auto)] gap-x-4 text-lg leading-6">
+                {parts.map(([name, caption]) => {
+                  const { value, empty } = read(name);
+
+                  return (
+                    <span className="whitespace-nowrap" key={name}>
+                      <span className={empty ? "text-muted-foreground" : undefined}>{value}</span>{" "}
+                      <span className={CAPTION}>{caption}</span>
+                    </span>
+                  );
+                })}
+              </span>
+            </div>
+            <div className={CELL}>{renderFigure(read("leak_p95"), "Leak P95")}</div>
+            <div className={CELL}>
+              {renderFigure(
+                read("mask_pressure_p95"),
+                `Pressure P95 · median ${read("mask_pressure_p50").value}`,
+              )}
+            </div>
+            <div className={CELL}>{renderFigure(read("sessions"), "Sessions")}</div>
+            <div className={CELL}>
+              {renderFigure(read("longest_stretch"), "Longest unbroken stretch")}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
     </section>
   );
 }

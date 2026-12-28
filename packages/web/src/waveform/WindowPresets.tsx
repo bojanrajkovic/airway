@@ -1,5 +1,4 @@
-import { ToggleButton } from "../ui/aria/ToggleButton.tsx";
-import { ToggleButtonGroup } from "../ui/aria/ToggleButtonGroup.tsx";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { TimeRange } from "./extent.ts";
 import { getPresetWindow, findSelectedPreset, WindowPreset } from "./presetWindow.ts";
 
@@ -41,10 +40,10 @@ export function WindowPresets({
   const selected = findSelectedPreset(range, extent, sessions);
 
   return (
-    <ToggleButtonGroup
+    <ToggleGroup
       aria-label="Window length"
-      onSelectionChange={(keys) => {
-        const pressed = PRESETS.find((preset) => keys.has(preset));
+      onValueChange={(values: string[]) => {
+        const pressed = PRESETS.find((preset) => values.includes(preset));
 
         // When the reader presses the selected preset, the group reports an empty selection, and
         // the stretch stays as it is.
@@ -52,18 +51,19 @@ export function WindowPresets({
           onMove(getPresetWindow(pressed, range, extent, sessions));
         }
       }}
-      selectedKeys={selected === null ? [] : [selected]}
-      selectionMode="single"
+      spacing={0}
+      value={selected === null ? [] : [selected]}
+      variant="outline"
     >
       {PRESETS.map((preset) => (
-        <ToggleButton
-          id={preset}
-          isDisabled={preset === WindowPreset.Session && sessions.length === 0}
+        <ToggleGroupItem
+          disabled={preset === WindowPreset.Session && sessions.length === 0}
           key={preset}
+          value={preset}
         >
           {LABELS[preset]}
-        </ToggleButton>
+        </ToggleGroupItem>
       ))}
-    </ToggleButtonGroup>
+    </ToggleGroup>
   );
 }

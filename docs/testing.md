@@ -68,7 +68,9 @@ A browser test is a `*.browser.test.tsx` file in `packages/web/tests/`. It rende
 
 Chromium runs in the `Asia/Tokyo` time zone for both browser tests and stories. Tests set home zones other than Tokyo, so a test fails when code formats a time in the device's zone instead of the home zone.
 
-The web app formats dates, times, and numbers for the browser's locale. The tests expect US English text, so Chromium and the unit tests both use US English on every machine. A test for another locale mocks `navigator.language` itself or wraps a component in React Aria's `I18nProvider`.
+The web app formats dates, times, and numbers for the browser's locale. The tests expect US English text, so Chromium and the unit tests both use US English on every machine. A test for another locale mocks `navigator.language` itself.
+
+A chart redraws when its font finishes loading. Each browser test file and each story loads the page's fonts before its tests run, so no chart redraws in the middle of a test.
 
 `pnpm test:browser` also runs each story in the [component gallery](web.md#component-gallery) as a test. [Web](web.md#component-gallery) lists what fails a story.
 

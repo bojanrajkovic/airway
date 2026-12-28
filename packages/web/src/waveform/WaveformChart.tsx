@@ -9,7 +9,6 @@ import type { WaveformData } from "./model.ts";
 import { instantAt } from "./moveWindow.ts";
 import { toDragSelection, getRangeBox } from "./selection.ts";
 import { useWindowGestures } from "./useWindowGestures.ts";
-import styles from "./WaveformChart.module.css";
 import {
   buildLanesOption,
   buildSignalsOption,
@@ -109,7 +108,11 @@ export function WaveformChart({
   return (
     <div
       ref={gestures}
-      className={styles.chart}
+      // With `touch-pan-y`, the browser scrolls the page for a vertical touch drag and sends the
+      // other touches to `useWindowGestures`. A mouse drag across the lanes selects a time range,
+      // so `select-none` stops the drag from selecting the page's text. `isolate` keeps the boxes
+      // under the chart above the page's background.
+      className="relative isolate touch-pan-y select-none"
       // The browser releases the pointer capture when the mouse button goes up and when the browser
       // cancels the drag, so every drag ends here.
       onLostPointerCapture={() => {
@@ -132,8 +135,10 @@ export function WaveformChart({
         option={lanes}
       />
       {box !== null && (
+        // The box behind the selected time range. The chart's canvas is transparent, so the chart
+        // draws the traces over the box.
         <div
-          className={styles.selection}
+          className="absolute inset-y-0 -z-10 border-x border-ring bg-muted"
           style={{
             left: `${(box.left * 100).toString()}%`,
             width: `${(box.width * 100).toString()}%`,
@@ -143,9 +148,12 @@ export function WaveformChart({
       {disconnections.map((disconnection) => {
         const shade = getRangeBox(disconnection, range);
 
+        // Diagonal lines behind the lanes, in front of the selection's box. The borders are always
+        // visible, so a short disconnection shows as two pixels when the viewer shows the whole
+        // night.
         return shade === null ? null : (
           <div
-            className={styles.disconnection}
+            className="absolute inset-y-0 -z-10 box-border border-x border-marker-line bg-[repeating-linear-gradient(135deg,var(--border)_0_2px,transparent_2px_8px)]"
             key={disconnection.from.toString()}
             style={{
               // The box is at least 2 pixels wide, and it stays inside the chart.

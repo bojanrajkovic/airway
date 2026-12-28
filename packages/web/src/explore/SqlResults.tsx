@@ -2,10 +2,10 @@ import { WEB_ROW_LIMIT } from "@airway/contract/api/query";
 import type { SqlResult } from "@airway/contract/api/sql";
 import { useId } from "react";
 import { formatNumber } from "../lib/format.ts";
-import { ResultsSection } from "../ui/ResultsSection.tsx";
-import { ResultTable } from "../ui/ResultTable.tsx";
-import { buildTableChart } from "../ui/tableChart.ts";
-import { TableCharts } from "../ui/TableCharts.tsx";
+import { ResultsSection } from "../components/ResultsSection.tsx";
+import { ResultTable } from "../components/ResultTable.tsx";
+import { buildTableChart } from "../components/tableChart.ts";
+import { TableCharts } from "../components/TableCharts.tsx";
 import { buildSqlColumns } from "./sqlResult.ts";
 
 /** Resolves to a SQL statement's result and when the statement ran. */

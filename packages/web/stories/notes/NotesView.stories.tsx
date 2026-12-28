@@ -27,7 +27,7 @@ type Story = StoryObj<typeof meta>;
 /** Shows seven notes, one in each category, with no filter. */
 export const List: Story = {
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("radio", { name: "All" })).toBeChecked();
+    await expect(canvas.getByRole("button", { name: "All", pressed: true })).toBeVisible();
   },
 };
 

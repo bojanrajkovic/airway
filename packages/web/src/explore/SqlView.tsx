@@ -1,19 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
-import { useState } from "react";
-import { Button } from "../ui/aria/Button.tsx";
-import { TextArea } from "../ui/aria/TextField.tsx";
-import { EmptyState } from "../ui/EmptyState.tsx";
-import { useCopyLink } from "../ui/useCopyLink.ts";
-import { CopyMessage } from "../ui/CopyMessage.tsx";
-import pageStyles from "./ExplorerPage.module.css";
+import { useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
+import { EmptyState } from "../components/EmptyState.tsx";
+import { useCopyLink } from "../components/useCopyLink.ts";
+import { CopyMessage } from "../components/CopyMessage.tsx";
 import { ExplorerLayout } from "./ExplorerLayout.tsx";
 import { HistoryPanel } from "./HistoryPanel.tsx";
 import { buildSqlRunOptions } from "./queries.ts";
 import { RunActions } from "./RunActions.tsx";
 import { RunState } from "./RunState.tsx";
 import { SqlResults } from "./SqlResults.tsx";
-import styles from "./SqlView.module.css";
 import { useLinkRun } from "./useLinkRun.ts";
 
 /**
@@ -43,6 +42,7 @@ type SqlViewProps = { statement: string | null };
 export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
   const { api } = useRouteContext({ from: "__root__" });
   const { message, copy } = useCopyLink();
+  const editorId = useId();
   const [draft, setDraft] = useState(statement ?? "");
   const [panelOpen, setPanelOpen] = useState(false);
   const text = draft.trim();
@@ -89,13 +89,13 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
           />
           <CopyMessage message={message}>
             <Button
-              isDisabled={shortLink === null}
-              onPress={() => {
+              disabled={shortLink === null}
+              onClick={() => {
                 if (shortLink !== null) {
                   copy(shortLink);
                 }
               }}
-              variant="secondary"
+              variant="outline"
             >
               Copy short link
             </Button>
@@ -103,17 +103,16 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
         </>
       }
       editor={
-        <div className={styles.editor}>
-          <TextArea
+        <Field className="py-3">
+          <FieldLabel htmlFor={editorId}>SQL statement</FieldLabel>
+          <Textarea
+            aria-describedby={`${editorId}-description`}
             autoCorrect="off"
-            description="SQL returns values in stored units, such as leak in L/s. The builder shows leak in L/min."
-            // The text area is read-only during a run, because opening the run's short link
-            // replaces the draft.
-            isReadOnly={opening}
-            label="SQL statement"
-            onChange={(value) => {
+            className="min-h-40 resize-y font-mono"
+            id={editorId}
+            onChange={(event) => {
               next.clearError();
-              setDraft(value);
+              setDraft(event.target.value);
             }}
             onKeyDown={(event) => {
               if (event.key === "Enter" && event.shiftKey) {
@@ -121,15 +120,22 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
                 run();
               }
             }}
+            // The text area is read-only during a run, because opening the run's short link
+            // replaces the draft.
+            readOnly={opening}
             spellCheck="false"
             value={draft}
           />
-        </div>
+          <FieldDescription id={`${editorId}-description`}>
+            SQL returns values in stored units, such as leak in L/s. The builder shows leak in
+            L/min.
+          </FieldDescription>
+        </Field>
       }
       onPanelOpenChange={setPanelOpen}
       panel={
         <>
-          <h2 className={styles.panelTitle}>History</h2>
+          <h2 className="mb-2 font-medium">History</h2>
           <HistoryPanel />
         </>
       }
@@ -142,7 +148,8 @@ export function SqlView({ statement }: SqlViewProps): React.JSX.Element {
             table appear here.
           </EmptyState>
         ) : (
-          <div className={edited ? pageStyles.edited : undefined}>
+          // The result of the statement that ran fades while the draft differs from it.
+          <div className={edited ? "opacity-50" : undefined}>
             <RunState
               noun="statement"
               onRetry={() => {

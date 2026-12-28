@@ -19,7 +19,7 @@ test("a person follows the links from the AHI tile to an event's waveform and sa
   });
 
   await test.step("the person changes the query in the builder to a count of events by type", async () => {
-    await page.getByRole("button", { name: "nights Dataset" }).click();
+    await page.getByRole("combobox", { name: "Dataset" }).click();
     await page.getByRole("option", { name: "events" }).click();
     await page.getByRole("button", { name: "Add breakdown" }).click();
     await page.getByRole("combobox", { name: "Column" }).click();
@@ -29,7 +29,7 @@ test("a person follows the links from the AHI tile to an event's waveform and sa
     await expect(page.getByRole("rowheader", { name: "Obstructive apnea" })).toBeVisible();
   });
 
-  const row = page.getByRole("grid", { name: "Rows" }).getByRole("row").nth(1);
+  const row = page.getByRole("table", { name: "Rows" }).getByRole("row").nth(1);
 
   await test.step("a click on the chart lists the rows of the bucket under the pointer", async () => {
     const chart = page.getByRole("application", { name: /^COUNT events per night/v });
@@ -46,10 +46,10 @@ test("a person follows the links from the AHI tile to an event's waveform and sa
 
   // The row's cell after the night is the event's time, which reads like "3:49:37 AM CST". The
   // line under the panel's heading starts with the event's type, such as "Hypopnea · 3 rows".
-  const cell = await row.getByRole("gridcell").nth(0).innerText();
+  const cell = await row.getByRole("cell").nth(0).innerText();
   const summary = await page
     .getByRole("region")
-    .filter({ has: page.getByRole("grid", { name: "Rows" }) })
+    .filter({ has: page.getByRole("table", { name: "Rows" }) })
     .getByText(/ · (?:first )?\d+ rows?$/v)
     .innerText();
   const [type = ""] = summary.split(" · ");
@@ -65,7 +65,7 @@ test("a person follows the links from the AHI tile to an event's waveform and sa
       ).toBeVisible();
       await expect(
         page
-          .getByRole("grid", { name: "Events in view" })
+          .getByRole("table", { name: "Events in view" })
           .getByRole("row")
           .filter({ hasText: time }),
       ).toContainText(type);
@@ -91,7 +91,7 @@ test("a person follows the links from the AHI tile to an event's waveform and sa
     ).toBeVisible();
     expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ night, from, to });
 
-    await page.getByRole("button", { name: /Category/v }).click();
+    await page.getByRole("combobox", { name: "Category" }).click();
     await page.getByRole("option", { name: "other" }).click();
     await page.getByRole("textbox", { name: "Body" }).fill("Synthetic note from the drill-down.");
     await page.getByRole("button", { name: "Save note" }).click();

@@ -1,6 +1,5 @@
 import { useRef } from "react";
-import { Button } from "../ui/aria/Button.tsx";
-import styles from "./MoveButtons.module.css";
+import { Button } from "@/components/ui/button";
 
 /**
  * Resolves to the props of `MoveButtons`. `findMove` returns the function that moves the clause one
@@ -35,7 +34,7 @@ export function MoveButtons({ findMove }: MoveButtonsProps): React.JSX.Element {
 
   const renderButton = (text: string, step: -1 | 1): React.JSX.Element => (
     <Button
-      isDisabled={findMove(step) === undefined}
+      disabled={findMove(step) === undefined}
       onKeyDown={(event) => {
         const pressed = ({ ArrowLeft: -1, ArrowRight: 1 } as const)[event.key];
 
@@ -48,27 +47,24 @@ export function MoveButtons({ findMove }: MoveButtonsProps): React.JSX.Element {
           event.metaKey ||
           event.shiftKey
         ) {
-          // By default, React Aria stops the event here, so Escape wouldn't reach the popover and
-          // close it.
-          event.continuePropagation();
-
           return;
         }
 
         event.preventDefault();
         move(pressed);
       }}
-      onPress={() => {
+      onClick={() => {
         move(step);
       }}
-      variant="secondary"
+      size="sm"
+      variant="outline"
     >
       {text}
     </Button>
   );
 
   return (
-    <div className={styles.move} ref={buttons}>
+    <div className="flex justify-between gap-2" ref={buttons}>
       {renderButton("Move earlier", -1)}
       {renderButton("Move later", 1)}
     </div>

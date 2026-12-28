@@ -1,20 +1,27 @@
 import type { Note } from "@airway/contract/api/procedures";
 import { formatAuthorLabel } from "@airway/contract/author";
-import { createLink } from "@tanstack/react-router";
-import { Button as PlainButton } from "react-aria-components/Button";
+import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { formatDateLabel, formatTimeRange } from "../lib/format.ts";
-import { Button } from "../ui/aria/Button.tsx";
-import { Dialog, DialogTrigger, Heading } from "../ui/aria/Dialog.tsx";
-import { Modal } from "../ui/aria/Modal.tsx";
-import { LinkButton } from "../ui/LinkButton.tsx";
 import { BackLink } from "./BackLink.tsx";
 import { formatEditorLabel } from "./formatEditorLabel.ts";
 import { formatNoteDate } from "./formatNoteDate.ts";
 import { NoteBody } from "./NoteBody.tsx";
-import styles from "./NoteView.module.css";
-
-const EditLink = createLink(LinkButton);
 
 /**
  * Resolves to the note that the page shows, as `notes.get` returns it, the callbacks for the
@@ -23,7 +30,8 @@ const EditLink = createLink(LinkButton);
  * - `onDelete` runs when the person confirms the delete.
  * - `onRestore` runs when the person presses Restore on a deleted note.
  * - `onOpenHistory` runs when the person presses "edited by", which only an edited note has.
- * - `busy` is true while a delete or restore runs. While it's true, the buttons ignore presses.
+ * - `busy` is true while a delete or restore runs. While it's true, Delete or Restore shows a
+ *   spinner and is disabled.
  * - `actions` contains extra links and buttons for the row of buttons, or is null. `NoteView`
  *   renders them first in the row, for a deleted note too.
  * - `children` is the content that `NoteView` renders under the row of buttons, or null.
@@ -58,6 +66,7 @@ export function NoteView({
   children,
 }: NoteViewProps): React.JSX.Element {
   const zone = useHomeZone();
+  const [confirming, setConfirming] = useState(false);
   const author = formatAuthorLabel({
     email: note.authorEmail,
     name: note.authorName,
@@ -70,82 +79,81 @@ export function NoteView({
       : `edited by ${editorLabel} ${dayIn(note.updatedAt, zone)}`;
 
   return (
-    <article className={styles.note}>
+    <article className="flex flex-col gap-2">
       <BackLink />
-      <div className={styles.head}>
-        <h1 className={styles.title}>{formatNoteDate(note)}</h1>
-        <span className={styles.tag}>{note.category}</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="text-xl font-semibold tracking-tight">{formatNoteDate(note)}</h1>
+        <Badge variant="outline">{note.category}</Badge>
       </div>
       {note.startsAt === null || note.endsAt === null ? null : (
-        <p className={styles.times}>{formatTimeRange(note.startsAt, note.endsAt, zone)}</p>
+        <p>{formatTimeRange(note.startsAt, note.endsAt, zone)}</p>
       )}
-      <p className={styles.byline}>
+      <p className="text-xs text-muted-foreground">
         {author} · added {dayIn(note.createdAt, zone)}
         {editor === null ? null : (
           <>
             {" · "}
-            <PlainButton className={styles.history} onPress={onOpenHistory}>
+            <Button
+              className="h-auto p-0 text-xs font-normal text-muted-foreground underline"
+              onClick={onOpenHistory}
+              variant="link"
+            >
               {editor}
-            </PlainButton>
+            </Button>
           </>
         )}
       </p>
       {note.deletedAt === null ? null : (
-        <p className={styles.deleted}>This note was deleted on {dayIn(note.deletedAt, zone)}.</p>
+        <p className="font-medium">This note was deleted on {dayIn(note.deletedAt, zone)}.</p>
       )}
-      <div className={styles.body}>
+      <div className="border-t pt-2">
         <NoteBody body={note.body} />
       </div>
-      <div className={styles.actions}>
+      <div className="flex flex-wrap items-center gap-2 border-t pt-3">
         {actions}
         {note.deletedAt === null ? (
           <>
-            <EditLink
-              variant="secondary"
+            <Link
+              className={buttonVariants({ variant: "outline" })}
               to="/notes/$id/edit"
               params={{ id: String(note.id) }}
               search
             >
               Edit
-            </EditLink>
-            <DialogTrigger>
-              <span className={styles.delete}>
-                <Button variant="secondary" isPending={busy}>
-                  Delete
-                </Button>
-              </span>
-              <Modal isDismissable>
-                <Dialog>
-                  {({ close }) => (
-                    <>
-                      <Heading slot="title">Delete this note?</Heading>
-                      <p>
-                        The note from {formatNoteDate(note)} disappears from airway and from agents.
-                      </p>
-                      <div className={styles.dialogButtons}>
-                        <Button variant="secondary" onPress={close}>
-                          Cancel
-                        </Button>
-                        <span className={styles.delete}>
-                          <Button
-                            variant="secondary"
-                            onPress={() => {
-                              close();
-                              onDelete();
-                            }}
-                          >
-                            Delete note
-                          </Button>
-                        </span>
-                      </div>
-                    </>
-                  )}
-                </Dialog>
-              </Modal>
-            </DialogTrigger>
+            </Link>
+            <AlertDialog onOpenChange={setConfirming} open={confirming}>
+              <AlertDialogTrigger
+                render={<Button className="text-destructive" disabled={busy} variant="outline" />}
+              >
+                {busy ? <Spinner /> : null}
+                Delete
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Delete this note?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    The note from {formatNoteDate(note)} disappears from airway and from agents.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    className="text-destructive"
+                    onClick={() => {
+                      setConfirming(false);
+                      onDelete();
+                    }}
+                    variant="outline"
+                  >
+                    Delete note
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           </>
         ) : (
-          <Button variant="secondary" isPending={busy} onPress={onRestore}>
+          <Button disabled={busy} onClick={onRestore} variant="outline">
+            {busy ? <Spinner /> : null}
             Restore
           </Button>
         )}

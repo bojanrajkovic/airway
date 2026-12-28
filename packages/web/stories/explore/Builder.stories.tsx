@@ -76,7 +76,7 @@ export const RemovedClauses: Story = {
     }),
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "events Dataset" }));
+    await userEvent.click(canvas.getByRole("combobox", { name: "Dataset" }));
     await userEvent.click(await screen.findByRole("option", { name: "nights" }));
     await expect(
       canvas.getByText(
@@ -93,7 +93,7 @@ export const StepReset: Story = {
     draft: querySpec({ v: 2, dataset: "sessions", nights: { last: 7 }, granularity: "15m" }),
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "sessions Dataset" }));
+    await userEvent.click(canvas.getByRole("combobox", { name: "Dataset" }));
     await userEvent.click(await screen.findByRole("option", { name: "nights" }));
     await expect(
       canvas.getByText("Step changed to Auto because nights doesn’t have a 15m step."),
@@ -104,7 +104,7 @@ export const StepReset: Story = {
 /** The Dataset select, open. */
 export const DatasetOpen: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "nights Dataset" }));
+    await userEvent.click(canvas.getByRole("combobox", { name: "Dataset" }));
     const listbox = await screen.findByRole("listbox");
     // The popover fades in, so the list becomes visible a moment after the popover opens.
     await waitFor(async () => {
@@ -117,7 +117,7 @@ export const DatasetOpen: Story = {
 export const StepNights: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByText("Auto picks Night for 30 nights")).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Auto Step" }));
+    await userEvent.click(canvas.getByRole("combobox", { name: "Step" }));
     const options = await screen.findAllByRole("option");
     await expect(options.map((option) => option.textContent)).toStrictEqual([
       "Auto",
@@ -136,7 +136,7 @@ export const StepSessions: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByText("Auto picks 1h for 7 nights")).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Auto Step" }));
+    await userEvent.click(canvas.getByRole("combobox", { name: "Step" }));
     const option = await screen.findByRole("option", { name: "30s" });
     // The popover fades in, so the option becomes visible a moment after the popover opens.
     await waitFor(async () => {
@@ -152,7 +152,7 @@ const eventsQuery = (calculations: unknown[], breakdowns: string[] = []): QueryS
 export const CalculationEditor: Story = {
   args: { draft: eventsQuery([{ op: "COUNT" }, { op: "P95", column: "duration" }]) },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("row", { name: "P95(duration) · s" }));
+    await userEvent.click(canvas.getByRole("button", { name: "P95(duration) · s" }));
     await userEvent.click(await screen.findByRole("combobox", { name: "Column" }));
     const option = await screen.findByRole("option", { name: /^duration/v });
     // The popover fades in, so the option becomes visible a moment after the popover opens.
@@ -166,9 +166,7 @@ export const CalculationEditor: Story = {
 export const NewCalculation: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Add calculation" }));
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Choose an operation Operation" }),
-    );
+    await userEvent.click(await screen.findByRole("combobox", { name: "Operation" }));
     await userEvent.click(await screen.findByRole("option", { name: "AVG" }));
     await userEvent.click(await screen.findByRole("combobox", { name: "Column" }));
     const option = await screen.findByRole("option", { name: /^ahi/v });
@@ -239,13 +237,13 @@ export const OrderEditor: Story = {
     }),
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("row", { name: "P95(duration), ascending" }));
-    const direction = await screen.findByRole("radio", { name: "Ascending" });
+    await userEvent.click(canvas.getByRole("button", { name: "P95(duration), ascending" }));
+    const direction = await screen.findByRole("button", { name: "Ascending" });
     // The popover fades in, so the toggle becomes visible a moment after the popover opens.
     await waitFor(async () => {
       await expect(direction).toBeVisible();
     });
-    await expect(direction).toBeChecked();
+    await expect(direction).toHaveAttribute("aria-pressed", "true");
   },
 };
 
@@ -269,7 +267,7 @@ export const EveryOrder: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.queryByRole("button", { name: "Add order" })).toBeNull();
-    await userEvent.click(canvas.getByRole("row", { name: "type, ascending" }));
+    await userEvent.click(canvas.getByRole("button", { name: "type, ascending" }));
     const earlier = await screen.findByRole("button", { name: "Move earlier" });
     // The popover fades in, so the button becomes visible a moment after the popover opens.
     await waitFor(async () => {
@@ -285,7 +283,7 @@ export const NightsStepReset: Story = {
     draft: querySpec({ v: 2, dataset: "samples", nights: { last: 7 }, granularity: "30s" }),
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("radio", { name: "Last 30 nights" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Last 30 nights" }));
     await expect(
       canvas.getByText("Step changed to Auto because a 30s step covers at most 7 nights."),
     ).toBeVisible();
@@ -309,7 +307,7 @@ const filtered = querySpec({
 export const FilterEditor: Story = {
   args: { draft: filtered },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("row", { name: "duration ≥ 10 s" }));
+    await userEvent.click(canvas.getByRole("button", { name: "duration ≥ 10 s" }));
     const field = await screen.findByRole("textbox", { name: "Value (s)" });
     // The popover fades in, so the field becomes visible a moment after the popover opens.
     await waitFor(async () => {
@@ -322,8 +320,10 @@ export const FilterEditor: Story = {
 export const FilterValues: Story = {
   args: { draft: filtered },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("row", { name: "type in Obstructive apnea, Hypopnea" }));
-    const values = await screen.findByRole("button", { name: /Values$/v });
+    await userEvent.click(
+      canvas.getByRole("button", { name: "type in Obstructive apnea, Hypopnea" }),
+    );
+    const values = await screen.findByRole("combobox", { name: "Values" });
     // The popover fades in, so the select becomes visible a moment after the popover opens.
     await waitFor(async () => {
       await expect(values).toBeVisible();
@@ -347,7 +347,7 @@ const timed = querySpec({
 export const FilterSwitch: Story = {
   args: { draft: timed },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("row", { name: "outside_mask_on = true" }));
+    await userEvent.click(canvas.getByRole("button", { name: "outside_mask_on = true" }));
     const value = await screen.findByRole("switch", { name: "True" });
     // The popover fades in, so the switch becomes visible a moment after the popover opens.
     await waitFor(async () => {
@@ -360,12 +360,13 @@ export const FilterSwitch: Story = {
 export const FilterTime: Story = {
   args: { draft: timed },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("row", { name: "ts < Wed, Dec 2, 2:00:00 AM EST" }));
-    const hour = await screen.findByRole("spinbutton", { name: /^hour/v });
+    await userEvent.click(canvas.getByRole("button", { name: "ts < Wed, Dec 2, 2:00:00 AM EST" }));
+    const field = await screen.findByLabelText("Value");
     // The popover fades in, so the field becomes visible a moment after the popover opens.
     await waitFor(async () => {
-      await expect(hour).toBeVisible();
+      await expect(field).toBeVisible();
     });
+    await expect(field).toHaveValue("2026-12-02T02:00");
   },
 };
 
@@ -380,7 +381,7 @@ export const FilterNumbers: Story = {
     }),
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("row", { name: "hour_of_night in 2, 3, 4" }));
+    await userEvent.click(canvas.getByRole("button", { name: "hour_of_night in 2, 3, 4" }));
     const field = await screen.findByRole("textbox", { name: "Add a value" });
     // The popover fades in, so the field becomes visible a moment after the popover opens.
     await waitFor(async () => {
@@ -455,7 +456,7 @@ export const PhoneFilterGroups: Story = {
 export const HavingEditor: Story = {
   args: { draft: grouped },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("row", { name: "P95(duration) < 60 s" }));
+    await userEvent.click(canvas.getByRole("button", { name: "P95(duration) < 60 s" }));
     const field = await screen.findByRole("textbox", { name: "Value (s)" });
     // The popover fades in, so the field becomes visible a moment after the popover opens.
     await waitFor(async () => {
@@ -493,7 +494,7 @@ export const NightsCalendar: Story = {
     }),
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /^Calendar/v }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Dates/v }));
     const dialog = await screen.findByRole("dialog");
     // The popover fades in, so the dialog becomes visible a moment after the popover opens.
     await waitFor(async () => {

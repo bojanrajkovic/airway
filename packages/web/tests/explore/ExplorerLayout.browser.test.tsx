@@ -60,8 +60,8 @@ it("opens the panel in a dialog at 800 px, and Escape closes the dialog and retu
   await expect.element(screen.getByText("Panel content")).not.toBeInTheDocument();
   await open.click();
   await expect
-    .element(screen.getByRole("dialog", { name: "Rows and history" }))
-    .toHaveTextContent("Panel content");
+    .element(screen.getByRole("dialog", { name: "Rows and history" }).getByText("Panel content"))
+    .toBeVisible();
 
   await userEvent.keyboard("{Escape}");
   await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();

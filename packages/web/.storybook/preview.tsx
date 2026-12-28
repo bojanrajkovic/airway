@@ -20,7 +20,7 @@ const preview: Preview = {
       gutter === false ? (
         <Story />
       ) : (
-        <div style={{ padding: "var(--space-16)" }}>
+        <div className="p-4 text-sm">
           <Story />
         </div>
       ),

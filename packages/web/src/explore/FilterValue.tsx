@@ -1,12 +1,22 @@
 import { valuesOf } from "@airway/contract/enum";
 import { Membership, type Column, type FilterOperation } from "@airway/contract/registry/define";
-import { Select, SelectItem } from "../ui/aria/Select.tsx";
-import { Switch } from "../ui/aria/Switch.tsx";
+import { useId } from "react";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { formatValueLabel } from "../lib/valueLabels.ts";
-import type { FilterFields } from "./where.ts";
 import { getColumnUnit } from "./labels.ts";
 import { NumberChips } from "./NumberChips.tsx";
+import { SelectField } from "./SelectField.tsx";
 import { ValueField } from "./ValueField.tsx";
+import type { FilterFields } from "./where.ts";
 
 const LISTS: readonly FilterOperation[] = valuesOf(Membership);
 
@@ -45,6 +55,7 @@ export function FilterValue({
   onChange,
 }: FilterValueProps): React.JSX.Element | null {
   const list = LISTS.includes(op);
+  const id = useId();
 
   switch (column.kind) {
     case "number":
@@ -67,48 +78,49 @@ export function FilterValue({
     }
 
     case "enum": {
-      const items = column.values.map((one) => (
-        <SelectItem id={one} key={one}>
-          {formatValueLabel(one)}
-        </SelectItem>
-      ));
+      const items = column.values.map((one) => ({ value: one, label: formatValueLabel(one) }));
 
       return list ? (
-        <Select
-          label="Values"
-          onChange={(keys) => {
-            onChange(keys.map(String));
-          }}
-          placeholder="Choose values"
-          selectionMode="multiple"
-          value={Array.isArray(value) ? value.map(String) : []}
-        >
-          {items}
-        </Select>
+        <Field>
+          <FieldLabel htmlFor={id}>Values</FieldLabel>
+          <Select
+            // The select shows each chosen value's label in the button, in place of the value.
+            items={items}
+            multiple
+            onValueChange={(next: string[]) => {
+              onChange(next);
+            }}
+            value={Array.isArray(value) ? value.map(String) : []}
+          >
+            <SelectTrigger className="w-full" id={id}>
+              <SelectValue placeholder="Choose values" />
+            </SelectTrigger>
+            <SelectContent>
+              {items.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
       ) : (
-        <Select
+        <SelectField
+          items={items}
           label="Value"
-          onChange={(key) => {
-            onChange(key === null ? null : String(key));
-          }}
+          onChange={onChange}
           placeholder="Choose a value"
           value={typeof value === "string" ? value : null}
-        >
-          {items}
-        </Select>
+        />
       );
     }
 
     case "boolean": {
       return (
-        <Switch
-          isSelected={value === true}
-          onChange={(selected) => {
-            onChange(selected);
-          }}
-        >
+        <Label>
+          <Switch checked={value === true} onCheckedChange={onChange} />
           {value === true ? "True" : "False"}
-        </Switch>
+        </Label>
       );
     }
   }

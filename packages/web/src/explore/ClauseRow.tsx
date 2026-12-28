@@ -1,4 +1,3 @@
-import { Tag, TagGroup } from "../ui/aria/TagGroup.tsx";
 import { BuilderRow } from "./BuilderRow.tsx";
 import { useClausePopover } from "./useClausePopover.tsx";
 
@@ -11,8 +10,8 @@ import { useClausePopover } from "./useClausePopover.tsx";
  * - `max` is the most clauses that the query can have.
  * - `canAdd` is false when no clause can be added, such as when every calculation and breakdown
  *   has an order. The row then hides the add button.
- * - `onRemove` removes the clause at an index. Without it, the chips have no × button and the
- *   popover has no Remove button.
+ * - `onRemove` removes the clause at an index. Without it, the chips have no remove button and
+ *   the popover has no Remove button.
  * - `onMove` moves the clause at index `from` to index `to`. `to` is always `from - 1` or
  *   `from + 1`. Without it, the popover has no Move earlier or Move later button.
  * - `renderEditor` renders the fields that edit the clause at `index`, and `close` closes the popover. An
@@ -39,10 +38,9 @@ export type ClauseRowProps = {
  *
  * - A click or Enter on a chip opens a popover with the clause's editor. The add button opens the
  *   editor for a new clause.
- * - The arrow keys move between chips. Delete or Backspace removes the focused chip, and so does
- *   the chip's × button or the popover's Remove button.
- * - The doc comment on `useClausePopover` describes the popover, the add button, and where focus
- *   goes after a move or a removal.
+ * - Tab moves through the chips and their remove buttons.
+ * - The doc comment on `useClausePopover` describes the popover, the add button, how a clause is
+ *   removed, and where focus goes after a move or a removal.
  */
 export function ClauseRow({
   label,
@@ -56,7 +54,7 @@ export function ClauseRow({
   children,
   ref,
 }: ClauseRowProps): React.JSX.Element {
-  const { setChip, openChip, remove, addButton, popover } = useClausePopover<number>({
+  const { renderChip, addButton, popover } = useClausePopover<number>({
     noun,
     chips,
     max,
@@ -73,7 +71,6 @@ export function ClauseRow({
               ? undefined
               : {
                   target: to,
-                  position: to,
                   apply: () => {
                     onMove(from, to);
                   },
@@ -88,35 +85,12 @@ export function ClauseRow({
       {(labelId) => (
         <>
           {chips.length === 0 ? null : (
-            <TagGroup
+            <fieldset
               aria-labelledby={labelId}
-              {...(remove === undefined
-                ? {}
-                : {
-                    onRemove: (keys) => {
-                      for (const key of keys) {
-                        remove(Number(key));
-                      }
-                    },
-                  })}
+              className="flex min-w-0 flex-wrap items-center gap-2"
             >
-              {chips.map((chip, index) => (
-                <Tag
-                  id={index}
-                  // oxlint-disable-next-line react/no-array-index-key -- a clause has no identity besides its place in the query
-                  key={index}
-                  onAction={() => {
-                    openChip(index, index);
-                  }}
-                  ref={(element) => {
-                    setChip(index, element);
-                  }}
-                  textValue={chip}
-                >
-                  {chip}
-                </Tag>
-              ))}
-            </TagGroup>
+              {chips.map((_, index) => renderChip(index, index))}
+            </fieldset>
           )}
           {addButton}
           {children}

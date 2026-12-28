@@ -86,7 +86,7 @@ export const Deleted: Story = {
 export const DeleteDialog: Story = {
   play: async ({ canvas, canvasElement }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Delete" }));
-    const dialog = await within(canvasElement.ownerDocument.body).findByRole("dialog");
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole("alertdialog");
     await expect(dialog).toHaveTextContent(
       "The note from Nov 12, 2026 disappears from airway and from agents.",
     );

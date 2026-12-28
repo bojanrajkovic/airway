@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, screen, waitFor } from "storybook/test";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { ClauseRow } from "../../src/explore/ClauseRow.tsx";
-import { TextField } from "../../src/ui/aria/TextField.tsx";
 
 const meta = {
   component: ClauseRow,
@@ -11,7 +12,12 @@ const meta = {
     noun: "calculation",
     chips: ["COUNT", "P95(duration) · s"],
     max: 10,
-    renderEditor: () => <TextField label="Column" />,
+    renderEditor: () => (
+      <Field>
+        <FieldLabel htmlFor="column">Column</FieldLabel>
+        <Input id="column" />
+      </Field>
+    ),
   },
   // The story keeps the chips in React state, so a removed chip leaves the row.
   render: function Render(args) {
@@ -50,7 +56,7 @@ export const AtLimit: Story = {
 /** A chip's editor, open under the chip. */
 export const EditorOpen: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("row", { name: /^P95/v }));
+    await userEvent.click(canvas.getByRole("button", { name: /^P95/v }));
     const dialog = await screen.findByRole("dialog", { name: /^Edit P95/v });
     // The popover fades in, so the dialog becomes visible a moment after the popover opens.
     await waitFor(async () => {

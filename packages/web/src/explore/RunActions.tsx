@@ -1,5 +1,4 @@
-import { Button } from "../ui/aria/Button.tsx";
-import styles from "./RunActions.module.css";
+import { Button } from "@/components/ui/button";
 
 /**
  * Resolves to the state of a run that the view starts on Run and waits for: idle, running, or
@@ -28,16 +27,28 @@ type RunActionsProps = {
  * true. The button is disabled when `canRun` is false. While `status` is running, the button reads
  * "Running…" and is disabled. When `status` is failed, `RunActions` renders the server's message
  * beside the button.
+ *
+ * Below 640 px, `RunActions` hides the hint, and the button and the text become flex items of the
+ * action row. "Edited, not run yet" and the error are each on their own line under the row's
+ * buttons.
  */
 export function RunActions({ canRun, edited, status, onRun }: RunActionsProps): React.JSX.Element {
   return (
-    <div className={styles.run}>
-      <Button isDisabled={!canRun || status.kind === "running"} onPress={onRun}>
+    <div className="flex flex-wrap items-center gap-2 max-sm:contents">
+      <Button disabled={!canRun || status.kind === "running"} onClick={onRun}>
         {status.kind === "running" ? "Running…" : "Run"}
       </Button>
-      <span className={styles.hint}>or Shift+Enter</span>
-      {edited ? <span className={styles.edited}>Edited, not run yet</span> : null}
-      {status.kind === "failed" ? <span className={styles.error}>{status.message}</span> : null}
+      <span className="text-xs text-muted-foreground max-sm:hidden">or Shift+Enter</span>
+      {edited ? (
+        <span className="text-xs font-medium text-muted-foreground max-sm:order-1 max-sm:basis-full">
+          Edited, not run yet
+        </span>
+      ) : null}
+      {status.kind === "failed" ? (
+        <span className="text-xs text-destructive max-sm:order-1 max-sm:basis-full">
+          {status.message}
+        </span>
+      ) : null}
     </div>
   );
 }

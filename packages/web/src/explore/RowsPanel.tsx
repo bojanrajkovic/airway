@@ -4,7 +4,6 @@ import { useRouteContext } from "@tanstack/react-router";
 import { formatErrorText, buildRunOptions } from "./queries.ts";
 import { Rows } from "./Rows.tsx";
 import { buildRowsSelection } from "./rows.ts";
-import styles from "./Rows.module.css";
 import type { Selection } from "./selection.ts";
 
 /** Resolves to the query that produced the selection, and the selected group and bucket. */
@@ -23,7 +22,7 @@ export function RowsPanel({ spec, selection }: RowsPanelProps): React.JSX.Elemen
 
   if (rows.isError) {
     return (
-      <p className={styles.summary} role="alert">
+      <p className="text-xs text-muted-foreground" role="alert">
         Couldn’t load the rows: {formatErrorText(rows.error)}
       </p>
     );
@@ -31,7 +30,7 @@ export function RowsPanel({ spec, selection }: RowsPanelProps): React.JSX.Elemen
 
   if (run.data === undefined || rows.data === undefined) {
     return (
-      <p aria-busy="true" aria-live="polite" className={styles.summary}>
+      <p aria-busy="true" aria-live="polite" className="text-xs text-muted-foreground">
         Loading rows…
       </p>
     );

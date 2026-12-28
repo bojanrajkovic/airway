@@ -125,7 +125,7 @@ export const PickingAType: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    await userEvent.click(canvas.getByRole("button", { name: /Event type/v }));
+    await userEvent.click(canvas.getByRole("combobox", { name: /Event type/v }));
     // The popover fades in, so the story waits until the list shows.
     await waitFor(async () => {
       await expect(within(document.body).getByRole("listbox")).toBeVisible();

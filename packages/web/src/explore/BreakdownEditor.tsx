@@ -1,6 +1,5 @@
 import type { QuerySpec } from "@airway/contract/query/spec";
-import { ComboBox } from "../ui/aria/ComboBox.tsx";
-import { ColumnOption } from "./ColumnOption.tsx";
+import { ColumnCombobox } from "./ColumnCombobox.tsx";
 import { listBreakdownChoices, setBreakdown } from "./draft.ts";
 
 /**
@@ -23,25 +22,20 @@ export function BreakdownEditor({
   onChange,
 }: BreakdownEditorProps): React.JSX.Element {
   return (
-    <ComboBox
-      label="Column"
-      menuTrigger="focus"
-      onChange={(key) => {
-        if (key === null) {
+    <ColumnCombobox
+      columns={listBreakdownChoices(spec, index)}
+      onChange={(name) => {
+        if (name === null) {
           return;
         }
 
-        const edited = setBreakdown(spec, index, String(key));
+        const edited = setBreakdown(spec, index, name);
 
         if (edited.kind === "parsed") {
           onChange(edited.spec);
         }
       }}
       value={spec.breakdowns[index] ?? null}
-    >
-      {listBreakdownChoices(spec, index).map((one) => (
-        <ColumnOption column={one} key={one.name} />
-      ))}
-    </ComboBox>
+    />
   );
 }

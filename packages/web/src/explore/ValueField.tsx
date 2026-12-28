@@ -1,13 +1,9 @@
-import { now } from "@internationalized/date";
-import {
-  fromCalendarDate,
-  fromZonedDateTime,
-  toCalendarDate,
-  toZonedDateTime,
-} from "../lib/dates.ts";
+import { useId } from "react";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { NumberField, NumberFieldGroup, NumberFieldInput } from "@/components/ui/number-field";
+import { DatePicker } from "../components/DatePicker.tsx";
 import { useHomeZone } from "../lib/homeZone.tsx";
-import { DateField } from "../ui/aria/DateField.tsx";
-import { NumberField } from "../ui/aria/NumberField.tsx";
 
 const WHOLE_NUMBER: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 // The field rounds to three decimals by default, which would change a value such as 0.0005.
@@ -36,63 +32,91 @@ export type ValueFieldProps = {
  * - For a number, it renders a number field. The field's label has the display unit, such as
  *   "Value (L/min)". `onChange` receives the number when focus leaves the field or the reader
  *   presses Enter.
- * - For a date, it renders a date field.
- * - For a time, it renders a field for a date and a time to the second, in the home zone. The
- *   field formats both for the browser's locale. `onChange` receives the time as text with the
- *   zone's offset.
+ * - For a date, it renders a button that opens a calendar.
+ * - For a time, it renders the browser's field for a date and a time to the second, in the home
+ *   zone. `onChange` receives the time as text with the zone's offset.
  */
 export function ValueField({ kind, unit, value, onChange }: ValueFieldProps): React.JSX.Element {
   const zone = useHomeZone();
+  const id = useId();
 
   switch (kind) {
     case "number":
     case "integer": {
       return (
-        <NumberField
-          formatOptions={kind === "integer" ? WHOLE_NUMBER : DECIMALS}
-          label={unit === undefined ? "Value" : `Value (${unit})`}
-          // An emptied field reports NaN.
-          onChange={(next) => {
-            onChange(Number.isNaN(next) ? null : next);
-          }}
-          value={typeof value === "number" ? value : Number.NaN}
-        />
+        <Field>
+          <FieldLabel htmlFor={id}>{unit === undefined ? "Value" : `Value (${unit})`}</FieldLabel>
+          <NumberField
+            format={kind === "integer" ? WHOLE_NUMBER : DECIMALS}
+            id={id}
+            onValueCommitted={onChange}
+            value={typeof value === "number" ? value : null}
+          >
+            <NumberFieldGroup>
+              <NumberFieldInput
+                className="text-left"
+                onKeyDown={(event) => {
+                  // The field reports its number when focus leaves it, so Enter moves focus out and
+                  // back. The builder's Shift+Enter handler also moves focus out and back before it
+                  // runs the query.
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.currentTarget.blur();
+                    event.currentTarget.focus();
+                  }
+                }}
+              />
+            </NumberFieldGroup>
+          </NumberField>
+        </Field>
       );
     }
 
     case "date": {
       return (
-        <DateField
-          label="Value"
-          onChange={(date) => {
-            onChange(date === null ? null : fromCalendarDate(date).toString());
-          }}
-          value={typeof value === "string" ? toCalendarDate(Temporal.PlainDate.from(value)) : null}
-        />
+        <Field>
+          <FieldLabel htmlFor={id}>Value</FieldLabel>
+          <DatePicker
+            id={id}
+            onChange={(date) => {
+              onChange(date === null ? null : date.toString());
+            }}
+            value={typeof value === "string" ? Temporal.PlainDate.from(value) : null}
+          />
+        </Field>
       );
     }
 
     case "timestamp": {
       return (
-        <DateField
-          granularity="second"
-          label="Value"
-          // The text has the home zone's offset, such as 2026-12-02T02:00:00-05:00.
-          onChange={(time) => {
-            onChange(
-              time === null
-                ? null
-                : fromZonedDateTime(time)
+        <Field>
+          <FieldLabel htmlFor={id}>Value</FieldLabel>
+          <Input
+            id={id}
+            // `onChange` receives the time with the home zone's offset, such as
+            // 2026-12-02T02:00:00-05:00.
+            onChange={(event) => {
+              onChange(
+                event.target.value === ""
+                  ? null
+                  : Temporal.PlainDateTime.from(event.target.value)
+                      .toZonedDateTime(zone)
+                      .toString({ timeZoneName: "never" }),
+              );
+            }}
+            // Without `max`, the field accepts a six-digit year, which Temporal can't read.
+            max="9999-12-31T23:59:59"
+            step={1}
+            type="datetime-local"
+            value={
+              typeof value === "string"
+                ? Temporal.Instant.from(value)
                     .toZonedDateTimeISO(zone)
-                    .toString({ timeZoneName: "never" }),
-            );
-          }}
-          // An empty field takes its zone and its milliseconds from the placeholder.
-          placeholderValue={now(zone).set({ millisecond: 0 })}
-          value={
-            typeof value === "string" ? toZonedDateTime(Temporal.Instant.from(value), zone) : null
-          }
-        />
+                    .toPlainDateTime()
+                    .toString({ smallestUnit: "second" })
+                : ""
+            }
+          />
+        </Field>
       );
     }
   }

@@ -52,7 +52,7 @@ export const NightColumn: Story = {
     // The header row and 30 nights.
     await expect(canvas.getAllByRole("row")).toHaveLength(31);
     // Every leak value has two decimals, because the column's `unit.decimals` is 2.
-    await expect(canvas.getAllByRole("gridcell", { name: "0.20" })).not.toHaveLength(0);
+    await expect(canvas.getAllByRole("cell", { name: "0.20" })).not.toHaveLength(0);
   },
 };
 

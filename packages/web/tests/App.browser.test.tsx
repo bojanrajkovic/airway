@@ -137,7 +137,7 @@ it("fetches only the heatmap when the reader picks another event type", async ()
   preloadTrends(api, JANUARY);
   const { screen, router } = await renderAt("/trends/week/2030-01-01/2030-01-31", api);
 
-  await screen.getByRole("button", { name: "Event type", exact: false }).click();
+  await screen.getByRole("combobox", { name: "Event type" }).click();
   await screen.getByRole("option", { name: "Hypopnea" }).click();
 
   await expect.poll(() => router.state.location.search).toEqual({ events: EventType.Hypopnea });
@@ -273,7 +273,7 @@ it("sets ?category= when the reader picks a category, and keeps the open note", 
   preloadNotes(api, NoteCategory.Illness);
   const { screen, router } = await renderAt("/notes/6", api);
 
-  await screen.getByRole("radio", { name: "illness" }).click();
+  await screen.getByRole("button", { name: "illness", exact: true }).click();
 
   await expect.poll(() => router.state.location.search).toEqual({ category: NoteCategory.Illness });
   expect(router.state.location.pathname).toBe("/notes/6");
@@ -442,7 +442,7 @@ it("sends only the ID, loadedUpdatedAt, and the category when only the category 
   });
   const { screen, router } = await renderEdit(fetch);
 
-  await screen.getByRole("button", { name: "Category", exact: false }).click();
+  await screen.getByRole("combobox", { name: "Category" }).click();
   await screen.getByRole("option", { name: "equipment" }).click();
   await screen.getByRole("button", { name: "Save note" }).click();
 

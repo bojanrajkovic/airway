@@ -66,13 +66,17 @@ it("moves focus through the chips, their remove buttons, and the words when the 
   const screen = await render(<Harness where={{ and: [a, b] }} />);
 
   await userEvent.tab();
-  await expect.element(screen.getByRole("row", { name: "session = 1" })).toHaveFocus();
+  await expect
+    .element(screen.getByRole("button", { name: "session = 1", exact: true }))
+    .toHaveFocus();
   await userEvent.tab();
   await expect.element(screen.getByRole("button", { name: "Remove session = 1" })).toHaveFocus();
   await userEvent.tab();
   await expect.element(screen.getByRole("button", { name: "and, change to or" })).toHaveFocus();
   await userEvent.tab();
-  await expect.element(screen.getByRole("row", { name: "session = 2" })).toHaveFocus();
+  await expect
+    .element(screen.getByRole("button", { name: "session = 2", exact: true }))
+    .toHaveFocus();
   await userEvent.tab();
   await userEvent.tab();
   await expect.element(screen.getByRole("button", { name: "Add filter" })).toHaveFocus();
@@ -81,7 +85,7 @@ it("moves focus through the chips, their remove buttons, and the words when the 
 it("changes only the edited filter when that filter is inside brackets", async () => {
   const screen = await render(<Harness where={{ and: [a, { or: [b, c] }] }} />);
 
-  await screen.getByRole("row", { name: "session = 2" }).click();
+  await screen.getByRole("button", { name: "session = 2", exact: true }).click();
   await screen.getByRole("textbox", { name: "Value" }).fill("7");
   await userEvent.tab();
 
@@ -100,14 +104,12 @@ it("adds a filter inside brackets, moves the popover under the new chip, and foc
   await expect.element(screen.getByRole("status")).toHaveTextContent("(1 and (2 or 3 or 9))");
 
   const dialog = screen.getByRole("dialog", { name: "Edit session = 9" });
-  const chip = screen.getByRole("row", { name: "session = 9" });
+  const chip = screen.getByRole("button", { name: "session = 9", exact: true });
   const leftOf = (element: Element | null): number =>
     Math.round(element?.getBoundingClientRect().left ?? 0);
 
   await expect
-    .poll(() =>
-      Math.abs(leftOf(dialog.element().closest(".react-aria-Popover")) - leftOf(chip.element())),
-    )
+    .poll(() => Math.abs(leftOf(dialog.element()) - leftOf(chip.element())))
     .toBeLessThan(2);
 
   await userEvent.keyboard("{Escape}");
@@ -117,14 +119,16 @@ it("adds a filter inside brackets, moves the popover under the new chip, and foc
 it("moves a filter into the brackets after it, and focuses its chip when the popover closes", async () => {
   const screen = await render(<Harness where={{ and: [a, d, { or: [b, c] }] }} />);
 
-  await screen.getByRole("row", { name: "session = 1" }).click();
+  await screen.getByRole("button", { name: "session = 1", exact: true }).click();
   await screen.getByRole("button", { name: "Move later" }).click();
   await screen.getByRole("button", { name: "Move later" }).click();
 
   await expect.element(screen.getByRole("status")).toHaveTextContent("(4 and (1 or 2 or 3))");
 
   await userEvent.keyboard("{Escape}");
-  await expect.element(screen.getByRole("row", { name: "session = 1" })).toHaveFocus();
+  await expect
+    .element(screen.getByRole("button", { name: "session = 1", exact: true }))
+    .toHaveFocus();
 });
 
 it("focuses the next chip after Delete, the previous chip when the last one is deleted, and the add button when the row is empty", async () => {
@@ -133,11 +137,15 @@ it("focuses the next chip after Delete, the previous chip when the last one is d
   await userEvent.tab();
   await userEvent.keyboard("{Delete}");
   await expect.element(screen.getByRole("status")).toHaveTextContent("(2 or 3)");
-  await expect.element(screen.getByRole("row", { name: "session = 2" })).toHaveFocus();
+  await expect
+    .element(screen.getByRole("button", { name: "session = 2", exact: true }))
+    .toHaveFocus();
 
   await userEvent.keyboard("{Tab}{Tab}{Tab}{Delete}");
   await expect.element(screen.getByRole("status")).toHaveTextContent("2");
-  await expect.element(screen.getByRole("row", { name: "session = 2" })).toHaveFocus();
+  await expect
+    .element(screen.getByRole("button", { name: "session = 2", exact: true }))
+    .toHaveFocus();
 
   await userEvent.keyboard("{Delete}");
   await expect.element(screen.getByRole("button", { name: "Add filter" })).toHaveFocus();

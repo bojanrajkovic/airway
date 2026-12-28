@@ -5,7 +5,7 @@ import { ExplorerLayout } from "../../src/explore/ExplorerLayout.tsx";
 import { History as HistoryList } from "../../src/explore/History.tsx";
 import { SidePanel, type PanelTab } from "../../src/explore/SidePanel.tsx";
 import { AppShell } from "../../src/layout/AppShell.tsx";
-import { EmptyState } from "../../src/ui/EmptyState.tsx";
+import { EmptyState } from "../../src/components/EmptyState.tsx";
 import { historyEntries } from "../../tests/support/history.ts";
 import { withRouterAt } from "../support/router.tsx";
 

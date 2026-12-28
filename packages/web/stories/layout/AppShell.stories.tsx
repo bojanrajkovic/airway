@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 import { AppShell } from "../../src/layout/AppShell.tsx";
-import { Pending } from "../../src/ui/Pending.tsx";
+import { Pending } from "../../src/components/Pending.tsx";
 import { withRouter } from "../support/router.tsx";
 
 const meta = {

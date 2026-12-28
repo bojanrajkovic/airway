@@ -127,7 +127,7 @@ it("opens a short link to a SQL statement, runs it once, and shows its chart and
   const { screen, router } = await renderAt(`/s/${AHI.code}`, fetch);
 
   await expect.element(screen.getByRole("heading", { name: "ahi" })).toBeVisible();
-  await expect.element(screen.getByRole("gridcell", { name: "2.5" })).toBeVisible();
+  await expect.element(screen.getByRole("cell", { name: "2.5" })).toBeVisible();
   await expect
     .element(screen.getByRole("textbox", { name: "SQL statement" }))
     .toHaveValue(AHI.text);
@@ -206,7 +206,7 @@ it("keeps the result and shows the error above it when running the statement aga
   const alert = screen.getByRole("alert");
   await expect.element(alert.getByText("Couldn’t run the statement again.")).toBeVisible();
   await expect.element(alert.getByText('column "broken" does not exist')).toBeVisible();
-  await expect.element(screen.getByRole("gridcell", { name: "2.5" })).toBeVisible();
+  await expect.element(screen.getByRole("cell", { name: "2.5" })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Copy short link" })).toBeEnabled();
 
   await screen.getByRole("button", { name: "Try again" }).click();

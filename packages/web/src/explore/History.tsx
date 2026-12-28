@@ -1,11 +1,12 @@
 import type { HistoryEntryView } from "@airway/contract/api/procedures";
 import { formatAuthorLabel } from "@airway/contract/author";
 import { ShortLinkKind } from "@airway/contract/notes/values";
+import { cn } from "cn";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Item, ItemContent, ItemHeader } from "@/components/ui/item";
 import { formatCell, formatNumber } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
-import { Button } from "../ui/aria/Button.tsx";
-import { GridList, GridListItem } from "../ui/aria/GridList.tsx";
-import styles from "./History.module.css";
 import { summarizeSpec } from "./labels.ts";
 
 /**
@@ -28,8 +29,9 @@ const summaryOf = ({ target }: HistoryEntryView, zone: string): string =>
 
 /**
  * Renders the query history: who ran each query and when, whether it came from the builder or SQL,
- * a summary, the row count, and the short link. Selecting a run calls `onOpen` with its code. An
- * "Older runs" button under the list calls `onOlder`.
+ * a summary, the row count, and the short link. Each run's summary is a button that calls `onOpen`
+ * with the run's code, and a click anywhere on the run presses it. An "Older runs" button under
+ * the list calls `onOlder`.
  */
 export function History({
   entries,
@@ -40,52 +42,63 @@ export function History({
   const zone = useHomeZone();
 
   return (
-    <div className={styles.history}>
-      <p className={styles.intro}>
+    <div className="flex min-w-0 flex-col items-start gap-2 *:max-w-full">
+      <p className="text-xs text-muted-foreground">
         Runs by people and agents, newest first. Select a run to open its query.
       </p>
-      <GridList
-        aria-label="Query history"
-        items={entries}
-        layout="stack"
-        onAction={(key) => {
-          const entry = entries.find(({ id }) => id === key);
-
-          if (entry !== undefined) {
-            onOpen(entry.shortCode);
-          }
-        }}
-        renderEmptyState={() => <p className={styles.intro}>Nobody has run a query yet.</p>}
-      >
-        {(entry) => (
-          <GridListItem id={entry.id} textValue={summaryOf(entry, zone)}>
-            <span className={styles.top}>
-              <span>
-                <span className={styles.who}>{formatAuthorLabel(entry.author)}</span>{" "}
-                <span className={styles.meta}>{formatCell(entry.ranAt, undefined, zone)}</span>
-              </span>
-              <span className={styles.kind}>
-                {entry.target.kind === ShortLinkKind.Spec ? "Builder" : "SQL"}
-              </span>
-            </span>
-            <span className={entry.target.kind === ShortLinkKind.Spec ? styles.line : styles.sql}>
-              {summaryOf(entry, zone)}
-            </span>
-            <span className={styles.meta}>
-              {formatNumber(entry.rowCount, 0)} {entry.rowCount === 1 ? "row" : "rows"} ·{" "}
-              <span className={styles.code}>/s/{entry.shortCode}</span>
-              {entry.truncated ? (
-                <>
-                  {" · "}
-                  <span className={styles.truncated}>truncated</span>
-                </>
-              ) : null}
-            </span>
-          </GridListItem>
-        )}
-      </GridList>
+      {entries.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Nobody has run a query yet.</p>
+      ) : (
+        <ul aria-label="Query history" className="flex w-full flex-col gap-1">
+          {entries.map((entry) => (
+            <Item
+              // `relative` makes the run the box that its button covers.
+              className="relative hover:bg-muted"
+              key={entry.id}
+              render={<li />}
+              size="xs"
+            >
+              <ItemHeader>
+                <span>
+                  <span className="font-medium">{formatAuthorLabel(entry.author)}</span>{" "}
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {formatCell(entry.ranAt, undefined, zone)}
+                  </span>
+                </span>
+                <Badge variant="outline">
+                  {entry.target.kind === ShortLinkKind.Spec ? "Builder" : "SQL"}
+                </Badge>
+              </ItemHeader>
+              <ItemContent>
+                <button
+                  className={cn(
+                    "cursor-pointer text-left outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring/50",
+                    entry.target.kind === ShortLinkKind.Sql && "font-mono text-xs wrap-anywhere",
+                  )}
+                  onClick={() => {
+                    onOpen(entry.shortCode);
+                  }}
+                  type="button"
+                >
+                  {summaryOf(entry, zone)}
+                </button>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {formatNumber(entry.rowCount, 0)} {entry.rowCount === 1 ? "row" : "rows"} ·{" "}
+                  <span className="font-mono">/s/{entry.shortCode}</span>
+                  {entry.truncated ? (
+                    <>
+                      {" · "}
+                      <span className="font-medium text-foreground">truncated</span>
+                    </>
+                  ) : null}
+                </span>
+              </ItemContent>
+            </Item>
+          ))}
+        </ul>
+      )}
       {onOlder === null ? null : (
-        <Button isDisabled={loadingOlder} onPress={onOlder} variant="secondary">
+        <Button disabled={loadingOlder} onClick={onOlder} variant="outline">
           {loadingOlder ? "Loading older runs…" : "Older runs"}
         </Button>
       )}

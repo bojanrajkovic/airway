@@ -85,24 +85,28 @@ it("adds a calculation and removes it with the keyboard", async () => {
   await userEvent.keyboard("{Tab}{Tab}{Tab}{Enter}");
   await expect.element(screen.getByRole("dialog", { name: "Add calculation" })).toBeVisible();
 
-  await userEvent.keyboard("{Tab}{Enter}");
+  // The popover focuses the Operation select when it opens.
+  await userEvent.keyboard("{Enter}");
   await expect.element(screen.getByRole("option", { name: "MAX" })).toBeVisible();
   await userEvent.keyboard("MAX{Enter}");
 
   // The list closes with a transition. Focus returns to the Operation select when the transition ends.
-  await expect.element(screen.getByRole("button", { name: "MAX Operation" })).toHaveFocus();
+  await expect.element(screen.getByRole("combobox", { name: "Operation" })).toHaveFocus();
 
   await userEvent.keyboard("{Tab}dur{ArrowDown}{Enter}");
-  await expect.element(screen.getByRole("row", { name: "MAX(duration) · s" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "MAX(duration) · s", exact: true }))
+    .toBeVisible();
 
   await userEvent.keyboard("{Escape}");
   await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
-  // The closed popover returns focus to the add button a frame later.
+  // The closed popover returns focus to the add button.
   await expect.element(screen.getByRole("button", { name: "Add calculation" })).toHaveFocus();
 
-  await userEvent.keyboard("{Shift>}{Tab}{/Shift}{ArrowRight}{Delete}");
+  // Two Shift+Tab presses move focus to the new chip's remove button and then to the chip.
+  await userEvent.keyboard("{Shift>}{Tab}{Tab}{/Shift}{Delete}");
   await expect
-    .element(screen.getByRole("row", { name: "MAX(duration) · s" }))
+    .element(screen.getByRole("button", { name: "MAX(duration) · s", exact: true }))
     .not.toBeInTheDocument();
   await expect.element(screen.getByRole("status")).toHaveTextContent('[{"op":"COUNT"}]');
 });
@@ -111,7 +115,7 @@ it("adds a percentile from the metric columns, and the new chip shows the column
   const screen = await render(<Harness start={events([{ op: "COUNT" }])} />);
 
   await screen.getByRole("button", { name: "Add calculation" }).click();
-  await screen.getByRole("button", { name: "Choose an operation Operation" }).click();
+  await screen.getByRole("combobox", { name: "Operation" }).click();
   await screen.getByRole("option", { name: "P95" }).click();
   await screen.getByRole("combobox", { name: "Column" }).click();
 
@@ -124,7 +128,9 @@ it("adds a percentile from the metric columns, and the new chip shows the column
 
   await screen.getByRole("option").click();
 
-  await expect.element(screen.getByRole("row", { name: "P95(duration) · s" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "P95(duration) · s", exact: true }))
+    .toBeVisible();
   await expect
     .element(screen.getByRole("dialog", { name: "Edit P95(duration) · s" }))
     .toBeVisible();
@@ -138,11 +144,13 @@ it("keeps the column when the new operation can use it", async () => {
     <Harness start={events([{ op: "COUNT" }, { op: "P95", column: "duration" }])} />,
   );
 
-  await screen.getByRole("row", { name: "P95(duration) · s" }).click();
-  await screen.getByRole("button", { name: "P95 Operation" }).click();
+  await screen.getByRole("button", { name: "P95(duration) · s", exact: true }).click();
+  await screen.getByRole("combobox", { name: "Operation" }).click();
   await screen.getByRole("option", { name: "AVG" }).click();
 
-  await expect.element(screen.getByRole("row", { name: "AVG(duration) · s" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "AVG(duration) · s", exact: true }))
+    .toBeVisible();
 });
 
 it("keeps the chip's calculation until the new operation has a column", async () => {
@@ -150,19 +158,19 @@ it("keeps the chip's calculation until the new operation has a column", async ()
     <Harness start={events([{ op: "COUNT" }, { op: "P95", column: "duration" }])} />,
   );
 
-  await screen.getByRole("row", { name: "COUNT" }).click();
-  await screen.getByRole("button", { name: "COUNT Operation" }).click();
+  await screen.getByRole("button", { name: "COUNT", exact: true }).click();
+  await screen.getByRole("combobox", { name: "Operation" }).click();
   await screen.getByRole("option", { name: "COUNT_DISTINCT" }).click();
 
   await expect.element(screen.getByRole("combobox", { name: "Column" })).toHaveValue("");
-  await expect.element(screen.getByRole("row", { name: "COUNT" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "COUNT", exact: true })).toBeVisible();
 });
 
 it("disables COUNT for a new calculation when the query has a COUNT", async () => {
   const screen = await render(<Harness start={events([{ op: "COUNT" }])} />);
 
   await screen.getByRole("button", { name: "Add calculation" }).click();
-  await screen.getByRole("button", { name: "Choose an operation Operation" }).click();
+  await screen.getByRole("combobox", { name: "Operation" }).click();
 
   await expect
     .element(screen.getByRole("option", { name: "COUNT", exact: true }))
@@ -172,7 +180,7 @@ it("disables COUNT for a new calculation when the query has a COUNT", async () =
 it("hides the remove buttons while the only calculation is a COUNT", async () => {
   const screen = await render(<Harness start={events([{ op: "COUNT" }])} />);
 
-  await screen.getByRole("row", { name: "COUNT" }).click();
+  await screen.getByRole("button", { name: "COUNT", exact: true }).click();
 
   await expect.element(screen.getByRole("dialog", { name: "Edit COUNT" })).toBeVisible();
   await expect
@@ -188,7 +196,7 @@ it("replaces the only calculation with a COUNT when its chip is removed", async 
 
   await screen.getByRole("button", { name: "Remove MAX(duration) · s" }).click();
 
-  await expect.element(screen.getByRole("row", { name: "COUNT" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "COUNT", exact: true })).toBeVisible();
 });
 
 it("adds a breakdown and closes its editor when a column is chosen", async () => {
@@ -202,7 +210,7 @@ it("adds a breakdown and closes its editor when a column is chosen", async () =>
 
   await screen.getByRole("option", { name: "type What kind of event it is." }).click();
 
-  await expect.element(screen.getByRole("row", { name: "type" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "type", exact: true })).toBeVisible();
   await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
 });
 
@@ -220,26 +228,30 @@ it("adds an order by a breakdown as descending, and the toggle changes its direc
   await expect.element(screen.getByText("Groups rank by COUNT, descending")).toBeVisible();
 
   await screen.getByRole("button", { name: "Add order" }).click();
-  await screen.getByRole("button", { name: "Choose a calculation or a breakdown Sort by" }).click();
+  await screen.getByRole("combobox", { name: "Sort by" }).click();
   await screen.getByRole("option", { name: "type" }).click();
 
-  await expect.element(screen.getByRole("row", { name: "type, descending" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "type, descending", exact: true }))
+    .toBeVisible();
   await expect
     .element(screen.getByText("Groups rank by COUNT, descending"))
     .not.toBeInTheDocument();
 
-  await screen.getByRole("radio", { name: "Ascending" }).click();
+  await screen.getByRole("button", { name: "Ascending" }).click();
 
-  await expect.element(screen.getByRole("row", { name: "type, ascending" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "type, ascending", exact: true }))
+    .toBeVisible();
 });
 
 it("focuses the COUNT chip that replaces the only calculation when its popover's Remove button is pressed", async () => {
   const screen = await render(<Harness start={events([{ op: "P95", column: "duration" }])} />);
 
-  await screen.getByRole("row", { name: "P95(duration) · s" }).click();
+  await screen.getByRole("button", { name: "P95(duration) · s", exact: true }).click();
   await screen.getByRole("button", { name: "Remove calculation" }).click();
 
-  await expect.element(screen.getByRole("row", { name: "COUNT", exact: true })).toHaveFocus();
+  await expect.element(screen.getByRole("button", { name: "COUNT", exact: true })).toHaveFocus();
 });
 
 it("swaps two orders when the reader presses Move earlier in the second order's popover", async () => {
@@ -255,14 +267,14 @@ it("swaps two orders when the reader presses Move earlier in the second order's 
     ],
   });
   const screen = await render(<Harness start={start} />);
-  const chips = screen.getByRole("grid", { name: "Order" }).getByRole("row");
 
-  await screen.getByRole("row", { name: "type, ascending" }).click();
+  await screen.getByRole("button", { name: "type, ascending", exact: true }).click();
   await screen.getByRole("button", { name: "Move earlier" }).click();
   await userEvent.keyboard("{Escape}");
 
-  await expect.element(chips.nth(0)).toHaveTextContent("type, ascending");
-  await expect.element(chips.nth(1)).toHaveTextContent("COUNT, descending");
+  await expect
+    .element(screen.getByRole("group", { name: "Order" }))
+    .toHaveTextContent("type, ascendingCOUNT, descending");
 });
 
 it("keeps the limit when the Limit field is emptied, and caps a larger number at 1,000", async () => {
@@ -315,7 +327,9 @@ it("shows the Having row once the query has a breakdown, and shows a chip for a 
   await screen.getByRole("textbox", { name: "Value" }).fill("5");
   await userEvent.keyboard("{Tab}");
 
-  await expect.element(screen.getByRole("row", { name: "COUNT > 5" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "COUNT > 5", exact: true }))
+    .toBeVisible();
   await expect.element(screen.getByRole("dialog", { name: "Edit COUNT > 5" })).toBeVisible();
 });
 
@@ -353,7 +367,7 @@ it.each(["the chip", "the popover"])(
     if (from === "the chip") {
       await screen.getByRole("button", { name: "Remove COUNT > 5" }).click();
     } else {
-      await screen.getByRole("row", { name: "COUNT > 5" }).click();
+      await screen.getByRole("button", { name: "COUNT > 5", exact: true }).click();
       await screen.getByRole("button", { name: "Remove having" }).click();
     }
 
@@ -366,19 +380,19 @@ it("removes the add button when every calculation and breakdown has an order", a
 
   for (const target of ["COUNT", "type"]) {
     await screen.getByRole("button", { name: "Add order" }).click();
-    await screen
-      .getByRole("button", { name: "Choose a calculation or a breakdown Sort by" })
-      .click();
+    await screen.getByRole("combobox", { name: "Sort by" }).click();
     await screen.getByRole("option", { name: target }).click();
     // The list closes with a transition. Focus returns to the select when the transition ends.
-    await expect.element(screen.getByRole("button", { name: `${target} Sort by` })).toHaveFocus();
+    await expect.element(screen.getByRole("combobox", { name: "Sort by" })).toHaveFocus();
     await userEvent.keyboard("{Escape}");
     await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
   }
 
   await expect.element(screen.getByRole("button", { name: "Add order" })).not.toBeInTheDocument();
   // The add button unmounts once the popover closes, so focus moves to the new order's chip.
-  await expect.element(screen.getByRole("row", { name: "type, descending" })).toHaveFocus();
+  await expect
+    .element(screen.getByRole("button", { name: "type, descending", exact: true }))
+    .toHaveFocus();
 });
 
 it("focuses the Calculations row's COUNT chip when removing a calculation hides the Order row's add button", async () => {
@@ -388,11 +402,9 @@ it("focuses the Calculations row's COUNT chip when removing a calculation hides 
 
   for (const target of ["COUNT", "type"]) {
     await screen.getByRole("button", { name: "Add order" }).click();
-    await screen
-      .getByRole("button", { name: "Choose a calculation or a breakdown Sort by" })
-      .click();
+    await screen.getByRole("combobox", { name: "Sort by" }).click();
     await screen.getByRole("option", { name: target }).click();
-    await expect.element(screen.getByRole("button", { name: `${target} Sort by` })).toHaveFocus();
+    await expect.element(screen.getByRole("combobox", { name: "Sort by" })).toHaveFocus();
     await userEvent.keyboard("{Escape}");
     await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
   }
@@ -403,7 +415,7 @@ it("focuses the Calculations row's COUNT chip when removing a calculation hides 
   await new Promise(requestAnimationFrame);
   await new Promise(requestAnimationFrame);
 
-  await expect.element(screen.getByRole("row", { name: "COUNT", exact: true })).toHaveFocus();
+  await expect.element(screen.getByRole("button", { name: "COUNT", exact: true })).toHaveFocus();
 });
 
 it("moves focus to the new chip when adding the third breakdown disables the add button", async () => {
@@ -413,17 +425,19 @@ it("moves focus to the new chip when adding the third breakdown disables the add
   await screen.getByRole("combobox", { name: "Column" }).click();
   await screen.getByRole("option", { name: "type What kind of event it is." }).click();
 
-  await expect.element(screen.getByRole("row", { name: "type" })).toHaveFocus();
+  await expect.element(screen.getByRole("button", { name: "type", exact: true })).toHaveFocus();
 });
 
-it("runs with a date typed in the Nights row when Shift+Enter is pressed in the date", async () => {
-  const screen = await render(<Harness start={events([{ op: "COUNT" }])} />);
+it("opens another row's editor with a click while an editor is open", async () => {
+  const screen = await render(<Harness start={events([{ op: "COUNT" }], ["type"])} />);
+  await screen.getByRole("button", { name: "type", exact: true }).click();
+  await expect.element(screen.getByRole("dialog", { name: "Edit type" })).toBeVisible();
 
-  await screen.getByRole("spinbutton", { name: /^day, Start Date/v }).click();
-  await userEvent.keyboard("10");
-  await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+  await screen.getByRole("button", { name: "COUNT", exact: true }).click();
 
-  await expect
-    .element(screen.getByText('Ran over {"from":"2026-11-10","to":"2026-12-02"}'))
-    .toBeVisible();
+  await expect.element(screen.getByRole("dialog", { name: "Edit type" })).not.toBeInTheDocument();
+  // The first editor moves focus when it closes, which would close the second editor if focus went
+  // back to the first chip. The wait gives that time to happen.
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await expect.element(screen.getByRole("dialog", { name: "Edit COUNT" })).toBeVisible();
 });

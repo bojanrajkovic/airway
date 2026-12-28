@@ -1,18 +1,14 @@
 import type { NoteVersions } from "@airway/contract/api/procedures";
-import { createLink } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { z } from "zod";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useMediaQuery } from "../lib/useMediaQuery.ts";
-import { Button } from "../ui/aria/Button.tsx";
-import { LinkButton } from "../ui/LinkButton.tsx";
 import { BackLink } from "./BackLink.tsx";
-import view from "./NoteView.module.css";
 import type { NotesSearch } from "./params.ts";
 import { VersionCarousel } from "./VersionCarousel.tsx";
 import { VersionSlider } from "./VersionSlider.tsx";
 import { VersionView } from "./VersionView.tsx";
-
-const EditLink = createLink(LinkButton);
 
 /** Resolves to a note's versions, newest first, and the function that closes the history. */
 type NoteHistoryProps = { versions: NoteVersions; onClose: () => void };
@@ -32,7 +28,7 @@ export function NoteHistory({ versions, onClose }: NoteHistoryProps): React.JSX.
   const { note } = versions[0];
 
   return (
-    <article className={view.note}>
+    <article className="flex flex-col gap-2">
       <BackLink />
       {wide ? (
         <>
@@ -42,13 +38,13 @@ export function NoteHistory({ versions, onClose }: NoteHistoryProps): React.JSX.
       ) : (
         <VersionCarousel versions={oldestFirst} index={index} onChange={setIndex} />
       )}
-      <div className={view.actions}>
-        <Button variant="secondary" onPress={onClose}>
+      <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+        <Button variant="outline" onClick={onClose}>
           Close history
         </Button>
         {versionId === null || note.deletedAt !== null ? null : (
-          <EditLink
-            variant="secondary"
+          <Link
+            className={buttonVariants({ variant: "outline" })}
             to="/notes/$id/edit"
             params={{ id: String(note.id) }}
             search={(previous: z.infer<typeof NotesSearch>) => ({
@@ -57,7 +53,7 @@ export function NoteHistory({ versions, onClose }: NoteHistoryProps): React.JSX.
             })}
           >
             Edit from this version
-          </EditLink>
+          </Link>
         )}
       </div>
     </article>

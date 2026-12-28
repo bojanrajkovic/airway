@@ -39,9 +39,7 @@ A press can leave brackets that don't change which rows match, as in `A or (B or
 
 Only filters beside each other can form a group, so a filter's popover has the same move buttons as an order's popover. A filter moves past the filter next to it, into the group next to it, or out of its own group. In `A and (B or C)`, the Move later button on A is disabled. Moving A into the brackets would change the query to `A or B or C`, and the opposite move couldn't restore the brackets.
 
-Each filter's chip has its own `TagGroup`, because Tab moves focus out of a `TagGroup`. If all the chips shared one, Tab would skip the words between them.
-
-The builder uses move buttons instead of dragging because they work the same way with a mouse, touch, and the keyboard. React Aria's `TagGroup`, which renders the chips, also doesn't support drag and drop.
+The builder uses move buttons instead of dragging because they work the same way with a mouse, touch, and the keyboard.
 
 ## Results
 

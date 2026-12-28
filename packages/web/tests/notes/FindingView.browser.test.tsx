@@ -71,5 +71,5 @@ it("shows the explorer link, the copy button, and the snapshot for a deleted fin
   await expect.element(screen.getByRole("button", { name: "Restore" })).toBeVisible();
   await expect.element(screen.getByRole("link", { name: "Open in explorer" })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Copy link" })).toBeVisible();
-  await expect.element(screen.getByRole("gridcell", { name: "1,204" })).toBeVisible();
+  await expect.element(screen.getByRole("cell", { name: "1,204" })).toBeVisible();
 });

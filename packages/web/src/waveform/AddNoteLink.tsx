@@ -1,8 +1,6 @@
-import { createLink } from "@tanstack/react-router";
-import { LinkButton } from "../ui/LinkButton.tsx";
+import { Link } from "@tanstack/react-router";
+import { buttonVariants } from "@/components/ui/button";
 import type { TimeRange } from "./extent.ts";
-
-const NoteLink = createLink(LinkButton);
 
 /**
  * Resolves to the night and the time range that the new note form starts with. `selected` is true
@@ -19,12 +17,12 @@ type AddNoteLinkProps = { night: Temporal.PlainDate; range: TimeRange; selected:
  */
 export function AddNoteLink({ night, range, selected }: AddNoteLinkProps): React.JSX.Element {
   return (
-    <NoteLink
+    <Link
+      className={buttonVariants()}
       search={{ night: night.toString(), from: range.from.toString(), to: range.to.toString() }}
       to="/notes/new"
-      variant="primary"
     >
       {selected ? "Add note for selection" : "Add note"}
-    </NoteLink>
+    </Link>
   );
 }

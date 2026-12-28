@@ -1,5 +1,5 @@
 import { syntheticOptions, lastNight } from "./server.ts";
-import { expect, test } from "./fixtures.ts";
+import { expect, pickDay, test } from "./fixtures.ts";
 
 const night = lastNight();
 const options = syntheticOptions();
@@ -11,16 +11,12 @@ test("adds a note, finds its trends marker, deletes it, and restores it with Und
   await expect(page.getByRole("heading", { name: "No notes yet" })).toBeVisible();
   await page.getByRole("link", { name: "Add note" }).click();
 
-  await page.getByRole("spinbutton", { name: /^month, First night/v }).click();
-  await page.keyboard.type(
-    `${String(night.month).padStart(2, "0")}${String(night.day).padStart(2, "0")}${String(night.year)}`,
-  );
-  await page.getByRole("button", { name: /Category/v }).click();
+  await page.getByRole("button", { name: "First night" }).click();
+  await pickDay(page, night);
+  await page.getByRole("combobox", { name: "Category" }).click();
   await page.getByRole("option", { name: "other" }).click();
-  await page.getByRole("spinbutton", { name: /^hour, From/v }).click();
-  await page.keyboard.type("100000p");
-  await page.getByRole("spinbutton", { name: /^hour, To/v }).click();
-  await page.keyboard.type("110000p");
+  await page.getByLabel("From", { exact: true }).fill("22:00:00");
+  await page.getByLabel("To", { exact: true }).fill("23:00:00");
   await expect(page.getByText(/, 10:00:00 PM C[DS]T$/v)).toBeVisible();
   await page
     .getByRole("textbox", { name: "Body" })
@@ -59,7 +55,7 @@ test("edits a note, opens its history, and puts the first text back", async ({ p
   await page.goto(
     `/notes/new?night=${night.toString()}&from=${from.toInstant().toString()}&to=${from.add({ hours: 1 }).toInstant().toString()}`,
   );
-  await page.getByRole("button", { name: /Category/v }).click();
+  await page.getByRole("combobox", { name: "Category" }).click();
   await page.getByRole("option", { name: "other" }).click();
   const body = page.getByRole("textbox", { name: "Body" });
   await body.fill("The first synthetic text.");
@@ -91,7 +87,7 @@ test("a link with a night and a time range fills in the new note form", async ({
   await expect(page.getByText(/, 10:10:05 PM C[DS]T$/v)).toBeVisible();
   await expect(page.getByText(/, 10:10:45 PM C[DS]T$/v)).toBeVisible();
 
-  await page.getByRole("button", { name: /Category/v }).click();
+  await page.getByRole("combobox", { name: "Category" }).click();
   await page.getByRole("option", { name: "other" }).click();
   await page.getByRole("textbox", { name: "Body" }).fill("Synthetic note from a waveform link.");
   await page.getByRole("button", { name: "Save note" }).click();
@@ -111,8 +107,8 @@ test("a link with a night and a time range fills in the new note form", async ({
   await page.goto(`/notes/new?night=${night.toString()}&${range}`);
   await page.getByRole("textbox", { name: "Body" }).fill("A second synthetic note.");
   await page
-    .getByRole("radiogroup", { name: "Category" })
-    .getByRole("radio", { name: "other" })
+    .getByRole("group", { name: "Category" })
+    .getByRole("button", { name: "other" })
     .click();
   await expect(page).toHaveURL(
     ({ searchParams }) =>
@@ -135,5 +131,5 @@ test("a link with a time that doesn't parse opens an empty form with a notice", 
   await expect(
     page.getByText("This link's night or time range isn't valid, so the form starts empty."),
   ).toBeVisible();
-  await expect(page.getByRole("spinbutton", { name: /^month, First night/v })).toHaveText("mm");
+  await expect(page.getByRole("button", { name: "First night" })).toHaveText("Pick a date");
 });

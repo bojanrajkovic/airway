@@ -16,12 +16,12 @@ const row = (props: Partial<ClauseRowProps> = {}): React.JSX.Element => (
   />
 );
 
-it("moves between chips with the arrow keys and removes the focused chip on Delete", async () => {
+it("moves between chips with Tab and removes the focused chip on Delete", async () => {
   const onRemove = vi.fn<(index: number) => void>();
   await render(row({ onRemove }));
 
-  await userEvent.tab();
-  await userEvent.keyboard("{ArrowRight}{Delete}");
+  // Three Tab presses move focus to the COUNT chip, its remove button, and then the P95 chip.
+  await userEvent.keyboard("{Tab}{Tab}{Tab}{Delete}");
 
   expect(onRemove.mock.calls).toStrictEqual([[1]]);
 });
@@ -89,7 +89,9 @@ it("moves focus to the new chip when the popover closes and the row is at the li
   await screen.getByRole("button", { name: "Choose MAX(duration)" }).click();
   await userEvent.keyboard("{Escape}");
 
-  await expect.element(screen.getByRole("row", { name: "MAX(duration)" })).toHaveFocus();
+  await expect
+    .element(screen.getByRole("button", { name: "MAX(duration)", exact: true }))
+    .toHaveFocus();
 });
 
 it("disables the add button at the limit", async () => {
@@ -125,8 +127,8 @@ it("keeps the popover open on a chip that the keyboard moves to the end, and foc
   const later = screen.getByRole("button", { name: "Move later" });
   const earlier = screen.getByRole("button", { name: "Move earlier" });
 
+  // The popover focuses its first enabled control when it opens.
   await expect.element(earlier).toBeDisabled();
-  await userEvent.tab();
   await expect.element(later).toHaveFocus();
 
   await userEvent.keyboard("{Enter}");
@@ -140,7 +142,7 @@ it("keeps the popover open on a chip that the keyboard moves to the end, and foc
   await expect.element(earlier).toHaveFocus();
 
   await userEvent.keyboard("{Escape}");
-  await expect.element(screen.getByRole("row", { name: "COUNT" })).toHaveFocus();
+  await expect.element(screen.getByRole("button", { name: "COUNT", exact: true })).toHaveFocus();
 });
 
 it("moves a chip with the Left and Right arrow keys while a move button has focus", async () => {
@@ -150,8 +152,8 @@ it("moves a chip with the Left and Right arrow keys while a move button has focu
 
   await userEvent.tab();
   await userEvent.keyboard("{Enter}");
+  // The popover focuses its first enabled control when it opens.
   await expect.element(earlier).toBeDisabled();
-  await userEvent.tab();
   await expect.element(later).toHaveFocus();
 
   await userEvent.keyboard("{ArrowRight}");
@@ -174,23 +176,22 @@ it("keeps the popover under a chip that moves past a wider chip", async () => {
   const getLeft = (element: Element | null): number =>
     Math.round(element?.getBoundingClientRect().left ?? Number.NaN);
 
-  await screen.getByRole("row", { name: "COUNT" }).click();
+  await screen.getByRole("button", { name: "COUNT", exact: true }).click();
   await screen.getByRole("button", { name: "Move later" }).click();
   await screen.getByRole("button", { name: "Move later" }).click();
 
-  // While the popover is open, the chips are hidden from role locators.
-  const chip = [...document.querySelectorAll(".react-aria-Tag")].at(-1) ?? null;
+  const chip = screen.getByRole("button", { name: "COUNT", exact: true }).element();
 
-  expect(chip?.textContent).toBe("COUNT");
+  expect(chip.parentElement?.nextElementSibling).toBeNull();
   await expect
-    .poll(() => getLeft(document.querySelector(".react-aria-Popover")))
+    .poll(() => getLeft(document.querySelector("[data-slot=popover-content]")))
     .toBe(getLeft(chip));
 });
 
 it("hides the move buttons when the row has one chip", async () => {
   const screen = await render(row({ chips: ["COUNT"], onMove: () => undefined }));
 
-  await screen.getByRole("row", { name: "COUNT" }).click();
+  await screen.getByRole("button", { name: "COUNT", exact: true }).click();
 
   await expect.element(screen.getByRole("dialog", { name: "Edit COUNT" })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Move later" })).not.toBeInTheDocument();
@@ -199,26 +200,28 @@ it("hides the move buttons when the row has one chip", async () => {
 it("focuses the previous chip when the popover's Remove button removes the last chip", async () => {
   const screen = await render(<MovingRow />);
 
-  await screen.getByRole("row", { name: "type" }).click();
+  await screen.getByRole("button", { name: "type", exact: true }).click();
   await screen.getByRole("button", { name: "Remove order" }).click();
 
-  await expect.element(screen.getByRole("row", { name: "P95(duration)" })).toHaveFocus();
+  await expect
+    .element(screen.getByRole("button", { name: "P95(duration)", exact: true }))
+    .toHaveFocus();
 });
 
 it("focuses the next chip when the popover's Remove button removes a chip that the reader just moved", async () => {
   const screen = await render(<MovingRow />);
 
-  await screen.getByRole("row", { name: "COUNT" }).click();
+  await screen.getByRole("button", { name: "COUNT", exact: true }).click();
   await screen.getByRole("button", { name: "Move later" }).click();
   await screen.getByRole("button", { name: "Remove order" }).click();
 
-  await expect.element(screen.getByRole("row", { name: "type" })).toHaveFocus();
+  await expect.element(screen.getByRole("button", { name: "type", exact: true })).toHaveFocus();
 });
 
 it("focuses the add button when the popover's Remove button removes the only chip", async () => {
   const screen = await render(<MovingRow start={["COUNT"]} />);
 
-  await screen.getByRole("row", { name: "COUNT" }).click();
+  await screen.getByRole("button", { name: "COUNT", exact: true }).click();
   await screen.getByRole("button", { name: "Remove order" }).click();
 
   await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();

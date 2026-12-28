@@ -39,6 +39,9 @@ const chartsFillContainers = (): boolean =>
 export async function takeScreenshots(name: string): Promise<void> {
   for (const { label, width, height } of VIEWPORTS) {
     await page.viewport(width, height);
+    // A screenshot shows only the viewport, and a chart below the viewport doesn't start, so this
+    // call makes the viewport as tall as the page is at this width.
+    await page.viewport(width, Math.max(height, document.documentElement.scrollHeight));
     // Waits for a chart that has just come into view to start. Once it has started, a chart
     // redraws at the new width one frame after its container resizes.
     await new Promise((resolve) => setTimeout(resolve, CHART_START_MS));

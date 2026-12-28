@@ -1,7 +1,6 @@
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { markChanges } from "./markChanges.ts";
-import styles from "./NoteBody.module.css";
 
 // A note can be 32,000 characters long, but a row shows two lines, so `NoteBody` parses only the
 // start of the note.
@@ -27,7 +26,7 @@ const COMPONENTS: Components = {
   ),
   // A wide table scrolls inside the note instead of widening the page.
   table: ({ children }) => (
-    <div className={styles.table}>
+    <div className="typeset-scroll">
       <table>{children}</table>
     </div>
   ),
@@ -36,9 +35,23 @@ const COMPONENTS: Components = {
 // remark-gfm adds GitHub Flavored Markdown, including tables.
 const PLUGINS = [remarkGfm];
 
+// typeset.css styles the Markdown. These classes add two things to it:
+//
+// - Every block except a table is at most 680 px wide, so lines of text stay readable. A table can
+//   use the pane's whole width.
+// - An insertion that `markChanges` marks has a muted background, and a gap separates it from a
+//   deletion right before it. The selectors require
+//   `data-operation-index` so that they skip Markdown's own strikethrough, which is also a `<del>`.
+const BODY = [
+  "typeset *:not-[.typeset-scroll]:max-w-170",
+  "[&_ins[data-operation-index]]:bg-muted [&_ins[data-operation-index]]:underline-offset-[3px]",
+  "[&_del[data-operation-index]+ins[data-operation-index]]:ms-1",
+].join(" ");
+
 /**
- * Renders a note's Markdown text. It drops raw HTML and renders an image as its alt text. The
- * default `urlTransform` removes unsafe link targets, such as `javascript:` URLs.
+ * Renders a note's Markdown text. An excerpt shows at most two lines. `NoteBody` drops raw HTML
+ * and renders an image as its alt text. The default `urlTransform` removes unsafe link targets,
+ * such as `javascript:` URLs.
  */
 export function NoteBody({
   body,
@@ -51,13 +64,13 @@ export function NoteBody({
   const shortened = start.isWellFormed() ? start : start.slice(0, -1);
 
   return excerpt ? (
-    <span className={styles.excerpt}>
+    <span className="line-clamp-2">
       <Markdown skipHtml remarkPlugins={PLUGINS} allowedElements={[]} unwrapDisallowed>
         {shortened}
       </Markdown>
     </span>
   ) : (
-    <div className={styles.body}>
+    <div className={BODY}>
       <Markdown
         skipHtml
         remarkPlugins={PLUGINS}
