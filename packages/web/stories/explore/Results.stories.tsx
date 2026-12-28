@@ -34,7 +34,6 @@ const meta = {
   args: {
     ...byType,
     ranAt: RAN_AT,
-    allGroups: [427, 19.8],
     markers: [],
     selection: null,
     onSelect: fn(),
@@ -77,18 +76,18 @@ export const OneCalculationWithBreakdown: Story = {
     result: queryResult(countByType, {
       nights: STORY_NIGHTS,
       buckets: weeks(STORY_NIGHTS.from, STORY_NIGHTS.to),
+      totals: [499],
       groups: [
         { breakdowns: ["obstructive_apnea"], totals: [318], values: (_, i) => [20 + (i % 5)] },
         { breakdowns: ["hypopnea"], totals: [140], values: (_, i) => [9 + (i % 3)] },
         { breakdowns: ["arousal"], totals: [41], values: (_, i) => [2 + (i % 4)] },
       ],
     }),
-    allGroups: [499],
   },
 };
 
 /** COUNT of events by hour of night: the charts draw ten of twelve groups, and the table lists all twelve. */
-export const MoreThanTenGroups: Story = { args: { ...byHour, allGroups: [846] } };
+export const MoreThanTenGroups: Story = { args: byHour };
 
 const noStep = querySpec({
   v: 2,
@@ -104,6 +103,7 @@ export const NoStep: Story = {
     spec: noStep,
     result: queryResult(noStep, {
       nights: STORY_NIGHTS,
+      totals: byType.result.totals,
       groups: byType.result.groups.map(({ breakdowns, totals }) => ({
         breakdowns,
         totals,
@@ -118,7 +118,6 @@ export const Truncated: Story = {
   args: {
     spec: { ...byHour.spec, limit: 12 },
     result: { ...byHour.result, truncated: true },
-    allGroups: null,
   },
 };
 
@@ -136,13 +135,13 @@ export const MoreThan200Rows: Story = {
     spec: sessions,
     result: queryResult(sessions, {
       nights: STORY_NIGHTS,
+      totals: [3105],
       groups: Array.from({ length: 270 }, (_, index) => ({
         breakdowns: [STORY_NIGHTS.from.add({ days: Math.floor(index / 3) }), (index % 3) + 1],
         totals: [(index * 7) % 23],
         values: () => null,
       })),
     }),
-    allGroups: [3105],
   },
   play: async ({ canvas, userEvent }) => {
     // The header row, 200 group rows, and the "All groups" row.

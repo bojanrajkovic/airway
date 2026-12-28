@@ -32,8 +32,8 @@ const VERSION: Statement = { text: "select derived_version from derived.meta" };
 /** Holds a builder result with the `derived_version` of the tables that it was read from. */
 type VersionedResult = Ran<QueryResult> & { derivedVersion: number };
 
-// A query without a series runs this statement in the series statement's place. Its result is empty.
-const NO_SERIES: Statement = { text: "select 1 where false" };
+// Runs in place of a statement that the query doesn't need. Its result is empty.
+const SKIPPED: Statement = { text: "select 1 where false" };
 
 // The values are in display units, so the stored unit stays on the server.
 const toResultColumns = (columns: readonly OutputColumn[]): QueryResult["columns"] =>
@@ -57,11 +57,11 @@ export class QueryService {
   async run(spec: QuerySpec, signal: AbortSignal): Promise<VersionedResult | RunRefused> {
     const span = getCurrentSpan();
     const nights = resolveNights(spec.nights, this.clock(), this.zone);
-    const { totals, series, columns } = compile(spec, { zone: this.zone, nights });
+    const { groups: grouped, totals, series, columns } = compile(spec, { zone: this.zone, nights });
     // The series statement ends with its `order by`, so the limit keeps the first rows.
     const capped: Statement =
       series === undefined
-        ? NO_SERIES
+        ? SKIPPED
         : {
             text: `${series.statement.text}\nlimit ${String(WEB_ROW_LIMIT + 1)}`,
             values: series.statement.values ?? [],
@@ -78,22 +78,26 @@ export class QueryService {
       [ATTR_AIRWAY_QUERY_GRANULARITY]: series?.granularity ?? "none",
     });
 
-    const outcome = await this.runner.run([totals, capped, VERSION], signal);
+    const outcome = await this.runner.run([grouped, totals ?? SKIPPED, capped, VERSION], signal);
     if (outcome.kind !== "ran") {
       return outcome;
     }
 
-    const [totalRows, seriesRows, versions] = outcome.results;
+    const [groupRows, totalRows, seriesRows, versions] = outcome.results;
     const derivedVersion = versions.rows[0]?.[0];
     // Every rebuild writes this row.
     if (typeof derivedVersion !== "number") {
       throw new Error("derived.meta is empty");
     }
 
-    const groups = classifyGroups(toDisplayRows(totalRows.rows, columns), {
+    const groups = classifyGroups(toDisplayRows(groupRows.rows, columns), {
       breakdowns: spec.breakdowns.length,
       limit: spec.limit,
     });
+    const [totalsAcross = []] = toDisplayRows(
+      (totals === undefined ? groupRows : totalRows).rows,
+      columns.slice(spec.breakdowns.length),
+    );
     const buckets = capRows(seriesRows.rows, WEB_ROW_LIMIT);
     // A series row has the rank and the bucket before its calculations.
     const calculations = [{}, {}, ...columns.slice(spec.breakdowns.length)];
@@ -109,6 +113,7 @@ export class QueryService {
     const result: QueryResult = {
       columns: toResultColumns(columns),
       groups: groups.groups,
+      totals: totalsAcross,
       ...(series === undefined
         ? {}
         : {

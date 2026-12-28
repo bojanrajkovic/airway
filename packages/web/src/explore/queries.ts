@@ -50,46 +50,10 @@ export function buildRunOptions(
   });
 }
 
-/**
- * Returns the spec for the "All groups" row: `spec` without its breakdowns, havings, orders, and
- * step. The server returns one group, whose totals cover every row that `spec` matches.
- */
-export function toAllGroupsSpec(spec: QuerySpec): QuerySpec {
-  const total = { ...spec, breakdowns: [], havings: [], orders: [] };
-  delete total.granularity;
-
-  return total;
-}
-
-/**
- * Returns the options that load the "All groups" row through `query.tile`. They're disabled for a
- * query without breakdowns, whose one group is already the total.
- */
-export function buildAllGroupsOptions(
-  api: Api,
-  spec: QuerySpec,
-): UseQueryOptions<QueryResult, Error, QueryResult, RunKey> {
-  const total = toAllGroupsSpec(spec);
-
-  return queryOptions<QueryResult, Error, QueryResult, RunKey>({
-    queryKey: ["query.tile", toCanonicalJson(total)],
-    queryFn: async ({ signal }) => await api.client.query.tile.query(total, { signal }),
-    enabled: spec.breakdowns.length > 0,
-    ...ONCE,
-  });
-}
-
-/**
- * Runs `spec` again and loads its "All groups" row again. The cached results stay on screen until
- * the new ones arrive. `refetchQueries` skips the row's query when it's disabled.
- */
+/** Runs `spec` again. The cached result stays on screen until the new one arrives. */
 export function rerun(api: Api, spec: QuerySpec): void {
   void api.queryClient.refetchQueries({
     queryKey: buildRunOptions(api, spec).queryKey,
-    exact: true,
-  });
-  void api.queryClient.refetchQueries({
-    queryKey: buildAllGroupsOptions(api, spec).queryKey,
     exact: true,
   });
 }

@@ -143,6 +143,66 @@ describe("QueryService.run", { timeout: 30_000 }, () => {
     expect(truncated).toBe(true);
   });
 
+  test("returns totals over every matched row when the limit and a having leave groups out", async ({
+    databaseUrl,
+  }) => {
+    const queries = await service(databaseUrl);
+    const matched = rows.events.filter(
+      ({ night }) =>
+        Temporal.PlainDate.compare(night, START) >= 0 &&
+        Temporal.PlainDate.compare(night, LAST) <= 0,
+    );
+
+    const { result } = ran(
+      await queries.run(
+        parsed({
+          dataset: "events",
+          breakdowns: ["hour_of_night"],
+          havings: [{ calculate_op: "COUNT", op: ">", value: 1 }],
+          limit: 1,
+        }),
+        never(),
+      ),
+    );
+
+    expect(result.truncated).toBe(true);
+    expect(result.totals).toEqual([matched.length]);
+  });
+
+  test("returns totals when a having leaves out the only group of a query without breakdowns", async ({
+    databaseUrl,
+  }) => {
+    const queries = await service(databaseUrl);
+
+    const { result } = ran(
+      await queries.run(
+        parsed({
+          dataset: "nights",
+          havings: [{ calculate_op: "COUNT", op: ">", value: 1000 }],
+        }),
+        never(),
+      ),
+    );
+
+    expect(result.groups).toEqual([]);
+    expect(result.totals).toEqual([3]);
+  });
+
+  test("computes a percentile total over all matched rows, in display units", async ({
+    databaseUrl,
+  }) => {
+    const queries = await service(databaseUrl);
+    const clauses = { dataset: "samples", calculations: [{ op: "P95", column: "leak" }] };
+
+    const grouped = ran(
+      await queries.run(parsed({ ...clauses, breakdowns: ["hour_of_night"] }), never()),
+    ).result;
+    const whole = ran(await queries.run(parsed(clauses), never())).result;
+
+    expect(whole.totals).toEqual(whole.groups[0]?.totals);
+    expect(grouped.totals).toEqual(whole.totals);
+  });
+
   test("records the query's shape on its span and keeps a filter's value out of spans and logs", async ({
     databaseUrl,
   }) => {

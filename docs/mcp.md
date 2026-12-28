@@ -51,6 +51,8 @@ The published input takes column names as plain strings. The full schema of a [q
 
 The schema for `where` refers to itself, because a [filter group](query.md#filter-groups) can contain groups. A schema that spells out each level would be about nine times longer. The self-referencing schema can't limit how deep groups nest, so `parseSpec` checks the depth.
 
+A `run_query` result also has `totals`, which maps each calculation's column name to its value over every row that the query matches. An agent can't compute these values from the groups, because percentiles don't combine and the limit can leave groups out.
+
 `run_query` takes and returns display units, because its link opens the same query in the explorer, where a person reads display units. `run_sql` reads the tables directly, so its values are in stored units. When a statement selects a metric unchanged, `run_sql` adds the unit to the column's name, such as `leak_p95 (L/s)` ([Raw SQL](query.md#raw-sql)).
 
 ### run_sql

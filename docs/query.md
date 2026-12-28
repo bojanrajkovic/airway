@@ -82,13 +82,19 @@ airway compiles a spec to SQL without running it, so tests can check the stateme
 ```mermaid
 flowchart TD
   S[parsed spec] --> N["find the first and last night"]
-  N --> C["compile the totals and the series"]
-  C --> R["run both statements on one snapshot"]
+  N --> C["compile the groups, the totals, and the series"]
+  C --> R["run the statements on one snapshot"]
   R --> U["convert to display units"]
   U --> Q[result]
 ```
 
-The totals have one row per group. The series has one row per group and time bucket. Both statements read the same snapshot, so an import that finishes during the query can't make them disagree. The same snapshot supplies the `derived_version` that a finding stores with its results ([Notes](notes.md#findings)).
+A result has three parts:
+
+- `groups` has one row per group, with each calculation over the whole night range.
+- `series` has one row per group and time bucket.
+- `totals` has each calculation over every row that the nights and filters match. It ignores the breakdowns, the havings, and the limit. The database computes it, because a P95 or a distinct count over all rows can't be combined from the groups.
+
+The statements read the same snapshot, so an import that finishes during the query can't make them disagree. The same snapshot supplies the `derived_version` that a finding stores with its results ([Notes](notes.md#findings)).
 
 The last n nights end at last night, which is yesterday's date in the home time zone.
 

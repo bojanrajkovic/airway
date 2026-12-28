@@ -42,10 +42,21 @@ export function toTable({ columns, groups, series }: QueryResult): AgentTable {
   };
 }
 
+/**
+ * Returns the result's totals as a record whose keys are the column names that an agent reads,
+ * such as `{"COUNT": 12}`.
+ */
+export const toNamedTotals = ({ columns, totals }: QueryResult): Record<string, Cell> =>
+  Object.fromEntries(
+    columns
+      .filter(({ key }) => key.startsWith("c"))
+      .map(({ label, unit }, index) => [formatColumnName(label, unit), totals[index] ?? null]),
+  );
+
 type CutRows = { rows: AgentCell[][]; truncated: boolean };
 
 // Dates and times become ISO 8601 strings, which is how Temporal prints them.
-const toJson = (cell: Cell): AgentCell =>
+export const toJson = (cell: Cell): AgentCell =>
   typeof cell === "object" && cell !== null ? cell.toString() : cell;
 
 /**

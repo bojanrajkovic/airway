@@ -23,6 +23,7 @@ describe("toTable", () => {
         { rank: 1, breakdowns: ["hypopnea"], totals: [7, null] },
         { rank: 2, breakdowns: ["obstructive"], totals: [3, 14.5] },
       ],
+      totals: [],
       truncated: false,
     });
 
@@ -40,6 +41,7 @@ describe("toTable", () => {
       columns: [{ key: "c0", label: "AVG(ahi)", kind: "number", unit: { unit: "", decimals: 1 } }],
       nights,
       groups: [{ rank: 1, breakdowns: [], totals: [1.4] }],
+      totals: [],
       truncated: false,
     });
 
@@ -62,6 +64,7 @@ describe("toTable", () => {
           { group: 2, bucket: nights.to, values: [3, 14.5] },
         ],
       },
+      totals: [],
       truncated: false,
     });
 
@@ -98,6 +101,7 @@ describe("toTable", () => {
             nights,
             groups,
             ...(hasSeries ? { series: { granularity: Granularity.Night, rows } } : {}),
+            totals: [],
             truncated: false,
           });
 

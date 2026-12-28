@@ -35,6 +35,7 @@ const RESULT: QueryResult = {
     to: Temporal.PlainDate.from("2030-01-31"),
   },
   groups: [{ rank: 1, breakdowns: [], totals: [12] }],
+  totals: [],
   truncated: false,
 };
 const ROWS: BucketRows = { columns: [], rows: [], truncated: false };

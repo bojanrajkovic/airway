@@ -13,7 +13,7 @@ import { createQuery } from "./draft.ts";
 import { ExplorerLayout } from "./ExplorerLayout.tsx";
 import { HistoryPanel } from "./HistoryPanel.tsx";
 import { LinkMenu } from "./LinkMenu.tsx";
-import { buildAllGroupsOptions, rerun, buildRunOptions } from "./queries.ts";
+import { rerun, buildRunOptions } from "./queries.ts";
 import { RowsPanel } from "./RowsPanel.tsx";
 import { RunActions } from "./RunActions.tsx";
 import { RunResults } from "./RunResults.tsx";
@@ -80,13 +80,6 @@ export function ExplorerPage({ spec }: ExplorerPageProps): React.JSX.Element {
 
       return;
     }
-
-    // Removes the "All groups" row that an earlier run cached, so the page loads the row again.
-    // `longRun.run` removes the cached `query.run` result itself.
-    api.queryClient.removeQueries({
-      queryKey: buildAllGroupsOptions(api, draft).queryKey,
-      exact: true,
-    });
 
     if (tooLong) {
       longRun.run(draft);

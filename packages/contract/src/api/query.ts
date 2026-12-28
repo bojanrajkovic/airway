@@ -66,6 +66,11 @@ export type QueryResult = {
    * group.
    */
   groups: Group[];
+  /**
+   * `totals` contains one value per calculation, computed over every row that the nights and
+   * filters match. It ignores the breakdowns, the havings, and the limit.
+   */
+  totals: Cell[];
   /** The server sets `series` only when the query has a granularity. */
   series?: {
     /**

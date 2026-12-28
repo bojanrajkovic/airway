@@ -18,7 +18,6 @@ async function renderResults(): Promise<Awaited<ReturnType<typeof render>>> {
     <HomeZoneProvider value="America/New_York">
       <Results
         {...eventsByHour()}
-        allGroups={null}
         markers={[]}
         onSelect={() => undefined}
         ranAt={Temporal.Instant.from("2026-12-03T02:14Z")}

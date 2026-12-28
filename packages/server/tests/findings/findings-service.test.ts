@@ -16,6 +16,7 @@ const TOTALS: QueryResult = {
     { rank: 1, breakdowns: [true], totals: [4.25] },
     { rank: 2, breakdowns: [false], totals: [null] },
   ],
+  totals: [],
   truncated: false,
 };
 
