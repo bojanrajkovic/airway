@@ -2,7 +2,7 @@ import { Adjustment, EventType } from "@airway/contract/derived/values";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen } from "storybook/test";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
-import { LastNightCard } from "../../src/trends/LastNightCard.tsx";
+import { NightCards } from "../../src/trends/NightCards.tsx";
 import { withRouter } from "../support/router.tsx";
 
 // A synthetic night, Dec 1, 2026, and its 15:00 deadline in New York the next day.
@@ -10,7 +10,7 @@ const NIGHT = Temporal.PlainDate.from("2026-12-01");
 const DEADLINE = Temporal.Instant.from("2026-12-02T20:00:00Z");
 
 const meta = {
-  component: LastNightCard,
+  component: NightCards,
   decorators: [
     (Story) => (
       <HomeZoneProvider value="America/New_York">
@@ -20,9 +20,13 @@ const meta = {
     withRouter,
   ],
   args: {
-    lastNight: {
+    summary: {
       night: NIGHT,
       lastNight: NIGHT,
+      previous: {
+        nights: 30,
+        values: { usage: 467, ahi: 2.9, leak_p95: 12.6, mask_pressure_p95: 9.6 },
+      },
       status: "recorded",
       adjustments: [],
       values: {
@@ -39,7 +43,7 @@ const meta = {
       },
     },
   },
-} satisfies Meta<typeof LastNightCard>;
+} satisfies Meta<typeof NightCards>;
 
 export default meta;
 
@@ -47,20 +51,20 @@ type Story = StoryObj<typeof meta>;
 
 export const Recorded: Story = {};
 
-// The machine scored unclassified apneas, so the AHI cell shows a fifth number.
+// The machine scored unclassified apneas, so the AHI card lists a fourth index.
 export const Unclassified: Story = {
   args: {
-    lastNight: {
-      ...meta.args.lastNight,
-      values: { ...meta.args.lastNight.values, ahi: 2.7, uai: 0.3 },
+    summary: {
+      ...meta.args.summary,
+      values: { ...meta.args.summary.values, ahi: 2.7, uai: 0.3 },
     },
   },
 };
 
 const ADJUSTED = {
-  ...meta.args.lastNight,
+  ...meta.args.summary,
   values: {
-    ...meta.args.lastNight.values,
+    ...meta.args.summary.values,
     ahi: 6,
     adjusted_ahi: 5.6,
     oai: 2.4,
@@ -85,12 +89,12 @@ const ADJUSTED = {
   ],
 };
 
-/** The AHI figure shows both AHIs on a night with adjustments. */
-export const Adjusted: Story = { args: { lastNight: ADJUSTED } };
+/** The AHI card shows both AHIs on a night with adjustments. */
+export const Adjusted: Story = { args: { summary: ADJUSTED } };
 
 /** The info button's popover, with the adjustment's events open. */
 export const AdjustmentsOpen: Story = {
-  args: { lastNight: ADJUSTED },
+  args: { summary: ADJUSTED },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "How the AHI was adjusted" }));
     await userEvent.click(await screen.findByRole("button", { name: /Hose disconnected/v }));
@@ -101,14 +105,33 @@ export const AdjustmentsOpen: Story = {
   },
 };
 
+const NO_FIGURES = { night: NIGHT, lastNight: NIGHT, previous: { nights: 30, values: {} } };
+
 export const Pending: Story = {
-  args: { lastNight: { night: NIGHT, lastNight: NIGHT, status: "pending" } },
+  args: { summary: { ...NO_FIGURES, status: "pending" } },
 };
 
 export const Missing: Story = {
-  args: { lastNight: { night: NIGHT, lastNight: NIGHT, status: "missing", deadline: DEADLINE } },
+  args: { summary: { ...NO_FIGURES, status: "missing", deadline: DEADLINE } },
 };
 
 export const Unused: Story = {
-  args: { lastNight: { night: NIGHT, lastNight: NIGHT, status: "unused" } },
+  args: { summary: { ...NO_FIGURES, status: "unused" } },
+};
+
+/** Shows an earlier night that airway has no record of. */
+export const NoRecord: Story = {
+  args: { summary: { ...NO_FIGURES, night: NIGHT.subtract({ days: 9 }), status: "none" } },
+};
+
+/** Compares the night with the 12 previous nights that have data. */
+export const FewerNights: Story = {
+  args: {
+    summary: { ...meta.args.summary, previous: { ...meta.args.summary.previous, nights: 12 } },
+  },
+};
+
+/** Shows no differences on the first night. */
+export const FirstNight: Story = {
+  args: { summary: { ...meta.args.summary, previous: { nights: 0, values: {} } } },
 };

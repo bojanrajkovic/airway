@@ -82,6 +82,10 @@ function props(
     lastNight: {
       night: range.to,
       lastNight: range.to,
+      previous: {
+        nights: 30,
+        values: { usage: 467, ahi: 2.9, leak_p95: 12.6, mask_pressure_p95: 9.6 },
+      },
       status: "recorded",
       adjustments: [],
       values: {
@@ -149,6 +153,7 @@ export const LastNightPending: Story = {
     lastNight: {
       night: WEEKS.to,
       lastNight: WEEKS.to,
+      previous: { nights: 30, values: {} },
       status: "pending",
     },
   },

@@ -6,19 +6,21 @@ import { DATABASE_URL_VARIABLE, lastNight, syntheticOptions } from "./server.ts"
 const options = syntheticOptions();
 const { nights } = generateSyntheticNights(options);
 
-test("the Last night card shows the figures of the night that arrived", async ({ page }) => {
+test("last night's cards show the figures of the night that arrived", async ({ page }) => {
   await page.goto("/");
 
-  const card = page.getByRole("region", { name: "Last night" });
-  await expect(card).toContainText(/\d\.\dAHI/v);
-  await expect(card).not.toContainText("arrive");
+  const cards = page.getByRole("region", { name: "Last night" });
+  await expect(cards).toContainText(/AHI.*\d\.\d/v);
+  // Last night is the last of the 10 base nights, so the nine nights before it have data.
+  await expect(cards).toContainText("Compared with the 9 nights with data in the previous 30");
+  await expect(cards).not.toContainText("arrive");
 });
 
-test("the Last night card lists an excluded event, and the event's time links to the waveform viewer", async ({
+test("the AHI card lists an excluded event, and the event's time links to the waveform viewer", async ({
   page,
 }) => {
-  // The synthetic night with a disconnected hose is later than the card's night, so this test
-  // marks one of the card's apneas as excluded.
+  // The synthetic night with a disconnected hose is later than last night, so this test
+  // marks one of last night's apneas as excluded.
   await withClient(process.env[DATABASE_URL_VARIABLE] ?? "", async (client) => {
     const night = String(lastNight());
     const { rowCount } = await client.query(

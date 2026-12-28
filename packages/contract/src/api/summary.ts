@@ -143,23 +143,51 @@ export type NightAdjustment = {
 export const NightInput = z.strictObject({ night: PlainDate.optional() });
 export type NightInput = z.infer<typeof NightInput>;
 
+/** The number of previous nights that `summary.night` compares a night with. */
+export const PREVIOUS_NIGHTS = 30;
+
 /**
- * `summary.night` returns one night's status and figures. `lastNight` is last night's date, so a
- * caller can check whether `night` is last night.
+ * Describes the `PREVIOUS_NIGHTS` calendar nights before a night. `nights` is the number of those
+ * nights that have figures. `values` has the combined figures for those nights, in display units.
+ * `summary.range` uses the same calculations for a week or month.
+ */
+export type PreviousNights = { nights: number; values: MetricValues };
+
+/**
+ * Lists the fields that every `NightSummary` has. `lastNight` is last night's date, so a caller can
+ * check whether `night` is last night.
+ */
+type NightSummaryBase = {
+  night: Temporal.PlainDate;
+  lastNight: Temporal.PlainDate;
+  previous: PreviousNights;
+};
+
+/**
+ * Describes a night that airway has figures for. `adjustments` lists the adjustments that airway
+ * made to the night's AHI. Last night is `recorded` only after its detail files are imported. An
+ * earlier night is `recorded` even if airway has only the machine's daily summary.
+ */
+export type RecordedNight = NightSummaryBase & {
+  status: "recorded";
+  values: MetricValues;
+  adjustments: NightAdjustment[];
+};
+
+/** Describes last night if its detail files didn't arrive by `deadline`. */
+export type MissingNight = NightSummaryBase & { status: "missing"; deadline: Temporal.Instant };
+
+/**
+ * Describes a night without figures. `status` is the reason:
  *
- * - `recorded`: airway has the night's figures. `adjustments` lists the adjustments that airway made
- *   to the night's AHI. Last night is `recorded` only after its detail files are imported. An earlier
- *   night is `recorded` even if airway has only the machine's daily summary.
- * - `pending`: last night's detail files haven't arrived, and the cutoff hasn't passed.
- * - `missing`: last night's detail files didn't arrive by `deadline`.
+ * - `pending`: last night's detail files haven't arrived, and the deadline for them hasn't passed.
  * - `unused`: the machine recorded no use.
  * - `none`: airway has no record of the night. Last night is never `none`.
  */
-export type NightSummary = { night: Temporal.PlainDate; lastNight: Temporal.PlainDate } & (
-  | { status: "recorded"; values: MetricValues; adjustments: NightAdjustment[] }
-  | { status: "missing"; deadline: Temporal.Instant }
-  | { status: "pending" | "unused" | "none" }
-);
+export type EmptyNight = NightSummaryBase & { status: "pending" | "unused" | "none" };
+
+/** `summary.night` returns one night's status, and its figures when airway has them. */
+export type NightSummary = RecordedNight | MissingNight | EmptyNight;
 
 /**
  * Describes one machine setting that changed on a night. The values are in the device's units, as

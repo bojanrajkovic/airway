@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   getBucketValues,
   getCombineLabel,
+  formatDifference,
   formatMeasureText,
   buildNightAxis,
   getNightsUnit,
@@ -32,6 +33,34 @@ describe("getBucketValues", () => {
     expect(
       getBucketValues({ ...summary, buckets }, (bucket) => bucket.values["ahi"] ?? null),
     ).toEqual([0, null, 2.5]);
+  });
+});
+
+describe("formatDifference", () => {
+  const LEAK = { unit: "L/min", decimals: 1 };
+  const MINUTES = { unit: "min", decimals: 1 };
+
+  it.each([
+    [2.4, 2.9, "−0.5"],
+    [14.2, 12.6, "+1.6"],
+    // The unrounded values differ by 2.38, but the page shows 10.9 and 13.2, which differ by 2.3.
+    [10.86, 13.24, "−2.3"],
+    [2.44, 2.36, "0.0"],
+  ])("formats the difference between %d and %d as %s", (value, typical, text) => {
+    expect(formatDifference(value, typical, LEAK)).toBe(text);
+  });
+
+  it.each([
+    [432, 467, "−35m"],
+    [432.4, 431.6, "0m"],
+    [525, 460, "+1h 5m"],
+  ])("formats the difference between %d and %d minutes as %s", (value, typical, text) => {
+    expect(formatDifference(value, typical, MINUTES)).toBe(text);
+  });
+
+  it("returns null when either value is null", () => {
+    expect(formatDifference(null, 1, LEAK)).toBeNull();
+    expect(formatDifference(1, null, LEAK)).toBeNull();
   });
 });
 

@@ -6,6 +6,7 @@ import {
   type DataMissingHome,
 } from "@airway/contract/api/last-night";
 import {
+  PREVIOUS_NIGHTS,
   SummaryStep,
   buildTrendsLink,
   type MetricValues,
@@ -278,6 +279,8 @@ type NightRows = {
   row: Pick<NightValues, "hasDetails" | "values"> | undefined;
   adjustments: NightAdjustment[];
   strDay: { usage: number } | undefined;
+  /** The rows of the `PREVIOUS_NIGHTS` nights before `night`. */
+  previous: readonly Pick<NightValues, "values">[];
 };
 
 /**
@@ -286,17 +289,24 @@ type NightRows = {
  * because the files can still arrive.
  */
 export function toNightSummary(
-  { night, row, adjustments, strDay }: NightRows,
+  { night, row, adjustments, strDay, previous }: NightRows,
   now: Temporal.Instant,
   home: DataMissingHome,
 ): NightSummary {
   const lastNight = getLastNightKey(now, home.zone);
   const isLastNight = night.equals(lastNight);
+  const shared = {
+    night,
+    lastNight,
+    previous: {
+      nights: previous.length,
+      values: toDisplayValues(combine(previous.map(({ values }) => fillAdjusted(values)))),
+    },
+  };
 
   if (row !== undefined && (row.hasDetails || !isLastNight)) {
     return {
-      night,
-      lastNight,
+      ...shared,
       status: "recorded",
       values: toDisplayValues(row.values),
       adjustments,
@@ -304,14 +314,14 @@ export function toNightSummary(
   }
 
   if (!isLastNight) {
-    return { night, lastNight, status: strDay?.usage === 0 ? "unused" : "none" };
+    return { ...shared, status: strDay?.usage === 0 ? "unused" : "none" };
   }
 
   const status = getWaitingStatus(strDay, now, home);
 
   return status === "missing"
-    ? { night, lastNight, status, deadline: getDataDeadline(night, home) }
-    : { night, lastNight, status };
+    ? { ...shared, status, deadline: getDataDeadline(night, home) }
+    : { ...shared, status };
 }
 
 export class SummaryService {
@@ -342,6 +352,13 @@ export class SummaryService {
         { text: NIGHT_USAGE, values },
         { text: NIGHT_ADJUSTMENTS, values },
         { text: NIGHT_EXCLUDED, values },
+        {
+          text: NIGHTS,
+          values: [
+            night.subtract({ days: PREVIOUS_NIGHTS }).toString(),
+            night.subtract({ days: 1 }).toString(),
+          ],
+        },
       ],
       signal,
     );
@@ -349,7 +366,7 @@ export class SummaryService {
       return outcome;
     }
 
-    const [nights, usage, adjustments, excluded] = outcome.results;
+    const [nights, usage, adjustments, excluded, previous] = outcome.results;
     const [row] = nights.rows;
     const used = toNumber(usage.rows[0]?.[0]);
 
@@ -362,6 +379,7 @@ export class SummaryService {
             : { hasDetails: row[0] === true, values: toMetricValues(row.slice(1)) },
         adjustments: toAdjustments(adjustments.rows, excluded.rows),
         strDay: used === null ? undefined : { usage: used },
+        previous: toNightValues(previous.rows),
       },
       now,
       this.home,
