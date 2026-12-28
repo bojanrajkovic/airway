@@ -1,6 +1,7 @@
 import { SummaryStep, type SummaryBucket } from "@airway/contract/api/summary";
 import { loadDerived } from "@airway/synthetic/load";
 import type { SettingsChangeRow } from "@airway/derived/rows";
+import { Adjustment } from "@airway/contract/derived/values";
 import { buildSummaryRows } from "@airway/derived/nights";
 import { RuleSet } from "@airway/contract/profile";
 import { generateSyntheticNights } from "@airway/synthetic/model";
@@ -52,8 +53,17 @@ const change = (night: string, setting: string): SettingsChangeRow => ({
   old_value: 4,
   new_value: 5,
 });
+// `loaded` marks this event, which is on the last night, as excluded.
+const excluded = rows.events.find(({ night, duration }) => night.equals(LAST) && duration !== null);
 const loaded = {
   ...rows,
+  events: rows.events.map((event) =>
+    event === excluded ? { ...event, excluded_by: Adjustment.HoseDisconnected } : event,
+  ),
+  adjustments: [
+    { night: LAST, adjustment: Adjustment.HoseDisconnected, events: 1, minutes: 1.5 },
+    { night: MONDAY, adjustment: Adjustment.HoseDisconnected, events: 0, minutes: 2 },
+  ],
   nights: [...rows.nights, ...summaryRows],
   daily_usage: [...rows.daily_usage, { day: USED_ONLY, usage: 300 }],
   settings_changes: [
@@ -213,6 +223,25 @@ describe("SummaryService.getLastNight", { timeout: 30_000 }, () => {
     expect(result.status === "arrived" ? result.values["leak_p95"] : null).toBeCloseTo(
       (row?.signals["leak_p95"] ?? Number.NaN) * 60,
     );
+  });
+
+  test("lists the night's adjustments with the events that each one excluded", async ({
+    databaseUrl,
+  }) => {
+    const summary = await service(databaseUrl, "2030-01-16T17:00:00Z");
+
+    const { result } = ran(await summary.getLastNight(new AbortController().signal));
+
+    expect(excluded).toBeDefined();
+    expect(result).toMatchObject({
+      adjustments: [
+        {
+          adjustment: "hose_disconnected",
+          minutes: 1.5,
+          events: [{ ts: excluded?.ts, type: excluded?.type }],
+        },
+      ],
+    });
   });
 
   test("returns a missing status after the cutoff for a night with only the daily summary", async ({

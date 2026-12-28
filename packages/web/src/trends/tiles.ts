@@ -20,12 +20,13 @@ export function getNightsMetric(name: string): NightsMetric {
 }
 
 /**
- * Resolves to one therapy tile on the trends page. A `line` tile draws one line for the metric. A
- * `percentile` tile also draws the P95 that airway recomputes from `signal`'s 2 s samples, and
- * when `fitAxis` is true, the tile fits its y axis to the values.
+ * Resolves to one therapy tile on the trends page. A `line` tile draws one line for the metric.
+ * `adjusted` is airway's adjusted version of the metric, or null. When `adjusted` isn't null, the
+ * tile also draws it as a dashed line. A `percentile` tile also draws the P95 that airway recomputes from
+ * `signal`'s 2 s samples, and when `fitAxis` is true, the tile fits its y axis to the values.
  */
 type TherapyTile =
-  | { kind: "line"; title: string; metric: NightsMetric }
+  | { kind: "line"; title: string; metric: NightsMetric; adjusted: NightsMetric | null }
   | {
       kind: "percentile";
       title: string;
@@ -36,8 +37,13 @@ type TherapyTile =
 
 /** Lists the therapy tiles in the order the trends page shows them. */
 export const THERAPY_TILES: TherapyTile[] = [
-  { kind: "line", title: "Usage", metric: getNightsMetric("usage") },
-  { kind: "line", title: "AHI", metric: getNightsMetric("ahi") },
+  { kind: "line", title: "Usage", metric: getNightsMetric("usage"), adjusted: null },
+  {
+    kind: "line",
+    title: "AHI",
+    metric: getNightsMetric("ahi"),
+    adjusted: getNightsMetric("adjusted_ahi"),
+  },
   {
     kind: "percentile",
     title: "Leak P95",
@@ -56,11 +62,13 @@ export const THERAPY_TILES: TherapyTile[] = [
     kind: "line",
     title: "Sessions per night",
     metric: getNightsMetric("sessions"),
+    adjusted: null,
   },
   {
     kind: "line",
     title: "Longest unbroken stretch",
     metric: getNightsMetric("longest_stretch"),
+    adjusted: null,
   },
 ];
 

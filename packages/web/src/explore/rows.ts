@@ -3,6 +3,7 @@ import type { Cell, QueryResult, ResultColumn } from "@airway/contract/api/query
 import { buildWaveformLink } from "@airway/contract/api/waveform";
 import { listFilters } from "@airway/contract/query/condition";
 import type { QuerySpec } from "@airway/contract/query/spec";
+import { getRangeAround } from "../waveform/extent.ts";
 import type { Selection } from "./selection.ts";
 
 /** Resolves to a column of the Rows panel and the index of its value in each row's `values`. */
@@ -52,7 +53,6 @@ export function buildRowColumns(
     .toSorted((a, b) => getRank(a) - getRank(b));
 }
 
-const HALF_WINDOW = { seconds: 150 };
 const NOON = Temporal.PlainTime.from("12:00");
 
 /**
@@ -75,7 +75,7 @@ export function buildRowLink(
   return buildWaveformLink(
     ts === null
       ? { night, from: toNoon(night), to: toNoon(night.add({ days: 1 })) }
-      : { night, from: ts.subtract(HALF_WINDOW), to: ts.add(HALF_WINDOW) },
+      : { night, ...getRangeAround(ts) },
   );
 }
 

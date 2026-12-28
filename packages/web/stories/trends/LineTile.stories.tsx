@@ -50,6 +50,7 @@ const meta = {
   args: {
     title: "AHI",
     metric: nightsMetric("ahi"),
+    adjusted: null,
     summary: summary(RANGES.week),
     spec: buildTileSpec("ahi", RANGES.week),
     markers: [],
@@ -63,6 +64,9 @@ type Story = StoryObj<typeof meta>;
 export const AhiByWeek: Story = {};
 export const AhiByNight: Story = { args: { summary: summary(RANGES.night) } };
 export const AhiByMonth: Story = { args: { summary: summary(RANGES.month) } };
+
+/** The dashed line is the adjusted AHI. */
+export const AdjustedAhiByWeek: Story = { args: { adjusted: nightsMetric("adjusted_ahi") } };
 
 export const UsageByWeek: Story = { args: { title: "Usage", metric: nightsMetric("usage") } };
 export const UsageByNight: Story = {

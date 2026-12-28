@@ -1,0 +1,102 @@
+/* Media queries can't read custom properties, so the 640 px breakpoint is a literal. */
+.info {
+  position: relative;
+  display: flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  outline: none;
+
+  & svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  /* Makes the tap target larger than the icon. */
+  &::after {
+    position: absolute;
+    inset: calc(-1 * var(--space-8));
+    content: "";
+  }
+
+  &[data-hovered],
+  &[aria-expanded="true"] {
+    color: var(--color-text);
+  }
+
+  &[data-focus-visible] {
+    outline: var(--focus-ring-width) solid var(--color-focus-ring);
+    outline-offset: var(--focus-ring-width);
+  }
+}
+
+.popover {
+  width: 320px;
+}
+
+.dialog {
+  padding: var(--space-4);
+  overflow: auto;
+  outline: none;
+}
+
+.rule {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: var(--rule-width) dotted var(--color-rule-dotted);
+}
+
+.events {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-12);
+}
+
+.type {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--space-8);
+}
+
+.swatch {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  background: var(--color-text);
+
+  &[data-color="obstructive"] {
+    background: var(--color-event-obstructive);
+  }
+
+  &[data-color="central"] {
+    background: var(--color-event-central);
+  }
+
+  &[data-color="hypopnea"] {
+    background: var(--color-event-hypopnea);
+  }
+
+  &[data-color="unclassified"] {
+    background: var(--color-event-unclassified);
+  }
+}
+
+/* Below 640 px, the popover is as wide as the card. */
+@media (width < 640px) {
+  .popover {
+    width: calc(100vw - 2 * var(--space-16));
+  }
+}

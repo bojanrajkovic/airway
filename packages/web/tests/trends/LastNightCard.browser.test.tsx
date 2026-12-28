@@ -1,4 +1,5 @@
 import type { LastNightSummary } from "@airway/contract/api/summary";
+import { Adjustment } from "@airway/contract/derived/values";
 import { describe, expect, it } from "vitest";
 import { render } from "vitest-browser-react";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
@@ -22,6 +23,7 @@ describe("LastNightCard", () => {
       night: NIGHT,
       status: "arrived",
       arrivedAt: Temporal.Instant.from("2030-01-02T12:00:00Z"),
+      adjustments: [],
       values: {
         usage: 432,
         ahi: 2.4,
@@ -47,11 +49,57 @@ describe("LastNightCard", () => {
     await expect.element(screen.getByText("Unclassified")).not.toBeInTheDocument();
   });
 
+  it("shows both AHIs on a night with an adjustment, and explains the difference", async () => {
+    const screen = await renderCard({
+      night: NIGHT,
+      status: "arrived",
+      arrivedAt: Temporal.Instant.from("2030-01-02T12:00:00Z"),
+      values: { usage: 432, ahi: 6, adjusted_ahi: 6.1 },
+      adjustments: [{ adjustment: Adjustment.HoseDisconnected, minutes: 0.5, events: [] }],
+    });
+
+    await expect.element(screen.getByText("6.0/6.1")).toBeVisible();
+    await screen.getByRole("button", { name: "How the AHI was adjusted" }).click();
+
+    await expect.element(screen.getByText("Hose disconnected")).toBeVisible();
+    await expect.element(screen.getByText("−30 s")).toBeVisible();
+    await expect.element(screen.getByText("Adjusted AHI")).toBeVisible();
+  });
+
+  it("explains a missing adjusted AHI", async () => {
+    const screen = await renderCard({
+      night: NIGHT,
+      status: "arrived",
+      arrivedAt: Temporal.Instant.from("2030-01-02T12:00:00Z"),
+      values: { usage: 5, ahi: 6, adjusted_ahi: null },
+      adjustments: [{ adjustment: Adjustment.HoseDisconnected, minutes: 4.5, events: [] }],
+    });
+
+    await expect.element(screen.getByText("6.0/–")).toBeVisible();
+    await screen.getByRole("button", { name: "How the AHI was adjusted" }).click();
+
+    await expect.element(screen.getByText("Too little usage left for an AHI")).toBeVisible();
+  });
+
+  it("shows only the machine's AHI on a night without adjustments", async () => {
+    const screen = await renderCard({
+      night: NIGHT,
+      status: "arrived",
+      arrivedAt: Temporal.Instant.from("2030-01-02T12:00:00Z"),
+      values: { usage: 432, ahi: 6, adjusted_ahi: 6 },
+      adjustments: [],
+    });
+
+    await expect.element(screen.getByText("AHI", { exact: true })).toBeVisible();
+    await expect.element(screen.getByRole("button")).not.toBeInTheDocument();
+  });
+
   it("adds the unclassified apnea index when it is above 0", async () => {
     const screen = await renderCard({
       night: NIGHT,
       status: "arrived",
       arrivedAt: Temporal.Instant.from("2030-01-02T12:00:00Z"),
+      adjustments: [],
       values: { usage: 432, ahi: 2.7, oai: 1.5, cai: 0.6, hi: 0.3, uai: 0.3 },
     });
 
@@ -63,6 +111,7 @@ describe("LastNightCard", () => {
       night: NIGHT,
       status: "arrived",
       arrivedAt: Temporal.Instant.from("2030-01-02T12:00:00Z"),
+      adjustments: [],
       values: { usage: 432, ahi: 2.4, oai: 1.5, cai: 0.6, hi: 0.3, uai: 0 },
     });
 
@@ -75,6 +124,7 @@ describe("LastNightCard", () => {
       night: NIGHT,
       status: "arrived",
       arrivedAt: Temporal.Instant.from("2030-01-02T12:00:00Z"),
+      adjustments: [],
       values: { usage: 432 },
     });
 

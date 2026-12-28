@@ -85,7 +85,7 @@ const wave = (index: number, base: number, swing: number, phase: number): number
  * Returns a `fill` for `step` that generates synthetic therapy values in display units:
  *
  * - usage and the longest stretch, in minutes
- * - AHI
+ * - AHI, and an adjusted AHI that's lower in every fourth bucket
  * - sessions, rounded to a whole number for night buckets
  * - the leak and mask-pressure P95s, plus sample percentiles for week and month buckets
  */
@@ -98,11 +98,13 @@ export function therapyFill(
     const leak = wave(index, 12, 3, 1);
     const pressure = wave(index, 10, 0.6, 2);
     const sessions = wave(index, 1.6, 0.6, 3);
+    const ahi = wave(index, 2.4, 0.8, 0.5);
 
     return {
       values: {
         usage: wave(index, 420, 50, 0),
-        ahi: wave(index, 2.4, 0.8, 0.5),
+        ahi,
+        adjusted_ahi: index % 4 === 1 ? ahi * 0.7 : ahi,
         sessions: nightly ? Math.round(sessions) : sessions,
         longest_stretch: wave(index, 260, 45, 1.5),
         leak_p95: leak,

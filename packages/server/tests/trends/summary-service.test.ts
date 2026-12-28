@@ -56,13 +56,14 @@ const HOME = { zone: "America/New_York", cutoff: Temporal.PlainTime.from("15:00"
 const at = (time: string): Temporal.Instant => Temporal.Instant.from(`2030-01-16T${time}-05:00`);
 
 test("an imported night is arrived, with its arrival time and display-unit values", () => {
-  const arrived = { arrivedAt: at("07:30"), values: { ahi: 1.5, leak_p95: 0.25 } };
+  const arrived = { arrivedAt: at("07:30"), values: { ahi: 1.5, leak_p95: 0.25 }, adjustments: [] };
 
   expect(toLastNight({ night: NIGHT, arrived, strDay: undefined }, at("16:00"), HOME)).toEqual({
     night: NIGHT,
     status: "arrived",
     arrivedAt: arrived.arrivedAt,
     values: { ahi: 1.5, leak_p95: 15 },
+    adjustments: [],
   });
 });
 

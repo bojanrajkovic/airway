@@ -49,7 +49,7 @@ A week or month combines every night that has a row in the `nights` table, inclu
 
 When `detailedNights` is lower than `summarizedNights`, a bucket's AHI covers more nights than its event counts and sample percentiles do. Every metric in a bucket with no summarized nights is null.
 
-Week and month buckets also include leak and mask-pressure percentiles that airway recomputes from the 2 s samples. The trends page draws them as a dashed line beside the machine's percentiles.
+Week and month buckets also include leak and mask-pressure percentiles that airway recomputes from the 2 s samples. The trends page draws them as a dashed line beside the machine's percentiles. The AHI tile also draws the adjusted AHI as a dashed line.
 
 [OSCAR](https://www.sleepfiles.com/OSCAR/) (Open Source CPAP Analysis Reporter) also [divides a range's events by its hours](https://gitlab.com/CrimsonNape/OSCAR-code/-/blob/2827f0cb7aafe20b47dca0a4225e13876d0cb790/oscar/statistics.cpp#L993) for the AHI on its Statistics page. For a percentile, that page [ranks all of the range's values together](https://gitlab.com/CrimsonNape/OSCAR-code/-/blob/2827f0cb7aafe20b47dca0a4225e13876d0cb790/oscar/SleepLib/profiles.cpp#L1708), so its figure can differ from airway's median of the nightly values.
 
@@ -100,3 +100,5 @@ flowchart TD
 A night without an STR.edf record counts as used. STR.edf gets last night's record when the night's files arrive. Until then, airway can't tell an unused night from a late one.
 
 The cutoff is a time of day in the home time zone, set by [`AIRWAY_DATA_MISSING_CUTOFF`](configuration.md). Set it later than the time when a normal night's files arrive. Otherwise the page shows the night as missing every day until the files arrive.
+
+On a night with [adjustments](scoring.md#the-adjusted-ahi), the card shows the machine's AHI and the adjusted AHI side by side, such as "6.0 / 5.6". The machine's AHI comes first and is in bold, because the adjusted AHI isn't a clinical score. The info button beside the two figures opens a list of the adjustments and the events that each one excluded. Each event links to the waveform viewer, so a reader can check it. On other nights, the card shows only the machine's AHI.

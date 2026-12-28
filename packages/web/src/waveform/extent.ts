@@ -11,6 +11,14 @@ const getEarlier = (a: Temporal.Instant, b: Temporal.Instant): Temporal.Instant 
 const getLater = (a: Temporal.Instant, b: Temporal.Instant): Temporal.Instant =>
   compare(a, b) >= 0 ? a : b;
 
+const HALF_WINDOW = { seconds: 150 };
+
+/** Returns the 5-minute range centered on `ts`. */
+export const getRangeAround = (ts: Temporal.Instant): TimeRange => ({
+  from: ts.subtract(HALF_WINDOW),
+  to: ts.add(HALF_WINDOW),
+});
+
 /** Returns whether two stretches start at the same instant and end at the same instant. */
 export const isSameRange = (a: TimeRange, b: TimeRange): boolean =>
   a.from.equals(b.from) && a.to.equals(b.to);

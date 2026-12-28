@@ -1,7 +1,8 @@
 import { SummaryStep, type LastNightSummary } from "@airway/contract/api/summary";
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { formatInstant, formatNightLabel } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
+import { AdjustmentsPopover } from "./AdjustmentsPopover.tsx";
 import styles from "./LastNightCard.module.css";
 import { formatMeasureParts, getNightsUnit } from "./series.ts";
 import { getNightsMetric } from "./tiles.ts";
@@ -57,7 +58,10 @@ function renderFigure({ value, unit, empty }: Figure, caption: string): React.JS
  * - An arrived night shows usage, AHI, leak P95, pressure P95, sessions, and the longest unbroken
  *   stretch. Beside the AHI, the obstructive, central, and hypopnea indexes appear in two columns
  *   of smaller type. When the unclassified apnea index is above 0, the cell shows it too, so the
- *   indexes add up to the AHI. The pressure P95 caption adds the median pressure. A figure whose value is null shows an en dash.
+ *   indexes add up to the AHI. The pressure P95 caption adds the median pressure. A figure whose
+ *   value is null shows an en dash.
+ * - On an arrived night with adjustments, the AHI figure shows the machine's AHI and the adjusted
+ *   AHI, such as "6.0 / 5.6". `AdjustmentsPopover` lists the adjustments.
  * - A pending or missing night shows a message with its deadline in the home time zone.
  * - For an unused night, the card shows usage as `0h 00m` and a message that the machine recorded
  *   no use.
@@ -65,13 +69,17 @@ function renderFigure({ value, unit, empty }: Figure, caption: string): React.JS
 export function LastNightCard({ lastNight }: { lastNight: LastNightSummary }): React.JSX.Element {
   const zone = useHomeZone();
   const titleId = useId();
+  const ahiFigure = useRef<HTMLSpanElement>(null);
   const values: Record<string, number | null> =
     lastNight.status === "arrived"
       ? lastNight.values
       : lastNight.status === "unused"
         ? { usage: 0 }
         : {};
+  const adjustments = lastNight.status === "arrived" ? lastNight.adjustments : [];
   const read = (name: string): Figure => buildFigure(values, name);
+  const ahi = read("ahi");
+  const adjusted = read("adjusted_ahi");
   // Most nights have no unclassified apneas, so the card shows that index only when it is above 0.
   const parts = [...AHI_PARTS, ...((values["uai"] ?? 0) > 0 ? [UNCLASSIFIED] : [])];
 
@@ -101,8 +109,28 @@ export function LastNightCard({ lastNight }: { lastNight: LastNightSummary }): R
         <div className={`${styles.cell} ${styles.wide}`}>
           {renderFigure(read("usage"), "Usage")}
         </div>
-        <div className={`${styles.cell} ${styles.wide}`}>
-          {renderFigure(read("ahi"), "AHI")}
+        <div className={`${styles.cell} ${styles.ahi}`}>
+          {adjustments.length === 0 ? (
+            renderFigure(ahi, "AHI")
+          ) : (
+            <span className={styles.figure} ref={ahiFigure}>
+              <span className={styles.split}>
+                <strong>{ahi.value}</strong>
+                <span className={styles.empty}>/</span>
+                <span className={adjusted.empty ? styles.empty : undefined}>{adjusted.value}</span>
+              </span>
+              <span className={`${styles.caption} ${styles.adjusted}`}>
+                AHI / adjusted
+                <AdjustmentsPopover
+                  adjusted={adjusted.empty ? null : adjusted.value}
+                  adjustments={adjustments}
+                  anchor={ahiFigure}
+                  machine={ahi.value}
+                  night={lastNight.night}
+                />
+              </span>
+            </span>
+          )}
           <span className={styles.parts}>
             {parts.map(([name, caption]) => {
               const { value, empty } = read(name);
@@ -116,8 +144,11 @@ export function LastNightCard({ lastNight }: { lastNight: LastNightSummary }): R
             })}
           </span>
         </div>
-        <div className={styles.cell}>{renderFigure(read("leak_p95"), "Leak P95")}</div>
-        <div className={styles.cell}>
+        <div className={styles.rule} />
+        <div className={`${styles.cell} ${styles.joined}`}>
+          {renderFigure(read("leak_p95"), "Leak P95")}
+        </div>
+        <div className={`${styles.cell} ${styles.joined}`}>
           {renderFigure(
             read("mask_pressure_p95"),
             `Pressure P95 · median ${read("mask_pressure_p50").value}`,
