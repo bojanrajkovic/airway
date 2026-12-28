@@ -15,7 +15,8 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { afterEach, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { type Api, createApi } from "../src/api/trpc.ts";
@@ -40,6 +41,12 @@ const STATUS: AppStatus = {
   },
   derivedVersion: 1,
 };
+
+// sonner stores toasts outside the page, so a toast from one test can appear in the next test and
+// cover a button that the test clicks.
+afterEach(() => {
+  toast.dismiss();
+});
 
 /**
  * Returns an API client whose query cache already contains `status`, so the root route sends no
