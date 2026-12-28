@@ -1,4 +1,4 @@
-import { SummaryStep, type LastNightSummary } from "@airway/contract/api/summary";
+import { SummaryStep, type NightSummary } from "@airway/contract/api/summary";
 import { cn } from "cn";
 import { useId } from "react";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,12 +8,13 @@ import { AdjustmentsPopover } from "./AdjustmentsPopover.tsx";
 import { formatMeasureParts, getNightsUnit } from "./series.ts";
 import { getNightsMetric } from "./tiles.ts";
 
-/** Maps each status to the label beside the card's title. An arrived night's label is empty. */
-const STATUS_LABELS: Record<LastNightSummary["status"], string> = {
-  arrived: "",
+/** Maps each status to the label beside the card's title. A recorded night's label is empty. */
+const STATUS_LABELS: Record<NightSummary["status"], string> = {
+  recorded: "",
   pending: "Pending",
   missing: "Missing",
   unused: "Not used",
+  none: "No data",
 };
 
 /** Lists the indexes that the AHI cell always shows beside the AHI, each with its caption. */
@@ -64,30 +65,32 @@ function renderFigure({ value, unit, empty }: Figure, caption: string): React.JS
 }
 
 /**
- * Renders the Last night card from the result of `summary.lastNight`. The title includes the
- * night's dates. A label beside the title shows the status of a pending, missing, or unused night.
+ * Renders the Last night card. `lastNight` is the summary that `summary.night` returns for last
+ * night. The title includes the night's dates. A label beside the title shows the status of a night
+ * without figures.
  *
- * - An arrived night shows usage, AHI, leak P95, pressure P95, sessions, and the longest unbroken
+ * - A recorded night shows usage, AHI, leak P95, pressure P95, sessions, and the longest unbroken
  *   stretch. Beside the AHI, the obstructive, central, and hypopnea indexes appear in two columns
  *   of smaller type. When the unclassified apnea index is above 0, the cell shows it too, so the
  *   indexes add up to the AHI. The pressure P95 caption adds the median pressure. A figure whose
  *   value is null shows an en dash.
- * - On an arrived night with adjustments, the AHI figure shows the machine's AHI and the adjusted
+ * - On a recorded night with adjustments, the AHI figure shows the machine's AHI and the adjusted
  *   AHI, such as "6.0 / 5.6". `AdjustmentsPopover` lists the adjustments.
- * - A pending or missing night shows a message with its deadline in the home time zone.
+ * - For a pending night, the card shows a message that the data hasn't arrived yet. For a missing
+ *   night, the message includes the deadline in the home time zone.
  * - For an unused night, the card shows usage as `0h 00m` and a message that the machine recorded
  *   no use.
  */
-export function LastNightCard({ lastNight }: { lastNight: LastNightSummary }): React.JSX.Element {
+export function LastNightCard({ lastNight }: { lastNight: NightSummary }): React.JSX.Element {
   const zone = useHomeZone();
   const titleId = useId();
   const values: Record<string, number | null> =
-    lastNight.status === "arrived"
+    lastNight.status === "recorded"
       ? lastNight.values
       : lastNight.status === "unused"
         ? { usage: 0 }
         : {};
-  const adjustments = lastNight.status === "arrived" ? lastNight.adjustments : [];
+  const adjustments = lastNight.status === "recorded" ? lastNight.adjustments : [];
   const read = (name: string): Figure => buildFigure(values, name);
   const ahi = read("ahi");
   const adjusted = read("adjusted_ahi");
@@ -108,12 +111,7 @@ export function LastNightCard({ lastNight }: { lastNight: LastNightSummary }): R
           </CardAction>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {lastNight.status === "pending" ? (
-            <p>
-              Last night’s data hasn’t arrived yet. After {formatInstant(lastNight.deadline, zone)}{" "}
-              the card shows it as missing.
-            </p>
-          ) : null}
+          {lastNight.status === "pending" ? <p>Last night’s data hasn’t arrived yet.</p> : null}
           {lastNight.status === "missing" ? (
             <p>Last night’s data didn’t arrive by {formatInstant(lastNight.deadline, zone)}.</p>
           ) : null}

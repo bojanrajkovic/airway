@@ -12,7 +12,7 @@ export const DATABASE_URL_VARIABLE = "AIRWAY_E2E_DATABASE_URL";
 const BASE_NIGHTS = 10;
 
 /**
- * Returns yesterday in the server's home zone. `summary.lastNight` reads this night, so the Last
+ * Returns yesterday in the server's home zone. `summary.night` reads this night, so the Last
  * night card shows it.
  */
 export function lastNight(): Temporal.PlainDate {

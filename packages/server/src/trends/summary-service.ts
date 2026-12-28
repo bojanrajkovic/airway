@@ -1,17 +1,18 @@
 // Reads the figures for the trends page and the `summarize_nights` tool. docs/trends.md describes them.
 import {
   getDataDeadline,
-  getDataStatus,
   getLastNightKey,
+  getWaitingStatus,
   type DataMissingHome,
 } from "@airway/contract/api/last-night";
 import {
   SummaryStep,
   buildTrendsLink,
-  type LastNightSummary,
   type MetricValues,
   type NightAdjustment,
+  type NightInput,
   type NightRange,
+  type NightSummary,
   type RangeSummary,
   type SettingChange,
   type SamplePercentiles,
@@ -26,6 +27,7 @@ import { samples } from "@airway/contract/registry/samples";
 import { toDisplay, type ColumnUnit } from "@airway/contract/registry/units";
 import { SIGNAL_PERCENTILES, SIGNAL_ROWS } from "@airway/derived/percentiles";
 import {
+  ATTR_AIRWAY_NIGHT,
   ATTR_AIRWAY_SUMMARY_BUCKETS,
   ATTR_AIRWAY_SUMMARY_CHANGES,
   ATTR_AIRWAY_SUMMARY_NIGHTS,
@@ -64,24 +66,24 @@ cross join lateral (
 ) as by_cut
 ${SIGNAL_ROWS}`;
 
-const LAST_NIGHT = `
-select arrived_at, ${NIGHTS_METRICS.map(({ name }) => name).join(", ")}
+const NIGHT = `
+select has_details, ${NIGHTS_METRICS.map(({ name }) => name).join(", ")}
 from derived.nights
 where night = $1::date`;
 
-const LAST_NIGHT_ADJUSTMENTS = `
+const NIGHT_ADJUSTMENTS = `
 select adjustment, minutes
 from derived.adjustments
 where night = $1::date
 order by adjustment`;
 
-const LAST_NIGHT_EXCLUDED = `
+const NIGHT_EXCLUDED = `
 select excluded_by, ts, type, duration
 from derived.events
 where night = $1::date and excluded_by is not null
 order by ts`;
 
-const LAST_NIGHT_USAGE = `select usage from derived.daily_usage where day = $1::date`;
+const NIGHT_USAGE = `select usage from derived.daily_usage where day = $1::date`;
 
 const SETTINGS_CHANGES = `
 select night, setting, old_value, new_value
@@ -268,48 +270,48 @@ function toAdjustments(
 }
 
 /**
- * Holds the `nights` row and the adjustments of a night whose detail files were imported. `values`
- * is in stored units.
+ * Holds the rows that `toNightSummary` reads. The values are in stored units, and a missing row is
+ * undefined.
  */
-type ArrivedNight = {
-  arrivedAt: Temporal.Instant;
-  values: MetricValues;
-  adjustments: NightAdjustment[];
-};
-
-/** Holds the rows that `toLastNight` reads. A missing row is undefined. */
-type LastNightRows = {
+type NightRows = {
   night: Temporal.PlainDate;
-  arrived: ArrivedNight | undefined;
+  row: Pick<NightValues, "hasDetails" | "values"> | undefined;
+  adjustments: NightAdjustment[];
   strDay: { usage: number } | undefined;
 };
 
 /**
- * Builds last night's summary. `arrived` is the night's `nights` row, or undefined until the
- * night's detail files are imported. When `arrived` is undefined, `getDataStatus` computes
- * the status from `strDay`, the night's `daily_usage` row. A `pending` or `missing` summary includes
- * the deadline.
+ * Builds the summary of one night. `row` is the night's row in `nights`, and `strDay` is the night's
+ * row in `daily_usage`. For last night, `toNightSummary` ignores a `row` without detail files,
+ * because the files can still arrive.
  */
-export function toLastNight(
-  { night, arrived, strDay }: LastNightRows,
+export function toNightSummary(
+  { night, row, adjustments, strDay }: NightRows,
   now: Temporal.Instant,
   home: DataMissingHome,
-): LastNightSummary {
-  if (arrived !== undefined) {
+): NightSummary {
+  const lastNight = getLastNightKey(now, home.zone);
+  const isLastNight = night.equals(lastNight);
+
+  if (row !== undefined && (row.hasDetails || !isLastNight)) {
     return {
       night,
-      status: "arrived",
-      arrivedAt: arrived.arrivedAt,
-      values: toDisplayValues(arrived.values),
-      adjustments: arrived.adjustments,
+      lastNight,
+      status: "recorded",
+      values: toDisplayValues(row.values),
+      adjustments,
     };
   }
 
-  const status = getDataStatus(strDay, false, now, home);
+  if (!isLastNight) {
+    return { night, lastNight, status: strDay?.usage === 0 ? "unused" : "none" };
+  }
 
-  return status === "unused"
-    ? { night, status }
-    : { night, status, deadline: getDataDeadline(night, home) };
+  const status = getWaitingStatus(strDay, now, home);
+
+  return status === "missing"
+    ? { night, lastNight, status, deadline: getDataDeadline(night, home) }
+    : { night, lastNight, status };
 }
 
 export class SummaryService {
@@ -321,20 +323,25 @@ export class SummaryService {
     private readonly home: DataMissingHome,
   ) {}
 
-  /** Returns last night's status, and the night's values once its data has arrived. */
+  /** Returns one night's status, and its values when airway has them. `night` defaults to last night. */
   @Traced()
-  async getLastNight(signal: AbortSignal): Promise<Ran<LastNightSummary> | RunRefused> {
+  async summarizeNight(
+    input: NightInput,
+    signal: AbortSignal,
+  ): Promise<Ran<NightSummary> | RunRefused> {
     const span = getCurrentSpan();
     const now = this.clock();
-    const night = getLastNightKey(now, this.home.zone);
+    const night = input.night ?? getLastNightKey(now, this.home.zone);
     const values = [night.toString()];
+
+    span.setAttribute(ATTR_AIRWAY_NIGHT, night.toString());
 
     const outcome = await this.runner.run(
       [
-        { text: LAST_NIGHT, values },
-        { text: LAST_NIGHT_USAGE, values },
-        { text: LAST_NIGHT_ADJUSTMENTS, values },
-        { text: LAST_NIGHT_EXCLUDED, values },
+        { text: NIGHT, values },
+        { text: NIGHT_USAGE, values },
+        { text: NIGHT_ADJUSTMENTS, values },
+        { text: NIGHT_EXCLUDED, values },
       ],
       signal,
     );
@@ -343,20 +350,17 @@ export class SummaryService {
     }
 
     const [nights, usage, adjustments, excluded] = outcome.results;
-    const [arrivedAt, ...cells] = nights.rows[0] ?? [];
+    const [row] = nights.rows;
     const used = toNumber(usage.rows[0]?.[0]);
 
-    const summary = toLastNight(
+    const summary = toNightSummary(
       {
         night,
-        arrived:
-          arrivedAt instanceof Temporal.Instant
-            ? {
-                arrivedAt,
-                values: toMetricValues(cells),
-                adjustments: toAdjustments(adjustments.rows, excluded.rows),
-              }
-            : undefined,
+        row:
+          row === undefined
+            ? undefined
+            : { hasDetails: row[0] === true, values: toMetricValues(row.slice(1)) },
+        adjustments: toAdjustments(adjustments.rows, excluded.rows),
         strDay: used === null ? undefined : { usage: used },
       },
       now,

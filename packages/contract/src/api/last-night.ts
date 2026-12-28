@@ -1,12 +1,11 @@
 /**
- * Says whether last night's data has arrived.
+ * Describes why airway doesn't have last night's data.
  *
- * - `arrived`: airway imported last night's DATALOG folder
  * - `unused`: STR.edf records zero usage for last night, so no DATALOG folder will arrive
  * - `pending`: the machine was used, and the DATALOG folder can still arrive before the cutoff
  * - `missing`: the machine was used, and the DATALOG folder didn't arrive by the cutoff
  */
-type LastNightStatus = "arrived" | "pending" | "missing" | "unused";
+type WaitingStatus = "unused" | "pending" | "missing";
 
 /**
  * `zone` is the home time zone. `cutoff` is the time of day in `zone` after which a used night
@@ -34,34 +33,17 @@ export function getDataDeadline(
 }
 
 /**
- * Returns last night's status at `now`. `strDay` is last night's `daily_usage` row, from STR.edf,
- * and `folderImported` says whether last night's DATALOG folder was imported.
+ * Returns the reason that last night's DATALOG folder hasn't been imported by `now`. `strDay` is last
+ * night's `daily_usage` row, from STR.edf.
  *
  * An undefined `strDay` counts as used, because STR.edf contains last night's record only after
  * last night's DATALOG folder arrives. Until then, the night is `pending` or `missing`.
  */
-export function getDataStatus(
+export function getWaitingStatus(
   strDay: { usage: number } | undefined,
-  folderImported: false,
   now: Temporal.Instant,
   home: DataMissingHome,
-): Exclude<LastNightStatus, "arrived">;
-export function getDataStatus(
-  strDay: { usage: number } | undefined,
-  folderImported: boolean,
-  now: Temporal.Instant,
-  home: DataMissingHome,
-): LastNightStatus;
-export function getDataStatus(
-  strDay: { usage: number } | undefined,
-  folderImported: boolean,
-  now: Temporal.Instant,
-  home: DataMissingHome,
-): LastNightStatus {
-  if (folderImported) {
-    return "arrived";
-  }
-
+): WaitingStatus {
   if (strDay?.usage === 0) {
     return "unused";
   }

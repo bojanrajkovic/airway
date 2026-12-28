@@ -1,6 +1,6 @@
 import { instantAt as at } from "@airway/testing/time";
 import { describe, expect, test } from "vitest";
-import { getDataStatus, getLastNightKey } from "../../src/api/last-night.ts";
+import { getLastNightKey, getWaitingStatus } from "../../src/api/last-night.ts";
 
 // Each zone changes to daylight saving time on a different date, and its tests run on that day.
 const ZONES = [
@@ -14,13 +14,12 @@ const cutoff = Temporal.PlainTime.from("15:00");
 
 describe.each(ZONES)("in %s, on its DST-change day %s", (zone, day) => {
   test.for([
-    ["a used night with its folder", used, true, "arrived", "arrived"],
-    ["an unused night", unused, false, "unused", "unused"],
-    ["a used night without its folder", used, false, "pending", "missing"],
-    ["a night with no STR.edf record", undefined, false, "pending", "missing"],
-  ] as const)("%s is %s at 14:59 and %s at 15:00", ([, strDay, folder, before, after]) => {
-    expect(getDataStatus(strDay, folder, at(zone, day, "14:59"), { zone, cutoff })).toBe(before);
-    expect(getDataStatus(strDay, folder, at(zone, day, "15:00"), { zone, cutoff })).toBe(after);
+    ["an unused night", unused, "unused", "unused"],
+    ["a used night without its folder", used, "pending", "missing"],
+    ["a night with no STR.edf record", undefined, "pending", "missing"],
+  ] as const)("%s is %s at 14:59 and %s at 15:00", ([, strDay, before, after]) => {
+    expect(getWaitingStatus(strDay, at(zone, day, "14:59"), { zone, cutoff })).toBe(before);
+    expect(getWaitingStatus(strDay, at(zone, day, "15:00"), { zone, cutoff })).toBe(after);
   });
 });
 
@@ -28,8 +27,8 @@ test("uses the configured cutoff", () => {
   const zone = "America/New_York";
   const home = { zone, cutoff: Temporal.PlainTime.from("09:30") };
 
-  expect(getDataStatus(used, false, at(zone, "2030-06-11", "09:29"), home)).toBe("pending");
-  expect(getDataStatus(used, false, at(zone, "2030-06-11", "09:30"), home)).toBe("missing");
+  expect(getWaitingStatus(used, at(zone, "2030-06-11", "09:29"), home)).toBe("pending");
+  expect(getWaitingStatus(used, at(zone, "2030-06-11", "09:30"), home)).toBe("missing");
 });
 
 describe("getLastNightKey", () => {

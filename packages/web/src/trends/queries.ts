@@ -20,7 +20,7 @@ export function createTrendsQueries(trpc: Api["trpc"], range: SummaryRange, even
   const heatmapNights = getHeatmapRange(nights);
 
   return {
-    lastNight: trpc.summary.lastNight.queryOptions(undefined, STALE),
+    lastNight: trpc.summary.night.queryOptions({}, STALE),
     summary: trpc.summary.range.queryOptions(range, STALE),
     nights: trpc.summary.range.queryOptions({ step: SummaryStep.Night, ...heatmapNights }, STALE),
     settingsChanges: trpc.summary.settingsChanges.queryOptions(nights, STALE),

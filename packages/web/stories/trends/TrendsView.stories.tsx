@@ -81,8 +81,8 @@ function props(
   return {
     lastNight: {
       night: range.to,
-      status: "arrived",
-      arrivedAt: Temporal.Instant.from("2026-12-02T12:42:00Z"),
+      lastNight: range.to,
+      status: "recorded",
       adjustments: [],
       values: {
         usage: 432,
@@ -143,13 +143,13 @@ export const ByWeek: Story = {
 /** Shows 30 nights with a settings change, a note, and two nights without data. */
 export const ByNight: Story = { args: props(NIGHTS, [12, 13], [12, 13]) };
 
-/** Shows the page when last night's data hasn't arrived and its deadline hasn't passed. */
+/** Shows the page when last night's data hasn't arrived and the cutoff hasn't passed. */
 export const LastNightPending: Story = {
   args: {
     lastNight: {
       night: WEEKS.to,
+      lastNight: WEEKS.to,
       status: "pending",
-      deadline: Temporal.Instant.from("2026-12-02T20:00:00Z"),
     },
   },
 };
