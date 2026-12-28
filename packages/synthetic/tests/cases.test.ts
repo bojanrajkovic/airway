@@ -325,6 +325,7 @@ describe("edge cases", () => {
 
         return { flow: cut(brp.flow), pressure: cut(brp.pressure) };
       };
+
       const disconnected = readBrp(0, 30 * 60, 60);
       // The second file starts 90 minutes and 30 s into the night, and the apnea starts at 120
       // minutes.
