@@ -34,6 +34,43 @@ Floating-point division can return a value just under the exact result. 18 event
 
 The check returns both values on a mismatch, so ingest can log them.
 
+## The adjusted AHI
+
+The machine keeps recording when its hose comes off. It can't measure breathing through an open hose, so it scores apneas whether or not the patient is breathing. The adjusted AHI leaves those apneas out. It isn't a clinical score, so airway always labels it "adjusted".
+
+### Disconnections
+
+A disconnection is a run of consecutive 2 s samples with at least 6 s of recorded time. Every sample in the run meets both conditions:
+
+- `Leak.2s` is 2.00 L/s (120 L/min), the highest value that the signal can store.
+- `MaskPress.2s` is below 2 cmH₂O. The machine's minimum pressure is 4 cmH₂O.
+
+airway checks the pressure too, because a bad mask seal can raise the leak to its limit while the mask still has pressure. The machine can treat the patient in that state.
+
+The machine stops recording between two files. When the hose is off at the end of one file and at the start of the session's next file, the gap is part of the disconnection. The gap can be at most 5 minutes, because a longer gap can come from a file that airway couldn't read. Disconnections in different sessions stay separate.
+
+### Excluded apneas
+
+airway excludes one of the machine's apneas when the hose was off for at least half of it. The calculation uses only the parts of the apnea that have samples or are in a disconnection, because airway can't tell whether the hose was on during the rest. An event without a duration, such as a hypopnea, always counts.
+
+These events also count:
+
+- A long apnea with no leak and steady pressure, because a blocked hose and a severe obstruction look the same in the signals.
+- An apnea near a mask-off, or just after the hose is reconnected.
+- An apnea while the patient was awake, because the machine doesn't record sleep.
+
+### Adjusted usage and AHI
+
+The adjusted usage is the machine's usage minus the disconnected time inside sessions. The adjusted AHI is the number of apneas and hypopneas that still count, divided by the hours of adjusted usage. airway rounds it down to tenths, like the machine's AHI. On a night without disconnections, both equal the machine's numbers.
+
+Both are null on a night when:
+
+- `ahi_check` isn't `match`, because airway's events don't explain the machine's AHI.
+- The disconnected time leaves less than a minute of usage.
+- The night has only the machine's daily summary.
+
+The 6 s minimum, the 2 cmH₂O limit, the one-half limit, the 5-minute limit, and the one-minute limit are airway's own choices. No clinical guide defines them.
+
 ## Why airway's numbers can differ from OSCAR's
 
 airway shows the machine's own nightly numbers from STR.edf: usage, the AHI and its parts, and the leak and pressure percentiles. [OSCAR](https://www.sleepfiles.com/OSCAR/) (Open Source CPAP Analysis Reporter) recomputes them from the event and signal files, over sessions it builds itself. The two can round differently, split sessions differently, and count events differently, so a night can show different numbers in each.

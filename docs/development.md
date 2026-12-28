@@ -37,7 +37,7 @@ flowchart TD
   web["web: the web app"] --> contract & edf
   server["server: the API, MCP, and ingest"] --> contract & derived & edf
   synthetic["synthetic: the generator for synthetic CPAP data"] --> contract & derived & edf
-  derived["derived: the SQL and functions that create and fill the derived tables"] --> contract
+  derived["derived: the SQL and functions that create and fill the derived tables"] --> contract & edf
   contract["contract: types and logic that the server and the web app share"] --> edf
   edf["edf: the reader and writer for EDF files"]
 ```

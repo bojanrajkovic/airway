@@ -10,7 +10,8 @@
     "typecheck": "tsc --project . && tsc --project tests"
   },
   "dependencies": {
-    "@airway/contract": "workspace:*"
+    "@airway/contract": "workspace:*",
+    "@airway/edf": "workspace:*"
   },
   "devDependencies": {
     "@airway/testing": "workspace:*",
