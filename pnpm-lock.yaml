@@ -386,6 +386,9 @@ importers:
       '@airway/contract':
         specifier: workspace:*
         version: link:../contract
+      '@airway/edf':
+        specifier: workspace:*
+        version: link:../edf
     devDependencies:
       '@airway/testing':
         specifier: workspace:*

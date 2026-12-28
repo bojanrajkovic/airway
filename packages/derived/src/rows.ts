@@ -2,6 +2,7 @@
 // synthetic rows and the rows that ingest writes use these types, so both have the same shape.
 // ddl.ts creates the tables.
 import type {
+  Adjustment,
   AhiOutcome,
   EventSource,
   EventType,
@@ -43,6 +44,12 @@ type NightBase = {
 /** Lists the columns that come from the night's sessions. */
 export type SessionTotals = { sessions: number; longest_stretch: number };
 
+/**
+ * Lists the columns that leave out what airway's adjustments removed. `adjusted_usage` is in
+ * minutes.
+ */
+export type AdjustedColumns = { adjusted_ahi: number; adjusted_usage: number };
+
 /** Lists the columns that come only from detail files. */
 type DetailColumns = {
   obstructive_apneas: number;
@@ -57,7 +64,7 @@ type DetailColumns = {
 };
 
 /** Maps each column in `Columns` to null. */
-type AllNull<Columns> = { [Name in keyof Columns]: null };
+export type AllNull<Columns> = { [Name in keyof Columns]: null };
 
 /** Describes a night whose detail files were imported. */
 export type DetailedNightRow = NightBase & SessionTotals & DetailColumns;
@@ -71,6 +78,14 @@ export type SummaryNightRow = NightBase &
   AllNull<DetailColumns>;
 
 export type NightRow = DetailedNightRow | SummaryNightRow;
+
+/** Counts the events and the minutes of usage that one adjustment removed from a night. */
+export type AdjustmentRow = {
+  night: Temporal.PlainDate;
+  adjustment: Adjustment;
+  events: number;
+  minutes: number;
+};
 
 export type FileRow = {
   path: string;

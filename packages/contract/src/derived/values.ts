@@ -40,6 +40,11 @@ export enum EventSource {
   AirwayCandidate = "airway_candidate",
 }
 
+/** Lists the reasons that airway excludes an event from a night's adjusted AHI. */
+export enum Adjustment {
+  HoseDisconnected = "hose_disconnected",
+}
+
 export enum FileKind {
   Brp = "brp",
   Pld = "pld",
