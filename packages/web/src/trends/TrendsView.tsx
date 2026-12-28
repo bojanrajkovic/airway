@@ -12,9 +12,9 @@ import { MarkerShape } from "../charts/MarkerShape.tsx";
 import { TAB_LINK } from "../components/tabLink.ts";
 import { formatRangeLabel } from "../lib/format.ts";
 import { HeatmapTile } from "./HeatmapTile.tsx";
-import { LastNightCard } from "./LastNightCard.tsx";
 import { LineTile } from "./LineTile.tsx";
 import { buildTrendMarkers, type MarkedNote } from "./markers.ts";
+import { NightCards } from "./NightCards.tsx";
 import { PercentileTile } from "./PercentileTile.tsx";
 import { THERAPY_TILES, buildTileSpec } from "./tiles.ts";
 
@@ -49,8 +49,8 @@ export type TrendsViewProps = {
 };
 
 /**
- * Renders the trends page: the Last night card, the step toggle, the range caption, the legend for the marker shapes,
- * the therapy tiles, and the event heatmap. Each step in the toggle links to the same range at
+ * Renders the trends page: last night's cards, the step toggle, the range caption, the legend for
+ * the marker shapes, the therapy tiles, and the event heatmap. Each step in the toggle links to the same range at
  * that step and keeps the `?events=` param. Each therapy tile links to its metric in the explorer.
  */
 export function TrendsView({
@@ -70,7 +70,7 @@ export function TrendsView({
   return (
     <div className="flex flex-col gap-4">
       <h1 className="sr-only">Trends</h1>
-      <LastNightCard lastNight={lastNight} />
+      <NightCards summary={lastNight} />
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
         <nav aria-label="Step" className="flex flex-wrap gap-1">
           {Object.values(SummaryStep).map((step) => (

@@ -4,12 +4,12 @@ This page covers how airway summarizes nights for the trends page and for agents
 
 ## Loading
 
-The trends page is at `/trends/$step/$from/$to`, so each range and step has its own URL. The page's figures come from two sources. The Last night card and the line tiles read summaries of the `nights` table, and the event heatmap runs a [builder query](query.md) over the machine's events.
+The trends page is at `/trends/$step/$from/$to`, so each range and step has its own URL. The page's figures come from two sources. Last night's cards and the line tiles read summaries of the `nights` table, and the event heatmap runs a [builder query](query.md) over the machine's events.
 
 ```mermaid
 flowchart LR
   url["/trends/$step/$from/$to?events="] --> loader["route loader: one batched request"]
-  loader --> last["summary.night"] --> card["Last night card"]
+  loader --> last["summary.night"] --> card["last night's cards"]
   loader --> range["summary.range at the page's step"] --> tiles["therapy tiles"]
   loader --> marks["summary.settingsChanges and notes.list"] -->|markers| tiles
   loader --> nights["summary.range at the night step"] -->|nights with detail files| heatmap["event heatmap"]
@@ -108,4 +108,14 @@ An earlier night with only the [daily summary](ingest.md#nights-without-detail-f
 
 The cutoff is a time of day in the home time zone, set by [`AIRWAY_DATA_MISSING_CUTOFF`](configuration.md). Set it later than the time when a normal night's files arrive. Otherwise the page shows the night as missing every day until the files arrive.
 
-On a night with [adjustments](scoring.md#the-adjusted-ahi), the card shows the machine's AHI and the adjusted AHI side by side, such as "6.0 / 5.6". The machine's AHI comes first and is in bold, because the adjusted AHI isn't a clinical score. The info button beside the two figures opens a list of the adjustments and the events that each one excluded. Each event links to the waveform viewer, so a reader can check it. On other nights, the card shows only the machine's AHI.
+### The comparison with previous nights
+
+Each card shows how far the night's figure is from the figure for the previous 30 calendar nights. `summary.night` combines those nights with the calculations that `summary.range` uses for a week or month, so the cards agree with the tiles. The AHI and usage are averages, and the leak and pressure percentiles are medians. The comparison leaves out nights without figures, and a caption under the cards says how many nights have data.
+
+- **Rounding.** The page rounds both figures before it subtracts them, so the difference matches the numbers on the page.
+- **Color.** A difference has no color, because a change in pressure or leak isn't good or bad by itself.
+- **AHI.** The comparison uses the machine's AHI, even on a night with adjustments.
+
+### The adjusted AHI
+
+On a night with [adjustments](scoring.md#the-adjusted-ahi), the AHI card shows the machine's AHI and the adjusted AHI side by side, such as "6.0 / 5.6". The machine's AHI comes first and is in bold, because the adjusted AHI isn't a clinical score. The info button beside the two figures opens a list of the adjustments and the events that each one excluded. Each event links to the waveform viewer, so a reader can check it. On other nights, the card shows only the machine's AHI.

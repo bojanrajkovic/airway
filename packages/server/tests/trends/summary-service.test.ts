@@ -2,6 +2,7 @@ import { SummaryStep } from "@airway/contract/api/summary";
 import { PercentileSignal } from "@airway/contract/derived/values";
 import { expect, test } from "vitest";
 import { groupNights } from "../../src/trends/buckets.ts";
+import { NIGHTS_METRICS } from "../../src/trends/combine.ts";
 import { toBuckets, toNightSummary } from "../../src/trends/summary-service.ts";
 
 const date = (text: string): Temporal.PlainDate => Temporal.PlainDate.from(text);
@@ -56,7 +57,11 @@ const HOME = { zone: "America/New_York", cutoff: Temporal.PlainTime.from("15:00"
 const at = (time: string): Temporal.Instant => Temporal.Instant.from(`2030-01-16T${time}-05:00`);
 
 const VALUES = { ahi: 1.5, leak_p95: 0.25 };
-const EMPTY = { row: undefined, adjustments: [], strDay: undefined };
+const NO_PREVIOUS = {
+  nights: 0,
+  values: Object.fromEntries(NIGHTS_METRICS.map(({ name }) => [name, null])),
+};
+const EMPTY = { row: undefined, adjustments: [], strDay: undefined, previous: [] };
 const summarize = (rows: Partial<Parameters<typeof toNightSummary>[0]>, time = "16:00") =>
   toNightSummary({ night: NIGHT, ...EMPTY, ...rows }, at(time), HOME);
 
@@ -64,6 +69,7 @@ test("last night is recorded once its detail files are imported, and its values 
   expect(summarize({ row: { hasDetails: true, values: VALUES } })).toEqual({
     night: NIGHT,
     lastNight: NIGHT,
+    previous: NO_PREVIOUS,
     status: "recorded",
     values: { ahi: 1.5, leak_p95: 15 },
     adjustments: [],
@@ -71,7 +77,11 @@ test("last night is recorded once its detail files are imported, and its values 
 });
 
 test("without detail files, last night's status depends on STR.edf and the cutoff", () => {
-  const summary = { night: NIGHT, lastNight: NIGHT };
+  const summary = {
+    night: NIGHT,
+    lastNight: NIGHT,
+    previous: NO_PREVIOUS,
+  };
 
   expect(summarize({ strDay: { usage: 0 } })).toEqual({ ...summary, status: "unused" });
   expect(summarize({}, "14:59")).toEqual({ ...summary, status: "pending" });
@@ -97,4 +107,17 @@ test("an earlier night without figures is unused or none, even before the cutoff
 
   expect(summarize({ night, strDay: { usage: 0 } }, "09:00").status).toBe("unused");
   expect(summarize({ night }, "09:00").status).toBe("none");
+});
+
+test("the previous nights are combined like the nights in a week, in display units", () => {
+  const previous = [
+    { ahi: 1, usage: 100, leak_p95: 0.1 },
+    { ahi: 4, usage: 200, leak_p95: 0.2 },
+    { ahi: null, usage: 300, leak_p95: 0.6 },
+  ].map((values) => ({ values }));
+
+  expect(summarize({ previous }).previous).toMatchObject({
+    nights: 3,
+    values: { ahi: 3, usage: 200, leak_p95: 12 },
+  });
 });

@@ -82,6 +82,43 @@ export function formatMeasureText(value: number | null, unit: ColumnUnit): strin
   return parts.unit === "" ? parts.value : `${parts.value} ${parts.unit}`;
 }
 
+/**
+ * Rounds `value` as `formatNumber` does, so a difference matches the two figures on the page.
+ */
+const roundAsShown = (value: number, decimals: number): number =>
+  Number(
+    new Intl.NumberFormat("en-US", { maximumFractionDigits: decimals, useGrouping: false }).format(
+      value,
+    ),
+  );
+
+/**
+ * Returns `value` minus `typical` as signed text without a unit, such as `−0.5`. For minutes, the
+ * text includes units, such as `+35m` or `−1h 5m`. The function rounds both values before it
+ * subtracts them, so the difference matches the figures on the page. When the rounded values are
+ * equal, the text is a zero without a sign. Returns null when either value is null.
+ */
+export function formatDifference(
+  value: number | null,
+  typical: number | null,
+  unit: ColumnUnit,
+): string | null {
+  if (value === null || typical === null) {
+    return null;
+  }
+
+  const decimals = isMinutes(unit) ? 0 : unit.decimals;
+  const difference = roundAsShown(value, decimals) - roundAsShown(typical, decimals);
+  const size = Math.abs(difference);
+  const text = !isMinutes(unit)
+    ? formatNumber(size, decimals)
+    : size < MINUTES_PER_HOUR
+      ? `${formatNumber(size, 0)}m`
+      : formatDuration(size * SECONDS_PER_MINUTE);
+
+  return roundAsShown(size, decimals) === 0 ? text : `${difference < 0 ? "−" : "+"}${text}`;
+}
+
 const HOURS: ColumnUnit = { unit: "h", decimals: 1 };
 
 /** Resolves to a line's values and unit as the chart draws them. */

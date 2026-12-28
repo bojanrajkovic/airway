@@ -143,6 +143,16 @@ export type NightAdjustment = {
 export const NightInput = z.strictObject({ night: PlainDate.optional() });
 export type NightInput = z.infer<typeof NightInput>;
 
+/** The number of previous nights that `summary.night` compares a night with. */
+export const PREVIOUS_NIGHTS = 30;
+
+/**
+ * Describes the `PREVIOUS_NIGHTS` calendar nights before a night. `nights` is the number of those
+ * nights that have figures. `values` has the combined figures for those nights, in display units.
+ * `summary.range` uses the same calculations for a week or month.
+ */
+export type PreviousNights = { nights: number; values: MetricValues };
+
 /**
  * `summary.night` returns one night's status and figures. `lastNight` is last night's date, so a
  * caller can check whether `night` is last night.
@@ -155,7 +165,11 @@ export type NightInput = z.infer<typeof NightInput>;
  * - `unused`: the machine recorded no use.
  * - `none`: airway has no record of the night. Last night is never `none`.
  */
-export type NightSummary = { night: Temporal.PlainDate; lastNight: Temporal.PlainDate } & (
+export type NightSummary = {
+  night: Temporal.PlainDate;
+  lastNight: Temporal.PlainDate;
+  previous: PreviousNights;
+} & (
   | { status: "recorded"; values: MetricValues; adjustments: NightAdjustment[] }
   | { status: "missing"; deadline: Temporal.Instant }
   | { status: "pending" | "unused" | "none" }

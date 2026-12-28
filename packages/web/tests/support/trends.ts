@@ -21,6 +21,7 @@ export function preloadTrends(api: Api, range: SummaryRange, events: HeatmapEven
   api.queryClient.setQueryData(queries.lastNight.queryKey, {
     night: range.to,
     lastNight: range.to,
+    previous: { nights: 0, values: {} },
     status: "unused",
   });
   api.queryClient.setQueryData(

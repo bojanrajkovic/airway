@@ -251,9 +251,10 @@ describe("SummaryService.summarizeNight", { timeout: 30_000 }, () => {
 
     const { result } = ran(await summary.summarizeNight({}, new AbortController().signal));
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       night: USED_ONLY,
       lastNight: USED_ONLY,
+      previous: { nights: 9 },
       status: "missing",
       deadline: USED_ONLY.add({ days: 1 })
         .toZonedDateTime({ timeZone: ZONE, plainTime: "15:00" })
@@ -278,6 +279,27 @@ describe("SummaryService.summarizeNight", { timeout: 30_000 }, () => {
       adjustments: [],
     });
   });
+});
+
+describe("SummaryService.summarizeNight's previous nights", { timeout: 30_000 }, () => {
+  test.for([
+    ["2030-01-15", 8],
+    ["2030-01-07", 0],
+    // The first night with data is exactly 30 nights before 2030-02-06, so the count includes it.
+    ["2030-02-06", 10],
+    ["2030-02-07", 9],
+  ] as const)(
+    "of the 30 nights before %s, %i have data",
+    async ([night, count], { databaseUrl }) => {
+      const summary = await service(databaseUrl, "2030-03-01T17:00:00Z");
+
+      const { result } = ran(
+        await summary.summarizeNight({ night: date(night) }, new AbortController().signal),
+      );
+
+      expect(result.previous.nights).toBe(count);
+    },
+  );
 });
 
 describe("SummaryService.listSettingsChanges", { timeout: 30_000 }, () => {
