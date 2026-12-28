@@ -447,6 +447,7 @@ describe("choice lists", () => {
       "hour_of_night",
       "type",
       "outside_mask_on",
+      "excluded_by",
     ]);
   });
 

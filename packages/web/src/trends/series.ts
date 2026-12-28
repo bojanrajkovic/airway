@@ -25,9 +25,12 @@ const COMBINE_LABELS: Record<Combine, string> = {
   [Combine.Mean]: "mean per night",
 };
 
-/** Returns the label for how `metric` combines nights at `step`, or null at the night step. */
-export function getCombineLabel(metric: NightsMetric, step: SummaryStep): string | null {
-  return step === SummaryStep.Night ? null : COMBINE_LABELS[metric.combine];
+/** Returns the label for how a metric combines nights at `step`, or null at the night step. */
+export function getCombineLabel(
+  { combine }: Pick<NightsMetric, "combine">,
+  step: SummaryStep,
+): string | null {
+  return step === SummaryStep.Night ? null : COMBINE_LABELS[combine];
 }
 
 /**

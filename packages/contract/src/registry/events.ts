@@ -1,5 +1,5 @@
 import { valuesOf } from "../enum.ts";
-import { EventSource, EventType } from "../derived/values.ts";
+import { Adjustment, EventSource, EventType } from "../derived/values.ts";
 import { hourOfNight, night, seconds, session, ts } from "./columns.ts";
 import { dimension, enumeration, Granularity, metric, type Dataset } from "./define.ts";
 
@@ -9,7 +9,9 @@ export const events: Dataset = {
   grain: Granularity.TwoSeconds,
   columns: [
     night,
-    ts("When the machine marked the event."),
+    ts(
+      "When the event started. For an event with an empty duration, such as a hypopnea, it's when the event ended.",
+    ),
     session,
     hourOfNight,
     enumeration("type", valuesOf(EventType), "What kind of event it is."),
@@ -22,6 +24,11 @@ export const events: Dataset = {
       "outside_mask_on",
       "boolean",
       "True when the event falls outside every mask-on period and airway assigned it to the nearest period.",
+    ),
+    enumeration(
+      "excluded_by",
+      valuesOf(Adjustment),
+      "The adjustment that excluded the event from the night's adjusted AHI. The column is empty when no adjustment excluded the event.",
     ),
     metric(
       "duration",

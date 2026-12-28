@@ -101,7 +101,7 @@ export const StepReset: Story = {
   },
 };
 
-/** The Dataset select open with the five datasets. */
+/** The Dataset select, open. */
 export const DatasetOpen: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "nights Dataset" }));

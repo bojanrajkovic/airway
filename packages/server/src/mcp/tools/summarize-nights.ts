@@ -15,6 +15,7 @@ const SAMPLE_NAMES = SAMPLE_METRICS.map(({ name }) => name);
 const DEFAULT_METRICS = [
   "usage",
   "ahi",
+  "adjusted_ahi",
   "oai",
   "cai",
   "uai",
@@ -38,9 +39,11 @@ const input = createAgentInput(SummaryRequest, {
   metrics: SummaryRequest.shape.metrics.describe(`Defaults to ${DEFAULT_METRICS.join(", ")}.`),
 });
 
-const DESCRIPTION = `Summarizes a range of nights as one row per night, week, or month, the way airway's trends page does. Use it for how a number changed over time. The tool computes every figure from the machine's own nightly numbers.
+const DESCRIPTION = `Summarizes a range of nights as one row per night, week, or month, the way airway's trends page does. Use it for how a number changed over time. The AHI and its parts, the usage, and the nightly percentiles are the machine's own numbers. airway computes the adjusted figures, the session and event counts, and the sample percentiles.
 
 A week or month combines its nights: a per-hour index such as ahi is averaged with each night weighted by its hours of use, a percentile such as leak_p95 is the median of the nightly values, a maximum is the highest night, and a duration or count is the mean over the summarized nights, so unused nights are left out. ahi is the sum of oai, cai, uai, and hi, within the rounding of each night's values. Weeks start on Monday.
+
+adjusted_ahi is the machine's AHI without the events that airway excluded, such as apneas scored while the hose was off. Give the machine's ahi first, and label adjusted_ahi as "adjusted". When the two differ, list the night's adjustments from the adjustments dataset. A night has no adjusted_ahi or adjusted_usage when airway couldn't check the night's events, or when less than a minute of usage is left. In a week or month, the tool uses the machine's AHI and usage for that night.
 
 \`start\` is the first night of the row's week or month. It's earlier than \`from\` when the range begins in the middle of a week or month.
 

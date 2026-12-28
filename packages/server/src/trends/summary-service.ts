@@ -35,7 +35,7 @@ import {
 import type { QueryRunner, Ran, RunRefused } from "../db/run.ts";
 import { getCurrentSpan, Traced } from "../telemetry.ts";
 import { groupNights, startOf, type NightBucket } from "./buckets.ts";
-import { combine, NIGHTS_METRICS } from "./combine.ts";
+import { combine, fillAdjusted, NIGHTS_METRICS } from "./combine.ts";
 
 const NIGHTS = `
 select night, has_details, ${NIGHTS_METRICS.map(({ name }) => name).join(", ")}
@@ -173,9 +173,10 @@ function toSamplePercentiles(rows: readonly PercentileRow[]): SamplePercentiles 
 
 /**
  * Builds one `SummaryBucket` per entry of `buckets` from the rows of its nights. It combines a
- * bucket's `nights` rows with `combine` and converts the result to display units. A whole week or
- * month uses ingest's sample percentiles, and a cut one uses the percentiles computed for its
- * nights in the range. A `night` bucket sets `samplePercentiles` to null.
+ * bucket's `nights` rows with `combine` and converts the result to display units. For a week or
+ * month, it first calls `fillAdjusted` on each night. A whole week or month uses ingest's sample
+ * percentiles, and a cut one uses the percentiles computed for its nights in the range. A `night`
+ * bucket sets `samplePercentiles` to null.
  */
 export function toBuckets(
   buckets: readonly NightBucket[],
@@ -197,7 +198,11 @@ export function toBuckets(
       usedNights: usedOf.get(key)?.length ?? 0,
       summarizedNights: rows.length,
       detailedNights: rows.filter(({ hasDetails }) => hasDetails).length,
-      values: toDisplayValues(combine(rows.map(({ values }) => values))),
+      values: toDisplayValues(
+        combine(
+          rows.map(({ values }) => (step === SummaryStep.Night ? values : fillAdjusted(values))),
+        ),
+      ),
       samplePercentiles:
         step === SummaryStep.Night
           ? null

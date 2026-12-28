@@ -72,7 +72,7 @@ describe("buildNightAxis", () => {
 
 describe("combine labels", () => {
   it.each(valuesOf(Combine))("has a label for %s", (combine) => {
-    expect(getCombineLabel({ ...metric("ahi"), combine }, SummaryStep.Week)).toBeTruthy();
+    expect(getCombineLabel({ combine }, SummaryStep.Week)).toBeTruthy();
   });
 
   it("labels a week of AHI and leaves the night step unlabeled", () => {

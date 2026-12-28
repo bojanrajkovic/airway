@@ -35,7 +35,7 @@ describe("compileRows", () => {
     );
 
     expect(statement.text).toMatchInlineSnapshot(`
-      "select "night", "ts", "session", (extract(hour from ts at time zone $1)::int), "type", "source", "outside_mask_on", "duration"
+      "select "night", "ts", "session", (extract(hour from ts at time zone $1)::int), "type", "source", "outside_mask_on", "excluded_by", "duration"
       from "events"
       where night between $2::date and $3::date and ("duration" > $4::float8)
         and date_trunc('hour', ts, $1) = $5::timestamptz
@@ -64,6 +64,7 @@ describe("compileRows", () => {
       "type",
       "source",
       "outside_mask_on",
+      "excluded_by",
       "duration",
     ]);
     expect(columns.at(-1)?.unit?.unit).toBe("s");
@@ -76,7 +77,7 @@ describe("compileRows", () => {
     );
 
     expect(statement.text).toMatchInlineSnapshot(`
-      "select "night", "ts", "session", (extract(hour from ts at time zone $1)::int), "type", "source", "outside_mask_on", "duration"
+      "select "night", "ts", "session", (extract(hour from ts at time zone $1)::int), "type", "source", "outside_mask_on", "excluded_by", "duration"
       from "events"
       where night between $2::date and $3::date
       order by ts

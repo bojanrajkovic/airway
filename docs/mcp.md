@@ -63,6 +63,8 @@ The advice covers only short lists. A materialized CTE has no indexes, so a CTE 
 
 `run_query` can't combine nights the way the trends page does. Its average of `ahi` counts a two-hour night the same as a nine-hour one. `summarize_nights` weights each night's AHI by its hours of use, and returns the figures of the trends page ([Trends](trends.md#how-nights-combine)).
 
+By default, `summarize_nights` returns the machine's AHI and the [adjusted AHI](scoring.md#the-adjusted-ahi). Its description tells the agent to give the machine's AHI first, because the adjustment is airway's own, and the machine's AHI is the number that other software shows.
+
 ### Notes
 
 An agent can add and edit notes but can't delete them. The web app labels an agent's notes and edits with "Agent for" and the person's first name.

@@ -146,6 +146,7 @@ const length = fc.oneof(
 
 function specOf(dataset: Dataset): fc.Arbitrary<QuerySpecInput> {
   const filter = fc.constantFrom(...dataset.columns).chain(filterOf);
+  const breakdowns = breakdownsFor(dataset);
   const clauses = fc.record(
     {
       v: fc.constant(2 as const),
@@ -166,7 +167,9 @@ function specOf(dataset: Dataset): fc.Arbitrary<QuerySpecInput> {
         selector: formatCalculationLabel,
       }),
       where: conditionOf(filter),
-      breakdowns: fc.shuffledSubarray(breakdownsFor(dataset), { maxLength: LIMITS.breakdowns }),
+      breakdowns: fc.shuffledSubarray(breakdowns, {
+        maxLength: Math.min(LIMITS.breakdowns, breakdowns.length),
+      }),
       limit: fc.integer({ min: 1, max: LIMITS.limit }),
     },
     { requiredKeys: ["v", "dataset", "nights"] },

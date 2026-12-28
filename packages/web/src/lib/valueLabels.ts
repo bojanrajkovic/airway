@@ -1,7 +1,13 @@
-import { AhiOutcome, EventSource, EventType, SessionSource } from "@airway/contract/derived/values";
+import {
+  Adjustment,
+  AhiOutcome,
+  EventSource,
+  EventType,
+  SessionSource,
+} from "@airway/contract/derived/values";
 import { RuleSet } from "@airway/contract/profile";
 
-type NamedValue = EventType | EventSource | SessionSource | AhiOutcome | RuleSet;
+type NamedValue = Adjustment | EventType | EventSource | SessionSource | AhiOutcome | RuleSet;
 
 // Maps each value of a fixed-value column to the name that the app shows for it. Each value
 // belongs to one column, so one map covers every column.
@@ -14,6 +20,7 @@ const VALUE_LABELS: Record<NamedValue, string> = {
   [EventType.Other]: "Other",
   [EventSource.Resmed]: "Machine",
   [EventSource.AirwayCandidate]: "Airway candidate",
+  [Adjustment.HoseDisconnected]: "Hose disconnected",
   [SessionSource.Str]: "Machine",
   [SessionSource.Derived]: "Recording files",
   [AhiOutcome.Match]: "Match",
