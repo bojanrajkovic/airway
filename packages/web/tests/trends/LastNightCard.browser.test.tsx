@@ -78,7 +78,7 @@ describe("LastNightCard", () => {
     await expect.element(screen.getByText("6.0/–")).toBeVisible();
     await screen.getByRole("button", { name: "How the AHI was adjusted" }).click();
 
-    await expect.element(screen.getByText("Too little usage is left")).toBeVisible();
+    await expect.element(screen.getByText("Too little usage left for an AHI")).toBeVisible();
   });
 
   it("shows only the machine's AHI on a night without adjustments", async () => {

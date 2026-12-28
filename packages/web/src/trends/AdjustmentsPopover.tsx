@@ -30,7 +30,10 @@ const formatRemovedTime = (minutes: number): string =>
     ? formatMeasure(minutes * 60, { unit: "s", decimals: 0 })
     : formatMeasure(minutes, { unit: "min", decimals: 0 });
 
-/** Returns what an adjustment removed, such as `−3 events, −4 min`. A zero is left out. */
+/**
+ * Returns what an adjustment removed, such as `−3 events, −4 min`. Omits the event count or the time
+ * when it's zero.
+ */
 const formatRemoved = ({ events: { length }, minutes }: NightAdjustment): string =>
   [
     ...(length > 0 ? [`−${String(length)} ${length === 1 ? "event" : "events"}`] : []),
@@ -134,7 +137,7 @@ export function AdjustmentsPopover({
               <TraceLine>
                 <TraceTitle>Adjusted AHI</TraceTitle>
                 {adjusted === null ? (
-                  <TraceDescription>Too little usage is left</TraceDescription>
+                  <TraceDescription>Too little usage left for an AHI</TraceDescription>
                 ) : (
                   <span>{adjusted}</span>
                 )}

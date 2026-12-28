@@ -14,7 +14,7 @@ test("the Last night card shows the figures of the night that arrived", async ({
   await expect(card).not.toContainText("arrive");
 });
 
-test("the Last night card lists an excluded event, and its time opens the event's waveform", async ({
+test("the Last night card lists an excluded event, and the event's time links to the waveform viewer", async ({
   page,
 }) => {
   // The synthetic night with a disconnected hose is later than the card's night, so this test

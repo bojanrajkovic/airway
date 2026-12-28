@@ -65,7 +65,8 @@
   border-top: 0;
 }
 
-/* On a phone, the indexes wrap under the AHI when both don't fit on one line. */
+/* On a phone, the indexes wrap under the AHI when one line is too narrow for the AHI and the
+   indexes. */
 .ahi {
   flex-wrap: wrap;
   column-gap: var(--space-24);

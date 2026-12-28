@@ -53,7 +53,7 @@ const change = (night: string, setting: string): SettingsChangeRow => ({
   old_value: 4,
   new_value: 5,
 });
-// The event of the last night that `loaded` marks as excluded.
+// `loaded` marks this event, which is on the last night, as excluded.
 const excluded = rows.events.find(({ night, duration }) => night.equals(LAST) && duration !== null);
 const loaded = {
   ...rows,

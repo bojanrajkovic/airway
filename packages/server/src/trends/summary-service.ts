@@ -225,8 +225,8 @@ export function toBuckets(
 }
 
 /**
- * Builds a night's adjustments from the night's `adjustments` rows, and lists in each adjustment the
- * events that it excluded.
+ * Builds a night's adjustments from the night's `adjustments` rows. Each adjustment includes a list
+ * of the events that it excluded.
  */
 function toAdjustments(
   adjustments: readonly Cell[][],
