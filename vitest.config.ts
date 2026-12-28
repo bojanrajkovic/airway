@@ -1,3 +1,4 @@
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
 import { playwright } from "@vitest/browser-playwright";
@@ -67,7 +68,7 @@ export default defineConfig({
       { extends: true, test: { name: "real", include: REAL } },
       {
         extends: true,
-        plugins: [react()],
+        plugins: [react(), tailwindcss()],
         resolve: { tsconfigPaths: true },
         // Rebuilds Vite's dependency cache on each run. A stale cache can lack a dependency that
         // source code now imports. Vite then adds it mid-run and reloads the page.

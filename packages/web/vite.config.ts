@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { resolve } from "node:path";
 import babel from "@rolldown/plugin-babel";
+import tailwindcss from "@tailwindcss/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import pretty from "pino-pretty";
 import { watch } from "rolldown";
@@ -97,17 +98,18 @@ function serverPlugin(): Plugin {
 }
 
 /**
- * Returns the React plugins that the app and the story tests share. The React Compiler memoizes
- * components and hooks at build time.
+ * Returns the React and Tailwind plugins that the app and the story tests share. The React Compiler
+ * memoizes components and hooks at build time.
  */
 export const reactPlugins = (): PluginOption[] => [
   react(),
   babel({ presets: [reactCompilerPreset()] }),
+  tailwindcss(),
 ];
 
 export default defineConfig({
   plugins: [...reactPlugins(), serverPlugin()],
-  // Resolves the `@/` imports in components copied from the React Aria registry.
+  // Resolves the `@/` imports in components that the shadcn CLI installs.
   resolve: { tsconfigPaths: true },
   // main.ts serves the web build from this folder, next to the server's bundle.
   build: { outDir: "../server/dist/public", emptyOutDir: true },

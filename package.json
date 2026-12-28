@@ -34,6 +34,7 @@
     "@playwright/test": "catalog:",
     "@storybook/addon-vitest": "catalog:",
     "@stylistic/eslint-plugin": "catalog:",
+    "@tailwindcss/vite": "catalog:",
     "@tsconfig/node": "catalog:",
     "@tsconfig/strictest": "catalog:",
     "@types/node": "catalog:",

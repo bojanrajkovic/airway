@@ -67,7 +67,7 @@ export default {
       rules: { "declaration-property-value-disallowed-list": { "/^--/": LITERAL_COLORS } },
     },
     {
-      files: ["packages/web/src/styles/tokens.css"],
+      files: ["packages/web/src/styles/tokens.css", "packages/web/src/styles/base.css"],
       rules: {
         "scale-unlimited/declaration-strict-value": null,
         "declaration-property-value-disallowed-list": null,

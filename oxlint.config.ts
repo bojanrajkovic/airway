@@ -39,7 +39,12 @@ export default defineConfig({
   options: { typeAware: true, reportUnusedDisableDirectives: "error" },
   // Copied React Aria components stay in the registry's formatting, so a diff against a newer copy
   // shows no formatting changes.
-  ignorePatterns: ["dist/", "node_modules/", "packages/web/src/ui/aria/"],
+  ignorePatterns: [
+    "dist/",
+    "node_modules/",
+    "packages/web/src/ui/aria/",
+    "packages/web/src/components/ui/",
+  ],
   // These plugins run the original ESLint rules that Oxlint doesn't implement natively.
   jsPlugins: ["@stylistic/eslint-plugin", { name: "eslint-js", specifier: "oxlint-plugin-eslint" }],
   rules: {
