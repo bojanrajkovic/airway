@@ -7,16 +7,25 @@ import {
 } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 import { render } from "vitest-browser-react";
+import { createApi, type Api } from "../../src/api/trpc.ts";
+import "../../src/styles/base.css";
 import { NightNav } from "../../src/trends/NightNav.tsx";
 
 const FIRST = Temporal.PlainDate.from("2030-01-05");
 const LAST = Temporal.PlainDate.from("2030-03-01");
 
-const renderNav = async (night: Temporal.PlainDate): ReturnType<typeof render> => {
+const failingApi = (): Api =>
+  createApi(async () => await Promise.reject(new TypeError("Failed to fetch")));
+
+const renderNav = async (
+  night: Temporal.PlainDate,
+  api = failingApi(),
+): ReturnType<typeof render> => {
   const router = createRouter({
     routeTree: createRootRoute({
       component: () => (
         <NightNav
+          api={api}
           events="all"
           imported={{ first: FIRST, last: LAST }}
           lastNight={LAST}

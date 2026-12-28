@@ -1,6 +1,6 @@
 import { generateSyntheticNights } from "@airway/synthetic/model";
 import { withClient } from "@airway/testing/database";
-import { expect, test } from "./fixtures.ts";
+import { expect, pickDay, test } from "./fixtures.ts";
 import { DATABASE_URL_VARIABLE, lastNight, syntheticOptions } from "./server.ts";
 
 const options = syntheticOptions();
@@ -134,4 +134,18 @@ test("a copied link opens the night, and the charts show the seven nights around
   await expect(page.getByRole("link", { name: "AHI by night" })).toBeVisible();
   await expect(page.getByText("· 7 nights")).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/night/${String(night)}$`, "v"));
+});
+
+test("the calendar opens a night, and the charts keep their range", async ({ page }) => {
+  await page.goto("/");
+  const night = lastNight().subtract({ days: 3 });
+
+  await page.getByRole("button", { name: "Last night ·" }).click();
+  await pickDay(page, night);
+
+  await expect(page).toHaveURL(new RegExp(`/night/${String(night)}$`, "v"));
+  await expect(page.getByRole("region", { name: "Night figures" })).toContainText(
+    "Compared with the 6 nights with data",
+  );
+  await expect(page.getByRole("link", { name: "AHI by week" })).toBeVisible();
 });

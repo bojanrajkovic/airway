@@ -7,6 +7,7 @@ import {
 } from "@airway/contract/api/summary";
 import type { HeatmapEvents } from "@airway/contract/query/heatmap";
 import { Link } from "@tanstack/react-router";
+import type { Api } from "../api/trpc.ts";
 import { MARKER_KINDS, MARKER_LABELS } from "../charts/markers.ts";
 import { MarkerShape } from "../charts/MarkerShape.tsx";
 import { TAB_LINK } from "../components/tabLink.ts";
@@ -30,6 +31,7 @@ const STEP_LABELS: Record<SummaryStep, string> = {
 /**
  * Resolves to the trends page's data.
  *
+ * - `api` is the client that the calendar uses to find the nights that have figures.
  * - `state` has the range, the event type picked in the heatmap, and the picked night.
  * - `imported` has the first and last imported nights.
  * - `night` is the result of `summary.night` for the night that the page shows.
@@ -41,6 +43,7 @@ const STEP_LABELS: Record<SummaryStep, string> = {
  * - The heatmap calls `onEventsChange` when the user picks another event type.
  */
 export type TrendsViewProps = {
+  api: Api;
   state: TrendsState;
   imported: Imported;
   night: NightSummary;
@@ -64,6 +67,7 @@ export type TrendsViewProps = {
  * type. Each therapy tile links to its metric in the explorer.
  */
 export function TrendsView({
+  api,
   state,
   imported,
   night,
@@ -81,6 +85,7 @@ export function TrendsView({
       <h1 className="sr-only">Trends</h1>
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
         <NightNav
+          api={api}
           events={state.events}
           imported={imported}
           lastNight={night.lastNight}

@@ -112,6 +112,7 @@ The cutoff is a time of day in the home time zone, set by [`AIRWAY_DATA_MISSING_
 
 The page opens on last night. The arrows above the cards move one calendar night at a time. They also stop on nights without data, so a gap in the data stays visible. While the page shows an earlier night, the address bar shows `/night/<date>`.
 
+- **Calendar.** The button between the arrows opens a calendar. A dot marks each night that has figures. Unused nights and nights without data have no dot. Clicking one still opens the night, and the page says why the figures are missing.
 - **Charts.** The charts stay the same when they already include the night. Otherwise, they switch to the seven nights around the night, by day.
 - **Copied links.** A `/night/<date>` link has no range, so the charts show the seven nights around the night.
 - **Last night before its files arrive.** The charts end on the last imported night, so they can't include last night yet. When the reader goes back to last night, the charts stay the same.

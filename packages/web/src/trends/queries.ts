@@ -8,12 +8,13 @@ import type { TrendsState } from "./params.ts";
 const STALE = { staleTime: 60_000 };
 
 /**
- * Returns the options of the six queries that the trends page reads for `state`. The
- * route's loader and `TrendsPage` both call it, so they use the same cache keys.
+ * Returns the options of the six queries that the trends page reads for `state`. The route's loader
+ * and `TrendsPage` both call it, so they use the same cache keys.
  *
  * `nights` is a night-step `summary.range` call over the heatmap's nights. `TrendsPage` takes the
- * imported nights from the buckets of `nights`. On a night-step page of 365 nights or fewer, `nights` and `summary`
- * have the same key, so they share one cache entry and the page makes one call.
+ * imported nights from the buckets of `nights`. On a night-step page of 365 nights or fewer,
+ * `nights` and `summary` have the same key, so they share one cache entry and the page makes one
+ * call.
  */
 // oxlint-disable-next-line typescript/explicit-function-return-type -- tRPC infers each query's options type
 export function createTrendsQueries(trpc: Api["trpc"], { range, events, night }: TrendsState) {
@@ -28,4 +29,17 @@ export function createTrendsQueries(trpc: Api["trpc"], { range, events, night }:
     notes: trpc.notes.list.queryOptions(nights, STALE),
     heatmap: trpc.query.tile.queryOptions(buildHeatmapSpec(events, heatmapNights), STALE),
   };
+}
+
+/** Returns the options for a `summary.range` query that fetches each night in the month of `day`. */
+// oxlint-disable-next-line typescript/explicit-function-return-type -- tRPC infers the query's options type
+export function buildMonthQuery(trpc: Api["trpc"], day: Temporal.PlainDate) {
+  return trpc.summary.range.queryOptions(
+    {
+      step: SummaryStep.Night,
+      from: day.with({ day: 1 }),
+      to: day.with({ day: day.daysInMonth }),
+    },
+    STALE,
+  );
 }
