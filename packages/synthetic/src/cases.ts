@@ -102,7 +102,12 @@ function buildManyPeriods({ random, breathing, first, zone }: EdgeCaseContext): 
   ]);
 
   return createSingleNight(
-    buildNightFromLayout(random, breathing, first, { ...layout, randomEvents: true, extraEvents }),
+    buildNightFromLayout(random, breathing, first, {
+      ...layout,
+      randomEvents: true,
+      extraEvents,
+      disconnections: [],
+    }),
   );
 }
 
@@ -122,6 +127,7 @@ function buildNoonEdge({ random, breathing, first, zone }: EdgeCaseContext): Edg
       segmentTimes: [...morning.segmentTimes, ...night.segmentTimes],
       randomEvents: true,
       extraEvents: [],
+      disconnections: [],
     }),
   );
 }
@@ -144,6 +150,7 @@ function buildSubMinutePeriod({ random, breathing, first, zone }: EdgeCaseContex
       segmentTimes: [...before.segmentTimes, ...after.segmentTimes],
       randomEvents: true,
       extraEvents: [],
+      disconnections: [],
     }),
   );
 }
@@ -159,6 +166,7 @@ function buildFolderlessDay({ random, breathing, first, zone }: EdgeCaseContext)
       segmentTimes: [],
       randomEvents: false,
       extraEvents: [],
+      disconnections: [],
     }),
   );
 }
@@ -190,7 +198,12 @@ function buildAhiRounding({ random, breathing, first, zone }: EdgeCaseContext): 
   );
 
   return createSingleNight(
-    buildNightFromLayout(random, breathing, first, { ...layout, randomEvents: false, extraEvents }),
+    buildNightFromLayout(random, breathing, first, {
+      ...layout,
+      randomEvents: false,
+      extraEvents,
+      disconnections: [],
+    }),
   );
 }
 
@@ -204,6 +217,7 @@ function buildFilesNight(
     ...layPeriods(getNineOClock(first, zone), [minutes], [], 30),
     randomEvents: true,
     extraEvents: [],
+    disconnections: [],
   });
 
   return {
@@ -270,6 +284,49 @@ function buildSplitFiles(context: EdgeCaseContext): EdgeCaseNights {
   });
 }
 
+// Builds two mask-on periods, the first with two files 30 s apart, and four disconnections:
+// - Disconnection 1 lasts 60 s and contains a whole apnea.
+// - Disconnection 2 covers the first 10 s of a 30 s apnea.
+// - Disconnection 3 runs through the gap between the first period's files, and so does an apnea.
+// - Disconnection 4 runs from the end of the first period to the start of the second.
+// A two-minute apnea with the hose on and 8 hypopneas make 12 events in 360 minutes, so the
+// machine's AHI is exactly 2.0.
+function buildDisconnectedHose({
+  random,
+  breathing,
+  first,
+  zone,
+}: EdgeCaseContext): EdgeCaseNights {
+  const start = getNineOClock(first, zone);
+  const layout = layPeriods(start, [[90, 90], [180]], [300], 30);
+  const at = (minutes: number, seconds = 0): Temporal.Instant => start.add({ minutes, seconds });
+  const createApnea = (from: Temporal.Instant, duration: number): MachineEvent => ({
+    at: from,
+    duration,
+    type: EventType.UnclassifiedApnea,
+  });
+
+  return createSingleNight(
+    buildNightFromLayout(random, breathing, first, {
+      ...layout,
+      randomEvents: false,
+      extraEvents: [
+        createApnea(at(30, 20), 20),
+        createApnea(at(60), 30),
+        createApnea(at(89, 50), 50),
+        createApnea(at(120), 120),
+        ...Array.from({ length: 8 }, (_, i) => createHypopnea(at(200 + 15 * i))),
+      ],
+      disconnections: [
+        { start: at(30), end: at(31) },
+        { start: at(60), end: at(60, 10) },
+        { start: at(89, 40), end: at(90, 50) },
+        { start: at(180, 10), end: at(185, 50) },
+      ],
+    }),
+  );
+}
+
 // Returns the date before the zone's first `direction` transition after `first`, or undefined
 // when the zone has no such transition.
 function buildTransitionNight(
@@ -312,6 +369,7 @@ const createDstCase =
         ...layPeriods(getNineOClock(night, zone), [[120, 120, 120, 120]], [], 60),
         randomEvents: true,
         extraEvents: [],
+        disconnections: [],
       }),
     );
   };
@@ -327,6 +385,7 @@ export enum EdgeCaseName {
   AhiRounding = "ahi-rounding",
   DamagedFiles = "damaged-files",
   SplitFiles = "split-files",
+  DisconnectedHose = "disconnected-hose",
   FallBack = "fall-back",
   SpringForward = "spring-forward",
 }
@@ -348,6 +407,7 @@ export const EDGE_CASES: Readonly<Record<EdgeCaseName, EdgeCase>> = {
   [EdgeCaseName.AhiRounding]: buildAhiRounding,
   [EdgeCaseName.DamagedFiles]: buildDamagedFiles,
   [EdgeCaseName.SplitFiles]: buildSplitFiles,
+  [EdgeCaseName.DisconnectedHose]: buildDisconnectedHose,
   [EdgeCaseName.FallBack]: createDstCase(EdgeCaseName.FallBack),
   [EdgeCaseName.SpringForward]: createDstCase(EdgeCaseName.SpringForward),
 };
