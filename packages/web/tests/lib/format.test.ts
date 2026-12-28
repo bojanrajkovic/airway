@@ -2,6 +2,7 @@ import { SummaryStep, type SummaryRange } from "@airway/contract/api/summary";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   formatCell,
+  formatCount,
   formatDuration,
   formatInstant,
   formatMeasure,
@@ -149,6 +150,17 @@ describe("formatMeasure", () => {
   it("writes a negative value that rounds to zero as 0", () => {
     expect(formatMeasure(-0.2, { unit: "L/min", decimals: 0 })).toBe("0 L/min");
     expect(formatMeasure(-10.2, { unit: "L/min", decimals: 0 })).toBe("-10 L/min");
+  });
+});
+
+describe("formatCount", () => {
+  it.each([
+    [0, "0 nights"],
+    [1, "1 night"],
+    [2, "2 nights"],
+    [1204, "1,204 nights"],
+  ])('formats %i as "%s"', (count, text) => {
+    expect(formatCount(count, "night")).toBe(text);
   });
 });
 

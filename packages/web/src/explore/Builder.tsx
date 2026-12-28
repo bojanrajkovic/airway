@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { NumberField, NumberFieldGroup, NumberFieldInput } from "@/components/ui/number-field";
+import { formatCount } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { useMediaQuery } from "../lib/useMediaQuery.ts";
 import { BreakdownEditor } from "./BreakdownEditor.tsx";
@@ -28,7 +29,6 @@ import {
 import {
   formatCalculationChip,
   formatHavingLabel,
-  formatNightCount,
   formatOrderLabel,
   formatRank,
   formatRemovedMessage,
@@ -330,7 +330,7 @@ export function Builder({
               {draft.granularity === "auto" ? (
                 <span className="text-xs text-muted-foreground">
                   Auto picks {STEP_LABELS[getAutoStep(draft)]} for{" "}
-                  {formatNightCount(countNights(draft.nights))}
+                  {formatCount(countNights(draft.nights), "night")}
                 </span>
               ) : null}
             </>

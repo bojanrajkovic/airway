@@ -5,7 +5,7 @@ import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Item, ItemContent, ItemHeader } from "@/components/ui/item";
-import { formatCell, formatNumber } from "../lib/format.ts";
+import { formatCell, formatCount } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { summarizeSpec } from "./labels.ts";
 
@@ -83,7 +83,7 @@ export function History({
                   {summaryOf(entry, zone)}
                 </button>
                 <span className="text-xs text-muted-foreground tabular-nums">
-                  {formatNumber(entry.rowCount, 0)} {entry.rowCount === 1 ? "row" : "rows"} ·{" "}
+                  {formatCount(entry.rowCount, "row")} ·{" "}
                   <span className="font-mono">/s/{entry.shortCode}</span>
                   {entry.truncated ? (
                     <>

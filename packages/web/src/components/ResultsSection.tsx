@@ -1,5 +1,5 @@
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { formatInstant, formatNumber, formatShortNightLabel } from "../lib/format.ts";
+import { formatCount, formatInstant, formatShortNightLabel } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 
 /**
@@ -57,8 +57,7 @@ export function ResultsSection({
           {summary === null ? null : ` · ${summary}`}
         </h2>
         <p>
-          Ran {ranDate} at {formatInstant(ranAt, zone)} · {formatNumber(count, 0)}{" "}
-          {count === 1 ? noun : `${noun}s`}
+          Ran {ranDate} at {formatInstant(ranAt, zone)} · {formatCount(count, noun)}
         </p>
       </div>
       {outdated === null ? null : (

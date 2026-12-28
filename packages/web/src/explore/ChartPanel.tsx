@@ -8,6 +8,7 @@ import { MARKER_KINDS, MARKER_LABELS, type Marker } from "../charts/markers.ts";
 import { MarkerShape } from "../charts/MarkerShape.tsx";
 import { useChartTheme } from "../charts/theme.ts";
 import { useChartHeight } from "../charts/useChartHeight.ts";
+import { formatCount } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { getAxisBuckets, getChartKeyAction } from "./chartKeys.ts";
 import type { ResultChart } from "./chartSeries.ts";
@@ -158,7 +159,7 @@ export function ChartPanel({
             <CardContent>
               <Chart
                 aria-describedby={describedBy}
-                aria-label={`${column.label} ${detail}. ${charted.length === 1 ? "1 line" : `${String(charted.length)} lines`}: ${charted.join(", ")}. Press the arrow keys to move the selection and Enter to show its rows.`}
+                aria-label={`${column.label} ${detail}. ${formatCount(charted.length, "line")}: ${charted.join(", ")}. Press the arrow keys to move the selection and Enter to show its rows.`}
                 height={height}
                 {...(activeGroup === undefined
                   ? {}
@@ -202,7 +203,7 @@ export function ChartPanel({
       })}
       {breakdowns.length === 0 ? null : (
         <p className="text-xs text-muted-foreground">
-          {chart.charted} of {chart.total} {chart.total === 1 ? "group" : "groups"} charted
+          {chart.charted} of {formatCount(chart.total, "group")} charted
         </p>
       )}
     </div>

@@ -8,9 +8,10 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { fromDate, toDate } from "../lib/dates.ts";
+import { formatCount } from "../lib/format.ts";
 import { BuilderRow } from "./BuilderRow.tsx";
 import { toFixedRange, toNightDates, setNights, type Ranged } from "./draft.ts";
-import { formatDatesLabel, formatNightCount, STEP_LABELS } from "./labels.ts";
+import { formatDatesLabel, STEP_LABELS } from "./labels.ts";
 
 const PRESETS = [7, 30, 90] as const;
 const CUSTOM = "custom";
@@ -176,7 +177,7 @@ export function NightsRow({
           {resetStep === null ? null : (
             <p className={NOTICE}>
               Step changed to Auto because a {STEP_LABELS[resetStep]} step covers at most{" "}
-              {formatNightCount(MAX_NIGHTS[resetStep])}.
+              {formatCount(MAX_NIGHTS[resetStep], "night")}.
             </p>
           )}
         </>

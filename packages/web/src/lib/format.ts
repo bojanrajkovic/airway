@@ -1,5 +1,6 @@
-import { SummaryStep, type SummaryRange } from "@airway/contract/api/summary";
+import type { SummaryRange } from "@airway/contract/api/summary";
 import type { Cell } from "@airway/contract/api/query";
+import { pluralize } from "@airway/contract/pluralize";
 import type { ColumnUnit } from "@airway/contract/registry/units";
 
 const MINUTES_PER_HOUR = 60;
@@ -241,11 +242,9 @@ export function formatMeasure(value: number | null, unit: ColumnUnit): string {
   return value === null ? "–" : `${formatNumber(value, unit.decimals)} ${unit.unit}`;
 }
 
-const BUCKET_NAMES: Record<SummaryStep, [one: string, many: string]> = {
-  [SummaryStep.Night]: ["night", "nights"],
-  [SummaryStep.Week]: ["week", "weeks"],
-  [SummaryStep.Month]: ["month", "months"],
-};
+/** Returns a count followed by its noun, such as `1 night` or `1,204 rows`. */
+export const formatCount = (count: number, noun: string): string =>
+  `${formatNumber(count, 0)} ${pluralize(count, noun)}`;
 
 /**
  * Returns the caption for a range and its number of buckets, such as
@@ -253,9 +252,7 @@ const BUCKET_NAMES: Record<SummaryStep, [one: string, many: string]> = {
  * years includes both years, and a range of one night shows one date.
  */
 export function formatRangeLabel({ step, from, to }: SummaryRange, buckets: number): string {
-  const [one, many] = BUCKET_NAMES[step];
-
-  return `${formatDateRange(from, to)} · ${String(buckets)} ${buckets === 1 ? one : many}`;
+  return `${formatDateRange(from, to)} · ${formatCount(buckets, step)}`;
 }
 
 /**

@@ -3,7 +3,7 @@ import type { QueryResult } from "@airway/contract/api/query";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { formatSeconds } from "../lib/format.ts";
+import { formatCount, formatSeconds } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { ResultTable } from "../components/ResultTable.tsx";
 import { formatBreakdownLabel, formatBucketLabel, formatGroupLabel } from "./labels.ts";
@@ -51,9 +51,7 @@ export function Rows({ spec, result, selection, rows }: RowsProps): React.JSX.El
         </h2>
         <p className="text-xs text-muted-foreground">
           {formatGroupLabel(selection.group, breakdowns, zone)} ·{" "}
-          {rows.truncated
-            ? `first ${String(count)} rows`
-            : `${String(count)} ${count === 1 ? "row" : "rows"}`}
+          {rows.truncated ? `first ${formatCount(count, "row")}` : formatCount(count, "row")}
         </p>
       </div>
       {count === 0 ? (

@@ -3,7 +3,7 @@ import { Slider } from "@base-ui/react/slider";
 import { cn } from "cn";
 import { pickInstantTicks } from "../charts/axes.ts";
 import { EVENT_COLORS, type EventColor } from "../charts/theme.ts";
-import { formatTime } from "../lib/format.ts";
+import { formatCount, formatTime } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { useMediaQuery } from "../lib/useMediaQuery.ts";
 import type { TimeRange } from "./extent.ts";
@@ -53,7 +53,7 @@ const formatSessionsLabel = (count: number): string => {
     return "Whole night";
   }
 
-  return `Whole night · ${count === 1 ? "1 session" : `${count.toString()} sessions`}`;
+  return `Whole night · ${formatCount(count, "session")}`;
 };
 
 const getLabelAnchor = (percent: number): "start" | "middle" | "end" => {

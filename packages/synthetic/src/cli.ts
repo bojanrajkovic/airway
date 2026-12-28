@@ -3,6 +3,7 @@ import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { isOneOf, valuesOf } from "@airway/contract/enum";
+import { pluralize } from "@airway/contract/pluralize";
 import { EdgeCaseError, EdgeCaseName } from "./cases.ts";
 import { buildCpapData } from "./cpap-data.ts";
 import { generateSyntheticNights, type Synthetic, type SyntheticOptions } from "./model.ts";
@@ -117,5 +118,6 @@ for (const { path, bytes } of buildCpapData(nights, zone)) {
 
 // The server needs this zone to convert the files' device-clock times.
 process.stdout.write(
-  `Wrote ${nights.length.toString()} ${patient} nights to ${dir}\n` + `AIRWAY_TIME_ZONE=${zone}\n`,
+  `Wrote ${nights.length.toString()} ${patient} ${pluralize(nights.length, "night")} to ${dir}\n` +
+    `AIRWAY_TIME_ZONE=${zone}\n`,
 );

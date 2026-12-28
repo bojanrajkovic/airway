@@ -1,3 +1,4 @@
+import { formatCount } from "../lib/format.ts";
 import type { TimeRange } from "./extent.ts";
 
 /**
@@ -27,5 +28,5 @@ export function formatSessionLabel(
 
   return numbers.length === 1
     ? `Session ${only.toString()}`
-    : `${numbers.length.toString()} sessions`;
+    : formatCount(numbers.length, "session");
 }

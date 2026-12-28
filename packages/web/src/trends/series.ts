@@ -4,7 +4,7 @@ import { Combine, type NightsMetric } from "@airway/contract/registry/define";
 import { getDisplayUnit, type ColumnUnit } from "@airway/contract/registry/units";
 import type { TimeAxis } from "../charts/axes.ts";
 import type { Marker } from "../charts/markers.ts";
-import { formatDuration, formatNumber, formatShortNightLabel } from "../lib/format.ts";
+import { formatCount, formatDuration, formatNumber, formatShortNightLabel } from "../lib/format.ts";
 
 const SECONDS_PER_MINUTE = 60;
 // STR.edf writes minutes as `min.`, and the registry writes them as `min`.
@@ -192,9 +192,9 @@ export function describeTile(
   return `${range} ${latestText} Low ${format(Math.min(...present))}, high ${format(Math.max(...present))}.${counts}`;
 }
 
-const MARKER_NAMES: [Marker["kind"], string, string][] = [
-  ["note", "note", "notes"],
-  ["settings", "settings change", "settings changes"],
+const MARKER_NAMES: [Marker["kind"], string][] = [
+  ["note", "note"],
+  ["settings", "settings change"],
 ];
 
 /**
@@ -202,10 +202,10 @@ const MARKER_NAMES: [Marker["kind"], string, string][] = [
  * as " 1 note, 2 settings changes.". It skips a kind with zero markers and returns "" when `markers` is empty.
  */
 function formatMarkerCounts(markers: Marker[]): string {
-  const counts = MARKER_NAMES.flatMap(([kind, one, many]) => {
+  const counts = MARKER_NAMES.flatMap(([kind, noun]) => {
     const count = markers.filter((marker) => marker.kind === kind).length;
 
-    return count === 0 ? [] : [`${String(count)} ${count === 1 ? one : many}`];
+    return count === 0 ? [] : [formatCount(count, noun)];
   });
 
   return counts.length === 0 ? "" : ` ${counts.join(", ")}.`;

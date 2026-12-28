@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isOneOf, valuesOf } from "../enum.ts";
+import { pluralize } from "../pluralize.ts";
 import { DATASETS } from "../registry/datasets.ts";
 import {
   Comparison,
@@ -462,9 +463,6 @@ type Fields = z.output<ReturnType<typeof buildFieldsSchema>>;
 /** Describes a problem with a spec, at a path such as `["orders", 1]`. */
 type Problem = { path: (string | number)[]; message: string };
 
-const formatNightCount = (count: number): string =>
-  count === 1 ? "1 night" : `${count.toFixed(0)} nights`;
-
 /** Reports a named step when the range has more nights than `MAX_NIGHTS` allows for that step. */
 function findRangeProblems(dataset: Dataset, { nights, granularity }: Fields): Problem[] {
   const count = countNights(nights);
@@ -473,12 +471,13 @@ function findRangeProblems(dataset: Dataset, { nights, granularity }: Fields): P
     return [];
   }
 
+  const most = MAX_NIGHTS[granularity];
   const allowed = granularitiesFor(dataset, nights).join(", ");
 
   return [
     {
       path: ["granularity"],
-      message: `${granularity} covers at most ${formatNightCount(MAX_NIGHTS[granularity])}, and this range has ${count.toFixed(0)}. A range this long allows ${allowed}, or auto`,
+      message: `${granularity} covers at most ${most.toFixed(0)} ${pluralize(most, "night")}, and this range has ${count.toFixed(0)}. A range this long allows ${allowed}, or auto`,
     },
   ];
 }

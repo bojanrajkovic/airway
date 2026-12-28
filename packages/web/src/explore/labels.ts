@@ -29,16 +29,18 @@ import {
 } from "@airway/contract/registry/define";
 import { getDisplayUnit } from "@airway/contract/registry/units";
 import { formatAxisTitle } from "../charts/axes.ts";
-import { formatCell, formatDateRange, formatDayTime, formatNumber } from "../lib/format.ts";
+import {
+  formatCell,
+  formatCount,
+  formatDateRange,
+  formatDayTime,
+  formatNumber,
+} from "../lib/format.ts";
 import { formatValueLabel } from "../lib/valueLabels.ts";
 import { buildResultAxis } from "./chartSeries.ts";
 import { datasetOf, type OrderTarget, type RemovedClause } from "./draft.ts";
 import { toBucketX, type Bucket } from "./selection.ts";
 import { toOuterGroup } from "./where.ts";
-
-/** Returns a count of nights as text, such as `1 night` or `30 nights`. */
-export const formatNightCount = (count: number): string =>
-  count === 1 ? "1 night" : `${String(count)} nights`;
 
 /** Maps each step to its name in the results header, such as `Week` or `15m`. */
 export const STEP_LABELS: Record<Granularity, string> = {
@@ -123,7 +125,7 @@ export function toShownColumns(columns: ResultColumn[], spec: QuerySpec): Result
 export function formatNightsLabel({ from, to }: QueryResult["nights"]): string {
   const count = from.until(to).days + 1;
 
-  return `${formatDatesLabel({ from, to })} · ${String(count)} ${count === 1 ? "night" : "nights"}`;
+  return `${formatDatesLabel({ from, to })} · ${formatCount(count, "night")}`;
 }
 
 /**
@@ -276,7 +278,7 @@ export function summarizeSpec(spec: QuerySpec, zone: string): string {
  */
 export function formatTruncatedMessage(result: QueryResult, spec: QuerySpec): string {
   return result.groups.length >= spec.limit
-    ? `The table and charts show only the first ${String(spec.limit)} groups. Narrow the filters or break down by fewer columns.`
+    ? `The table and charts show only the first ${formatCount(spec.limit, "group")}. Narrow the filters or break down by fewer columns.`
     : `This query returned more than ${formatNumber(WEB_ROW_LIMIT, 0)} rows, so the charts are missing points for the groups at the bottom of the table. Choose fewer nights or a longer step.`;
 }
 

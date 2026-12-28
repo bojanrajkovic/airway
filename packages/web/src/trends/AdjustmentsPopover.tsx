@@ -13,7 +13,7 @@ import {
   TraceTitle,
 } from "@/components/ui/trace";
 import { EVENT_COLORS, type EventColor } from "../charts/theme.ts";
-import { formatMeasure, formatSeconds } from "../lib/format.ts";
+import { formatCount, formatMeasure, formatSeconds } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { formatValueLabel } from "../lib/valueLabels.ts";
 import { getRangeAround } from "../waveform/extent.ts";
@@ -39,7 +39,7 @@ const formatRemovedTime = (minutes: number): string =>
  */
 const formatRemoved = ({ events: { length }, minutes }: NightAdjustment): string =>
   [
-    ...(length > 0 ? [`−${String(length)} ${length === 1 ? "event" : "events"}`] : []),
+    ...(length > 0 ? [`−${formatCount(length, "event")}`] : []),
     ...(minutes > 0 ? [`−${formatRemovedTime(minutes)}`] : []),
   ].join(", ");
 

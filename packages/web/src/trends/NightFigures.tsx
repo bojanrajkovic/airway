@@ -4,7 +4,9 @@ import {
   type MetricValues,
   type RecordedNight,
 } from "@airway/contract/api/summary";
+import { pluralize } from "@airway/contract/pluralize";
 import type { ColumnUnit } from "@airway/contract/registry/units";
+import { formatCount } from "../lib/format.ts";
 import { AdjustmentsPopover } from "./AdjustmentsPopover.tsx";
 import { FigureCard } from "./FigureCard.tsx";
 import {
@@ -35,7 +37,7 @@ function getCaption(nights: number): string {
   const compared =
     nights === PREVIOUS_NIGHTS
       ? `the previous ${String(PREVIOUS_NIGHTS)} nights`
-      : `the ${String(nights)} ${nights === 1 ? "night" : "nights"} with data in the previous ${String(PREVIOUS_NIGHTS)}`;
+      : `the ${formatCount(nights, "night")} with data in the previous ${String(PREVIOUS_NIGHTS)}`;
 
   return `Compared with ${compared}: average AHI and usage, median leak and pressure.`;
 }
@@ -61,7 +63,7 @@ const formatIndexes = (values: MetricValues): string =>
 
 const formatSessions = (values: MetricValues): string =>
   joinParts([
-    `${getText(values, "sessions")} ${values["sessions"] === 1 ? "session" : "sessions"}`,
+    `${getText(values, "sessions")} ${pluralize(values["sessions"] ?? 0, "session")}`,
     `longest ${getText(values, "longest_stretch")}`,
   ]);
 
