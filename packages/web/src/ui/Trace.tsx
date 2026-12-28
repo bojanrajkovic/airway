@@ -7,12 +7,13 @@ import styles from "./Trace.module.css";
 type WithChildren = { children: React.ReactNode };
 
 /**
- * Renders a list of steps, such as the adjustments to a night's AHI. The parts have the names of
- * [shadcn's Trace](https://ui.shadcn.com/docs/components/aria/trace):
+ * Renders a list of steps, such as the adjustments to a night's AHI. The parts have the same names
+ * as in [shadcn's Trace](https://ui.shadcn.com/docs/components/aria/trace):
  *
  * - `TraceLine` is one step, with a `TraceTitle` and a `TraceDescription`.
- * - `TraceCollapsible` is a step that opens. It has a `TraceCollapsibleTrigger` around its
- *   `TraceLine`, and a `TraceCollapsibleContent` with its details. It's closed at first.
+ * - `TraceCollapsible` is a step that the user can expand, and it starts collapsed. Put the step's
+ *   `TraceLine` in a `TraceCollapsibleTrigger`, and the step's details in a
+ *   `TraceCollapsibleContent`.
  */
 export function Trace({ children }: WithChildren): React.JSX.Element {
   return <div className={styles.trace}>{children}</div>;

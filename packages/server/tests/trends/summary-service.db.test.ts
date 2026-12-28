@@ -53,7 +53,7 @@ const change = (night: string, setting: string): SettingsChangeRow => ({
   old_value: 4,
   new_value: 5,
 });
-// Marks one apnea of the last night as excluded, so the night has an adjustment.
+// The event of the last night that `loaded` marks as excluded.
 const excluded = rows.events.find(({ night, duration }) => night.equals(LAST) && duration !== null);
 const loaded = {
   ...rows,

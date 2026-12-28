@@ -117,12 +117,12 @@ export function LastNightCard({ lastNight }: { lastNight: LastNightSummary }): R
               <span className={styles.split}>
                 <strong>{ahi.value}</strong>
                 <span className={styles.empty}>/</span>
-                <span>{adjusted.value}</span>
+                <span className={adjusted.empty ? styles.empty : undefined}>{adjusted.value}</span>
               </span>
               <span className={`${styles.caption} ${styles.adjusted}`}>
                 AHI / adjusted
                 <AdjustmentsPopover
-                  adjusted={adjusted.value}
+                  adjusted={adjusted.empty ? null : adjusted.value}
                   adjustments={adjustments}
                   anchor={ahiFigure}
                   machine={ahi.value}

@@ -13,7 +13,7 @@ const getLater = (a: Temporal.Instant, b: Temporal.Instant): Temporal.Instant =>
 
 const HALF_WINDOW = { seconds: 150 };
 
-/** Returns the 5 minutes centered on `ts`, which a link to one moment of a night opens. */
+/** Returns the 5-minute range centered on `ts`. */
 export const getRangeAround = (ts: Temporal.Instant): TimeRange => ({
   from: ts.subtract(HALF_WINDOW),
   to: ts.add(HALF_WINDOW),

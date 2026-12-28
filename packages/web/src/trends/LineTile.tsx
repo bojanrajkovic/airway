@@ -40,8 +40,9 @@ type LineTileProps = {
 /**
  * Renders a tile that draws a nightly metric as one line, with one point per bucket. The metric's
  * unit, rounding, and combining rule come from the registry. The line breaks at each bucket
- * without summarized nights. With `adjusted`, the tile also draws a dashed line for the adjusted
- * values, shows the latest one beside the metric's, and has a legend.
+ * without summarized nights. When `adjusted` isn't null, the tile also has a legend and a dashed
+ * line for the adjusted values, and it shows the latest adjusted value beside the metric's latest
+ * value.
  */
 export function LineTile({
   title,

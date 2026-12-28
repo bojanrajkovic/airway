@@ -66,6 +66,21 @@ describe("LastNightCard", () => {
     await expect.element(screen.getByText("Adjusted AHI")).toBeVisible();
   });
 
+  it("explains a missing adjusted AHI", async () => {
+    const screen = await renderCard({
+      night: NIGHT,
+      status: "arrived",
+      arrivedAt: Temporal.Instant.from("2030-01-02T12:00:00Z"),
+      values: { usage: 5, ahi: 6, adjusted_ahi: null },
+      adjustments: [{ adjustment: Adjustment.HoseDisconnected, minutes: 4.5, events: [] }],
+    });
+
+    await expect.element(screen.getByText("6.0/–")).toBeVisible();
+    await screen.getByRole("button", { name: "How the AHI was adjusted" }).click();
+
+    await expect.element(screen.getByText("Too little usage is left")).toBeVisible();
+  });
+
   it("shows only the machine's AHI on a night without adjustments", async () => {
     const screen = await renderCard({
       night: NIGHT,

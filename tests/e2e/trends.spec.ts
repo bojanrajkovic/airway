@@ -1,6 +1,7 @@
 import { generateSyntheticNights } from "@airway/synthetic/model";
+import { withClient } from "@airway/testing/database";
 import { expect, test } from "./fixtures.ts";
-import { lastNight, syntheticOptions } from "./server.ts";
+import { DATABASE_URL_VARIABLE, lastNight, syntheticOptions } from "./server.ts";
 
 const options = syntheticOptions();
 const { nights } = generateSyntheticNights(options);
@@ -11,6 +12,42 @@ test("the Last night card shows the figures of the night that arrived", async ({
   const card = page.getByRole("region", { name: "Last night" });
   await expect(card).toContainText(/\d\.\dAHI/v);
   await expect(card).not.toContainText("arrive");
+});
+
+test("the Last night card lists an excluded event, and its time opens the event's waveform", async ({
+  page,
+}) => {
+  // The synthetic night with a disconnected hose is later than the card's night, so this test
+  // marks one of the card's apneas as excluded.
+  await withClient(process.env[DATABASE_URL_VARIABLE] ?? "", async (client) => {
+    const night = String(lastNight());
+    const { rowCount } = await client.query(
+      `update derived.events set excluded_by = 'hose_disconnected'
+       where (night, ts) = (
+         select night, ts from derived.events
+         where night = $1 and duration is not null order by ts limit 1
+       )`,
+      [night],
+    );
+    expect(rowCount).toBe(1);
+    await client.query(
+      `insert into derived.adjustments (night, adjustment, events, minutes)
+       values ($1, 'hose_disconnected', 1, 1) on conflict do nothing`,
+      [night],
+    );
+  });
+  await page.goto("/");
+
+  await page.getByRole("button", { name: "How the AHI was adjusted" }).click();
+  await page.getByRole("button", { name: /Hose disconnected/v }).click();
+  const event = page.getByRole("dialog").getByRole("listitem").getByRole("link");
+  const time = (await event.textContent()) ?? "";
+  await event.click();
+
+  await expect(page).toHaveURL(new RegExp(`/waveform/${String(lastNight())}/`, "v"));
+  await expect(
+    page.getByRole("region", { name: "Events in view" }).getByRole("rowheader", { name: time }),
+  ).toBeVisible();
 });
 
 test("a night-step range shows six tiles, and the AHI tile says the latest night has no data", async ({

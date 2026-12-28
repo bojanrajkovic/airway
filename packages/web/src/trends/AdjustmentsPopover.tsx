@@ -4,7 +4,7 @@ import { Info } from "lucide-react";
 import { Fragment } from "react";
 import { Button } from "react-aria-components/Button";
 import { EVENT_COLORS } from "../charts/theme.ts";
-import { formatMeasure, formatTime } from "../lib/format.ts";
+import { formatMeasure, formatSeconds } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { formatValueLabel } from "../lib/valueLabels.ts";
 import { Dialog, DialogTrigger } from "../ui/aria/Dialog.tsx";
@@ -30,31 +30,30 @@ const formatRemovedTime = (minutes: number): string =>
     ? formatMeasure(minutes * 60, { unit: "s", decimals: 0 })
     : formatMeasure(minutes, { unit: "min", decimals: 0 });
 
-/** Returns what an adjustment removed, such as `−3 events, −4 min`. */
-function formatRemoved({ events, minutes }: NightAdjustment): string {
-  const time = `−${formatRemovedTime(minutes)}`;
-
-  return events.length === 0
-    ? time
-    : `−${String(events.length)} ${events.length === 1 ? "event" : "events"}, ${time}`;
-}
+/** Returns what an adjustment removed, such as `−3 events, −4 min`. A zero is left out. */
+const formatRemoved = ({ events: { length }, minutes }: NightAdjustment): string =>
+  [
+    ...(length > 0 ? [`−${String(length)} ${length === 1 ? "event" : "events"}`] : []),
+    ...(minutes > 0 ? [`−${formatRemovedTime(minutes)}`] : []),
+  ].join(", ");
 
 /**
  * Resolves to the popover's figures and the element that it opens under. `machine` and `adjusted`
- * are the two AHIs as text.
+ * are the two AHIs as text. `adjusted` is null when the adjustments leave too little usage for an
+ * AHI.
  */
 type AdjustmentsPopoverProps = {
   night: Temporal.PlainDate;
   machine: string;
-  adjusted: string;
+  adjusted: string | null;
   adjustments: readonly NightAdjustment[];
   anchor: React.RefObject<Element | null>;
 };
 
 /**
  * Renders an info button. Its popover starts with the machine's AHI, lists each adjustment and what
- * it removed, and ends with the adjusted AHI. An adjustment that excluded events opens to show
- * them. Each event's time links to the event in the waveform viewer.
+ * it removed, and ends with the adjusted AHI. If an adjustment excluded events, its line expands to
+ * list them. Each event's time links to the event in the waveform viewer.
  */
 export function AdjustmentsPopover({
   night,
@@ -108,7 +107,7 @@ export function AdjustmentsPopover({
                                   }}
                                   to="/waveform/$night/$from/$to"
                                 >
-                                  {formatTime(ts, zone)}
+                                  {formatSeconds(ts, zone, false)}
                                 </TimeLink>
                                 <span className={styles.type}>
                                   <span className={styles.swatch} data-color={EVENT_COLORS[type]} />
@@ -134,7 +133,11 @@ export function AdjustmentsPopover({
             <strong>
               <TraceLine>
                 <TraceTitle>Adjusted AHI</TraceTitle>
-                <span>{adjusted}</span>
+                {adjusted === null ? (
+                  <TraceDescription>Too little usage is left</TraceDescription>
+                ) : (
+                  <span>{adjusted}</span>
+                )}
               </TraceLine>
             </strong>
           </Trace>

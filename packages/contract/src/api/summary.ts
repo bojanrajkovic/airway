@@ -141,8 +141,8 @@ export type NightAdjustment = {
 
 /**
  * `summary.lastNight` returns last night's status. An `arrived` night also includes its values and
- * the adjustments behind its adjusted AHI. A `pending` or `missing` night includes `deadline`, the instant at which `pending` becomes
- * `missing`.
+ * the adjustments that airway made to its AHI. A `pending` or `missing` night includes `deadline`,
+ * the instant at which `pending` becomes `missing`.
  */
 export type LastNightSummary =
   | {

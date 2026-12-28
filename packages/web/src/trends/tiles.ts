@@ -20,10 +20,10 @@ export function getNightsMetric(name: string): NightsMetric {
 }
 
 /**
- * Resolves to one therapy tile on the trends page. A `line` tile draws one line for the metric, and a
- * dashed line for `adjusted`, airway's adjusted version of the metric, unless it's null. A
- * `percentile` tile also draws the P95 that airway recomputes from `signal`'s 2 s samples, and
- * when `fitAxis` is true, the tile fits its y axis to the values.
+ * Resolves to one therapy tile on the trends page. A `line` tile draws one line for the metric.
+ * When `adjusted`, which is airway's adjusted version of the metric, isn't null, the tile also
+ * draws a dashed line for it. A `percentile` tile also draws the P95 that airway recomputes from
+ * `signal`'s 2 s samples, and when `fitAxis` is true, the tile fits its y axis to the values.
  */
 type TherapyTile =
   | { kind: "line"; title: string; metric: NightsMetric; adjusted: NightsMetric | null }

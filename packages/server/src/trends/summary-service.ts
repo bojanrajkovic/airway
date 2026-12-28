@@ -225,8 +225,8 @@ export function toBuckets(
 }
 
 /**
- * Builds a night's adjustments from its `adjustments` rows and the rows of its excluded events.
- * Each adjustment gets the events that it excluded.
+ * Builds a night's adjustments from the night's `adjustments` rows, and lists in each adjustment the
+ * events that it excluded.
  */
 function toAdjustments(
   adjustments: readonly Cell[][],
@@ -240,8 +240,8 @@ function toAdjustments(
       ? [
           {
             by,
-            // The `duration` column stores fractional seconds, and `Temporal.Duration.from` accepts
-            // only integers.
+            // Rounds to whole milliseconds, because the `duration` column stores fractional seconds
+            // and `Temporal.Duration.from` accepts only integers.
             event: {
               ts,
               type,
@@ -268,8 +268,8 @@ function toAdjustments(
 }
 
 /**
- * Holds the `nights` row of a night whose detail files were imported, with its metrics in stored
- * units, and the night's adjustments.
+ * Holds the `nights` row and the adjustments of a night whose detail files were imported. `values`
+ * is in stored units.
  */
 type ArrivedNight = {
   arrivedAt: Temporal.Instant;

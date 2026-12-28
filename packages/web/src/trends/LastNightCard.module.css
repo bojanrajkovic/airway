@@ -55,7 +55,7 @@
   grid-column: span 2;
 }
 
-/* On a phone, one line runs above both the leak and the pressure figures. */
+/* On a phone, the leak and pressure figures share one dotted line above them. */
 .rule {
   border-top: var(--rule-width) dotted var(--color-rule-dotted);
 }
@@ -65,8 +65,14 @@
   border-top: 0;
 }
 
+/* On a phone, the indexes wrap under the AHI when both don't fit on one line. */
+.ahi {
+  flex-wrap: wrap;
+  column-gap: var(--space-24);
+}
+
 /*
- * Shows the indexes in two columns beside the AHI, so the cell stays within its two card columns.
+ * Shows the indexes in two columns.
  * With this line height, the first row's digits are as tall as the top of the AHI's digits, and
  * the second row shares a baseline with the AHI's caption.
  */
@@ -74,7 +80,6 @@
   display: grid;
   grid-template-columns: repeat(2, auto);
   column-gap: var(--space-16);
-  margin-left: var(--space-16);
   font-size: var(--font-size-title);
   line-height: var(--line-height-body);
 }
@@ -144,6 +149,7 @@
   }
 
   .ahi {
+    flex-wrap: nowrap;
     grid-column: span 3;
   }
 

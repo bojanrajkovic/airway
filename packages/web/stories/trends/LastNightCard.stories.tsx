@@ -94,7 +94,7 @@ export const AdjustmentsOpen: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "How the AHI was adjusted" }));
     await userEvent.click(await screen.findByRole("button", { name: /Hose disconnected/v }));
-    await expect(await screen.findByRole("link", { name: "1:12 AM" })).toHaveAttribute(
+    await expect(await screen.findByRole("link", { name: "1:12:00 AM EST" })).toHaveAttribute(
       "href",
       "/waveform/2026-12-01/2026-12-02T06%3A09%3A30Z/2026-12-02T06%3A14%3A30Z",
     );
