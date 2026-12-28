@@ -1,4 +1,5 @@
 import {
+  Adjustment,
   AhiOutcome,
   EventSource,
   EventType,
@@ -18,7 +19,7 @@ import { samples } from "@airway/contract/registry/samples";
  * Goes up when a derived table's shape or a scoring rule changes. Tables built under another
  * version are out of date. docs/scoring.md records what each version changed.
  */
-export const DERIVED_VERSION = 2;
+export const DERIVED_VERSION = 3;
 
 /** Queries read the `derived` schema. A replacement is built in `derived_next`. */
 export type DerivedSchema = "derived" | "derived_next";
@@ -101,6 +102,8 @@ create table ${schema}.nights (
   hypopneas integer,
   arousals integer,
   events_outside_mask_on integer,
+  adjusted_ahi double precision,
+  adjusted_usage double precision,
   ahi_check text ${oneOf("ahi_check", valuesOf(AhiOutcome))},
   rule_set text not null ${oneOf("rule_set", valuesOf(RuleSet))},
   possibly_corrupted boolean,
@@ -154,7 +157,27 @@ create table ${schema}.events (
   label text,
   source text not null ${oneOf("source", valuesOf(EventSource))},
   outside_mask_on boolean not null,
+  -- The adjustment that excluded the event from the night's adjusted AHI. Is null when the event
+  -- counts.
+  excluded_by text ${oneOf("excluded_by", valuesOf(Adjustment))},
   foreign key (night, session) references ${schema}.sessions on delete cascade
+);
+
+create table ${schema}.disconnections (
+  night date not null references ${schema}.nights on delete cascade,
+  session smallint not null,
+  ts timestamptz not null,
+  ended_at timestamptz not null,
+  primary key (night, ts),
+  foreign key (night, session) references ${schema}.sessions on delete cascade
+);
+
+create table ${schema}.adjustments (
+  night date not null references ${schema}.nights on delete cascade,
+  adjustment text not null ${oneOf("adjustment", valuesOf(Adjustment))},
+  events integer not null,
+  minutes double precision not null,
+  primary key (night, adjustment)
 );
 
 create table ${schema}.samples (

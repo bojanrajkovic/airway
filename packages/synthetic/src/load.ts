@@ -50,6 +50,8 @@ const ORDER = [
   "segments",
   "files",
   "events",
+  "disconnections",
+  "adjustments",
   "samples",
   "breaths",
 ] as const satisfies readonly (keyof DerivedRows)[];

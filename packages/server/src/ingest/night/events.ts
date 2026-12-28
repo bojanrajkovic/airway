@@ -52,10 +52,13 @@ type NightEvents = {
   sessions: Pick<Sessions, "sessions" | "approximate">;
 };
 
+/** Describes an event before `NightComputation.compute` adjusts the night. */
+type PlacedEvent = Omit<EventRow, "excluded_by">;
+
 /**
- * Adds the night's event rows and each EVE file's checksum checks to the result of `buildNightRow`.
+ * Adds the night's events and each EVE file's checksum checks to the result of `buildNightRow`.
  */
-export type ScoredEvents = ScoredNight & { events: EventRow[]; checks: FileCheck[] };
+type ScoredEvents = ScoredNight & { events: PlacedEvent[]; checks: FileCheck[] };
 
 /**
  * Describes the annotations that `readEve` read from one EVE file. Each onset is the number of
@@ -72,7 +75,7 @@ type FileAnnotations = {
  */
 type UnknownLabel = { label: string; path: string; count: number };
 
-type PlacedEvents = { events: EventRow[]; unknownLabels: UnknownLabel[] };
+type PlacedEvents = { events: PlacedEvent[]; unknownLabels: UnknownLabel[] };
 
 /** Maps each EVE label, in lowercase, to its event type. */
 const EVENT_TYPE_OF: ReadonlyMap<string, EventType> = new Map(

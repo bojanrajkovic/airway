@@ -6,7 +6,16 @@ import { expect } from "vitest";
 import { z } from "zod";
 import { buildDerivedIndexes, buildDerivedKeys, buildDerivedTables } from "../src/ddl.ts";
 
-const NIGHT_TABLES = ["files", "sessions", "segments", "events", "samples", "breaths"] as const;
+const NIGHT_TABLES = [
+  "files",
+  "sessions",
+  "segments",
+  "events",
+  "disconnections",
+  "adjustments",
+  "samples",
+  "breaths",
+] as const;
 const Tables = z.array(z.object({ name: z.string(), persistence: z.string() }));
 const Counts = z.array(
   z.object({ name: z.string(), night: z.string().nullable(), rows: z.number() }),
@@ -39,6 +48,10 @@ values ('DATALOG/${night}/BRP.edf', 'brp', '${night}', 1, 1024, 'abc', '${night}
 insert into derived.events (night, session, ts, duration, type, source, outside_mask_on)
 values ('${night}', 1, '${night}T03:00Z', 12, 'obstructive_apnea', 'resmed', false),
        ('${night}', null, '${night}T11:00Z', 10, 'hypopnea', 'resmed', true);
+insert into derived.disconnections (night, session, ts, ended_at)
+values ('${night}', 1, '${night}T03:00Z', '${night}T03:01Z');
+insert into derived.adjustments (night, adjustment, events, minutes)
+values ('${night}', 'hose_disconnected', 1, 1);
 insert into derived.samples (night, segment, session, ts, leak)
 values ('${night}', 1, 1, '${night}T02:00Z', 0.4);
 insert into derived.breaths (night, segment, session, ts, duration, amplitude, inspiratory_volume)
@@ -72,9 +85,11 @@ test("creates every table in derived_next as a logged table", async ({ databaseU
   });
 
   expect(tables.map(({ name }) => name)).toEqual([
+    "adjustments",
     "breaths",
     "daily_usage",
     "device",
+    "disconnections",
     "events",
     "files",
     "meta",
@@ -132,7 +147,9 @@ test("deleting a night removes only that night's rows from every table", async (
   });
 
   expect(counts).toEqual([
+    { name: "adjustments", night: "2030-01-02", rows: 1 },
     { name: "breaths", night: "2030-01-02", rows: 1 },
+    { name: "disconnections", night: "2030-01-02", rows: 1 },
     { name: "events", night: "2030-01-02", rows: 2 },
     { name: "files", night: "2030-01-02", rows: 1 },
     // The cascade skips STR.edf's row, whose night is null.

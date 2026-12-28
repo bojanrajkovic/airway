@@ -31,7 +31,14 @@ type ComputedNight = { task: NightFiles; result: NightResult };
 
 /** Counts the rows that `writeNight` wrote to each table. */
 type NightCounts = Record<
-  "sessions" | "segments" | "events" | "files" | "samples" | "breaths",
+  | "sessions"
+  | "segments"
+  | "events"
+  | "disconnections"
+  | "adjustments"
+  | "files"
+  | "samples"
+  | "breaths",
   number
 >;
 
@@ -107,7 +114,7 @@ async function copyRows(
 /**
  * Replaces one night's rows in one transaction, in a `writeNight` span. It deletes the night's
  * `nights` row, and the delete cascades to the night's other tables. It then inserts the nights,
- * sessions, segments, events, and `files` rows, and COPYs the samples and breaths. A failed
+ * sessions, segments, events, disconnections, adjustments, and `files` rows, and COPYs the samples and breaths. A failed
  * statement rolls back the whole night.
  *
  * `arrived_at` is the newest ctime among the night's ready files. `possibly_corrupted` comes from
@@ -142,6 +149,8 @@ export async function writeNight(
     sessions: result.segments.sessions.length,
     segments: result.segments.segments.length,
     events: result.scored.events.length,
+    disconnections: result.disconnections.length,
+    adjustments: result.adjustments.length,
     files: files.length,
     samples: result.samples.reduce((sum, { ts }) => sum + ts.length, 0),
     breaths: result.breaths.reduce((sum, { ts }) => sum + ts.length, 0),
@@ -207,6 +216,7 @@ export async function writeNight(
           ["label", "text"],
           ["source", "text"],
           ["outside_mask_on", "boolean"],
+          ["excluded_by", "text"],
         ],
         result.scored.events.map((event) => [
           night,
@@ -217,6 +227,39 @@ export async function writeNight(
           event.label,
           event.source,
           event.outside_mask_on,
+          event.excluded_by,
+        ]),
+      );
+      await insertRows(
+        client,
+        "disconnections",
+        [
+          ["night", "date"],
+          ["session", "smallint"],
+          ["ts", "timestamptz"],
+          ["ended_at", "timestamptz"],
+        ],
+        result.disconnections.map(({ session, start, end }) => [
+          night,
+          session,
+          toText(start),
+          toText(end),
+        ]),
+      );
+      await insertRows(
+        client,
+        "adjustments",
+        [
+          ["night", "date"],
+          ["adjustment", "text"],
+          ["events", "integer"],
+          ["minutes", "double precision"],
+        ],
+        result.adjustments.map(({ adjustment, events, minutes }) => [
+          night,
+          adjustment,
+          events,
+          minutes,
         ]),
       );
       await insertRows(

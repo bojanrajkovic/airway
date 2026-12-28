@@ -317,6 +317,44 @@ describe("edge cases", () => {
       expect(edges.map((row) => row?.session)).toEqual([1, 1, 1, 2]);
     });
 
+    it("excludes the two apneas that the hose was off for, and counts the other two", () => {
+      const apneas = rows.events.filter(({ duration }) => duration !== null);
+
+      expect(apneas.map(({ duration, excluded_by }) => [duration, excluded_by])).toEqual([
+        [20, "hose_disconnected"],
+        [30, null],
+        [50, "hose_disconnected"],
+        [120, null],
+      ]);
+    });
+
+    it("has five disconnections, with one across the gap between files and one on each side of the break between sessions", () => {
+      expect(
+        rows.disconnections.map(({ session, ts, ended_at }) => [
+          session,
+          ts.until(ended_at).total("seconds"),
+        ]),
+      ).toEqual([
+        [1, 60],
+        [1, 10],
+        [1, 70],
+        [1, 20],
+        [2, 20],
+      ]);
+    });
+
+    it("adjusts the AHI from 2.0 to 1.6", () => {
+      // STR.edf rounds the first mask-off down to 180 minutes, so the 20 s before the real mask-off
+      // fall outside the session. The other 160 s come off the usage. 10 events in 357.33 minutes is
+      // 1.68 events per hour.
+      const minutes = 160 / 60;
+
+      expect(rows.nights).toMatchObject([{ adjusted_ahi: 1.6, adjusted_usage: 360 - minutes }]);
+      expect(rows.adjustments).toEqual([
+        { night: night.night, adjustment: "hose_disconnected", events: 2, minutes },
+      ]);
+    });
+
     it("stops the flow in the BRP file during a disconnection and during an apnea with the hose on, and drops the pressure only during the disconnection", () => {
       const readBrp = (segment: number, from: number, seconds: number) => {
         const brp = renderBrp(night.segments[segment] ?? expect.fail("expected a segment"), night);

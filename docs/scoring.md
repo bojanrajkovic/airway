@@ -49,6 +49,8 @@ airway checks the pressure too, because a bad mask seal can raise the leak to it
 
 The machine stops recording between two files. When the hose is off at the end of one file and at the start of the session's next file, the gap is part of the disconnection. The gap can be at most 5 minutes, because a longer gap can come from a file that airway couldn't read. Disconnections in different sessions stay separate.
 
+Each disconnection has a row in the `disconnections` table.
+
 ### Excluded apneas
 
 airway excludes one of the machine's apneas when the hose was off for at least half of it. The calculation uses only the parts of the apnea that have samples or are in a disconnection, because airway can't tell whether the hose was on during the rest. An event without a duration, such as a hypopnea, always counts.
@@ -61,7 +63,9 @@ These events also count:
 
 ### Adjusted usage and AHI
 
-The adjusted usage is the machine's usage minus the disconnected time inside sessions. The adjusted AHI is the number of apneas and hypopneas that still count, divided by the hours of adjusted usage. airway rounds it down to tenths, like the machine's AHI. On a night without disconnections, both equal the machine's numbers.
+`nights.adjusted_usage` is the machine's usage minus the disconnected time inside sessions. `nights.adjusted_ahi` is the number of apneas and hypopneas that still count, divided by the hours of adjusted usage. airway rounds it down to tenths, like the machine's AHI. On a night without disconnections, both equal the machine's numbers.
+
+`events.excluded_by` names the adjustment that excluded an event. The `adjustments` table has one row for each adjustment on a night, with the number of events it excluded and the minutes it subtracted.
 
 Both are null on a night when:
 
@@ -83,3 +87,4 @@ Every change to how airway derives its tables raises `derived_version`. The tabl
 |---|---|
 | 1 | The first tables: the machine's `STR.edf` statistics and events, sessions and segments, 2 s samples, and breaths. [Data model](data-model.md#derived-tables) lists them |
 | 2 | `nights` includes days that have usage in STR.edf and no detail files. This changes the weekly and monthly values that include those days |
+| 3 | `nights` has the adjusted AHI and usage, `events` has `excluded_by`, and there are `disconnections` and `adjustments` tables. The machine's numbers don't change |
