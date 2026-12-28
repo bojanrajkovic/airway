@@ -263,7 +263,7 @@ it("opens the Rows tab in the side panel when a table row is selected below 1024
   expect(inputs[0]).toContain('"nights":{"from":"2026-09-04","to":"2026-12-02"}');
   expect(inputs[0]).not.toContain('"bucket"');
 
-  // The open dialog hides the page behind it, so the row is checked after the dialog closes.
+  // The open dialog hides the page behind it, so the test checks the row after the dialog closes.
   await userEvent.keyboard("{Escape}");
   await expect.element(row.getByRole("button")).toHaveAttribute("aria-pressed", "true");
 });

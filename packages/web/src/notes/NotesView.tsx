@@ -117,8 +117,8 @@ export function NotesView({
               aria-label="Category"
               className="flex-wrap"
               onValueChange={([picked]) => {
-                // A press on the pressed toggle empties the value, and the filter always has one
-                // category picked.
+                // A press on the pressed toggle empties the value. The filter always has one category
+                // picked, so the handler ignores an empty value.
                 if (picked !== undefined) {
                   onCategoryChange(isOneOf(valuesOf(NoteCategory), picked) ? picked : undefined);
                 }

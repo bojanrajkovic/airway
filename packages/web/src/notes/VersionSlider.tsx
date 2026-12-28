@@ -33,7 +33,7 @@ export function VersionSlider({
 
   return (
     <div className="flex flex-col gap-2 border-y py-3">
-      {/* The slider passes a label to its thumb only by id. */}
+      {/* The slider labels its thumb only through `aria-labelledby`, so the label's text is in this hidden element. */}
       <span className="sr-only" id={labelId}>
         Version
       </span>

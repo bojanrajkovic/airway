@@ -95,7 +95,7 @@ export function HeatmapTile({
             Event type
           </Label>
           <Select<HeatmapEvents>
-            // Shows each choice's label in the button, in place of its value.
+            // With `items`, the select's button shows each choice's label in place of its value.
             items={HEATMAP_CHOICES.map((choice) => ({
               value: choice,
               label: EVENT_LABELS[choice],

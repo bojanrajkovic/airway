@@ -97,7 +97,7 @@ it("sends a range picked in the calendar to the draft", async () => {
     .getByRole("button", { name: /Dec 2, 2026/v })
     .click();
 
-  // The first click picks one end, so the draft stays until the second click.
+  // The first click picks one end, so the draft doesn't change until the second click.
   await expect.element(screen.getByText('{"last":30}')).toBeVisible();
 
   await screen

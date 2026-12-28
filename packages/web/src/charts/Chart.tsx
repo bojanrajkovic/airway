@@ -205,8 +205,8 @@ type ChartProps = {
 };
 
 /**
- * Draws a chart with ECharts, in the chart theme's colors. Put the chart in a `Card`, because a
- * hollow shape takes the card's color. When the second series is a line, it's dashed, so readers
+ * Draws a chart with ECharts, in the chart theme's colors. Put the chart in a `Card`, because the
+ * chart fills the ring on a selected point with the card's color. When the second series is a line, it's dashed, so readers
  * can tell the two series apart without color. The chart redraws when the color scheme changes. A click in the plot picks the bucket under the pointer and the
  * series nearest to it with `pickPoint`.
  */

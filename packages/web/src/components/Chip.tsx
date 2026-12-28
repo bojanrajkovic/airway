@@ -5,8 +5,10 @@ import { Badge } from "@/components/ui/badge";
 /**
  * Resolves to a chip's props.
  *
- * - `label` is the chip's text, and the remove button's name is "Remove" followed by it.
- * - `children` replaces the text, such as with a button that opens the chip's editor.
+ * - `label` is the chip's text. The remove button's accessible name is "Remove" followed by
+ *   `label`.
+ * - `children` is the content that the chip shows in place of the text, such as a button that
+ *   opens the chip's editor.
  * - `onRemove` removes the chip's item. Without it, the chip has no remove button.
  */
 type ChipProps = {
@@ -15,7 +17,7 @@ type ChipProps = {
   onRemove?: (() => void) | undefined;
 };
 
-/** Renders a badge with its text or `children`, and a remove button when `onRemove` is set. */
+/** Renders a badge that shows `label` or `children`, and a remove button when `onRemove` is set. */
 export function Chip({ label, children = label, onRemove }: ChipProps): React.JSX.Element {
   return (
     <Badge

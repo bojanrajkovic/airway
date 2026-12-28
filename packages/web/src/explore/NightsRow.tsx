@@ -42,9 +42,9 @@ type NightsRowProps = {
  *   preset unselected.
  * - The button shows the range's dates. A range of recent nights ends at `lastNight`.
  * - Custom sets the range to the shown dates, each moved inside the imported nights.
- * - In the calendar, the first click picks one end of a new range and the second click picks the
- *   other end. The range then goes to the draft, and the calendar closes. A range equal to the shown
- *   dates leaves the preset selected.
+ * - In the calendar, the first click picks one end of a new range. The second click picks the
+ *   other end, sets the draft's range, and closes the calendar. A range equal to the shown dates
+ *   leaves the preset selected.
  * - The calendar disables the days outside the imported nights. For two dates that reach outside
  *   them, such as a link's dates, a line under the row reads "The imported nights are Oct 24 –
  *   Dec 2, 2026."
@@ -65,7 +65,8 @@ export function NightsRow({
   // Holds the first day picked in the calendar until the second pick completes the range.
   const [start, setStart] = useState<Temporal.PlainDate | null>(null);
   const custom = !("last" in nights);
-  // A preset's dates can reach outside the imported nights, and the row shows them without the line.
+  // The row shows the line about the imported nights only for a custom range. A preset's dates can
+  // reach outside the imported nights too.
   const outside =
     custom &&
     imported !== null &&

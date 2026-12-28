@@ -59,7 +59,7 @@ it("draws an uncharted group's line while its row has keyboard focus", async () 
 
   await expect.poll(async () => await lineCount(screen)).toBe(10);
   // The first Tab focuses the chart, and each Tab after it focuses the next row's button. The
-  // twelfth row is twelve more Tabs away, and the tenth is the last charted.
+  // twelfth row is twelve more Tabs away, and the chart shows only the first ten rows.
   await userEvent.tab();
   await userEvent.keyboard("{Tab>12/}");
   await expect.poll(async () => await lineCount(screen)).toBe(11);

@@ -70,7 +70,7 @@ Chromium runs in the `Asia/Tokyo` time zone for both browser tests and stories. 
 
 The web app formats dates, times, and numbers for the browser's locale. The tests expect US English text, so Chromium and the unit tests both use US English on every machine. A test for another locale mocks `navigator.language` itself.
 
-A chart draws again when its font finishes loading. So each browser test file and each story loads the page's fonts before its tests run, and no chart draws again in the middle of a test.
+A chart redraws when its font finishes loading. Each browser test file and each story loads the page's fonts before its tests run, so no chart redraws in the middle of a test.
 
 `pnpm test:browser` also runs each story in the [component gallery](web.md#component-gallery) as a test. [Web](web.md#component-gallery) lists what fails a story.
 

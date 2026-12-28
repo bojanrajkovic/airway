@@ -11,10 +11,9 @@ import {
 /**
  * Resolves to the select's props.
  *
- * - `label` is the text of the label above the select. A select in a builder row has no label of
- *   its own, and `labelledBy` is the ID of the row's label.
- * - `items` lists each choice's value and the text that shows for it. A disabled choice can't be
- *   chosen.
+ * - `label` is the text of the label above the select. A select in a builder row takes
+ *   `labelledBy` instead, which is the ID of the row's label.
+ * - `items` lists each choice's value and the text that shows for it.
  * - `value` is the chosen value, or null before the reader chooses one.
  * - `placeholder` is the text that the select shows while `value` is null.
  * - `onChange` receives each chosen value.

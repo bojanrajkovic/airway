@@ -45,7 +45,7 @@ test("Run on a new query runs it and shows a chart and the results table", async
   await expect(page.getByRole("table", { name: "Results" }).getByRole("rowheader")).toBeVisible();
 });
 
-test("two clicks on a day in the Nights calendar run the query over that one night", async ({
+test("Run returns one row after a day is clicked twice in the Nights calendar", async ({
   page,
 }) => {
   await page.goto("/explore");

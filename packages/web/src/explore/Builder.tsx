@@ -147,7 +147,7 @@ export function Builder({
           event.preventDefault();
           event.stopPropagation();
 
-          // The Limit field and an editor's number field save on blur.
+          // The Limit field and an editor's number field report their numbers on blur.
           if (event.target instanceof HTMLInputElement) {
             event.target.blur();
             event.target.focus();

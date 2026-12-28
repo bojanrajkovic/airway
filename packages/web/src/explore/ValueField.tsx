@@ -57,7 +57,8 @@ export function ValueField({ kind, unit, value, onChange }: ValueFieldProps): Re
                 className="text-left"
                 onKeyDown={(event) => {
                   // The field reports its number when focus leaves it, so Enter moves focus out and
-                  // back. Shift+Enter runs the query, and the builder does the same then.
+                  // back. The builder's Shift+Enter handler also moves focus out and back before it
+                  // runs the query.
                   if (event.key === "Enter" && !event.shiftKey) {
                     event.currentTarget.blur();
                     event.currentTarget.focus();
@@ -91,7 +92,8 @@ export function ValueField({ kind, unit, value, onChange }: ValueFieldProps): Re
           <FieldLabel htmlFor={id}>Value</FieldLabel>
           <Input
             id={id}
-            // The text has the home zone's offset, such as 2026-12-02T02:00:00-05:00.
+            // `onChange` receives the time with the home zone's offset, such as
+            // 2026-12-02T02:00:00-05:00.
             onChange={(event) => {
               onChange(
                 event.target.value === ""
@@ -101,6 +103,8 @@ export function ValueField({ kind, unit, value, onChange }: ValueFieldProps): Re
                       .toString({ timeZoneName: "never" }),
               );
             }}
+            // Without `max`, the field accepts a six-digit year, which Temporal can't read.
+            max="9999-12-31T23:59:59"
             step={1}
             type="datetime-local"
             value={

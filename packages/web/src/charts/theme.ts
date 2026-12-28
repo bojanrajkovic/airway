@@ -29,7 +29,7 @@ export type HeatmapRamp = "all" | EventColor;
  *
  * - `echarts` is the theme that `EChart` passes to ECharts.
  * - `text` is `--foreground`, and `selected` is `--muted`.
- * - `background` and `card` are the two surfaces that a chart can sit on. A chart fills a hollow
+ * - `background` and `card` are the colors of the two surfaces that a chart can be on. A chart fills a hollow
  *   shape with its surface's color.
  * - `series` lists the ten series colors, from `--color-series-1` to `--color-series-10`.
  * - `events` and `heatmap` are the colors that a chart sets on its own series and visual map.
@@ -114,8 +114,8 @@ function readTheme(): ChartTheme {
       valueAxis: axis,
       timeAxis: axis,
       visualMap: { inRange: { color: heatmap.all } },
-      // The tooltip looks like shadcn's Popover. It stays inside the chart's box, because a Card
-      // clips what overflows it.
+      // The tooltip looks like shadcn's Popover. `confine` keeps it inside the chart's box, because
+      // a Card clips what overflows it.
       tooltip: {
         confine: true,
         backgroundColor: readColor("popover"),
@@ -151,11 +151,11 @@ function readTheme(): ChartTheme {
 }
 
 const DARK = "(prefers-color-scheme: dark)";
-// Holds the theme for the color scheme that it was read in, and for whether the chart font had
-// loaded. Either can change while no chart is mounted, so `getSnapshot` compares both before using
-// it.
+// Holds the last theme that `readTheme` built. `key` records the color scheme and whether the chart
+// font had loaded when `readTheme` ran. Either can change while no chart is mounted, so
+// `getSnapshot` checks `key` against the current values before it returns the theme.
 let cached: { key: string; theme: ChartTheme } | null = null;
-// True once the chart font has loaded. It stays true after that.
+// True once the chart font has loaded.
 let fontLoaded = false;
 
 /** Returns true when the browser can draw text in the page's `--font-sans` without a fallback. */
@@ -166,9 +166,9 @@ function checkFontLoaded(): boolean {
 }
 
 /**
- * Returns the theme for the current color scheme. Builds a new theme when the scheme changed, and
- * once more when the chart font finishes loading. A canvas doesn't redraw its text when a web font
- * loads, and a new theme makes each chart draw again.
+ * Returns the theme for the current color scheme. Builds a new theme when the scheme has changed,
+ * and once more when the chart font finishes loading. A canvas doesn't redraw its text when a web
+ * font loads, so the new theme makes each chart redraw.
  */
 function getSnapshot(): ChartTheme {
   fontLoaded ||= checkFontLoaded();

@@ -29,7 +29,8 @@ export function NumberChips({ values, onChange }: NumberChipsProps): React.JSX.E
 
     setText("");
 
-    if (text.trim() !== "" && Number.isInteger(next) && !values.includes(next)) {
+    // `Number` parses text such as 0x10 and 1e3, so the regex accepts only decimal digits.
+    if (/^-?\d+$/v.test(text.trim()) && !values.includes(next)) {
       onChange([...values, next]);
     }
   };

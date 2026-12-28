@@ -33,28 +33,15 @@ const chartsFillContainers = (): boolean =>
   );
 
 /**
- * Waits for the CSS transitions that a color scheme change starts. shadcn's controls fade between
- * colors, and a screenshot taken during the fade shows a color from neither scheme.
- */
-async function waitForTransitions(): Promise<void> {
-  // A transition starts when the browser next computes styles, which is by the next frame.
-  await new Promise(requestAnimationFrame);
-  await Promise.all(
-    document
-      .getAnimations()
-      .filter((animation) => animation instanceof CSSTransition)
-      // A transition that's canceled rejects `finished`, and a canceled transition has ended.
-      .map(async (animation) => await animation.finished.catch(() => undefined)),
-  );
-}
-
-/**
  * Saves `name`-<viewport>-<scheme>.png for desktop and phone, in light and dark, to
  * packages/web/tests/__screenshots__/. CI uploads the files as the PR's screenshots.
  */
 export async function takeScreenshots(name: string): Promise<void> {
   for (const { label, width, height } of VIEWPORTS) {
     await page.viewport(width, height);
+    // A screenshot shows only the viewport, and a chart below the viewport doesn't start, so this
+    // call makes the viewport as tall as the page is at this width.
+    await page.viewport(width, Math.max(height, document.documentElement.scrollHeight));
     // Waits for a chart that has just come into view to start. Once it has started, a chart
     // redraws at the new width one frame after its container resizes.
     await new Promise((resolve) => setTimeout(resolve, CHART_START_MS));
@@ -62,7 +49,6 @@ export async function takeScreenshots(name: string): Promise<void> {
 
     for (const scheme of SCHEMES) {
       await commands.setColorScheme(scheme);
-      await waitForTransitions();
       await page.screenshot({ path: `${FOLDER}/${name}-${label}-${scheme}.png` });
     }
   }

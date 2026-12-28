@@ -13,7 +13,7 @@ export function EmptyState({ title, chart = false, children }: EmptyStateProps):
     <Empty className={chart ? "py-12" : "items-start px-0 text-left"}>
       <EmptyHeader className={chart ? undefined : "max-w-xl items-start"}>
         {chart ? (
-          // A dashed line over a baseline, which stands in for the chart that isn't there yet.
+          // Draws a dashed line over a baseline in place of the chart that has no data yet.
           <EmptyMedia>
             <svg aria-hidden="true" className="h-12 w-30 fill-none" viewBox="0 0 120 48">
               <line className="stroke-border" x1="0" x2="120" y1="47" y2="47" />

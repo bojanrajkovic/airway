@@ -20,8 +20,8 @@ const IMAGE = ["tests/**/*.image.test.ts"];
 // Real-data tests rebuild derived from the CPAP data folder named in .env, so only `pnpm check:real` runs them.
 const REAL = ["packages/*/tests/**/*.real.test.ts"];
 
-// tokens.css sets --duration to 0s under reduced motion, so each screenshot shows colors after
-// their transitions end.
+// base.css ends transitions at once under reduced motion, so each screenshot shows the colors of
+// its scheme.
 const setColorScheme: BrowserCommand<["light" | "dark"]> = async ({ page }, scheme) => {
   await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
 };

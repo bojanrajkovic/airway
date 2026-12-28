@@ -53,8 +53,8 @@ function formatHeadingDetail(column: ResultColumn, spec: QuerySpec, chart: Resul
 }
 
 /**
- * Renders the legend of the charted groups, then one chart per calculation, in a card, with a line
- * per group, then a caption with the number of groups charted. For a calculation that returns a time or a
+ * Renders the legend of the charted groups, then one chart per calculation, then a caption with
+ * the number of groups charted. Each chart is in a card and has a line per group. For a calculation that returns a time or a
  * date, it renders a line of text in place of the chart. With a `type` breakdown, each line uses
  * its event type's color; any other breakdown uses the series colors by rank. Each charted group's
  * line is solid, and a point with no value on either side renders as a dot. Each chart draws

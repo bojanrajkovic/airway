@@ -5,9 +5,8 @@ import type { ColumnUnit } from "@airway/contract/registry/units";
 const MINUTES_PER_HOUR = 60;
 const SECONDS_PER_MINUTE = 60;
 
-// The functions in this file format text for the browser's locale, `navigator.language`, which
-// React Aria's date and time fields also read. The examples in the functions' comments show US
-// English.
+// The functions in this file format text for the browser's locale, `navigator.language`. The
+// examples in the functions' comments show US English.
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 

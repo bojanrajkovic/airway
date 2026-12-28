@@ -42,13 +42,13 @@ const COLORS = [
   "--color-event-unclassified",
   ...Array.from({ length: 10 }, (_, index) => `--color-series-${String(index + 1)}`),
 ];
-// A chart sits on the page or in a card.
+// A chart is on the page or in a card.
 const SURFACES = ["--background", "--card"];
 
 // WCAG AA requires 3:1 for icons and chart lines.
 //
-// The list has only airway's own colors, because the text, border, and focus colors are shadcn's
-// stock theme. It leaves out colors that are faint on purpose: each marker line ends at a glyph
+// The list has only airway's own colors, because the text, border, and focus colors come from
+// shadcn's stock theme. It leaves out colors that are faint on purpose: each marker line ends at a glyph
 // that the list includes, and the lowest heatmap steps are close to the surface's color.
 const PAIRS = COLORS.flatMap((fg) => SURFACES.map((bg) => ({ fg, bg })));
 

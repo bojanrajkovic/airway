@@ -14,8 +14,8 @@ import type { TableChart } from "./tableChart.ts";
 type TableChartsProps = { chart: TableChart; tableId: string; markers: Marker[] };
 
 /**
- * Renders one line chart per line of `chart`, each in a card with its own y axis, because the columns can
- * differ in scale. A heading above each chart shows the column's label and unit. The charts ignore
+ * Renders one line chart per line of `chart`. Each chart is in its own card and has its own y
+ * axis, because the columns can differ in scale. A heading above each chart shows the column's label and unit. The charts ignore
  * clicks and keys, and the table is their text alternative. Each chart draws `markers`. When
  * `markers` has entries, a legend of the marker shapes renders above the charts.
  */

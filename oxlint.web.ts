@@ -87,10 +87,9 @@ const REACT = [
 // The rule lists omit these rules on purpose:
 // - react-in-jsx-scope: the automatic JSX runtime adds the import that JSX needs.
 // - jsx-no-literals: it's for translated apps, and airway isn't translated.
-// - forbid-component-props: by default it bans className, which React Aria components take.
+// - forbid-component-props: by default it bans className, which shadcn's components take.
 // - jsx-max-depth: its default of 2 rejects ordinary page layout.
-// - jsx-props-no-spreading: a wrapper around a React Aria component spreads its props onto that
-//   component.
+// - jsx-props-no-spreading: a wrapper around a component spreads its props onto that component.
 // - every react-perf rule: they flag inline functions and objects, which the React Compiler
 //   memoizes in the build.
 const JSX_A11Y = [

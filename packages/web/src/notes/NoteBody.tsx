@@ -39,7 +39,8 @@ const PLUGINS = [remarkGfm];
 //
 // - Every block except a table is at most 680 px wide, so lines of text stay readable. A table can
 //   use the pane's whole width.
-// - The changes that `markChanges` marks have their own look. The selectors require
+// - An insertion that `markChanges` marks has a muted background, and a gap separates it from a
+//   deletion right before it. The selectors require
 //   `data-operation-index` so that they skip Markdown's own strikethrough, which is also a `<del>`.
 const BODY = [
   "typeset *:not-[.typeset-scroll]:max-w-170",
@@ -48,8 +49,9 @@ const BODY = [
 ].join(" ");
 
 /**
- * Renders a note's Markdown text. An excerpt shows at most two lines. It drops raw HTML and renders an image as its alt text. The
- * default `urlTransform` removes unsafe link targets, such as `javascript:` URLs.
+ * Renders a note's Markdown text. An excerpt shows at most two lines. `NoteBody` drops raw HTML
+ * and renders an image as its alt text. The default `urlTransform` removes unsafe link targets,
+ * such as `javascript:` URLs.
  */
 export function NoteBody({
   body,

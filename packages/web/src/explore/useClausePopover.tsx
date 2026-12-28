@@ -154,6 +154,18 @@ export function useClausePopover<Target>({
       return false;
     }
 
+    const active = document.activeElement;
+
+    // A click on a control outside the popover has already moved focus there. Moving focus back
+    // would close the popover that the click opened.
+    if (
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      active.closest("[data-slot=popover-content]") === null
+    ) {
+      return false;
+    }
+
     if (position === undefined) {
       return true;
     }
@@ -232,8 +244,8 @@ export function useClausePopover<Target>({
         handle={handle}
         onOpenChange={setIsOpen}
         open={isOpen}
-        // The popover sits under the edited clause's chip. A new clause has no chip, so its popover
-        // sits under the button that opened it.
+        // The popover opens under the edited clause's chip. For a new clause, it opens under the
+        // button that the reader pressed.
         triggerId={position === undefined ? opener : toChipId(position)}
       >
         <PopoverContent

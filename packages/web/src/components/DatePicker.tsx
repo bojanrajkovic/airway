@@ -7,7 +7,7 @@ import { fromDate, toDate } from "../lib/dates.ts";
 import { formatDayLabel } from "../lib/format.ts";
 
 /**
- * Resolves to the picker's inputs. `id` goes on the button, so a `<label>` can name it. `value` is
+ * Resolves to the picker's inputs. `id` is the button's ID, so a `<label>` can name the button. `value` is
  * null when no day is picked. The calendar disables the days before `min` and after `max`.
  */
 type DatePickerProps = {

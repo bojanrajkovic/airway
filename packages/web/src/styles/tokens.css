@@ -3,7 +3,8 @@
  * this file.
  *
  * The colors in `@theme` have Tailwind utilities, such as `bg-series-1` and `text-event-central`.
- * `static` keeps the colors that no class uses, because the chart theme reads every one of them.
+ * `static` makes Tailwind generate a variable for every color, including the colors that no class
+ * uses, because the chart theme reads all of them.
  */
 @theme static {
   /* The line and shape that mark a note, a settings change, or a clock change on a chart. */

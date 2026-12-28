@@ -156,7 +156,7 @@ export function ResultTable({
             {content}
           </span>
         ) : (
-          // The track fills the cell's remaining width, before the number.
+          // The track is before the number and fills the rest of the cell's width.
           <span className="flex items-center gap-2">
             {index === 0 ? lead : null}
             <span aria-hidden="true" className="min-w-18 flex-1">
@@ -216,8 +216,10 @@ export function ResultTable({
 
             return (
               <TableRow
-                // `relative` makes the row the box that the first cell's link or button covers.
-                className="relative"
+                // `relative` makes the row the box that the first cell's link or button covers. Safari
+                // before 27 ignores `relative` on a table row, so the row also sets a transform,
+                // which has the same effect and which Safari applies.
+                className="relative [transform:translate(0)]"
                 data-state={selection?.selectedId === id ? "selected" : undefined}
                 key={id}
                 onBlur={() => {

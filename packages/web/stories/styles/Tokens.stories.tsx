@@ -22,7 +22,7 @@ const renderRow = (label: string, children: React.ReactNode): React.JSX.Element 
 
 /**
  * Renders every color in tokens.css on the page and in a card, in the current color scheme. The
- * other colors are shadcn's stock theme.
+ * app's other colors come from shadcn's stock theme.
  */
 function Tokens(): React.JSX.Element {
   const rows = (

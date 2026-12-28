@@ -427,3 +427,17 @@ it("moves focus to the new chip when adding the third breakdown disables the add
 
   await expect.element(screen.getByRole("button", { name: "type", exact: true })).toHaveFocus();
 });
+
+it("opens another row's editor with a click while an editor is open", async () => {
+  const screen = await render(<Harness start={events([{ op: "COUNT" }], ["type"])} />);
+  await screen.getByRole("button", { name: "type", exact: true }).click();
+  await expect.element(screen.getByRole("dialog", { name: "Edit type" })).toBeVisible();
+
+  await screen.getByRole("button", { name: "COUNT", exact: true }).click();
+
+  await expect.element(screen.getByRole("dialog", { name: "Edit type" })).not.toBeInTheDocument();
+  // The first editor moves focus when it closes, which would close the second editor if focus went
+  // back to the first chip. The wait gives that time to happen.
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await expect.element(screen.getByRole("dialog", { name: "Edit COUNT" })).toBeVisible();
+});

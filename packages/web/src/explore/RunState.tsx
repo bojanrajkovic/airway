@@ -58,7 +58,8 @@ export function RunState<Data>({
     <>
       {run.error === null ? null : (
         <Alert
-          // Full-strength text, because the stock 90% tint is below the contrast minimum.
+          // The description uses the full `destructive` color, because the stock 90% tint is below
+          // the contrast minimum.
           className="mb-3 has-data-[slot=alert-action]:pr-28 *:data-[slot=alert-description]:text-destructive"
           variant="destructive"
         >

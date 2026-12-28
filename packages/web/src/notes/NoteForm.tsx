@@ -53,7 +53,8 @@ const FIRST_INVALID = '[aria-invalid="true"]';
  * Resolves to the form's page title, its starting values, and its state.
  *
  * - `notice` is a line that the form shows under its title, or null.
- * - `pending` is true while the save runs. Save shows a spinner and is disabled.
+ * - `pending` is true while the save runs. While it's true, the Save button shows a spinner and
+ *   is disabled.
  * - `serverMessage` says why the last save failed, or is null.
  * - `storedRange` is the time range that the form starts with, or null. The range is an edited
  *   note's stored range or the range in a link from the waveform viewer. The form shows and sends
@@ -323,7 +324,8 @@ export function NoteForm(props: NoteFormProps): React.JSX.Element {
           </Alert>
         )}
         <div className="flex gap-2 border-t pt-4">
-          <Button disabled={pending} type="submit">
+          {/* The button keeps keyboard focus while the note saves. */}
+          <Button disabled={pending} focusableWhenDisabled type="submit">
             {pending ? <Spinner /> : null}
             Save note
           </Button>

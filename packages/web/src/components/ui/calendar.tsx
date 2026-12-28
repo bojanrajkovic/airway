@@ -42,7 +42,8 @@ function Calendar({
           date.toLocaleString(locale?.code, { month: "short" }),
         ...formatters,
       }}
-      // The default label writes a day as "2nd", which leaves out the "2" that the day's button shows.
+      // The default label writes a day as "2nd". axe compares whole words, so it reports that the
+      // label lacks the button's text, "2".
       labels={{
         labelDayButton: (date, modifiers) =>
           `${modifiers["today"] ? "Today, " : ""}${date.toLocaleDateString(locale?.code, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}${modifiers["selected"] ? ", selected" : ""}`,
