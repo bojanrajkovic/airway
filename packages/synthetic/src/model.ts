@@ -286,23 +286,21 @@ export function generateRandomNight(
     ...placed,
     bad,
     randomEvents: true,
-    extraEvents: [],
-    disconnections: [],
   });
 }
 
 /**
  * Sets a night's mask-on periods and BRP file times by hand. `randomEvents` adds the model's own
  * events and pauses, which fall inside segments; `extraEvents` are added at their own `at` times.
- * The hose is off during each interval in `disconnections`. An event or a disconnection can run from
- * one segment into the next.
+ * The hose is off during each interval in `disconnections`. Both lists are empty by default. An
+ * event or a disconnection can run from one segment into the next.
  */
 type NightLayout = {
   periods: readonly MaskPeriod[];
   segmentTimes: readonly Interval[];
   randomEvents: boolean;
-  extraEvents: readonly MachineEvent[];
-  disconnections: readonly Interval[];
+  extraEvents?: readonly MachineEvent[];
+  disconnections?: readonly Interval[];
 };
 
 /**
@@ -324,7 +322,7 @@ function finishNight(
   r: Random,
   breathing: Breathing,
   night: Temporal.PlainDate,
-  { periods, segmentTimes, randomEvents, extraEvents, disconnections, bad }: FinishInputs,
+  { periods, segmentTimes, randomEvents, extraEvents = [], disconnections = [], bad }: FinishInputs,
 ): SyntheticNight {
   const usage = Math.floor(
     periods.reduce((sum, { on, off }) => sum + on.until(off).total("seconds"), 0) / 60,

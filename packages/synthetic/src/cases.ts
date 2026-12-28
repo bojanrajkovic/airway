@@ -102,12 +102,7 @@ function buildManyPeriods({ random, breathing, first, zone }: EdgeCaseContext): 
   ]);
 
   return createSingleNight(
-    buildNightFromLayout(random, breathing, first, {
-      ...layout,
-      randomEvents: true,
-      extraEvents,
-      disconnections: [],
-    }),
+    buildNightFromLayout(random, breathing, first, { ...layout, randomEvents: true, extraEvents }),
   );
 }
 
@@ -126,8 +121,6 @@ function buildNoonEdge({ random, breathing, first, zone }: EdgeCaseContext): Edg
       periods: [...morning.periods, ...night.periods],
       segmentTimes: [...morning.segmentTimes, ...night.segmentTimes],
       randomEvents: true,
-      extraEvents: [],
-      disconnections: [],
     }),
   );
 }
@@ -149,8 +142,6 @@ function buildSubMinutePeriod({ random, breathing, first, zone }: EdgeCaseContex
       ],
       segmentTimes: [...before.segmentTimes, ...after.segmentTimes],
       randomEvents: true,
-      extraEvents: [],
-      disconnections: [],
     }),
   );
 }
@@ -165,8 +156,6 @@ function buildFolderlessDay({ random, breathing, first, zone }: EdgeCaseContext)
       periods,
       segmentTimes: [],
       randomEvents: false,
-      extraEvents: [],
-      disconnections: [],
     }),
   );
 }
@@ -198,12 +187,7 @@ function buildAhiRounding({ random, breathing, first, zone }: EdgeCaseContext): 
   );
 
   return createSingleNight(
-    buildNightFromLayout(random, breathing, first, {
-      ...layout,
-      randomEvents: false,
-      extraEvents,
-      disconnections: [],
-    }),
+    buildNightFromLayout(random, breathing, first, { ...layout, randomEvents: false, extraEvents }),
   );
 }
 
@@ -216,8 +200,6 @@ function buildFilesNight(
   const night = buildNightFromLayout(random, breathing, first, {
     ...layPeriods(getNineOClock(first, zone), [minutes], [], 30),
     randomEvents: true,
-    extraEvents: [],
-    disconnections: [],
   });
 
   return {
@@ -370,8 +352,6 @@ const createDstCase =
       buildNightFromLayout(random, breathing, night, {
         ...layPeriods(getNineOClock(night, zone), [[120, 120, 120, 120]], [], 60),
         randomEvents: true,
-        extraEvents: [],
-        disconnections: [],
       }),
     );
   };
