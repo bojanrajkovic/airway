@@ -20,14 +20,16 @@
   background: var(--color-row-selected);
 }
 
-/* The diagonal lines behind a stretch in which the hose was disconnected. They're above the
-   selection's box, and at least 2 pixels wide, so a short stretch shows on a whole night. */
+/* Draws diagonal lines behind the lanes for one disconnection. The lines are in front of the
+   selection's box. The borders are always visible, so a short disconnection shows as two pixels when
+   the viewer shows the whole night. */
 .disconnection {
   position: absolute;
   top: 0;
   bottom: 0;
   z-index: -1;
-  min-width: calc(2 * var(--rule-width));
+  box-sizing: border-box;
+  border-inline: var(--rule-width) solid var(--color-marker-line);
   background-image: repeating-linear-gradient(
     135deg,
     var(--color-grid) 0 calc(2 * var(--rule-width)),

@@ -59,7 +59,8 @@ const DRAG_THRESHOLD_PX = 3;
  * pointer. For each event of the drag, the chart calls `onSelect` with the result of
  * `toDragSelection`. When the mouse moves less than 3 pixels during a press, the press is a click,
  * and the chart calls `onSelect` with null. The chart draws `selection` as a box
- * over the band and the lanes, and it draws diagonal lines behind each disconnection.
+ * over the band and the lanes, and it draws diagonal lines behind the
+ * lanes for each disconnection.
  */
 export function WaveformChart({
   data,
@@ -149,7 +150,8 @@ export function WaveformChart({
             className={styles.disconnection}
             key={disconnection.from.toString()}
             style={{
-              left: `${(shade.left * 100).toString()}%`,
+              // The box is at least 2 pixels wide, and it stays inside the chart.
+              left: `min(${(shade.left * 100).toString()}%, 100% - 2px)`,
               width: `${(shade.width * 100).toString()}%`,
             }}
           />

@@ -111,7 +111,7 @@ function bandRects(chart: EChartsType): BandRect[] {
     .getZr()
     .storage.getDisplayList()
     .flatMap((element) => (element instanceof echarts.graphic.Rect ? [element] : []))
-    .filter(({ shape }) => shape.y < 1 && shape.height >= 13 && shape.height <= 14);
+    .filter(({ shape }) => shape.y < 1 && [7, 13, 14].includes(shape.height));
 }
 
 it("draws a rectangle in the band for each event, in the event type's color", async () => {
@@ -155,6 +155,18 @@ it("outlines an excluded event in the band, and marks the disconnection behind t
   expect(boxes).toHaveLength(1);
   expect(boxes[0]?.left).toBeCloseTo(chartBox.left + (60 / 300) * chartBox.width, 0);
   expect(boxes[0]?.width).toBeCloseTo((40 / 300) * chartBox.width, 0);
+});
+
+it("draws an excluded event as a half-height tick when an outline doesn't fit", async () => {
+  const { chart, show } = await renderChart();
+
+  await show(EXTENT, windowData(EXTENT, 1200, DISCONNECTED));
+
+  // On the whole night, both events are 2 pixels wide.
+  expect(bandRects(chart).map(({ shape }) => [shape.width, shape.height])).toStrictEqual([
+    [2, 7],
+    [2, 14],
+  ]);
 });
 
 it("labels an event's rectangle with the type's name or abbreviation, whichever fits", async () => {

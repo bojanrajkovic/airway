@@ -14,6 +14,8 @@ const MAX_TICKS = 6;
 // and the time labels are below the last plot.
 const BAND_HEIGHT = 14;
 const BAND_GAP = 6;
+// A narrower outline has no visible gap between its two sides.
+const MIN_OUTLINE = 4;
 const LABEL_HEIGHT = 24;
 const LABEL_GAP = 6;
 const TIME_LABELS_HEIGHT = 24;
@@ -130,6 +132,30 @@ export function buildLanesOption(color: string, rowHeight: number): ChartOption 
   };
 }
 
+/** Resolves to a rectangle's position and size in the event band, in pixels. */
+type BandShape = { x: number; y: number; width: number; height: number };
+
+/**
+ * Returns the shape of an excluded event, whose rectangle starts at `x` and is `width` pixels wide.
+ * The shape is the rectangle's outline, or the rectangle's top half when the rectangle is narrower
+ * than `MIN_OUTLINE`. The canvas draws a 1 px line centered on a shape's edge, so the outline's
+ * edges are half a pixel inside whole pixels.
+ */
+function getExcludedShape(x: number, width: number): BandShape {
+  if (width < MIN_OUTLINE) {
+    return { x, y: 0, width, height: BAND_HEIGHT / 2 };
+  }
+
+  const left = Math.round(x);
+
+  return {
+    x: left + 0.5,
+    y: 0.5,
+    width: Math.round(x + width) - left - 1,
+    height: BAND_HEIGHT - 1,
+  };
+}
+
 /** Resolves to the colors that the event band reads from the chart's theme. */
 type BandTheme = Pick<ChartTheme, "text" | "page" | "events">;
 
@@ -137,7 +163,8 @@ type BandTheme = Pick<ChartTheme, "text" | "page" | "events">;
  * Returns the event band's series, which draws a rectangle for each event in `events`:
  *
  * - The rectangle is in the event type's color from `theme.events`, or in `theme.text` for a type
- *   without a color. An event that the adjusted AHI excludes has only an outline in that color.
+ *   without a color. `getExcludedShape` returns the shape of an event that the adjusted AHI
+ *   excludes.
  * - `getBandSpan` returns the rectangle's left edge and width.
  * - `fitBandLabel` returns the label inside the rectangle. The label is in `theme.page`, or in
  *   `theme.text` inside an outline.
@@ -170,12 +197,8 @@ function buildBandSeries(events: WaveformData["events"], theme: BandTheme): Cust
 
       return {
         type: "rect",
-        // The canvas draws a 1 px line centered on the shape's edge, so an outline's shape is half a
-        // pixel inside the rectangle.
-        shape: outlined
-          ? { x: x + 0.5, y: 0.5, width: width - 1, height: BAND_HEIGHT - 1 }
-          : { x, y: 0, width, height: BAND_HEIGHT },
-        style: outlined ? { fill: "none", stroke: color, lineWidth: 1 } : { fill: color },
+        shape: outlined ? getExcludedShape(x, width) : { x, y: 0, width, height: BAND_HEIGHT },
+        style: outlined && width >= MIN_OUTLINE ? { fill: "none", stroke: color } : { fill: color },
         textContent: {
           type: "text",
           style: {

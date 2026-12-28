@@ -239,7 +239,7 @@ test("a night that airway hasn't imported shows the not-found panel", async ({ p
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
 });
 
-test("the viewer lists a disconnection and the event that it excludes", async ({ page }) => {
+test("the viewer lists a disconnection and the excluded event", async ({ page }) => {
   const [excluded] = await withClient(
     process.env[DATABASE_URL_VARIABLE] ?? "",
     async (client) =>

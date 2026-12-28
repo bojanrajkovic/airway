@@ -98,9 +98,9 @@ A value outside the range widens the axis on that value's side by whole steps. T
 
 ## Disconnections
 
-The viewer draws diagonal lines behind each stretch in which the hose was [disconnected](scoring.md#the-adjusted-ahi), and a line of text under the lanes lists those times. The signals stay visible over the lines, so a reader can check the leak and the pressure that airway judged.
+The viewer draws diagonal lines behind the signals wherever the hose was [disconnected](scoring.md#the-adjusted-ahi), and it lists those times under the lanes. The signals stay visible, so a reader can check the leak and pressure values that airway used to detect the disconnection.
 
-The event band draws an event that the adjusted AHI excludes as an outline, and every other event as a filled rectangle. The tooltip and the "Events in view" table add "hose disconnected" to an excluded event.
+In the event band, an event that the adjusted AHI excludes is an outline, and every other event is a filled rectangle. When an excluded event is too narrow for an outline, as it is on a whole night, it's a tick half as tall as the others. The tooltip and the "Events in view" table add "hose disconnected" to an excluded event.
 
 ## Downsampling
 

@@ -45,7 +45,7 @@ export const AcrossGap: Story = {
   },
 };
 
-/** Shows a stretch with a disconnection and the apnea that it excludes. */
+/** Shows a stretch with a disconnection and an excluded apnea. */
 export const Disconnected: Story = {
   args: {
     overview: DISCONNECTED,

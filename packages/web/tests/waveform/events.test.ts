@@ -47,7 +47,7 @@ describe("eventsIn", () => {
 });
 
 describe("listEventNotes", () => {
-  it("is empty for an event that counts", () => {
+  it("returns an empty list for an event during mask-on time that the adjusted AHI includes", () => {
     expect(listEventNotes({ outsideMaskOn: false, excludedBy: null })).toStrictEqual([]);
   });
 

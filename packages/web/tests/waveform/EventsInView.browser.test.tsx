@@ -38,7 +38,7 @@ it("lists only the events that overlap the range", async () => {
   expect(rowTexts(screen)).toStrictEqual([["3:13:10 AM EST", "Obstructive apnea", "14 s"]]);
 });
 
-it("adds the reasons that an event was outside the therapy or doesn't count", async () => {
+it('adds "mask off" and "hose disconnected" after the event\'s name', async () => {
   const screen = await renderEvents({
     events: [
       {

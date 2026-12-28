@@ -37,10 +37,19 @@ export const Window: Story = {};
 /** Shows a stretch across the gap between two recordings, where every line breaks. */
 export const AcrossGap: Story = { args: { data: windowData(ACROSS_GAP), range: ACROSS_GAP } };
 
-/** Shows diagonal lines behind the disconnection, and an outline for the apnea that it excludes. */
+/** Shows diagonal lines behind the lanes during the disconnection, and an outline for the excluded apnea. */
 export const Disconnected: Story = {
   args: {
     data: windowData(FIVE_MINUTES, 1200, DISCONNECTED),
+    disconnections: DISCONNECTED.disconnections,
+  },
+};
+
+/** Shows the whole night, where the disconnection and the excluded apnea are each a tick. */
+export const DisconnectedNight: Story = {
+  args: {
+    data: windowData(WHOLE_NIGHT, 1200, DISCONNECTED),
+    range: WHOLE_NIGHT,
     disconnections: DISCONNECTED.disconnections,
   },
 };

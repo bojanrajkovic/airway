@@ -30,8 +30,8 @@ export type WaveformNight = z.infer<typeof WaveformNight>;
  * Describes an event that the machine flagged. `duration` is null for an event that the machine
  * doesn't time. `ts` is the event's start, or the event's end when `duration` is null.
  * `outsideMaskOn` is true for an event that fell outside every mask-on period of its night.
- * `excludedBy` is the adjustment that excluded the event from the adjusted AHI, or null for an event
- * that counts.
+ * `excludedBy` is the adjustment that excluded the event from the adjusted AHI, or null when the
+ * adjusted AHI includes the event.
  */
 export type WaveformEvent = {
   ts: Temporal.Instant;
