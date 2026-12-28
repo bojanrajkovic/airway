@@ -22,7 +22,14 @@ import { RouteError } from "./layout/RouteError.tsx";
 import { RouteNotFound } from "./layout/RouteNotFound.tsx";
 import { EditNoteSearch, NewNoteSearch, NotesSearch, parseNoteId } from "./notes/params.ts";
 import { createNotesQueries } from "./notes/queries.ts";
-import { getDefaultRange, parseTrendsParams, TrendsSearch } from "./trends/params.ts";
+import { PlainDateString } from "@airway/contract/dates";
+import {
+  buildTrendsTarget,
+  getDefaultRange,
+  getRangeAroundNight,
+  parseTrendsParams,
+  TrendsSearch,
+} from "./trends/params.ts";
 import { createTrendsQueries } from "./trends/queries.ts";
 import { TrendsPage } from "./trends/TrendsPage.tsx";
 import { EmptyState } from "./components/EmptyState.tsx";
@@ -131,14 +138,18 @@ const trendsRangeRoute = createRoute({
   path: "trends/$step/$from/$to",
   validateSearch: TrendsSearch,
   beforeLoad: ({ params }) => ({ range: getParsedOrNotFound(parseTrendsParams(params)) }),
-  loaderDeps: ({ search }) => ({ events: search.events }),
+  loaderDeps: ({ search }) => ({ events: search.events, night: search.night }),
   // The six calls start together, so the client sends them in one request. The page appears once
   // all of them have returned.
   loader: async ({ context: { api, range }, deps }): Promise<void> => {
-    const queries = createTrendsQueries(api.trpc, range, deps.events);
+    const queries = createTrendsQueries(api.trpc, {
+      range,
+      events: deps.events,
+      night: deps.night === undefined ? null : Temporal.PlainDate.from(deps.night),
+    });
 
     await Promise.all([
-      api.queryClient.query(queries.lastNight),
+      api.queryClient.query(queries.night),
       api.queryClient.query(queries.summary),
       api.queryClient.query(queries.nights),
       api.queryClient.query(queries.settingsChanges),
@@ -147,6 +158,27 @@ const trendsRangeRoute = createRoute({
     ]);
   },
   component: TrendsPage,
+});
+
+// The trends page masks its address as /night/<date> while it shows a picked night. This route runs
+// when someone opens a copied address. It redirects to the trends page, with daily charts for the
+// seven nights around the night.
+const nightRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "night/$night",
+  beforeLoad: ({ context: { status }, params }): void => {
+    const night = getParsedOrNotFound(PlainDateString.safeParse(params.night));
+
+    redirect({
+      ...buildTrendsTarget({
+        range: getRangeAroundNight(night, status.nights?.last ?? night),
+        events: "all",
+        night,
+      }),
+      replace: true,
+      throw: true,
+    });
+  },
 });
 
 // The explorer's routes load their components on first visit, so other pages don't download the
@@ -319,6 +351,7 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   trendsRoute,
   trendsRangeRoute,
+  nightRoute,
   exploreRoute,
   exploreSqlRoute,
   sharedQueryRoute,

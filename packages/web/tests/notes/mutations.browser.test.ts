@@ -13,15 +13,15 @@ it("invalidates the notes list for every filter and the trends page's notes", as
   const keys = [
     createNotesQueries(api.trpc).list(undefined).queryKey,
     createNotesQueries(api.trpc).list(NoteCategory.Illness).queryKey,
-    createTrendsQueries(
-      api.trpc,
-      {
+    createTrendsQueries(api.trpc, {
+      range: {
         step: SummaryStep.Week,
         from: Temporal.PlainDate.from("2026-09-03"),
         to: Temporal.PlainDate.from("2026-12-01"),
       },
-      "all",
-    ).notes.queryKey,
+      events: "all",
+      night: null,
+    }).notes.queryKey,
   ];
   for (const key of keys) {
     api.queryClient.setQueryData(key, []);

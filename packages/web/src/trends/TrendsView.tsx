@@ -15,6 +15,8 @@ import { HeatmapTile } from "./HeatmapTile.tsx";
 import { LineTile } from "./LineTile.tsx";
 import { buildTrendMarkers, type MarkedNote } from "./markers.ts";
 import { NightCards } from "./NightCards.tsx";
+import { NightNav } from "./NightNav.tsx";
+import { buildTrendsTarget, type Imported, type TrendsState } from "./params.ts";
 import { PercentileTile } from "./PercentileTile.tsx";
 import { THERAPY_TILES, buildTileSpec } from "./tiles.ts";
 
@@ -28,67 +30,68 @@ const STEP_LABELS: Record<SummaryStep, string> = {
 /**
  * Resolves to the trends page's data.
  *
- * - `lastNight` is the result of `summary.night` for last night.
+ * - `state` has the range, the event type picked in the heatmap, and the picked night.
+ * - `imported` has the first and last imported nights.
+ * - `night` is the result of `summary.night` for the night that the page shows.
  * - `summary` is the result of `summary.range` for the page's range and step.
  * - `settingsChanges` and `notes` are the changes and notes in the range. Each tile draws a
  *   marker for each one.
  * - `heatmap` is what `query.tile` returns for `buildHeatmapSpec(events, getHeatmapRange(range))`.
  * - `importedNights` lists the nights in the range whose detail files airway imported.
- * - `events` is the event type picked in the heatmap.
  * - The heatmap calls `onEventsChange` when the user picks another event type.
  */
 export type TrendsViewProps = {
-  lastNight: NightSummary;
+  state: TrendsState;
+  imported: Imported;
+  night: NightSummary;
   summary: RangeSummary;
   settingsChanges: SettingChange[];
   notes: MarkedNote[];
   heatmap: QueryResult;
   importedNights: Temporal.PlainDate[];
-  events: HeatmapEvents;
   onEventsChange: (events: HeatmapEvents) => void;
 };
 
 /**
- * Renders the trends page: last night's cards, the step toggle, the range caption, the legend for
- * the marker shapes, the therapy tiles, and the event heatmap. Each step in the toggle links to the same range at
- * that step and keeps the `?events=` param. Each therapy tile links to its metric in the explorer.
+ * Renders the trends page, from top to bottom:
+ *
+ * - the night controls, the range caption, the legend for the marker shapes, and the step toggle
+ * - the night cards
+ * - the therapy tiles
+ * - the event heatmap
+ *
+ * Each step in the toggle links to the same range at that step and keeps the picked night and event
+ * type. Each therapy tile links to its metric in the explorer.
  */
 export function TrendsView({
-  lastNight,
+  state,
+  imported,
+  night,
   summary,
   settingsChanges,
   notes,
   heatmap,
   importedNights,
-  events,
   onEventsChange,
 }: TrendsViewProps): React.JSX.Element {
   const markers = buildTrendMarkers(settingsChanges, notes);
-  const from = summary.from.toString();
-  const to = summary.to.toString();
 
   return (
     <div className="flex flex-col gap-4">
       <h1 className="sr-only">Trends</h1>
-      <NightCards summary={lastNight} />
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
-        <nav aria-label="Step" className="flex flex-wrap gap-1">
-          {Object.values(SummaryStep).map((step) => (
-            <Link
-              aria-current={step === summary.step ? "page" : false}
-              className={TAB_LINK}
-              key={step}
-              params={{ step, from, to }}
-              search={{ events }}
-              to="/trends/$step/$from/$to"
-            >
-              {STEP_LABELS[step]}
-            </Link>
-          ))}
-        </nav>
-        <div className="flex justify-between gap-2 text-xs text-muted-foreground tabular-nums sm:gap-4">
-          <span>{formatRangeLabel(summary, summary.buckets.length)}</span>
-          <span className="flex gap-3">
+        <NightNav
+          events={state.events}
+          imported={imported}
+          lastNight={night.lastNight}
+          night={night.night}
+          range={state.range}
+        />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {formatRangeLabel(summary, summary.buckets.length)}
+          </span>
+          <span className="flex gap-3 text-xs text-muted-foreground">
             {MARKER_KINDS.map((kind) => (
               <span className="inline-flex items-center gap-1" key={kind}>
                 <MarkerShape kind={kind} />
@@ -96,8 +99,21 @@ export function TrendsView({
               </span>
             ))}
           </span>
+          <nav aria-label="Step" className="flex flex-wrap gap-1">
+            {Object.values(SummaryStep).map((step) => (
+              <Link
+                {...buildTrendsTarget({ ...state, range: { ...state.range, step } })}
+                aria-current={step === summary.step ? "page" : false}
+                className={TAB_LINK}
+                key={step}
+              >
+                {STEP_LABELS[step]}
+              </Link>
+            ))}
+          </nav>
         </div>
       </div>
+      <NightCards summary={night} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {THERAPY_TILES.map((tile) => {
           const spec = buildTileSpec(tile.metric.name, summary);
@@ -127,7 +143,7 @@ export function TrendsView({
         })}
       </div>
       <HeatmapTile
-        events={events}
+        events={state.events}
         importedNights={importedNights}
         onEventsChange={onEventsChange}
         range={summary}

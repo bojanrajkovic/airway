@@ -1,7 +1,6 @@
 import type { EmptyNight, MissingNight, NightSummary } from "@airway/contract/api/summary";
-import { useId } from "react";
 import { Card, CardContent } from "@/components/ui/card";
-import { formatInstant, formatNightLabel } from "../lib/format.ts";
+import { formatInstant } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
 import { NightFigures } from "./NightFigures.tsx";
 
@@ -27,19 +26,15 @@ function getMessage(summary: MissingNight | EmptyNight, zone: string): string {
 }
 
 /**
- * Renders last night's AHI, usage, leak P95, and pressure P95 on four cards. `summary` is the result
- * of `summary.night` for last night. If the night has no figures, one message card replaces the
+ * Renders a night's AHI, usage, leak P95, and pressure P95 on four cards. `summary` is the result
+ * of `summary.night` for the night. If the night has no figures, one message card replaces the
  * four cards.
  */
 export function NightCards({ summary }: { summary: NightSummary }): React.JSX.Element {
   const zone = useHomeZone();
-  const titleId = useId();
 
   return (
-    <section aria-labelledby={titleId} className="flex flex-col gap-3">
-      <h2 className="text-base font-medium" id={titleId}>
-        Last night <span className="font-normal">{formatNightLabel(summary.night)}</span>
-      </h2>
+    <section aria-label="Night figures" className="flex flex-col gap-3">
       {summary.status === "recorded" ? (
         <NightFigures summary={summary} />
       ) : (

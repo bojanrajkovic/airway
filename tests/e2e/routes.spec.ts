@@ -3,6 +3,7 @@ import { expect, test } from "./fixtures.ts";
 const PATHS = [
   "/",
   "/trends",
+  "/night/2030-01-12",
   "/explore",
   "/explore/sql",
   "/s/abc123",

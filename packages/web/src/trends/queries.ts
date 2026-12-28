@@ -1,13 +1,14 @@
-import { SummaryStep, type SummaryRange } from "@airway/contract/api/summary";
-import { buildHeatmapSpec, type HeatmapEvents } from "@airway/contract/query/heatmap";
+import { SummaryStep } from "@airway/contract/api/summary";
+import { buildHeatmapSpec } from "@airway/contract/query/heatmap";
 import type { Api } from "../api/trpc.ts";
 import { getHeatmapRange } from "./heatmap.ts";
+import type { TrendsState } from "./params.ts";
 
 // The page fetches a result again once its cached copy is a minute old.
 const STALE = { staleTime: 60_000 };
 
 /**
- * Returns the options of the six queries that the trends page reads for `range` and `events`. The
+ * Returns the options of the six queries that the trends page reads for `state`. The
  * route's loader and `TrendsPage` both call it, so they use the same cache keys.
  *
  * `nights` is a night-step `summary.range` call over the heatmap's nights. `TrendsPage` takes the
@@ -15,12 +16,12 @@ const STALE = { staleTime: 60_000 };
  * have the same key, so they share one cache entry and the page makes one call.
  */
 // oxlint-disable-next-line typescript/explicit-function-return-type -- tRPC infers each query's options type
-export function createTrendsQueries(trpc: Api["trpc"], range: SummaryRange, events: HeatmapEvents) {
+export function createTrendsQueries(trpc: Api["trpc"], { range, events, night }: TrendsState) {
   const nights = { from: range.from, to: range.to };
   const heatmapNights = getHeatmapRange(nights);
 
   return {
-    lastNight: trpc.summary.night.queryOptions({}, STALE),
+    night: trpc.summary.night.queryOptions(night === null ? {} : { night }, STALE),
     summary: trpc.summary.range.queryOptions(range, STALE),
     nights: trpc.summary.range.queryOptions({ step: SummaryStep.Night, ...heatmapNights }, STALE),
     settingsChanges: trpc.summary.settingsChanges.queryOptions(nights, STALE),
