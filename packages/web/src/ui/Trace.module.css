@@ -1,0 +1,65 @@
+.trace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  font-size: var(--font-size-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.line {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  gap: var(--space-16);
+  text-align: start;
+}
+
+.description {
+  color: var(--color-text-muted);
+}
+
+.trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+
+  &[data-focus-visible] {
+    outline: var(--focus-ring-width) solid var(--color-focus-ring);
+    outline-offset: var(--focus-ring-width);
+  }
+
+  &[data-hovered] .title {
+    text-decoration: underline;
+  }
+}
+
+.chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  transition: rotate var(--duration);
+}
+
+.collapsible[data-expanded] .chevron {
+  rotate: 90deg;
+}
+
+.panel {
+  height: var(--disclosure-panel-height);
+  overflow: clip;
+  transition: height var(--duration);
+}
+
+.content {
+  margin-top: var(--space-8);
+  padding-left: var(--space-12);
+  border-left: var(--rule-width) solid var(--color-rule-dotted);
+}

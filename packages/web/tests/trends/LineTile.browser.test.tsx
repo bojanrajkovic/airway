@@ -28,6 +28,7 @@ it("creates an offscreen tile's chart once the page scrolls to the tile", async 
         <HomeZoneProvider value="America/New_York">
           <div style={{ height: 3000 }} />
           <LineTile
+            adjusted={null}
             markers={[]}
             metric={nightsMetric("ahi")}
             spec={buildTileSpec("ahi", range)}

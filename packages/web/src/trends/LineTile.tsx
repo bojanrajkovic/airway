@@ -1,6 +1,7 @@
 import type { RangeSummary } from "@airway/contract/api/summary";
 import type { QuerySpec } from "@airway/contract/query/spec";
 import type { NightsMetric } from "@airway/contract/registry/define";
+import type { Series } from "../charts/Chart.tsx";
 import type { Marker } from "../charts/markers.ts";
 import {
   getBucketValues,
@@ -14,11 +15,15 @@ import {
 } from "./series.ts";
 import { Tile } from "./Tile.tsx";
 
+const MACHINE = "machine";
+const ADJUSTED = "adjusted";
+
 /**
  * Resolves to a line tile's inputs.
  *
  * - `title` is the tile's title.
  * - `metric` is the metric from the `nights` registry.
+ * - `adjusted` is airway's adjusted version of the metric, or null for a metric without one.
  * - `summary` is the range summary to draw.
  * - `spec` is the builder spec that the tile opens in the explorer.
  * - `markers` are the settings changes and notes to draw on the night axis.
@@ -26,6 +31,7 @@ import { Tile } from "./Tile.tsx";
 type LineTileProps = {
   title: string;
   metric: NightsMetric;
+  adjusted: NightsMetric | null;
   summary: RangeSummary;
   spec: QuerySpec;
   markers: Marker[];
@@ -34,11 +40,13 @@ type LineTileProps = {
 /**
  * Renders a tile that draws a nightly metric as one line, with one point per bucket. The metric's
  * unit, rounding, and combining rule come from the registry. The line breaks at each bucket
- * without summarized nights.
+ * without summarized nights. With `adjusted`, the tile also draws a dashed line for the adjusted
+ * values, shows the latest one beside the metric's, and has a legend.
  */
 export function LineTile({
   title,
   metric,
+  adjusted,
   summary,
   spec,
   markers,
@@ -49,18 +57,34 @@ export function LineTile({
     format: (value) => formatMeasureText(value, unit),
     markers,
   });
-  const line = toChartValues(values, unit);
+  const adjustedValues =
+    adjusted === null
+      ? null
+      : getBucketValues(summary, (bucket) => bucket.values[adjusted.name] ?? null);
+  const buildLine = (name: string, data: (number | null)[]): Series => ({
+    type: "line",
+    name,
+    connectNulls: false,
+    ...toChartValues(data, unit),
+  });
 
   return (
     <Tile
-      description={description}
       fitAxis={false}
       spec={spec}
       latest={formatMeasureParts(values.at(-1) ?? null, unit)}
-      legend={[]}
       rule={getCombineLabel(metric, summary.step)}
-      sample={null}
-      series={[{ type: "line", name: title, connectNulls: false, ...line }]}
+      {...(adjustedValues === null
+        ? { description, legend: [], sample: null, series: [buildLine(title, values)] }
+        : {
+            description: `${description} A dashed line shows the adjusted values.`,
+            legend: [
+              { label: MACHINE, dashed: false },
+              { label: ADJUSTED, dashed: true },
+            ],
+            sample: formatMeasureParts(adjustedValues.at(-1) ?? null, unit).value,
+            series: [buildLine(MACHINE, values), buildLine(ADJUSTED, adjustedValues)],
+          })}
       title={title}
       x={buildNightAxis(summary, markers)}
     />

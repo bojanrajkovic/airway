@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PlainDate } from "../dates.ts";
-import { PercentileSignal } from "../derived/values.ts";
+import { PercentileSignal, type Adjustment, type EventType } from "../derived/values.ts";
 import { valuesOf } from "../enum.ts";
 import { Granularity } from "../registry/define.ts";
 import { LIMITS } from "../query/spec.ts";
@@ -130,8 +130,18 @@ export type RangeSummary = SummaryRange & {
 };
 
 /**
- * `summary.lastNight` returns last night's status. An `arrived` night also includes its values. A
- * `pending` or `missing` night includes `deadline`, the instant at which `pending` becomes
+ * Describes one adjustment that airway made to a night's AHI. `minutes` is the time that it
+ * subtracted from the usage, and `events` lists the events that it excluded, in time order.
+ */
+export type NightAdjustment = {
+  adjustment: Adjustment;
+  minutes: number;
+  events: { ts: Temporal.Instant; type: EventType; duration: Temporal.Duration }[];
+};
+
+/**
+ * `summary.lastNight` returns last night's status. An `arrived` night also includes its values and
+ * the adjustments behind its adjusted AHI. A `pending` or `missing` night includes `deadline`, the instant at which `pending` becomes
  * `missing`.
  */
 export type LastNightSummary =
@@ -141,6 +151,7 @@ export type LastNightSummary =
       /** `arrivedAt` is when the night's files finished arriving. */
       arrivedAt: Temporal.Instant;
       values: MetricValues;
+      adjustments: NightAdjustment[];
     }
   | { night: Temporal.PlainDate; status: "pending" | "missing"; deadline: Temporal.Instant }
   | { night: Temporal.PlainDate; status: "unused" };

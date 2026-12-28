@@ -49,8 +49,20 @@
   font-variant-numeric: tabular-nums;
 }
 
-.wide {
+.wide,
+.ahi,
+.rule {
   grid-column: span 2;
+}
+
+/* On a phone, one line runs above both the leak and the pressure figures. */
+.rule {
+  border-top: var(--rule-width) dotted var(--color-rule-dotted);
+}
+
+.joined {
+  padding-top: 0;
+  border-top: 0;
 }
 
 /*
@@ -62,7 +74,7 @@
   display: grid;
   grid-template-columns: repeat(2, auto);
   column-gap: var(--space-16);
-  margin-left: var(--space-8);
+  margin-left: var(--space-16);
   font-size: var(--font-size-title);
   line-height: var(--line-height-body);
 }
@@ -76,10 +88,24 @@
   flex-direction: column;
 }
 
-.value {
+.value,
+.split {
   font-size: var(--font-size-headline);
   line-height: var(--line-height-tight);
   letter-spacing: var(--letter-spacing-headline);
+}
+
+.split {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  white-space: nowrap;
+}
+
+.adjusted {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
 }
 
 /* A unit that doesn't fit beside the number wraps under it. */
@@ -112,10 +138,37 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     column-gap: var(--space-24);
   }
+
+  .wide {
+    grid-column: span 1;
+  }
+
+  .ahi {
+    grid-column: span 3;
+  }
+
+  .rule {
+    display: none;
+  }
+
+  .joined {
+    padding-top: var(--space-8);
+    border-top: var(--rule-width) dotted var(--color-rule-dotted);
+  }
 }
 
 @media (width >= 1024px) {
+  /* Each column is as wide as its figure, plus an equal share of the leftover width. */
   .grid {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-columns: repeat(6, auto);
+  }
+
+  .ahi {
+    grid-column: span 1;
+  }
+
+  .value {
+    flex-wrap: nowrap;
+    white-space: nowrap;
   }
 }

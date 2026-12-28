@@ -10,6 +10,7 @@ import {
   buildTrendsLink,
   type LastNightSummary,
   type MetricValues,
+  type NightAdjustment,
   type NightRange,
   type RangeSummary,
   type SettingChange,
@@ -18,7 +19,7 @@ import {
   type SummaryRange,
 } from "@airway/contract/api/summary";
 import type { Cell } from "@airway/contract/api/query";
-import { PercentileSignal } from "@airway/contract/derived/values";
+import { Adjustment, EventType, PercentileSignal } from "@airway/contract/derived/values";
 import { isOneOf, valuesOf } from "@airway/contract/enum";
 import { getMetricUnit } from "@airway/contract/registry/define";
 import { samples } from "@airway/contract/registry/samples";
@@ -67,6 +68,18 @@ const LAST_NIGHT = `
 select arrived_at, ${NIGHTS_METRICS.map(({ name }) => name).join(", ")}
 from derived.nights
 where night = $1::date`;
+
+const LAST_NIGHT_ADJUSTMENTS = `
+select adjustment, minutes
+from derived.adjustments
+where night = $1::date
+order by adjustment`;
+
+const LAST_NIGHT_EXCLUDED = `
+select excluded_by, ts, type, duration
+from derived.events
+where night = $1::date and excluded_by is not null
+order by ts`;
 
 const LAST_NIGHT_USAGE = `select usage from derived.daily_usage where day = $1::date`;
 
@@ -211,8 +224,58 @@ export function toBuckets(
   });
 }
 
-/** Holds the `nights` row of a night whose detail files were imported, with its metrics in stored units. */
-type ArrivedNight = { arrivedAt: Temporal.Instant; values: MetricValues };
+/**
+ * Builds a night's adjustments from its `adjustments` rows and the rows of its excluded events.
+ * Each adjustment gets the events that it excluded.
+ */
+function toAdjustments(
+  adjustments: readonly Cell[][],
+  excluded: readonly Cell[][],
+): NightAdjustment[] {
+  const events = excluded.flatMap(([by, ts, type, duration]) =>
+    ts instanceof Temporal.Instant &&
+    typeof type === "string" &&
+    isOneOf(valuesOf(EventType), type) &&
+    typeof duration === "number"
+      ? [
+          {
+            by,
+            // The `duration` column stores fractional seconds, and `Temporal.Duration.from` accepts
+            // only integers.
+            event: {
+              ts,
+              type,
+              duration: Temporal.Duration.from({ milliseconds: Math.round(duration * 1000) }),
+            },
+          },
+        ]
+      : [],
+  );
+
+  return adjustments.flatMap(([adjustment, minutes]) =>
+    typeof adjustment === "string" &&
+    isOneOf(valuesOf(Adjustment), adjustment) &&
+    typeof minutes === "number"
+      ? [
+          {
+            adjustment,
+            minutes,
+            events: events.filter(({ by }) => by === adjustment).map(({ event }) => event),
+          },
+        ]
+      : [],
+  );
+}
+
+/**
+ * Holds the `nights` row of a night whose detail files were imported, with its metrics in stored
+ * units, and the night's adjustments.
+ */
+type ArrivedNight = {
+  arrivedAt: Temporal.Instant;
+  values: MetricValues;
+  adjustments: NightAdjustment[];
+};
 
 /** Holds the rows that `toLastNight` reads. A missing row is undefined. */
 type LastNightRows = {
@@ -238,6 +301,7 @@ export function toLastNight(
       status: "arrived",
       arrivedAt: arrived.arrivedAt,
       values: toDisplayValues(arrived.values),
+      adjustments: arrived.adjustments,
     };
   }
 
@@ -269,6 +333,8 @@ export class SummaryService {
       [
         { text: LAST_NIGHT, values },
         { text: LAST_NIGHT_USAGE, values },
+        { text: LAST_NIGHT_ADJUSTMENTS, values },
+        { text: LAST_NIGHT_EXCLUDED, values },
       ],
       signal,
     );
@@ -276,7 +342,7 @@ export class SummaryService {
       return outcome;
     }
 
-    const [nights, usage] = outcome.results;
+    const [nights, usage, adjustments, excluded] = outcome.results;
     const [arrivedAt, ...cells] = nights.rows[0] ?? [];
     const used = toNumber(usage.rows[0]?.[0]);
 
@@ -285,7 +351,11 @@ export class SummaryService {
         night,
         arrived:
           arrivedAt instanceof Temporal.Instant
-            ? { arrivedAt, values: toMetricValues(cells) }
+            ? {
+                arrivedAt,
+                values: toMetricValues(cells),
+                adjustments: toAdjustments(adjustments.rows, excluded.rows),
+              }
             : undefined,
         strDay: used === null ? undefined : { usage: used },
       },

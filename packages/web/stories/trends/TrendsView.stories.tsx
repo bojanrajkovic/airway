@@ -83,6 +83,7 @@ function props(
       night: range.to,
       status: "arrived",
       arrivedAt: Temporal.Instant.from("2026-12-02T12:42:00Z"),
+      adjustments: [],
       values: {
         usage: 432,
         ahi: 2.4,

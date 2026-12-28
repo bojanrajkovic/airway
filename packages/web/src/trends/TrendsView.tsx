@@ -108,6 +108,7 @@ export function TrendsView({
 
           return tile.kind === "line" ? (
             <LineTile
+              adjusted={tile.adjusted}
               spec={spec}
               key={tile.title}
               markers={markers}
