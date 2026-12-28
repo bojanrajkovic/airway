@@ -28,9 +28,10 @@ type NightNavProps = {
 };
 
 /**
- * Renders the calendar button for `night` between links to the previous and next nights. The links move one
- * calendar night at a time, from the first imported night to last night, and also open nights
- * without data. When `night` isn't last night, a third link opens last night with the default range.
+ * Renders the calendar button for `night` between links to the previous and next nights. The links
+ * move one calendar night at a time, from the first imported night to last night, and also open
+ * nights without data. When `night` isn't last night, a third link opens last night with the
+ * default range.
  */
 export function NightNav({
   api,

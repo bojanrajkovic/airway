@@ -8,9 +8,9 @@ const route = getRouteApi("/trends/$step/$from/$to");
 
 /**
  * Renders the trends page for the route's range, event type, and night. The route's loader has
- * already fetched the six results, so each query returns its cached data on the first render. A query
- * fetches again when the window regains focus and its data is over a minute old. When that fetch
- * fails, the page keeps the data it has. Picking another event type sets the `?events=` param.
+ * already fetched the six results, so each query returns its cached data on the first render. A
+ * query fetches again when the window regains focus and its data is over a minute old. When that
+ * fetch fails, the page keeps the data it has. Picking another event type sets the `?events=` param.
  */
 export function TrendsPage(): React.JSX.Element {
   const { api, range, status } = route.useRouteContext();
