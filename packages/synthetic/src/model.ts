@@ -103,14 +103,15 @@ export type MachineEvent = { at: Temporal.Instant; duration: number; type: Machi
 /**
  * Describes a gap in breathing that appears in the flow signal.
  *
- * - `machine_apnea`: 10 to 30 s, and also a machine event
+ * - `machine_apnea`: at least 10 s, and also a machine event
  * - `pediatric`: at least 2 breaths but under 10 s, which only airway's pediatric step finds
  * - `dip`: under 2 breaths, which nothing should flag
+ * - `disconnection`: the hose is off, so leak is at its limit and mask pressure is near 0
  */
 type Pause = {
   at: Temporal.Instant;
   duration: number;
-  kind: "machine_apnea" | "pediatric" | "dip";
+  kind: "machine_apnea" | "pediatric" | "dip" | "disconnection";
 };
 
 /**
@@ -149,6 +150,9 @@ const LAST_OFF = Temporal.PlainTime.from("11:00");
 const LEAD_SECONDS = 10;
 // Keeps episodes apart, so a pause never runs into the next event.
 const EPISODE_SPACING_SECONDS = 30;
+// While the hose is off, `Leak.2s` is at its limit (in L/s) and `MaskPress.2s` is near 0 (in cmH2O).
+const DISCONNECTED_LEAK = 2;
+export const DISCONNECTED_MASK_PRESSURE = 0.2;
 
 export type Random = {
   uniform: (min: number, max: number) => number;
@@ -282,19 +286,21 @@ export function generateRandomNight(
     ...placed,
     bad,
     randomEvents: true,
-    extraEvents: [],
   });
 }
 
 /**
  * Sets a night's mask-on periods and BRP file times by hand. `randomEvents` adds the model's own
  * events and pauses, which fall inside segments; `extraEvents` are added at their own `at` times.
+ * The hose is off during each interval in `disconnections`. Both lists are empty by default. An
+ * event or a disconnection can run from one segment into the next.
  */
 type NightLayout = {
   periods: readonly MaskPeriod[];
   segmentTimes: readonly Interval[];
   randomEvents: boolean;
-  extraEvents: readonly MachineEvent[];
+  extraEvents?: readonly MachineEvent[];
+  disconnections?: readonly Interval[];
 };
 
 /**
@@ -316,7 +322,7 @@ function finishNight(
   r: Random,
   breathing: Breathing,
   night: Temporal.PlainDate,
-  { periods, segmentTimes, randomEvents, extraEvents, bad }: FinishInputs,
+  { periods, segmentTimes, randomEvents, extraEvents = [], disconnections = [], bad }: FinishInputs,
 ): SyntheticNight {
   const usage = Math.floor(
     periods.reduce((sum, { on, off }) => sum + on.until(off).total("seconds"), 0) / 60,
@@ -328,7 +334,20 @@ function finishNight(
   const events = [...placed.events, ...extraEvents].sort((a, b) =>
     Temporal.Instant.compare(a.at, b.at),
   );
-  const { pauses } = placed;
+  const extraPauses = [
+    ...extraEvents
+      .filter(({ type }) => APNEAS.has(type))
+      .map(({ at, duration }): Pause => ({ at, duration, kind: "machine_apnea" })),
+    ...disconnections.map(({ start, end }): Pause => ({
+      at: start,
+      duration: getSeconds(start, end),
+      kind: "disconnection",
+    })),
+  ];
+  const pauses = [
+    ...placed.pauses,
+    ...extraPauses.flatMap((pause) => splitPause(pause, segmentTimes)),
+  ];
   const segments = segmentTimes.map(({ start, end }): Segment => ({
     start,
     end,
@@ -346,6 +365,19 @@ function finishNight(
     eventFiles: createFirstEventFile(segments),
     str: generateStrValues(r, { breathing, periods, segments, events, usage }),
   };
+}
+
+// Splits a pause into one pause for every segment that it overlaps. A segment's flow stops only for
+// pauses that fit inside the segment.
+function splitPause(pause: Pause, segmentTimes: readonly Interval[]): Pause[] {
+  const pauseEnd = pause.at.add({ milliseconds: Math.round(pause.duration * 1000) });
+
+  return segmentTimes.flatMap(({ start, end }) => {
+    const at = Temporal.Instant.compare(pause.at, start) > 0 ? pause.at : start;
+    const duration = getSeconds(at, Temporal.Instant.compare(pauseEnd, end) < 0 ? pauseEnd : end);
+
+    return duration > 0 ? [{ ...pause, at, duration }] : [];
+  });
 }
 
 // Returns one EVE and CSL pair that starts 3 to 35 s before the first segment, as on a real card.
@@ -642,7 +674,8 @@ const getSeconds = (from: Temporal.Instant, to: Temporal.Instant): number =>
 
 // Generates random values for the segment's nine PLD signals, one every 2 s:
 // - The breathing rate drifts slowly around the night's rate.
-// - Flow stops during apneas and pediatric pauses.
+// - Flow stops during apneas, pediatric pauses, and disconnections.
+// - While the hose is off, leak is at its limit and mask pressure is near 0.
 // - The AutoSet pressure rises after each apnea or hypopnea, then decreases toward the minimum.
 function generatePldSeries(r: Random, inputs: SeriesInputs): PldSeries {
   const { breathing, start, end, rate, events, pauses } = inputs;
@@ -665,6 +698,7 @@ function generatePldSeries(r: Random, inputs: SeriesInputs): PldSeries {
     .map((pause) => ({
       from: toSample(pause.at),
       to: toSample(pause.at) + pause.duration / PLD_SAMPLE_SECONDS,
+      disconnected: pause.kind === "disconnection",
     }));
   const rises = new Set(
     events
@@ -684,7 +718,9 @@ function generatePldSeries(r: Random, inputs: SeriesInputs): PldSeries {
     pressure = rises.has(i) ? pressure + r.uniform(0.5, 1) : pressure - 0.002;
     pressure = Math.min(maxPressure, Math.max(minPressure, pressure));
 
-    const stopped = stops.some(({ from, to }) => i >= from && i < to);
+    const current = stops.filter(({ from, to }) => i >= from && i < to);
+    const stopped = current.length > 0;
+    const disconnected = current.some((stop) => stop.disconnected);
     const breathsPerMinute = rate + rateDrift;
     const volume = stopped ? 0 : tidalVolume + volumeDrift;
     const spike = spikes.reduce(
@@ -692,10 +728,15 @@ function generatePldSeries(r: Random, inputs: SeriesInputs): PldSeries {
       0,
     );
 
-    set("MaskPress.2s", i, pressure + r.normal(0, 0.05));
+    // Both values are generated even when the hose is off, so a disconnection doesn't change the
+    // random values after it.
+    const maskPressure = pressure + r.normal(0, 0.05);
+    const leak = Math.max(0, leakBase + spike + r.normal(0, 0.01));
+
+    set("MaskPress.2s", i, disconnected ? DISCONNECTED_MASK_PRESSURE : maskPressure);
     set("Press.2s", i, pressure);
     set("EprPress.2s", i, Math.max(4, pressure - epr));
-    set("Leak.2s", i, Math.max(0, leakBase + spike + r.normal(0, 0.01)));
+    set("Leak.2s", i, disconnected ? DISCONNECTED_LEAK : leak);
     set("RespRate.2s", i, breathsPerMinute);
     set("TidVol.2s", i, volume);
     set("MinVent.2s", i, breathsPerMinute * volume);
