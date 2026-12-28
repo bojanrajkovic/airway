@@ -9,7 +9,7 @@ The trends page is at `/trends/$step/$from/$to`, so each range and step has its 
 ```mermaid
 flowchart LR
   url["/trends/$step/$from/$to?events="] --> loader["route loader: one batched request"]
-  loader --> last["summary.lastNight"] --> card["Last night card"]
+  loader --> last["summary.night"] --> card["Last night card"]
   loader --> range["summary.range at the page's step"] --> tiles["therapy tiles"]
   loader --> marks["summary.settingsChanges and notes.list"] -->|markers| tiles
   loader --> nights["summary.range at the night step"] -->|nights with detail files| heatmap["event heatmap"]
@@ -83,21 +83,28 @@ The statements run in one transaction, so a bucket's counts and values come from
 
 A bucket is cut when the range starts or ends partway through its week or month, so only the first and the last bucket can be cut. Ingest stores the sample percentiles of whole weeks and months. The service computes a cut bucket's percentiles from the samples of its nights in the range. The bucket's percentiles then cover the same nights as its other figures.
 
-## Last night
+## One night's status
 
-Last night is yesterday's date in the home time zone, because a night is named for the date it starts on. airway reports whether last night's data has arrived:
+`summary.night` returns one night's status, and the night's figures when airway has them. Without a date, it returns last night. Last night is yesterday's date in the home time zone, because a night is named for the date it starts on.
 
 ```mermaid
 flowchart TD
-  A{Folder imported?} -->|yes| arrived
-  A -->|no| B{STR.edf usage is zero?}
+  A{Detail files imported?} -->|yes| recorded
+  A -->|no| L{Last night?}
+  L -->|yes| B{STR.edf usage is zero?}
   B -->|yes| unused
   B -->|"no, or no record"| C{Before the cutoff, home time?}
   C -->|yes| pending
   C -->|no| missing
+  L -->|no| D{What does STR.edf have?}
+  D -->|usage above zero| recorded
+  D -->|zero usage| unused
+  D -->|no record| none
 ```
 
-A night without an STR.edf record counts as used. STR.edf gets last night's record when the night's files arrive. Until then, airway can't tell an unused night from a late one.
+If STR.edf has no record for last night, airway treats the night as used. STR.edf contains last night's record only after the night's files arrive. Until then, airway can't tell an unused night from a late one.
+
+An earlier night with only the [daily summary](ingest.md#nights-without-detail-files) is `recorded`, because airway waits for detail files only for last night. Its session count and longest stretch can be empty.
 
 The cutoff is a time of day in the home time zone, set by [`AIRWAY_DATA_MISSING_CUTOFF`](configuration.md). Set it later than the time when a normal night's files arrive. Otherwise the page shows the night as missing every day until the files arrive.
 

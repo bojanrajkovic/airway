@@ -22,8 +22,8 @@ const meta = {
   args: {
     lastNight: {
       night: NIGHT,
-      status: "arrived",
-      arrivedAt: Temporal.Instant.from("2026-12-02T12:42:00Z"),
+      lastNight: NIGHT,
+      status: "recorded",
       adjustments: [],
       values: {
         usage: 432,
@@ -45,7 +45,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Arrived: Story = {};
+export const Recorded: Story = {};
 
 // The machine scored unclassified apneas, so the AHI cell shows a fifth number.
 export const Unclassified: Story = {
@@ -102,11 +102,13 @@ export const AdjustmentsOpen: Story = {
 };
 
 export const Pending: Story = {
-  args: { lastNight: { night: NIGHT, status: "pending", deadline: DEADLINE } },
+  args: { lastNight: { night: NIGHT, lastNight: NIGHT, status: "pending" } },
 };
 
 export const Missing: Story = {
-  args: { lastNight: { night: NIGHT, status: "missing", deadline: DEADLINE } },
+  args: { lastNight: { night: NIGHT, lastNight: NIGHT, status: "missing", deadline: DEADLINE } },
 };
 
-export const Unused: Story = { args: { lastNight: { night: NIGHT, status: "unused" } } };
+export const Unused: Story = {
+  args: { lastNight: { night: NIGHT, lastNight: NIGHT, status: "unused" } },
+};

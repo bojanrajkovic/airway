@@ -18,7 +18,11 @@ export function preloadTrends(api: Api, range: SummaryRange, events: HeatmapEven
     step: SummaryStep.Night,
   };
 
-  api.queryClient.setQueryData(queries.lastNight.queryKey, { night: range.to, status: "unused" });
+  api.queryClient.setQueryData(queries.lastNight.queryKey, {
+    night: range.to,
+    lastNight: range.to,
+    status: "unused",
+  });
   api.queryClient.setQueryData(
     queries.summary.queryKey,
     rangeSummary(range, therapyFill(range.step)),

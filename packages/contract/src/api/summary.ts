@@ -139,22 +139,27 @@ export type NightAdjustment = {
   events: { ts: Temporal.Instant; type: EventType; duration: Temporal.Duration }[];
 };
 
+/** Validates the input of `summary.night`. Without `night`, the summary covers last night. */
+export const NightInput = z.strictObject({ night: PlainDate.optional() });
+export type NightInput = z.infer<typeof NightInput>;
+
 /**
- * `summary.lastNight` returns last night's status. An `arrived` night also includes its values and
- * the adjustments that airway made to its AHI. A `pending` or `missing` night includes `deadline`,
- * the instant at which `pending` becomes `missing`.
+ * `summary.night` returns one night's status and figures. `lastNight` is last night's date, so a
+ * caller can check whether `night` is last night.
+ *
+ * - `recorded`: airway has the night's figures. `adjustments` lists the adjustments that airway made
+ *   to the night's AHI. Last night is `recorded` only after its detail files are imported. An earlier
+ *   night is `recorded` even if airway has only the machine's daily summary.
+ * - `pending`: last night's detail files haven't arrived, and the cutoff hasn't passed.
+ * - `missing`: last night's detail files didn't arrive by `deadline`.
+ * - `unused`: the machine recorded no use.
+ * - `none`: airway has no record of the night. Last night is never `none`.
  */
-export type LastNightSummary =
-  | {
-      night: Temporal.PlainDate;
-      status: "arrived";
-      /** `arrivedAt` is when the night's files finished arriving. */
-      arrivedAt: Temporal.Instant;
-      values: MetricValues;
-      adjustments: NightAdjustment[];
-    }
-  | { night: Temporal.PlainDate; status: "pending" | "missing"; deadline: Temporal.Instant }
-  | { night: Temporal.PlainDate; status: "unused" };
+export type NightSummary = { night: Temporal.PlainDate; lastNight: Temporal.PlainDate } & (
+  | { status: "recorded"; values: MetricValues; adjustments: NightAdjustment[] }
+  | { status: "missing"; deadline: Temporal.Instant }
+  | { status: "pending" | "unused" | "none" }
+);
 
 /**
  * Describes one machine setting that changed on a night. The values are in the device's units, as

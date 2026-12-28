@@ -1,7 +1,7 @@
 import type { QueryResult } from "@airway/contract/api/query";
 import {
   SummaryStep,
-  type LastNightSummary,
+  type NightSummary,
   type RangeSummary,
   type SettingChange,
 } from "@airway/contract/api/summary";
@@ -28,7 +28,7 @@ const STEP_LABELS: Record<SummaryStep, string> = {
 /**
  * Resolves to the trends page's data.
  *
- * - `lastNight` is the result of `summary.lastNight`.
+ * - `lastNight` is the result of `summary.night` for last night.
  * - `summary` is the result of `summary.range` for the page's range and step.
  * - `settingsChanges` and `notes` are the changes and notes in the range. Each tile draws a
  *   marker for each one.
@@ -38,7 +38,7 @@ const STEP_LABELS: Record<SummaryStep, string> = {
  * - The heatmap calls `onEventsChange` when the user picks another event type.
  */
 export type TrendsViewProps = {
-  lastNight: LastNightSummary;
+  lastNight: NightSummary;
   summary: RangeSummary;
   settingsChanges: SettingChange[];
   notes: MarkedNote[];

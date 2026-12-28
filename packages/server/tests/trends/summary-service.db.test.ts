@@ -209,7 +209,7 @@ describe("SummaryService.summarizeRange", { timeout: 30_000 }, () => {
   });
 });
 
-describe("SummaryService.getLastNight", { timeout: 30_000 }, () => {
+describe("SummaryService.summarizeNight", { timeout: 30_000 }, () => {
   test("returns the night's values in display units once its files are imported", async ({
     databaseUrl,
   }) => {
@@ -217,10 +217,10 @@ describe("SummaryService.getLastNight", { timeout: 30_000 }, () => {
     const summary = await service(databaseUrl, "2030-01-16T17:00:00Z");
     const row = rows.nights.find(({ night }) => night.equals(LAST));
 
-    const { result } = ran(await summary.getLastNight(new AbortController().signal));
+    const { result } = ran(await summary.summarizeNight({}, new AbortController().signal));
 
-    expect(result).toMatchObject({ night: LAST, status: "arrived", arrivedAt: row?.arrived_at });
-    expect(result.status === "arrived" ? result.values["leak_p95"] : null).toBeCloseTo(
+    expect(result).toMatchObject({ night: LAST, status: "recorded" });
+    expect(result.status === "recorded" ? result.values["leak_p95"] : null).toBeCloseTo(
       (row?.signals["leak_p95"] ?? Number.NaN) * 60,
     );
   });
@@ -230,7 +230,7 @@ describe("SummaryService.getLastNight", { timeout: 30_000 }, () => {
   }) => {
     const summary = await service(databaseUrl, "2030-01-16T17:00:00Z");
 
-    const { result } = ran(await summary.getLastNight(new AbortController().signal));
+    const { result } = ran(await summary.summarizeNight({}, new AbortController().signal));
 
     expect(excluded).toBeDefined();
     expect(result).toMatchObject({
@@ -249,14 +249,33 @@ describe("SummaryService.getLastNight", { timeout: 30_000 }, () => {
   }) => {
     const summary = await service(databaseUrl, "2030-01-17T21:00:00Z");
 
-    const { result } = ran(await summary.getLastNight(new AbortController().signal));
+    const { result } = ran(await summary.summarizeNight({}, new AbortController().signal));
 
     expect(result).toEqual({
       night: USED_ONLY,
+      lastNight: USED_ONLY,
       status: "missing",
       deadline: USED_ONLY.add({ days: 1 })
         .toZonedDateTime({ timeZone: ZONE, plainTime: "15:00" })
         .toInstant(),
+    });
+  });
+
+  test("returns the machine's figures for an earlier night with only the daily summary", async ({
+    databaseUrl,
+  }) => {
+    const summary = await service(databaseUrl, "2030-01-18T17:00:00Z");
+
+    const { result } = ran(
+      await summary.summarizeNight({ night: USED_ONLY }, new AbortController().signal),
+    );
+
+    expect(result).toMatchObject({
+      night: USED_ONLY,
+      lastNight: date("2030-01-17"),
+      status: "recorded",
+      values: { ahi: 9, usage: 300 },
+      adjustments: [],
     });
   });
 });

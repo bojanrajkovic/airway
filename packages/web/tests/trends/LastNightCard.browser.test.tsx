@@ -1,4 +1,4 @@
-import type { LastNightSummary } from "@airway/contract/api/summary";
+import type { NightSummary } from "@airway/contract/api/summary";
 import { Adjustment } from "@airway/contract/derived/values";
 import { describe, expect, it } from "vitest";
 import { render } from "vitest-browser-react";
@@ -10,7 +10,7 @@ const NIGHT = Temporal.PlainDate.from("2030-01-01");
 // 15:00 in New York on the day after the night. The browser runs in Asia/Tokyo, where it's 05:00.
 const DEADLINE = Temporal.Instant.from("2030-01-02T20:00:00Z");
 
-const renderCard = async (lastNight: LastNightSummary): ReturnType<typeof render> =>
+const renderCard = async (lastNight: NightSummary): ReturnType<typeof render> =>
   await render(
     <HomeZoneProvider value="America/New_York">
       <LastNightCard lastNight={lastNight} />
@@ -18,11 +18,11 @@ const renderCard = async (lastNight: LastNightSummary): ReturnType<typeof render
   );
 
 describe("LastNightCard", () => {
-  it("shows an arrived night's numbers in display units", async () => {
+  it("shows a recorded night's numbers in display units", async () => {
     const screen = await renderCard({
       night: NIGHT,
-      status: "arrived",
-      arrivedAt: Temporal.Instant.from("2030-01-02T12:00:00Z"),
+      lastNight: NIGHT,
+      status: "recorded",
       adjustments: [],
       values: {
         usage: 432,
@@ -52,8 +52,8 @@ describe("LastNightCard", () => {
   it("shows both AHIs on a night with an adjustment, and explains the difference", async () => {
     const screen = await renderCard({
       night: NIGHT,
-      status: "arrived",
-      arrivedAt: Temporal.Instant.from("2030-01-02T12:00:00Z"),
+      lastNight: NIGHT,
+      status: "recorded",
       values: { usage: 432, ahi: 6, adjusted_ahi: 6.1 },
       adjustments: [{ adjustment: Adjustment.HoseDisconnected, minutes: 0.5, events: [] }],
     });
@@ -69,8 +69,8 @@ describe("LastNightCard", () => {
   it("explains a missing adjusted AHI", async () => {
     const screen = await renderCard({
       night: NIGHT,
-      status: "arrived",
-      arrivedAt: Temporal.Instant.from("2030-01-02T12:00:00Z"),
+      lastNight: NIGHT,
+      status: "recorded",
       values: { usage: 5, ahi: 6, adjusted_ahi: null },
       adjustments: [{ adjustment: Adjustment.HoseDisconnected, minutes: 4.5, events: [] }],
     });
@@ -84,8 +84,8 @@ describe("LastNightCard", () => {
   it("shows only the machine's AHI on a night without adjustments", async () => {
     const screen = await renderCard({
       night: NIGHT,
-      status: "arrived",
-      arrivedAt: Temporal.Instant.from("2030-01-02T12:00:00Z"),
+      lastNight: NIGHT,
+      status: "recorded",
       values: { usage: 432, ahi: 6, adjusted_ahi: 6 },
       adjustments: [],
     });
@@ -97,8 +97,8 @@ describe("LastNightCard", () => {
   it("adds the unclassified apnea index when it is above 0", async () => {
     const screen = await renderCard({
       night: NIGHT,
-      status: "arrived",
-      arrivedAt: Temporal.Instant.from("2030-01-02T12:00:00Z"),
+      lastNight: NIGHT,
+      status: "recorded",
       adjustments: [],
       values: { usage: 432, ahi: 2.7, oai: 1.5, cai: 0.6, hi: 0.3, uai: 0.3 },
     });
@@ -109,8 +109,8 @@ describe("LastNightCard", () => {
   it("leaves out an unclassified apnea index of 0", async () => {
     const screen = await renderCard({
       night: NIGHT,
-      status: "arrived",
-      arrivedAt: Temporal.Instant.from("2030-01-02T12:00:00Z"),
+      lastNight: NIGHT,
+      status: "recorded",
       adjustments: [],
       values: { usage: 432, ahi: 2.4, oai: 1.5, cai: 0.6, hi: 0.3, uai: 0 },
     });
@@ -122,8 +122,8 @@ describe("LastNightCard", () => {
   it("shows an en dash for a null value", async () => {
     const screen = await renderCard({
       night: NIGHT,
-      status: "arrived",
-      arrivedAt: Temporal.Instant.from("2030-01-02T12:00:00Z"),
+      lastNight: NIGHT,
+      status: "recorded",
       adjustments: [],
       values: { usage: 432 },
     });
@@ -132,17 +132,20 @@ describe("LastNightCard", () => {
     expect(screen.getByText("–").elements().length).toBeGreaterThan(0);
   });
 
-  it("shows a pending night's deadline in the home time zone", async () => {
-    const screen = await renderCard({ night: NIGHT, status: "pending", deadline: DEADLINE });
+  it("says that a pending night's data hasn't arrived yet", async () => {
+    const screen = await renderCard({ night: NIGHT, lastNight: NIGHT, status: "pending" });
 
     await expect.element(screen.getByText("Pending")).toBeVisible();
-    await expect
-      .element(screen.getByText(/After 3:00 PM EST the card shows it as missing/v))
-      .toBeVisible();
+    await expect.element(screen.getByText("Last night’s data hasn’t arrived yet.")).toBeVisible();
   });
 
   it("shows a missing night's deadline in the home time zone", async () => {
-    const screen = await renderCard({ night: NIGHT, status: "missing", deadline: DEADLINE });
+    const screen = await renderCard({
+      night: NIGHT,
+      lastNight: NIGHT,
+      status: "missing",
+      deadline: DEADLINE,
+    });
 
     await expect.element(screen.getByText("Missing")).toBeVisible();
     await expect
@@ -151,7 +154,7 @@ describe("LastNightCard", () => {
   });
 
   it("shows the no-use message and zero usage for an unused night", async () => {
-    const screen = await renderCard({ night: NIGHT, status: "unused" });
+    const screen = await renderCard({ night: NIGHT, lastNight: NIGHT, status: "unused" });
 
     await expect.element(screen.getByText("Not used")).toBeVisible();
     await expect.element(screen.getByText("The machine recorded no use last night.")).toBeVisible();
