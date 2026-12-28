@@ -1,5 +1,6 @@
 import type { Snapshot } from "@airway/contract/api/procedures";
 import { Link } from "@tanstack/react-router";
+import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { Marker } from "../charts/markers.ts";
 import { CopyMessage } from "../components/CopyMessage.tsx";
@@ -47,7 +48,7 @@ export function FindingView({
       actions={
         <>
           <Link
-            className={buttonVariants({ variant: "outline" })}
+            className={cn(buttonVariants({ variant: "outline" }))}
             to="/s/$code"
             params={{ code: shortCode }}
           >

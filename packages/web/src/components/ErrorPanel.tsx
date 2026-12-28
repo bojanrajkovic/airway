@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { getPanelText, type PageError } from "./pageError.tsx";
 
@@ -31,7 +32,7 @@ export function ErrorPanel({ error, onRetry }: ErrorPanelProps): React.JSX.Eleme
         </Button>
       ) : null}
       {error.kind === "not-found" ? (
-        <Link className={buttonVariants({ variant: "outline" })} to="/trends">
+        <Link className={cn(buttonVariants({ variant: "outline" }))} to="/trends">
           Go to Trends
         </Link>
       ) : null}

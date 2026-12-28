@@ -1,6 +1,7 @@
 import type { Note } from "@airway/contract/api/procedures";
 import { formatAuthorLabel } from "@airway/contract/author";
 import { Link } from "@tanstack/react-router";
+import { cn } from "cn";
 import { useState } from "react";
 import {
   AlertDialog,
@@ -114,7 +115,7 @@ export function NoteView({
         {note.deletedAt === null ? (
           <>
             <Link
-              className={buttonVariants({ variant: "outline" })}
+              className={cn(buttonVariants({ variant: "outline" }))}
               to="/notes/$id/edit"
               params={{ id: String(note.id) }}
               search

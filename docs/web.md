@@ -111,7 +111,7 @@ The app bundles the Geist font from `@fontsource-variable/geist`, because the [C
 shadcn's components live in `src/components/ui/` and are built on the [Base UI](https://base-ui.com) primitives. Our own shared components live in `src/components/`. `components.json` configures the shadcn CLI. It sets the `base-nova` style, the folders that the CLI writes to, and the [coss](https://coss.com/ui) registry, which the number field comes from.
 
 - To render a Base UI component as another element, pass the element to its `render` prop, such as `<PopoverTrigger render={<Button variant="outline" />}>`.
-- For a link that looks like a button, such as Edit on a note, set `className={buttonVariants({ variant })}` on the link. Don't pass a link to `Button`'s `render` prop, because Base UI sets `role="button"` on the link.
+- For a link that looks like a button, such as Edit on a note, set `className={cn(buttonVariants({ variant }))}` on the link. `buttonVariants` returns both `border-transparent` and the outline variant's border color, and `cn` removes `border-transparent`. Without `cn`, the link's border is transparent. Don't pass a link to `Button`'s `render` prop, because Base UI sets `role="button"` on the link.
 - For a link in a row of tabs, use the `TAB_LINK` classes from `src/components/tabLink.ts`.
 - For a button that deletes or removes something, use `variant="outline"` with the `text-destructive` class. The `destructive` variant's red text on its red tint fails axe's contrast check.
 - For a removable tag, such as a filter in the explorer, use `Chip` from `src/components/`.

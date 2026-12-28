@@ -1,5 +1,6 @@
 import type { NoteVersions } from "@airway/contract/api/procedures";
 import { Link } from "@tanstack/react-router";
+import { cn } from "cn";
 import { useState } from "react";
 import type { z } from "zod";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -44,7 +45,7 @@ export function NoteHistory({ versions, onClose }: NoteHistoryProps): React.JSX.
         </Button>
         {versionId === null || note.deletedAt !== null ? null : (
           <Link
-            className={buttonVariants({ variant: "outline" })}
+            className={cn(buttonVariants({ variant: "outline" }))}
             to="/notes/$id/edit"
             params={{ id: String(note.id) }}
             search={(previous: z.infer<typeof NotesSearch>) => ({
