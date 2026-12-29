@@ -370,7 +370,7 @@ it("shows the not-found panel for an unknown path", async () => {
   await expect.element(screen.getByRole("link", { name: "Go to Trends" })).toBeVisible();
 });
 
-it("filters the notes by the picked categories, and keeps the open note", async () => {
+it("filters the list by the picked categories and leaves the open note on screen", async () => {
   // At 1024 px and up, the list shows beside the open note.
   await page.viewport(1280, 800);
   const api = apiWith(STATUS);
@@ -381,7 +381,7 @@ it("filters the notes by the picked categories, and keeps the open note", async 
 
   const filter = screen.getByRole("combobox", { name: "Categories" });
 
-  // The notes page's code loads on the first visit, which can take longer than the default timeout.
+  // Loading the notes page's code on the first visit can take longer than the default timeout.
   await expect.element(filter, { timeout: 10_000 }).toBeVisible();
   expect(rows.elements()).toHaveLength(1);
 
@@ -392,7 +392,8 @@ it("filters the notes by the picked categories, and keeps the open note", async 
     .poll(() => router.state.location.search)
     .toEqual({ category: [NoteCategory.Illness, NoteCategory.Medication] });
   expect(router.state.location.pathname).toBe("/notes/6");
-  // While the options are open, the rest of the page is hidden from role queries.
+  // Role queries can't find the rest of the page while the options are open, so Escape closes them
+  // first.
   await userEvent.keyboard("{Escape}");
   await expect.poll(() => rows.elements()).toHaveLength(2);
   await expect

@@ -137,7 +137,7 @@ A newer copy of a component replaces our changes to it, so make them again:
 - `sonner.tsx` passes `theme="system"` and doesn't import `next-themes`, because airway follows the device's color scheme.
 - `calendar.tsx` reads each modifier with bracket access, and its `locale` prop accepts `undefined`, so that it passes the typecheck.
 - `calendar.tsx` labels each day's button with the full date, such as `Tue, Nov 24, 2026`. react-day-picker's own label writes the day as `24th`. axe compares whole words, so it reports that the label doesn't contain the button's text, `24`.
-- `combobox.tsx` labels each tag's remove button, such as `Remove illness`. shadcn's button has only an icon, and axe reports that it has no name.
+- `combobox.tsx` labels each tag's remove button with the tag's text, such as `Remove illness`. shadcn's button contains only an icon, so axe reports a button without a name.
 - `number-field.tsx` imports `cn` and `Label` from our paths, not from coss's.
 
 ## Component gallery

@@ -19,10 +19,10 @@ export function parseNoteId(param: string): z.ZodSafeParseResult<number> {
 }
 
 /**
- * Parses the notes routes' search params. `category` contains the categories that filter the list. It
- * can also be one category as text, as in `?category=illness`. The parser drops an unknown or
- * repeated category, and `category` is undefined when none are left, so a mistyped link opens the
- * page with every note listed.
+ * Parses the notes routes' search params. `category` contains the categories that filter the list. The
+ * parser also accepts a single category, as in `?category=illness`. It drops unknown and repeated
+ * categories. If that leaves an empty list, `category` is undefined and the page lists every note,
+ * so a mistyped link still opens the page.
  */
 export const NotesSearch = z.object({
   category: z

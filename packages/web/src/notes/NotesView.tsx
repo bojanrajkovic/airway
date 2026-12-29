@@ -44,8 +44,8 @@ type NotesViewProps = {
 
 /**
  * Renders the notes list beside `detail`. The list has an Add note link, the category filter, and
- * one row per note, which links to that note. With no notes, the list shows an empty
- * state in place of the filter. At 1024 px and up, the list is a column on the left, and the right
+ * one row per note, which links to that note. When `notes` is empty, the list shows an
+ * empty state in place of the filter. At 1024 px and up, the list is a column on the left, and the right
  * side shows `detail`. When `detail` is null, the right side shows a hint if the list has a row.
  * Below 1024 px, the list hides while a child page is open.
  */
@@ -86,7 +86,7 @@ export function NotesView({
         ))}
       </ul>
     ) : notes.length === 0 ? null : (
-      <p className="mt-1 border-t py-3 text-muted-foreground">No notes in these categories.</p>
+      <p className="mt-1 border-t py-3 text-muted-foreground">No notes match this filter.</p>
     );
 
   return (

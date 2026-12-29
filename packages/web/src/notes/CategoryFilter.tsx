@@ -12,7 +12,10 @@ import {
   useComboboxAnchor,
 } from "@/components/ui/combobox";
 
-/** Resolves to the picked categories and the function that receives the new list after a change. */
+/**
+ * Resolves to the picked categories and the function that `CategoryFilter` calls with the new list
+ * when the reader adds or removes a category.
+ */
 type CategoryFilterProps = {
   categories: NoteCategory[];
   onChange: (categories: NoteCategory[]) => void;
@@ -20,7 +23,8 @@ type CategoryFilterProps = {
 
 /**
  * Renders the category filter of the notes list. Each picked category is a tag with a remove
- * button, and typing filters the options. With nothing picked, the box says "All categories".
+ * button. Typing in the box filters the options. The box shows "All categories" until the reader
+ * picks one.
  */
 export function CategoryFilter({ categories, onChange }: CategoryFilterProps): React.JSX.Element {
   const anchor = useComboboxAnchor();
