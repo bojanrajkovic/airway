@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   formatCell,
   formatCount,
+  formatDayTime,
   formatDuration,
   formatInstant,
   formatMeasure,
   formatSeconds,
+  formatTimeAgo,
   formatTimeRange,
   formatWallTime,
   formatNightLabel,
@@ -342,4 +344,32 @@ it("writes a number with German separators in a German browser", () => {
   vi.spyOn(navigator, "language", "get").mockReturnValue("de-DE");
 
   expect(formatMeasure(1234.5, { unit: "mL", decimals: 1 })).toBe("1.234,5 mL");
+});
+
+describe("formatTimeAgo", () => {
+  const now = "2026-12-28T17:00:00Z";
+
+  it.each([
+    { name: "under a minute", instant: "2026-12-28T16:59:01Z", expected: "now" },
+    { name: "an instant in the future", instant: "2026-12-28T19:00:00Z", expected: "now" },
+    { name: "5 minutes", instant: "2026-12-28T16:55:00Z", expected: "5 minutes ago" },
+    { name: "23 hours", instant: "2026-12-27T18:00:00Z", expected: "23 hours ago" },
+    { name: "24 hours", instant: "2026-12-27T17:00:00Z", expected: "yesterday" },
+    // 00:30 on Dec 27 in UTC is still Dec 26 in New York.
+    {
+      name: "an instant 2 calendar days earlier in the zone",
+      instant: "2026-12-27T00:30:00Z",
+      expected: "2 days ago",
+    },
+    { name: "1 month and 20 days", instant: "2026-11-08T17:00:00Z", expected: "1 month ago" },
+    { name: "2 years and 6 months", instant: "2024-06-01T17:00:00Z", expected: "2 years ago" },
+  ])("returns $expected for $name", ({ instant, expected }) => {
+    expect(formatTimeAgo(at(instant), at(now), "America/New_York")).toBe(expected);
+  });
+});
+
+it("adds the year to a day and time", () => {
+  expect(formatDayTime(at("2026-12-28T03:04:05Z"), "America/New_York", true)).toBe(
+    "Sun, Dec 27, 2026, 10:04:05 PM EST",
+  );
 });

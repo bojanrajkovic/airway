@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useHomeZone } from "../lib/homeZone.tsx";
-import { formatDateLabel, formatTimeRange } from "../lib/format.ts";
+import { formatDateLabel, formatDayTime, formatTimeAgo, formatTimeRange } from "../lib/format.ts";
 import { BackLink } from "./BackLink.tsx";
 import { formatEditorLabel } from "./formatEditorLabel.ts";
 import { formatNoteDate } from "./formatNoteDate.ts";
@@ -53,9 +53,10 @@ const dayIn = (instant: Temporal.Instant, zone: string): string =>
 
 /**
  * Renders one note: the dates and category, the time range in home time, who added and edited the
- * note, and the Markdown text. A note has an Edit link and a Delete button. Delete opens a dialog
- * that asks before it deletes the note. A deleted note shows the day it was deleted and a Restore
- * button.
+ * note, and the Markdown text. The time since the note was added appears as text such as
+ * `2 months ago`, and its tooltip shows the full date and time. A note has an Edit link and a
+ * Delete button. Delete opens a dialog that asks before it deletes the note. A deleted note shows
+ * the day it was deleted and a Restore button.
  */
 export function NoteView({
   note,
@@ -90,7 +91,13 @@ export function NoteView({
         <p>{formatTimeRange(note.startsAt, note.endsAt, zone)}</p>
       )}
       <p className="text-xs text-muted-foreground">
-        {author} · added {dayIn(note.createdAt, zone)}
+        {author} · added{" "}
+        <time
+          dateTime={note.createdAt.toString()}
+          title={formatDayTime(note.createdAt, zone, true)}
+        >
+          {formatTimeAgo(note.createdAt, Temporal.Now.instant(), zone)}
+        </time>
         {editor === null ? null : (
           <>
             {" · "}

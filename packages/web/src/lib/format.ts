@@ -3,6 +3,7 @@ import type { Cell } from "@airway/contract/api/query";
 import { pluralize } from "@airway/contract/pluralize";
 import type { ColumnUnit } from "@airway/contract/registry/units";
 
+const HOURS_PER_DAY = 24;
 const MINUTES_PER_HOUR = 60;
 const SECONDS_PER_MINUTE = 60;
 
@@ -144,12 +145,52 @@ export function formatNightLabel(night: Temporal.PlainDate, year = false): strin
 
 /**
  * Returns the day and clock time of `instant` in `zone`, with seconds and the zone's abbreviation,
- * such as `Mon, Sep 14, 10:00:00 PM EDT`.
+ * such as `Mon, Sep 14, 10:00:00 PM EDT`. When `year` is true, it adds the year, as in
+ * `Mon, Sep 14, 2026, 10:00:00 PM EDT`.
  */
-export function formatDayTime(instant: Temporal.Instant, zone: string): string {
+export function formatDayTime(instant: Temporal.Instant, zone: string, year = false): string {
   // `timeStyle` selects the locale's standard time format. Intl can't combine it with the weekday,
   // month, and day fields, so two calls format the day and the time.
-  return `${formatDayLabel(instant.toZonedDateTimeISO(zone).toPlainDate())}, ${formatClockTime(instant, zone, "medium")} ${getZoneAbbreviation(instant, zone)}`;
+  return `${formatDayLabel(instant.toZonedDateTimeISO(zone).toPlainDate(), year)}, ${formatClockTime(instant, zone, "medium")} ${getZoneAbbreviation(instant, zone)}`;
+}
+
+/**
+ * Returns the time from `instant` to `now` as text, such as `5 minutes ago`, `yesterday`, or
+ * `2 months ago`. When `instant` is 24 hours or more before `now`, it counts calendar days in
+ * `zone`, so `yesterday` always means the previous calendar day. If `instant` is after `now`, it
+ * returns the text "now", because the browser's clock can be behind the server's.
+ */
+export function formatTimeAgo(
+  instant: Temporal.Instant,
+  now: Temporal.Instant,
+  zone: string,
+): string {
+  const format = (value: number, unit: Intl.RelativeTimeFormatUnit): string =>
+    new Intl.RelativeTimeFormat(navigator.language, {
+      // `auto` formats 1 day ago as `yesterday`. Months use `always`, because `auto` formats
+      // 1 month ago as `last month`, and a date 1 month and 20 days ago can be two calendar
+      // months back.
+      numeric: unit === "day" || unit === "second" ? "auto" : "always",
+    }).format(-value, unit);
+  const { hours, minutes } = instant.until(now, { largestUnit: "hour" });
+
+  if (hours < HOURS_PER_DAY) {
+    if (hours > 0) {
+      return format(hours, "hour");
+    }
+
+    return minutes > 0 ? format(minutes, "minute") : format(0, "second");
+  }
+
+  const dateIn = (at: Temporal.Instant): Temporal.PlainDate =>
+    at.toZonedDateTimeISO(zone).toPlainDate();
+  const { years, months, days } = dateIn(instant).until(dateIn(now), { largestUnit: "year" });
+
+  if (years > 0) {
+    return format(years, "year");
+  }
+
+  return months > 0 ? format(months, "month") : format(days, "day");
 }
 
 /**
