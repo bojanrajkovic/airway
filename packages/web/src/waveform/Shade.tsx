@@ -23,7 +23,7 @@ export function Shade({
 
   return shade === null ? null : (
     <div
-      className={`@container absolute inset-y-0 -z-10 box-border flex items-center justify-center overflow-hidden border-x text-xs whitespace-nowrap text-muted-foreground ${className}`}
+      className={`@container absolute inset-y-0 -z-10 box-border flex items-start justify-center overflow-hidden border-x pt-7 text-xs whitespace-nowrap text-muted-foreground ${className}`}
       style={{
         // The box is at least 2 pixels wide, and it stays inside the chart.
         left: `min(${(shade.left * 100).toString()}%, 100% - 2px)`,

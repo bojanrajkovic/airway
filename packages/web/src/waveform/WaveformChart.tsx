@@ -172,7 +172,7 @@ export function WaveformChart({
           range={range}
           stretch={disconnection}
         >
-          <span className="hidden bg-background px-1 @min-[9rem]:block">Hose disconnected</span>
+          <span className="hidden bg-background px-1 @min-[8rem]:block">Hose disconnected</span>
         </Shade>
       ))}
     </div>
