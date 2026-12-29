@@ -93,12 +93,17 @@ describe("createWaveformTooltip", () => {
     },
     events: OVERVIEW.events,
   };
+  const stretches = {
+    gaps: [stretch("03:14:00", "03:14:30")],
+    disconnections: [stretch("03:16:00", "03:16:10")],
+  };
   /** Returns the text of the tooltip for `shown` at a clock time, with a `|` between elements. */
   const text = (shown: WaveformData, time: string): string =>
     createWaveformTooltip(
       shown,
       range,
       ZONE,
+      stretches,
     )([{ axisValue: ms(time) }])
       .replaceAll(/<[^>]+>/gv, "|")
       .replaceAll(/\|+/gv, "|");
@@ -110,9 +115,19 @@ describe("createWaveformTooltip", () => {
   });
 
   it("shows an en dash for a lane without a value at the time", () => {
-    expect(text(data, "03:14:00")).toBe(
-      "|3:14:00 AM EST|Flow|–|Pressure|–|Leak|–|Flow limitation|–|",
+    expect(text(data, "03:12:30")).toBe(
+      "|3:12:30 AM EST|Flow|–|Pressure|–|Leak|–|Flow limitation|–|",
     );
+  });
+
+  it("shows the name, start, and end of a gap or disconnection at or near the time", () => {
+    const gap = "|No recording|3:14:00 AM – 3:14:30 AM EST|";
+
+    expect(text(data, "03:14:15")).toContain(gap);
+    // The nearest sample to the pointer can be just before the gap.
+    expect(text(data, "03:13:59")).toContain(gap);
+    expect(text(data, "03:13:55")).not.toContain("No recording");
+    expect(text(data, "03:16:05")).toContain("|Hose disconnected|3:16:00 AM – 3:16:10 AM EST|");
   });
 
   it("shows an event before the lanes, with its duration in seconds", () => {
@@ -138,6 +153,6 @@ describe("createWaveformTooltip", () => {
   });
 
   it("returns an empty string when ECharts passes an empty list of points", () => {
-    expect(createWaveformTooltip(data, range, ZONE)([])).toBe("");
+    expect(createWaveformTooltip(data, range, ZONE, stretches)([])).toBe("");
   });
 });

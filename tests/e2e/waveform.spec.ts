@@ -46,7 +46,7 @@ test("a noon-to-noon link opens at the stretch from the night's first recording 
   );
 });
 
-test("the viewer lists the time without a recording for a stretch across two recordings", async ({
+test("the viewer marks the time without a recording for a stretch across two recordings", async ({
   page,
 }) => {
   // Finds two consecutive recordings of one night that are more than two minutes apart.
@@ -67,7 +67,7 @@ test("the viewer lists the time without a recording for a stretch across two rec
 
   await page.goto(link(night, before.subtract({ minutes: 5 }), after.add({ minutes: 5 })));
 
-  await expect(page.getByText(/^No recording \d/v)).toBeVisible();
+  await expect(page.getByText("No recording", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("img", { name: /^Flow, pressure, leak, and flow limitation, /v }),
   ).toBeVisible();
@@ -239,7 +239,7 @@ test("a night that airway hasn't imported shows the not-found panel", async ({ p
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
 });
 
-test("the viewer lists a disconnection and the excluded event", async ({ page }) => {
+test("the viewer marks a disconnection and the excluded event", async ({ page }) => {
   const [excluded] = await withClient(
     process.env[DATABASE_URL_VARIABLE] ?? "",
     async (client) =>

@@ -4,10 +4,11 @@ import { useChartTheme } from "../charts/theme.ts";
 import { useChartHeight } from "../charts/useChartHeight.ts";
 import { formatTimeRange } from "../lib/format.ts";
 import { useHomeZone } from "../lib/homeZone.tsx";
-import type { TimeRange } from "./extent.ts";
+import { gapsIn, type TimeRange } from "./extent.ts";
 import type { WaveformData } from "./model.ts";
 import { instantAt } from "./moveWindow.ts";
 import { toDragSelection, getRangeBox } from "./selection.ts";
+import { Shade } from "./Shade.tsx";
 import { useWindowGestures } from "./useWindowGestures.ts";
 import {
   buildLanesOption,
@@ -22,6 +23,7 @@ import {
  * - `data`: a window's signals
  * - `range`: the stretch of time that the chart's time axis covers
  * - `extent`: the night's extent, which limits how far a zoom or a pan moves the window
+ * - `segments`: the time ranges of the night's recordings
  * - `disconnections`: the time ranges in which the hose was disconnected
  * - `selection`: the selected time range, or null
  * - `onMove`: the function that receives the next stretch for each zoom or pan event
@@ -32,6 +34,7 @@ type WaveformChartProps = {
   data: WaveformData;
   range: TimeRange;
   extent: TimeRange;
+  segments: readonly TimeRange[];
   disconnections: readonly TimeRange[];
   selection: TimeRange | null;
   onMove: (range: TimeRange) => void;
@@ -58,13 +61,14 @@ const DRAG_THRESHOLD_PX = 3;
  * pointer. For each event of the drag, the chart calls `onSelect` with the result of
  * `toDragSelection`. When the mouse moves less than 3 pixels during a press, the press is a click,
  * and the chart calls `onSelect` with null. The chart draws `selection` as a box
- * over the band and the lanes, and it draws diagonal lines behind the
- * lanes for each disconnection.
+ * over the band and the lanes. Behind the lanes, it shades each part of the night without a
+ * recording and draws diagonal lines for each disconnection.
  */
 export function WaveformChart({
   data,
   range,
   extent,
+  segments,
   disconnections,
   selection,
   onMove,
@@ -83,7 +87,11 @@ export function WaveformChart({
   // object, so each `useMemo` returns the same object until its inputs change.
   const lanes = useMemo(() => buildLanesOption(theme.text, rowHeight), [theme.text, rowHeight]);
   const signals = useMemo(() => buildSignalsOption(data, theme), [data, theme]);
-  const time = useMemo(() => buildTimeOption(data, range, zone), [data, range, zone]);
+  const gaps = useMemo(() => gapsIn(extent, segments), [extent, segments]);
+  const time = useMemo(
+    () => buildTimeOption(data, range, zone, { gaps, disconnections }),
+    [data, range, zone, gaps, disconnections],
+  );
 
   // Returns the instant under the pointer. For a pointer to the left or right of the chart, returns
   // the instant at the chart's nearer edge.
@@ -134,6 +142,18 @@ export function WaveformChart({
         merge={[signals, time]}
         option={lanes}
       />
+      {/* The selection box is in front of the gap shading, so a selection inside a gap stays visible.
+          The diagonal lines for disconnections are in front of the selection box. */}
+      {gaps.map((gap) => (
+        <Shade
+          className="border-dashed border-muted-foreground/50 bg-muted"
+          key={gap.from.toString()}
+          range={range}
+          stretch={gap}
+        >
+          <span className="hidden @min-[6rem]:block">No recording</span>
+        </Shade>
+      ))}
       {box !== null && (
         // The box behind the selected time range. The chart's canvas is transparent, so the chart
         // draws the traces over the box.
@@ -145,24 +165,16 @@ export function WaveformChart({
           }}
         />
       )}
-      {disconnections.map((disconnection) => {
-        const shade = getRangeBox(disconnection, range);
-
-        // Diagonal lines behind the lanes, in front of the selection's box. The borders are always
-        // visible, so a short disconnection shows as two pixels when the viewer shows the whole
-        // night.
-        return shade === null ? null : (
-          <div
-            className="absolute inset-y-0 -z-10 box-border border-x border-marker-line bg-[repeating-linear-gradient(135deg,var(--border)_0_2px,transparent_2px_8px)]"
-            key={disconnection.from.toString()}
-            style={{
-              // The box is at least 2 pixels wide, and it stays inside the chart.
-              left: `min(${(shade.left * 100).toString()}%, 100% - 2px)`,
-              width: `${(shade.width * 100).toString()}%`,
-            }}
-          />
-        );
-      })}
+      {disconnections.map((disconnection) => (
+        <Shade
+          className="border-marker-line bg-[repeating-linear-gradient(135deg,var(--border)_0_2px,transparent_2px_8px)]"
+          key={disconnection.from.toString()}
+          range={range}
+          stretch={disconnection}
+        >
+          <span className="hidden bg-background px-1 @min-[9rem]:block">Hose disconnected</span>
+        </Shade>
+      ))}
     </div>
   );
 }

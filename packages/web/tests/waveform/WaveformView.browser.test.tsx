@@ -89,18 +89,32 @@ it("copies the address of the night and the stretch", async () => {
   ]);
 });
 
-it("lists the part of the stretch that no recording covers", async () => {
-  const screen = await renderView({ range: stretch("03:40:00", "04:10:00") });
+it("labels the part of the stretch that no recording covers", async () => {
+  const range = stretch("03:40:00", "04:10:00");
+  const screen = await renderView({
+    range,
+    signals: { data: windowData(range), error: null, isFetching: false },
+  });
 
-  await expect.element(screen.getByText("No recording 3:50:00 AM – 3:58:00 AM EST")).toBeVisible();
+  await expect.element(screen.getByText("No recording", { exact: true })).toBeVisible();
 });
 
-it("lists the disconnections that overlap the stretch", async () => {
-  const screen = await renderView({ overview: DISCONNECTED });
+it("labels a disconnection that's wide enough for its label", async () => {
+  const screen = await renderView({
+    overview: DISCONNECTED,
+    range: stretch("03:13:00", "03:14:00"),
+  });
 
-  await expect
-    .element(screen.getByText("Hose disconnected 3:13:00 AM – 3:13:40 AM EST"))
-    .toBeVisible();
+  await expect.element(screen.getByText("Hose disconnected", { exact: true })).toBeVisible();
+});
+
+it("hides a disconnection's label when the disconnection is too narrow for it", async () => {
+  const screen = await renderView({
+    overview: DISCONNECTED,
+    range: stretch("03:00:00", "03:30:00"),
+  });
+
+  await expect.element(screen.getByText("Hose disconnected", { exact: true })).not.toBeVisible();
 });
 
 it("draws the window's lanes for the stretch", async () => {

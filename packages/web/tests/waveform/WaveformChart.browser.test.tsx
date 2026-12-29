@@ -7,7 +7,7 @@ import type { TimeRange } from "../../src/waveform/extent.ts";
 import type { WaveformData } from "../../src/waveform/model.ts";
 import { WaveformChart } from "../../src/waveform/WaveformChart.tsx";
 import "../../src/styles/base.css";
-import { at, DISCONNECTED, stretch, windowData } from "../support/waveform.ts";
+import { at, DISCONNECTED, OVERVIEW, stretch, windowData } from "../support/waveform.ts";
 
 type Axis = { min: number; max: number; name?: string; axisLabel: { show: boolean } };
 type Drawn = { grid: unknown[]; xAxis: Axis[]; yAxis: Axis[]; series: { data: unknown[] }[] };
@@ -42,6 +42,7 @@ async function renderChart(): Promise<Rendered> {
         onMove={onMove}
         onSelect={onSelect}
         range={range}
+        segments={OVERVIEW.segments}
         selection={null}
       />
     </HomeZoneProvider>
@@ -205,7 +206,7 @@ it("shows the hovered time, the event at that time, and every lane's value in th
   await expect.poll(() => container.textContent).toContain("Obstructive apnea");
   expect(container.textContent).toMatch(/^3:13:1\d AM EST/v);
   expect(container.textContent).toMatch(
-    /Obstructive apnea14 sFlow.+ L\/minPressure.+ cmH2OLeak\d+ L\/minFlow limitation0\.00$/v,
+    /Obstructive apnea14 sHose disconnected.+Flow.+ L\/minPressure.+ cmH2OLeak\d+ L\/minFlow limitation0\.00$/v,
   );
 });
 

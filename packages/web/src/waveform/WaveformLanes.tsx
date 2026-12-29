@@ -22,6 +22,7 @@ type WindowSignals = { data: WaveformData | undefined; error: unknown; isFetchin
  * - `range`: the stretch that the lanes show
  * - `extent`: the night's extent
  * - `signals`: the stretch's signals, or the state of the night's load
+ * - `segments`: the time ranges of the night's recordings
  * - `disconnections`: the time ranges in which the hose was disconnected
  * - `selection`: the selected time range, or null
  * - `onRetry`: the function that Retry calls
@@ -33,6 +34,7 @@ export type WaveformLanesProps = {
   range: TimeRange;
   extent: TimeRange;
   signals: WindowSignals;
+  segments: readonly TimeRange[];
   disconnections: readonly TimeRange[];
   selection: TimeRange | null;
   onRetry: () => void;
@@ -53,6 +55,7 @@ export function WaveformLanes({
   range,
   extent,
   signals: { data, error, isFetching },
+  segments,
   disconnections,
   selection,
   onRetry,
@@ -70,6 +73,7 @@ export function WaveformLanes({
         onMove={onMove}
         onSelect={onSelect}
         range={range}
+        segments={segments}
         selection={selection}
       />
     );
