@@ -96,9 +96,13 @@ The viewer draws one lane per signal over a shared time axis. A lane's y axis ha
 
 A value outside the range widens the axis on that value's side by whole steps. The flow lane widens both sides by the same amount, so zero stays in the middle.
 
-## Disconnections
+## Recording gaps and disconnections
 
-The viewer draws diagonal lines behind the signals wherever the hose was [disconnected](scoring.md#the-adjusted-ahi), and it lists those times under the lanes. The signals stay visible, so a reader can check the leak and pressure values that airway used to detect the disconnection.
+The viewer shades the lanes over each part of the night that's missing a recording. The machine can still score an event in that part, and the shading shows the reader why the event has no signal around it.
+
+The viewer draws diagonal lines behind the signals wherever the hose was [disconnected](scoring.md#the-adjusted-ahi). The signals stay visible, so a reader can check the leak and pressure values that airway used to detect the disconnection.
+
+The viewer labels a shaded or lined area when the label fits, and the tooltip shows the area's start and end times.
 
 In the event band, an event that the adjusted AHI excludes is an outline, and every other event is a filled rectangle. When an excluded event is too narrow for an outline, as it is on a whole night, it's a tick half as tall as the others. The tooltip and the "Events in view" table add "hose disconnected" to an excluded event.
 

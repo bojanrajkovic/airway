@@ -1,7 +1,7 @@
 import type { WaveformEvent } from "@airway/contract/api/waveform";
 import { EVENT_COLORS } from "../charts/theme.ts";
 import { getHoveredX, renderTooltipHtml, type Row } from "../charts/tooltip.ts";
-import { formatNumber, formatSeconds } from "../lib/format.ts";
+import { formatNumber, formatSeconds, formatTimeRange } from "../lib/format.ts";
 import { formatValueLabel } from "../lib/valueLabels.ts";
 import { getEventEnd, listEventNotes } from "./events.ts";
 import type { TimeRange } from "./extent.ts";
@@ -94,18 +94,41 @@ function buildLaneRow({ name, decimals }: Lane, unit: string, value: [number, nu
   return { label: name, value: [numbers, unit].filter(Boolean).join(" "), marker: null };
 }
 
+/** A night's recording gaps and disconnections, which the chart shades. */
+export type ShadedStretches = Record<"gaps" | "disconnections", readonly TimeRange[]>;
+
+/**
+ * Returns one row, with start and end times, for each stretch within `near` milliseconds of `ms`.
+ * Over a lane, the hovered time is the time of the nearest sample. A gap has no samples, so that
+ * time can be outside the gap under the pointer.
+ */
+function buildStretchRows(
+  label: string,
+  stretches: readonly TimeRange[],
+  { ms, near }: { ms: number; near: number },
+  zone: string,
+): Row[] {
+  return stretches
+    .filter(
+      ({ from, to }) => ms >= from.epochMilliseconds - near && ms <= to.epochMilliseconds + near,
+    )
+    .map(({ from, to }) => ({ label, value: formatTimeRange(from, to, zone), marker: null }));
+}
+
 /**
  * Returns the formatter for the waveform chart's tooltip. The tooltip shows:
  *
  * - the hovered time in `zone` with seconds, and with hundredths of a second when flow has a piece
  *   of raw samples
  * - a row for each event that `eventsAt` returns for that time
+ * - a row for each gap and disconnection at or near that time, with its start and end
  * - a row for each lane, with the signal's value at that time
  */
 export function createWaveformTooltip(
   { signals, events }: WaveformData,
   range: TimeRange,
   zone: string,
+  { gaps, disconnections }: ShadedStretches,
 ): (params: unknown) => string {
   const near = (range.to.epochMilliseconds - range.from.epochMilliseconds) * NEAR_SHARE;
   const hundredths = signals[WaveformSignal.Flow].pieces.some(({ kind }) => kind === "samples");
@@ -121,6 +144,8 @@ export function createWaveformTooltip(
       formatSeconds(Temporal.Instant.fromEpochMilliseconds(Math.round(ms)), zone, hundredths),
       [
         ...eventsAt(events, ms, near).map(buildEventRow),
+        ...buildStretchRows("No recording", gaps, { ms, near }, zone),
+        ...buildStretchRows("Hose disconnected", disconnections, { ms, near }, zone),
         ...LANES.map((lane) => {
           const { unit, pieces } = signals[lane.signal];
 

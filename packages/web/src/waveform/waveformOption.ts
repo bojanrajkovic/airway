@@ -7,7 +7,7 @@ import type { TimeRange } from "./extent.ts";
 import { formatLaneLabel, getLaneRange, LANES } from "./lanes.ts";
 import type { WaveformData } from "./model.ts";
 import { toLanePoints } from "./points.ts";
-import { createWaveformTooltip } from "./tooltip.ts";
+import { createWaveformTooltip, type ShadedStretches } from "./tooltip.ts";
 
 const MAX_TICKS = 6;
 // Every size is in pixels. The event band is at the chart's top. A lane's label is above its plot,
@@ -256,11 +256,16 @@ export function buildSignalsOption(data: WaveformData, theme: BandTheme): ChartO
  *
  * The chart merges this part into the option from `buildLanesOption` each time the stretch changes.
  */
-export function buildTimeOption(data: WaveformData, range: TimeRange, zone: string): ChartOption {
+export function buildTimeOption(
+  data: WaveformData,
+  range: TimeRange,
+  zone: string,
+  stretches: ShadedStretches,
+): ChartOption {
   const time = buildInstantOption(range, zone, MAX_TICKS);
 
   return {
-    tooltip: { formatter: createWaveformTooltip(data, range, zone) },
+    tooltip: { formatter: createWaveformTooltip(data, range, zone, stretches) },
     xAxis: Array.from({ length: BAND + 1 }, () => time),
   };
 }

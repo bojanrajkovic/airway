@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { HomeZoneProvider } from "../../src/lib/homeZone.tsx";
 import { WaveformChart } from "../../src/waveform/WaveformChart.tsx";
-import { DISCONNECTED, stretch, windowData } from "../../tests/support/waveform.ts";
+import { DISCONNECTED, OVERVIEW, stretch, windowData } from "../../tests/support/waveform.ts";
 
 const FIVE_MINUTES = stretch("03:12:00", "03:17:00");
 const ACROSS_GAP = stretch("03:40:00", "04:10:00");
@@ -20,6 +20,7 @@ const meta = {
     data: windowData(FIVE_MINUTES),
     range: FIVE_MINUTES,
     extent: WHOLE_NIGHT,
+    segments: OVERVIEW.segments,
     disconnections: [],
     selection: null,
     onMove: () => undefined,
@@ -34,7 +35,7 @@ type Story = StoryObj<typeof meta>;
 /** Shows five minutes with an apnea and a hypopnea. Flow and pressure have a range per bucket. */
 export const Window: Story = {};
 
-/** Shows a stretch across the gap between two recordings, where every line breaks. */
+/** Shows a stretch across the gap between two recordings, where every line breaks and the chart shades the lanes. */
 export const AcrossGap: Story = { args: { data: windowData(ACROSS_GAP), range: ACROSS_GAP } };
 
 /** Shows diagonal lines behind the lanes during the disconnection, and an outline for the excluded apnea. */
