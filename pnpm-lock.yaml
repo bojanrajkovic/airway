@@ -169,8 +169,8 @@ catalogs:
       specifier: 2.1.0
       version: 2.1.0
     hono:
-      specifier: 5.0.5
-      version: 5.0.5
+      specifier: 5.0.6
+      version: 5.0.6
     jose:
       specifier: 6.3.1
       version: 6.3.1
@@ -459,10 +459,10 @@ importers:
         version: link:../edf
       '@hono/node-server':
         specifier: 'catalog:'
-        version: 2.2.0(hono@5.0.5)
+        version: 2.2.0(hono@5.0.6)
       '@hono/trpc-server':
         specifier: 'catalog:'
-        version: 0.4.3(@trpc/server@11.37.2(typescript@7.1.2))(hono@5.0.5)
+        version: 0.4.3(@trpc/server@11.37.2(typescript@7.1.2))(hono@5.0.6)
       '@modelcontextprotocol/server':
         specifier: 'catalog:'
         version: 2.6.0
@@ -507,7 +507,7 @@ importers:
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
       hono:
         specifier: 'catalog:'
-        version: 5.0.5
+        version: 5.0.6
       jose:
         specifier: 'catalog:'
         version: 6.3.1
@@ -3944,8 +3944,8 @@ packages:
   help-me@5.0.0:
     resolution: {integrity: sha512-7xgomUX6ADmcYzFik0HzAxh/73YlKR9bmFzf51CZwR+b6YtzU2m0u49hQCqV6SvlqIqsaxovfwdvbnsw3b/zpg==}
 
-  hono@5.0.5:
-    resolution: {integrity: sha512-mvf36xYOsOlniL5LK7y1wyFKoF3YjoMDn82/IXNgTsYy9XXkpgr3/sfasrgo+ezNMwFjdS9uTOIjiHvtSztumw==}
+  hono@5.0.6:
+    resolution: {integrity: sha512-1mYlei4WmYX7vg/+hN1Ok4MLmC2U6quQBOG4xBfwVIuAzmfWMckdF8N7oNqRNZrsGLF7iuhMvvxt660gf/C5SQ==}
     engines: {node: '>=22.12.0'}
 
   html-url-attributes@3.0.1:
@@ -6086,14 +6086,14 @@ snapshots:
       protobufjs: 7.6.6
       yargs: 17.7.3
 
-  '@hono/node-server@2.2.0(hono@5.0.5)':
+  '@hono/node-server@2.2.0(hono@5.0.6)':
     dependencies:
-      hono: 5.0.5
+      hono: 5.0.6
 
-  '@hono/trpc-server@0.4.3(@trpc/server@11.37.2(typescript@7.1.2))(hono@5.0.5)':
+  '@hono/trpc-server@0.4.3(@trpc/server@11.37.2(typescript@7.1.2))(hono@5.0.6)':
     dependencies:
       '@trpc/server': 11.37.2(typescript@7.1.2)
-      hono: 5.0.5
+      hono: 5.0.6
 
   '@isaacs/nonrecursive-glob-match@1.1.13': {}
 
@@ -7970,7 +7970,7 @@ snapshots:
 
   help-me@5.0.0: {}
 
-  hono@5.0.5: {}
+  hono@5.0.6: {}
 
   html-url-attributes@3.0.1: {}
 
