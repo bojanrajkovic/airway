@@ -268,8 +268,8 @@ catalogs:
       specifier: 1.0.9
       version: 1.0.9
     testcontainers:
-      specifier: 12.2.3
-      version: 12.2.3
+      specifier: 12.2.4
+      version: 12.2.4
     tw-animate-css:
       specifier: 1.5.0
       version: 1.5.0
@@ -351,7 +351,7 @@ importers:
         version: 1.66.1
       testcontainers:
         specifier: 'catalog:'
-        version: 12.2.3(bare-buffer@3.7.4)
+        version: 12.2.4(bare-buffer@3.7.4)
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -5084,8 +5084,8 @@ packages:
   temporal-utils@1.0.5:
     resolution: {integrity: sha512-8gRTzLbYDO3e4riWZ+wbKQ70Q8A5j8EI7fpSPgni151f/dDg26mPwfin1d/xk0TssDGuPE3hNfUwWsZf9DZi3A==}
 
-  testcontainers@12.2.3:
-    resolution: {integrity: sha512-Ajh9tYyO7NAV8b56YawJp5O8xW9YQ34oPyhe1z5IkR4XbWalwDB6MzjGyDNsGnk2cywDOp4VTES0WLjCZ1RA9w==}
+  testcontainers@12.2.4:
+    resolution: {integrity: sha512-rBurXxYGoE/WGaUKy1oPG3g2pmbQ2ompWxmJN/gOJV1enXi8m24mFoI1N+1PEqqYPx2vZgiCcteaiM7oxTvvKQ==}
     engines: {node: '>= 22.22'}
 
   text-decoder@1.2.7:
@@ -9361,7 +9361,7 @@ snapshots:
 
   temporal-utils@1.0.5: {}
 
-  testcontainers@12.2.3(bare-buffer@3.7.4):
+  testcontainers@12.2.4(bare-buffer@3.7.4):
     dependencies:
       '@balena/dockerignore': 1.0.2
       '@types/dockerode': 4.0.2
