@@ -392,9 +392,7 @@ it("filters the list by the picked categories and leaves the open note on screen
     .poll(() => router.state.location.search)
     .toEqual({ category: [NoteCategory.Illness, NoteCategory.Medication] });
   expect(router.state.location.pathname).toBe("/notes/6");
-  // Role queries can't find the rest of the page while the options are open, so Escape closes them
-  // first.
-  await userEvent.keyboard("{Escape}");
+  // The options close after a typed pick. Role queries can't find the rows until then.
   await expect.poll(() => rows.elements()).toHaveLength(2);
   await expect
     .element(screen.getByRole("link", { name: "Nov 12, 2026", exact: false }))
