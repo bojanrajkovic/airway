@@ -59,12 +59,11 @@ export function NotesView({
     categories.length === 0 ? notes : notes.filter((note) => categories.includes(note.category));
   const list =
     shown.length > 0 ? (
-      <ul className="mt-1 border-t">
+      <ul className="mt-2 flex flex-col gap-1">
         {shown.map((note) => (
           <li key={note.id}>
-            {/* At 1024 px and up, the open note's background extends past the text on both sides. */}
             <Link
-              className="flex flex-col gap-1 border-b py-2 hover:bg-muted/50 aria-[current=page]:bg-muted lg:-mx-2 lg:px-2"
+              className="flex flex-col gap-1 rounded-lg px-3 py-2.5 hover:bg-muted/50 aria-[current=page]:bg-muted"
               to="/notes/$id"
               params={{ id: String(note.id) }}
               search
@@ -86,7 +85,7 @@ export function NotesView({
         ))}
       </ul>
     ) : notes.length === 0 ? null : (
-      <p className="mt-1 border-t py-3 text-muted-foreground">No notes match this filter.</p>
+      <p className="mt-2 px-3 py-2.5 text-muted-foreground">No notes match this filter.</p>
     );
 
   return (
@@ -106,12 +105,10 @@ export function NotesView({
           </Link>
         </div>
         {list === null ? (
-          <div className="border-t">
-            <EmptyState title="No notes yet">
-              Notes record what happened on a night, such as a new mask or a cold. Add one here or
-              from the waveform viewer.
-            </EmptyState>
-          </div>
+          <EmptyState title="No notes yet">
+            Notes record what happened on a night, such as a new mask or a cold. Add one here or
+            from the waveform viewer.
+          </EmptyState>
         ) : (
           <>
             <CategoryFilter categories={categories} onChange={onCategoriesChange} />
@@ -119,7 +116,7 @@ export function NotesView({
           </>
         )}
       </div>
-      <div className="min-w-0 lg:flex-1 lg:self-stretch lg:border-l lg:pl-6">
+      <div className="min-w-0 lg:flex-1 lg:pl-2">
         {detail ??
           (shown.length > 0 ? (
             <p className="hidden text-muted-foreground lg:block">

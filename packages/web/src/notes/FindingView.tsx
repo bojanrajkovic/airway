@@ -26,7 +26,7 @@ export type FindingViewProps = Omit<NoteViewProps, "actions" | "children"> & {
  *
  * - "Open in explorer" links to `/s/$code`, the short link of the finding's query.
  * - "Copy link" copies this page's address, and the message from `useCopyLink` shows beside it.
- * - `SnapshotResults` renders `snapshot` under the row of buttons, with the "Outdated." banner
+ * - `SnapshotResults` renders `snapshot` under the note's card, with the "Outdated." banner
  *   when `outdated` is true, and its charts mark `markers`. When `markersError` isn't null, a line
  *   under the snapshot shows it.
  *
@@ -67,8 +67,7 @@ export function FindingView({
         </>
       }
     >
-      {/* The rule separates the row of buttons from the snapshot. */}
-      <div className="mt-3 border-t pt-2">
+      <div>
         <SnapshotResults markers={markers} outdated={outdated} snapshot={snapshot} />
         {markersError === null ? null : (
           <p className="mt-2">
