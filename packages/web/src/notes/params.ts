@@ -1,4 +1,5 @@
 import { NoteId } from "@airway/contract/notes/inputs";
+import { isOneOf, valuesOf } from "@airway/contract/enum";
 import { NoteCategory } from "@airway/contract/notes/values";
 import { z } from "zod";
 
@@ -18,11 +19,24 @@ export function parseNoteId(param: string): z.ZodSafeParseResult<number> {
 }
 
 /**
- * Parses the notes routes' search params. `category` filters the list. The parser drops an
- * unknown `category`, so an old or mistyped link opens the page with every note listed.
+ * Parses the notes routes' search params. `category` contains the categories that filter the list. It
+ * can also be one category as text, as in `?category=illness`. The parser drops an unknown or
+ * repeated category, and `category` is undefined when none are left, so a mistyped link opens the
+ * page with every note listed.
  */
 export const NotesSearch = z.object({
-  category: z.enum(NoteCategory).optional().catch(undefined),
+  category: z
+    .union([z.string().transform((one): unknown[] => [one]), z.array(z.unknown())])
+    .transform((all) => {
+      const known = [...new Set(all)].filter(
+        (one): one is NoteCategory =>
+          typeof one === "string" && isOneOf(valuesOf(NoteCategory), one),
+      );
+
+      return known.length === 0 ? undefined : known;
+    })
+    .optional()
+    .catch(undefined),
 });
 
 /**

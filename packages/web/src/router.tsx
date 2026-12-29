@@ -276,9 +276,8 @@ const notesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "notes",
   validateSearch: NotesSearch,
-  loaderDeps: ({ search }) => ({ category: search.category }),
-  loader: async ({ context: { api }, deps }): Promise<void> => {
-    await api.queryClient.query(createNotesQueries(api.trpc).list(deps.category));
+  loader: async ({ context: { api } }): Promise<void> => {
+    await api.queryClient.query(createNotesQueries(api.trpc).list());
   },
 }).lazy(async () => (await import("./routes/notes.lazy.tsx")).NotesRoute);
 

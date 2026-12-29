@@ -114,7 +114,7 @@ shadcn's components live in `src/components/ui/` and are built on the [Base UI](
 - For a link that looks like a button, such as Edit on a note, set `className={cn(buttonVariants({ variant }))}` on the link. `buttonVariants` returns both `border-transparent` and the outline variant's border color, and `cn` removes `border-transparent`. Without `cn`, the link's border is transparent. Don't pass a link to `Button`'s `render` prop, because Base UI sets `role="button"` on the link.
 - For a link in a row of tabs, use the `TAB_LINK` classes from `src/components/tabLink.ts`.
 - For a button that deletes or removes something, use `variant="outline"` with the `text-destructive` class. The `destructive` variant's red text on its red tint fails axe's contrast check.
-- For a removable tag, such as a filter in the explorer, use `Chip` from `src/components/`.
+- For a removable tag, such as a filter in the explorer, use `Chip` from `src/components/`. To pick several values from a fixed list, such as the note categories, use `Combobox` with `ComboboxChips`.
 - For text that only screen readers should read, such as a chart's description, use Tailwind's `sr-only` class.
 - To pick one day, use `DatePicker` from `src/components/`, whose `value` and `onChange` use `Temporal.PlainDate`. The calendar itself takes JavaScript `Date` values, so convert to and from Temporal with the functions in `src/lib/dates.ts`.
 
@@ -137,6 +137,7 @@ A newer copy of a component replaces our changes to it, so make them again:
 - `sonner.tsx` passes `theme="system"` and doesn't import `next-themes`, because airway follows the device's color scheme.
 - `calendar.tsx` reads each modifier with bracket access, and its `locale` prop accepts `undefined`, so that it passes the typecheck.
 - `calendar.tsx` labels each day's button with the full date, such as `Tue, Nov 24, 2026`. react-day-picker's own label writes the day as `24th`. axe compares whole words, so it reports that the label doesn't contain the button's text, `24`.
+- `combobox.tsx` labels each tag's remove button, such as `Remove illness`. shadcn's button has only an icon, and axe reports that it has no name.
 - `number-field.tsx` imports `cn` and `Label` from our paths, not from coss's.
 
 ## Component gallery

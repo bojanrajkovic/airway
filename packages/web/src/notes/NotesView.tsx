@@ -1,17 +1,15 @@
 import type { Note } from "@airway/contract/api/procedures";
 import { formatAuthorLabel } from "@airway/contract/author";
-import { isOneOf, valuesOf } from "@airway/contract/enum";
-import { NoteCategory } from "@airway/contract/notes/values";
+import type { NoteCategory } from "@airway/contract/notes/values";
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { CategoryFilter } from "./CategoryFilter.tsx";
 import { formatNoteDate } from "./formatNoteDate.ts";
 import { NoteBody } from "./NoteBody.tsx";
 
-const ALL = "all";
 const TITLE = "text-xl font-semibold tracking-tight";
 
 /** Resolves to the note fields that a row in the notes list shows. */
@@ -31,35 +29,38 @@ type ListedNote = Pick<
 /**
  * Resolves to the notes page's data.
  *
- * - `notes` is the result of `notes.list` for `category`, newest first.
- * - `category` is the category that filters the list, or undefined for every note.
- * - `onCategoryChange` runs when the reader picks another category.
+ * - `notes` contains every note, newest first.
+ * - `categories` contains the categories that filter the list. When it's empty, the list shows every
+ *   note.
+ * - `onCategoriesChange` runs when the reader adds or removes a category.
  * - `detail` is the open child page, or null on `/notes` itself.
  */
 type NotesViewProps = {
   notes: ListedNote[];
-  category: NoteCategory | undefined;
-  onCategoryChange: (category: NoteCategory | undefined) => void;
+  categories: NoteCategory[];
+  onCategoriesChange: (categories: NoteCategory[]) => void;
   detail: React.JSX.Element | null;
 };
 
 /**
  * Renders the notes list beside `detail`. The list has an Add note link, the category filter, and
- * one row per note, which links to that note. With no notes and no filter, the list shows an empty
+ * one row per note, which links to that note. With no notes, the list shows an empty
  * state in place of the filter. At 1024 px and up, the list is a column on the left, and the right
  * side shows `detail`. When `detail` is null, the right side shows a hint if the list has a row.
  * Below 1024 px, the list hides while a child page is open.
  */
 export function NotesView({
   notes,
-  category,
-  onCategoryChange,
+  categories,
+  onCategoriesChange,
   detail,
 }: NotesViewProps): React.JSX.Element {
+  const shown =
+    categories.length === 0 ? notes : notes.filter((note) => categories.includes(note.category));
   const list =
-    notes.length > 0 ? (
+    shown.length > 0 ? (
       <ul className="mt-1 border-t">
-        {notes.map((note) => (
+        {shown.map((note) => (
           <li key={note.id}>
             {/* At 1024 px and up, the open note's background extends past the text on both sides. */}
             <Link
@@ -84,8 +85,8 @@ export function NotesView({
           </li>
         ))}
       </ul>
-    ) : category === undefined ? null : (
-      <p className="mt-1 border-t py-3 text-muted-foreground">No {category} notes.</p>
+    ) : notes.length === 0 ? null : (
+      <p className="mt-1 border-t py-3 text-muted-foreground">No notes in these categories.</p>
     );
 
   return (
@@ -113,34 +114,14 @@ export function NotesView({
           </div>
         ) : (
           <>
-            <ToggleGroup
-              aria-label="Category"
-              className="flex-wrap"
-              onValueChange={([picked]) => {
-                // A press on the pressed toggle empties the value. The filter always has one category
-                // picked, so the handler ignores an empty value.
-                if (picked !== undefined) {
-                  onCategoryChange(isOneOf(valuesOf(NoteCategory), picked) ? picked : undefined);
-                }
-              }}
-              size="sm"
-              value={[category ?? ALL]}
-              variant="outline"
-            >
-              <ToggleGroupItem value={ALL}>All</ToggleGroupItem>
-              {valuesOf(NoteCategory).map((one) => (
-                <ToggleGroupItem key={one} value={one}>
-                  {one}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+            <CategoryFilter categories={categories} onChange={onCategoriesChange} />
             {list}
           </>
         )}
       </div>
       <div className="min-w-0 lg:flex-1 lg:self-stretch lg:border-l lg:pl-6">
         {detail ??
-          (notes.length > 0 ? (
+          (shown.length > 0 ? (
             <p className="hidden text-muted-foreground lg:block">
               Choose a note from the list, or add one.
             </p>

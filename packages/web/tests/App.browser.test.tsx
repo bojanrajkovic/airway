@@ -370,18 +370,31 @@ it("shows the not-found panel for an unknown path", async () => {
   await expect.element(screen.getByRole("link", { name: "Go to Trends" })).toBeVisible();
 });
 
-it("sets ?category= when the reader picks a category, and keeps the open note", async () => {
+it("filters the notes by the picked categories, and keeps the open note", async () => {
   // At 1024 px and up, the list shows beside the open note.
   await page.viewport(1280, 800);
   const api = apiWith(STATUS);
   preloadNotes(api);
-  preloadNotes(api, NoteCategory.Illness);
-  const { screen, router } = await renderAt("/notes/6", api);
+  api.queryClient.setQueryData(createNotesQueries(api.trpc).note(6).queryKey, ILLNESS_NOTE);
+  const { screen, router } = await renderAt("/notes/6?category=illness", api);
+  const rows = screen.getByRole("listitem");
 
-  await screen.getByRole("button", { name: "illness", exact: true }).click();
+  const filter = screen.getByRole("combobox", { name: "Categories" });
 
-  await expect.poll(() => router.state.location.search).toEqual({ category: NoteCategory.Illness });
+  // The notes page's code loads on the first visit, which can take longer than the default timeout.
+  await expect.element(filter, { timeout: 10_000 }).toBeVisible();
+  expect(rows.elements()).toHaveLength(1);
+
+  await filter.fill("med");
+  await screen.getByRole("option", { name: "medication" }).click();
+
+  await expect
+    .poll(() => router.state.location.search)
+    .toEqual({ category: [NoteCategory.Illness, NoteCategory.Medication] });
   expect(router.state.location.pathname).toBe("/notes/6");
+  // While the options are open, the rest of the page is hidden from role queries.
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => rows.elements()).toHaveLength(2);
   await expect
     .element(screen.getByRole("link", { name: "Nov 12, 2026", exact: false }))
     .toHaveAttribute("aria-current", "page");
