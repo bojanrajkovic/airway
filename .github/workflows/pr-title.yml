@@ -7,9 +7,11 @@ on:
 
 permissions: {}
 
+# Each run has its own group, so every run finishes. The comment in ci.yml explains how a
+# cancelled run can block a merge.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   pr-title:

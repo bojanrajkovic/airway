@@ -8,9 +8,12 @@ on:
 permissions:
   contents: read
 
+# Pushing a stack can start two runs for one commit. If GitHub cancels one, it can wait for that
+# run's Check job and block the merge, even after the other run passes. Each PR run has its own
+# group, so every PR run finishes. Runs on main share a group, so they run one at a time.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ci-${{ github.ref == 'refs/heads/main' && github.ref || github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   test:
