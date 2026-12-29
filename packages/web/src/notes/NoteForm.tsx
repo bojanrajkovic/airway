@@ -323,7 +323,7 @@ export function NoteForm(props: NoteFormProps): React.JSX.Element {
             <AlertDescription className="text-destructive!">{serverMessage}</AlertDescription>
           </Alert>
         )}
-        <div className="flex gap-2 border-t pt-4">
+        <div className="flex gap-2">
           {/* The button keeps keyboard focus while the note saves. */}
           <Button disabled={pending} focusableWhenDisabled type="submit">
             {pending ? <Spinner /> : null}

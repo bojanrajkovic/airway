@@ -29,7 +29,7 @@ export function NoteHistory({ versions, onClose }: NoteHistoryProps): React.JSX.
   const { note } = versions[0];
 
   return (
-    <article className="flex flex-col gap-2">
+    <article className="flex flex-col gap-4">
       <BackLink />
       {wide ? (
         <>
@@ -39,7 +39,7 @@ export function NoteHistory({ versions, onClose }: NoteHistoryProps): React.JSX.
       ) : (
         <VersionCarousel versions={oldestFirst} index={index} onChange={setIndex} />
       )}
-      <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+      <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" onClick={onClose}>
           Close history
         </Button>

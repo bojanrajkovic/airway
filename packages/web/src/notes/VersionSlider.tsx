@@ -32,7 +32,7 @@ export function VersionSlider({
   const inset = `${(50 / versions.length).toString()}%`;
 
   return (
-    <div className="flex flex-col gap-2 border-y py-3">
+    <div className="flex flex-col gap-2 pt-2">
       {/* The slider labels its thumb only through `aria-labelledby`, so the label's text is in this hidden element. */}
       <span className="sr-only" id={labelId}>
         Version

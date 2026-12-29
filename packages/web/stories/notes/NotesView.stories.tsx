@@ -3,7 +3,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
 import { AppShell } from "../../src/layout/AppShell.tsx";
 import { NotesView } from "../../src/notes/NotesView.tsx";
-import { NOTES } from "../../tests/support/notes.ts";
+import { NoteView } from "../../src/notes/NoteView.tsx";
+import { ILLNESS_NOTE, NOTES } from "../../tests/support/notes.ts";
 import { withRouter } from "../support/router.tsx";
 
 const meta = {
@@ -28,6 +29,24 @@ type Story = StoryObj<typeof meta>;
 export const List: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByPlaceholderText("All categories")).toBeVisible();
+  },
+};
+
+/** Shows an open note beside the list. On a phone, only the note shows. */
+export const OpenNote: Story = {
+  args: {
+    detail: (
+      <NoteView
+        actions={null}
+        busy={false}
+        note={ILLNESS_NOTE}
+        onDelete={fn()}
+        onOpenHistory={fn()}
+        onRestore={fn()}
+      >
+        {null}
+      </NoteView>
+    ),
   },
 };
 
