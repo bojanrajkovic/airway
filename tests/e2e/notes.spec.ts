@@ -106,14 +106,15 @@ test("a link with a night and a time range fills in the new note form", async ({
   // person typed.
   await page.goto(`/notes/new?night=${night.toString()}&${range}`);
   await page.getByRole("textbox", { name: "Body" }).fill("A second synthetic note.");
-  await page
-    .getByRole("group", { name: "Category" })
-    .getByRole("button", { name: "other" })
-    .click();
+  await page.getByRole("combobox", { name: "Categories" }).click();
+  await page.getByRole("option", { name: "other" }).click();
   await expect(page).toHaveURL(
     ({ searchParams }) =>
-      searchParams.get("category") === "other" && searchParams.get("night") === night.toString(),
+      searchParams.get("category") === '["other"]' &&
+      searchParams.get("night") === night.toString(),
   );
+  // Role queries can't find the form while the options are open, so Escape closes them first.
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("textbox", { name: "Body" })).toHaveValue("A second synthetic note.");
 
   await page.goto(noteUrl);
