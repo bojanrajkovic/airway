@@ -52,7 +52,8 @@ export function VersionCarousel({
       <div
         ref={track}
         // Each version is one slide as wide as the track, and a swipe stops at the next slide.
-        // The track clips anything outside a slide, so each card's outline is inside its edge.
+        // The track clips whatever extends past a slide, so `ring-inset` draws each card's outline
+        // inside the card.
         className="flex snap-x snap-mandatory [scrollbar-width:none] items-start overflow-x-auto scroll-smooth *:min-w-0 *:shrink-0 *:grow-0 *:basis-full *:snap-start *:snap-always *:ring-inset motion-reduce:scroll-auto"
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- lets the arrow keys scroll the slides
         tabIndex={0}
