@@ -10,7 +10,7 @@ const meta = {
   component: NotesView,
   decorators: [withRouter],
   parameters: { gutter: false },
-  args: { notes: NOTES, category: undefined, onCategoryChange: fn(), detail: null },
+  args: { notes: NOTES, categories: [], onCategoriesChange: fn(), detail: null },
   render: (args) => (
     <AppShell
       status={{ deviceModel: "AirSense 10", displayName: "Robin", timeZone: "America/New_York" }}
@@ -27,20 +27,24 @@ type Story = StoryObj<typeof meta>;
 /** Shows seven notes, one in each category, with no filter. */
 export const List: Story = {
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("button", { name: "All", pressed: true })).toBeVisible();
+    await expect(canvas.getByPlaceholderText("All categories")).toBeVisible();
   },
 };
 
 /** Shows the empty state before anyone adds a note. */
 export const Empty: Story = { args: { notes: [] } };
 
-/** Shows the list filtered to equipment notes. */
+/** Shows the list filtered to equipment and illness notes. */
 export const Filtered: Story = {
   args: {
-    notes: NOTES.filter((note) => note.category === NoteCategory.Equipment),
-    category: NoteCategory.Equipment,
+    categories: [NoteCategory.Equipment, NoteCategory.Illness],
   },
 };
 
 /** Shows a filter that matches no notes. */
-export const NoMatches: Story = { args: { notes: [], category: NoteCategory.Study } };
+export const NoMatches: Story = {
+  args: {
+    notes: NOTES.filter((note) => note.category !== NoteCategory.Study),
+    categories: [NoteCategory.Study],
+  },
+};

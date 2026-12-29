@@ -143,13 +143,7 @@ export const NOTES: Note[] = [
   }),
 ];
 
-/**
- * Stores the `notes.list` result for `category` in `api`'s cache. The result holds the notes in
- * `NOTES` with that category, or all of them when `category` is undefined.
- */
-export function preloadNotes(api: Api, category?: NoteCategory): void {
-  api.queryClient.setQueryData(
-    createNotesQueries(api.trpc).list(category).queryKey,
-    NOTES.filter((note) => category === undefined || note.category === category),
-  );
+/** Stores `NOTES` as the `notes.list` result in `api`'s cache. */
+export function preloadNotes(api: Api): void {
+  api.queryClient.setQueryData(createNotesQueries(api.trpc).list().queryKey, NOTES);
 }
