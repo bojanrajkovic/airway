@@ -93,7 +93,7 @@ catalog:
   "@use-gesture/react": 10.3.1
   "@babel/plugin-proposal-decorators": 8.1.7
   "@base-ui/react": 1.10.0
-  "@fontsource-variable/geist": 6.0.0
+  "@fontsource-variable/geist": 6.0.1
   class-variance-authority: 0.7.1
   cn: 0.5.2
   react-day-picker: 10.0.3
