@@ -135,11 +135,12 @@ export function createAxisTooltip(
 type CellPoint = Pick<Exclude<TooltipParams, unknown[]>, "seriesIndex" | "value">;
 
 /**
- * Returns the formatter for a heatmap cell's tooltip. A cell's value is `[x, night, count]`: the x
- * category, the night as an ISO date, and the count. The tooltip's title is the night, as
- * `formatAxisTitle` formats it on a `night` axis. Each date in the title has its year when the
- * `hour` axis's nights cover more than one calendar year. The tooltip's one row shows the x
- * category, formatted by `formatAxisTitle`, and the count, rounded to its series' unit. Like
+ * Returns the formatter for a heatmap cell's tooltip. A cell's value is `[x, start, value]`: the x
+ * category, the row's first night as an ISO date, and the number that the cell shows. The
+ * tooltip's title is the row's night, week, or month, as `formatAxisTitle` formats it on a `night`
+ * axis. Each date in the title has its year when the `hour` axis's rows cover more than one
+ * calendar year. The tooltip's one row shows the x category, formatted by `formatAxisTitle`, and
+ * the cell's number, rounded to its series' unit. Like
  * `createAxisTooltip`'s formatter, this formatter escapes every interpolated string and styles its
  * markup with classes.
  */
@@ -148,10 +149,11 @@ export function createCellTooltip(
   units: ColumnUnit[],
   zone: string,
 ): (params: CellPoint | CellPoint[]) => string {
-  const nights: TimeAxis = {
+  const rows: TimeAxis = {
     kind: "night",
-    step: SummaryStep.Night,
-    buckets: axis.kind === "hour" ? axis.nights : [],
+    ...(axis.kind === "hour"
+      ? { step: axis.step, buckets: axis.buckets }
+      : { step: SummaryStep.Night, buckets: [] }),
   };
 
   return (params) => {
@@ -163,18 +165,18 @@ export function createCellTooltip(
       return "";
     }
 
-    const [x, night, count] = value;
+    const [x, start, cell] = value;
 
     if (
       (typeof x !== "string" && typeof x !== "number") ||
-      typeof night !== "string" ||
-      typeof count !== "number"
+      typeof start !== "string" ||
+      typeof cell !== "number"
     ) {
       return "";
     }
 
-    return renderTooltipHtml(formatAxisTitle(nights, night, zone), [
-      { label: formatAxisTitle(axis, x, zone), value: formatMeasure(count, unit), marker: null },
+    return renderTooltipHtml(formatAxisTitle(rows, start, zone), [
+      { label: formatAxisTitle(axis, x, zone), value: formatMeasure(cell, unit), marker: null },
     ]);
   };
 }

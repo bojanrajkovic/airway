@@ -95,17 +95,11 @@ export const Heatmap: Story = {
     "aria-label":
       "Events per hour of night, one row per night, Nov 10 to Nov 23. The busiest hour is 03:00. Synthetic data.",
     height: 240,
-    x: { kind: "hour", hours: HOURS, nights: NIGHTS },
+    x: { kind: "hour", hours: HOURS, step: SummaryStep.Night, buckets: NIGHTS },
     option: {
       yAxis: { type: "category", data: NIGHTS.map(String), inverse: true },
-      // ECharts colors these five pieces with the five colors of the `all` heatmap ramp: 0, 1, 2,
-      // 3, and 4 or more events.
-      visualMap: {
-        type: "piecewise",
-        show: false,
-        dimension: 2,
-        pieces: [{ value: 0 }, { value: 1 }, { value: 2 }, { value: 3 }, { gte: 4 }],
-      },
+      // ECharts blends the five colors of the `all` heatmap ramp from 0 to 4 events.
+      visualMap: { type: "continuous", show: false, dimension: 2, min: 0, max: 4 },
     },
     series: [
       {

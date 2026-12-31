@@ -1,10 +1,15 @@
 import type { QueryResult } from "@airway/contract/api/query";
 import { EventType } from "@airway/contract/derived/values";
-import type { NightRange } from "@airway/contract/api/summary";
+import {
+  BUCKET_LABELS,
+  SummaryStep,
+  type RangeSummary,
+  type SummaryRange,
+} from "@airway/contract/api/summary";
 import type { HeatmapEvents } from "@airway/contract/query/heatmap";
 import { formatHourLabel } from "../charts/axes.ts";
 import type { HeatmapRamp } from "../charts/theme.ts";
-import { formatShortNightLabel } from "../lib/format.ts";
+import { formatDateLabel } from "../lib/format.ts";
 
 /** Lists the event-type picker's choices in the picker's order. */
 export const HEATMAP_CHOICES: HeatmapEvents[] = [
@@ -33,21 +38,25 @@ export const EVENT_RAMPS: Record<HeatmapEvents, HeatmapRamp> = {
   [EventType.UnclassifiedApnea]: "unclassified",
 };
 
-/** Counts of this many events or more share the ramp's top color. */
-export const TOP_BUCKET = 4;
+/** A cell with this many events or more has the ramp's darkest color. */
+export const TOP_COUNT = 4;
 
 // The builder returns at most 10,000 series rows to the web app, and a night has up to 24 rows.
 const MAX_NIGHTS = 365;
 
 /**
- * Returns the nights that the heatmap covers on a page that shows `range`. It returns `range`
- * itself, or the latest 365 nights of a longer range, so the builder's result always includes
- * every row of those nights.
+ * Returns the range that the heatmap covers on a page that shows `range`. At the night step, a
+ * longer range is cut to its latest 365 nights, so the builder's result always includes every row
+ * of those nights. A week or month step has few enough rows to cover the whole range.
  */
-export function getHeatmapRange(range: NightRange): NightRange {
+export function getHeatmapRange(range: SummaryRange): SummaryRange {
+  if (range.step !== SummaryStep.Night) {
+    return range;
+  }
+
   const from = range.to.subtract({ days: MAX_NIGHTS - 1 });
 
-  return Temporal.PlainDate.compare(from, range.from) > 0 ? { from, to: range.to } : range;
+  return Temporal.PlainDate.compare(from, range.from) > 0 ? { ...range, from } : range;
 }
 
 const HOURS_PER_DAY = 24;
@@ -59,39 +68,37 @@ const LAST_POSITION = 20;
 const getPosition = (hour: number): number => (hour + NOON) % HOURS_PER_DAY;
 
 /**
- * Resolves to one heatmap cell: the hour and the night as category values, the count, and the
- * ramp bucket from 0 to `TOP_BUCKET`.
+ * Resolves to one heatmap cell: the hour and the row's first night as category values, and the
+ * mean number of events per night. In a one-night row, the mean is the night's count.
  */
-type HeatmapCell = [hour: string, night: string, count: number, bucket: number];
+type HeatmapCell = [hour: string, start: string, mean: number];
 
 /**
  * Resolves to a heatmap's grid.
  *
- * - `range` is the first and last night.
- * - `nights` lists every night in the range, one row each.
+ * - `range` is the first and last night, and the step that each row covers.
+ * - `rows` lists the first night of each row.
  * - `hours` lists the columns in night order.
- * - `cells` has a cell for every hour of every imported night.
+ * - `cells` has a cell for every hour of every row that has a night with detail files.
  * - `peak` is the hour with the most events, or null when the range has no events.
  */
 type HeatmapGrid = {
-  range: { from: Temporal.PlainDate; to: Temporal.PlainDate };
-  nights: Temporal.PlainDate[];
+  range: SummaryRange;
+  rows: Temporal.PlainDate[];
   hours: number[];
   cells: HeatmapCell[];
   peak: number | null;
 };
 
 /**
- * Builds the heatmap's grid from the result of the `buildHeatmapSpec` query and the nights that
- * have detail files. The result leaves out nights with no events, so a night that has detail files
- * but isn't in the result has a count of 0 in every hour. A night without detail files has no
+ * Builds the heatmap's grid from the result of the `buildHeatmapSpec` query and the page's summary.
+ * Each of the summary's buckets is a row, and each cell is the bucket's events in that hour divided
+ * by its nights with detail files. The result leaves out buckets with no events, so a bucket that
+ * has detail files but isn't in the result is 0 in every hour. A bucket without detail files has no
  * cells, and the chart leaves its row blank. The columns run from 21:00 to 08:00 and widen to
  * include every hour that has events.
  */
-export function buildHeatmapCells(
-  result: QueryResult,
-  importedNights: Temporal.PlainDate[],
-): HeatmapGrid {
+export function buildHeatmapCells(result: QueryResult, summary: RangeSummary): HeatmapGrid {
   const hourOfGroup = new Map(
     result.groups.flatMap(({ rank, breakdowns: [hour] }) =>
       typeof hour === "number" ? [[rank, hour] as const] : [],
@@ -118,24 +125,17 @@ export function buildHeatmapCells(
     (_, index) => (first + index + NOON) % HOURS_PER_DAY,
   );
 
-  const nights: Temporal.PlainDate[] = [];
-
-  for (
-    let night = result.nights.from;
-    Temporal.PlainDate.compare(night, result.nights.to) <= 0;
-    night = night.add({ days: 1 })
-  ) {
-    nights.push(night);
-  }
-
-  const imported = new Set(importedNights.map(String));
-  const cells = nights
-    .filter((night) => imported.has(night.toString()))
-    .flatMap((night) =>
+  // `getHeatmapRange` cuts a long range at the night step, so the summary can have more nights than
+  // the result does.
+  const buckets =
+    summary.step === SummaryStep.Night ? summary.buckets.slice(-MAX_NIGHTS) : summary.buckets;
+  const cells = buckets
+    .filter(({ detailedNights }) => detailedNights > 0)
+    .flatMap(({ start, detailedNights }) =>
       hours.map((hour): HeatmapCell => {
-        const count = counts.get(`${night.toString()} ${String(hour)}`) ?? 0;
+        const count = counts.get(`${start.toString()} ${String(hour)}`) ?? 0;
 
-        return [String(hour), night.toString(), count, Math.min(count, TOP_BUCKET)];
+        return [String(hour), start.toString(), count / detailedNights];
       }),
     );
 
@@ -148,17 +148,27 @@ export function buildHeatmapCells(
     }
   }
 
-  return { range: result.nights, nights, hours, cells, peak };
+  return {
+    range: { step: summary.step, ...result.nights },
+    rows: buckets.map(({ start }) => start),
+    hours,
+    cells,
+    peak,
+  };
 }
 
 /**
- * Returns the sentence that screen readers read for the heatmap, such as "All AHI events per hour
- * of night, one row per night, Sep 7 to Dec 1. The peak hour is 03:00. Nights without detail
- * files are blank." The sentence includes the events, the range, and the peak hour.
+ * Returns the sentences that screen readers read for the heatmap, such as "All AHI events per hour
+ * of night, mean per night, one row per week, Sep 7 to Dec 1. The peak hour is 3:00 AM. Weeks
+ * without detail files are blank." The dates have their years when the range covers more than one
+ * calendar year.
  */
 export function describeHeatmap(label: string, { range, peak }: HeatmapGrid): string {
-  const nights = `${formatShortNightLabel(range.from)} to ${formatShortNightLabel(range.to)}`;
+  const { step, from, to } = range;
+  const years = from.year !== to.year;
+  const mean = step === SummaryStep.Night ? "" : " mean per night,";
+  const dates = `${formatDateLabel(from, years)} to ${formatDateLabel(to, years)}`;
   const peakText = peak === null ? "No events." : `The peak hour is ${formatHourLabel(peak)}.`;
 
-  return `${label} per hour of night, one row per night, ${nights}. ${peakText} Nights without detail files are blank.`;
+  return `${label} per hour of night,${mean} one row per ${step}, ${dates}. ${peakText} ${BUCKET_LABELS[step]}s without detail files are blank.`;
 }

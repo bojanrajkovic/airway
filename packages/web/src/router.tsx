@@ -139,7 +139,7 @@ const trendsRangeRoute = createRoute({
   validateSearch: TrendsSearch,
   beforeLoad: ({ params }) => ({ range: getParsedOrNotFound(parseTrendsParams(params)) }),
   loaderDeps: ({ search }) => ({ events: search.events, night: search.night }),
-  // The six calls start together, so the client sends them in one request. The page appears once
+  // The five calls start together, so the client sends them in one request. The page appears once
   // all of them have returned.
   loader: async ({ context: { api, range }, deps }): Promise<void> => {
     const queries = createTrendsQueries(api.trpc, {
@@ -151,7 +151,6 @@ const trendsRangeRoute = createRoute({
     await Promise.all([
       api.queryClient.query(queries.night),
       api.queryClient.query(queries.summary),
-      api.queryClient.query(queries.nights),
       api.queryClient.query(queries.settingsChanges),
       api.queryClient.query(queries.notes),
       api.queryClient.query(queries.heatmap),

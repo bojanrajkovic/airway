@@ -8,7 +8,7 @@ const route = getRouteApi("/trends/$step/$from/$to");
 
 /**
  * Renders the trends page for the route's range, event type, and night. The route's loader has
- * already fetched the six results, so each query returns its cached data on the first render. A
+ * already fetched the five results, so each query returns its cached data on the first render. A
  * query fetches again when the window regains focus and its data is over a minute old. When that
  * fetch fails, the page keeps the data it has. Picking another event type sets the `?events=` param.
  */
@@ -25,7 +25,6 @@ export function TrendsPage(): React.JSX.Element {
 
   const night = useSuspenseQuery(queries.night).data;
   const summary = useSuspenseQuery(queries.summary).data;
-  const nights = useSuspenseQuery(queries.nights).data;
   const settingsChanges = useSuspenseQuery(queries.settingsChanges).data;
   const notes = useSuspenseQuery(queries.notes).data;
   const heatmap = useSuspenseQuery(queries.heatmap).data;
@@ -40,9 +39,6 @@ export function TrendsPage(): React.JSX.Element {
       settingsChanges={settingsChanges}
       notes={notes}
       heatmap={heatmap}
-      importedNights={nights.buckets
-        .filter((bucket) => bucket.detailedNights > 0)
-        .map((bucket) => bucket.start)}
       onEventsChange={(events) => {
         void navigate(buildTrendsTarget({ ...state, events }));
       }}

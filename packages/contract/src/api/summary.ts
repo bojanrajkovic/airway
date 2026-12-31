@@ -22,6 +22,13 @@ export const SUMMARY_STEPS: Partial<Record<Granularity, SummaryStep>> = {
   [Granularity.Month]: SummaryStep.Month,
 };
 
+/** Maps each summary step to the query step that buckets the same nights. */
+export const STEP_GRANULARITIES: Record<SummaryStep, Granularity> = {
+  [SummaryStep.Night]: Granularity.Night,
+  [SummaryStep.Week]: Granularity.Week,
+  [SummaryStep.Month]: Granularity.Month,
+};
+
 /**
  * Maps each summary step to the label of the bucket column in a finding's snapshot. The web app reads the
  * label back to find the snapshot's step.

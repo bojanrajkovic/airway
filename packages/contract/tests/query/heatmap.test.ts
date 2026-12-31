@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { SummaryStep } from "../../src/api/summary.ts";
 import { EventSource, EventType } from "../../src/derived/values.ts";
 import { listFilters } from "../../src/query/condition.ts";
 import { AHI_EVENT_TYPES, buildHeatmapSpec, type HeatmapEvents } from "../../src/query/heatmap.ts";
 import { parseSpec } from "../../src/query/spec.ts";
 
 const RANGE = {
+  step: SummaryStep.Night,
   from: Temporal.PlainDate.from("2030-01-01"),
   to: Temporal.PlainDate.from("2030-03-31"),
 };
@@ -56,5 +58,9 @@ describe("buildHeatmapSpec", () => {
       breakdowns: ["hour_of_night"],
       granularity: "night",
     });
+  });
+
+  it.for(Object.values(SummaryStep))("buckets by %s when that's the page's step", (step) => {
+    expect(buildHeatmapSpec("all", { ...RANGE, step }).granularity).toBe(step);
   });
 });
