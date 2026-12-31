@@ -7,6 +7,7 @@ import {
   type SummaryRange,
 } from "@airway/contract/api/summary";
 import type { WaveformRange } from "@airway/contract/api/waveform";
+import { getNightStart } from "@airway/contract/clock";
 import type { HeatmapEvents } from "@airway/contract/query/heatmap";
 import { formatHourLabel, getLastNight } from "../charts/axes.ts";
 import type { HeatmapRamp } from "../charts/theme.ts";
@@ -178,8 +179,8 @@ export function describeHeatmap(label: string, { range, peak }: HeatmapGrid): st
 }
 
 /**
- * Returns the nights of the row that starts on `start`, at the night step. `range` is the
- * heatmap's range. The result leaves out the row's nights outside `range`.
+ * Returns a night-step range of the nights in the row that starts on `start`. `range` is the
+ * heatmap's range, and the result includes only the row's nights that are in `range`.
  */
 export function getRowRange(start: Temporal.PlainDate, range: SummaryRange): SummaryRange {
   const last = getLastNight(start, range.step);
@@ -192,17 +193,24 @@ export function getRowRange(start: Temporal.PlainDate, range: SummaryRange): Sum
 }
 
 /**
- * Returns the stretch of `night` when clocks in `zone` show `hour`. An hour before noon is on the
- * date after `night`. When clocks fall back, the stretch includes both hours that show the same
- * time. When they spring forward, the stretch for the skipped hour is the hour before the change.
+ * Returns the time range in `night` when clocks in `zone` show `hour`. An hour before the night
+ * opens is on the date after `night`. During daylight saving time, that includes the hour from noon
+ * to 13:00. When clocks fall back, the range includes both hours that show the same time. When
+ * clocks spring forward, the range for the skipped hour is the hour before the change.
  */
 export function getHourRange(night: Temporal.PlainDate, hour: number, zone: string): WaveformRange {
-  const date = hour < NOON ? night.add({ days: 1 }) : night;
-  const start = date.toPlainDateTime({ hour });
+  const evening = night.toPlainDateTime({ hour });
+  const opened =
+    Temporal.Instant.compare(
+      evening.toZonedDateTime(zone).toInstant(),
+      getNightStart(night, zone),
+    ) >= 0;
+  const start = opened ? evening : evening.add({ days: 1 });
 
   return {
     night,
-    // The default would move a skipped hour's start forward to its end, which leaves no stretch.
+    // The default `disambiguation` would move a skipped hour's start forward to the hour's end, so
+    // the range would be empty.
     from: start.toZonedDateTime(zone, { disambiguation: "earlier" }).toInstant(),
     to: start.add({ hours: 1 }).toZonedDateTime(zone).toInstant(),
   };

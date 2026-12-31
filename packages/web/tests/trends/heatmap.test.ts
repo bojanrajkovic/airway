@@ -190,13 +190,13 @@ describe("getRowRange", () => {
     );
   });
 
-  it("leaves out the first week's nights before the page's range", () => {
+  it("leaves out the first week's nights that are before the page's range", () => {
     expect(getRowRange(date("2030-01-07"), PAGE)).toEqual(
       rangeOf(SummaryStep.Night, "2030-01-09", "2030-01-13"),
     );
   });
 
-  it("leaves out the last week's nights after the page's range", () => {
+  it("leaves out the last week's nights that are after the page's range", () => {
     expect(getRowRange(date("2030-01-21"), PAGE)).toEqual(
       rangeOf(SummaryStep.Night, "2030-01-21", "2030-01-22"),
     );
@@ -224,12 +224,16 @@ describe("getHourRange", () => {
     ],
     ["an hour after midnight", "2030-01-01", 3, "2030-01-02T08:00:00Z", "2030-01-02T09:00:00Z"],
     [
-      "both hours that a clock shows twice",
+      "a two-hour range for the hour that clocks repeat",
       "2030-11-02",
       1,
       "2030-11-03T05:00:00Z",
       "2030-11-03T07:00:00Z",
     ],
+    ["noon in winter", "2030-01-01", 12, "2030-01-01T17:00:00Z", "2030-01-01T18:00:00Z"],
+    // The CPAP's clock stays on winter time, so a summer night runs from 13:00 to 13:00 home time.
+    ["noon in summer", "2030-07-01", 12, "2030-07-02T16:00:00Z", "2030-07-02T17:00:00Z"],
+    ["13:00 in summer", "2030-07-01", 13, "2030-07-01T17:00:00Z", "2030-07-01T18:00:00Z"],
     [
       "the hour before a skipped hour",
       "2030-03-09",

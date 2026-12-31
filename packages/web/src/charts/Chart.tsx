@@ -198,7 +198,7 @@ type ChartProps = {
   highlight?: string;
   /** Receives the bucket under the pointer and the nearest series when the plot is clicked. */
   onSelect?: (pick: ChartPick) => void;
-  /** Receives the clicked cell of a heatmap. A click where the heatmap has no cell does nothing. */
+  /** Receives the clicked cell of a heatmap. The chart ignores a click outside the cells. */
   onCellClick?: (cell: ChartCell) => void;
   /** A bucket and series that the chart marks with a vertical line and a larger point. */
   selected?: ChartPick;
@@ -250,8 +250,8 @@ export function Chart({
     }
   });
 
-  // The chart registers its click listeners once, on mount, so the listeners call `select.current`
-  // and `clickCell.current` to reach the latest `onSelect` and `onCellClick`.
+  // The chart registers its click listeners once, on mount. This effect updates the refs that the
+  // listeners call, so a click always runs the latest callback props.
   useEffect(() => {
     clickCell.current = (value) => {
       if (Array.isArray(value) && typeof value[0] === "string" && typeof value[1] === "string") {

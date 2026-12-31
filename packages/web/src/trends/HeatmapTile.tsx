@@ -61,15 +61,18 @@ type HeatmapTileProps = {
 };
 
 /**
- * Renders the hour-of-night event heatmap in a card, with one row per night, week, or month of the
- * page's step and one column per hour. Each cell's color comes from the picked type's ramp and
- * shows the count of `events`. In a week's or month's row, the count is the mean per night. The top
- * row shows the title and the event-type picker. Under the chart are a legend for the ramp and a link
- * to the explorer with the same spec.
+ * Renders the hour-of-night event heatmap in a card. The heatmap has one column per hour and one
+ * row per night, week, or month, depending on `summary.step`. Each cell's color comes from the
+ * picked type's ramp. In a night's row, the color shows the count of `events`, and in a week's or
+ * month's row, it shows the mean count per night. The top row shows the title and the event-type
+ * picker. When the result starts after the page's range does, the top row also says how many nights
+ * the heatmap shows. Under the chart are a legend for the ramp and a link that opens the same spec
+ * in the explorer.
  *
- * A click on a cell in a week's or month's row opens the trends page on that row's nights. A click
- * on a cell in a night's row opens the waveform viewer at that hour. When the result starts after the page's range does, the top row says how many nights the
- * heatmap shows.
+ * Clicking a cell in a week's or month's row opens the trends page on that row's nights. The page
+ * keeps the picked night only when it's one of them. Clicking a cell in a night's row opens the
+ * waveform viewer at that hour, and the viewer shows the whole night when the machine recorded
+ * nothing in that hour.
  */
 export function HeatmapTile({
   summary,
@@ -112,7 +115,13 @@ export function HeatmapTile({
         params: { night: row, from: from.toString(), to: to.toString() },
       });
     } else {
-      void navigate(buildTrendsTarget({ range: getRowRange(start, grid.range), events, night }));
+      const range = getRowRange(start, grid.range);
+      const kept =
+        night !== null &&
+        Temporal.PlainDate.compare(night, range.from) >= 0 &&
+        Temporal.PlainDate.compare(night, range.to) <= 0;
+
+      void navigate(buildTrendsTarget({ range, events, night: kept ? night : null }));
     }
   };
 
