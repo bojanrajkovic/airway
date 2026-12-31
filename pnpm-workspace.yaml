@@ -74,10 +74,10 @@ catalog:
   vitest: 5.1.2
   vitest-browser-react: 2.3.0
   zod: 4.6.7
-  "@storybook/addon-a11y": 11.1.1
-  "@storybook/react-vite": 11.1.1
-  storybook: 11.1.1
-  "@storybook/addon-vitest": 11.1.1
+  "@storybook/addon-a11y": 11.1.2
+  "@storybook/react-vite": 11.1.2
+  storybook: 11.1.2
+  "@storybook/addon-vitest": 11.1.2
   echarts: 6.1.0
   echarts-for-react: 3.1.0
   react-markdown: 10.1.0
