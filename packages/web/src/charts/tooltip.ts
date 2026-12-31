@@ -135,12 +135,13 @@ export function createAxisTooltip(
 type CellPoint = Pick<Exclude<TooltipParams, unknown[]>, "seriesIndex" | "value">;
 
 /**
- * Returns the formatter for a heatmap cell's tooltip. A cell's value is `[x, start, value]`: the x
- * category, the row's first night as an ISO date, and the number that the cell shows. The
- * tooltip's title is the row's night, week, or month, as `formatAxisTitle` formats it on a `night`
- * axis. Each date in the title has its year when the `hour` axis's rows cover more than one
+ * Returns the formatter for a heatmap cell's tooltip. A cell's value is `[x, start, number]`: the x
+ * category, the row's first night as an ISO date, and the number of events, which can be a mean.
+ * The tooltip's title is the row's night, week, or month, as `formatAxisTitle` formats it on a
+ * `night` axis. Each date in the title has its year when the `hour` axis's rows cover more than one
  * calendar year. The tooltip's one row shows the x category, formatted by `formatAxisTitle`, and
- * the cell's number, rounded to its series' unit. Like
+ * the cell's number, rounded to its series' unit. A number above 0 but below the smallest that the
+ * unit can show appears as "<0.1", so it doesn't look like a cell without events. Like
  * `createAxisTooltip`'s formatter, this formatter escapes every interpolated string and styles its
  * markup with classes.
  */
@@ -175,8 +176,12 @@ export function createCellTooltip(
       return "";
     }
 
+    const smallest = 10 ** -unit.decimals;
+    const text =
+      cell > 0 && cell < smallest ? `<${formatMeasure(smallest, unit)}` : formatMeasure(cell, unit);
+
     return renderTooltipHtml(formatAxisTitle(rows, start, zone), [
-      { label: formatAxisTitle(axis, x, zone), value: formatMeasure(cell, unit), marker: null },
+      { label: formatAxisTitle(axis, x, zone), value: text, marker: null },
     ]);
   };
 }

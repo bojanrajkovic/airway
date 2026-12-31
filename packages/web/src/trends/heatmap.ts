@@ -45,9 +45,10 @@ export const TOP_COUNT = 4;
 const MAX_NIGHTS = 365;
 
 /**
- * Returns the range that the heatmap covers on a page that shows `range`. At the night step, a
- * longer range is cut to its latest 365 nights, so the builder's result always includes every row
- * of those nights. A week or month step has few enough rows to cover the whole range.
+ * Returns the range that the heatmap covers on a page that shows `range`. At the night step, that's
+ * at most the latest 365 nights of `range`, so the builder's result always includes every row of
+ * those nights. At the week and month steps, it's `range` itself. Its rows fit within the builder's
+ * limit, unless about eight years of weeks or more have events in nearly every hour of the day.
  */
 export function getHeatmapRange(range: SummaryRange): SummaryRange {
   if (range.step !== SummaryStep.Night) {
@@ -76,10 +77,10 @@ type HeatmapCell = [hour: string, start: string, mean: number];
 /**
  * Resolves to a heatmap's grid.
  *
- * - `range` is the first and last night, and the step that each row covers.
+ * - `range` has the heatmap's first night, last night, and step.
  * - `rows` lists the first night of each row.
  * - `hours` lists the columns in night order.
- * - `cells` has a cell for every hour of every row that has a night with detail files.
+ * - `cells` has one cell per hour for each row where at least one night has detail files.
  * - `peak` is the hour with the most events, or null when the range has no events.
  */
 type HeatmapGrid = {
@@ -92,11 +93,12 @@ type HeatmapGrid = {
 
 /**
  * Builds the heatmap's grid from the result of the `buildHeatmapSpec` query and the page's summary.
- * Each of the summary's buckets is a row, and each cell is the bucket's events in that hour divided
- * by its nights with detail files. The result leaves out buckets with no events, so a bucket that
- * has detail files but isn't in the result is 0 in every hour. A bucket without detail files has no
- * cells, and the chart leaves its row blank. The columns run from 21:00 to 08:00 and widen to
- * include every hour that has events.
+ * Each bucket in the summary is one row. A cell's value is the number of events in that hour,
+ * divided by the number of nights in the bucket that have detail files. The query result leaves out
+ * buckets with no events, so when a bucket has detail files but isn't in the result, all its cells
+ * are 0. When none of a bucket's nights have detail files, the bucket has no cells, and the chart
+ * leaves that row blank. The columns run from 21:00 to 08:00 and widen to include every hour that
+ * has events.
  */
 export function buildHeatmapCells(result: QueryResult, summary: RangeSummary): HeatmapGrid {
   const hourOfGroup = new Map(

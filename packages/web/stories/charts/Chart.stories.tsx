@@ -98,7 +98,7 @@ export const Heatmap: Story = {
     x: { kind: "hour", hours: HOURS, step: SummaryStep.Night, buckets: NIGHTS },
     option: {
       yAxis: { type: "category", data: NIGHTS.map(String), inverse: true },
-      // ECharts blends the five colors of the `all` heatmap ramp from 0 to 4 events.
+      // For counts from 0 to 4, ECharts blends the five colors of the `all` heatmap ramp.
       visualMap: { type: "continuous", show: false, dimension: 2, min: 0, max: 4 },
     },
     series: [

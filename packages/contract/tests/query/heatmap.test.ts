@@ -60,7 +60,7 @@ describe("buildHeatmapSpec", () => {
     });
   });
 
-  it.for(Object.values(SummaryStep))("buckets by %s when that's the page's step", (step) => {
+  it.for(Object.values(SummaryStep))("sets the granularity to the range's step, %s", (step) => {
     expect(buildHeatmapSpec("all", { ...RANGE, step }).granularity).toBe(step);
   });
 });

@@ -75,8 +75,8 @@ function apiWithDots({ to }: NightRange): Api {
 
 /**
  * Returns the page's props for `range`. The buckets at the indexes in `gaps` have no summarized
- * nights. The nights at the indexes in `missing` have no detail files, so the heatmap leaves them out
- * of its means, and leaves a row blank when all its nights are missing.
+ * nights. The nights at the indexes in `missing` have no detail files, so the heatmap's means leave
+ * them out, and a row with only missing nights is blank.
  */
 function props(
   range: SummaryRange,

@@ -16,7 +16,7 @@ flowchart LR
   loader --> tile["query.tile at the page's step"] -->|events per hour| heatmap
 ```
 
-The heatmap needs the number of nights with detail files in each row because its query returns only rows that have events. Without that number, a night without events and a night without detail files would look the same.
+For each row, the heatmap needs the number of nights with detail files, because its query returns only rows that have events. Without that number, a night without events and a night without detail files would look the same.
 
 ## How nights combine
 
@@ -55,13 +55,13 @@ Week and month buckets also include leak and mask-pressure percentiles that airw
 
 ## Event heatmap
 
-The heatmap has a row per night, week, or month, like the points on the tiles, and a column per hour in the home time zone. It counts the events that the machine scored and leaves out the candidates that airway scores.
+The heatmap has a column per hour in the home time zone and a row per night, week, or month, to match the page's step. It counts the events that the machine scored and leaves out the candidates that airway scores.
 
-- **Averages.** A cell in a week's or month's row is the mean number of events per night in that hour. The mean covers only the nights with detail files, because the other nights have no events to count. A color therefore means the same at every step.
-- **Long ranges.** By night, the heatmap covers at most the latest 365 nights of the range. The web app gets at most 10,000 series rows from a query, and a night can have 24 of them. By week or month, the heatmap covers the whole range.
-- **Empty cells.** A row whose nights have detail files and no events is 0 in every hour. A row without detail files stays blank.
+- **Averages.** A cell in a week's or month's row is the mean number of events per night in that hour. The mean covers only the nights with detail files, because the other nights have no events to count. Because every step shows events per night, a color stands for the same number at every step.
+- **Long ranges.** At the night step, the heatmap covers at most the latest 365 nights of the range. The web app gets at most 10,000 series rows from a query, and a night can have 24 of them. At the week and month steps, the heatmap covers the whole range.
+- **Empty cells.** If a row's nights have detail files but no events, every cell in the row is 0. If none of a row's nights have detail files, the row stays blank.
 - **Columns.** A night runs from noon to noon, so the hours run across midnight. The columns cover the usual hours of sleep and widen when an event falls outside them.
-- **Colors.** Each event type has its own color ramp. "All AHI events" has a separate ramp, so it doesn't look like one of the types. A ramp has a color for each whole number from 0 to 4, and the chart blends them for a mean between two whole numbers. A cell with more than 4 events has the same color as one with 4.
+- **Colors.** Each event type has its own color ramp. "All AHI events" has a separate ramp, so it doesn't look like one of the types. A ramp has a color for each whole number from 0 to 4. For a mean between two whole numbers, the chart blends their two colors. Every cell with 4 or more events has the ramp's top color.
 
 ## The summary service
 

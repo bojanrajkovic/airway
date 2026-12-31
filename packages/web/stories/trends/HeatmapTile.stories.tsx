@@ -16,8 +16,8 @@ import {
 import { rangeSummary } from "../../tests/support/summaries.ts";
 import { withRouter } from "../support/router.tsx";
 
-// Synthetic ranges that end on Dec 1, 2026: 90 nights by week, 14 and 400 nights by night, and
-// three years by month.
+// These synthetic ranges all end on Dec 1, 2026. `WEEKS` covers 90 nights, `NIGHTS` covers 14,
+// `LONG` covers 400, and `MONTHS` covers three years.
 const WEEKS: SummaryRange = {
   step: SummaryStep.Week,
   from: Temporal.PlainDate.from("2026-09-03"),
@@ -38,7 +38,8 @@ const MONTHS: SummaryRange = {
   from: Temporal.PlainDate.from("2023-12-02"),
   to: Temporal.PlainDate.from("2026-12-01"),
 };
-// The nights of the weeks that start on Sep 21 and Oct 5, counted from the first night of `WEEKS`.
+// Each list has the indexes of one week's nights, counted from the first night of `WEEKS`.
+// `BLANK_WEEK` starts on Sep 21, and `QUIET_WEEK` starts on Oct 5.
 const BLANK_WEEK = [18, 19, 20, 21, 22, 23, 24];
 const QUIET_WEEK = [32, 33, 34, 35, 36, 37, 38];
 // Weights the synthetic events per hour so they peak around 03:00. There's one weight for each
@@ -60,10 +61,10 @@ function nightsOf({ from, to }: NightRange): Temporal.PlainDate[] {
 }
 
 /**
- * Returns the tile's props for `events` on a page that shows `range`. The nights at `missing` have
- * no detail files, so the tile leaves them out of its means, and leaves a row blank when all its
- * nights are missing. The nights at `quiet` have detail files and no events. Both lists count from
- * the heatmap's first night.
+ * Returns the tile's props for `events` on a page that shows `range`. `missing` and `quiet` list
+ * nights by index, counted from the heatmap's first night. The `missing` nights have no detail
+ * files, so the tile's means leave them out, and a row with only missing nights is blank. The
+ * `quiet` nights have detail files and no events.
  */
 function props(events: HeatmapEvents, range: SummaryRange, missing: number[], quiet: number[]) {
   const shown = getHeatmapRange(range);
@@ -124,7 +125,7 @@ export const CentralApnea: Story = {
   args: props(EventType.CentralApnea, WEEKS, BLANK_WEEK, QUIET_WEEK),
 };
 
-/** Shows fourteen nights, as the night step does. Nov 22 has no detail files, and Nov 25 has no events. */
+/** Shows 14 nights at the night step. Nov 22 has no detail files, and Nov 25 has no events. */
 export const FourteenNights: Story = { args: props("all", NIGHTS, [4], [7]) };
 
 export const NoEvents: Story = { args: props("all", NIGHTS, [4], [...nightsOf(NIGHTS).keys()]) };
@@ -132,7 +133,7 @@ export const NoEvents: Story = { args: props("all", NIGHTS, [4], [...nightsOf(NI
 /** Shows the latest 365 nights of a 400-night range, with "latest 365 nights" in the top row. */
 export const LongRange: Story = { args: props("all", LONG, [200], [100]) };
 
-/** Shows three years by month. The row labels have their years. */
+/** Shows three years by month. Each row label includes the year. */
 export const ByMonth: Story = { args: props("all", MONTHS, [], []) };
 
 /** Opens the event-type picker. Picking a type redraws the tile in that type's color. */

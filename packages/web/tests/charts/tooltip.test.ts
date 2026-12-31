@@ -41,6 +41,16 @@ describe("createCellTooltip", () => {
     expect(html).toContain("1.3 per night");
   });
 
+  it.for([
+    [1 / 30, "&lt;0.1 per night"],
+    [0, "0.0 per night"],
+  ] as const)("shows a mean of %d as %s", ([mean, text]) => {
+    const unit = { unit: "per night", decimals: 1 };
+    const html = createCellTooltip(HOURS, [unit], ZONE)(cell(["3", "2026-11-24", mean]));
+
+    expect(html).toContain(text);
+  });
+
   it("escapes the unit", () => {
     const html = createCellTooltip(
       HOURS,

@@ -40,7 +40,7 @@ export function heatmapResult(range: SummaryRange, counts: HourCount[]): QueryRe
   };
 }
 
-/** Adds up nightly counts by the `step` bucket that contains each night. */
+/** Sums the nightly counts for each hour in each `step` bucket. */
 export function groupCounts(step: SummaryStep, counts: HourCount[]): HourCount[] {
   const totals = new Map<string, HourCount>();
 
@@ -54,7 +54,10 @@ export function groupCounts(step: SummaryStep, counts: HourCount[]): HourCount[]
   return [...totals.values()];
 }
 
-/** Returns `summary` with each night in `missing` left out of its bucket's `detailedNights`. */
+/**
+ * Returns `summary` after subtracting the nights in `missing` from the `detailedNights` counts of
+ * their buckets.
+ */
 export function withoutDetails(summary: RangeSummary, missing: Temporal.PlainDate[]): RangeSummary {
   const starts = missing.map((night) => getBucketStart(night, summary.step).toString());
 

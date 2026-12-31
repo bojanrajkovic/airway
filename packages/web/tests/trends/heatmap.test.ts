@@ -16,8 +16,9 @@ const WEEKS = rangeOf(SummaryStep.Week, "2030-01-07", "2030-01-20");
 const NO_VALUES = { values: {}, samplePercentiles: null };
 
 /**
- * Returns the summary of `range`. The buckets that start on a date in `detailed` have that many
- * nights with detail files. In every other bucket, all the nights have them.
+ * Returns the summary of `range`. `detailed` maps a bucket's first night to the number of nights in
+ * the bucket that have detail files. In a bucket that `detailed` leaves out, every night has detail
+ * files.
  */
 function summaryOf(range: SummaryRange, detailed: Record<string, number> = {}): RangeSummary {
   const summary = rangeSummary(range, () => NO_VALUES);
@@ -73,7 +74,7 @@ describe("buildHeatmapCells", () => {
     expect(grid(NIGHTS, [["2030-01-03", 3, 9]]).cells).toContainEqual(["3", "2030-01-03", 9]);
   });
 
-  it("divides a week's events by its nights with detail files", () => {
+  it("divides a week's events by the number of nights that have detail files", () => {
     const { cells } = grid(WEEKS, [["2030-01-07", 3, 6]], { "2030-01-07": 3 });
 
     expect(cells).toContainEqual(["3", "2030-01-07", 2]);
@@ -97,7 +98,7 @@ describe("buildHeatmapCells", () => {
     expect(cells).toContainEqual(["3", "2030-01-07", 2]);
   });
 
-  it("returns 120 rows for ten years of months", () => {
+  it("returns 120 rows for ten years at the month step", () => {
     const { rows } = grid(rangeOf(SummaryStep.Month, "2021-01-01", "2030-12-31"), []);
 
     expect(rows).toHaveLength(120);
@@ -144,7 +145,7 @@ describe("describeHeatmap", () => {
     );
   });
 
-  it("adds the years when the range covers more than one", () => {
+  it("adds the years when the range covers more than one calendar year", () => {
     const range = rangeOf(SummaryStep.Month, "2029-01-01", "2030-12-31");
 
     expect(describeHeatmap("Hypopnea", grid(range, []))).toContain("Jan 1, 2029 to Dec 31, 2030");
@@ -165,7 +166,7 @@ describe("getHeatmapRange", () => {
   });
 
   it.for([SummaryStep.Week, SummaryStep.Month])(
-    "returns a longer range unchanged by %s",
+    "returns a range of more than 365 nights unchanged at the %s step",
     (step) => {
       const range = rangeOf(step, "2021-01-01", "2030-12-31");
 

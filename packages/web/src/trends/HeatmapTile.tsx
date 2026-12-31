@@ -54,14 +54,14 @@ type HeatmapTileProps = {
 };
 
 /**
- * Renders the hour-of-night event heatmap in a card, with one row per night, week, or month of the
- * page's step and one column per hour. Each cell's color comes from the picked type's ramp and
- * shows the count of `events`. In a week's or month's row, the count is the mean per night. The top
- * row shows the title and the event-type picker. A link can't contain a control, so only the chart
- * is a link, and the picker is outside it. The chart links to the explorer with the same spec, and
- * the link's accessible name is the text from `describeHeatmap`. A legend under the chart shows the
- * ramp. When the result starts after the page's range does, the top row says how many nights the
- * heatmap shows.
+ * Renders the hour-of-night event heatmap in a card. The heatmap has one column per hour and one
+ * row per night, week, or month, depending on `summary.step`. Each cell's color comes from the
+ * picked type's ramp. In a night's row, the color shows the count of `events`, and in a week's or
+ * month's row, it shows the mean count per night. The top row shows the title and the event-type
+ * picker. A link can't contain a control, so only the chart is a link, and the picker is outside
+ * it. The chart links to the explorer with the same spec, and the link's accessible name is the
+ * text from `describeHeatmap`. A legend under the chart shows the ramp. When the result starts
+ * after the page's range does, the top row says how many nights the heatmap shows.
  */
 export function HeatmapTile({
   summary,
@@ -81,7 +81,8 @@ export function HeatmapTile({
     Math.max(useChartHeight(), grid.rows.length * ROW_HEIGHT) + AXIS_HEIGHT,
   );
   const labelEvery = Math.ceil(grid.rows.length / ROW_LABELS);
-  const years = grid.range.from.year !== grid.range.to.year;
+  // A first week can start in the year before the range does.
+  const years = grid.rows.at(0)?.year !== grid.rows.at(-1)?.year;
   const nightly = summary.step === SummaryStep.Night;
   const capped = Temporal.PlainDate.compare(result.nights.from, summary.from) > 0;
   const rule = [
@@ -146,8 +147,8 @@ export function HeatmapTile({
                     },
                   },
                   // Colors each cell by its mean, the third value of a `HeatmapCell`. The ramp has a
-                  // color for each whole number from 0 to `TOP_COUNT`, and ECharts blends the colors
-                  // between them.
+                  // color for each whole number from 0 to `TOP_COUNT`. For a mean between two whole
+                  // numbers, ECharts blends their two colors.
                   visualMap: {
                     type: "continuous",
                     show: false,

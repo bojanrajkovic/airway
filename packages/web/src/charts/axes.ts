@@ -38,7 +38,8 @@ const NS_PER_MS = 1_000_000;
  * `Chart` marks each one on the bucket that contains its night. On an `instant`, `wall`, or `date`
  * axis, `Chart` marks each marker on the first point that has data in the marker's night. A `date` axis whose points are weeks or months has a `step`. `Chart` marks each marker on the point of the week or month that contains the marker's night.
  * An `hour` axis has one category for each hour of the night, such as 21 or 3, in order. Its
- * `buckets` lists the first night of each heatmap row, in order, and each row covers one `step`.
+ * `buckets` lists the first night of each heatmap row, in order. Its `step` says whether a row is a
+ * night, a week, or a month.
  *
  * A `wall` axis and a `date` axis ignore the home zone. A `wall` axis runs from one date and wall
  * time to another, and a `date` axis from one date to another. Each axis places a value at the
