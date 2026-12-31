@@ -140,10 +140,10 @@ type CellPoint = Pick<Exclude<TooltipParams, unknown[]>, "seriesIndex" | "value"
  * The tooltip's title is the row's night, week, or month, as `formatAxisTitle` formats it on a
  * `night` axis. Each date in the title has its year when the `hour` axis's rows cover more than one
  * calendar year. The tooltip's one row shows the x category, formatted by `formatAxisTitle`, and
- * the cell's number, rounded to its series' unit. A number above 0 but below the smallest that the
- * unit can show appears as "<0.1", so it doesn't look like a cell without events. Like
- * `createAxisTooltip`'s formatter, this formatter escapes every interpolated string and styles its
- * markup with classes.
+ * the cell's number, rounded to its series' unit. When a number is above 0 but smaller than the
+ * unit's last decimal place, the tooltip shows text such as "<0.1", because "0.0" would look like a
+ * cell without events. Like `createAxisTooltip`'s formatter, this formatter escapes every
+ * interpolated string and styles its markup with classes.
  */
 export function createCellTooltip(
   axis: TimeAxis,

@@ -55,8 +55,8 @@ export function groupCounts(step: SummaryStep, counts: HourCount[]): HourCount[]
 }
 
 /**
- * Returns `summary` after subtracting the nights in `missing` from the `detailedNights` counts of
- * their buckets.
+ * Returns a copy of `summary` that leaves the nights in `missing` out of each bucket's
+ * `detailedNights` count.
  */
 export function withoutDetails(summary: RangeSummary, missing: Temporal.PlainDate[]): RangeSummary {
   const starts = missing.map((night) => getBucketStart(night, summary.step).toString());

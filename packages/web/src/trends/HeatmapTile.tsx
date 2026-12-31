@@ -81,7 +81,7 @@ export function HeatmapTile({
     Math.max(useChartHeight(), grid.rows.length * ROW_HEIGHT) + AXIS_HEIGHT,
   );
   const labelEvery = Math.ceil(grid.rows.length / ROW_LABELS);
-  // A first week can start in the year before the range does.
+  // The first week can start in an earlier calendar year than the page's range.
   const years = grid.rows.at(0)?.year !== grid.rows.at(-1)?.year;
   const nightly = summary.step === SummaryStep.Night;
   const capped = Temporal.PlainDate.compare(result.nights.from, summary.from) > 0;

@@ -45,10 +45,11 @@ export const TOP_COUNT = 4;
 const MAX_NIGHTS = 365;
 
 /**
- * Returns the range that the heatmap covers on a page that shows `range`. At the night step, that's
- * at most the latest 365 nights of `range`, so the builder's result always includes every row of
- * those nights. At the week and month steps, it's `range` itself. Its rows fit within the builder's
- * limit, unless about eight years of weeks or more have events in nearly every hour of the day.
+ * Returns the range that the heatmap covers on a page that shows `range`. At the night step, the
+ * heatmap covers at most the latest 365 nights of `range`, so the builder's result always includes
+ * every row of those nights. At the week and month steps, the heatmap covers all of `range`. At the
+ * week step, the result can exceed the builder's limit when the range is longer than about eight
+ * years and nearly every hour of the day has events.
  */
 export function getHeatmapRange(range: SummaryRange): SummaryRange {
   if (range.step !== SummaryStep.Night) {
