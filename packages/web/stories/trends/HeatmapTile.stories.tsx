@@ -93,6 +93,7 @@ function props(events: HeatmapEvents, range: SummaryRange, missing: number[], qu
       nights.filter((_, index) => missing.includes(index)),
     ),
     result: heatmapResult(shown, groupCounts(range.step, counts)),
+    night: null,
     events,
   };
 }

@@ -96,7 +96,7 @@ test("picking an event type sets ?events= and labels the heatmap with that type"
   await page.getByRole("option", { name: "Hypopnea" }).click();
 
   await expect(page).toHaveURL(/\?events=hypopnea$/v);
-  await expect(page.getByRole("link", { name: /^Hypopnea per hour of night/v })).toBeVisible();
+  await expect(page.getByText(/^Hypopnea per hour of night/v)).toBeVisible();
 });
 
 test("the arrows page through nights, and a reload and Back keep the picked night", async ({

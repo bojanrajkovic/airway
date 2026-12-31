@@ -6,8 +6,9 @@ import {
   type RangeSummary,
   type SummaryRange,
 } from "@airway/contract/api/summary";
+import type { WaveformRange } from "@airway/contract/api/waveform";
 import type { HeatmapEvents } from "@airway/contract/query/heatmap";
-import { formatHourLabel } from "../charts/axes.ts";
+import { formatHourLabel, getLastNight } from "../charts/axes.ts";
 import type { HeatmapRamp } from "../charts/theme.ts";
 import { formatDateLabel } from "../lib/format.ts";
 
@@ -174,4 +175,35 @@ export function describeHeatmap(label: string, { range, peak }: HeatmapGrid): st
   const peakText = peak === null ? "No events." : `The peak hour is ${formatHourLabel(peak)}.`;
 
   return `${label} per hour of night,${mean} one row per ${step}, ${dates}. ${peakText} ${BUCKET_LABELS[step]}s without detail files are blank.`;
+}
+
+/**
+ * Returns the nights of the row that starts on `start`, at the night step. `range` is the
+ * heatmap's range. The result leaves out the row's nights outside `range`.
+ */
+export function getRowRange(start: Temporal.PlainDate, range: SummaryRange): SummaryRange {
+  const last = getLastNight(start, range.step);
+
+  return {
+    step: SummaryStep.Night,
+    from: Temporal.PlainDate.compare(start, range.from) < 0 ? range.from : start,
+    to: Temporal.PlainDate.compare(last, range.to) > 0 ? range.to : last,
+  };
+}
+
+/**
+ * Returns the stretch of `night` when clocks in `zone` show `hour`. An hour before noon is on the
+ * date after `night`. When clocks fall back, the stretch includes both hours that show the same
+ * time. When they spring forward, the stretch for the skipped hour is the hour before the change.
+ */
+export function getHourRange(night: Temporal.PlainDate, hour: number, zone: string): WaveformRange {
+  const date = hour < NOON ? night.add({ days: 1 }) : night;
+  const start = date.toPlainDateTime({ hour });
+
+  return {
+    night,
+    // The default would move a skipped hour's start forward to its end, which leaves no stretch.
+    from: start.toZonedDateTime(zone, { disambiguation: "earlier" }).toInstant(),
+    to: start.add({ hours: 1 }).toZonedDateTime(zone).toInstant(),
+  };
 }
