@@ -69,10 +69,10 @@ type HeatmapTileProps = {
  * the heatmap shows. Under the chart are a legend for the ramp and a link that opens the same spec
  * in the explorer.
  *
- * Clicking a cell in a week's or month's row opens the trends page on that row's nights. The page
- * keeps the picked night only when it's one of them. Clicking a cell in a night's row opens the
- * waveform viewer at that hour, and the viewer shows the whole night when the machine recorded
- * nothing in that hour.
+ * Clicking a cell in a week's or month's row opens the trends page on that row's nights. The tile
+ * passes the picked night to that page only when the row includes the night. Clicking a cell in a
+ * night's row opens the waveform viewer at that hour. If the machine recorded nothing in that hour,
+ * the viewer shows the whole night.
  */
 export function HeatmapTile({
   summary,

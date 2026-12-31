@@ -179,8 +179,8 @@ export function describeHeatmap(label: string, { range, peak }: HeatmapGrid): st
 }
 
 /**
- * Returns a night-step range of the nights in the row that starts on `start`. `range` is the
- * heatmap's range, and the result includes only the row's nights that are in `range`.
+ * Returns the nights of the row that starts on `start`, as a range at the night step. The result
+ * includes only the nights in `range`, which is the heatmap's range.
  */
 export function getRowRange(start: Temporal.PlainDate, range: SummaryRange): SummaryRange {
   const last = getLastNight(start, range.step);
@@ -193,10 +193,11 @@ export function getRowRange(start: Temporal.PlainDate, range: SummaryRange): Sum
 }
 
 /**
- * Returns the time range in `night` when clocks in `zone` show `hour`. An hour before the night
- * opens is on the date after `night`. During daylight saving time, that includes the hour from noon
- * to 13:00. When clocks fall back, the range includes both hours that show the same time. When
- * clocks spring forward, the range for the skipped hour is the hour before the change.
+ * Returns the time range in `night` when clocks in `zone` show `hour`. When `hour` is earlier than
+ * the night's start time, the range is on the date after `night`. During daylight saving time, a
+ * night starts at 13:00, so the hour from noon to 13:00 is on the date after `night`. When clocks
+ * fall back, the range includes both hours that show the same time. When clocks spring forward, the
+ * range for the skipped hour is the hour before the change.
  */
 export function getHourRange(night: Temporal.PlainDate, hour: number, zone: string): WaveformRange {
   const evening = night.toPlainDateTime({ hour });

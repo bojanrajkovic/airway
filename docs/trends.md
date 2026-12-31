@@ -63,7 +63,7 @@ The heatmap has a column per hour in the home time zone and a row per night, wee
 - **Columns.** A night runs from noon to noon, so the hours run across midnight. The columns cover the usual hours of sleep and widen when an event falls outside them.
 - **Colors.** Each event type has its own color ramp. "All AHI events" has a separate ramp, so it doesn't look like one of the types. A ramp has a color for each whole number from 0 to 4. For a mean between two whole numbers, the chart blends their two colors. Every cell with 4 or more events has the ramp's top color.
 
-Clicking a cell in a week's or month's row opens the trends page on that row's nights, at the night step. Clicking a cell in a night's row opens the waveform viewer at that hour. If the machine recorded nothing in that hour, the viewer shows the whole night. The explorer can't draw a heatmap or select a cell, so a separate link under the chart opens it.
+Clicking a cell in a week's or month's row opens the trends page on that row's nights, at the night step. Clicking a cell in a night's row opens the waveform viewer at that hour. If the machine recorded nothing in that hour, the viewer shows the whole night. A separate link under the chart opens the explorer, because the explorer can't draw a heatmap or select a cell.
 
 ## The summary service
 

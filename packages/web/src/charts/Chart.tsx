@@ -251,7 +251,7 @@ export function Chart({
   });
 
   // The chart registers its click listeners once, on mount. This effect updates the refs that the
-  // listeners call, so a click always runs the latest callback props.
+  // listeners call, so the listeners always call the latest `onSelect` and `onCellClick`.
   useEffect(() => {
     clickCell.current = (value) => {
       if (Array.isArray(value) && typeof value[0] === "string" && typeof value[1] === "string") {
