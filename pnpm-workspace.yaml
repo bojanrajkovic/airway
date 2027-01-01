@@ -136,3 +136,8 @@ permissions:
   # pnpm installs that binary as an optional dependency. drizzle-kit runs without the postinstall.
   esbuild:
     build: false
+
+# React Compiler 1.0.0 silently skips every component that destructures a default value when it runs
+# under Babel 8. Remove this patch once a release includes https://github.com/react/react/pull/36956.
+patchedDependencies:
+  babel-plugin-react-compiler@1.0.0: patches/babel-plugin-react-compiler@1.0.0.patch
