@@ -55,6 +55,33 @@ describe("parseConfig", () => {
     });
   });
 
+  it.each([
+    [{}, { kind: "off", reason: "no_endpoint" }],
+    [{ OTEL_EXPORTER_OTLP_ENDPOINT: "" }, { kind: "off", reason: "no_endpoint" }],
+    [
+      {
+        OTEL_EXPORTER_OTLP_ENDPOINT: "otlp.example.test:4317",
+        OTEL_EXPORTER_OTLP_PROTOCOL: "grpc",
+      },
+      { kind: "off", reason: "grpc" },
+    ],
+    [
+      {
+        OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.example.test",
+        OTEL_EXPORTER_OTLP_HEADERS: "x-api-key=a%20key,x-team=airway",
+      },
+      {
+        kind: "on",
+        target: {
+          endpoint: new URL("https://otlp.example.test"),
+          headers: { "x-api-key": "a key", "x-team": "airway" },
+        },
+      },
+    ],
+  ])("parses the browser telemetry setting from %o", (otel, expected) => {
+    expect(configOf({ ...VALID, ...otel }).browserTelemetry).toEqual(expected);
+  });
+
   it("reads the query pools' URL from DATABASE_READ_URL", () => {
     const url = "postgres://airway:secret@db-read.test:5432/airway";
     const config = configOf({ ...VALID, DATABASE_READ_URL: url });

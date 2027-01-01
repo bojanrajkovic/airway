@@ -80,6 +80,10 @@ export class Server implements AsyncDisposable {
       logger.warn("authentication is off, so every request acts as the configured local author");
     }
 
+    if (config.browserTelemetry.kind === "off" && config.browserTelemetry.reason === "grpc") {
+      logger.warn("browser telemetry is off, because OTEL_EXPORTER_OTLP_PROTOCOL is grpc");
+    }
+
     if (this.options.webRoot === undefined) {
       logger.info("no web build next to the server; serving the API only");
     }

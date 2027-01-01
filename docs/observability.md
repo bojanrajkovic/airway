@@ -6,6 +6,8 @@ The server writes logs to stdout and sends traces and metrics to an OTLP endpoin
 flowchart LR
   S[airway server] -- JSON lines on stdout --> L[the platform's log collector]
   S -- OTLP traces and metrics --> C[OTEL_EXPORTER_OTLP_ENDPOINT]
+  B[browser] -- OTLP traces and logs --> S
+  S -- the browser's traces and logs --> C
 ```
 
 ## Logs
@@ -40,13 +42,34 @@ A method returns a named outcome when its caller handles each result differently
 
 `packages/server/src/instrument.ts` starts the OpenTelemetry SDK. Node loads it with `--import`, before the server, so instrumentation is in place before any dependency loads. The image sets `NODE_OPTIONS=--import=/app/dist/instrument.js`, so every `node` process in the container loads `instrument.js`: the server and any command run by hand, such as `rebuild`. `pnpm dev` passes the source file to `--import`. To run the built server outside the image, pass the option yourself: `node --import ./dist/instrument.js dist/main.js`.
 
-The SDK starts only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. It reads the standard `OTEL_*` variables itself. airway sets two defaults. OTLP logs are off, because logs go to stdout. Propagators are off, so airway ignores an inbound `traceparent` header and starts its own trace.
+The SDK starts only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. It reads the standard `OTEL_*` variables itself. airway sets three defaults:
+
+- `OTEL_LOGS_EXPORTER` is `none`, because logs go to stdout.
+- `OTEL_TRACES_SAMPLER` is `always_on`, so the server records a request even when its `traceparent` header is marked as not sampled.
+- `OTEL_PROPAGATORS` is `tracecontext`, so airway reads `traceparent` headers and ignores `baggage` headers.
 
 Every span and metric has `service.name` set to `airway`, `service.version` from `AIRWAY_VERSION`, and `vcs.ref.head.revision` from `AIRWAY_GIT_SHA`. The image sets both variables, and both default to `dev` outside the image. `service.instance.id` is the host name on the main thread and `<host>/worker-<threadId>` in an ingest worker, so each worker's runtime metrics form their own series. Attributes in a deployment's `OTEL_RESOURCE_ATTRIBUTES` take precedence. Setting `service.instance.id` there overrides the computed ID on every thread and merges the workers' series into one, so leave it unset.
 
+## Browser telemetry
+
+The browser posts OTLP to `/v1/traces` and `/v1/logs` on airway's own origin, and the server forwards it to `OTEL_EXPORTER_OTLP_ENDPOINT`. Only the server connects to the collector, so the collector can stay on a private network. For each request, the server:
+
+1. Checks who sent it ([Auth](auth.md)).
+2. Rejects a body over 1 MiB.
+3. Adds the headers in `OTEL_EXPORTER_OTLP_HEADERS`. An API key in those headers never reaches the browser.
+4. Forwards the body unchanged.
+
+Browser telemetry is on when the server has an OTLP endpoint. The server then adds a `<meta name="traceparent">` tag to the web app's page. The tag contains the trace context of the request for that page. The browser sends telemetry only when the page has the tag.
+
+Browsers can't send OTLP over gRPC, and the server doesn't translate between protocols. When `OTEL_EXPORTER_OTLP_PROTOCOL` is `grpc`, browser telemetry is off and the server logs a warning at startup. To forward browser telemetry, the server reads only the three `OTEL_*` variables in [Configuration](configuration.md). It ignores the variables for a single signal, such as `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`.
+
+When the collector responds with an error status, the server logs a warning and returns the same status. When the collector is unreachable or responds with a redirect, the server logs a warning and returns 502.
+
 ## Traces
 
-The server sends a span for each inbound request, except kubelet probes (`/healthz` and `/readyz`). The span is named after the method and the route template, such as `GET /trpc/*`, so you can filter traces by route. Requests for the web app's pages match the fallback route, `/*`. Every span's `url.query` is blank, because query strings are noisy and don't help debugging.
+A request to `/trpc` or `/recordings` continues the trace in its `traceparent` header, so an API call's server spans join the browser's trace. On every other path, the server ignores the header and starts a new trace. An MCP client can send its own `traceparent`, but airway's collector never receives the client's spans. Continuing that trace would leave it incomplete.
+
+The server sends a span for each inbound request, except kubelet probes (`/healthz` and `/readyz`) and the browser's telemetry (`/v1/traces` and `/v1/logs`). The span is named after the method and the route template, such as `GET /trpc/*`, so you can filter traces by route. Requests for the web app's pages match the fallback route, `/*`. Every span's `url.query` is blank, because query strings are noisy and don't help debugging.
 
 Each Postgres query has a span with its SQL text, so you can find a slow query by its text. The server replaces every literal in the text with `$1`, `$2`, and so on, so the values in SQL that a person or an agent writes aren't recorded. When the SQL doesn't parse, the span's SQL text is blank. Bound values are never recorded.
 

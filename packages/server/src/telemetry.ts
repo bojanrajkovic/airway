@@ -158,7 +158,7 @@ function fail(span: Span, error: unknown): never {
   throw error;
 }
 
-// OTEL_PROPAGATORS=none makes the global propagator a no-op, so `getCurrentTraceparent` and
+// A deployment can change the global propagator with OTEL_PROPAGATORS, so `getCurrentTraceparent` and
 // `contextOf` use this propagator directly.
 const propagator = new W3CTraceContextPropagator();
 

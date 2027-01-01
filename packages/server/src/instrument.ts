@@ -1,6 +1,7 @@
 // Loaded with `node --import` before the server, so instrumentation is registered before any
 // dependency loads. The SDK starts only when OTEL_EXPORTER_OTLP_ENDPOINT is set, and reads its
 // other settings from the standard OTEL_* variables.
+import type { IncomingMessage } from "node:http";
 import { createRequire } from "node:module";
 import { hostname } from "node:os";
 import { isMainThread, threadId } from "node:worker_threads";
@@ -34,6 +35,18 @@ import {
  */
 const PROBE_PATHS = new Set(["/healthz", "/readyz"]);
 
+/**
+ * The web app posts its telemetry to these paths. The server doesn't trace these
+ * requests, because each batch of telemetry would then create a trace of its own.
+ */
+const TELEMETRY_PATHS = new Set(["/v1/traces", "/v1/logs"]);
+
+/** Matches the API paths that the web app calls. */
+const WEB_API_PATH = /^\/(?:trpc|recordings)\//v;
+
+const getPath = (request: IncomingMessage): string =>
+  new URL(request.url ?? "/", "http://localhost").pathname;
+
 /** Replaces each literal in `sql` with `$1`, `$2`, and so on. Returns "" for invalid SQL. */
 function normalizeSql(sql: string): string {
   try {
@@ -52,7 +65,17 @@ export async function createInstrumentations(): Promise<
   return [
     new HttpInstrumentation({
       ignoreIncomingRequestHook: (request) =>
-        PROBE_PATHS.has(new URL(request.url ?? "/", "http://localhost").pathname),
+        PROBE_PATHS.has(getPath(request)) || TELEMETRY_PATHS.has(getPath(request)),
+      // The web app's API calls continue the browser's trace. Every other request starts a new trace,
+      // because a caller such as an MCP client can send a traceparent from a trace that airway never
+      // receives. Deleting the header here works because the instrumentation reads it after this hook.
+      startIncomingSpanHook: (request) => {
+        if (!WEB_API_PATH.test(getPath(request))) {
+          delete request.headers["traceparent"];
+        }
+
+        return {};
+      },
       // Query strings are noisy and don't help debugging.
       requestHook: (span) => {
         span.setAttribute(ATTR_URL_QUERY, "");
@@ -129,8 +152,11 @@ function requireInstrumented(): void {
 async function startSdk(): Promise<void> {
   // airway logs to stdout, not over OTLP.
   process.env["OTEL_LOGS_EXPORTER"] ??= "none";
-  // airway ignores traceparent headers from the internet, so every trace starts at airway.
-  process.env["OTEL_PROPAGATORS"] ??= "none";
+  // airway reads traceparent headers. It ignores baggage headers, because any caller can set them.
+  process.env["OTEL_PROPAGATORS"] ??= "tracecontext";
+  // With the default sampler, a caller could hide an API call by marking the traceparent as not
+  // sampled.
+  process.env["OTEL_TRACES_SAMPLER"] ??= "always_on";
   const started = new NodeSDK({
     serviceName: "airway",
     resourceDetectors,

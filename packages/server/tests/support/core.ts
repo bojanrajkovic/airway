@@ -31,6 +31,7 @@ const CONFIG: Config = {
   port: 3000,
   logLevel: LogLevel.Info,
   auth: { mode: "none", author: { name: "Sam Rivera", email: "sam@example.test" } },
+  browserTelemetry: { kind: "off", reason: "no_endpoint" },
 };
 
 /**

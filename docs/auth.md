@@ -1,6 +1,6 @@
 # Auth
 
-airway runs behind an identity proxy that signs in each person and passes a signed token with every request. The server checks that token on the web app's API (`/trpc` and `/recordings`) and on MCP (`/mcp`), and turns it into an author. An author says who made the request, and whether it came from the web app or an agent. Notes and query history record that author.
+airway runs behind an identity proxy that signs in each person and passes a signed token with every request. The server checks that token on the web app's API (`/trpc` and `/recordings`), on the browser's telemetry (`/v1`), and on MCP (`/mcp`), and turns it into an author. An author says who made the request, and whether it came from the web app or an agent. Notes and query history record that author.
 
 `AIRWAY_AUTH` picks how the server finds the author. It's required and has no default, so a server started without it stops at startup instead of serving requests with no author check.
 
@@ -15,13 +15,13 @@ Each mode is a verifier, a function that reads an identity from a request's head
 
 ## What's checked
 
-`createApp` mounts `requireAuthor` on `/trpc/*`, `/recordings/*`, and `/mcp`, in one place, so every route under those paths runs it. Static files, `/healthz`, and `/readyz` skip it.
+`createApp` mounts `requireAuthor` on `/trpc/*`, `/recordings/*`, `/v1/*`, and `/mcp`, in one place, so every route under those paths runs it. Static files, `/healthz`, and `/readyz` skip it.
 
-The path sets the author's channel: `/trpc` and `/recordings` are `web`, and `/mcp` is `mcp`. The app shows an `mcp` author as "Agent for Sam".
+The path sets the author's channel: `/trpc`, `/recordings`, and `/v1` are `web`, and `/mcp` is `mcp`. The app shows an `mcp` author as "Agent for Sam".
 
 ```mermaid
 flowchart TD
-  R[request on /trpc, /recordings, or /mcp] --> M{AIRWAY_AUTH}
+  R[request on /trpc, /recordings, /v1, or /mcp] --> M{AIRWAY_AUTH}
   M -- none --> L[author: the local person]
   M -- pomerium --> H{X-Pomerium-Jwt-Assertion?}
   H -- missing --> F403[403]
