@@ -135,23 +135,26 @@ export function createAxisTooltip(
 type CellPoint = Pick<Exclude<TooltipParams, unknown[]>, "seriesIndex" | "value">;
 
 /**
- * Returns the formatter for a heatmap cell's tooltip. A cell's value is `[x, night, count]`: the x
- * category, the night as an ISO date, and the count. The tooltip's title is the night, as
- * `formatAxisTitle` formats it on a `night` axis. Each date in the title has its year when the
- * `hour` axis's nights cover more than one calendar year. The tooltip's one row shows the x
- * category, formatted by `formatAxisTitle`, and the count, rounded to its series' unit. Like
- * `createAxisTooltip`'s formatter, this formatter escapes every interpolated string and styles its
- * markup with classes.
+ * Returns the formatter for a heatmap cell's tooltip. A cell's value is `[x, start, number]`: the x
+ * category, the row's first night as an ISO date, and the number of events, which can be a mean.
+ * The tooltip's title is the row's night, week, or month, as `formatAxisTitle` formats it on a
+ * `night` axis. Each date in the title has its year when the `hour` axis's rows cover more than one
+ * calendar year. The tooltip's one row shows the x category, formatted by `formatAxisTitle`, and
+ * the cell's number, rounded to its series' unit. When a number is above 0 but smaller than the
+ * unit's last decimal place, the tooltip shows text such as "<0.1", because "0.0" would look like a
+ * cell without events. Like `createAxisTooltip`'s formatter, this formatter escapes every
+ * interpolated string and styles its markup with classes.
  */
 export function createCellTooltip(
   axis: TimeAxis,
   units: ColumnUnit[],
   zone: string,
 ): (params: CellPoint | CellPoint[]) => string {
-  const nights: TimeAxis = {
+  const rows: TimeAxis = {
     kind: "night",
-    step: SummaryStep.Night,
-    buckets: axis.kind === "hour" ? axis.nights : [],
+    ...(axis.kind === "hour"
+      ? { step: axis.step, buckets: axis.buckets }
+      : { step: SummaryStep.Night, buckets: [] }),
   };
 
   return (params) => {
@@ -163,18 +166,22 @@ export function createCellTooltip(
       return "";
     }
 
-    const [x, night, count] = value;
+    const [x, start, cell] = value;
 
     if (
       (typeof x !== "string" && typeof x !== "number") ||
-      typeof night !== "string" ||
-      typeof count !== "number"
+      typeof start !== "string" ||
+      typeof cell !== "number"
     ) {
       return "";
     }
 
-    return renderTooltipHtml(formatAxisTitle(nights, night, zone), [
-      { label: formatAxisTitle(axis, x, zone), value: formatMeasure(count, unit), marker: null },
+    const smallest = 10 ** -unit.decimals;
+    const text =
+      cell > 0 && cell < smallest ? `<${formatMeasure(smallest, unit)}` : formatMeasure(cell, unit);
+
+    return renderTooltipHtml(formatAxisTitle(rows, start, zone), [
+      { label: formatAxisTitle(axis, x, zone), value: text, marker: null },
     ]);
   };
 }

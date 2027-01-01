@@ -39,7 +39,6 @@ const STEP_LABELS: Record<SummaryStep, string> = {
  * - `settingsChanges` and `notes` are the changes and notes in the range. Each tile draws a
  *   marker for each one.
  * - `heatmap` is what `query.tile` returns for `buildHeatmapSpec(events, getHeatmapRange(range))`.
- * - `importedNights` lists the nights in the range whose detail files airway imported.
  * - The heatmap calls `onEventsChange` when the user picks another event type.
  */
 export type TrendsViewProps = {
@@ -51,7 +50,6 @@ export type TrendsViewProps = {
   settingsChanges: SettingChange[];
   notes: MarkedNote[];
   heatmap: QueryResult;
-  importedNights: Temporal.PlainDate[];
   onEventsChange: (events: HeatmapEvents) => void;
 };
 
@@ -75,7 +73,6 @@ export function TrendsView({
   settingsChanges,
   notes,
   heatmap,
-  importedNights,
   onEventsChange,
 }: TrendsViewProps): React.JSX.Element {
   const markers = buildTrendMarkers(settingsChanges, notes);
@@ -149,10 +146,9 @@ export function TrendsView({
       </div>
       <HeatmapTile
         events={state.events}
-        importedNights={importedNights}
         onEventsChange={onEventsChange}
-        range={summary}
         result={heatmap}
+        summary={summary}
       />
     </div>
   );

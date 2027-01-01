@@ -1,5 +1,5 @@
 import type { QueryResult } from "@airway/contract/api/query";
-import type { NightRange } from "@airway/contract/api/summary";
+import { SummaryStep, type RangeSummary } from "@airway/contract/api/summary";
 import { toCanonicalJson } from "@airway/contract/query/canonical";
 import { buildHeatmapSpec, type HeatmapEvents } from "@airway/contract/query/heatmap";
 import { Link } from "@tanstack/react-router";
@@ -17,7 +17,7 @@ import { Chart } from "../charts/Chart.tsx";
 import { useChartTheme } from "../charts/theme.ts";
 import { useChartHeight } from "../charts/useChartHeight.ts";
 import { WhenVisible } from "../components/WhenVisible.tsx";
-import { formatShortNightLabel } from "../lib/format.ts";
+import { formatDateLabel } from "../lib/format.ts";
 import { useFillHeight } from "../lib/useFillHeight.ts";
 import {
   EVENT_LABELS,
@@ -25,67 +25,70 @@ import {
   HEATMAP_CHOICES,
   buildHeatmapCells,
   describeHeatmap,
-  TOP_BUCKET,
+  TOP_COUNT,
 } from "./heatmap.ts";
 import { TileHead } from "./TileHead.tsx";
 
-// Each night is a 4 px row.
+// Each row is at least 4 px tall. The rows of a short grid stretch to fill the chart.
 const ROW_HEIGHT = 4;
-// The y axis labels about this many nights.
-const NIGHT_LABELS = 4;
+// The y axis labels about this many rows.
+const ROW_LABELS = 4;
 // Leaves room for the hour labels under the rows.
 const AXIS_HEIGHT = 24;
-// The tooltip shows a bare count, because the title row says "count per hour".
+// A night's tooltip shows a bare count, because the title row says "count per hour".
 const COUNT = { unit: "", decimals: 0 };
+const MEAN = { unit: "per night", decimals: 1 };
 
 /**
  * Resolves to the heatmap tile's inputs.
  *
- * - `range` is the page's range.
- * - `result` is what `query.tile` returns for `buildHeatmapSpec(events, getHeatmapRange(range))`.
- * - `importedNights` lists the nights in the range whose detail files airway imported.
+ * - `summary` is the result of `summary.range` for the page's range and step.
+ * - `result` is what `query.tile` returns for `buildHeatmapSpec(events, getHeatmapRange(summary))`.
  * - `events` is the picked event type, and `onEventsChange` reports a new pick.
  */
 type HeatmapTileProps = {
-  range: NightRange;
+  summary: RangeSummary;
   result: QueryResult;
-  importedNights: Temporal.PlainDate[];
   events: HeatmapEvents;
   onEventsChange: (events: HeatmapEvents) => void;
 };
 
 /**
- * Renders the hour-of-night event heatmap in a card, with one row per night and one column per
- * hour. Each cell's color comes from the picked type's ramp and shows the count of `events`. The
- * top row shows the title and the event-type picker. A link can't contain a control, so only the chart is a
- * link, and the picker is outside it. The chart links to the explorer with the same spec, and the
- * link's accessible name is the sentence from `describeHeatmap`. A legend under the chart shows
- * the ramp. When the result starts after the page's range does, the top row says how many nights the
- * heatmap shows.
+ * Renders the hour-of-night event heatmap in a card. The heatmap has one column per hour and one
+ * row per night, week, or month, depending on `summary.step`. Each cell's color comes from the
+ * picked type's ramp. In a night's row, the color shows the count of `events`, and in a week's or
+ * month's row, it shows the mean count per night. The top row shows the title and the event-type
+ * picker. A link can't contain a control, so only the chart is a link, and the picker is outside
+ * it. The chart links to the explorer with the same spec, and the link's accessible name is the
+ * text from `describeHeatmap`. A legend under the chart shows the ramp. When the result starts
+ * after the page's range does, the top row says how many nights the heatmap shows.
  */
 export function HeatmapTile({
-  range,
+  summary,
   result,
-  importedNights,
   events,
   onEventsChange,
 }: HeatmapTileProps): React.JSX.Element {
   const pickerId = useId();
   const theme = useChartTheme();
-  const grid = buildHeatmapCells(result, importedNights);
+  const grid = buildHeatmapCells(result, summary);
   const label = EVENT_LABELS[events];
   const ramp = theme.heatmap[EVENT_RAMPS[events]];
   const description = describeHeatmap(label, grid);
   // For a short range, the heatmap is as tall as a line tile's chart. In a window taller than the
   // page, it grows until the page ends at the bottom of the window.
   const [fill, height] = useFillHeight<HTMLDivElement>(
-    Math.max(useChartHeight(), grid.nights.length * ROW_HEIGHT) + AXIS_HEIGHT,
+    Math.max(useChartHeight(), grid.rows.length * ROW_HEIGHT) + AXIS_HEIGHT,
   );
-  const labelEvery = Math.ceil(grid.nights.length / NIGHT_LABELS);
-  const capped = Temporal.PlainDate.compare(result.nights.from, range.from) > 0;
-  const rule = capped
-    ? `count per hour · latest ${String(grid.nights.length)} nights`
-    : "count per hour";
+  const labelEvery = Math.ceil(grid.rows.length / ROW_LABELS);
+  // The first week can start in an earlier calendar year than the page's range.
+  const years = grid.rows.at(0)?.year !== grid.rows.at(-1)?.year;
+  const nightly = summary.step === SummaryStep.Night;
+  const capped = Temporal.PlainDate.compare(result.nights.from, summary.from) > 0;
+  const rule = [
+    nightly ? "count per hour" : "mean per night",
+    ...(capped ? [`latest ${String(grid.rows.length)} nights`] : []),
+  ].join(" · ");
 
   return (
     <Card className="gap-2" size="sm">
@@ -123,7 +126,7 @@ export function HeatmapTile({
       <CardContent className="flex flex-col gap-2">
         <Link
           className="block rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-          search={{ q: toCanonicalJson(buildHeatmapSpec(events, result.nights)) }}
+          search={{ q: toCanonicalJson(buildHeatmapSpec(events, grid.range)) }}
           to="/explore"
         >
           <span className="sr-only">{description}</span>
@@ -135,24 +138,35 @@ export function HeatmapTile({
                 option={{
                   yAxis: {
                     type: "category",
-                    data: grid.nights.map(String),
+                    data: grid.rows.map(String),
                     inverse: true,
                     axisLabel: {
-                      formatter: (night: string) =>
-                        formatShortNightLabel(Temporal.PlainDate.from(night)),
+                      formatter: (start: string) =>
+                        formatDateLabel(Temporal.PlainDate.from(start), years),
                       interval: (index: number) => index % labelEvery === 0,
                     },
                   },
-                  // Colors each cell by its bucket, the fourth value of a `HeatmapCell`.
+                  // Colors each cell by its mean, the third value of a `HeatmapCell`. The ramp has a
+                  // color for each whole number from 0 to `TOP_COUNT`. For a mean between two whole
+                  // numbers, ECharts blends their two colors.
                   visualMap: {
-                    type: "piecewise",
+                    type: "continuous",
                     show: false,
-                    dimension: 3,
-                    pieces: ramp.map((color, value) => ({ value, color })),
+                    dimension: 2,
+                    min: 0,
+                    max: TOP_COUNT,
+                    inRange: { color: ramp },
                   },
                 }}
-                series={[{ type: "heatmap", name: label, unit: COUNT, data: grid.cells }]}
-                x={{ kind: "hour", hours: grid.hours, nights: grid.nights }}
+                series={[
+                  { type: "heatmap", name: label, unit: nightly ? COUNT : MEAN, data: grid.cells },
+                ]}
+                x={{
+                  kind: "hour",
+                  hours: grid.hours,
+                  step: summary.step,
+                  buckets: grid.rows,
+                }}
               />
             </WhenVisible>
           </div>
@@ -160,15 +174,14 @@ export function HeatmapTile({
         <span aria-hidden="true" className="flex flex-wrap gap-3 text-xs text-muted-foreground">
           <span className="flex items-center gap-1">
             0
-            <svg className="h-2 w-20" viewBox={`0 0 ${String(ramp.length * 18)} 10`}>
-              {ramp.map((color, index) => (
-                <rect fill={color} height="10" key={color} width="16" x={index * 18} />
-              ))}
-            </svg>
-            {TOP_BUCKET}+ events per hour
+            <span
+              className="h-2 w-20"
+              style={{ background: `linear-gradient(to right, ${ramp.join(", ")})` }}
+            />
+            {TOP_COUNT}+ events per hour
           </span>
           <span className="flex items-center gap-1">
-            {/* The dashed box stands for a night with no data, which the chart leaves blank. */}
+            {/* The dashed box stands for a row with no data, which the chart leaves blank. */}
             <span className="h-2 w-4 border border-dashed border-muted-foreground" />
             no data
           </span>

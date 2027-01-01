@@ -7,7 +7,8 @@ const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 const HOURS: TimeAxis = {
   kind: "hour",
   hours: [22, 23, 0, 1, 2, 3],
-  nights: [date("2026-11-23"), date("2026-11-24")],
+  step: SummaryStep.Night,
+  buckets: [date("2026-11-23"), date("2026-11-24")],
 };
 const EVENTS = { unit: "events", decimals: 0 };
 const ZONE = "America/New_York";
@@ -25,10 +26,29 @@ describe("createCellTooltip", () => {
   });
 
   it("shows each date's year when the nights cover more than one calendar year", () => {
-    const axis: TimeAxis = { ...HOURS, nights: [date("2026-12-30"), date("2026-12-31")] };
+    const axis: TimeAxis = { ...HOURS, buckets: [date("2026-12-30"), date("2026-12-31")] };
     const html = createCellTooltip(axis, [EVENTS], ZONE)(cell(["3", "2026-12-31", 2]));
 
     expect(html).toContain("Thu, Dec 31, 2026 → Fri, Jan 1, 2027");
+  });
+
+  it("shows a week's dates and its mean per night", () => {
+    const axis: TimeAxis = { ...HOURS, step: SummaryStep.Week, buckets: [date("2026-11-23")] };
+    const mean = { unit: "per night", decimals: 1 };
+    const html = createCellTooltip(axis, [mean], ZONE)(cell(["3", "2026-11-23", 4 / 3]));
+
+    expect(html).toContain("Nov 23\u2009–\u200929");
+    expect(html).toContain("1.3 per night");
+  });
+
+  it.for([
+    [1 / 30, "&lt;0.1 per night"],
+    [0, "0.0 per night"],
+  ] as const)("shows a mean of %d as %s", ([mean, text]) => {
+    const unit = { unit: "per night", decimals: 1 };
+    const html = createCellTooltip(HOURS, [unit], ZONE)(cell(["3", "2026-11-24", mean]));
+
+    expect(html).toContain(text);
   });
 
   it("escapes the unit", () => {

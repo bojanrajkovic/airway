@@ -1,6 +1,6 @@
-import type { NightRange } from "../api/summary.ts";
+import { STEP_GRANULARITIES, type SummaryRange } from "../api/summary.ts";
 import { EventSource, EventType } from "../derived/values.ts";
-import { Comparison, Granularity, Membership } from "../registry/define.ts";
+import { Comparison, Membership } from "../registry/define.ts";
 import { CalculationOp, DEFAULT_LIMIT, type QuerySpec } from "./spec.ts";
 
 /** Lists the four event types that count toward the AHI. */
@@ -18,11 +18,12 @@ type AhiEventType = (typeof AHI_EVENT_TYPES)[number];
 export type HeatmapEvents = "all" | AhiEventType;
 
 /**
- * Returns the builder spec that counts `events` per night and hour of night over `range`. Each
- * night is one bucket of the series, and each hour of night is one group. The spec counts only the
- * machine's events (`source = resmed`), so airway's scored candidates don't add to the counts.
+ * Returns the builder spec that counts `events` per hour of night over `range`. The series has one
+ * bucket per night, week, or month, depending on `range.step`, and one group per hour of night. The
+ * spec counts only the machine's events (`source = resmed`), so airway's scored candidates don't
+ * add to the counts.
  */
-export function buildHeatmapSpec(events: HeatmapEvents, range: NightRange): QuerySpec {
+export function buildHeatmapSpec(events: HeatmapEvents, range: SummaryRange): QuerySpec {
   return {
     v: 2,
     dataset: "events",
@@ -40,6 +41,6 @@ export function buildHeatmapSpec(events: HeatmapEvents, range: NightRange): Quer
     orders: [],
     havings: [],
     limit: DEFAULT_LIMIT,
-    granularity: Granularity.Night,
+    granularity: STEP_GRANULARITIES[range.step],
   };
 }

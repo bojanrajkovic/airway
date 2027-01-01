@@ -11,7 +11,12 @@ import { AppShell } from "../../src/layout/AppShell.tsx";
 import type { MarkedNote } from "../../src/trends/markers.ts";
 import { buildMonthQuery } from "../../src/trends/queries.ts";
 import { TrendsView, type TrendsViewProps } from "../../src/trends/TrendsView.tsx";
-import { heatmapResult, type HourCount } from "../../tests/support/heatmap.ts";
+import {
+  groupCounts,
+  heatmapResult,
+  withoutDetails,
+  type HourCount,
+} from "../../tests/support/heatmap.ts";
 import { rangeSummary, therapyFill } from "../../tests/support/summaries.ts";
 import { withRouter } from "../support/router.tsx";
 
@@ -70,8 +75,8 @@ function apiWithDots({ to }: NightRange): Api {
 
 /**
  * Returns the page's props for `range`. The buckets at the indexes in `gaps` have no summarized
- * nights. The nights at the indexes in `missing` weren't imported, so the heatmap leaves those
- * nights' rows blank.
+ * nights. The nights at the indexes in `missing` have no detail files, so the heatmap's means leave
+ * them out, and a row with only missing nights is blank.
  */
 function props(
   range: SummaryRange,
@@ -122,13 +127,13 @@ function props(
         longest_stretch: 271,
       },
     },
-    summary: rangeSummary(range, (start, index) =>
-      gaps.includes(index) ? null : fill(start, index),
+    summary: withoutDetails(
+      rangeSummary(range, (start, index) => (gaps.includes(index) ? null : fill(start, index))),
+      nights.filter((_, index) => missing.includes(index)),
     ),
     settingsChanges: CHANGES,
     notes: NOTES,
-    heatmap: heatmapResult(range, counts),
-    importedNights: nights.filter((_, index) => !missing.includes(index)),
+    heatmap: heatmapResult(range, groupCounts(range.step, counts)),
     state: { range, events: "all", night: null },
     imported: { first: range.from, last: range.to },
   };
@@ -138,7 +143,7 @@ const meta = {
   component: TrendsView,
   decorators: [withRouter],
   parameters: { gutter: false },
-  args: { ...props(WEEKS, [8], [57, 58, 59, 60]), onEventsChange: fn() },
+  args: { ...props(WEEKS, [8], [53, 54, 55, 56, 57, 58, 59]), onEventsChange: fn() },
   render: (args) => (
     <AppShell
       status={{ deviceModel: "AirSense 10", displayName: "Robin", timeZone: "America/New_York" }}
