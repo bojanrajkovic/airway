@@ -10,6 +10,11 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ChevronLeftIcon, ChevronRightIcon, ChevronDownIcon } from "lucide-react"
 
+// The React Compiler can't compile a component that contains these templates. They use String.raw
+// because Tailwind reads class names from the source text, where a normal string would need `\\_`.
+const RTL_NEXT = String.raw`rtl:**:[.rdp-button\_next>svg]:rotate-180`
+const RTL_PREVIOUS = String.raw`rtl:**:[.rdp-button\_previous>svg]:rotate-180`
+
 function Calendar({
   className,
   classNames,
@@ -31,8 +36,8 @@ function Calendar({
       showOutsideDays={showOutsideDays}
       className={cn(
         "group/calendar bg-background p-2 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(7)] in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent",
-        String.raw`rtl:**:[.rdp-button\_next>svg]:rotate-180`,
-        String.raw`rtl:**:[.rdp-button\_previous>svg]:rotate-180`,
+        RTL_NEXT,
+        RTL_PREVIOUS,
         className
       )}
       captionLayout={captionLayout}

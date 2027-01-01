@@ -99,11 +99,12 @@ function serverPlugin(): Plugin {
 
 /**
  * Returns the React and Tailwind plugins that the app and the story tests share. The React Compiler
- * memoizes components and hooks at build time.
+ * memoizes components and hooks at build time. By default, the compiler silently skips code that it
+ * can't compile. `panicThreshold` makes the build fail instead.
  */
 export const reactPlugins = (): PluginOption[] => [
   react(),
-  babel({ presets: [reactCompilerPreset()] }),
+  babel({ presets: [reactCompilerPreset({ panicThreshold: "all_errors" })] }),
   tailwindcss(),
 ];
 

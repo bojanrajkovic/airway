@@ -136,3 +136,9 @@ permissions:
   # pnpm installs that binary as an optional dependency. drizzle-kit runs without the postinstall.
   esbuild:
     build: false
+
+# Under Babel 8, React Compiler 1.0.0 silently skips every component or hook that has a destructured
+# default, such as `{ size = "md" }`. Remove this patch once a release includes
+# https://github.com/react/react/pull/36956.
+patchedDependencies:
+  babel-plugin-react-compiler@1.0.0: patches/babel-plugin-react-compiler@1.0.0.patch

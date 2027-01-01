@@ -5,8 +5,10 @@ FROM node:26.15.1-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c
 ARG PNPM_VERSION=12.31.0
 RUN npm install --global pnpm@${PNPM_VERSION}
 WORKDIR /app
-# pnpm fetch reads only the lockfile, so Docker reuses this layer when only the source changes.
+# pnpm fetch reads only the lockfile, the workspace file, and the patches, so Docker reuses this layer
+# when only the source changes.
 COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches ./patches
 RUN pnpm fetch
 COPY . .
 RUN pnpm install --offline --frozen-lockfile && pnpm build
