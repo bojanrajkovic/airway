@@ -137,7 +137,7 @@ A newer copy of a component replaces our changes to it, so make them again:
 - `sonner.tsx` passes `theme="system"` and doesn't import `next-themes`, because airway follows the device's color scheme.
 - `calendar.tsx` reads each modifier with bracket access, and its `locale` prop accepts `undefined`, so that it passes the typecheck.
 - `calendar.tsx` labels each day's button with the full date, such as `Tue, Nov 24, 2026`. react-day-picker's own label writes the day as `24th`. axe compares whole words, so it reports that the label doesn't contain the button's text, `24`.
-- `calendar.tsx` keeps its two `String.raw` class names in constants outside the component, because the [React Compiler](#the-react-compiler) can't compile a component that contains them.
+- `calendar.tsx` defines its two `String.raw` class names as constants outside the component, because the [React Compiler](#the-react-compiler) can't compile a component that contains a tagged template with a backslash.
 - `combobox.tsx` labels each tag's remove button with the tag's text, such as `Remove illness`. shadcn's button contains only an icon, so axe reports a button without a name.
 - `number-field.tsx` imports `cn` and `Label` from our paths, not from coss's.
 
@@ -151,7 +151,7 @@ A story file renders one component in its main states, one story per state. Stor
 
 ## The React Compiler
 
-The build runs the React Compiler. The compiler adds `useMemo` and `useCallback` where they help, so we don't write them by hand. The build fails when the compiler can't compile a component or hook, because an uncompiled one would silently lose its memoization. Code has to follow the [Rules of React](https://react.dev/reference/rules), and lint reports code that breaks them. `oxlint.web.ts` turns on every rule for React and accessibility, except the few that it lists with a reason.
+The build runs the React Compiler. The compiler adds `useMemo` and `useCallback` where they help, so we don't write them by hand. The build fails when the compiler can't compile a component or hook. By default, the compiler would skip that code silently, and React would run it without memoization. Code has to follow the [Rules of React](https://react.dev/reference/rules), and lint reports code that breaks them. `oxlint.web.ts` turns on every rule for React and accessibility, except the few that it lists with a reason.
 
 ## Content-Security-Policy
 

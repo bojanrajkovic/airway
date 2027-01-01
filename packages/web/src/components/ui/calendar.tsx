@@ -10,8 +10,8 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ChevronLeftIcon, ChevronRightIcon, ChevronDownIcon } from "lucide-react"
 
-// The React Compiler can't compile a component that contains these templates. They stay String.raw
-// because Tailwind reads class names from the source text.
+// The React Compiler can't compile a component that contains these templates. They use String.raw
+// because Tailwind reads class names from the source text, where a normal string would need `\\_`.
 const RTL_NEXT = String.raw`rtl:**:[.rdp-button\_next>svg]:rotate-180`
 const RTL_PREVIOUS = String.raw`rtl:**:[.rdp-button\_previous>svg]:rotate-180`
 
