@@ -146,6 +146,7 @@ export function TrendsView({
       </div>
       <HeatmapTile
         events={state.events}
+        night={state.night}
         onEventsChange={onEventsChange}
         result={heatmap}
         summary={summary}

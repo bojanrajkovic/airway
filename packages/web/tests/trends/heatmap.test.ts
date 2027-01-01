@@ -2,7 +2,13 @@ import { SummaryStep, type RangeSummary, type SummaryRange } from "@airway/contr
 import { describe, expect, it } from "vitest";
 import { heatmapResult, type HourCount } from "../support/heatmap.ts";
 import { rangeSummary } from "../support/summaries.ts";
-import { buildHeatmapCells, describeHeatmap, getHeatmapRange } from "../../src/trends/heatmap.ts";
+import {
+  buildHeatmapCells,
+  describeHeatmap,
+  getHeatmapRange,
+  getHourRange,
+  getRowRange,
+} from "../../src/trends/heatmap.ts";
 
 const date = (iso: string): Temporal.PlainDate => Temporal.PlainDate.from(iso);
 const rangeOf = (step: SummaryStep, from: string, to: string): SummaryRange => ({
@@ -173,4 +179,80 @@ describe("getHeatmapRange", () => {
       expect(getHeatmapRange(range)).toEqual(range);
     },
   );
+});
+
+describe("getRowRange", () => {
+  const PAGE = rangeOf(SummaryStep.Week, "2030-01-09", "2030-01-22");
+
+  it("returns the nights of a whole week at the night step", () => {
+    expect(getRowRange(date("2030-01-14"), PAGE)).toEqual(
+      rangeOf(SummaryStep.Night, "2030-01-14", "2030-01-20"),
+    );
+  });
+
+  it("leaves out the first week's nights that are before the page's range", () => {
+    expect(getRowRange(date("2030-01-07"), PAGE)).toEqual(
+      rangeOf(SummaryStep.Night, "2030-01-09", "2030-01-13"),
+    );
+  });
+
+  it("leaves out the last week's nights that are after the page's range", () => {
+    expect(getRowRange(date("2030-01-21"), PAGE)).toEqual(
+      rangeOf(SummaryStep.Night, "2030-01-21", "2030-01-22"),
+    );
+  });
+
+  it("returns the nights of a whole month", () => {
+    const year = rangeOf(SummaryStep.Month, "2030-01-01", "2030-12-31");
+
+    expect(getRowRange(date("2030-02-01"), year)).toEqual(
+      rangeOf(SummaryStep.Night, "2030-02-01", "2030-02-28"),
+    );
+  });
+});
+
+describe("getHourRange", () => {
+  // In 2030, New York's clocks spring forward on March 10 and fall back on November 3.
+  it.for([
+    ["an hour before midnight", "2030-01-01", 22, "2030-01-02T03:00:00Z", "2030-01-02T04:00:00Z"],
+    [
+      "the hour that ends at midnight",
+      "2030-01-01",
+      23,
+      "2030-01-02T04:00:00Z",
+      "2030-01-02T05:00:00Z",
+    ],
+    ["an hour after midnight", "2030-01-01", 3, "2030-01-02T08:00:00Z", "2030-01-02T09:00:00Z"],
+    [
+      "a two-hour range for the hour that clocks repeat",
+      "2030-11-02",
+      1,
+      "2030-11-03T05:00:00Z",
+      "2030-11-03T07:00:00Z",
+    ],
+    ["noon in winter", "2030-01-01", 12, "2030-01-01T17:00:00Z", "2030-01-01T18:00:00Z"],
+    // The CPAP's clock stays on winter time, so a summer night runs from 13:00 to 13:00 home time.
+    ["noon in summer", "2030-07-01", 12, "2030-07-02T16:00:00Z", "2030-07-02T17:00:00Z"],
+    ["13:00 in summer", "2030-07-01", 13, "2030-07-01T17:00:00Z", "2030-07-01T18:00:00Z"],
+    [
+      "the hour before a skipped hour",
+      "2030-03-09",
+      1,
+      "2030-03-10T06:00:00Z",
+      "2030-03-10T07:00:00Z",
+    ],
+    [
+      "the hour before the change, for a skipped hour",
+      "2030-03-09",
+      2,
+      "2030-03-10T06:00:00Z",
+      "2030-03-10T07:00:00Z",
+    ],
+  ] as const)("returns %s", ([, night, hour, from, to]) => {
+    const range = getHourRange(date(night), hour, "America/New_York");
+
+    expect(range.night.toString()).toBe(night);
+    expect(range.from.toString()).toBe(from);
+    expect(range.to.toString()).toBe(to);
+  });
 });

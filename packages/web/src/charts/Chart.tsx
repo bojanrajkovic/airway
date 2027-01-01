@@ -16,6 +16,11 @@ import { pickPoint, pickValue, getSeriesPoints, type ChartPick } from "./pick.ts
 import { useChartTheme, type ChartTheme } from "./theme.ts";
 import { createAxisTooltip, createCellTooltip } from "./tooltip.ts";
 
+/**
+ * Resolves to a heatmap cell's category values: its column on the x axis and its row on the y axis.
+ */
+export type ChartCell = { x: string; row: string };
+
 // The mockups draw the second series with 4 px dashes and 3 px gaps.
 const DASHED = [4, 3];
 // Six labels such as `01:00 EST` fit across a phone.
@@ -193,6 +198,8 @@ type ChartProps = {
   highlight?: string;
   /** Receives the bucket under the pointer and the nearest series when the plot is clicked. */
   onSelect?: (pick: ChartPick) => void;
+  /** Receives the clicked cell of a heatmap. The chart ignores a click outside the cells. */
+  onCellClick?: (cell: ChartCell) => void;
   /** A bucket and series that the chart marks with a vertical line and a larger point. */
   selected?: ChartPick;
   /**
@@ -217,6 +224,7 @@ export function Chart({
   option,
   highlight,
   onSelect,
+  onCellClick,
   selected,
   onKeyDown,
   onBlur,
@@ -226,6 +234,7 @@ export function Chart({
   const zone = useHomeZone();
   const chart = useRef<EChartsType | null>(null);
   const select = useRef<(pixel: [number, number]) => void>(() => undefined);
+  const clickCell = useRef<(value: unknown) => void>(() => undefined);
   const emphasize = (instance: EChartsType): void => {
     instance.dispatchAction({ type: "downplay", seriesIndex: series.map((_, index) => index) });
 
@@ -241,9 +250,15 @@ export function Chart({
     }
   });
 
-  // The chart registers its click listener once, on mount, so the listener calls `select.current`
-  // to reach the latest `onSelect`.
+  // The chart registers its click listeners once, on mount. This effect updates the refs that the
+  // listeners call, so the listeners always call the latest `onSelect` and `onCellClick`.
   useEffect(() => {
+    clickCell.current = (value) => {
+      if (Array.isArray(value) && typeof value[0] === "string" && typeof value[1] === "string") {
+        onCellClick?.({ x: value[0], row: value[1] });
+      }
+    };
+
     select.current = (pixel) => {
       const instance = chart.current;
 
@@ -319,6 +334,9 @@ export function Chart({
         emphasize(instance);
         instance.getZr().on("click", ({ offsetX, offsetY }) => {
           select.current([offsetX, offsetY]);
+        });
+        instance.on("click", { seriesType: "heatmap" }, ({ value }) => {
+          clickCell.current(value);
         });
       }}
       {...(onKeyDown === undefined ? {} : { onKeyDown })}

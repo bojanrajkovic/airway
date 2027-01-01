@@ -1,7 +1,7 @@
 import { SummaryStep } from "@airway/contract/api/summary";
 import { expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
-import { Chart } from "../../src/charts/Chart.tsx";
+import { Chart, type ChartCell } from "../../src/charts/Chart.tsx";
 import { echarts } from "../../src/charts/echarts.ts";
 import { MARKER_PATHS, type Marker } from "../../src/charts/markers.ts";
 import type { ChartPick } from "../../src/charts/pick.ts";
@@ -216,4 +216,54 @@ it("reports a click as the bucket under the pointer and the series nearest to it
   await screen.getByRole("img").click({ position: { x: pixel[0], y: pixel[1] } });
 
   expect(onSelect).toHaveBeenCalledWith({ x: "2026-11-24", seriesIndex: 1 });
+});
+
+it("reports the clicked heatmap cell and ignores a click where a cell is missing", async () => {
+  const onCellClick = vi.fn<(cell: ChartCell) => void>();
+  const rows = NIGHTS.map(String);
+  const screen = await render(
+    <HomeZoneProvider value="America/New_York">
+      <Chart
+        aria-label="Events per hour on three synthetic nights"
+        height={120}
+        x={{ kind: "hour", hours: [2, 3], step: SummaryStep.Night, buckets: NIGHTS }}
+        // The night of Nov 25 has no cells.
+        series={[
+          {
+            type: "heatmap",
+            name: "Events",
+            unit: { unit: "", decimals: 0 },
+            data: rows.slice(0, 2).flatMap((row) => ["2", "3"].map((hour) => [hour, row, 1])),
+          },
+        ]}
+        option={{
+          yAxis: { type: "category", data: rows, inverse: true },
+          visualMap: { type: "continuous", show: false, dimension: 2, min: 0, max: 4 },
+        }}
+        onCellClick={onCellClick}
+      />
+    </HomeZoneProvider>,
+  );
+  const container = screen.getByRole("img");
+  const instance = (): ReturnType<typeof echarts.getInstanceByDom> => {
+    const element = container.element();
+
+    return element instanceof HTMLElement ? echarts.getInstanceByDom(element) : undefined;
+  };
+
+  const click = async (cell: [string, string]): Promise<void> => {
+    const pixel: unknown = instance()?.convertToPixel({ gridIndex: 0 }, cell);
+
+    if (!Array.isArray(pixel)) {
+      throw new TypeError("expected the chart to place the cell");
+    }
+
+    await container.click({ position: { x: Number(pixel[0]), y: Number(pixel[1]) } });
+  };
+
+  await expect.poll(() => instance()?.getOption()).toBeDefined();
+  await click(["3", "2026-11-25"]);
+  await click(["3", "2026-11-24"]);
+
+  expect(onCellClick.mock.calls).toEqual([[{ x: "3", row: "2026-11-24" }]]);
 });

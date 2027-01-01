@@ -290,7 +290,7 @@ export const formatHourLabel = (hour: number): string =>
   formatWallTime(new Temporal.PlainTime(hour));
 
 /** Returns the last night of the bucket that starts on `start`. */
-function getLastNight(start: Temporal.PlainDate, step: SummaryStep): Temporal.PlainDate {
+export function getLastNight(start: Temporal.PlainDate, step: SummaryStep): Temporal.PlainDate {
   switch (step) {
     case SummaryStep.Night:
       return start;
