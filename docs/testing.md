@@ -104,6 +104,7 @@ An end-to-end test is a `*.spec.ts` file in `tests/e2e/`. Playwright opens the w
 To write a spec:
 
 - Import `test` and `expect` from `tests/e2e/fixtures.ts`. That `test` fails when the page violates the [Content-Security-Policy](web.md#content-security-policy). It also empties the notes, findings, short links, and query history before each test, so a test can leave them behind. The tests share one database, so they run one at a time.
+- To check telemetry, query the collector in `tests/e2e/collector.ts`, which stores the spans and logs that the server and the browser send. All the tests share one collector, so filter by trace ID.
 - Build URLs from `syntheticOptions()` and `lastNight()` in `tests/e2e/server.ts`. The synthetic nights end yesterday, so their dates change every day.
 - Expect times in `America/Chicago`, the server's home zone. Chromium runs in `Asia/Tokyo`, so a page that formats a time in the device's zone shows a different hour and fails its test.
 

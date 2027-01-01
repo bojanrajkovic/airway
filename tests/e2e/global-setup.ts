@@ -3,7 +3,14 @@ import { once } from "node:events";
 import { mkdir, open, rm } from "node:fs/promises";
 import { createDatabase } from "@airway/testing/database";
 import { prepareCpapData, serverSettings } from "../support/cpap-data.ts";
-import { BASE_URL, DATABASE_URL_VARIABLE, PORT, syntheticOptions } from "./server.ts";
+import { startCollector } from "./collector.ts";
+import {
+  BASE_URL,
+  COLLECTOR_URL_VARIABLE,
+  DATABASE_URL_VARIABLE,
+  PORT,
+  syntheticOptions,
+} from "./server.ts";
 
 const READY_TIMEOUT_MS = 60_000;
 const LOG = "test-results/server.log";
@@ -37,9 +44,9 @@ async function waitUntilReady(server: ChildProcess): Promise<void> {
 
 /**
  * Creates an empty database, writes a synthetic CPAP data folder from `syntheticOptions()`, loads
- * the folder's nights into derived, and starts the built server on them. Returns the function that
- * Playwright calls after the last test. That function stops the server, drops the database, and
- * deletes the folder.
+ * the folder's nights into derived, and starts the built server on them. The server sends its
+ * telemetry to a test collector. Returns the function that Playwright calls after the last test.
+ * That function stops the server and the collector, drops the database, and deletes the folder.
  */
 export default async function globalSetup(): Promise<() => Promise<void>> {
   const database = await createDatabase();
@@ -50,6 +57,8 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 
   await mkdir("test-results", { recursive: true });
   const log = await open(LOG, "w");
+  const collector = await startCollector();
+  process.env[COLLECTOR_URL_VARIABLE] = collector.url;
   const server = spawn(
     process.execPath,
     ["--import=./packages/server/dist/instrument.js", "packages/server/dist/main.js"],
@@ -57,6 +66,10 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       env: {
         ...process.env,
         ...serverSettings({ databaseUrl: database.url, port: PORT, cpapDataPath: folder }),
+        OTEL_EXPORTER_OTLP_ENDPOINT: collector.url,
+        // The test collector accepts only JSON.
+        OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+        OTEL_BSP_SCHEDULE_DELAY: "100",
       },
       stdio: ["ignore", log.fd, log.fd],
     },
@@ -69,6 +82,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       await exited;
     }
 
+    await collector[Symbol.asyncDispose]();
     await log.close();
     await database.drop();
     await rm(folder, { recursive: true, force: true });

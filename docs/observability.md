@@ -48,7 +48,7 @@ The SDK starts only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. It reads the stan
 - `OTEL_TRACES_SAMPLER` is `always_on`, so the server records a request even when its `traceparent` header is marked as not sampled.
 - `OTEL_PROPAGATORS` is `tracecontext`, so airway reads `traceparent` headers and ignores `baggage` headers.
 
-Every span and metric has `service.name` set to `airway`, `service.version` from `AIRWAY_VERSION`, and `vcs.ref.head.revision` from `AIRWAY_GIT_SHA`. The image sets both variables, and both default to `dev` outside the image. `service.instance.id` is the host name on the main thread and `<host>/worker-<threadId>` in an ingest worker, so each worker's runtime metrics form their own series. Attributes in a deployment's `OTEL_RESOURCE_ATTRIBUTES` take precedence. Setting `service.instance.id` there overrides the computed ID on every thread and merges the workers' series into one, so leave it unset.
+Every span and metric from the server has `service.name` set to `airway`, `service.version` from `AIRWAY_VERSION`, and `vcs.ref.head.revision` from `AIRWAY_GIT_SHA`. The image sets both variables, and both default to `dev` outside the image. `service.instance.id` is the host name on the main thread and `<host>/worker-<threadId>` in an ingest worker, so each worker's runtime metrics form their own series. Attributes in a deployment's `OTEL_RESOURCE_ATTRIBUTES` take precedence. Setting `service.instance.id` there overrides the computed ID on every thread and merges the workers' series into one, so leave it unset.
 
 ## Browser telemetry
 
@@ -59,7 +59,7 @@ The browser posts OTLP to `/v1/traces` and `/v1/logs` on airway's own origin, an
 3. Adds the headers in `OTEL_EXPORTER_OTLP_HEADERS`. An API key in those headers never reaches the browser.
 4. Forwards the body unchanged.
 
-Browser telemetry is on when the server has an OTLP endpoint. The server then adds a `<meta name="traceparent">` tag to the web app's page. The tag contains the trace context of the request for that page. The browser sends telemetry only when the page has the tag.
+Browser telemetry is on when the server has an OTLP endpoint. The server then adds a `<meta name="traceparent">` tag to the web app's page. The tag contains the trace context of the request for that page. The browser sends telemetry only when the page has the tag. Its `service.name` is `airway-web`, and [Web](web.md#telemetry) describes what it sends.
 
 Browsers can't send OTLP over gRPC, and the server doesn't translate between protocols. When `OTEL_EXPORTER_OTLP_PROTOCOL` is `grpc`, browser telemetry is off and the server logs a warning at startup. To forward browser telemetry, the server reads only the three `OTEL_*` variables in [Configuration](configuration.md). It ignores the variables for a single signal, such as `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`.
 

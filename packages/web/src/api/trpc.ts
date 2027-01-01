@@ -11,6 +11,7 @@ import {
 } from "@trpc/client";
 import { createTRPCOptionsProxy, type TRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import { getHttpStatus } from "./errors.ts";
+import { fetchInPage } from "../telemetry.ts";
 import { signInFetch } from "./fetch.ts";
 
 const MAX_RETRIES = 3;
@@ -80,7 +81,7 @@ export function createApi(fetch: typeof globalThis.fetch): Api {
 export function createBrowserApi(): Api {
   return createApi(
     signInFetch({
-      fetch: globalThis.fetch.bind(globalThis),
+      fetch: fetchInPage,
       reload: () => {
         globalThis.location.reload();
       },
