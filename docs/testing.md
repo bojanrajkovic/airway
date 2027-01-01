@@ -72,6 +72,8 @@ The web app formats dates, times, and numbers for the browser's locale. The test
 
 A chart redraws when its font finishes loading. Each browser test file and each story loads the page's fonts before its tests run, so no chart redraws in the middle of a test.
 
+Media that a test emulates, such as reduced motion, applies to the whole tab, and one tab runs several test files. Each browser test file resets the emulated media after its tests.
+
 `pnpm test:browser` also runs each story in the [component gallery](web.md#component-gallery) as a test. [Web](web.md#component-gallery) lists what fails a story.
 
 The command runs Vitest once for the browser tests and then, if they pass, once for the stories. The two runs are separate because, when one Vitest process runs both the `browser` and `storybook` projects, the first click in a small test file can fail with `Frame was detached` or `Cannot find "vitest-iframe" on the page` ([vitest#11876](https://github.com/vitest-dev/vitest/issues/11876)).
