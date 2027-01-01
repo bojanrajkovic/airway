@@ -98,6 +98,11 @@ it("adds a calculation and removes it with the keyboard", async () => {
     .element(screen.getByRole("button", { name: "MAX(duration) · s", exact: true }))
     .toBeVisible();
 
+  // With the column list closed, the first Escape clears the Column box's text and the second
+  // closes the popover.
+  await expect.element(screen.getByRole("listbox")).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByRole("combobox", { name: "Column" })).toHaveValue("");
   await userEvent.keyboard("{Escape}");
   await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
   // The closed popover returns focus to the add button.
@@ -325,7 +330,8 @@ it("shows the Having row once the query has a breakdown, and shows a chip for a 
   await screen.getByRole("option", { name: "type What kind of event it is." }).click();
   await screen.getByRole("button", { name: "Add having" }).click();
   await screen.getByRole("textbox", { name: "Value" }).fill("5");
-  await userEvent.keyboard("{Tab}");
+  // Enter adds the having and keeps focus in the field. Tab would move focus out of the popover, and the popover would close.
+  await userEvent.keyboard("{Enter}");
 
   await expect
     .element(screen.getByRole("button", { name: "COUNT > 5", exact: true }))

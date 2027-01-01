@@ -26,6 +26,10 @@ const setColorScheme: BrowserCommand<["light" | "dark"]> = async ({ page }, sche
   await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
 };
 
+const resetMedia: BrowserCommand = async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
+};
+
 // Browser tests and stories render in the same headless Chromium. Vitest mutates the browser config
 // that it receives, so `browser()` returns a new object for each project. The browser runs in
 // Asia/Tokyo, and tests set other home zones, so a test fails if code formats a time in the
@@ -36,7 +40,7 @@ const browser = (): BrowserConfigOptions => ({
   headless: true,
   provider: playwright({ contextOptions: { timezoneId: "Asia/Tokyo", locale: "en-US" } }),
   instances: [{ browser: "chromium" }],
-  commands: { setColorScheme },
+  commands: { setColorScheme, resetMedia },
 });
 
 export default defineConfig({
@@ -80,7 +84,7 @@ export default defineConfig({
           name: "browser",
           include: ["tests/**/*.browser.test.{ts,tsx}"],
           browser: browser(),
-          setupFiles: ["tests/support/fonts.setup.ts"],
+          setupFiles: ["tests/support/fonts.setup.ts", "tests/support/media.setup.ts"],
         },
       },
       // Renders each story in packages/web/stories/ as a test and saves its screenshots.
