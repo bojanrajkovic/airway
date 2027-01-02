@@ -1,4 +1,3 @@
-import type { AnyValue } from "@opentelemetry/api";
 import { DocumentLoadInstrumentation } from "@opentelemetry/browser-instrumentation/experimental/document-load";
 import { ErrorsInstrumentation } from "@opentelemetry/browser-instrumentation/experimental/errors";
 import { FetchInstrumentation } from "@opentelemetry/browser-instrumentation/experimental/fetch";
@@ -7,25 +6,13 @@ import { NavigationInstrumentation } from "@opentelemetry/browser-instrumentatio
 import { WebVitalsInstrumentation } from "@opentelemetry/browser-instrumentation/experimental/web-vitals";
 import { startBrowserSdk } from "@opentelemetry/browser-sdk";
 
-const URL_WITH_QUERY = /(https?:\/\/[^\s?#]*)[?#]\S*/gv;
+// The attributes that hold the address of a page or a request.
+const URL_ATTRIBUTES = ["url.full", "browser.web_vital.navigation_url"];
 
-/** Removes the query string and fragment from every URL in `value`, including nested values. */
-function stripQueries(value: AnyValue): AnyValue {
-  if (typeof value === "string") {
-    return value.replaceAll(URL_WITH_QUERY, "$1");
-  }
+function stripQuery(url: string): string {
+  const { origin, pathname } = new URL(url);
 
-  if (Array.isArray(value)) {
-    return value.map(stripQueries);
-  }
-
-  if (typeof value === "object" && value !== null && !(value instanceof Uint8Array)) {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, nested]) => [key, stripQueries(nested)]),
-    );
-  }
-
-  return value;
+  return `${origin}${pathname}`;
 }
 
 const resolved = async (): Promise<void> => {
@@ -43,17 +30,19 @@ export function startSdk(): void {
 
   startBrowserSdk({
     serviceName: "airway-web",
-    // Some instrumentations can't remove query strings, so these processors remove them from every
-    // span and log before the export.
+    // The page-load instrumentation has no option to remove query strings, so these processors remove
+    // them for every instrumentation.
     traces: {
       exportConfig: { url: `${globalThis.location.origin}/v1/traces`, headers },
       processors: [
         {
           onStart: () => undefined,
           onEnding: (span) => {
-            for (const [key, value] of Object.entries(span.attributes)) {
-              if (typeof value === "string") {
-                span.setAttribute(key, value.replaceAll(URL_WITH_QUERY, "$1"));
+            for (const key of URL_ATTRIBUTES) {
+              const url = span.attributes[key];
+
+              if (typeof url === "string") {
+                span.setAttribute(key, stripQuery(url));
               }
             }
           },
@@ -68,11 +57,14 @@ export function startSdk(): void {
       processors: [
         {
           onEmit: (log) => {
-            for (const [key, value] of Object.entries(log.attributes)) {
-              log.setAttribute(key, stripQueries(value));
+            for (const key of URL_ATTRIBUTES) {
+              const url = log.attributes[key];
+
+              if (typeof url === "string") {
+                log.setAttribute(key, stripQuery(url));
+              }
             }
 
-            log.setBody(stripQueries(log.body));
             log.setAttribute("url.path", globalThis.location.pathname);
           },
           forceFlush: resolved,

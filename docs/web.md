@@ -82,7 +82,7 @@ The app also sends these events as OTLP logs. Each event's `url.path` is the pat
 - **Route changes.**
 - **Long animation frames:** each frame over 50 ms, with the scripts that ran in it. Use them to find slow renders. Only Chromium reports them.
 
-An explorer URL's query string contains the whole query, so the app removes query strings from every span and event before it sends them.
+An explorer URL's query string contains the whole query, so the app removes query strings from page and request URLs before it sends them.
 
 `main.ts` downloads the SDK as a separate file, and only when the page has the tag. The SDK wraps `fetch` to trace requests, so it starts before the app's modules load. If the SDK isn't loaded or fails to start, the app's calls to the OpenTelemetry API do nothing.
 

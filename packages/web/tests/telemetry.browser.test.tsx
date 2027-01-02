@@ -171,15 +171,13 @@ describe("with a traceparent tag", () => {
     ]);
   });
 
-  it("removes query strings from every span and log", async () => {
+  it("removes query strings from page and request URLs", async () => {
     await renderRoutes("/notes");
     history.pushState({}, "", `${location.pathname}?q=private`);
-    window.dispatchEvent(
-      new ErrorEvent("error", { message: "failed to load https://airway.test/a?q=private" }),
-    );
     await waitForPages("page /notes");
     await vi.waitFor(() => {
-      expect(exported.some(({ path }) => path === "/v1/logs")).toBe(true);
+      const logs = exported.filter(({ path }) => path === "/v1/logs");
+      expect(logs.some(({ body }) => body.includes('"url.full"'))).toBe(true);
     });
 
     const sent = exported.map(({ body }) => body).join("\n");
