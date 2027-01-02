@@ -43,8 +43,8 @@ export function routes({ endpoint, headers }: OtlpTarget, logger: Logger): Hono<
     const url = new URL(`${endpoint.pathname.replace(/\/$/v, "")}/v1/${signal}`, endpoint);
 
     app.post(`/${signal}`, async (c) => {
-      // Another site can send a request without a Content-Type and no preflight, and in tailscale
-      // mode Serve authenticates it.
+      // Another site can send a request that has no Content-Type without a preflight, and in
+      // tailscale mode Serve authenticates that request.
       const contentType = c.req.header("Content-Type");
       if (contentType === undefined) {
         return c.json({ error: "unsupported_media_type" }, 415);

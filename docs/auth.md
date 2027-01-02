@@ -50,13 +50,13 @@ The author's name is the token's `name` claim. When the claim is empty, as it is
 
 ## Tailscale
 
-With `tailscale`, the author's email is the `Tailscale-User-Login` header, and the name is `Tailscale-User-Name`. Serve sends a value that isn't ASCII in RFC 2047 "Q" encoding, and the server decodes it. The login isn't always an email address: a tailnet that signs in with GitHub has logins such as `sam@github`. An empty or missing name falls back to the login's part before the `@`. The channel comes from the path, as with Pomerium, so one hostname serves both the web app and MCP.
+With `tailscale`, the author's email is the `Tailscale-User-Login` header, and the name is `Tailscale-User-Name`. Serve sends a value that isn't ASCII in RFC 2047 "Q" encoding, and the server decodes it. The login isn't always an email address: a tailnet that signs in with GitHub has logins such as `sam@github`. When the name is empty or missing, the server uses the part of the login before the `@`. The channel comes from the path, as with Pomerium, so one hostname serves both the web app and MCP.
 
-The headers aren't signed. Serve removes the copies that a client sends, so the headers can be trusted only when Serve is the one way to reach airway. Anyone who can reach airway's port directly can act as any person. The server listens on every interface, so limit who can reach the port ([Operations](operations.md#run-behind-tailscale-serve)).
+The headers aren't signed. Serve removes the copies that a client sends, but a request sent directly to airway's port skips Serve. Anyone who can reach that port can act as any person. The server listens on every interface, so limit who can reach the port ([Operations](operations.md#run-behind-tailscale-serve)).
 
-Serve adds no identity headers to these requests, so the server refuses them:
+These requests arrive without identity headers, so the server refuses them:
 
-- Requests through [Funnel](https://tailscale.com/kb/1223/funnel), Tailscale's public URLs. A client that needs a public URL, such as a claude.ai connector, can't use this mode. A client on the tailnet, such as Claude Code on a tailnet device, can.
+- Requests through [Funnel](https://tailscale.com/kb/1223/funnel), which publishes a Serve URL to the public internet. A client that needs a public URL, such as a claude.ai connector, can't use this mode. A client on the tailnet, such as Claude Code, can use it.
 - Requests from tagged devices.
 
 ## Failures

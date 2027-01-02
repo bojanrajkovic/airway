@@ -8,7 +8,7 @@ airway runs as one container from the published image, which is built for `linux
 
 - **Postgres 19**, and a `DATABASE_URL` for a user that can create schemas. airway creates the `notes`, `drizzle`, `card`, and `derived` schemas itself. Back up `notes` and `card`, because airway can't rebuild either one. Connect airway to Postgres directly, not through a connection pooler ([Connection poolers](query.md#connection-poolers)).
 - **A standby**, if you want one to answer queries. Set `DATABASE_READ_URL` to its URL. A standby that lags behind the primary can briefly return data from before the latest import. Until the standby has the `derived` tables, `/readyz` returns 503 with [`derived_unreadable`](#fix-unreadable-derived-tables).
-- **An auth proxy**, such as Pomerium, that passes a signed JWT whose `aud` and `iss` are the public hostname of each route ([Auth](auth.md)). Or [run behind `tailscale serve`](#run-behind-tailscale-serve). Without a proxy, set `AIRWAY_AUTH=none`, and every request acts as the local author.
+- **An auth proxy**, such as Pomerium, that passes a signed JWT whose `aud` and `iss` are the public hostname of each route ([Auth](auth.md)). Instead of a JWT proxy, you can [run behind `tailscale serve`](#run-behind-tailscale-serve). Without a proxy, set `AIRWAY_AUTH=none`, and every request acts as the local author.
 - **The CPAP data folder**, mounted read-only at the path in `AIRWAY_CPAP_DATA_PATH`.
 - **Every required environment variable** in [Configuration](configuration.md). If a setting is missing or malformed, the server logs each problem and exits before it listens.
 
@@ -25,14 +25,14 @@ On its first start against an empty database, the server rebuilds `derived` from
 
 Set `AIRWAY_AUTH=tailscale`, and point Serve at airway's port. Set `AIRWAY_PUBLIC_URL` to the URL that Serve publishes. [Auth](auth.md#tailscale) lists the requests that this mode refuses.
 
-airway trusts the identity headers from any connection, so only Serve may reach its port. It also accepts any login, so everyone who can reach the Serve URL can read the data and write notes. Use tailnet [access rules](https://tailscale.com/kb/1393/access-control) to limit who that is. airway listens on every interface, so limit access outside airway. For example, when Serve runs on the container's host, publish the port on loopback only:
+airway trusts the identity headers from any connection, so only Serve may reach its port. It also accepts any login, so everyone who can reach the Serve URL can read the data and write notes. Use tailnet [access rules](https://tailscale.com/kb/1393/access-control) to limit who can reach the URL. airway listens on every interface, so restrict the port with your container runtime or network. For example, when Serve runs on the container's host, publish the port on loopback only:
 
 ```sh
 podman run -p 127.0.0.1:3000:3000 ... # plus airway's other settings and its image
 tailscale serve --bg 3000
 ```
 
-Every process on that host can still reach the port and name any person, so run it only on a host where you trust them all. A firewall or a network policy also works. Don't use Funnel: it sends no identity headers.
+Every process on that host can still reach the port and act as any person, so run airway this way only on a host where you trust every process. A firewall or a network policy can also restrict the port. Don't use Funnel, because its requests arrive without identity headers.
 
 ## Rebuild by hand
 
