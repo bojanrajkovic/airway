@@ -99,7 +99,7 @@ sequenceDiagram
   R-->>C: response
 ```
 
-`requireAuthor` sets the channel: web for `/trpc` and `/recordings`, MCP for `/mcp` ([Auth](auth.md)). The web channel's queries run on the `api` pool, and the MCP channel's queries run on the `agent` pool, so agents can't use up the web app's connections. Writes from either channel go through the `write` pool.
+`requireAuthor` sets the channel to web for `/trpc`, `/recordings`, and `/v1`, and to MCP for `/mcp` ([Auth](auth.md)). The web channel's queries run on the `api` pool, and the MCP channel's queries run on the `agent` pool, so agents can't use up the web app's connections. Writes from either channel go through the `write` pool.
 
 ## Database pools
 

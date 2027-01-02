@@ -1,6 +1,6 @@
 # Configuration
 
-The server reads every setting from environment variables, once, at startup. `packages/server/src/config.ts` parses them with zod. The one other reader of `process.env` is `packages/server/src/instrument.ts`, which reads `OTEL_EXPORTER_OTLP_ENDPOINT`, `AIRWAY_VERSION`, and `AIRWAY_GIT_SHA` before the server starts. If a setting is missing or malformed, the server lists what's wrong with each bad setting and exits before it listens.
+The server reads every setting from environment variables, once, at startup. `packages/server/src/config.ts` parses them with zod. The one other reader of `process.env` is `packages/server/src/instrument.ts`, which starts OpenTelemetry before the server starts. It reads `AIRWAY_VERSION`, `AIRWAY_GIT_SHA`, and the standard `OTEL_*` variables ([Observability](observability.md#telemetry-startup)). If a setting is missing or malformed, the server lists what's wrong with each bad setting and exits before it listens.
 
 In development, `pnpm dev` loads `.env.example`, then `.env` if it exists, so your own `.env` overrides the synthetic defaults. git ignores `.env`. Leave `PORT` at 3000 in development, because Vite's proxy forwards requests for the server's paths, such as `/trpc`, to port 3000.
 
@@ -23,6 +23,9 @@ In development, `pnpm dev` loads `.env.example`, then `.env` if it exists, so yo
 | `AIRWAY_INGEST_WORKERS` | no, `2` | 1 to 64 | The maximum number of worker threads that check files and compute nights ([Ingest](ingest.md#ingest-workers)). Set it to the number of CPUs available to the server |
 | `PORT` | no, `3000` | 1 to 65535 | The HTTP port |
 | `LOG_LEVEL` | no, `info` | `fatal`, `error`, `warn`, `info`, `debug`, or `trace` | The lowest level logged |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | no | `http://` or `https://` URL; with `grpc`, also `host:port` | The OTLP collector's URL. The server sends its own traces and metrics there, and forwards the browser's telemetry to it ([Observability](observability.md)). Leave it unset to turn telemetry off |
+| `OTEL_EXPORTER_OTLP_HEADERS` | no | `key=value` pairs separated by commas | Headers for every OTLP request, such as an API key |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | no, `http/protobuf` | `http/protobuf`, `http/json`, or `grpc` | The protocol for the server's own telemetry. `grpc` turns browser telemetry off |
 
 ## The CPAP's clock
 

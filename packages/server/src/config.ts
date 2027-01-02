@@ -1,6 +1,7 @@
 import type { Author } from "@airway/contract/author";
 import { PlainDateString } from "@airway/contract/dates";
 import type { PatientProfile } from "@airway/contract/profile";
+import { parseKeyPairsIntoRecord } from "@opentelemetry/core";
 import { z } from "zod";
 
 export enum LogLevel {
@@ -28,6 +29,18 @@ export type AuthConfig =
     }
   | { mode: "none"; author: Pick<Author, "name" | "email"> };
 
+/** Where the server sends OTLP over HTTP, and the headers that it adds, such as an API key. */
+export type OtlpTarget = { endpoint: URL; headers: Record<string, string> };
+
+/**
+ * Whether the web app sends telemetry. The server forwards that telemetry to its own OTLP endpoint,
+ * so browser telemetry is off when the endpoint is unset. It's also off when the server exports over
+ * gRPC, because browsers can't send OTLP over gRPC and airway doesn't translate between protocols.
+ */
+export type BrowserTelemetry =
+  | { kind: "on"; target: OtlpTarget }
+  | { kind: "off"; reason: "no_endpoint" | "grpc" };
+
 export type Config = {
   databaseUrl: string;
   /**
@@ -51,6 +64,7 @@ export type Config = {
   port: number;
   logLevel: LogLevel;
   auth: AuthConfig;
+  browserTelemetry: BrowserTelemetry;
 };
 
 // Contains the ICU names of the place zones that Intl supports. Intl's list excludes fixed offsets
@@ -72,29 +86,60 @@ function isTimeZone(zone: string): boolean {
 
 const postgresUrl = z.url({ protocol: /^postgres(?:ql)?$/v, error: "must be a postgres:// URL" });
 
-const Env = z.object({
-  DATABASE_URL: postgresUrl,
-  DATABASE_READ_URL: postgresUrl.optional(),
-  AIRWAY_PATIENT_NAME: z.string().trim().min(1, "must not be blank").max(80),
-  AIRWAY_PATIENT_BIRTH_DATE: PlainDateString,
-  AIRWAY_ADULT_RULES_FROM_13: z.enum(["true", "false"]).default("false"),
-  AIRWAY_TIME_ZONE: z.string().refine(isTimeZone, "must be an IANA time zone"),
-  AIRWAY_CPAP_DATA_PATH: z.string().startsWith("/", "must be an absolute path"),
-  AIRWAY_PUBLIC_URL: z
-    .url({ protocol: /^https?$/v, error: "must be an http(s):// URL" })
-    .transform((url) => new URL(url))
-    // Links are built from the origin, so a path here would be dropped from every link.
-    .refine(({ pathname, search, hash }) => pathname === "/" && search === "" && hash === "", {
-      error: "must have no path, query, or fragment",
-    }),
-  AIRWAY_DATA_MISSING_CUTOFF: z.iso
-    .time({ precision: -1, error: "must be a time like 15:00" })
-    .default("15:00")
-    .transform((time) => Temporal.PlainTime.from(time)),
-  AIRWAY_INGEST_WORKERS: z.coerce.number().int().min(1).max(64).default(2),
-  PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
-  LOG_LEVEL: z.enum(LogLevel).default(LogLevel.Info),
-});
+const HttpUrl = z.url({ protocol: /^https?$/v });
+
+const Env = z
+  .object({
+    DATABASE_URL: postgresUrl,
+    DATABASE_READ_URL: postgresUrl.optional(),
+    AIRWAY_PATIENT_NAME: z.string().trim().min(1, "must not be blank").max(80),
+    AIRWAY_PATIENT_BIRTH_DATE: PlainDateString,
+    AIRWAY_ADULT_RULES_FROM_13: z.enum(["true", "false"]).default("false"),
+    AIRWAY_TIME_ZONE: z.string().refine(isTimeZone, "must be an IANA time zone"),
+    AIRWAY_CPAP_DATA_PATH: z.string().startsWith("/", "must be an absolute path"),
+    AIRWAY_PUBLIC_URL: z
+      .url({ protocol: /^https?$/v, error: "must be an http(s):// URL" })
+      .transform((url) => new URL(url))
+      // Links are built from the origin, so a path here would be dropped from every link.
+      .refine(({ pathname, search, hash }) => pathname === "/" && search === "" && hash === "", {
+        error: "must have no path, query, or fragment",
+      }),
+    AIRWAY_DATA_MISSING_CUTOFF: z.iso
+      .time({ precision: -1, error: "must be a time like 15:00" })
+      .default("15:00")
+      .transform((time) => Temporal.PlainTime.from(time)),
+    AIRWAY_INGEST_WORKERS: z.coerce.number().int().min(1).max(64).default(2),
+    PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+    LOG_LEVEL: z.enum(LogLevel).default(LogLevel.Info),
+    OTEL_EXPORTER_OTLP_ENDPOINT: z.string().default(""),
+    OTEL_EXPORTER_OTLP_HEADERS: z.string().default(""),
+    OTEL_EXPORTER_OTLP_PROTOCOL: z.string().default("http/protobuf"),
+  })
+  .refine(
+    // Accepts a blank endpoint, because instrument.ts treats it as unset. Accepts any gRPC endpoint,
+    // because it can be a host and port without a scheme.
+    ({ OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_PROTOCOL: protocol }) =>
+      endpoint === "" || protocol === "grpc" || HttpUrl.safeParse(endpoint).success,
+    { path: ["OTEL_EXPORTER_OTLP_ENDPOINT"], error: "must be an http(s):// URL" },
+  );
+
+function toBrowserTelemetry(env: z.infer<typeof Env>): BrowserTelemetry {
+  if (env.OTEL_EXPORTER_OTLP_ENDPOINT === "") {
+    return { kind: "off", reason: "no_endpoint" };
+  }
+
+  if (env.OTEL_EXPORTER_OTLP_PROTOCOL === "grpc") {
+    return { kind: "off", reason: "grpc" };
+  }
+
+  return {
+    kind: "on",
+    target: {
+      endpoint: new URL(env.OTEL_EXPORTER_OTLP_ENDPOINT),
+      headers: parseKeyPairsIntoRecord(env.OTEL_EXPORTER_OTLP_HEADERS),
+    },
+  };
+}
 
 // Every deployment must set `AIRWAY_AUTH`. A deployment that leaves it unset stops instead of
 // serving requests without authentication.
@@ -165,6 +210,7 @@ export function parseConfig(env: Record<string, string | undefined>): ConfigPars
             mode: "none",
             author: { name: data.AIRWAY_LOCAL_AUTHOR_NAME, email: data.AIRWAY_LOCAL_AUTHOR_EMAIL },
           },
+    browserTelemetry: toBrowserTelemetry(data),
   };
 
   return { kind: "parsed", config };

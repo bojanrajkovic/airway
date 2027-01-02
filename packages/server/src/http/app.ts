@@ -8,9 +8,11 @@ import { createIdentifier } from "../auth/identity.ts";
 import { requireAuthor, type AuthorEnv } from "../auth/middleware.ts";
 import { getErrorKind } from "../db/query.ts";
 import { routes as mcpRoutes } from "../mcp/routes.ts";
+import { routes as browserTelemetryRoutes } from "../browser-telemetry/routes.ts";
 import type { McpChannel, WebChannel } from "../runtime/channel.ts";
 import type { CoreModule } from "../runtime/core.ts";
 import type { Readiness } from "../runtime/startup.ts";
+import { getCurrentTraceparent } from "../telemetry.ts";
 import { createContext } from "../trpc/context.ts";
 import { appRouter } from "../trpc/router.ts";
 import { routes as waveformRoutes } from "../waveform/routes.ts";
@@ -37,6 +39,18 @@ export type AppOptions = {
 
 // Matches a root-level path that ends in .png, .svg, or .webmanifest, such as /icon-192.png.
 const PUBLIC_FILE = "/:file{[\\w-]+\\.(?:png|svg|webmanifest)}";
+
+/**
+ * Adds a `<meta name="traceparent">` tag with the request's trace context to the page, so the web
+ * app's page spans join the request's trace. The web app sends telemetry only when the tag is present.
+ */
+function addTraceparent(html: string): string {
+  const traceparent = getCurrentTraceparent();
+
+  return traceparent === null
+    ? html
+    : html.replace("</head>", `<meta name="traceparent" content="${traceparent}" /></head>`);
+}
 
 /**
  * Builds airway's HTTP app. To add a module that serves HTTP, mount its sub-app here with
@@ -97,6 +111,13 @@ export function createApp(
   app.route("/mcp", mcpRoutes(logger, mcp));
   app.route("/recordings", waveformRoutes(web));
 
+  const { browserTelemetry } = config;
+
+  if (browserTelemetry.kind === "on") {
+    app.use("/v1/*", requireAuthor(identify, web.channel));
+    app.route("/v1", browserTelemetryRoutes(browserTelemetry.target, logger));
+  }
+
   if (webRoot !== undefined) {
     // Built assets have hashed names, so a request for a missing asset returns 404 instead of the
     // web app's page.
@@ -113,7 +134,7 @@ export function createApp(
 
       c.header("Cache-Control", "no-cache");
 
-      return c.html(html);
+      return c.html(browserTelemetry.kind === "on" ? addTraceparent(html) : html);
     });
   }
 
