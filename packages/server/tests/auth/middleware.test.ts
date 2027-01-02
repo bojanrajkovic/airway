@@ -159,6 +159,35 @@ describe("requireAuthor with Pomerium", () => {
   });
 });
 
+describe("requireAuthor with Tailscale", () => {
+  const tailscaleApp = (): Hono => {
+    const base = testCore();
+
+    return testApp({ ...base, config: { ...base.config, auth: { mode: "tailscale" } } }, testDb(), {
+      webRoot,
+      checkReadiness: alwaysReady,
+    });
+  };
+
+  it.each(["/trpc/ping", "/mcp"])(
+    "returns 403 for a request with no identity headers on %s",
+    async (url) => {
+      const response = await tailscaleApp().request(url);
+
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: "missing_identity" });
+    },
+  );
+
+  it("lets a request with a login through", async () => {
+    const response = await tailscaleApp().request("/trpc/ping", {
+      headers: { "Tailscale-User-Login": "sam@example.test" },
+    });
+
+    expect(response.status).not.toBe(403);
+  });
+});
+
 describe("requireAuthor with auth off", () => {
   it("lets a request with no token through", async () => {
     const response = await testApp(testCore(), testDb(), {

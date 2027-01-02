@@ -5,10 +5,10 @@ export enum Channel {
 }
 
 /**
- * Identifies who made a request. The server builds it from the identity proxy's verified token or
- * from the configured local person.
+ * Identifies who made a request. The server builds it from the identity that the auth mode reports.
  */
 export type Author = {
+  /** Some identity providers report a login that isn't an email address, such as `sam@github`. */
   email: string;
   /** A token without a name uses the local part of the email, so `name` is always set. */
   name: string;

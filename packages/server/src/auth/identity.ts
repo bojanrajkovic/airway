@@ -6,6 +6,7 @@ import type { Config } from "../config.ts";
 import type { Logger } from "../logger.ts";
 import { inSpanAsync } from "../telemetry.ts";
 import { createPomeriumVerifier } from "./pomerium.ts";
+import { verifyTailscale } from "./tailscale.ts";
 
 /** Describes why identification failed. Only `provider_unavailable` is a server error. */
 export type IdentityFailure = {
@@ -60,6 +61,10 @@ function verifierFor(config: AuthSettings, clock: () => Temporal.Instant): Verif
   switch (auth.mode) {
     case "none": {
       return async () => await Promise.resolve({ kind: "verified", identity: auth.author });
+    }
+
+    case "tailscale": {
+      return verifyTailscale;
     }
 
     case "pomerium": {

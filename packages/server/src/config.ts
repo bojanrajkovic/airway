@@ -14,8 +14,9 @@ export enum LogLevel {
 }
 
 /**
- * The server authenticates requests in one of two modes. In `pomerium` mode, it verifies the token
- * that the identity proxy signed. In `none` mode, it treats every request as coming from the
+ * The server authenticates requests in one of three modes. In `pomerium` mode, it verifies the token
+ * that the identity proxy signed. In `tailscale` mode, it reads the identity headers that
+ * `tailscale serve` adds. In `none` mode, it treats every request as coming from the
  * configured local person.
  */
 export type AuthConfig =
@@ -27,6 +28,7 @@ export type AuthConfig =
       mcpHost: string;
       jwksUrl: string;
     }
+  | { mode: "tailscale" }
   | { mode: "none"; author: Pick<Author, "name" | "email"> };
 
 /** Where the server sends OTLP over HTTP, and the headers that it adds, such as an API key. */
@@ -151,14 +153,33 @@ const Auth = z.discriminatedUnion(
       AIRWAY_MCP_HOST: z.hostname("must be a bare hostname"),
       AIRWAY_JWKS_URL: z.url({ protocol: /^https?$/v, error: "must be an http(s):// URL" }),
     }),
+    z.object({ AIRWAY_AUTH: z.literal("tailscale") }),
     z.object({
       AIRWAY_AUTH: z.literal("none"),
       AIRWAY_LOCAL_AUTHOR_NAME: z.string().trim().min(1, "must not be blank").max(80),
       AIRWAY_LOCAL_AUTHOR_EMAIL: z.email("must be an email address"),
     }),
   ],
-  { error: "must be pomerium or none" },
+  { error: "must be pomerium, tailscale, or none" },
 );
+
+function toAuthConfig(env: z.infer<typeof Auth>): AuthConfig {
+  switch (env.AIRWAY_AUTH) {
+    case "pomerium": {
+      return { mode: "pomerium", mcpHost: env.AIRWAY_MCP_HOST, jwksUrl: env.AIRWAY_JWKS_URL };
+    }
+
+    case "tailscale": {
+      return { mode: "tailscale" };
+    }
+
+    case "none": {
+      const { AIRWAY_LOCAL_AUTHOR_NAME: name, AIRWAY_LOCAL_AUTHOR_EMAIL: email } = env;
+
+      return { mode: "none", author: { name, email } };
+    }
+  }
+}
 
 type ConfigParsed = { kind: "parsed"; config: Config };
 
@@ -199,17 +220,7 @@ export function parseConfig(env: Record<string, string | undefined>): ConfigPars
     ingestWorkers: data.AIRWAY_INGEST_WORKERS,
     port: data.PORT,
     logLevel: data.LOG_LEVEL,
-    auth:
-      data.AIRWAY_AUTH === "pomerium"
-        ? {
-            mode: "pomerium",
-            mcpHost: data.AIRWAY_MCP_HOST,
-            jwksUrl: data.AIRWAY_JWKS_URL,
-          }
-        : {
-            mode: "none",
-            author: { name: data.AIRWAY_LOCAL_AUTHOR_NAME, email: data.AIRWAY_LOCAL_AUTHOR_EMAIL },
-          },
+    auth: toAuthConfig(data),
     browserTelemetry: toBrowserTelemetry(data),
   };
 

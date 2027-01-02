@@ -24,7 +24,7 @@ function copyHeader(from: Headers, to: Headers, name: string): void {
  * headers can contain an API key that the browser must not see.
  *
  * The routes forward the body without parsing it, and return the collector's status and body. They
- * respond with 413 when the body is over 1 MiB, and with 502 when the collector is unreachable or
+ * respond with 413 when the body is over 1 MiB, with 415 when the request has no Content-Type, and with 502 when the collector is unreachable or
  * responds with a redirect. `createApp` runs `requireAuthor` before these routes.
  */
 export function routes({ endpoint, headers }: OtlpTarget, logger: Logger): Hono<AuthorEnv> {
@@ -43,9 +43,16 @@ export function routes({ endpoint, headers }: OtlpTarget, logger: Logger): Hono<
     const url = new URL(`${endpoint.pathname.replace(/\/$/v, "")}/v1/${signal}`, endpoint);
 
     app.post(`/${signal}`, async (c) => {
+      // Another site can send a request that has no Content-Type without a preflight, and in
+      // tailscale mode Serve authenticates that request.
+      const contentType = c.req.header("Content-Type");
+      if (contentType === undefined) {
+        return c.json({ error: "unsupported_media_type" }, 415);
+      }
+
       const body = await c.req.arrayBuffer();
       const forwarded = new Headers(headers);
-      forwarded.set("Content-Type", c.req.header("Content-Type") ?? "application/json");
+      forwarded.set("Content-Type", contentType);
       copyHeader(c.req.raw.headers, forwarded, "Content-Encoding");
 
       try {
