@@ -119,6 +119,17 @@ describe("the browser telemetry routes", () => {
     expect(received).toEqual([]);
   });
 
+  it("reject a request without a Content-Type", async () => {
+    // Bytes, unlike a string, get no default Content-Type.
+    const response = await appWith(on(origin)).request("/v1/traces", {
+      method: "POST",
+      body: new TextEncoder().encode("{}"),
+    });
+
+    expect(response.status).toBe(415);
+    expect(received).toEqual([]);
+  });
+
   it("replace the configured content headers with the browser's", async () => {
     const app = appWith(on(origin, { "content-type": "application/x-protobuf" }));
     await post(app, "/v1/traces", { headers: { "Content-Encoding": "gzip" } });

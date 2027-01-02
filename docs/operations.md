@@ -25,14 +25,14 @@ On its first start against an empty database, the server rebuilds `derived` from
 
 Set `AIRWAY_AUTH=tailscale`, and point Serve at airway's port. Set `AIRWAY_PUBLIC_URL` to the URL that Serve publishes. [Auth](auth.md#tailscale) lists the requests that this mode refuses.
 
-airway trusts the identity headers from any connection, so only Serve may reach its port. airway listens on every interface, so limit access outside airway. For example, when Serve runs on the container's host, publish the port on loopback only:
+airway trusts the identity headers from any connection, so only Serve may reach its port. It also accepts any login, so everyone who can reach the Serve URL can read the data and write notes. Use tailnet [access rules](https://tailscale.com/kb/1393/access-control) to limit who that is. airway listens on every interface, so limit access outside airway. For example, when Serve runs on the container's host, publish the port on loopback only:
 
 ```sh
 podman run -p 127.0.0.1:3000:3000 ... # plus airway's other settings and its image
 tailscale serve --bg 3000
 ```
 
-A firewall or a network policy also works. Don't use Funnel: it sends no identity headers.
+Every process on that host can still reach the port and name any person, so run it only on a host where you trust them all. A firewall or a network policy also works. Don't use Funnel: it sends no identity headers.
 
 ## Rebuild by hand
 
