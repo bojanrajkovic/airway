@@ -58,6 +58,34 @@ sequenceDiagram
   end
 ```
 
+## Telemetry
+
+The web app sends OpenTelemetry traces and events when the server adds a `traceparent` tag to the page. [Browser telemetry](observability.md#browser-telemetry) describes the tag and how the data reaches the collector. Under `pnpm dev`, Vite serves the page without the tag, so telemetry is off.
+
+Each page has one trace. The first page's trace starts with the server's request for the HTML, and each later page starts a new trace:
+
+```mermaid
+flowchart TD
+  H["GET /* (server)"] --> D["documentLoad"]
+  H --> P["page /notes"]
+  P --> F["GET (browser)"]
+  F --> T["GET /trpc/* (server)"]
+  T --> Q["procedure and SQL spans"]
+```
+
+A page span is named after the route's pattern, such as `page /notes/$id`, and ends when the page's data has loaded. API calls that the page makes later are still children of its span. A navigation within the same route, such as a new date range on the trends page, continues the page's trace.
+
+The app also sends these events as OTLP logs. Each event's `url.path` is the path that was open when the event was recorded:
+
+- **Web vitals:** LCP (largest contentful paint), INP (interaction to next paint), CLS (cumulative layout shift), FCP (first contentful paint), and TTFB (time to first byte).  These events have no trace ID, so group them by path. In browsers that report soft navigations, `browser.web_vital.navigation_url` is the page that the value belongs to.
+- **Errors:** uncaught errors, and errors that the router caught and showed on the page.
+- **Route changes.**
+- **Long animation frames:** each frame over 50 ms, with the scripts that ran in it. Use them to find slow renders. Only Chromium reports them.
+
+An explorer URL's query string contains the whole query, so the app removes query strings from page and request URLs before it sends them.
+
+`main.ts` downloads the SDK as a separate file, and only when the page has the tag. The SDK wraps `fetch` to trace requests, so it starts before the app's modules load. If the SDK isn't loaded or fails to start, the app's calls to the OpenTelemetry API do nothing.
+
 ## Layout
 
 Every page has three layouts:

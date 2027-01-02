@@ -23,6 +23,7 @@ import { RouteNotFound } from "./layout/RouteNotFound.tsx";
 import { EditNoteSearch, NewNoteSearch, NotesSearch, parseNoteId } from "./notes/params.ts";
 import { createNotesQueries } from "./notes/queries.ts";
 import { PlainDateString } from "@airway/contract/dates";
+import { tracePages } from "./telemetry.ts";
 import {
   buildTrendsTarget,
   getDefaultRange,
@@ -368,7 +369,7 @@ type AppRouter = Router<typeof routeTree>;
 
 /** Creates a router with airway's route tree and the given context and history. */
 export function createAppRouter({ context, history }: AppRouterOptions): AppRouter {
-  return createRouter({
+  const router = createRouter({
     routeTree,
     context,
     parseSearch,
@@ -384,6 +385,9 @@ export function createAppRouter({ context, history }: AppRouterOptions): AppRout
     defaultErrorComponent: RouteError,
     defaultNotFoundComponent: RouteNotFound,
   });
+  tracePages(router);
+
+  return router;
 }
 
 declare module "@tanstack/react-router" {
