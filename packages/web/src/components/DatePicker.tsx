@@ -8,7 +8,7 @@ import { formatDayLabel } from "../lib/format.ts";
 
 /**
  * Resolves to the picker's inputs. `id` is the button's ID, so a `<label>` can name the button. `value` is
- * null when no day is picked. The calendar disables the days before `min` and after `max`.
+ * null when no day is picked, and the button then shows `placeholder`. The calendar disables the days before `min` and after `max`.
  */
 type DatePickerProps = {
   id?: string;
@@ -18,6 +18,7 @@ type DatePickerProps = {
   onChange: (date: Temporal.PlainDate | null) => void;
   min?: Temporal.PlainDate;
   max?: Temporal.PlainDate;
+  placeholder?: string;
 };
 
 /**
@@ -29,6 +30,7 @@ export function DatePicker({
   onChange,
   min,
   max,
+  placeholder = "Pick a date",
   ...button
 }: DatePickerProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
@@ -40,7 +42,7 @@ export function DatePicker({
       >
         <CalendarIcon />
         {value === null ? (
-          <span className="text-muted-foreground">Pick a date</span>
+          <span className="text-muted-foreground">{placeholder}</span>
         ) : (
           formatDayLabel(value, true)
         )}
