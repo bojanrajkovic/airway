@@ -15,7 +15,7 @@ In development, `pnpm dev` loads `.env.example`, then `.env` if it exists, so yo
 | `AIRWAY_CPAP_DATA_PATH` | yes | absolute path | The folder holding a read-only copy of the CPAP's SD card |
 | `AIRWAY_DATA_MISSING_CUTOFF` | no, `15:00` | `HH:MM`, home time | The time of day after which a used night's folder that hasn't arrived counts as missing ([Trends](trends.md)) |
 | `AIRWAY_PUBLIC_URL` | yes | `http://` or `https://` URL with no path, such as `https://airway.example.ts.net` | The web app's public URL. Links to the app start with it. With `pomerium`, tokens on the web app's requests must carry this URL's hostname as `aud` and `iss` |
-| `AIRWAY_AUTH` | yes | `pomerium` or `none` | How requests are authenticated ([Auth](auth.md)). `none` is for local development and for running without a proxy |
+| `AIRWAY_AUTH` | yes | `pomerium`, `tailscale`, or `none` | How requests are authenticated ([Auth](auth.md)). `none` is for local development and for running without a proxy |
 | `AIRWAY_MCP_HOST` | with `pomerium` | a bare hostname | The MCP route's public hostname: tokens on `/mcp` must name it as `aud` and `iss` |
 | `AIRWAY_JWKS_URL` | with `pomerium` | `http://` or `https://` URL | Where the proxy publishes its signing keys |
 | `AIRWAY_LOCAL_AUTHOR_NAME` | with `none` | 1 to 80 characters | The author of every request when auth is off |

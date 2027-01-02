@@ -96,6 +96,10 @@ describe("parseConfig", () => {
     expect(config.dataMissingCutoff.toString()).toBe("09:30:00");
   });
 
+  it("parses tailscale mode without any other auth settings", () => {
+    expect(configOf({ ...SHARED, AIRWAY_AUTH: "tailscale" }).auth).toEqual({ mode: "tailscale" });
+  });
+
   it("parses pomerium mode without the local author's settings", () => {
     expect(configOf(POMERIUM).auth).toEqual({
       mode: "pomerium",

@@ -8,7 +8,7 @@ airway runs as one container from the published image, which is built for `linux
 
 - **Postgres 19**, and a `DATABASE_URL` for a user that can create schemas. airway creates the `notes`, `drizzle`, `card`, and `derived` schemas itself. Back up `notes` and `card`, because airway can't rebuild either one. Connect airway to Postgres directly, not through a connection pooler ([Connection poolers](query.md#connection-poolers)).
 - **A standby**, if you want one to answer queries. Set `DATABASE_READ_URL` to its URL. A standby that lags behind the primary can briefly return data from before the latest import. Until the standby has the `derived` tables, `/readyz` returns 503 with [`derived_unreadable`](#fix-unreadable-derived-tables).
-- **An auth proxy**, such as Pomerium, that passes a signed JWT whose `aud` and `iss` are the public hostname of each route ([Auth](auth.md)). Without a proxy, set `AIRWAY_AUTH=none`, and every request acts as the local author.
+- **An auth proxy**, such as Pomerium, that passes a signed JWT whose `aud` and `iss` are the public hostname of each route ([Auth](auth.md)). Or [run behind `tailscale serve`](#run-behind-tailscale-serve). Without a proxy, set `AIRWAY_AUTH=none`, and every request acts as the local author.
 - **The CPAP data folder**, mounted read-only at the path in `AIRWAY_CPAP_DATA_PATH`.
 - **Every required environment variable** in [Configuration](configuration.md). If a setting is missing or malformed, the server logs each problem and exits before it listens.
 
@@ -20,6 +20,19 @@ Point the probes at these endpoints:
 - **Readiness:** `GET /readyz`. It returns 503 until the notes migrations finish, the ingest worker loads, and queries can read `derived` on the server that runs them. The response lists the checks that haven't passed ([Server](server.md#readiness)).
 
 On its first start against an empty database, the server rebuilds `derived` from the whole CPAP data folder, so `/readyz` can take minutes to return 200.
+
+## Run behind `tailscale serve`
+
+Set `AIRWAY_AUTH=tailscale`, and point Serve at airway's port. Set `AIRWAY_PUBLIC_URL` to the URL that Serve publishes. [Auth](auth.md#tailscale) lists the requests that this mode refuses.
+
+airway trusts the identity headers from any connection, so only Serve may reach its port. airway listens on every interface, so limit access outside airway. For example, when Serve runs on the container's host, publish the port on loopback only:
+
+```sh
+podman run -p 127.0.0.1:3000:3000 ... # plus airway's other settings and its image
+tailscale serve --bg 3000
+```
+
+A firewall or a network policy also works. Don't use Funnel: it sends no identity headers.
 
 ## Rebuild by hand
 
