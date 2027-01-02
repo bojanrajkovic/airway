@@ -80,9 +80,9 @@ const instantOf = (placed: TimePlaced | SkippedTime): Temporal.Instant | null =>
   placed.kind === "placed" ? placed.instant : null;
 
 /**
- * Returns the instants that the form's From and To resolve to, for the line under each field. A
+ * Returns the instants that the form's From and To resolve to, for the Time range row. A
  * field without a time, or with a time that the clock change skips, resolves to null. When `kept`
- * isn't null, the function returns its instants unchanged. The line shows the zone abbreviation, such
+ * isn't null, the function returns its instants unchanged. The row shows the zone abbreviation, such
  * as EDT, which tells the two occurrences of a repeated hour apart.
  */
 export function placeTimes(
