@@ -39,7 +39,7 @@ function getZoneName(instant: Temporal.Instant, zone: string, locale: string): s
 }
 
 /** Returns the abbreviation of `zone` at `instant`, such as `EST`, `BST`, or `GMT+9`. */
-function getZoneAbbreviation(instant: Temporal.Instant, zone: string): string {
+export function getZoneAbbreviation(instant: Temporal.Instant, zone: string): string {
   const usName = getZoneName(instant, zone, "en-US");
 
   // The lookup uses US English and then British English in every browser, because together they

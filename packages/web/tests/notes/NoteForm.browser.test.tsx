@@ -131,7 +131,9 @@ it("keeps a stored range that starts after the first night when only the body ch
     stored,
   );
 
-  await expect.element(screen.getByText("Wed, Sep 16, 11:00:00 PM EDT")).toBeVisible();
+  await expect
+    .element(screen.getByText("Optional. Wed, Sep 16, EDT to Thu, Sep 17, EDT."))
+    .toBeVisible();
   await screen.getByRole("textbox", { name: "Body" }).fill("Travel week, different bedroom.");
   await screen.getByRole("button", { name: "Save note" }).click();
   expect(onSubmit).toHaveBeenCalledWith(
