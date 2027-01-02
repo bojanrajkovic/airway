@@ -17,7 +17,7 @@ test("adds a note, finds its trends marker, deletes it, and restores it with Und
   await page.getByRole("option", { name: "other" }).click();
   await page.getByLabel("From", { exact: true }).fill("22:00:00");
   await page.getByLabel("To", { exact: true }).fill("23:00:00");
-  await expect(page.getByText(/, 10:00:00 PM C[DS]T$/v)).toBeVisible();
+  await expect(page.getByText(/^Optional\. .*, C[DS]T\.$/v)).toBeVisible();
   await page
     .getByRole("textbox", { name: "Body" })
     .fill("Synthetic note from the end-to-end test.");
@@ -84,8 +84,9 @@ test("a link with a night and a time range fills in the new note form", async ({
   await expect(
     page.getByText("The waveform viewer filled in the night and the time range."),
   ).toBeVisible();
-  await expect(page.getByText(/, 10:10:05 PM C[DS]T$/v)).toBeVisible();
-  await expect(page.getByText(/, 10:10:45 PM C[DS]T$/v)).toBeVisible();
+  await expect(page.getByLabel("From", { exact: true })).toHaveValue("22:10:05");
+  await expect(page.getByLabel("To", { exact: true })).toHaveValue("22:10:45");
+  await expect(page.getByText(/^Optional\. .*, C[DS]T\.$/v)).toBeVisible();
 
   await page.getByRole("combobox", { name: "Category" }).click();
   await page.getByRole("option", { name: "other" }).click();
