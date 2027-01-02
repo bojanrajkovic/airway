@@ -109,8 +109,8 @@ function snapToPrecision(night: Temporal.PlainDate, precision: DatePrecision): s
 }
 
 /**
- * Returns the Time range row's description. It names the day and zone that each set time falls on,
- * because a time after midnight belongs to the next calendar day.
+ * Returns the Time range row's description. It includes the day and time zone of each set time,
+ * because a time after midnight is on the next calendar day.
  */
 function describeTimeRange(instants: (Temporal.Instant | null)[], zone: string): string {
   const days = instants
@@ -124,10 +124,10 @@ function describeTimeRange(instants: (Temporal.Instant | null)[], zone: string):
   return days.length === 0 ? "Optional." : `Optional. ${[...new Set(days)].join(" to ")}.`;
 }
 
-// A row's label and description sit left of its control when the form is wide enough.
+// Puts a row's label and description left of its control when the form is wide enough.
 const ROW = "grid gap-2 @xl/field-group:grid-cols-[14rem_minmax(0,1fr)] @xl/field-group:gap-4";
 
-// A row's two controls sit side by side.
+// Puts a row's two controls side by side on screens at least `sm` wide.
 const PAIR = "grid grid-cols-1 items-start gap-4 sm:grid-cols-2";
 
 /**
@@ -334,7 +334,7 @@ export function NoteForm(props: NoteFormProps): React.JSX.Element {
                 <Field className={ROW} data-invalid={errors.category !== undefined}>
                   <FieldContent>
                     <FieldLabel htmlFor={`${id}-category`}>Category</FieldLabel>
-                    <FieldDescription>The notes page filters by it.</FieldDescription>
+                    <FieldDescription>You can filter the notes page by category.</FieldDescription>
                   </FieldContent>
                   <div className="flex flex-col gap-2">
                     <Select
@@ -378,7 +378,7 @@ export function NoteForm(props: NoteFormProps): React.JSX.Element {
                   <div className="flex min-w-0 flex-col gap-2">
                     <Textarea
                       aria-invalid={errors.body !== undefined}
-                      // shadcn's Textarea grows with its text, so this is an empty body's height.
+                      // shadcn's Textarea grows with its text, so this is the height of an empty body.
                       className="min-h-40"
                       id={`${id}-body`}
                       onChange={({ target }) => {
