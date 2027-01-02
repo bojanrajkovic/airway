@@ -50,7 +50,7 @@ catalog:
   hono: 5.0.6
   jose: 6.3.1
   libpg-query: 18.3.0
-  lucide-react: 1.96.0
+  lucide-react: 1.97.0
   oxfmt: 0.85.0
   oxlint: 1.100.0
   oxlint-plugin-eslint: 1.100.0
