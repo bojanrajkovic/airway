@@ -5,11 +5,10 @@ export enum Channel {
 }
 
 /**
- * Identifies who made a request. The server builds it from the identity proxy's verified token, the
- * headers from `tailscale serve`, or the configured local person.
+ * Identifies who made a request. The server builds it from the identity that the auth mode reports.
  */
 export type Author = {
-  /** In `tailscale` mode this is the Tailscale login, which can be a name such as `sam@github`. */
+  /** Some identity providers report a login that isn't an email address, such as `sam@github`. */
   email: string;
   /** A token without a name uses the local part of the email, so `name` is always set. */
   name: string;
